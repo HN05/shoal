@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use shoal_core::git;
 use shoal_daemon_base::{
     alerts::NewAlert,
+    claims::Claim,
     notifications::{About, AlertKind},
     ownership::paths::real_directory_identity,
 };
@@ -16,7 +17,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{model::Repository, time::UnixTime};
 use shoal_store::records::Json;
 
-use crate::{Repositories, daemon::Daemon, removal::WorkspacePaths};
+use crate::{Repositories, daemon::Daemon};
 
 pub mod holds;
 
@@ -107,23 +108,24 @@ impl Repositories {
     /// Record the removal of a contribution nothing is left of, in the
     /// transaction that checks it, so new work is either seen here or refused
     /// afterwards; `false` when something is left. The caller holds the
-    /// registry claim, under which a running `shoal contribute` holds it.
-    pub async fn begin_contribution_removal(&self, repo: &Repository) -> Result<bool> {
+    /// `registry` claim, under which a running `shoal contribute` holds it.
+    pub async fn begin_contribution_removal(
+        &self,
+        repo: &Repository,
+        registry: &Claim,
+    ) -> Result<bool> {
         if self.contribution_holds.held(&repo.id) {
             return Ok(false);
         }
         let (id, records) = (repo.id.clone(), self.records.clone());
         let directory = real_directory_identity(&repo.path)?;
+        let claim = registry.id();
         self.store
             .write(move |tx| {
                 if crate::uses::in_use(tx, &*records, &id)? {
                     return Ok(false);
                 }
-                tx.execute(
-                    "INSERT INTO repository_removals(repository_id,directory_id,workspace_paths)
-                     VALUES (?1,?2,?3) ON CONFLICT(repository_id) DO NOTHING",
-                    params![id, directory, Json::<WorkspacePaths>::new(Vec::new())],
-                )?;
+                crate::removal::begin(tx, &id, directory.as_deref(), claim)?;
                 Ok(true)
             })
             .await

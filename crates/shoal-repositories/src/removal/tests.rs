@@ -124,7 +124,7 @@ async fn removal_refuses_a_repository_inside_its_local_config_directory() {
 }
 
 /// The workspace paths removals record.
-pub(super) fn workspace_paths() -> Vec<Vec<PathBuf>> {
+pub(crate) fn workspace_paths() -> Vec<Vec<PathBuf>> {
     vec![
         vec![PathBuf::from("/work/fix"), PathBuf::from("/work/docs")],
         Vec::new(),

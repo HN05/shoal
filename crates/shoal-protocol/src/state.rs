@@ -93,6 +93,8 @@ states!(SpaceOperationKind {
 states!(RepositoryOperationKind {
     /// The repository's directory moves into another root.
     Move => "move",
+    /// The repository is removed, with its spaces and files.
+    Removal => "removal",
 });
 states!(BlockerKind {
     /// A space, by ID.

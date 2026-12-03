@@ -27,6 +27,13 @@ impl Repositories {
         self.switch_move(id, &registry).await
     }
 
+    /// Record that the removal of the repository `id` began, as a removal
+    /// does before it removes the repository's spaces.
+    pub async fn begin_removal(&self, id: &RepositoryId) -> Result<()> {
+        let registry = self.claims.registry().await?;
+        self.record_removal(id, None, &[], &registry).await
+    }
+
     /// Tell the user about each sync that has failed long enough, as a
     /// background sync does after its own.
     pub async fn notify_failing_syncs_now(&self, daemon: &dyn Daemon) {

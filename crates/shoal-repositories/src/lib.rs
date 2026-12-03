@@ -23,7 +23,7 @@ pub mod moves;
 mod operations;
 pub mod records;
 pub mod registration;
-mod removal;
+pub(crate) mod removal;
 pub mod root;
 pub mod seed;
 pub mod spotlight;

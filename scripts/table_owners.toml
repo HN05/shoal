@@ -142,7 +142,6 @@ shoal-repositories = [
     "contribution_grace",
     "repositories",
     "repository_operations",
-    "repository_removals",
 ]
 shoal-reviews = [
     "gate_sessions",

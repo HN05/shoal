@@ -159,7 +159,7 @@ pub fn not_ready(
 pub fn repository_removing(db: &Connection, repository_id: &RepositoryId) -> Result<bool> {
     exists(
         db,
-        "SELECT 1 FROM repository_removals WHERE repository_id=?1",
-        [repository_id],
+        "SELECT 1 FROM repository_operations WHERE subject=?1 AND kind=?2",
+        rusqlite::params![repository_id, RepositoryOperationKind::Removal],
     )
 }

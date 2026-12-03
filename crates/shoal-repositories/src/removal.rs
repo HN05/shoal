@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 use futures_util::FutureExt;
-use rusqlite::{OptionalExtension, params};
 use shoal_core::{config, git, repository::Selector};
 use shoal_daemon_base::claims::{Claim, ClaimKind};
 use shoal_daemon_base::gates::Gate;
@@ -17,22 +16,21 @@ use shoal_protocol::{
     state::WorkspaceState,
 };
 use shoal_store as store;
-use shoal_store::records::Json;
 
 use crate::{
     Repositories,
     daemon::Daemon,
     seed::state::{SeedPause, SeedStop},
 };
+use decide::Event;
+use operation::{Removal, recorded};
+pub(crate) use operation::{RemovalRecord, begin};
+use steps::RemovalState;
 
+mod decide;
 mod files;
-
-shoal_store::stored_record! {
-    /// The paths of a removed repository's workspaces, which its removal
-    /// deletes.
-    pub(crate) WorkspacePaths(Vec<PathBuf>) in repository_removals.workspace_paths;
-    samples = tests::workspace_paths();
-}
+mod operation;
+mod steps;
 
 /// Persisted progress of an interrupted removal.
 struct Progress {
@@ -49,7 +47,7 @@ struct Progress {
 /// also serialize it with workspace creation, branch refresh and
 /// reconciliation, and its stopped seed.
 struct Held {
-    _registry: Claim,
+    registry: Claim,
     _fetch: Gate,
     _git: Gate,
     _seed: SeedStop,
@@ -68,8 +66,10 @@ impl Repositories {
         // so the hand-overs come first, before the gates, as a conversion
         // takes them before the Git gate.
         let removal = async {
-            let (repo, _held) = self.lock_for_removal(daemon, selector).await?;
-            self.remove_locked(daemon, repo).await.map(Some)
+            let (repo, held) = self.lock_for_removal(daemon, selector).await?;
+            self.remove_locked(daemon, repo, &held.registry)
+                .await
+                .map(Some)
         };
         let removed = daemon.removals().hold_handovers(removal.boxed()).await?;
         removed.context("the repository's removal removed nothing")
@@ -86,14 +86,18 @@ impl Repositories {
     ) -> Result<Option<RepositoryRemoval>> {
         // The hand-overs first, as [`Self::remove`] takes them.
         let removal = async {
-            let (repo, _held) = self.lock_for_removal(daemon, id.into()).await?;
+            let (repo, held) = self.lock_for_removal(daemon, id.into()).await?;
             if !repo.contribution
                 || self.checkout_has_work(&repo).await?
-                || !self.begin_contribution_removal(&repo).await?
+                || !self
+                    .begin_contribution_removal(&repo, &held.registry)
+                    .await?
             {
                 return Ok(None);
             }
-            self.remove_locked(daemon, repo).await.map(Some)
+            self.remove_locked(daemon, repo, &held.registry)
+                .await
+                .map(Some)
         };
         daemon.removals().hold_handovers(removal.boxed()).await
     }
@@ -113,7 +117,7 @@ impl Repositories {
         let git = self.gates.lock_git(&repo.id).await;
         let seed = self.settle_creations(&repo.id, seed).await?;
         let held = Held {
-            _registry: registry,
+            registry,
             _fetch: fetch,
             _git: git,
             _seed: seed,
@@ -137,11 +141,13 @@ impl Repositories {
         Ok(paused.stop().await)
     }
 
-    /// Remove the repository; the caller holds its registry and Git gates.
+    /// Remove the repository; the caller holds its Git gates and
+    /// `registry`.
     async fn remove_locked(
         &self,
         daemon: &dyn Daemon,
         repo: Repository,
+        registry: &Claim,
     ) -> Result<RepositoryRemoval> {
         self.ensure_no_move_or_borrower(&repo.id).await?;
         let workspaces = self.repository_workspaces(&repo.id).await?;
@@ -171,6 +177,7 @@ impl Repositories {
                 &workspaces,
                 identity,
                 &workspace_paths,
+                registry,
             );
             removal.await?;
         }
@@ -211,26 +218,13 @@ impl Repositories {
     /// one starting now.
     async fn removal_progress(&self, repo: &Repository) -> Result<Progress> {
         let id = repo.id.clone();
-        let recorded = self
-            .store
-            .read(move |db| {
-                Ok(db
-                    .query_row(
-                        "SELECT directory_id,deleting_files,workspace_paths FROM repository_removals WHERE repository_id=?1",
-                        [id],
-                        |row| {
-                            Ok(Progress {
-                                directory_id: row.get(0)?,
-                                deleting_files: row.get(1)?,
-                                workspace_paths: row.get::<_, Json<WorkspacePaths>>(2)?.into_inner(),
-                            })
-                        },
-                    )
-                    .optional()?)
-            })
-            .await?;
+        let recorded = self.store.read(move |db| recorded(db, &id)).await?;
         Ok(match recorded {
-            Some(progress) => progress,
+            Some(Removal { state, record, .. }) => Progress {
+                directory_id: record.directory_id,
+                deleting_files: state == RemovalState::DeletingFiles,
+                workspace_paths: record.workspace_paths,
+            },
             None => Progress {
                 directory_id: shoal_daemon_base::ownership::paths::real_directory_identity(
                     &repo.path,
@@ -251,6 +245,7 @@ impl Repositories {
         workspaces: &[Workspace],
         identity: Option<&str>,
         workspace_paths: &[PathBuf],
+        registry: &Claim,
     ) -> Result<()> {
         if identity.is_some() {
             check_checkout(repo, workspaces).await?;
@@ -267,7 +262,7 @@ impl Repositories {
                 .ensure_removable_workspace(workspace)
                 .await?;
         }
-        (self.record_removal(&repo.id, identity, workspace_paths)).await?;
+        (self.record_removal(&repo.id, identity, workspace_paths, registry)).await?;
         for id in self.spaces_deepest_first(&repo.id).await? {
             // Another removal took it meanwhile, or that of one before it.
             let Some(space) = daemon.spaces().find_space(&id).await? else {
@@ -290,7 +285,7 @@ impl Repositories {
             // External Git commands may have created a worktree during cleanup.
             check_checkout(repo, &[]).await?;
         }
-        self.record_files_deleting(&repo.id).await
+        self.record_files_deleting(&repo.id, registry).await
     }
 
     /// The IDs of the spaces of the repository `id`, workspaces and chats,
@@ -391,45 +386,41 @@ impl Progress {
 }
 
 impl Repositories {
-    /// Record the removal of the repository `id` with the checkout's
-    /// `identity` and the paths of its workspaces, unless another
+    /// Record the removal of the repository `id` under `registry` with the
+    /// checkout's `identity` and the paths of its workspaces, unless another
     /// repository's workspace borrows its checkout.
-    async fn record_removal(
+    pub(crate) async fn record_removal(
         &self,
         id: &RepositoryId,
         identity: Option<&str>,
         workspace_paths: &[PathBuf],
+        registry: &Claim,
     ) -> Result<()> {
-        let (id, recorded_identity, workspace_paths, records) = (
+        let (id, identity, workspace_paths, records) = (
             id.clone(),
             identity.map(str::to_owned),
-            Json::<WorkspacePaths>::new(workspace_paths.to_vec()),
+            workspace_paths.to_vec(),
             self.records.clone(),
         );
+        let claim = registry.id();
         self.store
             .write(move |tx| {
                 records.leases().ensure_no_external_leases(tx, &id)?;
-                tx.execute(
-                    "INSERT INTO repository_removals(repository_id,directory_id,workspace_paths) VALUES (?1,?2,?3) ON CONFLICT(repository_id) DO UPDATE SET directory_id=excluded.directory_id, workspace_paths=excluded.workspace_paths",
-                    params![id, recorded_identity, workspace_paths],
-                )?;
-                Ok(())
+                let checked = Event::Checked {
+                    directory_id: identity.as_deref(),
+                    workspace_paths: &workspace_paths,
+                };
+                operation::record(tx, &id, &checked, claim)
             })
             .await
     }
 
-    /// Record that the removal of the repository `id` deletes its files
-    /// from now on, its spaces gone.
-    async fn record_files_deleting(&self, id: &RepositoryId) -> Result<()> {
-        let id = id.clone();
+    /// Record under `registry` that the removal of the repository `id`
+    /// deletes its files from now on, its spaces gone.
+    async fn record_files_deleting(&self, id: &RepositoryId, registry: &Claim) -> Result<()> {
+        let (id, claim) = (id.clone(), registry.id());
         self.store
-            .write(move |db| {
-                db.execute(
-                    "UPDATE repository_removals SET deleting_files=1 WHERE repository_id=?1",
-                    [id],
-                )?;
-                Ok(())
-            })
+            .write(move |tx| operation::record(tx, &id, &Event::SpacesRemoved, claim))
             .await
     }
 }
@@ -497,4 +488,4 @@ async fn check_checkout(repo: &Repository, workspaces: &[Workspace]) -> Result<(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

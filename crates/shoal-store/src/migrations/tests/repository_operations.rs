@@ -1,6 +1,6 @@
-//! Migration 428: each repository move becomes an operation of the
-//! repositories' operations table, whose state says whether its records
-//! name its destination.
+//! Migrations 428 and 429: each repository move and removal becomes an
+//! operation of the repositories' operations table, whose state says how
+//! far it got.
 use super::*;
 use serde_json::{Value, json};
 
@@ -50,6 +50,58 @@ fn each_move_becomes_an_operation_in_the_state_it_reached() -> Result<()> {
             "move".to_owned(),
             state.to_owned(),
             record.clone(),
+        )
+    });
+    assert_eq!(migrated, expected);
+    Ok(())
+}
+
+#[test]
+fn each_removal_becomes_an_operation_in_the_state_it_reached() -> Result<()> {
+    let mut db = at_floor()?;
+    migrate_to(&mut db, 428)?;
+    for id in ["a", "b"] {
+        db.execute(
+            "INSERT INTO repositories(id,path,record) VALUES (?1,?1,'{}')",
+            [id],
+        )?;
+    }
+    db.execute_batch(
+        "INSERT INTO repository_removals(repository_id,directory_id,workspace_paths)
+            VALUES ('a','1:2','[\"/work/fix\"]');
+        INSERT INTO repository_removals(repository_id,deleting_files) VALUES ('b',1);",
+    )?;
+    migrate_to(&mut db, 429)?;
+    let mut statement =
+        db.prepare("SELECT subject,kind,state,record FROM repository_operations ORDER BY subject")?;
+    let rows = statement.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+        ))
+    })?;
+    let migrated = rows
+        .map(|row| {
+            let (subject, kind, state, record) = row?;
+            Ok((subject, kind, state, serde_json::from_str(&record)?))
+        })
+        .collect::<Result<Vec<(String, String, String, Value)>>>()?;
+    let expected = [
+        (
+            "a",
+            "removing_spaces",
+            json!({"directory_id": "1:2", "workspace_paths": ["/work/fix"]}),
+        ),
+        ("b", "deleting_files", json!({"workspace_paths": []})),
+    ]
+    .map(|(subject, state, record)| {
+        (
+            subject.to_owned(),
+            "removal".to_owned(),
+            state.to_owned(),
+            record,
         )
     });
     assert_eq!(migrated, expected);

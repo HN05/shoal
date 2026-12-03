@@ -30,6 +30,26 @@
       ],
       "type": "object"
     },
+    "RemovalRecord": {
+      "properties": {
+        "directory_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace_paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "workspace_paths"
+      ],
+      "type": "object"
+    },
     "WorkspaceState": {
       "enum": [
         "preparing",
@@ -48,6 +68,9 @@
   "anyOf": [
     {
       "$ref": "#/$defs/MoveRecord"
+    },
+    {
+      "$ref": "#/$defs/RemovalRecord"
     }
   ],
   "title": "RepositoryOperation"

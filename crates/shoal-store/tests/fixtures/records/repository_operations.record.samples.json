@@ -37,5 +37,15 @@
     "source": "/repo-3",
     "source_id": "1:2",
     "states": {}
+  },
+  {
+    "directory_id": "1:2",
+    "workspace_paths": [
+      "/work/fix",
+      "/work/docs"
+    ]
+  },
+  {
+    "workspace_paths": []
   }
 ]

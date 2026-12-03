@@ -622,16 +622,9 @@ async fn execution_scope_preserves_role_authorization_and_expires() {
 async fn incomplete_removal_allows_refresh_recovery_and_diagnosis() {
     let f = Fixture::new().await;
     let workspace = f.add("worker").await;
-    let id = f.repo_id.clone();
     f.manager
-        .store
-        .write(move |db| {
-            db.execute(
-                "INSERT INTO repository_removals(repository_id) VALUES (?1)",
-                [id],
-            )?;
-            Ok(())
-        })
+        .repositories
+        .begin_removal(&f.repo_id)
         .await
         .unwrap();
     f.manager.repositories.lock(&f.repo_id).await.unwrap_err();
@@ -1630,16 +1623,9 @@ async fn creation_check_refuses_what_creation_refuses_without_creating() {
         .await
         .unwrap_err();
 
-    let id = f.repo_id.clone();
     f.manager
-        .store
-        .write(move |db| {
-            db.execute(
-                "INSERT INTO repository_removals(repository_id) VALUES (?1)",
-                [id],
-            )?;
-            Ok(())
-        })
+        .repositories
+        .begin_removal(&f.repo_id)
         .await
         .unwrap();
     f.manager

@@ -907,7 +907,7 @@ fn repository_removal_deletes_local_checkout_workspaces_and_leases_and_stops_com
         "ports",
         "resource_leases",
         "executions",
-        "repository_removals",
+        "repository_operations",
     ] {
         assert_eq!(
             db.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r
@@ -1111,7 +1111,13 @@ fn repository_removal_retries_partial_file_deletion_after_restart_but_rejects_re
     };
     let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
         .unwrap();
-    db.execute("INSERT INTO repository_removals(repository_id,directory_id,deleting_files) VALUES (?1,?2,1)", rusqlite::params![id, identity]).unwrap();
+    let record = serde_json::json!({"directory_id": identity, "workspace_paths": []});
+    db.execute(
+        "INSERT INTO repository_operations(subject,kind,state,record)
+            VALUES (?1,'removal','deleting_files',?2)",
+        rusqlite::params![id, record.to_string()],
+    )
+    .unwrap();
     let refused = fixture.run(&["create", id, "--branch", "too-late"]);
     assert!(!refused.status.success());
     fs::remove_dir_all(fixture.repo.join(".git")).unwrap();

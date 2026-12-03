@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -62,19 +62,16 @@ impl Move {
     /// Refuses a state the kind lacks, and a record of another kind.
     fn read(operation: Operation<RepositoryOperations>) -> Result<Self> {
         let state = operation.state()?;
-        let (id, kind) = (operation.id, operation.kind);
-        ensure!(
-            operation.record.kind() == kind,
-            "the record of the {kind} operation {id} is a {}'s",
-            operation.record.kind()
-        );
-        let RepositoryOperation::Move(record) = operation.record;
-        Ok(Self {
-            id: operation.id,
-            repository: operation.subject,
-            state,
-            record,
-        })
+        let id = operation.id;
+        match operation.record {
+            RepositoryOperation::Move(record) => Ok(Self {
+                id,
+                repository: operation.subject,
+                state,
+                record,
+            }),
+            other => bail!("the record of the move {id} is a {}'s", other.kind()),
+        }
     }
 }
 

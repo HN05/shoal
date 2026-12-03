@@ -1,17 +1,25 @@
 use super::*;
 use crate::moves::intent::tests::states;
+use crate::removal::tests::workspace_paths;
 
-/// A move for each set of states its workspaces return to.
+/// A move for each set of states its workspaces return to, and a removal
+/// for each set of workspace paths, with and without the checkout's
+/// identity.
 pub(crate) fn samples() -> Vec<RepositoryOperation> {
-    (states().into_iter().enumerate())
-        .map(|(n, states)| {
-            RepositoryOperation::Move(MoveRecord {
-                source: format!("/repo-{n}").into(),
-                destination: format!("/moved-{n}").into(),
-                source_id: "1:2".to_owned(),
-                destination_id: "1:3".to_owned(),
-                states,
-            })
+    let removals = (workspace_paths().into_iter().enumerate()).map(|(n, workspace_paths)| {
+        RepositoryOperation::Removal(RemovalRecord {
+            directory_id: (n == 0).then(|| "1:2".to_owned()),
+            workspace_paths,
         })
-        .collect()
+    });
+    let moves = (states().into_iter().enumerate()).map(|(n, states)| {
+        RepositoryOperation::Move(MoveRecord {
+            source: format!("/repo-{n}").into(),
+            destination: format!("/moved-{n}").into(),
+            source_id: "1:2".to_owned(),
+            destination_id: "1:3".to_owned(),
+            states,
+        })
+    });
+    moves.chain(removals).collect()
 }

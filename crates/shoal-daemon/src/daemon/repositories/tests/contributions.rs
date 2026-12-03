@@ -121,13 +121,15 @@ async fn a_borrowed_contribution_stays_available() {
 async fn new_work_is_refused_once_a_contribution_removal_begins() {
     let (root, manager) = manager().await;
     let repo = contribution(&manager, root.path()).await;
+    let registry = manager.claims.registry().await.unwrap();
     assert!(
         manager
             .repositories
-            .begin_contribution_removal(&repo)
+            .begin_contribution_removal(&repo, &registry)
             .await
             .unwrap()
     );
+    drop(registry);
     manager
         .start_chat((&repo.id).into(), "chat-1".into(), "claude".into(), None)
         .await

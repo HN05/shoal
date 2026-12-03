@@ -45,12 +45,6 @@ CREATE TABLE "removed_spaces" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE "repository_removals" (
-            repository_id TEXT PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
-            directory_id TEXT,
-            deleting_files INTEGER NOT NULL DEFAULT 0 CHECK(deleting_files IN (0,1))
-        , workspace_paths TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(workspace_paths)));
-
 CREATE TABLE "resource_pools" (
             scope TEXT NOT NULL, name TEXT NOT NULL, definition TEXT NOT NULL CHECK (json_valid(definition)), PRIMARY KEY(scope,name)
         );
