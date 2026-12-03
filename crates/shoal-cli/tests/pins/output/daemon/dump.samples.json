@@ -24,12 +24,14 @@
   },
   {
     "at": 1795900002,
+    "block": 42,
     "body": {
       "kind": "renamed",
       "name": "api"
     },
     "class": "journal",
-    "compressed": false,
+    "compressed": true,
+    "dictionary": 2,
     "sequence": 81236,
     "space": "6b0f8e0e-1a8f-4c47-9a63-6c1b2e9a6d10"
   },

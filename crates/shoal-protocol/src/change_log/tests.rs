@@ -14,6 +14,7 @@ fn entry(body: Option<Value>) -> Entry {
         thread: None,
         dictionary: None,
         compressed: false,
+        block: None,
         body,
     }
 }

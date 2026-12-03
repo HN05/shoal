@@ -42,6 +42,7 @@ fn entry(read: log::Entry) -> Result<Entry> {
         thread: header.thread,
         dictionary: header.dictionary,
         compressed: header.compressed,
+        block: header.block,
         body,
     })
 }

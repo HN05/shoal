@@ -15,6 +15,7 @@ fn entry(sequence: i64, space: Option<&str>) -> Entry {
         thread: None,
         dictionary: None,
         compressed: false,
+        block: None,
         body: None,
     }
 }

@@ -110,6 +110,9 @@ pub struct Entry {
     pub dictionary: Option<i64>,
     /// Whether the store keeps the body compressed.
     pub compressed: bool,
+    /// The block that keeps the entry, once it is packed with others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<i64>,
     /// None for a remove; a put of `null` keeps its body as `null`.
     #[serde(
         default,

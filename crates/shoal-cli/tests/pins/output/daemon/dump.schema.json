@@ -25,6 +25,13 @@
     "at": {
       "$ref": "#/$defs/UnixTime"
     },
+    "block": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "body": {},
     "class": {
       "$ref": "#/$defs/EntryClass"

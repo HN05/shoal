@@ -186,8 +186,8 @@ A space's process sees the units of the spaces it sees and those of no space.
 as JSON lines, the oldest entry first. Each line holds an entry's `sequence`
 number, its time `at`, its `class`, the record `kind` and `key` of a state
 entry, the `space` and `thread` it concerns, the `dictionary` its body was
-compressed against and whether it was `compressed`, then its decoded `body`. A
-remove has no body.
+compressed against and whether it was `compressed`, the `block` that keeps an
+entry packed with others, then its decoded `body`. A remove has no body.
 
 ```sh
 shoal daemon dump                        # Every entry
