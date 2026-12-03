@@ -41,10 +41,10 @@ pub(super) struct Elsewhere {
 }
 
 impl Spaces {
-    /// Where the start's facts fix it, else where placement chose it in an
-    /// earlier round, while that machine stays connected, else where
-    /// placement chooses it now, among the machines that have the
-    /// repository it `chose`.
+    /// Where placement chose it in an earlier round, while that machine
+    /// stays connected, so the answers that machine offered settle there,
+    /// else where the start's facts fix it, else where placement chooses
+    /// it now, among the machines that have the repository it `chose`.
     pub(super) async fn settling_machine(
         &self,
         daemon: &dyn Daemon,
@@ -53,6 +53,9 @@ impl Spaces {
         chosen: Option<&Chosen>,
         caller: &Caller,
     ) -> Result<Settles> {
+        if let Some(placed) = self.still_placed(daemon, dialogue).await? {
+            return Ok(placed);
+        }
         // `--here`, and an agent the caller runs its own way, need the
         // caller's machine unless the start names another, as its launch
         // records once it settles.
@@ -70,9 +73,6 @@ impl Spaces {
                 placement: None,
             })),
             Destination::Placed => {
-                if let Some(placed) = self.still_placed(daemon, dialogue).await? {
-                    return Ok(placed);
-                }
                 self.place_settling(daemon, launch, dialogue, chosen, caller)
                     .await
             }
