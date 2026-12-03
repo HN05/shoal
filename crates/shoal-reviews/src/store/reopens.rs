@@ -48,20 +48,31 @@ pub(crate) fn post_held(
     workspace: &SpaceId,
 ) -> Result<()> {
     for (thread, reason) in held(tx, id)? {
-        let reopened = (records.threads()).reopen_finding(tx, workspace, thread, &reason)?;
-        if reopened {
-            let posted = Json::<ReopenRecord>::new(Reopen { reason: None });
-            tx.execute(
-                "UPDATE review_reopens SET record=?3 WHERE review_id=?1 AND thread_id=?2",
-                params![id, thread, posted],
-            )?;
+        if (records.threads()).reopen_finding(tx, workspace, thread, &reason)? {
+            mark_posted(tx, id, thread)?;
         } else {
-            tx.execute(
-                "DELETE FROM review_reopens WHERE review_id=?1 AND thread_id=?2",
-                params![id, thread],
-            )?;
+            discard(tx, id, thread)?;
         }
     }
+    Ok(())
+}
+
+/// Record that review `id` posted its reopen of the thread `thread`.
+fn mark_posted(tx: &Write<'_>, id: ReviewId, thread: i64) -> Result<()> {
+    let posted = Json::<ReopenRecord>::new(Reopen { reason: None });
+    tx.execute(
+        "UPDATE review_reopens SET record=?3 WHERE review_id=?1 AND thread_id=?2",
+        params![id, thread, posted],
+    )?;
+    Ok(())
+}
+
+/// Drop review `id`'s reopen of the thread `thread`.
+fn discard(tx: &Write<'_>, id: ReviewId, thread: i64) -> Result<()> {
+    tx.execute(
+        "DELETE FROM review_reopens WHERE review_id=?1 AND thread_id=?2",
+        params![id, thread],
+    )?;
     Ok(())
 }
 
