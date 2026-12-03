@@ -144,11 +144,13 @@ Fish, PowerShell or Elvish.
 ```sh
 shoal skill          # Print the skill
 shoal skill --json   # The skill in its `skill` field
+shoal skill ls       # Sources, and the skills in the tools' directories
 ```
 
-The daemon installs the `shoal` skill, which says what Shoal's commands do. It
-installs it at user scope, as `shoal/SKILL.md` in the skill directory of every
-AI tool Shoal can launch: the built-in tools, `[agents.<name>]` tables and
+The daemon installs the `shoal` skill, which says what Shoal's commands do,
+and the skills of the configured [sources](#skill-sources). It installs them
+at user scope, as `<name>/SKILL.md` in the skill directory of every AI tool
+Shoal can launch: the built-in tools, `[agents.<name>]` tables and
 launch profiles. It leaves out a tool whose `[agents.<name>]` entry sets
 `enabled = false`.
 
@@ -166,11 +168,39 @@ sets a tool's directory, which Shoal creates whatever else exists.
 
 Shoal resolves each directory to its real path, so directories linked
 together, such as `~/.claude/skills` linked to `~/.agents/skills`, receive one
-copy. Each `SKILL.md` is a regular copy of the skill built into the binary, as
+copy. Each skill is a folder of regular copies, as
 [skill files](../design/modes.md#skill-files) explains.
 
 A development build leaves the user's skill directories to the installed
 Shoal.
+
+## Skill sources
+
+[`[machine.sources]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#content-sources)
+names the Git repositories and local directories Shoal installs skills from,
+on every machine whose global or shared config names them. In a source with a
+`skills` table, each `<path>/*/SKILL.md` is one skill, named by its folder.
+Shoal copies the folder's regular files and leaves out links and names that
+start with a dot.
+
+The daemon clones each Git source into its state directory with the user's Git
+credentials. It fetches it when it starts, on `shoal config reload` and every
+`fetch_minutes`, and installs once the branch moves. It reads a directory
+source in place at each install.
+
+Shoal removes the copies it installed once a skill leaves its source, the
+source leaves the config or `enabled = false` turns it off. A failed clone,
+fetch or read alerts once per error and keeps the installed copies, until
+every source reads again.
+
+When two sources supply a skill of the same name, Shoal installs neither and
+alerts, naming both. A source's skill named like a skill built into Shoal
+never installs. A `skills` list that leaves the name out of one source
+resolves either.
+
+`shoal skill ls` lists each source with its kinds, its last fetch and its
+error, and each skill with its origin: Shoal, a source, local or a clash. It
+names the tools whose directories hold each skill. Any agent may run it.
 
 ## Skill updates
 
@@ -185,10 +215,10 @@ daemon finds in neither comes from the daemon's own environment, never from
 the shell that started the agent.
 
 Shoal records the skills it manages in `.shoal-skills.json` in each skill
-directory. It replaces a managed skill whatever it holds, and removes one the
-binary no longer includes.
+directory. It replaces a managed skill whatever it holds, and removes one that
+neither the binary nor a source includes.
 
 Every other entry is a local skill, linked or copied, which Shoal never
-changes, replaces or removes. A local skill that has a built-in skill's name
-takes its place: Shoal leaves its own skill out of that directory and alerts
-once, naming it. Once the local skill goes, Shoal installs its own there.
+changes, replaces or removes. A local skill that has a managed skill's name
+takes its place: Shoal leaves its own copy out of that directory and alerts
+once, naming it. Once the local skill goes, Shoal installs its copy there.

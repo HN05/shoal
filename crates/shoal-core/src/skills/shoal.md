@@ -1312,3 +1312,7 @@ wakes. Only the user's own terminal caffeinates a machine.
 `shoal skill` prints this skill. The daemon keeps the running version
 installed in every AI tool's skill directory, and checks it before each agent
 launch.
+It also installs the skills of the sources `[machine.sources]` names, from Git
+repositories or local directories. `shoal skill ls` lists each source with
+its last fetch and error, and each skill in the tools' directories with its
+origin: Shoal, a source, local or a clash. Any agent may run it.

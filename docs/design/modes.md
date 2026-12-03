@@ -1,7 +1,7 @@
 # Modes and guidance
 
 This file covers modes, the guidance agents receive, the plan, coordinate and
-setup modes, and the `shoal` skill.
+setup modes, and the skills Shoal installs.
 [Modes and permissions](../reference/modes.md) says what each mode and rule
 does, and the
 [configuration reference](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
@@ -225,7 +225,7 @@ instructions. Config thus cannot change what it does.
 The user starts a setup to wait for its agent, so neither command waits in the
 agent queue.
 
-## The `shoal` skill
+## Skills
 
 ### Facts, not practices
 
@@ -239,9 +239,9 @@ while an installed skill stays in step with the binary.
 ### Installation
 
 [Agent skill](../reference/install.md#agent-skill) says which directories
-receive the skill.
+receive skills.
 
-The daemon installs the skill at user scope, through the `shoal-skills`
+The daemon installs skills at user scope, through the `shoal-skills`
 subsystem. It installs at startup, which an upgrade causes, and after a config
 reload. Before each agent launch, it checks the tool's directory. No install
 step is left to forget, and no agent starts on an old copy. Its availability
@@ -250,23 +250,58 @@ registers nothing.
 Skill directories describe the machine, so `[machine.agents.<name>]` names
 them and a repository cannot.
 
-A tool receives the skill only once its config home exists, so Shoal creates
+A tool receives skills only once its config home exists, so Shoal creates
 no directory for a tool the user does not use. A configured `skill_dir` shows
 by itself that the tool is in use.
 
-Shoal installs only the skills built into its binary. Every installation, a
-package manager's included, thus installs the version it runs.
+Shoal's own skills are built into its binary. Every installation, a package
+manager's included, thus installs the version it runs.
+
+### Skill sources
+
+The user's other skills come from sources: Git repositories and local
+directories that `[machine.sources]` names. Shoal installs them as it installs
+its own, into every tool's directory on every machine, so no machine needs a
+clone or an install script of its own.
+
+Sources sit under `[machine]`, in the global and shared configs only. Skill
+directories are user-wide, so a repository's committed config must not install
+skills there.
+
+A source is one location. Each kind of content it supplies is a table under it,
+so a later kind adds a table and changes no source. A source without a kind
+table is refused, so adding a repository never installs content it was not
+asked for.
+
+The daemon clones each Git source into its state directory and fetches it at
+startup, on config reload and every `fetch_minutes`. It installs after a fetch
+that moves the branch. A fetch runs beside agent launches. Only putting the
+fetched files in place waits for an install pass, so a launch never waits on
+the network.
+
+A clash installs none of its skills: two sources that supply one name would
+otherwise depend on the order Shoal reads them. A source's skill that has a
+built-in skill's name never installs, so Shoal's own skill stays in step with
+the binary. The user resolves either with a source's `skills` list, and Shoal
+alerts once per clash.
+
+A source that cannot be read, such as one that failed its first clone, may
+supply a managed skill that no source supplies now. Shoal keeps every managed
+skill until each source reads, rather than remove what a network error hid. It
+alerts once per error.
 
 ### Skill files
 
-Each installed `SKILL.md` is a regular copy, because Codex skips linked ones.
-Shoal writes each real directory once, so directories linked together share
-one copy.
+Each installed skill is a folder of regular copies, because Codex skips linked
+ones. Shoal writes each real directory once, so directories linked together
+share one copy.
 
-Each skill directory records the skills Shoal manages there. Shoal replaces
-them whatever they hold, so no installed skill falls behind the binary.
+Each skill directory records the skills Shoal manages there, with the files it
+wrote for each. Shoal replaces them whatever they hold, so no installed skill
+falls behind its source. It removes a file the skill no longer has, and a
+skill that no enabled source supplies.
 
 The record tells a managed skill from a local one, which the user put there.
 Shoal never changes, replaces or removes a local skill. A local skill that has
-a built-in skill's name wins, since the user chose it, and Shoal alerts once so
+a managed skill's name wins, since the user chose it, and Shoal alerts once so
 the user can remove it.

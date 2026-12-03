@@ -334,6 +334,36 @@ its skill there, for a tool with only a `skill_dir` too. See
 `proxy` names a [proxy](#proxies). Only Claude Code, Codex and their launch
 profiles take one, and a launch profile inherits its base's.
 
+### Content sources
+
+```toml
+[machine.sources.anthropic]
+url = "https://github.com/anthropics/skills"  # A Git repository
+branch = "main"            # Default: the remote's default branch
+fetch_minutes = 10         # How often the daemon fetches it; default 10
+[machine.sources.anthropic.skills]
+path = "skills"            # Relative to the source; default: its root
+skills = ["pdf", "xlsx"]   # Default: every skill found
+
+[machine.sources.mac]
+path = "~/mac-skills"      # A local directory, read in place
+[machine.sources.mac.skills]
+
+[machine.sources.team]
+enabled = false            # Turns a shared source off on this machine
+```
+
+A source is one location: a Git repository (`url`) or a local directory
+(`path`, absolute or starting with `~/`), never both. `branch` and
+`fetch_minutes` apply only to a `url`. A table under the source names each kind
+of content it supplies, and a source without one is refused. `enabled = false`
+leaves a source out, so a machine's own file can turn off a source the shared
+config adds.
+
+`[machine.sources.<name>.skills]` supplies skills: each `<path>/*/SKILL.md` is
+one skill, named by its folder. See
+[skill sources](../../../../../../docs/reference/install.md#skill-sources).
+
 ### Proxies
 
 ```toml
