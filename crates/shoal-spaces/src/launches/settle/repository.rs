@@ -12,7 +12,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use super::decide::{self, Asks, Chosen, Found, Registered, Step};
 use super::elsewhere::carried_origin;
-use crate::launches::destination::Machine;
+use crate::launches::destination::{Destination, Machine};
 use crate::launches::origins::named_elsewhere;
 use crate::repository::NotRegistered;
 use crate::scope::Caller;
@@ -109,9 +109,9 @@ impl Spaces {
     }
 
     /// Whether a start that found no repository needs one: its arguments
-    /// do, or the mode it names, else its default mode, as this machine
-    /// defines it. A mode this machine does not define leaves it to the
-    /// machine the start goes to.
+    /// do, or the mode it names, else its default mode, as the machine its
+    /// facts fix defines it, else this machine. A mode that machine does
+    /// not define leaves it to the machine the start goes to.
     async fn needs_repository(
         &self,
         daemon: &dyn Daemon,
@@ -125,7 +125,13 @@ impl Spaces {
             return Ok(false);
         }
         let mode = (launch.mode.clone()).unwrap_or_else(|| launches::default_mode(launch));
-        let modes = self.local_launch_modes(daemon, launch, caller).await?;
+        let modes = match self.launch_destination(daemon, launch, caller).await? {
+            Destination::Fixed(Machine::Elsewhere(machine)) => {
+                self.modes_on_machine(daemon, &machine, launch, caller)
+                    .await?
+            }
+            _ => self.local_launch_modes(daemon, launch, caller).await?,
+        };
         Ok(modes.get(mode.as_str()).is_some_and(|mode| mode.repository))
     }
 
@@ -234,15 +240,17 @@ impl Spaces {
         }
         // A mode yet to be picked reads the config the start carries, so
         // this machine clones the repository only once a step needs it.
-        let needed_now = named || launch.mode.is_some();
+        // The start's arguments, or the mode it names, need it now.
+        let needed_now = named || launch.mode.is_some() || fit::requires_repository(launch)?;
         let found = match self.carried_repository(daemon, launch, caller).await? {
             None if carries && needed_now => Some(self.registered_origin(daemon, launch).await?),
             found => found,
         };
-        // A named mode's checks read it in the launch. A mode yet to be
-        // picked keeps the fit its arguments ask for, which a named
-        // repository would narrow to the modes with one.
-        if carries && (named || launch.mode.is_some()) {
+        // The checks read it in the launch. A start whose arguments need no
+        // repository and whose mode is yet to be picked keeps the fit they
+        // ask for, which a named repository would narrow to the modes with
+        // one.
+        if carries && needed_now {
             name_carried(launch, found.as_ref());
         }
         Ok(found)

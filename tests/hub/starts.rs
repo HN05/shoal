@@ -725,6 +725,16 @@ fn start_on_terminal(
     args: &[&str],
     picked: &str,
 ) -> (std::process::Output, String, std::path::PathBuf) {
+    start_on_terminal_in(machines, None, args, picked)
+}
+
+/// [`start_on_terminal`] in the directory `dir` where given.
+fn start_on_terminal_in(
+    machines: &Machines,
+    dir: Option<&Path>,
+    args: &[&str],
+    picked: &str,
+) -> (std::process::Output, String, std::path::PathBuf) {
     let (bin, rows) = (
         machines.hub.root.path().join("bin"),
         machines.hub.root.path().join("rows"),
@@ -732,6 +742,9 @@ fn start_on_terminal(
     fake_fzf(&bin, &rows);
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
     let mut command = machines.hub.command();
+    if let Some(dir) = dir {
+        command.current_dir(dir);
+    }
     command.env("PATH", path).env("SHOAL_TEST_PICK_ID", picked);
     command.arg("start").args(args);
     // A start from the user's terminal hands it to an agent it runs here.
@@ -965,4 +978,48 @@ fn a_start_on_another_machine_in_a_mode_without_a_repository_leaves_an_originles
     let started = machines.hub.output(command.args(args).args(rest));
     assert!(started.status.success(), "{}", printed(&started));
     on_laptop(&machines, "boss", "chat");
+}
+
+#[test]
+fn a_terminal_start_on_another_machine_from_a_checkout_takes_its_repository_there() {
+    // The hub has two workspace modes, so a picker opens on the laptop's.
+    let machines = machines_with(("[modes.other]\n", &[]), "[modes.other]\n");
+    let args = [
+        "--machine",
+        "laptop",
+        "--branch",
+        "topic",
+        "--agent",
+        "pi",
+        "--",
+        "work",
+    ];
+    let repo = machines.hub.repo.clone();
+    let (started, transcript, _) = start_on_terminal_in(&machines, Some(&repo), &args, "worker");
+    assert!(
+        started.status.success(),
+        "{}\n{transcript}",
+        printed(&started)
+    );
+    on_laptop(&machines, "topic", "workspace");
+}
+
+#[test]
+fn a_start_on_another_machine_needs_a_repository_as_that_machine_defines_its_mode() {
+    // The hub defines the mode with a repository, the laptop without one.
+    let laptop_mode = "[modes.custom]\nkind = 'chat'\nrepository = false\n";
+    let machines = machines_with(("[modes.custom]\n", &[]), laptop_mode);
+    let args = [
+        "start",
+        "--machine",
+        "laptop",
+        "--mode",
+        "custom",
+        "--name",
+        "solo",
+    ];
+    let rest = ["--agent", "pi", "--json", "--", "talk"];
+    let started = machines.hub.run(&[&args[..], &rest[..]].concat());
+    assert!(started.status.success(), "{}", printed(&started));
+    on_laptop(&machines, "solo", "chat");
 }
