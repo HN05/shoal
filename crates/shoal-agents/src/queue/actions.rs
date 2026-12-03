@@ -242,6 +242,9 @@ impl Agents {
             "{} is no longer waiting",
             entry.name
         );
+        if wrapper.is_none() {
+            self.name_cancelled_restore(&entry).await;
+        }
         if let Some(space) = entry.space() {
             daemon.links().settle_agent(space);
         }

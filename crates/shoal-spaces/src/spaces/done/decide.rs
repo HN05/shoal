@@ -1,7 +1,7 @@
 //! The decisions of `shoal done` and its withdrawal: pure functions over
 //! what their transactions read and changed, which return what follows.
 use anyhow::{Context, Result, ensure};
-use shoal_protocol::{assignments::Done, threads::CloseCause};
+use shoal_protocol::{agent_ends::EndCause, assignments::Done, threads::CloseCause};
 use shoal_refs::CommitId;
 
 use super::done_notice;
@@ -103,7 +103,10 @@ pub(super) fn done(
             Followed::Closed(CloseCause::Completion),
         ))
         .then(FollowUp::ForgetLastSessions(id.clone()))
-        .then(FollowUp::CancelStoppedRestores(id.clone()))
+        .then(FollowUp::CancelStoppedRestores(
+            id.clone(),
+            EndCause::WorkDone,
+        ))
         .then(FollowUp::Notify(notice)))
 }
 

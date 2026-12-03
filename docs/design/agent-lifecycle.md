@@ -52,6 +52,10 @@ stop saves, and with it on the space's saved-agent row, and on the
 wrapper saves it with the agent. A signal or the OOM killer's end is the
 wrapper's own cause, which it saves the same way.
 
+When a stop, `shoal done` or a hand-over to another machine cancels a restore
+the agent queue holds, the agent's recovery record names that cancellation as
+its cause from then on, since the agent stays stopped for it.
+
 What wakes an asleep agent is never recorded. It follows from the cause,
 from whether the agent stopped between turns and from whether recovery's
 healthy readings hold its restore back: a load stop mid-turn waits for

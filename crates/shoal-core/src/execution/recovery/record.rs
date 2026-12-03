@@ -326,6 +326,26 @@ pub fn save_turn(
     write_record(paths, space_id, id, record).map(drop)
 }
 
+/// Name `cause`, which cancelled the restore of the agent stopped as `id`,
+/// as why it stays stopped. An execution that saved no record stopped
+/// nothing.
+pub fn save_cancellation(
+    paths: &Paths,
+    space_id: &SpaceId,
+    id: &ExecutionId,
+    cause: &EndCause,
+) -> Result<()> {
+    let path = record_path(paths, space_id, id);
+    let Some(record) = Record::load(&path)? else {
+        return Ok(());
+    };
+    let record = Record {
+        cause: Some(cause.clone()),
+        ..record
+    };
+    rewrite(&path, &record)
+}
+
 pub(super) fn write_record(
     paths: &Paths,
     space_id: &SpaceId,

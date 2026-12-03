@@ -2,7 +2,7 @@ use std::path::Path;
 
 use shoal_coordination::follow_ups::FollowUps as CoordinationFollowUps;
 use shoal_daemon_base::signals::Wake;
-use shoal_protocol::{assignments::Done, test_support, threads::CloseCause};
+use shoal_protocol::{agent_ends::EndCause, assignments::Done, test_support, threads::CloseCause};
 
 use super::{Recorded, Request, completion, done, integrated, undone};
 use crate::{
@@ -57,7 +57,7 @@ fn after_written(follow_ups: FollowUps) -> FollowUps {
             Followed::Closed(CloseCause::Completion),
         ))
         .then(FollowUp::ForgetLastSessions(id.clone()))
-        .then(FollowUp::CancelStoppedRestores(id))
+        .then(FollowUp::CancelStoppedRestores(id, EndCause::WorkDone))
 }
 
 #[test]

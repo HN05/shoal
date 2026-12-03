@@ -270,6 +270,36 @@ fn saved_agents_carry_their_agent_cause_and_turn() {
     assert!(saved.agents.iter().all(|agent| agent.stopped_at.is_some()));
 }
 
+/// A cancelled restore names what cancelled it, and keeps the rest of the
+/// record; an execution without a record saves none.
+#[test]
+fn a_cancelled_restore_names_its_cancellation_as_the_cause() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = Paths::for_test(root.path());
+    let workspace = SpaceId::from("workspace");
+    let execution = ExecutionId::from("asleep");
+    let path = record_path(&paths, &workspace, &execution);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        r#"{"agent":"claude","cause":{"kind":"idle_sleep"},"mode":"worker","stage":"stopped","turn":"idle"}"#,
+    )
+    .unwrap();
+    save_cancellation(&paths, &workspace, &execution, &EndCause::UserStop).unwrap();
+    let record = Record::load(&path).unwrap().unwrap();
+    assert_eq!(
+        (record.cause, record.stage, record.turn),
+        (
+            Some(EndCause::UserStop),
+            Some(Stage::Stopped),
+            Some(AgentState::Idle)
+        )
+    );
+    let none = ExecutionId::from("none");
+    save_cancellation(&paths, &workspace, &none, &EndCause::UserStop).unwrap();
+    assert!(!record_path(&paths, &workspace, &none).exists());
+}
+
 #[test]
 fn only_agents_outside_a_waiting_wrapper_receive_the_stopped_commands() {
     let root = tempfile::tempdir().unwrap();

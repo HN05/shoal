@@ -391,18 +391,21 @@ fn stopped_agent(
     Ok(recovery::LastSession::load(&path)?.map(|last| last.agent))
 }
 
-/// Delete the restores the daemon starts of `workspace_id`'s stopped agents.
-fn delete_stopped_restores(db: &Write<'_>, workspace_id: &SpaceId) -> Result<()> {
+/// Delete the restores the daemon starts of `workspace_id`'s stopped agents,
+/// returning their executions.
+fn delete_stopped_restores(db: &Write<'_>, workspace_id: &SpaceId) -> Result<Vec<ExecutionId>> {
     let stopped = (restores(db)?.into_iter())
         .filter(|queued| queued.space == *workspace_id && queued.restore.env.is_some());
+    let mut cancelled = Vec::new();
     for queued in stopped {
         super::store::delete_entries(
             db,
             "DELETE FROM agent_queue WHERE id=?1 RETURNING execution_id",
             [queued.id],
         )?;
+        cancelled.push(queued.execution);
     }
-    Ok(())
+    Ok(cancelled)
 }
 
 /// Return the entries `ids` that still start to their place in the queue.
@@ -732,34 +735,77 @@ impl Agents {
     }
 
     /// Cancel the restores of `workspace_id`'s stopped agents, requested,
-    /// waiting or admitted, and the restarts that would start one in a new
-    /// wrapper. Those agents stay stopped until `shoal resume`. The queue gate
-    /// keeps dispatch from queueing a request meanwhile, and a restart from
-    /// recording its restore. A restore whose agent already registered has left
-    /// the queue.
+    /// waiting or admitted, for `cause`, and the restarts that would start
+    /// one in a new wrapper. Those agents stay stopped until `shoal resume`,
+    /// their records naming `cause`. The queue gate keeps dispatch from
+    /// queueing a request meanwhile, and a restart from recording its
+    /// restore. A restore whose agent already registered has left the queue.
     pub async fn cancel_stopped_restores(
         &self,
         daemon: &dyn Daemon,
         workspace_id: &SpaceId,
+        cause: &EndCause,
     ) -> Result<()> {
         let _gate = self.claim_admission().await?;
         self.cancel_renewals(workspace_id).await;
-        self.clear_restore_requests(workspace_id)?;
+        let mut cancelled = self.clear_restore_requests(workspace_id)?;
         let id = workspace_id.to_owned();
-        (self.store)
-            .write(move |db| delete_stopped_restores(db, &id))
-            .await?;
+        cancelled.extend(
+            (self.store)
+                .write(move |db| delete_stopped_restores(db, &id))
+                .await?,
+        );
+        self.name_cancellation(workspace_id, &cancelled, cause)
+            .await;
         // An agent no longer asleep no longer works its issues.
         daemon.links().settle_agent(workspace_id);
         Ok(())
     }
 
-    /// Forget the restore requests of `workspace_id`'s stopped agents.
-    fn clear_restore_requests(&self, workspace_id: &SpaceId) -> Result<()> {
-        for (execution, _) in recovery::restore_requests(&self.paths, workspace_id)? {
-            recovery::forget_restore_request(&self.paths, workspace_id, &execution)?;
+    /// Forget the restore requests of `workspace_id`'s stopped agents,
+    /// returning their executions.
+    fn clear_restore_requests(&self, workspace_id: &SpaceId) -> Result<Vec<ExecutionId>> {
+        let requested = recovery::restore_requests(&self.paths, workspace_id)?;
+        for (execution, _) in &requested {
+            recovery::forget_restore_request(&self.paths, workspace_id, execution)?;
         }
-        Ok(())
+        Ok(requested
+            .into_iter()
+            .map(|(execution, _)| execution)
+            .collect())
+    }
+
+    /// Name `shoal queue cancel` in the record of the agent whose restore
+    /// the removed `entry` started.
+    pub(crate) async fn name_cancelled_restore(&self, entry: &QueueEntry) {
+        if entry.kind != QueueKind::Restore {
+            return;
+        }
+        if let (Some(space), Some(execution)) = (entry.space(), &entry.execution) {
+            let cancelled = std::slice::from_ref(execution);
+            (self.name_cancellation(space, cancelled, &EndCause::RestoreCancelled)).await;
+        }
+    }
+
+    /// Name `cause` in the records of the agents of `workspace_id` stopped
+    /// as `cancelled`, whose restores it cancelled, and record them anew.
+    async fn name_cancellation(
+        &self,
+        workspace_id: &SpaceId,
+        cancelled: &[ExecutionId],
+        cause: &EndCause,
+    ) {
+        if cancelled.is_empty() {
+            return;
+        }
+        for execution in cancelled {
+            if let Err(error) =
+                recovery::save_cancellation(&self.paths, workspace_id, execution, cause)
+            {
+                crate::log!("why the restore of {execution} was cancelled is unsaved: {error:#}");
+            }
+        }
+        self.record_saved(workspace_id).await;
     }
 
     /// The workspaces with a stopped agent whose restore is requested or in

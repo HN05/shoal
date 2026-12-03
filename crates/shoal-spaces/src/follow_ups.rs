@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 use anyhow::{Context, Result};
 use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
 use crate::{
@@ -39,7 +40,7 @@ pub enum FollowUp {
     RemoveDependencies,
     SettleAgents(SpaceId),
     ForgetLastSessions(SpaceId),
-    CancelStoppedRestores(SpaceId),
+    CancelStoppedRestores(SpaceId, EndCause),
     Notify(Notice),
     /// Pass the requests that a decider that ended released on to their
     /// new deciders.
@@ -163,8 +164,8 @@ impl Spaces {
             }
             FollowUp::SettleAgents(id) => daemon.assignees().settle_agents(&id),
             FollowUp::ForgetLastSessions(id) => daemon.agents().forget_last_sessions(&id).await,
-            FollowUp::CancelStoppedRestores(id) => {
-                if let Err(error) = daemon.queue().cancel_stopped_restores(&id).await {
+            FollowUp::CancelStoppedRestores(id, cause) => {
+                if let Err(error) = daemon.queue().cancel_stopped_restores(&id, &cause).await {
                     crate::log!("agent queue: {error:#}");
                 }
             }

@@ -10,6 +10,7 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent::Agent;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::executions::ProxyRetry;
 use shoal_protocol::model::{
     Execution, QueueAdmission, QueueEntry, RunningAgent, Space, StoppedSpace,
@@ -220,8 +221,12 @@ impl shoal_spaces::daemon::Queue for Manager {
     fn cancel_stopped_restores<'a>(
         &'a self,
         workspace_id: &'a SpaceId,
+        cause: &'a EndCause,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.cancel_stopped_restores(self, workspace_id))
+        Box::pin(
+            self.agents
+                .cancel_stopped_restores(self, workspace_id, cause),
+        )
     }
 
     fn check_blockers<'a>(

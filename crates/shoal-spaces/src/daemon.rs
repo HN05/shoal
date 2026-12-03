@@ -1,6 +1,7 @@
 //! What the spaces need of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
 use shoal_core::execution::recovery::SavedFile;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_store::Write;
 use shoal_store::among::Among;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -530,10 +531,11 @@ pub trait Queue: Send + Sync {
 
     fn disk_holds_back_starts(&self) -> BoxFuture<'_, Result<bool>>;
 
-    /// The stopped agents stay stopped until `shoal resume`.
+    /// The stopped agents stay stopped until `shoal resume`, for `cause`.
     fn cancel_stopped_restores<'a>(
         &'a self,
         workspace_id: &'a SpaceId,
+        cause: &'a EndCause,
     ) -> BoxFuture<'a, Result<()>>;
 
     /// Refuses blockers that name work a queued launch in `repository`, or

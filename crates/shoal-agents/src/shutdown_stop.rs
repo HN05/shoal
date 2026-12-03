@@ -364,7 +364,11 @@ impl Agents {
             if !handed.left() {
                 continue;
             }
-            if let Err(error) = self.cancel_stopped_restores(daemon, &space.id).await {
+            let moving = EndCause::Moving;
+            if let Err(error) = self
+                .cancel_stopped_restores(daemon, &space.id, &moving)
+                .await
+            {
                 log!(
                     "{} went to another machine, but its restores here stay: {error:#}",
                     space.name

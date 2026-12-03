@@ -10,6 +10,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::model::{QueueAdmission, QueueEntry, Space};
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::operations::{LaunchRequest, QueuedLaunch};
@@ -59,7 +60,11 @@ impl Queue for Empty {
         Queue::disk_holds_back_starts(&Absent)
     }
 
-    fn cancel_stopped_restores<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+    fn cancel_stopped_restores<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: &'a EndCause,
+    ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
     }
 

@@ -10,12 +10,13 @@ use crate::{
         test_support::{global_config, manager},
         workspace_files::Attacher,
     },
-    execution::recovery::record_path,
+    execution::recovery::{RecordExt as _, record_path},
     model::Workspace,
     state::QueueState::Queued,
 };
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
 use std::collections::BTreeMap;
@@ -302,13 +303,10 @@ async fn a_stop_or_completion_keeps_stopped_agents_down() {
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(queue(&manager).await.is_empty());
     assert_eq!(requested(&manager, &signalled, "requested"), None);
-    assert!(
-        record_path(
-            &manager.paths,
-            &signalled.id,
-            &ExecutionId::from("requested")
-        )
-        .exists()
+    // The record stays, naming the stop that cancelled its restore.
+    assert_eq!(
+        cause(&manager, &signalled, "requested"),
+        Some(EndCause::UserStop)
     );
 
     // A restore waiting when its assignment is done is cancelled.
@@ -335,5 +333,40 @@ async fn a_stop_or_completion_keeps_stopped_agents_down() {
         .await
         .unwrap();
     assert!(queue(&manager).await.is_empty());
-    assert!(record_path(&manager.paths, &finished.id, &ExecutionId::from("waiting")).exists());
+    assert_eq!(
+        cause(&manager, &finished, "waiting"),
+        Some(EndCause::WorkDone)
+    );
+}
+
+/// Cancelling a stopped agent's restore in the queue names that
+/// cancellation in its record.
+#[tokio::test]
+async fn a_restore_cancelled_in_the_queue_names_its_cancellation() {
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    limit_globally(&manager, 1);
+    let busy = create(&manager, &repo, "busy").await;
+    let (_running, _connection) = connected_agent(&manager, &busy).await;
+    let signalled = create(&manager, &repo, "signalled").await;
+    signal_stop(&manager, &signalled.id, "requested").await;
+    manager.agents.dispatch_queue(&*manager).await.unwrap();
+    let waiting = entry(&manager, "requested").await;
+    assert_eq!(waiting.state, Queued);
+    (manager
+        .agents
+        .queue_remove(&*manager, waiting.id.as_str(), Caller::root()))
+    .await
+    .unwrap();
+    assert_eq!(
+        cause(&manager, &signalled, "requested"),
+        Some(EndCause::RestoreCancelled)
+    );
+}
+
+/// The cause the record of the agent stopped as `execution` names; none
+/// without a record.
+fn cause(manager: &Manager, workspace: &Workspace, execution: &str) -> Option<EndCause> {
+    let path = record_path(&manager.paths, &workspace.id, &execution.into());
+    recovery::Record::load(&path).unwrap()?.cause
 }

@@ -467,16 +467,17 @@ impl Agents {
         } = stopping;
         // Before stopping, so an admission cannot start one after.
         let cancelled = self.cancel_launches(daemon, id, &keep).await?;
+        let cause = request.cause.clone();
         // Before stopping, so a restore admitted meanwhile cannot start
         // after, and again once stopped, for the request of an agent a
         // signal was ending meanwhile.
         if protected == Protected::Stop {
-            self.cancel_stopped_restores(daemon, id).await?;
+            self.cancel_stopped_restores(daemon, id, &cause).await?;
         }
         self.stop_executions_keeping(daemon, id, policy, request, protected)
             .await?;
         if protected == Protected::Stop {
-            self.cancel_stopped_restores(daemon, id).await?;
+            self.cancel_stopped_restores(daemon, id, &cause).await?;
         }
         if let Keep::LastSessions { .. } = keep {
             (self.keep_stopped_as_last_sessions(daemon, &SpaceSelector::id(id))).await?;

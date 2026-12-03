@@ -634,9 +634,11 @@ async fn a_stop_cancels_a_restart_between_its_wrappers() {
     let cancel = crate::protocol::QueuedLaunches::Cancel;
     let targets = fixture.agents.stop_targets(daemon, cancel).await.unwrap();
     assert!(targets.iter().any(|target| target.id == workspace.id));
-    (fixture
-        .agents
-        .cancel_stopped_restores(daemon, &workspace.id))
+    (fixture.agents.cancel_stopped_restores(
+        daemon,
+        &workspace.id,
+        &shoal_protocol::agent_ends::EndCause::UserStop,
+    ))
     .await
     .unwrap();
     let error = answered(restarting).await.unwrap_err();
@@ -655,9 +657,11 @@ async fn a_stop_cancels_a_restart_between_its_wrappers() {
         .restart_in_new_wrapper(daemon, &space, &after, true))
     .await;
     assert_eq!(restores_of(&fixture, after.as_str()).await, 1);
-    (fixture
-        .agents
-        .cancel_stopped_restores(daemon, &workspace.id))
+    (fixture.agents.cancel_stopped_restores(
+        daemon,
+        &workspace.id,
+        &shoal_protocol::agent_ends::EndCause::UserStop,
+    ))
     .await
     .unwrap();
     let error = answered(restarting).await.unwrap_err();
