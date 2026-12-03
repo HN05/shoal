@@ -477,23 +477,7 @@ fn undecided<T>(result: anyhow::Result<T>) -> Box<crate::daemon::approvals::Appr
 /// refused naming both, so that its command asks to reach them together.
 #[tokio::test]
 async fn a_start_refuses_an_outside_copy_and_parent_together() {
-    let (temp, manager) = manager().await;
-    let checkout = repository(temp.path(), "repo");
-    let repo = (manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None))
-    .await
-    .unwrap();
-    let mut outside_ids = Vec::new();
-    for name in ["source", "parent"] {
-        let created = manager.create_workspace(&repo.id, name.into(), None, None, None);
-        outside_ids.push(created.await.unwrap().id);
-    }
-    let given = any_space(Acting::Propose);
-    let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
-    (manager.agents.executions())
-        .issue_scope("scope".into(), caller(&lead.id))
-        .await;
+    let (_temp, manager, outside_ids) = outside_of_proposing_lead().await;
     let mut start = crate::protocol::OperationMethod::StartChild {
         parent: SpaceSelector::id(&outside_ids[1]),
         name: None,
@@ -579,23 +563,7 @@ async fn denying_any_space_revokes_a_granted_reach() {
 /// command asks to reach them together.
 #[tokio::test]
 async fn a_settled_start_refuses_its_outside_workspace_and_parent_together() {
-    let (temp, manager) = manager().await;
-    let checkout = repository(temp.path(), "repo");
-    let repo = (manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None))
-    .await
-    .unwrap();
-    let mut outside_ids = Vec::new();
-    for name in ["within", "parent"] {
-        let created = manager.create_workspace(&repo.id, name.into(), None, None, None);
-        outside_ids.push(created.await.unwrap().id);
-    }
-    let given = any_space(Acting::Propose);
-    let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
-    (manager.agents.executions())
-        .issue_scope("scope".into(), caller(&lead.id))
-        .await;
+    let (_temp, manager, outside_ids) = outside_of_proposing_lead().await;
     let launch = shoal_protocol::launches::Launch {
         in_workspace: Some(shoal_protocol::launches::SpaceChoice::Space(
             SpaceSelector::id(&outside_ids[0]),
@@ -609,4 +577,89 @@ async fn a_settled_start_refuses_its_outside_workspace_and_parent_together() {
     };
     let refused = scope::authorize(&manager, Some(&"scope".into()), &mut settle).await;
     assert_eq!(outside(refused.map(drop)), Some(outside_ids));
+}
+
+/// Adding one outside space's files to another is refused naming both.
+#[tokio::test]
+async fn adding_files_refuses_an_outside_source_and_destination_together() {
+    let (_temp, manager, outside) = outside_of_proposing_lead().await;
+    let mut add = crate::protocol::FileMethod::AddFilesFrom {
+        space: SpaceSelector::id(&outside[0]),
+        to: SpaceSelector::id(&outside[1]),
+        names: Vec::new(),
+        ids: Vec::new(),
+    };
+    let refused = scope::authorize(&manager, Some(&"scope".into()), &mut add).await;
+    assert_eq!(outside_set(refused.map(drop)), Some(sorted(outside)));
+}
+
+/// Absorbing one outside space into another is refused naming both.
+#[tokio::test]
+async fn absorbing_refuses_an_outside_space_and_target_together() {
+    let (_temp, manager, outside) = outside_of_proposing_lead().await;
+    let mut absorb =
+        crate::protocol::RemovalMethod::AbsorbSpace(Box::new(shoal_protocol::absorb::Absorb {
+            space: SpaceSelector::id(&outside[0]),
+            into: Some(SpaceSelector::id(&outside[1])),
+            method: None,
+            message: None,
+            discard_uncommitted: false,
+            force: false,
+        }));
+    let refused = scope::authorize(&manager, Some(&"scope".into()), &mut absorb).await;
+    assert_eq!(outside_set(refused.map(drop)), Some(sorted(outside)));
+}
+
+/// Moving several outside spaces is refused naming each.
+#[tokio::test]
+async fn a_move_refuses_its_outside_spaces_together() {
+    let (_temp, manager, outside) = outside_of_proposing_lead().await;
+    let order = shoal_protocol::transfer::MoveOrder {
+        spaces: outside.clone(),
+        destination: shoal_protocol::transfer::MoveDestination::Held,
+        recursive: false,
+        keep: false,
+        checkpoint: None,
+        consent: None,
+        check_only: true,
+    };
+    let lead = scope::caller_of(&manager, &"scope".into()).await.unwrap();
+    let refused = manager
+        .spaces
+        .authorize_move(&*manager, &lead, &order)
+        .await;
+    assert_eq!(outside_set(refused), Some(sorted(outside)));
+}
+
+/// Two workspaces outside the subtree of a chat whose `any_space` proposes,
+/// whose scope token is `scope`.
+async fn outside_of_proposing_lead() -> (tempfile::TempDir, std::sync::Arc<Manager>, Vec<SpaceId>) {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let mut outside = Vec::new();
+    for name in ["first", "second"] {
+        let created = manager.create_workspace(&repo.id, name.into(), None, None, None);
+        outside.push(created.await.unwrap().id);
+    }
+    let given = any_space(Acting::Propose);
+    let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
+    (manager.agents.executions())
+        .issue_scope("scope".into(), caller(&lead.id))
+        .await;
+    (temp, manager, outside)
+}
+
+/// The spaces `result` refuses as ones to ask to reach, sorted.
+fn outside_set(result: anyhow::Result<()>) -> Option<Vec<SpaceId>> {
+    outside(result).map(sorted)
+}
+
+fn sorted(mut ids: Vec<SpaceId>) -> Vec<SpaceId> {
+    ids.sort();
+    ids
 }

@@ -12,7 +12,7 @@ use super::super::{
     cleanup,
     hub_moves::Receiving,
     restore::PackageInput,
-    scope::{Caller, Scoped},
+    scope::{Caller, Scoped, confine_target},
     spaces::MovePacking,
     target_checks::{Checked, TargetCheck},
 };
@@ -22,6 +22,7 @@ use crate::{
     transfer::{MoveDestination, PackageImport, PackageSource},
 };
 use shoal_agents::executions::SpaceStop;
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// Whether `method` moves a space through a lifecycle state that an exit
@@ -454,18 +455,23 @@ impl Scoped for RemovalMethod {
                 .await
                 .map(Some),
             // Into a space its scope reaches, the user's holds taken where
-            // it may release them.
+            // it may release them. Both spaces are refused together, so that
+            // the command asks to reach both at once.
             RemovalMethod::AbsorbSpace(absorb) => {
-                manager
-                    .coordination
+                let into = (manager.coordination)
                     .ensure_selected_reached(manager, caller, absorb.into.as_mut())
-                    .await?;
+                    .await;
                 const ABSORB: &str = "scoped processes absorb only the spaces below their own";
-                (manager
-                    .coordination
-                    .workspace_below(manager, caller, &mut absorb.space, ABSORB))
-                .await
-                .map(Some)
+                let absorbed = (manager.coordination)
+                    .workspace_below(manager, caller, &mut absorb.space, ABSORB)
+                    .await;
+                let absorbed = match absorbed {
+                    Ok(space) => confine_target(manager, caller, space, false)
+                        .await
+                        .map(|()| space),
+                    Err(error) => Err(error),
+                };
+                OutsideReach::alongside(absorbed, [into]).map(Some)
             }
             // Its answer confines the spaces to those below the caller's.
             RemovalMethod::StopTargets => Ok(None),

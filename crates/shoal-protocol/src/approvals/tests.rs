@@ -283,3 +283,14 @@ fn another_refusal_wins_over_outside_spaces() {
         assert!(error.downcast_ref::<OutsideReach>().is_none(), "{error:#}");
     }
 }
+
+/// A check's value comes once the others pass, and its refusal joins theirs.
+#[test]
+fn a_check_alongside_others_keeps_its_value_or_joins_their_refusals() {
+    let (a, b) = (SpaceId::generate(), SpaceId::generate());
+    assert_eq!(OutsideReach::alongside(Ok(1), [Ok(())]).unwrap(), 1);
+    let refused = OutsideReach::alongside(outside(&[&a]).map(|()| 1), [outside(&[&b])]);
+    assert_eq!(spaces(refused.map(drop)), Some(vec![a.clone(), b.clone()]));
+    let refused = OutsideReach::alongside(Ok(1), [outside(&[&b])]);
+    assert_eq!(spaces(refused.map(drop)), Some(vec![b]));
+}

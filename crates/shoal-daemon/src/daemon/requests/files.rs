@@ -12,6 +12,7 @@ use super::super::{
 };
 use crate::protocol::{Body, FileMethod};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_spaces::workspace_files::{FilesOf, Received};
 
@@ -149,17 +150,22 @@ impl Scoped for FileMethod {
     ) -> Result<Option<&mut SpaceSelector>> {
         match self {
             FileMethod::AddFiles { space, .. } => Ok(Some(space)),
-            // The space that takes the files may run on another machine.
+            // The space that takes the files may run on another machine. It
+            // and the source are refused together, so that the command asks
+            // to reach both at once.
             FileMethod::AddFilesFrom { space, to, .. } => {
-                let id = (manager.coordination)
+                let reached = (manager.coordination)
                     .reached_space(manager, caller, to)
-                    .await?;
-                *to = SpaceSelector::id(&id);
+                    .await;
                 // Only read, so a chat adds the files of the workspace it
                 // runs in.
-                if let Some(source) = narrow_files(manager, caller, space).await? {
-                    confine_target(manager, caller, source, true).await?;
-                }
+                let read = match narrow_files(manager, caller, space).await {
+                    Ok(Some(source)) => confine_target(manager, caller, source, true).await,
+                    Ok(None) => Ok(()),
+                    Err(error) => Err(error),
+                };
+                let id = OutsideReach::alongside(reached, [read])?;
+                *to = SpaceSelector::id(&id);
                 Ok(None)
             }
             FileMethod::ReceiveFile { .. } => {

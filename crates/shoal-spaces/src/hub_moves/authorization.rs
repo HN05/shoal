@@ -11,9 +11,11 @@ use std::path::Path;
 
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
+    model::Space,
     scope::Caller,
     transfer::{MoveDestination, MoveOrder},
 };
@@ -34,22 +36,40 @@ impl Spaces {
         caller: &Caller,
         spaces: &[SpaceId],
     ) -> Result<()> {
-        for id in spaces {
-            let selector = SpaceSelector::id(id);
-            let Ok(space) = self.space(&selector).await else {
-                self.ensure_restorable_by(daemon, &selector, caller).await?;
-                continue;
-            };
-            daemon
-                .coordination()
-                .ensure_reaches(daemon.coordination_daemon(), caller, &space)
-                .await?;
+        for space in self.reached_move_spaces(daemon, caller, spaces).await? {
+            let selector = SpaceSelector::id(&space.id);
             daemon
                 .coordination()
                 .authorize_held_removal(daemon.coordination_daemon(), caller, &selector, false)
                 .await?;
         }
         Ok(())
+    }
+
+    /// The spaces of `ids` here, refusing together those outside `caller`'s
+    /// scope, so that its command asks to reach them all at once. One no
+    /// longer here must be a removed space it may restore.
+    pub(crate) async fn reached_move_spaces(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        ids: &[SpaceId],
+    ) -> Result<Vec<Space>> {
+        let (mut spaces, mut checks) = (Vec::new(), Vec::new());
+        for id in ids {
+            let selector = SpaceSelector::id(id);
+            match self.space(&selector).await {
+                Ok(space) => {
+                    let coordination = daemon.coordination();
+                    let at = daemon.coordination_daemon();
+                    checks.push(coordination.ensure_reaches(at, caller, &space).await);
+                    spaces.push(space);
+                }
+                Err(_) => checks.push(self.ensure_restorable_by(daemon, &selector, caller).await),
+            }
+        }
+        OutsideReach::together(checks)?;
+        Ok(spaces)
     }
 
     /// A copy for a joined machine of a space below `caller`'s own waits

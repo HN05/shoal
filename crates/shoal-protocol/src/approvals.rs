@@ -907,6 +907,21 @@ impl OutsideReach {
         }
         outside.map_or(Ok(()), |outside| Err(outside.into()))
     }
+
+    /// The value of `check` once the `others` of its request pass too, else
+    /// every refusal joined as [`Self::together`] joins them.
+    pub fn alongside<T>(
+        check: anyhow::Result<T>,
+        others: impl IntoIterator<Item = anyhow::Result<()>>,
+    ) -> anyhow::Result<T> {
+        match check {
+            Ok(value) => Self::together(others).map(|()| value),
+            Err(error) => {
+                Self::together(std::iter::once(Err(error)).chain(others))?;
+                unreachable!("checks with a refusal among them are refused")
+            }
+        }
+    }
 }
 
 #[cfg(test)]

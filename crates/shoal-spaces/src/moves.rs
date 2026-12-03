@@ -194,20 +194,10 @@ impl Spaces {
             caller.vouched.is_none() || order.destination == MoveDestination::Held,
             "a move another machine sends only holds its packages for that machine"
         );
-        let mut repository = None;
-        for id in &order.spaces {
-            let selector = SpaceSelector::id(id);
-            match self.space(&selector).await {
-                Ok(space) => {
-                    daemon
-                        .coordination()
-                        .ensure_reaches(daemon.coordination_daemon(), caller, &space)
-                        .await?;
-                    repository = repository.or(space.repository_id);
-                }
-                Err(_) => self.ensure_restorable_by(daemon, &selector, caller).await?,
-            }
-        }
+        let spaces = self
+            .reached_move_spaces(daemon, caller, &order.spaces)
+            .await?;
+        let repository = spaces.into_iter().find_map(|space| space.repository_id);
         daemon
             .coordination()
             .administer(daemon.coordination_daemon(), caller, order, repository)
