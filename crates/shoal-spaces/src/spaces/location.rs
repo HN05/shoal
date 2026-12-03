@@ -101,7 +101,7 @@ impl Spaces {
 
     /// The refusal of a space here that `selector` names outside `caller`'s
     /// scope, where the caller's command may ask to reach it.
-    async fn outside_here(
+    pub(crate) async fn outside_here(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,

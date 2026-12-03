@@ -92,8 +92,30 @@ async fn a_pr_launch_refuses_another_branch_issue_or_repository() {
 /// ask to reach, by its ID, not as missing.
 #[tokio::test]
 async fn a_copy_of_an_outside_workspace_asks_to_reach_it() {
+    copy_of_an_outside_workspace(None).await;
+}
+
+/// A copy of a checkpoint of a live outside workspace asks to reach it too,
+/// rather than looking for a removed one.
+#[tokio::test]
+async fn a_checkpoint_copy_of_an_outside_workspace_asks_to_reach_it() {
+    copy_of_an_outside_workspace(Some(shoal_ids::checkpoint_numbers::CheckpointNumber::new(
+        3,
+    )))
+    .await;
+}
+
+/// Refuse a copy of a live workspace outside a proposing chat's subtree,
+/// of `checkpoint` when given, as one to ask to reach.
+async fn copy_of_an_outside_workspace(
+    checkpoint: Option<shoal_ids::checkpoint_numbers::CheckpointNumber>,
+) {
     let manager = Fixture::new().await;
-    let repo = offline_machine(&manager, &manager.root).await;
+    // A repository without a remote, whose workspaces start from its own
+    // branch.
+    let path = repository(manager.root.path(), "repo");
+    let path = path.to_str().unwrap().into();
+    let repo = manager.register_repository(path, None, None).await.unwrap();
     let source = manager
         .create_workspace(&repo.id, "source".into(), None, None, None)
         .await
@@ -108,6 +130,7 @@ async fn a_copy_of_an_outside_workspace_asks_to_reach_it() {
         copy: Some(SpaceChoice::Space(
             shoal_protocol::space_names::SpaceSelector::Number(number),
         )),
+        checkpoint,
         ..launch_on_issue(&repo, None)
     };
     let copied = manager

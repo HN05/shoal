@@ -48,7 +48,12 @@ impl Spaces {
                 workspace.repository().clone(),
                 workspace.branch_or_name().to_owned(),
             ),
+            // A live workspace outside the scope is one to ask to reach,
+            // not a removed one.
             None if launch.checkpoint.is_some() => {
+                if let Some(outside) = self.outside_here(daemon, caller, &selector).await? {
+                    return Err(outside);
+                }
                 self.removed_copy(daemon, &selector, caller).await?
             }
             None => return Err(self.unseen(daemon, caller, &selector).await?),
