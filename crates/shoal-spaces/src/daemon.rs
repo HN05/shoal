@@ -866,8 +866,8 @@ pub trait Hub: Send + Sync {
     fn kept_package<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<KeptPackage>>>;
 
     /// Waits, for a bounded time, until the hub took this machine's report of
-    /// the space, so other machines find it there.
-    fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
+    /// the space, so other machines find it there. Returns whether it did.
+    fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
 
     /// Counts the threads the space opened on other machines that wait for
     /// their holder, as the hub lists them.

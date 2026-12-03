@@ -220,6 +220,8 @@ space](hub.md#one-machine-per-space) says how the hub keeps that claim.
 The source sends the package only once the hub lists the space's parent, as a
 start there waits for it. The destination drops a parent it finds neither
 there nor at the hub, so a parent created just before would otherwise be lost.
+When the hub does not list the parent in time, the space stays here, its
+agents restored.
 
 Each recorded move holds a ticket, which its destination's claims carry. A
 source may fail to learn whether the destination claimed the space. It then

@@ -122,7 +122,7 @@ impl Spaces {
 
     /// Another machine keeps a parent only once the hub lists it, and a
     /// space created here just before is listed only once this machine's
-    /// report of it settles.
+    /// report of it settles. Refuses while the hub has not listed it.
     pub(crate) async fn parent_listed(
         &self,
         daemon: &dyn Daemon,
@@ -132,7 +132,11 @@ impl Spaces {
             return Ok(());
         };
         if self.holds_space(&SpaceSelector::id(id)).await? {
-            daemon.hub().listed(id).await;
+            ensure!(
+                daemon.hub().listed(id).await,
+                "the hub has not listed the parent {id} yet, so the other machine would not \
+                 find it; try again once this machine reports to the hub"
+            );
         }
         Ok(())
     }

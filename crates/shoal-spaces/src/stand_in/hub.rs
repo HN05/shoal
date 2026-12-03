@@ -47,7 +47,7 @@ impl Hub for Alone {
         Hub::kept_package(&Absent, id)
     }
 
-    fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()> {
+    fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
         Hub::listed(&Absent, id)
     }
 

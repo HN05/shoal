@@ -154,11 +154,12 @@ impl Hub {
     /// machines find it there. A machine that started a space for another waits
     /// before it answers, so that machine can follow, attach to and name it at
     /// once. One that asks another to start a space below waits before it asks.
-    /// It stops waiting after [`LISTED_WAIT`], as when the link went down.
-    pub async fn listed(&self, id: &SpaceId) {
+    /// It stops waiting after [`LISTED_WAIT`], as when the link went down,
+    /// and returns whether the hub took it.
+    pub async fn listed(&self, id: &SpaceId) -> bool {
         let mut reported = self.reported.0.subscribe();
         let listed = reported.wait_for(|reported| reported.contains(id));
-        let _ = tokio::time::timeout(LISTED_WAIT, listed).await;
+        matches!(tokio::time::timeout(LISTED_WAIT, listed).await, Ok(Ok(_)))
     }
 
     /// Report the hub's own machine's spaces and alerts to the hub while

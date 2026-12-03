@@ -68,7 +68,7 @@ impl shoal_spaces::daemon::Hub for Manager {
         Box::pin(self.hub.kept_package(self, id))
     }
 
-    fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()> {
+    fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
         Box::pin(self.hub.listed(id))
     }
 
