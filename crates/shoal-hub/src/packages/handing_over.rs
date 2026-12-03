@@ -263,11 +263,13 @@ impl Hub {
         Handed::Stayed(why)
     }
 
-    /// Record that the space `id` stays here though this machine left it,
-    /// as the hub refused the release, and bring back what it saved.
+    /// Bring back what the space `id` saved, which stays here though this
+    /// machine left it, as the hub refused the release, then record that it
+    /// stays. A crash between the two leaves the release unconfirmed, which
+    /// the hub's answer settles.
     async fn stays_after_leaving(&self, daemon: &dyn Daemon, id: &SpaceId) {
-        self.record_handing(id, Event::Stays).await;
         self.resume_left(daemon, id).await;
+        self.record_handing(id, Event::Stays).await;
     }
 
     /// Bring back what the space `id` saved, which this machine left and
