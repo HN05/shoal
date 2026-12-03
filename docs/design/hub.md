@@ -563,7 +563,11 @@ in, go to the machine its launch names. Without one, they go to the hub's
 ## The space tree across machines
 
 The space tree may span machines, as when a space moves without its parent or
-starts elsewhere. What a space passes up reaches the nearest space above with
+starts elsewhere. A machine records the link to a parent elsewhere by ID. What
+it shows of a space, such as its status or the space a start or move opened,
+names that parent and the children elsewhere as the hub lists them.
+
+What a space passes up reaches the nearest space above with
 an agent, wherever it runs. It goes through the first space above that runs
 elsewhere, whose machine carries it on from there. Approval requests take
 deciders on the machines above after the local ones.

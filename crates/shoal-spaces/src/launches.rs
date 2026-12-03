@@ -58,6 +58,9 @@ impl Spaces {
                 placement.report(&mut launched);
                 launched
             });
+        if let Ok(launched) = &mut launched {
+            (self.add_tree_elsewhere(&**daemon, &mut launched.space)).await;
+        }
         if let (Some(pool), Ok(launched)) = (pool, &mut launched) {
             self.pool_recorded(&**daemon, pool, launched, caller).await;
         }

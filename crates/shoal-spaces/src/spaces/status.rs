@@ -91,11 +91,13 @@ impl Spaces {
                 let mut status =
                     (self.worktree_status(daemon, &SpaceSelector::id(&workspace.id))).await?;
                 add_asleep_details(daemon, &mut status.workspace).await;
+                self.add_tree_elsewhere(daemon, &mut status.workspace).await;
                 let path = status.workspace.path.clone();
                 (SpaceDetail::Workspace(Box::new(status)), path)
             }
             Err(mut chat) => {
                 add_asleep_details(daemon, &mut chat).await;
+                self.add_tree_elsewhere(daemon, &mut chat).await;
                 let checkout = self.chat_checkout_path(daemon, &chat).await?;
                 let chat = Box::new(chat);
                 (SpaceDetail::Chat { chat }, checkout)

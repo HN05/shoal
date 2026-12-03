@@ -37,6 +37,10 @@ impl shoal_spaces::daemon::Hub for Manager {
         Box::pin(self.hub.coordinator_elsewhere(self, id))
     }
 
+    fn children_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<SpaceRef>>> {
+        Box::pin(self.hub.child_refs_elsewhere(self, id))
+    }
+
     fn descendants_elsewhere<'a>(
         &'a self,
         id: &'a SpaceId,

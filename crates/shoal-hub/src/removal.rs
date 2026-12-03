@@ -98,7 +98,7 @@ impl Hub {
     /// The spaces directly below the space `id` that other machines run,
     /// each with its machine, as the hub lists them, or as it last did
     /// while it cannot be asked.
-    async fn children_elsewhere(
+    pub(crate) async fn children_elsewhere(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
@@ -173,7 +173,7 @@ impl Hub {
 }
 
 /// How a removal names `listed`, a space on another machine.
-fn space_ref(listed: &Listed) -> SpaceRef {
+pub(crate) fn space_ref(listed: &Listed) -> SpaceRef {
     SpaceRef {
         id: listed.space.id.clone(),
         name: listed.space.name.clone(),

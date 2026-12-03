@@ -56,14 +56,15 @@ impl Spaces {
             .import_moved(Package::Stream(&mut stream), &claim, receiving.resume)
             .await
         {
-            Ok(imported) => {
-                // A copy's agents start as copies, while the originals run
-                // on.
-                if let ImportedMove::Arrived { arrived, carried } = &imported
-                    && receiving.ticket.is_some()
-                {
-                    let arrived = std::iter::once(&arrived.space.id).chain(carried);
-                    self.tell_arrived(daemon, arrived, &receiving.from).await;
+            Ok(mut imported) => {
+                if let ImportedMove::Arrived { arrived, carried } = &mut imported {
+                    (self.add_tree_elsewhere(daemon, &mut arrived.space)).await;
+                    // A copy's agents start as copies, while the originals
+                    // run on.
+                    if receiving.ticket.is_some() {
+                        let arrived = std::iter::once(&arrived.space.id).chain(&*carried);
+                        self.tell_arrived(daemon, arrived, &receiving.from).await;
+                    }
                 }
                 Body::ImportedMove(imported)
             }

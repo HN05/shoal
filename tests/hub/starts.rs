@@ -141,6 +141,32 @@ fn a_space_starts_a_child_workspace_on_another_machine_that_clones_its_repositor
 }
 
 #[test]
+fn a_space_started_on_another_machine_and_its_parent_name_each_other() {
+    let machines = machines();
+    let repo = machines.hub.repo.to_str().unwrap().to_owned();
+    let started = start_in_coordinator(&machines, &[&repo, "--branch", "child"]);
+    assert!(started.status.success(), "{}", printed(&started));
+    // The start shows the workspace, then its agent's queue entry.
+    let mut shown = serde_json::Deserializer::from_slice(&started.stdout).into_iter::<Value>();
+    let space = shown.next().unwrap().unwrap();
+    assert_eq!(
+        space["parent"]["id"],
+        machines.coordinator.as_str(),
+        "{space}"
+    );
+    let child = space["id"].as_str().unwrap();
+    let status = machines.laptop.ok(&["status", child]);
+    let parent = &status["workspace"]["parent"]["id"];
+    assert_eq!(parent, machines.coordinator.as_str(), "{status}");
+    let status = machines.hub.ok(&["status", &machines.coordinator]);
+    let children = (status["workspace"]["children"].as_array().cloned()).unwrap_or_default();
+    assert!(
+        children.iter().any(|below| below["id"] == child),
+        "{status}"
+    );
+}
+
+#[test]
 fn a_start_on_another_machine_waits_for_the_preparation_there() {
     let machines = machines();
     let repo = machines.hub.repo.to_str().unwrap().to_owned();

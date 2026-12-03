@@ -846,6 +846,9 @@ pub trait Hub: Send + Sync {
     /// which may work in it.
     fn coordinator_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
 
+    /// The spaces directly below the space that other machines run.
+    fn children_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<SpaceRef>>>;
+
     /// Deepest first.
     fn descendants_elsewhere<'a>(&'a self, id: &'a SpaceId)
     -> BoxFuture<'a, Result<Vec<SpaceRef>>>;

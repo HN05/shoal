@@ -10,7 +10,7 @@ use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::{
-    model::{SpaceRef, SpaceTask},
+    model::{Space, SpaceRef, SpaceTask, WorktreePart},
     state::WorkspaceState,
 };
 pub use reads::{
@@ -117,6 +117,42 @@ impl Spaces {
 
     pub async fn tracked_agents(&self, daemon: &dyn Daemon) -> TrackedAgents {
         TrackedAgents::of(&daemon.executions().running_agent_workspaces().await)
+    }
+
+    /// Adds the parent and children of `space` that other joined machines
+    /// run, which this machine's records name by ID only, as the hub lists
+    /// them. A failed read leaves `space` as this machine reads it, since
+    /// the operation that shows it has already happened.
+    pub async fn add_tree_elsewhere<P: WorktreePart>(
+        &self,
+        daemon: &dyn Daemon,
+        space: &mut Space<P>,
+    ) {
+        let hub = daemon.hub();
+        let read = async {
+            let parent = match &space.parent {
+                Some(_) => None,
+                None => hub.parent_elsewhere(&space.id).await?,
+            };
+            anyhow::Ok((parent, hub.children_elsewhere(&space.id).await?))
+        };
+        let (parent, children) = match read.await {
+            Ok(found) => found,
+            Err(error) => {
+                crate::log!(
+                    "could not read the spaces around {} elsewhere: {error:#}",
+                    space.name
+                );
+                return;
+            }
+        };
+        if parent.is_some() {
+            space.parent = parent;
+        }
+        if !children.is_empty() {
+            space.children.extend(children);
+            space.children = by_name(std::mem::take(&mut space.children));
+        }
     }
 }
 

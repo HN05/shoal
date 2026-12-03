@@ -22,6 +22,10 @@ impl Hub for Alone {
         Box::pin(async { Default::default() })
     }
 
+    fn children_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Vec<SpaceRef>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
     fn descendants_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Vec<SpaceRef>>> {
         Box::pin(async { Ok(Default::default()) })
     }

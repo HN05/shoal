@@ -214,6 +214,19 @@ impl Hub {
         }))
     }
 
+    /// The spaces directly below the space `id` that other machines run, as
+    /// the hub lists them, or as it last did while it cannot be asked.
+    pub async fn child_refs_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> Result<Vec<SpaceRef>> {
+        let children = self.children_elsewhere(daemon, id).await?;
+        Ok((children.iter())
+            .map(|(listed, _)| crate::removal::space_ref(listed))
+            .collect())
+    }
+
     /// Refuse the space `parent`, which runs on another machine, as the parent
     /// of the space `space` of `repository`, none for a new one. Decides by
     /// what the parent's machine last reported to the hub, as a parent here is
