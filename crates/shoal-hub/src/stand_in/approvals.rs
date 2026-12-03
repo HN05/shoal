@@ -21,3 +21,19 @@ impl Approvals for Unreadable {
         Absent.pass_past_decider(request)
     }
 }
+
+/// No approval request waits here.
+pub(super) struct NoApprovals;
+
+impl Approvals for NoApprovals {
+    fn approval_requests<'a>(
+        &'a self,
+        _: Option<&'a SpaceSelector>,
+    ) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn pass_past_decider<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
+        Absent.pass_past_decider(request)
+    }
+}

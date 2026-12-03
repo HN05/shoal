@@ -43,7 +43,7 @@ impl Spaces for NoSpaces {
     }
 
     fn with_agents(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
-        Absent.with_agents()
+        Box::pin(async { Ok(HashSet::new()) })
     }
 
     fn unfinished_branches(&self) -> BoxFuture<'_, Result<HashMap<SpaceId, UnfinishedBranch>>> {

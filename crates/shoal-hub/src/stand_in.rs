@@ -28,18 +28,22 @@ use crate::{
     },
 };
 
+mod agents;
 mod alert_records;
 mod approvals;
 mod cut_off_jobs;
 mod files;
 mod global_config;
+mod links;
 mod messages;
 mod packages;
 mod queue;
+mod queue_view;
 mod registrations;
 mod saved;
 mod settings;
 mod signals;
+mod space_records;
 mod spaces;
 mod threads;
 
@@ -210,6 +214,28 @@ impl StandIn {
             queue: Box::new(queue::Idle),
             ..Self::default().without_spaces()
         }
+    }
+
+    /// A stand-in on a machine with nothing to report but its
+    /// registrations, which counts each measurement of its capacity in
+    /// `measured`.
+    pub(crate) fn reporting(measured: tokio::sync::watch::Sender<usize>) -> Self {
+        Self {
+            signals: Box::new(signals::Quiet),
+            agents: Box::new(agents::NoAgents),
+            links: Box::new(links::FollowsNothing),
+            queue_view: Box::new(queue_view::EmptyQueue),
+            saved: Box::new(saved::NothingSaved),
+            threads: Box::new(threads::NoThreads),
+            approvals: Box::new(approvals::NoApprovals),
+            queue: Box::new(queue::Measured(measured)),
+            ..Self::default().without_spaces()
+        }
+    }
+
+    /// Register `registered` here, as `repo add` does.
+    pub(crate) fn register(&self, registered: Registered) {
+        self.recorded.registered.lock().unwrap().push(registered);
     }
 
     /// This stand-in on a machine whose agents start or end as `agents`
@@ -427,7 +453,7 @@ pub(crate) struct SuppliedRecords;
 
 impl Records for SuppliedRecords {
     fn spaces(&self) -> &dyn SpaceRecords {
-        &Absent
+        &space_records::NoSpaceRecords
     }
 
     fn alerts(&self) -> &dyn AlertRecords {

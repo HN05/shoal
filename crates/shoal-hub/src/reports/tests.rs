@@ -69,3 +69,51 @@ async fn a_space_is_listed_only_once_the_hub_took_its_report() {
     hub.reported.0.send_replace(HashSet::from([id.clone()]));
     assert!(hub.listed(&id).await);
 }
+
+/// A repository registered here asks the machine to measure its capacity
+/// again, since the capacity lists what each registration launches.
+#[tokio::test]
+async fn a_repository_registered_here_measures_the_capacity_again() {
+    use shoal_core::config::Config;
+    use shoal_protocol::model::Repository;
+
+    use crate::stand_in::{self, HANG, Registered, StandIn};
+
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let own = hub.own_member().await.unwrap();
+    let (counted, _) = watch::channel(0);
+    let daemon = std::sync::Arc::new(StandIn::reporting(counted));
+    let mut reported = hub.reported.0.subscribe();
+    let (_measuring, measured) = watch::channel(Measured::default());
+    let reporting = tokio::spawn({
+        let (hub, daemon) = (hub.clone(), daemon.clone());
+        async move {
+            let sink = Sink::Hub(own);
+            hub.report_changes(&*daemon, &sink, measured).await
+        }
+    });
+    tokio::time::timeout(HANG, reported.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    daemon.register(Registered {
+        repository: Repository {
+            id: "lone".into(),
+            path: root.path().join("lone"),
+            source: "https://example.com/owner/lone".into(),
+            last_used: 0,
+            name: Some("lone".into()),
+            workspaces_dir: root.path().join("lone-workspaces"),
+            contribution: false,
+            shared_url: None,
+        },
+        local_config: None,
+    });
+    // A store write, as registering makes, wakes the report.
+    hub.hub_identity().await.unwrap();
+    tokio::time::timeout(HANG, hub.remeasure.notified())
+        .await
+        .unwrap();
+    reporting.abort();
+}
