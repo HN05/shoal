@@ -227,3 +227,29 @@ async fn a_forgotten_execution_tells_the_demos_it_ends() {
         .clone();
     assert_eq!(ended, [execution]);
 }
+
+/// An agent's execution starting wakes what watches this machine's agents,
+/// such as the hub's measurement of its capacity; a command's does not.
+#[tokio::test]
+async fn an_agent_starting_wakes_what_watches_agents() {
+    let fixture = Fixture::new().await;
+    let daemon = &*fixture.daemon;
+    let workspace = fixture.workspace("execution").await;
+    let agents = fixture.agents.signals.watch_agents();
+    (fixture.agents)
+        .begin_execution(
+            daemon,
+            workspace.id.as_str(),
+            process::capture(std::process::id()).unwrap(),
+            ExecutionKind::Command,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    assert!(!agents.has_changed().unwrap());
+    (fixture.agents)
+        .begin_agent_execution(daemon, workspace.id.as_str())
+        .await
+        .unwrap();
+    assert!(agents.has_changed().unwrap());
+}

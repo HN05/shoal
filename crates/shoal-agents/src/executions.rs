@@ -543,7 +543,9 @@ impl Agents {
             record.kind,
             record.agent_execution.clone(),
         );
-        let (home, scope_token, provisions) = self.persist_execution(record, home).await?;
+        let (home, scope_token, provisions, follow_ups) =
+            self.persist_execution(record, home).await?;
+        self.follow_up(follow_ups);
         let homes::Provisions { ports, directories } = provisions;
         let environment = home.environment(&ports, &directories);
         let receiver = connections
@@ -569,12 +571,13 @@ impl Agents {
 
     /// Reserve the execution's lifecycle, insert its running record and read
     /// its scope token and what its plan takes from `home` in one
-    /// transaction, returning the space with that.
+    /// transaction, returning the space with that. An agent's start wakes
+    /// what watches agents.
     async fn persist_execution(
         &self,
         record: ExecutionRecord,
         home: homes::Home,
-    ) -> Result<(homes::Home, ScopeToken, homes::Provisions)> {
+    ) -> Result<(homes::Home, ScopeToken, homes::Provisions, FollowUps)> {
         let ExecutionRecord {
             id,
             kind,
@@ -623,7 +626,8 @@ impl Agents {
                 if let Some(place) = &place {
                     crate::places::record_execution_place(tx, &id, space_id, place)?;
                 }
-                Ok((home, scope_token, provisions))
+                let started = FollowUps::wake_if(agent, Wake::Agents);
+                Ok((home, scope_token, provisions, started))
             })
             .await
     }

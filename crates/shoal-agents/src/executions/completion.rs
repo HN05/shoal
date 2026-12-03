@@ -207,12 +207,14 @@ pub fn agent_execution_space(tx: &Connection, id: &ExecutionId) -> Result<Option
 
 /// Retain unverified executions for recovery; only verified completion deletes
 /// the record, together with any demo it owns. An unverified end wakes the
-/// reconciliation of stopped agents.
+/// reconciliation of stopped agents, and an agent's end what watches agents.
 fn record_execution_end(tx: &Write<'_>, id: &ExecutionId, complete: bool) -> Result<FollowUps> {
+    let agent = agent_execution_space(tx, id)?.is_some();
     if complete {
         super::lifecycle::forget(tx, id, None)?;
     } else {
         super::lifecycle::mark_unknown(tx, id)?;
     }
-    Ok(FollowUps::wake_if(!complete, Wake::ExecutionUnknown))
+    let unknown = FollowUps::wake_if(!complete, Wake::ExecutionUnknown);
+    Ok(unknown.and(FollowUps::wake_if(agent, Wake::Agents)))
 }

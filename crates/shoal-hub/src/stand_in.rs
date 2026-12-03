@@ -212,6 +212,20 @@ impl StandIn {
         }
     }
 
+    /// This stand-in on a machine whose agents start or end as `agents`
+    /// says, which counts each measurement of its capacity in `measured`.
+    pub(crate) fn measuring(
+        self,
+        agents: tokio::sync::watch::Receiver<u64>,
+        measured: tokio::sync::watch::Sender<usize>,
+    ) -> Self {
+        Self {
+            signals: Box::new(signals::Watched(agents)),
+            queue: Box::new(queue::Measured(measured)),
+            ..self
+        }
+    }
+
     /// This stand-in on a machine with no spaces.
     pub(crate) fn without_spaces(self) -> Self {
         Self {

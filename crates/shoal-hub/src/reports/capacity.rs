@@ -23,6 +23,10 @@ use crate::{Hub, battery, daemon::Daemon, log, time::UnixTime};
 /// How often a machine measures its capacity.
 const MEASURE_EVERY: Duration = Duration::from_secs(15);
 
+/// How long a machine lets the agents that start or end here settle before
+/// it measures again, so a burst of them makes one measurement.
+const AGENTS_SETTLE: Duration = Duration::from_secs(1);
+
 /// How far the memory new work may use moves before a report goes.
 const MEMORY_STEP: u64 = 1 << 30;
 
@@ -49,7 +53,8 @@ struct Measurement {
 
 impl Hub {
     /// Measure this machine's capacity and runs into `measured` every
-    /// [`MEASURE_EVERY`], and at once when [told it changed](Self::capacity_changed).
+    /// [`MEASURE_EVERY`], at once when [told it changed](Self::capacity_changed),
+    /// and once the agents that start or end here [settle](AGENTS_SETTLE).
     /// Receivers hear of a measurement when the capacity moved enough to place
     /// by, when the medians changed, and the first time. A failed measurement
     /// of the capacity or the medians keeps the one before.
@@ -59,6 +64,7 @@ impl Hub {
         measured: watch::Sender<Measured>,
     ) -> Infallible {
         let mut origins = Origins::default();
+        let mut agents = daemon.signals().watch_agents();
         loop {
             let measuring = self.measure(daemon, &mut origins);
             let measurement = self.slow_record.pass("hub capacity", measuring).await;
@@ -66,6 +72,10 @@ impl Hub {
             tokio::select! {
                 () = tokio::time::sleep(MEASURE_EVERY) => {}
                 () = self.remeasure.notified() => {}
+                Ok(()) = agents.changed() => {
+                    tokio::time::sleep(AGENTS_SETTLE).await;
+                    agents.borrow_and_update();
+                }
             }
         }
     }

@@ -1051,9 +1051,12 @@ machine, as it would without a pool.
 ### Capacity reports
 
 Each machine reports its capacity with its spaces, as
-[placement](../reference/hub.md#placement) lists it. The daemon measures it at most
-every 15 seconds, and at once as a pause starts or ends. It sends a report
-when the capacity changes enough to place by. The hub places from the latest
+[placement](../reference/hub.md#placement) lists it. The daemon measures it every
+15 seconds, and at once as a pause starts or ends. It also measures a second
+after an agent starts or ends, so a burst of starts and ends makes one
+measurement, and the hub places and claims pooled starts without waiting for
+the next 15 seconds. It sends a report when the capacity changes enough to
+place by. The hub places from the latest
 report, never a live query, and keeps it in memory alone.
 
 The report lists, for each of the machine's repositories, what a launch

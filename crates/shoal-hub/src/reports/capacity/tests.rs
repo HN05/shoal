@@ -66,3 +66,26 @@ fn a_failed_measurement_says_why_until_the_machine_has_a_capacity() {
     assert!(!current.take(failed()));
     assert_eq!(current.unmeasured, None);
 }
+
+/// A burst of agents starting or ending here makes one measurement once it
+/// settles, before the regular one.
+#[tokio::test(start_paused = true)]
+async fn agents_starting_or_ending_measure_once_they_settle() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = crate::stand_in::hub(&root, shoal_core::config::Config::default()).await;
+    let (agents, watched) = watch::channel(0);
+    let (counted, mut measured) = watch::channel(0);
+    let daemon = crate::stand_in::StandIn::default().measuring(watched, counted);
+    let (sender, _receiver) = watch::channel(Measured::default());
+    let started = tokio::time::Instant::now();
+    let measuring = tokio::spawn(async move { hub.keep_measuring(&daemon, sender).await });
+    measured.wait_for(|count| *count == 1).await.unwrap();
+    for _ in 0..3 {
+        agents.send_modify(|changes| *changes += 1);
+    }
+    measured.wait_for(|count| *count == 2).await.unwrap();
+    assert!(started.elapsed() < MEASURE_EVERY, "{:?}", started.elapsed());
+    tokio::time::sleep(2 * AGENTS_SETTLE).await;
+    assert_eq!(*measured.borrow(), 2);
+    measuring.abort();
+}
