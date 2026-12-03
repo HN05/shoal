@@ -110,16 +110,17 @@ impl Spaces {
         Ok(Some(id))
     }
 
-    /// Refuses to pack a move that no claim of this daemon run carries, as
-    /// one that a worker of an earlier run asks for after a restart: the
-    /// daemon starts each worker under the claim of its move's spaces, and
-    /// finishes a move a restart cut off itself.
-    pub async fn ensure_move_claimed(&self, selector: &SpaceSelector) -> Result<()> {
+    /// Refuses to pack a move for any but a worker this daemon run started
+    /// and still runs, under the claim of its move's spaces, as one that a
+    /// worker of an earlier run asks for after a restart: the daemon
+    /// finishes a move a restart cut off itself, and a later move's claim
+    /// is no other worker's.
+    pub async fn ensure_move_claimed(&self, selector: &SpaceSelector, worker: &str) -> Result<()> {
         let space = self.space(selector).await?;
         let claimed = self
             .claims
             .is_claimed(ClaimKind::OperationStep, space.id.as_str());
-        if !claimed.await? {
+        if !self.operations.runs(worker) || !claimed.await? {
             let message = format!(
                 "no worker of this daemon carries the move of {}; Shoal finishes it",
                 space.name

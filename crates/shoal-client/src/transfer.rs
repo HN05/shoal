@@ -43,14 +43,15 @@ pub async fn export_removed(
 /// The move may delete the `unsaved` work the caller saw. The spaces stay
 /// here until [`end_moved`] ends them or [`abandon_move`] forgets the move.
 /// `again` packs again under the move's record, as only its finisher does.
-/// The move's later steps name its `ticket`.
+/// The move's later steps name its `ticket`. The operation `worker`, which
+/// the daemon started under the move's claim, packs it.
 pub async fn export_moving(
     daemon: &impl Daemon,
     space: SpaceSelector,
     unsaved: UnsavedWork,
     destination: MoveDestination,
     carrying: Carrying,
-    (again, ticket): (bool, MoveTicket),
+    (again, ticket, worker): (bool, MoveTicket, String),
 ) -> Result<ExportedSpace> {
     let method = RemovalMethod::ExportMovingSpace {
         space,
@@ -59,6 +60,7 @@ pub async fn export_moving(
         carrying,
         again,
         ticket,
+        worker,
     };
     request(daemon, method).await
 }

@@ -240,8 +240,9 @@ pub(super) async fn handle(
             carrying,
             again,
             ticket,
+            worker,
         } => {
-            manager.spaces.ensure_move_claimed(&space).await?;
+            manager.spaces.ensure_move_claimed(&space, &worker).await?;
             let packing = MovePacking {
                 unsaved,
                 destination,

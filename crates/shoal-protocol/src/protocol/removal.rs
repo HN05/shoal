@@ -158,6 +158,9 @@ pub enum RemovalMethod {
         /// The move's ticket, which its later steps name and its
         /// destination's claims carry.
         ticket: MoveTicket,
+        /// The operation whose worker packs it, which the daemon started
+        /// under the claim of the move's spaces.
+        worker: String,
     },
     /// End `space` here with the spaces below it that its move `ticket`
     /// carries, once the destination has their package. The move ends

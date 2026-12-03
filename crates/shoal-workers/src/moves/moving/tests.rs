@@ -60,7 +60,11 @@ async fn a_move_of_a_space_another_move_left_leaves_that_move_alone_child() {
         unsaved,
         destination,
         carrying,
-        (false, shoal_ids::move_tickets::MoveTicket::generate()),
+        (
+            false,
+            shoal_ids::move_tickets::MoveTicket::generate(),
+            "worker".to_owned(),
+        ),
     );
     let refused = again.await.unwrap_err();
     let code = refused

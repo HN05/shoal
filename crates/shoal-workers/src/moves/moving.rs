@@ -95,7 +95,11 @@ async fn pack(
     let space = SpaceSelector::id(&moving.id);
     let (unsaved, carrying) = (moving.unsaved.clone(), moving.carrying.clone());
     let destination = moving.destination.clone();
-    let recorded = (moving.again, moving.ticket.clone());
+    let recorded = (
+        moving.again,
+        moving.ticket.clone(),
+        steps.worker().to_owned(),
+    );
     let packing = crate::client::transfer::export_moving(
         paths,
         space,

@@ -39,6 +39,10 @@ pub trait Steps: Sync {
 
     /// Refuse to start on another space once the move is cancelled.
     fn ensure_running(&self) -> Result<()>;
+
+    /// The ID of the operation that runs the move, under whose claim the
+    /// daemon lets it pack.
+    fn worker(&self) -> &str;
 }
 
 /// A space a move takes, once checked, with the file its package goes to.

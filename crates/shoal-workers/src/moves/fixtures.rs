@@ -6,7 +6,6 @@ use crate::{client::connection::CommandPaths, protocol::operations::Step};
 use shoal_core::transfer::{Carrying, MoveDestination, MovePhase, MoveRecord};
 use shoal_daemon::test_daemon::TestDaemon;
 use shoal_protocol::removal::UnsavedWork;
-use shoal_protocol::space_names::SpaceSelector;
 
 /// Run the test helper `name` in a process of its own, without the
 /// runner's Shoal variables, which would reach the daemon in its scope.
@@ -33,6 +32,10 @@ impl Steps for Unfollowed {
     fn ensure_running(&self) -> Result<()> {
         Ok(())
     }
+
+    fn worker(&self) -> &str {
+        "unfollowed"
+    }
 }
 
 /// A daemon with a workspace whose move to `destination` wrote its package
@@ -45,21 +48,10 @@ pub(super) async fn left_move(
     let workspace = daemon.workspace("moving").await;
     let paths = CommandPaths::from(daemon.manager.paths.clone());
     let destination = destination(&daemon.manager.paths.home);
-    let space = SpaceSelector::id(&workspace.id);
     let (unsaved, carrying) = (UnsavedWork::default(), Carrying::Subtree);
     let ticket = shoal_ids::move_tickets::MoveTicket::generate();
-    // As the daemon holds for the worker it starts.
-    let claim = shoal_daemon::test_daemon::claim_move(&daemon.manager, &workspace.id).await;
-    let packing = crate::client::transfer::export_moving(
-        &paths,
-        space,
-        unsaved.clone(),
-        destination.clone(),
-        carrying.clone(),
-        (false, ticket.clone()),
-    );
-    packing.await.unwrap();
-    drop(claim);
+    let packing = (destination.clone(), ticket.clone());
+    shoal_daemon::test_daemon::export_moving(&daemon.manager, &workspace.id, packing).await;
     let phase = match destination {
         MoveDestination::Ssh(_)
         | MoveDestination::Machine(_)

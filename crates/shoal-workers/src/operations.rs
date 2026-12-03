@@ -144,4 +144,8 @@ impl crate::moves::Steps for Reporter<'_> {
     fn ensure_running(&self) -> Result<()> {
         Reporter::ensure_running(self)
     }
+
+    fn worker(&self) -> &str {
+        self.id
+    }
 }

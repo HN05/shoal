@@ -199,8 +199,9 @@ of its own:
 - A delivered move ends the spaces here.
 
 A worker that outlives a daemon restart carries no claim of the new run, so
-the daemon finishes its move as any other, and refuses the worker's export
-when the worker had not recorded the move yet. Each step names its move's ticket,
+the daemon finishes its move as any other. It lets only a worker it started,
+and still runs, pack a move, so the old worker can neither record a move nor
+pack under a later worker's claim. Each step names its move's ticket,
 which the worker chose when it recorded the move. So a step the old worker
 still asks for finds its own move where the new run left it, and never acts
 on a later move of the space.

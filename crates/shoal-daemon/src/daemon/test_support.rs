@@ -8,6 +8,7 @@ use std::{fs, sync::Arc};
 
 pub(crate) use crate::test_support::*;
 use crate::{daemon::Manager, paths::Paths};
+use shoal_ids::move_tickets::MoveTicket;
 use shoal_ids::space_ids::SpaceId;
 
 mod chats;
@@ -661,12 +662,25 @@ pub async fn move_to_file(
     Ok((exported, removal))
 }
 
-/// The claim of the move's step on the space `id`, as the daemon holds it
-/// for the worker it starts, until it drops.
-pub async fn claim_move(manager: &Manager, id: &SpaceId) -> shoal_daemon_base::claims::Claim {
-    use shoal_daemon_base::claims::{ClaimKind, Wanted};
-    let wanted = Wanted::exclusive(ClaimKind::OperationStep, [id.as_str()]);
-    manager.claims.try_take(wanted).await.unwrap().unwrap()
+/// Record the move of the space `id` to `destination` under `ticket`, and
+/// write its package, as a worker the daemon started would.
+pub async fn export_moving(
+    manager: &Manager,
+    id: &SpaceId,
+    (destination, ticket): (crate::transfer::MoveDestination, MoveTicket),
+) {
+    let packing = crate::daemon::spaces::MovePacking {
+        unsaved: Default::default(),
+        destination,
+        carrying: Default::default(),
+        again: false,
+        ticket,
+    };
+    let selector = shoal_protocol::space_names::SpaceSelector::id(id);
+    (manager.spaces)
+        .export_moving_space(manager, &selector, packing)
+        .await
+        .unwrap();
 }
 
 /// The alert numbered `id` that `manager` keeps, as a request names it.

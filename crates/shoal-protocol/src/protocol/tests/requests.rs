@@ -108,7 +108,7 @@ const REQUESTS: &[&str] = &[
     r#"{"restore_space":{"space":"fix"}}"#,
     r#"{"drop_restored_sessions":{"space":"fix"}}"#,
     r#"{"export_removed_space":{"space":"fix","file":"/work/fix.shoal","carrying":"subtree"}}"#,
-    r#"{"export_moving_space":{"space":"fix","unsaved":"all","destination":{"kind":"ssh","host":"mini","resume":true},"carrying":{"selected":["split"]},"ticket":"t1"}}"#,
+    r#"{"export_moving_space":{"space":"fix","unsaved":"all","destination":{"kind":"ssh","host":"mini","resume":true},"carrying":{"selected":["split"]},"ticket":"t1","worker":"op-1"}}"#,
     r#"{"end_moved_space":{"space":"fix","ticket":"t1"}}"#,
     r#"{"abandon_move":{"space":"fix","reason":"the import failed","ticket":"t1"}}"#,
     r#"{"deliver_move":{"space":"fix","ticket":"t1"}}"#,
