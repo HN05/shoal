@@ -1,4 +1,7 @@
+use std::collections::HashMap;
+
 use serde_json::json;
+use shoal_protocol::model::Offer;
 
 use super::*;
 use crate::forge::items::link::ItemKind;
@@ -51,9 +54,38 @@ fn several_spaces_found_without_a_terminal_are_refused_naming_each() {
     );
 }
 
+fn id(number: u64) -> SpaceId {
+    SpaceId::from(format!("space-{number}"))
+}
+
+#[test]
+fn the_picker_leaves_out_spaces_without_what_the_command_acts_on_and_lists_refused_ones_last() {
+    let judged = HashMap::from([
+        (
+            id(52),
+            Offer::Refused {
+                reason: "no agent session".into(),
+            },
+        ),
+        (id(60), Offer::Lacking),
+        (id(61), Offer::Accepted),
+    ]);
+    let spaces = vec![found(52), found(60), found(61), found(70)];
+    let offered = offered(spaces, &Offers::new(judged, None));
+    let numbers: Vec<String> = (offered.iter())
+        .map(|(space, _)| space.number.to_string())
+        .collect();
+    assert_eq!(numbers, ["61", "70", "52"]);
+    let refusals: Vec<Option<&str>> = (offered.iter())
+        .map(|(_, refusal)| refusal.as_deref())
+        .collect();
+    assert_eq!(refusals, [None, None, Some("no agent session")]);
+}
+
 #[test]
 fn the_picker_offers_each_space_by_its_id() {
-    let entries = entries(&[found(52), found(60)], Palette::stderr(true));
+    let spaces = [(found(52), None), (found(60), Some("busy".to_owned()))];
+    let entries = entries(&spaces, Palette::stderr(true));
     let ids: Vec<&str> = entries.iter().map(|(id, _)| id.as_str()).collect();
     assert_eq!(ids, ["space-52", "space-60"]);
 }

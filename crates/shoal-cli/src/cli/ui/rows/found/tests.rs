@@ -37,3 +37,21 @@ fn a_workspace_that_holds_a_resource_has_no_relation() {
         ["3  Build  mini  working"]
     );
 }
+
+#[test]
+fn a_picker_shows_the_reason_a_command_refuses_a_space_in_place_of_its_state() {
+    let spaces = [
+        (found(52, "Declare", "mini", Some("assigned")), None),
+        (
+            found(7, "Plan it", "mini", Some("opened")),
+            Some("no agent session".to_owned()),
+        ),
+    ];
+    assert_eq!(
+        judged_found_lines(&spaces, Palette::stdout(true)),
+        [
+            "52  Declare  mini  working           assigned",
+            " 7  Plan it  mini  no agent session  opened",
+        ]
+    );
+}

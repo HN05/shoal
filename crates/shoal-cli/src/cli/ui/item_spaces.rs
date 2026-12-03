@@ -1,14 +1,19 @@
 //! The space a space argument selects where it names an issue or PR: the
 //! one space the daemon's lookup finds for the item, else one picked among
 //! those it finds.
-use anyhow::{Result, bail};
+use anyhow::{Result, bail, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     model::{FoundSpace, FoundSpaces},
     space_names::SpaceSelector,
 };
 
-use super::{Entries, found_lines, pick};
+use super::{
+    Entries,
+    offers::{Offers, Shown},
+    pick,
+    rows::judged_found_lines,
+};
 use crate::{
     cli::{
         args::{
@@ -84,7 +89,16 @@ async fn item_space(ctx: &Context, item: &SpaceItem) -> Result<SpaceId> {
     match choice(item, found.spaces, ctx.interactive())? {
         Choice::One(id) => Ok(id),
         Choice::Pick(spaces) => {
-            let entries = entries(&spaces, Palette::stderr(ctx.json));
+            let offers = match &ctx.acting {
+                Some(acting) => Offers::of(ctx, acting).await,
+                None => Offers::default(),
+            };
+            let offered = offered(spaces, &offers);
+            ensure!(
+                !offered.is_empty(),
+                "{item} selects no space this command takes"
+            );
+            let entries = entries(&offered, Palette::stderr(ctx.json));
             Ok(SpaceId::from(pick(ctx, "Space> ", entries)?))
         }
     }
@@ -126,10 +140,24 @@ fn choice(item: &SpaceItem, mut spaces: Vec<FoundSpace>, interactive: bool) -> R
     }
 }
 
-fn entries(spaces: &[FoundSpace], palette: Palette) -> Entries {
+/// The spaces among `spaces` a picker offers, as the daemons judge them by
+/// the command's request: those it takes first, then those it refuses, with
+/// the reason. Those without what it acts on are left out.
+fn offered(spaces: Vec<FoundSpace>, offers: &Offers) -> Vec<(FoundSpace, Option<String>)> {
+    let mut offered: Vec<_> = (spaces.into_iter())
+        .filter_map(|space| match offers.shown(&space.id)? {
+            Shown::Taken => Some((space, None)),
+            Shown::Refused(reason) => Some((space, Some(reason.to_owned()))),
+        })
+        .collect();
+    offered.sort_by_key(|(_, refusal)| refusal.is_some());
+    offered
+}
+
+fn entries(spaces: &[(FoundSpace, Option<String>)], palette: Palette) -> Entries {
     (spaces.iter())
-        .map(|space| space.id.to_string())
-        .zip(found_lines(spaces, palette))
+        .map(|(space, _)| space.id.to_string())
+        .zip(judged_found_lines(spaces, palette))
         .collect()
 }
 

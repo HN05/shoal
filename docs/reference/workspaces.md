@@ -277,8 +277,9 @@ any machine of the hub that the item is assigned to or that opened it, within
 the caller's scope.
 
 - One space found is selected.
-- Several open a picker of only those spaces on a terminal. JSON and
-  noninteractive calls are refused with each one's number.
+- Several open a picker of only those spaces on a terminal, which offers them
+  as [Pickers](#pickers) says. JSON and noninteractive calls are refused with
+  each one's number.
 - None is refused, with no fallback to the current space or a picker of every
   space.
 

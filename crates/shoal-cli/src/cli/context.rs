@@ -32,6 +32,9 @@ pub struct Context {
     /// Emit machine-readable output and never prompt.
     pub json: bool,
     pub(in crate::cli) recent: Option<String>,
+    /// What the command sends for the space it acts on, as its declaration
+    /// says, by which a picker its handler did not build judges spaces.
+    pub(in crate::cli) acting: Option<std::sync::Arc<crate::cli::ui::Acting>>,
     /// The subcommand path, such as `["repo", "rm"]`, whose arguments
     /// refusals name.
     pub(in crate::cli) command: Vec<String>,
@@ -56,6 +59,7 @@ impl Context {
             json,
             place: None,
             recent: None,
+            acting: None,
             command: Vec::new(),
         }
     }
@@ -98,6 +102,7 @@ impl Context {
             json: self.json,
             place: None,
             recent: None,
+            acting: None,
             command: self.command.clone(),
         }
     }

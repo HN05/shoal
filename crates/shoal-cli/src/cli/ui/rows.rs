@@ -16,6 +16,7 @@ mod statuses;
 mod tree;
 
 pub use found::found_lines;
+pub(in crate::cli::ui) use found::judged_found_lines;
 pub use machines::Machines;
 pub use remote::{judged_remote_rows, remote_rows};
 pub use statuses::Statuses;

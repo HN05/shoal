@@ -300,6 +300,7 @@ pub(crate) async fn run(cli: Cli, env: crate::env::Environment, daemon: RunDaemo
         },
     };
     ctx.recent = command.recent_name();
+    ctx.acting = acting(&command).map(std::sync::Arc::new);
     let reporting = ctx.reporting();
     let daemon = Daemon {
         run: daemon,
