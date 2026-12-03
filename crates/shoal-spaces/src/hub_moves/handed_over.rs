@@ -5,7 +5,11 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{hub::packages::Departure, model::Space, state::WorkspaceState};
+use shoal_protocol::{
+    hub::packages::Departure,
+    model::{RemovedKind, Space},
+    state::WorkspaceState,
+};
 
 use super::receiving::Package;
 use crate::{
@@ -32,6 +36,7 @@ impl Spaces {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("package.shoal");
         daemon.relay().fetch_package(id, &file).await?;
+        self.wait_for_the_workspace_of(&file).await?;
         let package = Package::File(std::fs::File::open(&file)?);
         match self.import_moved(package, &Claim::Takeover, true).await? {
             ImportedMove::Arrived { arrived, carried } => {
@@ -61,6 +66,25 @@ impl Spaces {
             }
             ImportedMove::Refused { error } => bail!("{error}"),
             ImportedMove::Recorded { .. } => bail!("the import here recorded the space as removed"),
+        }
+    }
+
+    /// Wait until the workspace in whose worktree the chat the package
+    /// `file` holds ran is prepared here, when it is here: an import or a
+    /// takeover that brought it may still run its setup, and a chat opens
+    /// only in a ready workspace.
+    async fn wait_for_the_workspace_of(&self, file: &std::path::Path) -> Result<()> {
+        let mut input = std::io::BufReader::new(std::fs::File::open(file)?);
+        let manifest = crate::transfer::read_manifest(&mut input)?;
+        let RemovedKind::Chat { chat } = &manifest.space.record.kind else {
+            return Ok(());
+        };
+        let Some(workspace) = &chat.workspace else {
+            return Ok(());
+        };
+        match self.find_space(&workspace.id).await? {
+            Some(here) => self.wait_until_prepared(&here).await,
+            None => Ok(()),
         }
     }
 

@@ -825,7 +825,9 @@ continued the workspace ended, since the import prepares the worktree after
 its claim. It goes to the machine that claimed the workspace. A claim whose
 answer was lost keeps the hand-over continuing, and the hub asks that machine
 again as the hand-overs next change, as once its link opens. A machine asked
-again for a space it already has answers once the space's worktree is made.
+again for a space it already has answers once the space is prepared. A
+machine asked to continue a chat whose workspace it already has, as after a
+direct takeover of that workspace, waits until the workspace is prepared.
 
 A placement its machine never released holds no other machine back: once
 that machine is away, a takeover goes ahead as it would without one.
