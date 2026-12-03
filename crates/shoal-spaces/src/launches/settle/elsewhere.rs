@@ -29,6 +29,8 @@ pub(super) enum Settles {
     /// names from the next round on.
     Placed(Box<Decision>),
     Elsewhere(Elsewhere),
+    /// The machine placement chose in an earlier round dropped out.
+    DroppedOut(MemberId),
 }
 
 /// Another machine that settles the rest of a start, and whether the hub's
@@ -101,24 +103,24 @@ impl Spaces {
         Ok(integration.detached().is_some())
     }
 
-    /// The machine placement chose in an earlier round, unless it dropped
-    /// out since.
+    /// The machine placement chose in an earlier round. One that dropped
+    /// out since answers so, for the caller to take back the answers it
+    /// offered before placement chooses again.
     async fn still_placed(
         &self,
         daemon: &dyn Daemon,
         dialogue: &Dialogue,
     ) -> Result<Option<Settles>> {
-        let Some(placed) =
-            (dialogue.placed.as_ref()).filter(|placed| !dialogue.skipped.contains(&placed.machine))
-        else {
+        let Some(placed) = dialogue.placed.as_ref() else {
             return Ok(None);
         };
+        let dropped = Some(Settles::DroppedOut(placed.machine.clone()));
         let Ok((machine, own)) = daemon
             .machines()
             .named_machine(placed.machine.as_ref())
             .await
         else {
-            return Ok(None);
+            return Ok(dropped);
         };
         Ok(match (own, machine.connected) {
             (true, _) => Some(Settles::Here),
@@ -126,7 +128,7 @@ impl Spaces {
                 machine: Box::new(machine),
                 placement: Some(placed.clone()),
             })),
-            (false, false) => None,
+            (false, false) => dropped,
         })
     }
 
@@ -287,6 +289,11 @@ impl Spaces {
         self.copy_settling(daemon, &mut launch, caller).await?;
         self.forwarded_spaces(daemon, &mut launch, caller).await?;
         unname_repository(&mut launch);
+        // A repository the start names stays named, by its origin's URL, so
+        // that machine offers only the modes that take one.
+        if named {
+            launch.repository = carried.origin.clone();
+        }
         launch.machine = None;
         launch.forwarded = Some(carried);
         let settle = LaunchMethod::Settle {

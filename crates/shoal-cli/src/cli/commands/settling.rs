@@ -58,14 +58,16 @@ pub(in crate::cli::commands) async fn settle(
             Settling::Settled(settled) => return Ok(Outcome::Settled(settled)),
             Settling::Open(open) => open,
             Settling::Placed { decision } => {
-                // A machine that dropped out since leaves its answers.
-                let moved = (dialogue.placed.as_ref())
-                    .is_some_and(|placed| placed.machine != decision.machine);
-                if moved {
-                    forget_settled_answers(launch, &given);
-                    dialogue.source = None;
-                }
                 dialogue.placed = Some(decision);
+                continue;
+            }
+            // The machine placement chose dropped out between rounds, so
+            // placement chooses again without it, asking afresh.
+            Settling::DroppedOut { machine } => {
+                dialogue.skipped.push(machine);
+                dialogue.placed = None;
+                dialogue.source = None;
+                forget_settled_answers(launch, &given);
                 continue;
             }
         };
@@ -74,6 +76,17 @@ pub(in crate::cli::commands) async fn settle(
             Answered::Resume(workspace) => return Ok(Outcome::Resume(workspace)),
         }
     }
+}
+
+/// Takes back the answers a machine that no longer settles the start
+/// offered, its mode, agent, branch and stopped agent, so the machine
+/// placement chooses next offers its own. What every machine reads alike,
+/// such as the repository and the spaces the start names, stays answered.
+pub(in crate::cli::commands) fn forget_settled_answers(launch: &mut Launch, given: &Launch) {
+    launch.mode = given.mode.clone();
+    launch.agent = given.agent.clone();
+    launch.branch = given.branch.clone();
+    launch.replace = given.replace;
 }
 
 /// The answer to an open choice, or the stopped agent resumed instead.

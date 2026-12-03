@@ -222,6 +222,12 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Option<RepositoryId>> {
         let carries = carried_origin(launch).is_some();
+        // A start that names its repository names it by the origin it
+        // carries, which this machine names as its own.
+        let named = carries && launch.repository.as_deref() == carried_origin(launch);
+        if named {
+            launch.repository = None;
+        }
         // A mode without a repository goes without the one it carries.
         if carries && !self.carried_needed(daemon, launch, caller).await? {
             return Ok(None);
@@ -233,7 +239,7 @@ impl Spaces {
         // A named mode's checks read it in the launch. A mode yet to be
         // picked keeps the fit its arguments ask for, which a named
         // repository would narrow to the modes with one.
-        if carries && launch.mode.is_some() {
+        if carries && (named || launch.mode.is_some()) {
             name_carried(launch, found.as_ref());
         }
         Ok(found)

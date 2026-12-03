@@ -111,6 +111,10 @@ pub enum Settling {
     /// The hub's placement chose `decision`'s machine, which the caller
     /// names as its dialogue's `placed` from the next round on.
     Placed { decision: Box<Decision> },
+    /// The machine the dialogue's `placed` names dropped out, so the caller
+    /// skips it, takes back the answers it offered, and places the start
+    /// again.
+    DroppedOut { machine: MemberId },
 }
 
 /// A settled start, with how its caller runs or attaches to its agent. The

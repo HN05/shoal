@@ -177,6 +177,9 @@ impl Spaces {
             Settles::Placed(decision) => {
                 return Ok(ControlFlow::Break(Settling::Placed { decision }));
             }
+            Settles::DroppedOut(machine) => {
+                return Ok(ControlFlow::Break(Settling::DroppedOut { machine }));
+            }
             Settles::Elsewhere(elsewhere) => Some(elsewhere),
         };
         if let Some(elsewhere) = elsewhere {
