@@ -43,7 +43,7 @@ impl Links {
     /// a read of each, unless one already read its item, for a caller
     /// holding the space's item claim. An item the forge does not read in full
     /// is left to the next poll.
-    pub async fn start_linked_watches_gated(
+    pub(crate) async fn start_linked_watches_gated(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
