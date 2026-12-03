@@ -21,8 +21,11 @@ pub(super) enum Fixed {
     Priorities,
     /// The reasoning efforts of the typed agent's tool.
     Efforts,
-    /// `KEY=VALUE` permission assignments.
-    Permissions,
+    /// `KEY=VALUE` permission assignments, with `KEY=mode`, which drops a
+    /// value given before, where `drops`.
+    Permissions {
+        drops: bool,
+    },
     ConfigKeys,
     /// `config set`'s `KEY VALUE` pairs, which complete only their keys.
     ConfigAssignments,
@@ -49,7 +52,7 @@ impl Typed {
             Fixed::Agents => self.launchable_agents(),
             Fixed::Priorities => Priority::names().map(str::to_owned).collect(),
             Fixed::Efforts => owned(ai::efforts(self.agent.as_deref())),
-            Fixed::Permissions => permission_assignments(current),
+            Fixed::Permissions { drops } => permission_assignments(current, drops),
             Fixed::ConfigAssignments if !self.assignments_before.is_multiple_of(2) => vec![],
             Fixed::ConfigKeys | Fixed::ConfigAssignments => self.settings().config_keys.clone(),
             Fixed::Reactions => AllowedReactions::github(true).names,
@@ -71,9 +74,9 @@ impl Typed {
 
 /// The `--permission` assignments that continue `current`: `KEY=` for each
 /// key it may still name, and once it names one key, that key's `KEY=VALUE`
-/// pairs. No single candidate thus ends in `=`, which a shell would follow
-/// with a space.
-pub(super) fn permission_assignments(current: &str) -> Vec<String> {
+/// pairs, `KEY=mode` among them where `drops`. No single candidate thus ends
+/// in `=`, which a shell would follow with a space.
+pub(super) fn permission_assignments(current: &str, drops: bool) -> Vec<String> {
     let keys: Vec<PermissionKey> = (PermissionKey::ALL.iter().copied())
         .filter(|key| key.as_str().starts_with(current))
         .collect();
@@ -85,9 +88,15 @@ pub(super) fn permission_assignments(current: &str) -> Vec<String> {
         (None, _) => None,
     };
     match named {
-        Some(key) => (PermissionChange::values(key).into_iter())
-            .map(|value| format!("{key}={value}"))
-            .collect(),
+        Some(key) => {
+            let values = match drops {
+                true => PermissionChange::values(key),
+                false => key.values(),
+            };
+            (values.into_iter())
+                .map(|value| format!("{key}={value}"))
+                .collect()
+        }
         None => keys.iter().map(|key| format!("{key}=")).collect(),
     }
 }

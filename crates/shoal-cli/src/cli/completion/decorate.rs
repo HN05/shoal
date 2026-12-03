@@ -108,7 +108,9 @@ pub(super) fn completion_of(id: &str, parent: &str, name: &str) -> Option<Comple
         ("agent", _, "start") | ("agent", "review", "run") => Fixed::Agents,
         ("priority", _, _) => Fixed::Priorities,
         ("effort", _, _) => Fixed::Efforts,
-        ("permissions", _, _) => Fixed::Permissions,
+        // A new agent has no value to drop.
+        ("permissions", "", "start") => Fixed::Permissions { drops: false },
+        ("permissions", _, _) => Fixed::Permissions { drops: true },
         ("assignments", "config", "set") => Fixed::ConfigAssignments,
         ("keys", "config", "unset") => Fixed::ConfigKeys,
         ("reaction", _, "react") => Fixed::Reactions,

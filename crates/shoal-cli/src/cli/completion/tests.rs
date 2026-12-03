@@ -199,12 +199,12 @@ fn priority_completes_its_names_and_not_its_numbers() {
 
 #[test]
 fn a_permission_completes_its_key_then_that_keys_values() {
-    let every = permission_assignments("");
+    let every = permission_assignments("", true);
     assert!(every.iter().all(|key| key.ends_with('=')), "{every:?}");
     assert!(every.contains(&"push=".to_owned()), "{every:?}");
     // Two keys still match, so neither is named yet.
     assert_eq!(
-        permission_assignments("issue_o"),
+        permission_assignments("issue_o", true),
         ["issue_open=", "issue_other_repositories="]
     );
     // One key matches, so its values complete at once rather than a lone
@@ -216,17 +216,40 @@ fn a_permission_completes_its_key_then_that_keys_values() {
         "push=direct",
         "push=mode",
     ];
-    assert_eq!(permission_assignments("pu"), push);
-    assert_eq!(permission_assignments("push="), push);
+    assert_eq!(permission_assignments("pu", true), push);
+    assert_eq!(permission_assignments("push=", true), push);
     assert_eq!(
-        fixed_values(Typed::default(), Fixed::Permissions, "push=p"),
+        fixed_values(
+            Typed::default(),
+            Fixed::Permissions { drops: true },
+            "push=p"
+        ),
         ["push=propose"]
     );
     assert_eq!(
-        permission_assignments("decide="),
+        permission_assignments("decide=", true),
         ["decide=deny", "decide=direct", "decide=mode"]
     );
-    assert_eq!(permission_assignments("unknown="), Vec::<String>::new());
+    assert_eq!(
+        permission_assignments("unknown=", true),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_new_agents_permission_completes_no_value_to_drop() {
+    assert_eq!(
+        completion_for(&["start"], "permission"),
+        Some(Completion::Fixed(Fixed::Permissions { drops: false }))
+    );
+    assert_eq!(
+        completion_for(&["resume"], "permission"),
+        Some(Completion::Fixed(Fixed::Permissions { drops: true }))
+    );
+    assert_eq!(
+        permission_assignments("decide=", false),
+        ["decide=deny", "decide=direct"]
+    );
 }
 
 #[test]
