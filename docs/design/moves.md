@@ -139,7 +139,9 @@ space that cannot be copied is reported, and the rest are copied.
 
 A move that would stop the agent that asked for it waits for that agent's turn
 to end, as a conversion does. Stopping the agent mid-turn would cut off the
-command that asked. The daemon records the waiting move, so a restart keeps it.
+command that asked. The daemon records the move as waiting, so a restart keeps
+it, and starts it once the turn ends. When the space stays here, its agent
+hears why.
 
 ### Agents during a move
 
@@ -152,31 +154,90 @@ here as before.
 
 ### Recovery
 
-The daemon records each space's move before any agent stops. The record holds
-the destination and the stopped work its spaces saved. Once the package is
-written, the record also holds its checkpoints and the move's phase. The worker
-holds a lock on the space while it moves the space.
+Each side of a move records its part as one state, before the effect that its
+step starts on another machine. A failure then leaves each side in a state
+that says what may have happened, and the daemon finishes the move from there
+instead of guessing. [The spec](#the-spec) models the three sides together.
 
-A recorded move whose lock is free lost its worker. The daemon then finishes
-the move from the phase its record reached, in a worker of its own, instead of
-guessing:
+#### The source
 
-- A package that left ends the spaces here.
-- A package of which nothing left moves again.
-- An import that may have happened leaves the agents stopped on both machines,
-  as a dropped connection does. On a joined machine, the hub settles it
-  instead.
+The daemon records each space's move as an operation of the spaces'
+operations table before any agent stops. Its record holds the destination,
+the move's ticket and the stopped work the spaces saved, and once the package
+is written, its checkpoints. Its child rows name the spaces the move takes,
+and the spaces below that a move to a joined machine leaves here to link
+again. Its state is one of:
 
-A worker that outlives a daemon restart finishes its move itself. It loses only
-the reports its followers would have read.
+- `waiting`: the move waits for the turn of the agent that asked for it, and
+  nothing has stopped.
+- `packing`: the agents stop and the package is written. Nothing has left
+  this machine.
+- `delivering`: the package goes to its destination, which may import it.
+- `settling`: whether a joined machine claimed the space is unknown until the
+  hub settles the move.
+- `delivered`: the destination has the package, so the spaces end here.
+
+The move ends from any state. Its spaces end here, or stay here with their
+agents' restores queued, or, when the destination may have them, stay with
+their agents stopped.
+
+A [claim](daemon.md#claims) of the daemon run carries out each step. The
+daemon takes one on the move's spaces when it starts the move's worker, and
+holds it until the worker ends. A read of a package Shoal holds for its
+reader holds one too. Startup releases the claims of earlier runs, and the
+daemon finishes each move that no claim carries from its state, in a worker
+of its own:
+
+- A waiting move starts once the agent's turn ended.
+- A move that packs packs again. One whose package waits for the joined
+  machine or the command that reads it waits as long as Shoal holds the
+  package for that reader, then stays here.
+- A move that delivers over SSH, or to what read its package, leaves the
+  agents stopped on both machines, since the import may have happened, as a
+  dropped connection does.
+- A move that delivers to a joined machine, or settles, asks the hub.
+- A delivered move ends the spaces here.
+
+A worker that outlives a daemon restart carries no claim of the new run, so
+the daemon finishes its move as any other. Each step the old worker still
+asks for finds the move where the new one left it, and goes no further.
+
+#### The destination
+
+The destination records, with the space's removal record, that its import
+claims the space with the move's ticket, before it claims it at the hub. The
+operation ends once the claim stands, and goes with the record when the hub
+refuses it. When the claim's answer never came, both stay. A restore of the
+record then claims the space again with the ticket first, so the hub's answer
+says what the first claim did.
+
+#### The hub
+
+The hub records each ticket's outcome as an operation of its own: claimed,
+once the destination claimed the space with it, or fenced, once the source
+settled the move before any such claim. A claim repeated with a claimed ticket
+stands, and a claim with a fenced one is refused. A settle reads the ticket's
+outcome before it fences it. The hub keeps each outcome for 30 days, far
+longer than an import takes.
+
+#### The spec
+
+`crates/shoal-spaces/specs/moves.qnt` models one move of a space between
+joined machines: the three sides' states, the claims that carry the source's
+steps, a lost answer, a restart and a restore on either side. Its invariants
+say that the space's agent never runs on both machines, that the space is
+never lost, and that neither side ends or opens it before the hub records
+the destination's claim. A scenario covers each failure a review found in
+the moves before their states were recorded. The spaces spec imports the
+move's states and decisions from it.
 
 ## Delivery
 
 ### To a file
 
 `-o <file>` has the daemon write the package. `-o -` hands the package to the
-command instead. The command holds the move's lock and ends the spaces once it
-has copied the package.
+command instead. Shoal holds the package for the command as for a joined
+machine that reads it, and the command ends the spaces once it has copied it.
 
 `-o` writes where the command runs. When another joined machine has the space,
 or keeps its removal record, that machine only packs it. It holds the package
@@ -225,10 +286,11 @@ agents restored.
 
 Each recorded move holds a ticket, which its destination's claims carry. A
 source may fail to learn whether the destination claimed the space. It then
-asks the hub to settle the move. The hub answers from its claims and owners.
-When the destination has not claimed the space, the hub refuses that ticket's
-later claims. So an import still running there cannot take the space after its
-source restored it.
+records the move as settling and asks the hub to settle it. The hub answers
+from the ticket's outcome, or else from its claims and owners. When the
+destination has not claimed the space, the hub fences the ticket and refuses
+its later claims. So an import still running there cannot take the space
+after its source restored it.
 
 While the hub cannot be asked, the source keeps the agents stopped and asks
 again instead of guessing. So the agents never run on both machines.
@@ -236,13 +298,16 @@ again instead of guessing. So the agents never run on both machines.
 #### Removed spaces
 
 A removed space's record moves through the same delivery and claim. It goes in
-one daemon request without a recorded move, since no agent runs and nothing
-ends here. The destination's daemon records the space as removed without
-opening it.
+one daemon request, since no agent runs and nothing ends here. The
+destination's daemon records the space as removed without opening it.
 
-The source forgets the record once the claim stands, or once the hub says it
-does. A source that stops before it learns keeps the record, as an export to a
-file does.
+The source records, on each record the package holds, that it goes before the
+package leaves, and that it settles when the destination cannot say whether
+it claimed it. It forgets the record once the claim stands, or once the hub
+says it does. A record the destination did not claim stays here. A source that
+stops before it learns keeps the record, still settling. A restore of a record
+that settles asks the hub first, and opens it only once the hub says the space
+stayed here.
 
 ## The import
 

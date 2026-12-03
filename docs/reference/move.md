@@ -255,6 +255,8 @@ When the destination cannot say how its import went, as when the link drops,
 the move asks the hub whether it claimed the space. While the hub cannot be
 asked, the agents stay stopped here and the move asks again every 30 seconds.
 Once the hub answers, a machine that did not claim the space no longer can.
+When the destination's claim got no answer, it keeps the space's record, and
+`shoal restore <id>` there claims the space again before it opens it.
 
 `--keep` copies the spaces there as new spaces, without a claim.
 
@@ -264,8 +266,8 @@ A removed space's record moves to the joined machine too. That machine records
 the space as removed under its ID and claims it at the hub, so
 `shoal restore <id>` opens it there. This machine forgets the record once the
 claim stands. It keeps the record when the claim is refused. When the
-destination could not report the arrival, this machine refuses to restore the
-space until the hub settles it.
+destination could not report the arrival, `shoal restore <id>` here asks the
+hub first, and opens the space only once the hub says it stayed here.
 
 ### Agents moving spaces
 

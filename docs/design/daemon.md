@@ -369,22 +369,23 @@ the store, such as Git, simctl and file writes, and the daemon's exits.
 ### Operations recorded in the store
 
 A workflow that takes several steps and must survive a restart, such as a
-conversion, an agent's restart or a repository's move or removal, records
-its progress as an operation in its subsystem's operations table. A workflow
-whose steps all fit in one transaction, or whose loss on restart changes no
-outcome, keeps none. A record of something finished, such as a removed
-space, keeps a table of its own.
+conversion, a space's move, an agent's restart or a repository's move or
+removal, records its progress as an operation in its subsystem's operations
+table. A workflow whose steps all fit in one transaction, or whose loss on
+restart changes no outcome, keeps none. A record of something finished, such
+as a removed space, keeps a table of its own.
 
-`shoal-store` declares the table's shape once: its subject, a space or a
-repository, its kind, its state, the claim of the step that runs, its record
-and when it was created. Each subsystem's schema makes its table from that
+`shoal-store` declares the table's shape once: its subject, such as a space,
+a removed space's record or a hub's machine, its kind, its state, the claim
+of the step that runs, its record and when it was created. Each subsystem's schema makes its table from that
 declaration. Kinds and states are values its
 [closed sets](#closed-sets) decode, with no SQL `CHECK`, so a new workflow
 or step adds variants in code and no migration.
 
 Each kind declares its states and its moves with
 [`lifecycle!`](#transactions), keyed by kind, and its state changes only
-through that transition. A pure decision of the kind takes its state, its
+through that transition. A kind whose state is an outcome that never
+changes, such as a move ticket's at the hub, declares no moves. A pure decision of the kind takes its state, its
 record and an event, and returns its next state, the change of its record
 and the step that follows, as the [functional core](#functional-core)
 describes. The record is one enum by kind, pinned as any record is.

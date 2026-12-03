@@ -123,6 +123,10 @@ agent belongs to, so a second copy that a move leaves behind carries only its
 presence. Its claims are holds, threads that wait and queued launches;
 proposals, pushes, conversions and merge runs are left out.
 
+`crates/shoal-spaces/specs/moves.qnt` models a move's three sides across the
+machines, as [moves](moves.md#the-spec) says, and the spaces spec imports its
+states and decisions.
+
 Each spec sits in the `specs/` directory of the crate whose decisions it
 models. A spec that spans subsystems lives in `shoal-daemon`, as a test
 across subsystems does: the spaces spec spans agents, spaces and removal. A
