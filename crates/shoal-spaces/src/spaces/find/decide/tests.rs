@@ -205,3 +205,5 @@ fn a_space_that_owns_the_number_in_two_repositories_needs_its_url() {
     let found = found_ids(&wanted(LinkKind::Issue, OTHER_ISSUE), &here, None).unwrap();
     assert_eq!(found, [("both".to_owned(), Some(ItemRole::Opened))]);
 }
+
+mod properties;
