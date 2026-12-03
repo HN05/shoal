@@ -42,7 +42,7 @@ impl Hub {
         (space, within): (&Space, Option<&SpaceId>),
     ) -> Result<Option<Destination>> {
         self.ensure_package_room(daemon).await?;
-        self.handovers.leaves(own);
+        self.record_leaving(own, true).await?;
         let start = self.keep_own_package(daemon, own, (space, within)).await?;
         let destination = (self.destination(daemon, own, (within, Some(start.clone())))).await?;
         if let Some(destination) = &destination {
@@ -125,6 +125,9 @@ impl Hub {
             Ok(own) => own,
             Err(error) => return log!("hub: could not read its own machine to stay: {error:#}"),
         };
+        if let Err(error) = self.record_leaving(&own, false).await {
+            log!("hub: could not record that its own machine stays: {error:#}");
+        }
         self.handovers.stays(&own);
         self.retire_own(daemon, &own).await;
     }

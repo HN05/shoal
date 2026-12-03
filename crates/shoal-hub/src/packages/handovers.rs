@@ -19,7 +19,7 @@ use super::{Continuation, Sent};
 use crate::{
     Hub,
     daemon::Daemon,
-    log,
+    log, members,
     session::unexpected,
     streams::{Outgoing, Streams},
 };
@@ -43,7 +43,7 @@ impl Hub {
         streams: (&Streams, u64),
     ) -> Result<()> {
         let (out, up) = self.accept_package(&**daemon, &sent, streams).await?;
-        self.handovers.leaves(&sent.member);
+        self.record_leaving(&sent.member, true).await?;
         let (hub, daemon) = (self.clone(), daemon.clone());
         tokio::spawn(async move {
             let (space, from) = (sent.space.clone(), sent.member.clone());
@@ -249,11 +249,11 @@ impl Hub {
     /// own machine, else over its link.
     async fn retire_after_continuing(self: &Arc<Self>, daemon: &dyn Daemon, from: &MemberId) {
         match self.own_member().await {
-            Ok(own) if &own == from && !self.handovers.is_leaving(from) => {
+            Ok(own) if &own == from && !self.is_leaving(from).await => {
                 self.retire_own(daemon, from).await;
             }
             Ok(own) if &own == from => {}
-            _ => self.retire_while_staying(from),
+            _ => self.retire_while_staying(from).await,
         }
     }
 
@@ -263,15 +263,40 @@ impl Hub {
     /// later.
     pub(crate) async fn hear_stay(self: &Arc<Self>, member: &MemberId) {
         self.hear_back(member).await;
+        if let Err(error) = self.record_leaving(member, false).await {
+            log!("hub: could not record that machine {member} stays: {error:#}");
+        }
         self.handovers.stays(member);
-        self.retire_while_staying(member);
+        self.retire_while_staying(member).await;
+    }
+
+    /// Record whether `member` is leaving: it hands its spaces over, or it
+    /// stays after all.
+    pub(super) async fn record_leaving(&self, member: &MemberId, leaving: bool) -> Result<()> {
+        let member = member.clone();
+        (self.store)
+            .write(move |tx| members::links::set_leaving(tx, &member, leaving))
+            .await
+    }
+
+    /// Whether `member` is leaving; so when the store cannot tell, which
+    /// retires nothing early.
+    async fn is_leaving(&self, member: &MemberId) -> bool {
+        let id = member.clone();
+        let leaving = self
+            .store
+            .read(move |tx| members::links::is_leaving(tx, &id));
+        leaving.await.unwrap_or_else(|error| {
+            log!("hub: could not read whether machine {member} is leaving: {error:#}");
+            true
+        })
     }
 
     /// Have `member` retire the spaces taken over from it now. While a
     /// hand-over of it is under way or its link is down, it retires them once
     /// its link opens.
-    fn retire_while_staying(self: &Arc<Self>, member: &MemberId) {
-        if self.handovers.is_leaving(member) {
+    async fn retire_while_staying(self: &Arc<Self>, member: &MemberId) {
+        if self.is_leaving(member).await {
             return;
         }
         if let Some(calls) = self.links.calls(member) {

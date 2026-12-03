@@ -22,7 +22,8 @@ use tokio::{sync::OwnedRwLockReadGuard, time::Instant};
 use super::{
     identity::{nonce, verify},
     links::Registration,
-    members, pairing, presence,
+    members::{self, record::OpenLink},
+    pairing, presence,
     sealing::Exchange,
     session::{self, Calls, End},
     shown,
@@ -177,20 +178,31 @@ impl Hub {
             Err(refusal) => return Ok(Err(refusal)),
         };
         // At once, so no placement sends a space the hub keeps for it
-        // elsewhere while it is connected.
+        // elsewhere while it is connected, and before the link retires the
+        // spaces taken over from it, which a takeover then sees.
+        let link = self.registered_link(&registration);
+        self.record_link(&member.id, link.clone()).await?;
         self.handovers.stays(&member.id);
+        if let Err(error) = self.welcome(channel, &member).await {
+            self.record_link_end(&member.id, link).await;
+            return Err(error);
+        }
+        Ok(Ok(Admitted {
+            member,
+            version: hello.version,
+            registration,
+        }))
+    }
+
+    /// Write the welcome of `member` on `channel`.
+    async fn welcome(&self, channel: &mut Channel, member: &Member) -> Result<()> {
         let welcome = Frame::Welcome {
             member: member.id.clone(),
             number: member.number,
             name: member.name.clone(),
             hub: self.own_member().await?,
         };
-        channel.sender().send_written(&welcome).await?;
-        Ok(Ok(Admitted {
-            member,
-            version: hello.version,
-            registration,
-        }))
+        channel.sender().send_written(&welcome).await
     }
 
     /// Register the link of `member` from `instance`, or why the hub
@@ -456,7 +468,9 @@ impl Hub {
         };
         let stopped = registration.stopped();
         let end = session::serve(channel, &calls, &self.slow_record, answer, stopped).await;
+        let link = self.registered_link(&registration);
         drop(registration);
+        self.record_link_end(&member.id, link).await;
         self.member_seen(&member.id, &version).await;
         // A link that another of the same installation replaced did not drop.
         if !self.links.connected().contains(&member.id) {
@@ -468,6 +482,31 @@ impl Hub {
                 let error = shown(&format!("{error:#}"));
                 log!("hub: lost {} {}: {error}", member.kind, member.name)
             }
+        }
+    }
+
+    /// The record of the link `registration` holds.
+    fn registered_link(&self, registration: &Registration<'_>) -> OpenLink {
+        OpenLink {
+            token: registration.token(),
+            run: self.claims.run().as_str().to_owned(),
+        }
+    }
+
+    /// Record that `member`'s `link` opened, so it is back.
+    async fn record_link(&self, member: &MemberId, link: OpenLink) -> Result<()> {
+        let member = member.clone();
+        (self.store)
+            .write(move |tx| members::links::opened(tx, &member, link))
+            .await
+    }
+
+    /// Record that `member`'s `link` ended.
+    async fn record_link_end(&self, member: &MemberId, link: OpenLink) {
+        let id = member.clone();
+        let ended = (self.store).write(move |tx| members::links::closed(tx, &id, &link));
+        if let Err(error) = ended.await {
+            log!("hub: could not record that the link of {member} ended: {error:#}");
         }
     }
 

@@ -296,6 +296,7 @@ pub fn description(tx: &Connection, id: &MemberId) -> Result<(Option<bool>, Avai
     )?)
 }
 
+pub(crate) mod links;
 pub(crate) mod record;
 #[cfg(test)]
 mod tests;

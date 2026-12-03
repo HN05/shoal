@@ -14,6 +14,16 @@ pub(super) fn members() -> Vec<StoredMember> {
             drop_alerted: Some(at(6)),
             dark_at: Some(at(7)),
             takeover_after_minutes: Some(30),
+            link: None,
+            leaving: false,
+        },
+        StoredMember {
+            link: Some(OpenLink {
+                token: 8,
+                run: "run".to_owned(),
+            }),
+            leaving: true,
+            ..StoredMember::new("server", at(8))
         },
     ]
 }

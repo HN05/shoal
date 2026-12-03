@@ -44,6 +44,11 @@ pub struct Registration<'a> {
 }
 
 impl Registration<'_> {
+    /// Which link of the member this is.
+    pub fn token(&self) -> u64 {
+        self.token
+    }
+
     /// Resolves once another link of the same installation replaces this
     /// one, or the hub revokes the member.
     pub async fn stopped(&self) {

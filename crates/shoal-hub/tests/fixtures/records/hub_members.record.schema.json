@@ -1,5 +1,22 @@
 {
   "$defs": {
+    "OpenLink": {
+      "properties": {
+        "run": {
+          "type": "string"
+        },
+        "token": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "token",
+        "run"
+      ],
+      "type": "object"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -34,6 +51,19 @@
       "anyOf": [
         {
           "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "leaving": {
+      "type": "boolean"
+    },
+    "link": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OpenLink"
         },
         {
           "type": "null"

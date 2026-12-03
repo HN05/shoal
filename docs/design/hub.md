@@ -725,6 +725,13 @@ machine's.
 The machine it was taken from retires its copy through the removal path once
 its link opens. It alerts the user when its copy changed after the package.
 
+The hub records each link of a machine as it opens, with the daemon run that
+registered it, and its end. A link of an earlier run ended with that run. The
+write that records a takeover reads whether the machine it takes the space
+from has an open link, and a link records itself before it asks its machine
+to retire the spaces taken over. So either the takeover sees the link and is
+refused, or the retirement sees the takeover.
+
 Silence alone never starts a second copy. A machine that lost only the hub
 keeps working. So the hub only alerts the user once an `intermittent` machine,
 or one that went dark, has been unreachable for 30 minutes while its spaces

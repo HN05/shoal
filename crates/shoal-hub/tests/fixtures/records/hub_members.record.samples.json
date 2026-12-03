@@ -13,5 +13,14 @@
     "revoked_at": 4,
     "takeover_after_minutes": 30,
     "version": "0.21.0"
+  },
+  {
+    "joined_at": 8,
+    "leaving": true,
+    "link": {
+      "run": "run",
+      "token": 8
+    },
+    "name": "server"
   }
 ]

@@ -38,9 +38,6 @@ pub(crate) struct Handovers {
     /// The spaces handed over whose new machine has not claimed them yet,
     /// each with that machine.
     claims: Mutex<HashMap<SpaceId, MemberId>>,
-    /// The machines that handed spaces over, as their user walked away or
-    /// paused them, that have not come back since.
-    leaving: Mutex<HashSet<MemberId>>,
     /// Counts the machines that stayed after all, which keep the spaces the
     /// hub kept for them.
     stayed: watch::Sender<u64>,
@@ -66,12 +63,11 @@ impl Handovers {
     }
 
     /// Record that `member`, whose link opened again or whose user came
-    /// back, is no longer leaving, and keeps the spaces it did
+    /// back, keeps the spaces it did
     /// not release and those the hub kept for want of a machine; those it
     /// released elsewhere go on, and the chats in their worktrees still
     /// follow them.
     pub(crate) fn stays(&self, member: &MemberId) {
-        self.leaving.lock().unwrap().remove(member);
         (self.placed.lock().unwrap()).retain(|_, placed| {
             &placed.from != member || (placed.released && placed.destination != Destination::Hub)
         });
@@ -139,15 +135,6 @@ impl Handovers {
         (self.claims.lock().unwrap()).insert(id.clone(), decision.machine.clone());
         placed.destination = Destination::Machine(decision);
         true
-    }
-
-    /// Record that `member` hands spaces over.
-    pub(in crate::packages) fn leaves(&self, member: &MemberId) {
-        self.leaving.lock().unwrap().insert(member.clone());
-    }
-
-    pub(super) fn is_leaving(&self, member: &MemberId) -> bool {
-        self.leaving.lock().unwrap().contains(member)
     }
 
     /// Record that the hub sends the space `id`, which `from` handed over

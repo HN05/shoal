@@ -110,7 +110,7 @@ impl Hub {
     /// as another machine moves it there. Returns the number the space keeps,
     /// if the directory lists it. The claim is refused for the `ticket` of a
     /// move its source settled, and for a `takeover` once the space's machine
-    /// is connected again.
+    /// is connected again, as the write that records it reads.
     pub(super) async fn record_space_claim(
         &self,
         member: &MemberId,
@@ -118,7 +118,8 @@ impl Hub {
         (ticket, takeover): (Option<&MoveTicket>, bool),
     ) -> Result<Option<SpaceNumber>> {
         let (member, id, ticket) = (member.clone(), id.clone(), ticket.cloned());
-        let connected = self.connected_machines().await;
+        let run = self.claims.run().as_str().to_owned();
+        let own = self.own_member().await?;
         let handed = self.handovers.handed_to(&id, &member);
         if !handed {
             self.handovers.take_over(&id, &member)?;
@@ -129,7 +130,11 @@ impl Hub {
                     tickets::record_claim(tx, &member, &id, ticket)?;
                 }
                 if takeover {
-                    takeovers::record_takeover(tx, &id, &member, (&connected, handed))?;
+                    let connected = takeovers::Connected {
+                        run: &run,
+                        own: &own,
+                    };
+                    takeovers::record_takeover(tx, &id, &member, (connected, handed))?;
                 }
                 records::claim(tx, &member, &id)?;
                 numbers::keep_for_claim(tx, &member, &id)

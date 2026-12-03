@@ -46,6 +46,23 @@ pub(crate) struct StoredMember {
     /// last said; none before it said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub takeover_after_minutes: Option<u32>,
+    /// The link of it the hub last registered, until that link ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<OpenLink>,
+    /// Whether it hands its spaces over, as its user walked away or paused
+    /// it, and has not come back since.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub leaving: bool,
+}
+
+/// A link of a member that the hub registered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct OpenLink {
+    /// Which link of the member it is, among those of the daemon run.
+    pub token: u64,
+    /// The daemon run that registered it. A link of an earlier run ended
+    /// with that run, though nothing recorded its end.
+    pub run: String,
 }
 
 impl StoredMember {
@@ -61,6 +78,8 @@ impl StoredMember {
             drop_alerted: None,
             dark_at: None,
             takeover_after_minutes: None,
+            link: None,
+            leaving: false,
         }
     }
 }
