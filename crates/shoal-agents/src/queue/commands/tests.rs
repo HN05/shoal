@@ -124,13 +124,8 @@ fn reported_run(report: &str, peak: u64) -> RunReport {
 async fn a_command_runs_once_admitted_and_its_run_estimates_the_next() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;
+    // It fits, so its request admits it without the queue's pass.
     let mut wrapper = admit(&fixture, &workspace, false).await;
-    while fixture.agents.agent_queue.waiting_oneshots().is_empty() {
-        tokio::task::yield_now().await;
-    }
-    (fixture.agents.dispatch_queue(&*fixture.daemon))
-        .await
-        .unwrap();
     assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
     wrapper.end(whole_run(3 * GIB)).await;
     let key = RunKey::Command(CommandKey::Named("test".into()));
@@ -262,6 +257,8 @@ async fn a_stop_of_its_space_cancels_a_waiting_command() {
         fixture.workspace("api").await,
         fixture.workspace("web").await,
     );
+    // A suspended queue admits nothing, so both commands wait.
+    fixture.agents.suspend_queue(true).await;
     let mut stopped = admit(&fixture, &api, false).await;
     let mut waiting = admit(&fixture, &web, false).await;
     let queue = fixture.agents.agent_queue();
