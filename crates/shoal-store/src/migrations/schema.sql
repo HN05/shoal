@@ -440,7 +440,7 @@ INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
 
 INSERT INTO "journal_pruned" VALUES (0);
 
-INSERT INTO "spaces" VALUES ('00000000-0000-0000-0000-000000000000', NULL, 0, NULL, NULL, NULL, 0, '{"name":"user","mode":"root","created_at":0}', NULL);
+INSERT INTO "spaces" VALUES ('00000000-0000-0000-0000-000000000000', NULL, 0, NULL, NULL, NULL, 0, '{"name":"user","mode":"root","created_at":0,"hidden":true}', NULL);
 
 CREATE TRIGGER agent_handoff_started AFTER UPDATE OF session ON agent_handoffs
 WHEN OLD.session IS NULL AND NEW.session IS NOT NULL BEGIN

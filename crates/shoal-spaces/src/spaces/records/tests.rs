@@ -66,6 +66,7 @@ fn a_space_recorded_without_a_number_takes_the_smallest_one_free() {
             within: None,
             root_dir: None,
             disposable: false,
+            hidden: false,
         };
         insert(&tx, &space, space.number).unwrap()
     };

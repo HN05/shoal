@@ -121,6 +121,7 @@ pub fn space_record(name: &str) -> Json<crate::space_records::SpaceRecord> {
         name: name.to_owned().into(),
         mode: None,
         created_at: shoal_protocol::time::UnixTime::from_seconds(0),
+        hidden: false,
     })
 }
 
@@ -174,6 +175,7 @@ fn space<P: shoal_protocol::model::WorktreePart>(
                 name: space.name.clone(),
                 mode: space.mode.clone(),
                 created_at: shoal_protocol::time::UnixTime::from_seconds(0),
+                hidden: false,
             }),
             narrowing_column(&space.narrowing),
             within,

@@ -37,6 +37,8 @@ pub struct NewSpace<'a> {
     pub within: Option<&'a SpaceId>,
     pub root_dir: Option<&'a Path>,
     pub disposable: bool,
+    /// Whether lists leave it out, as they do a task's space.
+    pub hidden: bool,
 }
 
 /// The `workspaces` row of a space with a worktree is already recorded.
@@ -65,6 +67,7 @@ fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<S
         name: space.name.clone(),
         mode: space.mode.cloned(),
         created_at: space.created_at,
+        hidden: space.hidden,
     };
     Ok(tx.query_row(
         "INSERT INTO spaces(id,repository_id,record,number,narrowing,within_id,root_dir,

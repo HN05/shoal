@@ -481,6 +481,7 @@ impl Spaces {
                         within: None,
                         root_dir: None,
                         disposable: record.disposable,
+                        hidden: false,
                     })?,
                 };
                 if let Some(repository) = &record.repository_id {

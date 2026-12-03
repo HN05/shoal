@@ -16,6 +16,9 @@
     "created_at": {
       "$ref": "#/$defs/UnixTime"
     },
+    "hidden": {
+      "type": "boolean"
+    },
     "mode": {
       "anyOf": [
         {

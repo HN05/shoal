@@ -1,6 +1,7 @@
 [
   {
     "created_at": 0,
+    "hidden": true,
     "mode": "root",
     "name": "user"
   },

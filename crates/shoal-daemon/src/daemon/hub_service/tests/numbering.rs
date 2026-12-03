@@ -35,6 +35,7 @@ fn record(
         within: None,
         root_dir: Some(std::path::Path::new("/root")),
         disposable: false,
+        hidden: false,
     };
     spaces::records::record(tx, records, &new)
 }

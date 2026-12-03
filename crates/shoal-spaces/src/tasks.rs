@@ -46,6 +46,7 @@ impl Spaces {
                         within: None,
                         root_dir: None,
                         disposable: true,
+                        hidden: true,
                     },
                 )?;
                 set_task(tx, &id, task)?;

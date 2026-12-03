@@ -25,6 +25,10 @@ pub struct StoredSpace {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<ModeName>,
     pub created_at: UnixTime,
+    /// Whether lists leave it out, as the daemon records space 0 and a
+    /// task's space.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 /// The record a query selected as `column`.

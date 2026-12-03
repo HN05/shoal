@@ -467,6 +467,7 @@ fn insert(
             within: workspace,
             root_dir: chat.workdir.root_dir(),
             disposable: chat.disposable,
+            hidden: false,
         },
     )?;
     shoal_coordination::scope::tokens::issue_agent(tx, &chat.id)?;
