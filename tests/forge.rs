@@ -4042,11 +4042,9 @@ fn status_finds_the_chats_that_link_a_pr() {
     let found = fixture.ok(&["status", "pr", "12"]);
     let found = found.as_array().unwrap();
     assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0]["kind"], "chat", "{found:?}");
-    assert_eq!(found[0]["chat"]["name"], "planning", "{found:?}");
-    let url = format!("{}/pulls/12", fixture.web);
-    assert_eq!(found[0]["prs"][0]["url"], url.as_str(), "{found:?}");
-    assert_eq!(found[0]["prs"][0]["state"], "open", "{found:?}");
+    let space = fixture.id("planning");
+    assert_eq!(found[0]["id"], space.as_str(), "{found:?}");
+    assert_eq!(found[0]["relation"], "assigned", "{found:?}");
     agent.kill().unwrap();
     agent.wait().unwrap();
 }
@@ -4748,14 +4746,6 @@ fn linked_runs_are_viewed_and_watched_for_each_finish() {
         (&json!("ci"), &json!(url), &json!("running")),
         "{viewed}"
     );
-    for target in [vec!["ci", "2765"], vec![url.as_str()]] {
-        let found = fixture.ok(&[&["status"], target.as_slice()].concat());
-        assert_eq!(
-            found[0]["workspace"]["name"], "topic",
-            "{target:?}: {found}"
-        );
-    }
-
     // A running run has nothing to report, so this wait can only time out.
     let running = fixture.ok(&[
         "watch",

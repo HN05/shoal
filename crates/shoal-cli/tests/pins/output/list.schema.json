@@ -1893,6 +1893,13 @@
     "ItemRef": {
       "type": "string"
     },
+    "ItemRole": {
+      "enum": [
+        "assigned",
+        "opened"
+      ],
+      "type": "string"
+    },
     "JobId": {
       "format": "uint64",
       "minimum": 0,
@@ -2095,9 +2102,9 @@
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
-        "issues": {
+        "items": {
           "items": {
-            "$ref": "#/$defs/ItemRef"
+            "$ref": "#/$defs/OwnedItem"
           },
           "type": "array"
         },
@@ -2152,12 +2159,6 @@
               "type": "null"
             }
           ]
-        },
-        "prs": {
-          "items": {
-            "$ref": "#/$defs/ItemRef"
-          },
-          "type": "array"
         },
         "reported_at": {
           "$ref": "#/$defs/UnixTime"
@@ -2590,6 +2591,21 @@
         "direct"
       ],
       "type": "string"
+    },
+    "OwnedItem": {
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/ItemRole"
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        }
+      },
+      "required": [
+        "url",
+        "role"
+      ],
+      "type": "object"
     },
     "Permission": {
       "properties": {

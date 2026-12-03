@@ -2516,6 +2516,43 @@
       ],
       "type": "object"
     },
+    "FoundSpace": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "machine": {
+          "type": "string"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "relation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemRole"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ListStatus"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name",
+        "machine",
+        "state"
+      ],
+      "type": "object"
+    },
     "GateStep": {
       "oneOf": [
         {
@@ -3146,6 +3183,13 @@
     "ItemRef": {
       "type": "string"
     },
+    "ItemRole": {
+      "enum": [
+        "assigned",
+        "opened"
+      ],
+      "type": "string"
+    },
     "ItemState": {
       "enum": [
         "open",
@@ -3420,9 +3464,9 @@
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
-        "issues": {
+        "items": {
           "items": {
-            "$ref": "#/$defs/ItemRef"
+            "$ref": "#/$defs/OwnedItem"
           },
           "type": "array"
         },
@@ -3477,12 +3521,6 @@
               "type": "null"
             }
           ]
-        },
-        "prs": {
-          "items": {
-            "$ref": "#/$defs/ItemRef"
-          },
-          "type": "array"
         },
         "reported_at": {
           "$ref": "#/$defs/UnixTime"
@@ -4168,6 +4206,21 @@
         "direct"
       ],
       "type": "string"
+    },
+    "OwnedItem": {
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/ItemRole"
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        }
+      },
+      "required": [
+        "url",
+        "role"
+      ],
+      "type": "object"
     },
     "Permission": {
       "properties": {
@@ -8320,7 +8373,7 @@
     },
     {
       "items": {
-        "$ref": "#/$defs/StatusView"
+        "$ref": "#/$defs/FoundSpace"
       },
       "type": "array"
     },

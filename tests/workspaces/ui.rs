@@ -594,8 +594,7 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
         let found = fixture.ok(&[&["status"], target.as_slice()].concat());
         let found = found.as_array().unwrap();
         assert_eq!(found.len(), 1, "{target:?}");
-        assert_eq!(found[0]["workspace"]["name"], "summary");
-        assert_eq!(found[0]["prs"][0]["state"], "open");
+        assert_eq!(found[0]["id"], fixture.id("summary").as_str(), "{target:?}");
     }
     for target in [
         vec!["pr", "8"],

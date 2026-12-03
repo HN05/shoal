@@ -292,8 +292,19 @@
         }
       ],
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-      "issues": [
-        "https://git.example.com/team/repo/issues/7"
+      "items": [
+        {
+          "role": "assigned",
+          "url": "https://git.example.com/team/repo/issues/7"
+        },
+        {
+          "role": "assigned",
+          "url": "https://git.example.com/team/repo/pulls/12"
+        },
+        {
+          "role": "opened",
+          "url": "https://git.example.com/team/repo/issues/8"
+        }
       ],
       "kind": "workspace",
       "machine": "fix-login",
@@ -513,9 +524,6 @@
         ],
         "updated_at": 1795900000
       },
-      "prs": [
-        "https://git.example.com/team/repo/pulls/12"
-      ],
       "reported_at": 1795900000,
       "repository": {
         "name": "fix-login"
