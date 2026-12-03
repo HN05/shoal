@@ -41,17 +41,13 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SpaceCommand) -
                 request,
             } = args;
             match (by_item.or(space)?, name, request) {
-                (space, Some(name), false) => {
-                    let space = ui::maybe_space_of(&ctx, space).await?;
-                    spaces::rename(&ctx, space, name).await
-                }
+                (space, Some(name), false) => spaces::rename(&ctx, space, name).await,
                 (None, None, false) => spaces::rename_picked(&ctx).await,
                 // Otherwise only --request leaves out the name, and its single
                 // argument takes the name's place.
                 (space, name, _) => {
                     let named = name.map(|name| SpaceArg::parse(&name)).transpose()?;
-                    let space = ui::maybe_space_of(&ctx, named.or(space)).await?;
-                    spaces::request_name(&ctx, space).await
+                    spaces::request_name(&ctx, named.or(space)).await
                 }
             }
         }

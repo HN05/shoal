@@ -1,5 +1,9 @@
 //! `shoal rename`.
-use crate::cli::{args::space::RenameArgs, context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    args::{space::RenameArgs, space_arg::SpaceArg},
+    context::CommandContext,
+    leaf::LeafCommand,
+};
 use crate::client::output::spaces::Renamed;
 use anyhow::{Result, ensure};
 use shoal_workers::hosting;
@@ -27,11 +31,12 @@ impl LeafCommand for RenameArgs {
 
 pub(in crate::cli::commands) async fn rename(
     ctx: &CommandContext<RenameArgs>,
-    space: Option<SpaceSelector>,
+    space: Option<SpaceArg>,
     name: String,
 ) -> Result<i32> {
     // Refuse a name before a picker asks for the space.
     let name = SpaceName::parse(&name)?;
+    let space = ui::maybe_space_of(ctx, space).await?;
     let space = chosen_space(ctx, space, &renaming()).await?;
     rename_space(ctx, space, name).await
 }
@@ -122,9 +127,10 @@ async fn ask_name(ctx: &Context) -> Result<SpaceName> {
 /// Without an agent the alert would wait unread, so that is refused.
 pub(in crate::cli::commands) async fn request_name(
     ctx: &CommandContext<RenameArgs>,
-    space: Option<SpaceSelector>,
+    space: Option<SpaceArg>,
 ) -> Result<i32> {
     super::super::start::ensure_scope_token(ctx)?;
+    let space = ui::maybe_space_of(ctx, space).await?;
     let selector = chosen_space(ctx, space, &asking()).await?;
     let asked = asked_space(ctx, &selector).await?;
     ensure!(

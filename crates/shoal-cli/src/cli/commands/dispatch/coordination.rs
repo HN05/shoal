@@ -77,19 +77,21 @@ async fn send_args(ctx: Context, args: SendArgs) -> Result<i32> {
         repository,
         post,
     } = args;
-    let space = ui::given_space(&ctx, space, by_item).await?;
+    let space = by_item.or(space)?;
     let given = send::Given {
         body_file: body_file.is_some(),
         in_chat,
         attached: !attach.is_empty(),
         recipients: space.is_some() || all || repository.is_some(),
     };
+    // Before a picker asks which space an issue or PR selects.
+    let sending = send::sending(args, &post, given)?;
     let recipients = match repository {
         Some(repository) => send::Recipients::Repository(repository),
         None if all => send::Recipients::All,
-        None => send::Recipients::Space(space),
+        None => send::Recipients::Space(ui::maybe_space_of(&ctx, space).await?),
     };
-    match send::sending(args, &post, given)? {
+    match sending {
         send::Sending::Alert(message) => {
             send::send(&ctx, recipients, message, body_file, attach).await
         }
@@ -173,8 +175,8 @@ async fn files_args(ctx: Context, mut args: FilesArgs) -> Result<i32> {
 
 async fn done(ctx: Context, args: DoneArgs) -> Result<i32> {
     let ctx = ctx.typed(&args);
-    let space = ui::given_space(&ctx, args.space, args.by_item).await?;
     if args.undo {
+        let space = ui::given_space(&ctx, args.space, args.by_item).await?;
         return spaces::undone(&ctx, space).await;
     }
     let done = shoal_protocol::assignments::Done {
@@ -186,6 +188,7 @@ async fn done(ctx: Context, args: DoneArgs) -> Result<i32> {
     };
     // Before anything is picked or stopped.
     done.check()?;
+    let space = ui::given_space(&ctx, args.space, args.by_item).await?;
     spaces::done(&ctx, space, done).await
 }
 
