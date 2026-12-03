@@ -325,9 +325,8 @@ async fn inbox_rows(ctx: &Context) -> Result<Entries> {
 /// spaces, then an entry that adds one unless workspace processes ask.
 async fn space_rows(ctx: &Context, scoping: Scoping) -> Result<Entries> {
     let repos = ui::repository_choices(crate::client::repositories::list(&ctx.paths).await?).await;
-    let mut workspaces = crate::client::spaces::list(&ctx.paths)
-        .await?
-        .into_workspaces();
+    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let mut workspaces = spaces.shown(HiddenSpaces::Left).into_workspaces();
     let palette = Palette::picker();
     let statuses = ui::Statuses {
         queued: queued_agents::entries(ctx).await?,

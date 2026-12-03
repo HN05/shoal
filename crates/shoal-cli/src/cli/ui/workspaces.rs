@@ -17,7 +17,7 @@ use crate::{
         output::{Palette, Style},
         recent,
     },
-    model::Workspace,
+    model::{HiddenSpaces, Workspace},
     workspace_context::{self, ScopeOrder},
 };
 use shoal_protocol::hub::directory::Offered;
@@ -214,14 +214,15 @@ pub(super) async fn workspace_entries(
 }
 
 /// Workspaces the command would act on come first; those it would refuse
-/// follow with the reason in place of their status, and those without what
-/// it acts on are left out.
+/// follow with the reason in place of their status, and hidden ones and
+/// those without what it acts on are left out.
 fn offered_entries(
-    workspaces: Vec<Workspace>,
+    mut workspaces: Vec<Workspace>,
     offers: &Offers,
     palette: Palette,
     markers: bool,
 ) -> Entries {
+    HiddenSpaces::Left.retain(&mut workspaces);
     let mut rows = workspaces
         .into_iter()
         .filter_map(|w| match offers.shown(&w.id)? {
@@ -248,3 +249,6 @@ fn offered_entries(
         .zip(labels)
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

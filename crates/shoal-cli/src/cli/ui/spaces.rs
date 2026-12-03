@@ -23,7 +23,7 @@ use crate::{
         recent,
     },
     client::connection::CommandPaths,
-    model::{Space, Workspace},
+    model::{HiddenSpaces, Space, Workspace},
     scoping::Scoping,
     workspace_context::{self, ScopeOrder, WorkspaceContext},
 };
@@ -399,10 +399,11 @@ async fn space_entries(
 ) -> Entries {
     let offers = Offers::of(ctx, acting).await;
     let mut entries = workspace_entries(ctx, workspaces, true, &offers).await;
-    let chats: Vec<Space> = (chats.iter())
+    let mut chats: Vec<Space> = (chats.iter())
         .filter(|chat| offers.shown(&chat.id).is_some())
         .cloned()
         .collect();
+    HiddenSpaces::Left.retain(&mut chats);
     entries.extend(chat_entries(
         &chats,
         Palette::stderr(ctx.json),

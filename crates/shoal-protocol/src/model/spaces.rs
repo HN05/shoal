@@ -322,7 +322,7 @@ impl Spaces {
     /// Those among them that a list showing `hidden` shows.
     pub fn shown(self, hidden: HiddenSpaces) -> Self {
         let mut spaces = self.0;
-        spaces.retain(|space| hidden.shows(space.hidden));
+        hidden.retain(&mut spaces);
         Self(spaces)
     }
 

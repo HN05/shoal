@@ -73,7 +73,8 @@ impl Inbox {
             "a workspace process that cleared its scope token cannot list the inbox"
         );
         let everywhere = crate::cli::everywhere::spaces(ctx, HiddenSpaces::Left).await?;
-        let (spaces, view) = (everywhere.here, everywhere.elsewhere);
+        let spaces = everywhere.here.shown(HiddenSpaces::Left);
+        let view = everywhere.elsewhere;
         let mut workspaces = spaces.workspaces();
         let existing: HashSet<SpaceId> = workspaces.iter().map(|w| w.id.clone()).collect();
         workspaces.retain(|w| filter.keeps_workspace(w, &[ListStatus::of(w)]));
