@@ -91,7 +91,7 @@ pub trait PathsExt: Sized {
     /// [`Paths::state_dir`] for this build, as [`Self::of_command`] refuses it.
     fn command_state_dir(env: &Environment, state: Option<PathBuf>) -> Result<PathBuf>;
 
-    /// The push helper's launcher, held for one tracked agent launch.
+    /// The push helper's launcher, held for one launch or seed build.
     fn push_gate_directory(&self) -> std::io::Result<tempfile::TempDir>;
 
     /// Secret tool launchers, held for one tracked agent launch.

@@ -2,7 +2,7 @@
 //! agent token logins of [`git_credential`], and the push gate's system
 //! config file of [`push_gate`].
 pub(super) mod git_credential;
-pub(super) mod push_gate;
+pub(super) use shoal_core::push_gates as push_gate;
 
 use anyhow::{Context, Result};
 

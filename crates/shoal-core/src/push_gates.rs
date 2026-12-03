@@ -1,5 +1,6 @@
-//! Holding a tracked agent's `git push` for approval, or refusing it, as its
-//! `push` permission says. Fetches keep their URLs. See
+//! Holding the `git push` of a process that acts as a space, such as a
+//! tracked agent or a seed build's step, for approval, or refusing it, as
+//! the space's `push` permission says. Fetches keep their URLs. See
 //! `docs/design/permissions.md`.
 use std::{os::unix::fs::PermissionsExt, path::Path};
 
@@ -18,7 +19,7 @@ const HELPER: &str = "git-remote-shoal";
 /// The gate's system config file, beside the helper.
 const SYSTEM_CONFIG: &str = "gitconfig";
 
-/// The push gate an agent launch gives the agent's Git, if any.
+/// The push gate a launch gives its process's Git, if any.
 #[derive(Debug, Default)]
 pub struct Launch {
     gate: Option<Gate>,
