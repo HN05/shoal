@@ -673,7 +673,7 @@ fn mark_requested(
 }
 
 /// Whether a recorded move takes the space the entry `id` starts in.
-fn entry_space_moving(db: &rusqlite::Connection, id: &QueueEntryId) -> Result<bool> {
+pub(super) fn entry_space_moving(db: &rusqlite::Connection, id: &QueueEntryId) -> Result<bool> {
     shoal_store::exists(
         db,
         "SELECT 1 FROM agent_queue q JOIN moving_spaces m ON m.space_id=q.space_id

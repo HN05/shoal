@@ -53,12 +53,17 @@ pub fn end_start(
 }
 
 /// End the waiting launch `id`, which can never start for `error`, as
-/// [`end_start`] ends a starting one.
+/// [`end_start`] ends a starting one. A launch whose space a move took
+/// since the pass read the queue stays, since its agent starts where the
+/// move ends.
 fn end_waiting(
     tx: &Write<'_>,
     id: &QueueEntryId,
     error: &str,
 ) -> Result<(Option<Failed>, FollowUps)> {
+    if super::dispatch::entry_space_moving(tx, id)? {
+        return Ok((None, FollowUps::default()));
+    }
     end_launch(tx, id, QueueState::Queued, error)
 }
 
@@ -428,3 +433,6 @@ impl Agents {
         .await;
     }
 }
+
+#[cfg(test)]
+mod tests;
