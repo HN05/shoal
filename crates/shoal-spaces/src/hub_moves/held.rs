@@ -1,5 +1,6 @@
-//! The package a move holds for the joined machine that started it, which
-//! that machine reads over a stream of the hub's links. A copy's package,
+//! The package a move holds for what reads it: the joined machine that
+//! started it, over a stream of the hub's links, or the command that copies
+//! it to its standard output. A copy's package,
 //! and that of a removed space's record, which no move record keeps, waits
 //! apart until its reader reads it, or as long as a move waits for its
 //! reader.
@@ -55,13 +56,15 @@ impl Spaces {
         }
     }
 
-    /// Under a claim of the move's step.
+    /// Under a claim of the move's step, once the worker that packed it,
+    /// or another read, released theirs.
     async fn held_move_package(&self, selector: &SpaceSelector) -> Result<HeldPackage> {
-        let record = self.held_move(selector).await?;
+        let record = self.read_move(selector).await?;
         let wanted = Wanted::exclusive(ClaimKind::OperationStep, [record.space.as_str()]);
-        let claim = (self.claims.try_take(wanted).await?)
-            .context("Shoal is finishing this move, or another reader reads its package")?;
-        let path = self.paths.move_packages().join(package_name(&record.space));
+        let claim = self.claims.take(wanted).await?;
+        // A finisher that held the claim may have ended the move meanwhile.
+        let record = self.read_move(selector).await?;
+        let path = (record.destination).package(&record.space, &self.paths.move_packages());
         let (file, size) = open_package(path).await?;
         let space = record.space;
         Ok(HeldPackage {
@@ -125,6 +128,17 @@ impl Spaces {
         };
         let started = self.spawn_claiming(&spaces, spec, None, Caller::root());
         started.await.map(drop)
+    }
+
+    /// One whose package what reads it, a joined machine or the command,
+    /// may still read.
+    async fn read_move(&self, selector: &SpaceSelector) -> Result<MoveRecord> {
+        let space = self.space(selector).await?;
+        let record = self.move_record(&space.id).await?;
+        match record {
+            Some(record) if record.destination == MoveDestination::Held => Ok(record),
+            _ => bail!("no move of space {selector} holds its package for what reads it"),
+        }
     }
 
     async fn held_move(&self, selector: &SpaceSelector) -> Result<MoveRecord> {
