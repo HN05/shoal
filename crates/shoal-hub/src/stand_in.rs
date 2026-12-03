@@ -296,6 +296,11 @@ impl StandIn {
         self.recorded.resumed.lock().unwrap().clone()
     }
 
+    /// The spaces whose restores this machine was asked to cancel, in order.
+    pub(crate) fn cancelled(&self) -> Vec<SpaceId> {
+        self.recorded.cancelled.lock().unwrap().clone()
+    }
+
     /// Fail every write of the local config of the repository `id` while
     /// `refuse` holds.
     pub(crate) fn refuse_writes(&self, id: &RepositoryId, refuse: bool) {
@@ -333,6 +338,8 @@ pub(crate) struct State {
     rerun: Mutex<Option<CutOffRerun>>,
     /// The spaces this machine was asked to resume.
     resumed: Mutex<Vec<SpaceId>>,
+    /// The spaces whose restores this machine was asked to cancel.
+    cancelled: Mutex<Vec<SpaceId>>,
 }
 
 impl std::ops::Deref for Recorded {

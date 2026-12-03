@@ -1,5 +1,6 @@
 //! This machine's agents: a machine where no agent runs, and one that runs
-//! nothing and records each space a test has it resume.
+//! nothing and records each space a test has it resume or cancel the
+//! restores of.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -39,6 +40,10 @@ impl Agents for NoAgents {
     fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
         Absent.resume_space(id)
     }
+
+    fn cancel_restores<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Absent.cancel_restores(id)
+    }
 }
 
 impl Agents for Recorded {
@@ -64,6 +69,11 @@ impl Agents for Recorded {
 
     fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
         self.resumed.lock().unwrap().push(id.clone());
+        Box::pin(async { Ok(()) })
+    }
+
+    fn cancel_restores<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        self.cancelled.lock().unwrap().push(id.clone());
         Box::pin(async { Ok(()) })
     }
 }

@@ -237,6 +237,11 @@ impl Agents for Manager {
             resumed.await.map(drop)
         })
     }
+
+    fn cancel_restores<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        let moving = &shoal_protocol::agent_ends::EndCause::Moving;
+        Box::pin(self.agents.cancel_stopped_restores(self, id, moving))
+    }
 }
 
 impl Settings for Manager {

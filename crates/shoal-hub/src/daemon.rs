@@ -149,6 +149,10 @@ pub trait Agents: Send + Sync {
     /// Bring back what the space `id` saved, as `shoal resume` does, once a
     /// hand-over that cancelled its restores left it here after all.
     fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
+
+    /// Forget the restores of the stopped agents of the space `id`, which
+    /// leaves this machine, so it does not come back at boot.
+    fn cancel_restores<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The items the spaces of this machine watch.

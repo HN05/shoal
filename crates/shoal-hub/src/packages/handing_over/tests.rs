@@ -29,3 +29,50 @@ fn a_release_the_hub_may_have_taken_leaves_the_space_and_one_it_surely_did_not_k
     // It refused the release, as with no placement waiting.
     assert!(stays(Some(Err(anyhow!("no hand-over waits")))));
 }
+
+/// A hub with the space `plan`, whose final package reached the hub.
+async fn placing(root: &tempfile::TempDir) -> (Arc<Hub>, SpaceId) {
+    let hub = crate::packages::tests::hub(root, "", &[]).await;
+    let plan = SpaceId::from("plan".to_owned());
+    let id = plan.clone();
+    (hub.store)
+        .write(move |tx| {
+            shoal_store::test_support::seeds::bare_space(tx, &id)?;
+            let at = UnixTime::from_seconds(1);
+            for event in [Event::Begin { at }, Event::Delivered] {
+                records::change(tx, &id, event)?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    (hub, plan)
+}
+
+async fn state(hub: &Hub, id: &SpaceId) -> Option<records::HandingState> {
+    let id = id.clone();
+    hub.store
+        .read(move |tx| records::state(tx, &id))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_space_leaves_its_restores_before_its_release_is_recorded() {
+    let root = tempfile::tempdir().unwrap();
+    let (hub, plan) = placing(&root).await;
+    let daemon = crate::stand_in::StandIn::default();
+    hub.leave_space(&daemon, &plan).await.unwrap();
+    assert_eq!(daemon.cancelled(), [plan.clone()]);
+    assert_eq!(
+        state(&hub, &plan).await,
+        Some(records::HandingState::Unconfirmed)
+    );
+    // A release the hub refused gets back what the space saved.
+    hub.stays_after_leaving(&daemon, &plan).await;
+    assert_eq!(daemon.resumed(), [plan.clone()]);
+    assert_eq!(
+        state(&hub, &plan).await,
+        Some(records::HandingState::Stayed)
+    );
+}

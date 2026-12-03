@@ -776,7 +776,10 @@ operations table, before each step that reaches the hub:
   starts;
 - **placing**: the package reached the hub, which places the space;
 - **unconfirmed**: the machine says it leaves the space, recorded before the
-  word goes, and the hub has not confirmed it;
+  word goes, and the hub has not confirmed it. The machine forgets the
+  space's restores before it records this, so asking the hub about it later
+  never races the hand-over's own cancelling. A release the hub refuses gets
+  its restores back;
 - **released**: the hub confirmed the release;
 - **stayed**: the space stays here.
 

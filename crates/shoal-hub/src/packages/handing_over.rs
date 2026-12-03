@@ -187,29 +187,14 @@ impl Hub {
         (space, within): (&Space, Option<&SpaceId>),
         deadline: Instant,
     ) -> Handed {
-        let handing = self.send_final_package(daemon, route, (space, within));
-        let destination = match tokio::time::timeout_at(deadline, handing).await {
-            Ok(Ok(Some(destination))) => Ok(destination),
-            Ok(Ok(None)) => Err("the hub has no start to place it by".to_owned()),
-            Ok(Err(error)) => {
-                log!("hub: could not hand space {} over: {error:#}", space.name);
-                Err(format!("{error:#}"))
-            }
-            Err(_) => Err("its package did not reach the hub in time".to_owned()),
-        };
-        // Recorded before the word goes, which may reach the hub whatever
-        // its answer.
-        let releasing = match destination {
-            Ok(destination) => self.record_releasing(&space.id).await.map(|()| destination),
-            Err(why) => Err(why),
-        };
-        let destination = match releasing {
+        let placed = self.placed_by(daemon, route, (space, within), deadline);
+        let destination = match placed.await {
             Ok(destination) => destination,
-            Err(why) => {
-                self.record_handing(&space.id, Event::Stays).await;
-                return Handed::Stayed(why);
-            }
+            Err(why) => return self.stays(&space.id, why).await,
         };
+        if let Err(why) = self.leave_space(daemon, &space.id).await {
+            return self.stays(&space.id, why).await;
+        }
         let released = self.release(route, &space.id, deadline).await;
         if !matches!(released, Some(Ok(Reply::Delivered))) {
             log!(
@@ -220,10 +205,71 @@ impl Hub {
         let handed = released_as(released, destination);
         match &handed {
             Handed::Went(_) => self.record_handing(&space.id, Event::Confirmed).await,
-            Handed::Stayed(_) => self.record_handing(&space.id, Event::Stays).await,
+            Handed::Stayed(_) => self.stays_after_leaving(daemon, &space.id).await,
             Handed::Unconfirmed(_) => {}
         }
         handed
+    }
+
+    /// Where the hub sends `space`, once its final package reached the hub
+    /// on `route` by `deadline`; why it stays when it did not.
+    async fn placed_by(
+        &self,
+        daemon: &dyn Daemon,
+        route: &Route,
+        (space, within): (&Space, Option<&SpaceId>),
+        deadline: Instant,
+    ) -> std::result::Result<Destination, String> {
+        let handing = self.send_final_package(daemon, route, (space, within));
+        match tokio::time::timeout_at(deadline, handing).await {
+            Ok(Ok(Some(destination))) => Ok(destination),
+            Ok(Ok(None)) => Err("the hub has no start to place it by".to_owned()),
+            Ok(Err(error)) => {
+                log!("hub: could not hand space {} over: {error:#}", space.name);
+                Err(format!("{error:#}"))
+            }
+            Err(_) => Err("its package did not reach the hub in time".to_owned()),
+        }
+    }
+
+    /// Leave the space `id` before the word that it leaves goes: forget its
+    /// restores, so it does not come back at boot, then record the release
+    /// as unconfirmed, since the word may reach the hub whatever its answer.
+    /// The restores go first, so a resume of the unconfirmed release, which
+    /// may run as soon as it is recorded, finds none left to cancel.
+    async fn leave_space(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> std::result::Result<(), String> {
+        (daemon.agents().cancel_restores(id).await)
+            .map_err(|error| format!("its restores here stay: {error:#}"))?;
+        if let Err(why) = self.record_releasing(id).await {
+            self.resume_left(daemon, id).await;
+            return Err(why);
+        }
+        Ok(())
+    }
+
+    /// Record that the space `id` stays here, as `why` says.
+    async fn stays(&self, id: &SpaceId, why: String) -> Handed {
+        self.record_handing(id, Event::Stays).await;
+        Handed::Stayed(why)
+    }
+
+    /// Record that the space `id` stays here though this machine left it,
+    /// as the hub refused the release, and bring back what it saved.
+    async fn stays_after_leaving(&self, daemon: &dyn Daemon, id: &SpaceId) {
+        self.record_handing(id, Event::Stays).await;
+        self.resume_left(daemon, id).await;
+    }
+
+    /// Bring back what the space `id` saved, which this machine left and
+    /// keeps after all.
+    async fn resume_left(&self, daemon: &dyn Daemon, id: &SpaceId) {
+        if let Err(error) = daemon.agents().resume_space(id).await {
+            log!("hub: space {id} stays here, but did not resume: {error:#}");
+        }
     }
 
     /// Record that this machine tells the hub it leaves the space `id`

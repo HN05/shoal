@@ -337,9 +337,10 @@ impl Agents {
     }
 
     /// Hand the spaces `handing` takes over through the hub by `deadline`
-    /// as this machine is `leaving`, and where each went. A space that went
-    /// keeps no restore here, so it does not come back at boot, where this
-    /// machine retires it once the hub names it, as after any takeover.
+    /// as this machine is `leaving`, and where each went. The hub's
+    /// hand-over cancels the restores of a space that leaves, so it does not
+    /// come back at boot, where this machine retires it once the hub names
+    /// it, as after any takeover.
     async fn hand_over(
         &self,
         daemon: &dyn Daemon,
@@ -347,26 +348,10 @@ impl Agents {
         handing: Handing,
         leaving: Leaving,
     ) -> Vec<(Space, Handed)> {
-        let handed = daemon
+        daemon
             .handovers()
             .hand_over(deadline, handing, leaving)
-            .await;
-        for (space, handed) in &handed {
-            if !handed.left() {
-                continue;
-            }
-            let moving = EndCause::Moving;
-            if let Err(error) = self
-                .cancel_stopped_restores(daemon, &space.id, &moving)
-                .await
-            {
-                log!(
-                    "{} went to another machine, but its restores here stay: {error:#}",
-                    space.name
-                );
-            }
-        }
-        handed
+            .await
     }
 
     /// Tell the user what the stop of `stopped` saved, where the spaces
