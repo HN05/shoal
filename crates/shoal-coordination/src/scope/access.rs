@@ -461,7 +461,7 @@ impl Coordination {
             WorkspaceStart::Workspace(_) => Ok(()),
             _ => self.parent_below(daemon, caller, parent).await,
         };
-        OutsideReach::together(source, placed)
+        OutsideReach::together([source, placed])
     }
 
     /// Confine what a workspace start of `caller` opens to its own tree: a

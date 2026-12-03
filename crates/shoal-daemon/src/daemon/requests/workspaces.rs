@@ -299,7 +299,7 @@ impl Scoped for WorkspaceMethod {
             let placed = (manager.coordination)
                 .parent_below(manager, caller, parent)
                 .await;
-            OutsideReach::together(copied, placed)?;
+            OutsideReach::together([copied, placed])?;
         }
         Ok(match self {
             // A copy's source is confined as a copy that starts a space is,

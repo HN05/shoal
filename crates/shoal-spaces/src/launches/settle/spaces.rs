@@ -14,28 +14,35 @@ use crate::scope::Caller;
 
 impl Spaces {
     /// Refuses together the spaces outside `caller`'s scope that the start
-    /// names to copy and to go below, so that its command asks to reach both
-    /// at once. Any other refusal waits for the step that settles its space.
+    /// names to copy, to go below and to fork from, so that its command asks
+    /// to reach them all at once. Any other refusal waits for the step that
+    /// settles its space.
     pub(super) async fn refuse_named_outsiders(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: &Caller,
     ) -> Result<()> {
-        let copied = match launch.copy.as_ref().and_then(SpaceChoice::named) {
+        let checks = [
+            self.named_copy_reached(daemon, launch, caller).await,
+            named_parent_reached(daemon, launch, caller).await,
+            named_fork_reached(daemon, launch, caller).await,
+        ];
+        OutsideReach::together(checks.map(outside_only))
+    }
+
+    /// Refuses the workspace the start names to copy unless `caller`'s scope
+    /// reaches it.
+    async fn named_copy_reached(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<()> {
+        match launch.copy.as_ref().and_then(SpaceChoice::named) {
             Some(_) => self.launch_copy(daemon, launch, caller).await.map(drop),
             None => Ok(()),
-        };
-        let mut parent = launch.parent.clone();
-        let placed = match (&launch.in_workspace, &parent) {
-            (None, Some(_)) => {
-                let coordination = daemon.coordination();
-                let at = daemon.coordination_daemon();
-                coordination.parent_below(at, caller, &mut parent).await
-            }
-            _ => Ok(()),
-        };
-        OutsideReach::together(outside_only(copied), outside_only(placed))
+        }
     }
 
     /// Puts the spaces in `launch` by name, with the session and agent a
@@ -188,4 +195,26 @@ fn outside_only(result: Result<()>) -> Result<()> {
         Err(error) if error.is::<OutsideReach>() => Err(error),
         _ => Ok(()),
     }
+}
+
+/// Refuses the space the start names to go below unless `caller`'s scope
+/// reaches it; a start into an existing workspace keeps that one's place.
+async fn named_parent_reached(daemon: &dyn Daemon, launch: &Launch, caller: &Caller) -> Result<()> {
+    if launch.in_workspace.is_some() || launch.parent.is_none() {
+        return Ok(());
+    }
+    let mut parent = launch.parent.clone();
+    let coordination = daemon.coordination();
+    (coordination.parent_below(daemon.coordination_daemon(), caller, &mut parent)).await
+}
+
+/// Refuses the space the start names to fork from unless `caller`'s scope
+/// reaches it.
+async fn named_fork_reached(daemon: &dyn Daemon, launch: &Launch, caller: &Caller) -> Result<()> {
+    let Some(named) = launch.fork_from.as_ref().and_then(SpaceChoice::named) else {
+        return Ok(());
+    };
+    let coordination = daemon.coordination();
+    let reached = coordination.reached_space(daemon.coordination_daemon(), caller, named);
+    reached.await.map(drop)
 }

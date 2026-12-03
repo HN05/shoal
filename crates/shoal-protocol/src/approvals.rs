@@ -889,26 +889,23 @@ impl fmt::Display for OutsideReach {
 impl std::error::Error for OutsideReach {}
 
 impl OutsideReach {
-    /// The outcome of two checks of one request: their refusals of outside
+    /// The outcome of the checks of one request: their refusals of outside
     /// spaces as one, so that its command asks to reach every such space
-    /// together, else the other refusal, which no approval lets through.
-    pub fn together(first: anyhow::Result<()>, second: anyhow::Result<()>) -> anyhow::Result<()> {
-        let (first, second) = match (first, second) {
-            (Ok(()), second) => return second,
-            (first, Ok(())) => return first,
-            (Err(first), Err(second)) => (first, second),
-        };
-        match (first.downcast::<Self>(), second.downcast::<Self>()) {
-            (Ok(mut first), Ok(second)) => {
-                for space in second.spaces {
-                    if !first.spaces.contains(&space) {
-                        first.spaces.push(space);
-                    }
+    /// together, else another refusal, which no approval lets through.
+    pub fn together(checks: impl IntoIterator<Item = anyhow::Result<()>>) -> anyhow::Result<()> {
+        let mut outside: Option<Self> = None;
+        for refused in checks.into_iter().filter_map(Result::err) {
+            let refused = refused.downcast::<Self>()?;
+            match &mut outside {
+                Some(all) => {
+                    let new = refused.spaces.into_iter();
+                    let new: Vec<_> = new.filter(|space| !all.spaces.contains(space)).collect();
+                    all.spaces.extend(new);
                 }
-                Err(first.into())
+                None => outside = Some(refused),
             }
-            (Err(other), _) | (_, Err(other)) => Err(other),
         }
+        outside.map_or(Ok(()), |outside| Err(outside.into()))
     }
 }
 

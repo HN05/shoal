@@ -264,7 +264,7 @@ impl Scoped for OperationMethod {
                     None => Ok(()),
                 };
                 let placed = confine_target(manager, caller, parent, false).await;
-                OutsideReach::together(copied, placed)?;
+                OutsideReach::together([copied, placed])?;
                 Some(parent)
             }
             // A creation confines what it places to the caller's tree, as a

@@ -120,7 +120,7 @@ impl Spaces {
             _ => Ok(()),
         };
         let placed = self.check_launch_parent(daemon, launch, Some(&repo.id), caller);
-        OutsideReach::together(copied, placed.await)?;
+        OutsideReach::together([copied, placed.await])?;
         let repository: crate::repository::Selector = (&repo.id).into();
         let (branch, existing) = (creation.branch.as_deref(), creation.existing.as_deref());
         let mut options = worktree_options(&creation);

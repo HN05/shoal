@@ -263,10 +263,10 @@ fn spaces(result: anyhow::Result<()>) -> Option<Vec<SpaceId>> {
 #[test]
 fn outside_refusals_join_together() {
     let (a, b) = (SpaceId::generate(), SpaceId::generate());
-    let joined = OutsideReach::together(outside(&[&a]), outside(&[&b, &a]));
+    let joined = OutsideReach::together([outside(&[&a]), outside(&[&b, &a])]);
     assert_eq!(spaces(joined), Some(vec![a.clone(), b]));
     assert_eq!(
-        spaces(OutsideReach::together(Ok(()), outside(&[&a]))),
+        spaces(OutsideReach::together([Ok(()), outside(&[&a])])),
         Some(vec![a])
     );
 }
@@ -276,8 +276,8 @@ fn outside_refusals_join_together() {
 fn another_refusal_wins_over_outside_spaces() {
     let a = SpaceId::generate();
     for joined in [
-        OutsideReach::together(outside(&[&a]), Err(anyhow::anyhow!("missing"))),
-        OutsideReach::together(Err(anyhow::anyhow!("missing")), outside(&[&a])),
+        OutsideReach::together([outside(&[&a]), Err(anyhow::anyhow!("missing"))]),
+        OutsideReach::together([Err(anyhow::anyhow!("missing")), outside(&[&a])]),
     ] {
         let error = joined.unwrap_err();
         assert!(error.downcast_ref::<OutsideReach>().is_none(), "{error:#}");
