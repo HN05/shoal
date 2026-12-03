@@ -407,20 +407,20 @@ answers once it restarted the agent, recorded the restart for later, or
 skipped it. A skip says why, such as a protection stop that
 `shoal queue start` ends at once.
 
-Every restart is a store record of its space, how it restarts, its permission
-change and who asked. It thus outlives the request and the daemon. The
-watcher of turn ends that conversions use acts on a restart that waits for the
-agent's turn to end or for its place in the machine's line of sequential
-restarts. A failure with no request left to answer reaches the coordinator
-that asked, or else the user.
+Every restart is an [operation](daemon.md#operations-recorded-in-the-store)
+of the agents on its space, which records the agent it is for, how it
+restarts, its permission change and who asked. It thus outlives the request
+and the daemon. The watcher of turn ends that conversions use acts on a
+restart that waits for the agent's turn to end or for its place in the
+machine's line of sequential restarts. A failure with no request left to
+answer reaches the coordinator that asked, or else the user.
 
 Once the daemon begins a restart, at once or when the watcher acts on it, the
-record stays until the agent's restore applies its options. That happens when
-the wrapper resumes the agent in place or a new wrapper registers it. The
-record stays while the restart waits for the stopped agent's processes too.
-Each wrapper that reattaches to a later daemon meanwhile continues the restart
-with them. One that reattaches still running the agent, without the stop, lets
-the restart begin again.
+record stays until the agent's restore applies its options. That happens when the wrapper resumes the agent in place
+or a new wrapper registers it. The record stays while the restart waits for
+the stopped agent's processes too. Each wrapper that reattaches to a later
+daemon meanwhile continues the restart with them. One that reattaches still
+running the agent, without the stop, lets the restart begin again.
 
 Lists, status and `shoal restart --cancel` take only a restart not begun yet.
 

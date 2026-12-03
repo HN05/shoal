@@ -15,6 +15,9 @@
       ],
       "type": "string"
     },
+    "ExecutionId": {
+      "type": "string"
+    },
     "Opening": {
       "enum": [
         "propose",
@@ -230,30 +233,65 @@
         "direct"
       ],
       "type": "string"
+    },
+    "RestartRecord": {
+      "properties": {
+        "asked_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "execution": {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        "restart": {
+          "$ref": "#/$defs/StoredRestart"
+        }
+      },
+      "required": [
+        "execution",
+        "restart"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StoredRestart": {
+      "properties": {
+        "change": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionChange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in_place": {
+          "type": "boolean"
+        },
+        "sequential": {
+          "type": "boolean"
+        },
+        "wait": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {
-    "change": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/PermissionChange"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "in_place": {
-      "type": "boolean"
-    },
-    "sequential": {
-      "type": "boolean"
-    },
-    "wait": {
-      "type": "boolean"
+  "anyOf": [
+    {
+      "$ref": "#/$defs/RestartRecord"
     }
-  },
-  "title": "StoredRestart",
-  "type": "object"
+  ],
+  "title": "AgentOperation"
 }

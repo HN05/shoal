@@ -6,7 +6,6 @@
 
 [columns]
 agent_handoffs = ["agent"]
-agent_restarts = ["asked_by", "execution", "generation", "recorded_at"]
 applied_reports = ["applied_at"]
 journal_pruned = ["id"]
 moved_parents = ["parent_id"]

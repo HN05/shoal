@@ -1,34 +1,52 @@
-//! The store side of the restarts the daemon took for later: one per space.
-//! Each record takes a new generation, which tells a newer request's record
-//! from the one it replaced. A restart the daemon began stays recorded until
-//! the agent's restore applies its options, so a wrapper that reattaches
-//! meanwhile reads it.
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
+//! The store side of the restarts the daemon took for later: one per space,
+//! each an operation of the agents' operations table. Each record is a new
+//! operation, whose ID tells a newer request's record from the one it
+//! replaced. A restart the daemon began stays recorded until the agent's
+//! restore applies its options, so a wrapper that reattaches meanwhile
+//! reads it.
+use anyhow::{Result, ensure};
+use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_daemon_base::claims::ClaimId;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::config::permissions::PermissionChange;
 use shoal_store::Write;
 use shoal_store::among::Among;
-use shoal_store::records::Json;
+use shoal_store::operations::{self, Operation, OperationId};
+use shoal_store::transitions::Transition;
 use std::collections::HashSet;
 
+use super::decide::{Event, Next, decide};
+use super::steps::{RestartState, RestartSteps};
+use crate::agent_operations::{AgentOperation, AgentOperationKind, AgentOperations};
 use crate::follow_ups::FollowUps;
 use crate::model::AgentRestart;
-use crate::time::UnixTime;
 use shoal_daemon_base::signals::Wake;
 
-shoal_store::stored_record! {
-    /// How a space's agent restarts, as the restart the daemon took for
-    /// later keeps it.
-    RestartRecord(StoredRestart) in agent_restarts.restart;
-    schema = crate::SCHEMA;
-    samples = tests::restarts();
+/// What a restart's operation keeps: the agent it is for, who asked for it
+/// and how the agent restarts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RestartRecord {
+    execution: ExecutionId,
+    /// None for the user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    asked_by: Option<SpaceId>,
+    restart: StoredRestart,
 }
 
-/// What a restart's row keeps of its [`AgentRestart`].
-#[derive(Serialize, Deserialize, JsonSchema)]
+impl RestartRecord {
+    /// The record that follows its agent to `execution`.
+    pub(super) fn following(&self, execution: &ExecutionId) -> Self {
+        Self {
+            execution: execution.to_owned(),
+            ..self.clone()
+        }
+    }
+}
+
+/// What a restart's record keeps of its [`AgentRestart`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 struct StoredRestart {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     wait: bool,
@@ -40,30 +58,32 @@ struct StoredRestart {
     change: Option<PermissionChange>,
 }
 
-impl StoredRestart {
-    fn column(restart: &AgentRestart) -> Json<RestartRecord> {
+impl From<&AgentRestart> for StoredRestart {
+    fn from(restart: &AgentRestart) -> Self {
         let AgentRestart {
             wait,
             in_place,
             sequential,
             change,
         } = restart.clone();
-        Json::new(Self {
+        Self {
             wait,
             in_place,
             sequential,
             change,
-        })
+        }
     }
+}
 
-    fn restart(stored: Json<RestartRecord>) -> AgentRestart {
-        let Self {
+impl From<StoredRestart> for AgentRestart {
+    fn from(stored: StoredRestart) -> Self {
+        let StoredRestart {
             wait,
             in_place,
             sequential,
             change,
-        } = stored.into_inner();
-        AgentRestart {
+        } = stored;
+        Self {
             wait,
             in_place,
             sequential,
@@ -87,137 +107,219 @@ pub struct Recorded {
     pub begun: bool,
 }
 
+impl Recorded {
+    fn record(&self) -> RestartRecord {
+        RestartRecord {
+            execution: self.execution.clone(),
+            asked_by: self.asked_by.clone(),
+            restart: StoredRestart::from(&self.restart),
+        }
+    }
+}
+
+/// A restart as its operation records it.
+struct Restart {
+    id: OperationId,
+    space_id: SpaceId,
+    state: RestartState,
+    record: RestartRecord,
+}
+
+impl Restart {
+    fn read(operation: Operation<AgentOperations>) -> Result<Self> {
+        let state = operation.state()?;
+        let AgentOperation::Restart(record) = operation.record;
+        Ok(Self {
+            id: operation.id,
+            space_id: operation.subject,
+            state,
+            record,
+        })
+    }
+
+    fn recorded(&self) -> Recorded {
+        let record = self.record.clone();
+        Recorded {
+            space_id: self.space_id.clone(),
+            execution: record.execution,
+            restart: record.restart.into(),
+            asked_by: record.asked_by,
+            begun: self.state == RestartState::Begun,
+        }
+    }
+
+    fn is_for(&self, execution: &ExecutionId) -> bool {
+        self.record.execution == *execution
+    }
+}
+
+/// Every recorded restart, in the order they were recorded.
+fn restarts(db: &Connection) -> Result<Vec<Restart>> {
+    (operations::of_kind::<AgentOperations>(db, AgentOperationKind::Restart)?.into_iter())
+        .map(Restart::read)
+        .collect()
+}
+
+/// The restart recorded for the space `id`, if it has one.
+fn restart(db: &Connection, id: &SpaceId) -> Result<Option<Restart>> {
+    let operations = operations::of_subject::<AgentOperations>(db, id)?.into_iter();
+    (operations.filter(|operation| operation.kind == AgentOperationKind::Restart))
+        .map(Restart::read)
+        .next()
+        .transpose()
+}
+
+/// The restart recorded as `generation`, while it runs.
+fn of_generation(db: &Connection, generation: OperationId) -> Result<Option<Restart>> {
+    let operation = operations::get::<AgentOperations>(db, generation)?;
+    let restart = operation.filter(|operation| operation.kind == AgentOperationKind::Restart);
+    restart.map(Restart::read).transpose()
+}
+
+/// Decides how `event` changes `restart` and records what the decision
+/// changed.
+fn change(tx: &Write<'_>, restart: &Restart, event: &Event<'_>) -> Result<FollowUps> {
+    let decision = decide(restart.state, &restart.record, event);
+    let id = restart.id;
+    match decision.next {
+        Next::Finish => {
+            operations::finish::<AgentOperations>(tx, id)?;
+            return Ok(decision.follow_ups);
+        }
+        Next::Stay => {}
+        Next::Move(to) => {
+            let moved = RestartSteps::transition(tx, &id, &[restart.state], to)?;
+            ensure!(
+                moved == Transition::Moved,
+                "restart {id} changed while its decision was recorded"
+            );
+        }
+    }
+    if let Some(record) = decision.record {
+        operations::rewrite::<AgentOperations>(tx, id, AgentOperation::Restart(record))?;
+    }
+    Ok(decision.follow_ups)
+}
+
+/// Decides how `event` changes each restart recorded for the agent that
+/// runs as `execution`.
+fn change_of_execution(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    event: &Event<'_>,
+) -> Result<FollowUps> {
+    let mut theirs = restarts(tx)?
+        .into_iter()
+        .filter(|restart| restart.is_for(execution));
+    theirs.try_fold(FollowUps::default(), |follow_ups, restart| {
+        Ok(follow_ups.and(change(tx, &restart, event)?))
+    })
+}
+
 /// Keep `recorded` for later, not begun, replacing what the space had. The
 /// watcher of turn ends acts on it.
 pub fn keep(db: &Write<'_>, recorded: &Recorded) -> Result<FollowUps> {
-    put(db, recorded)?;
-    Ok(FollowUps::wake(Wake::Agents))
+    let (_, replaced) = put(db, recorded)?;
+    Ok(replaced.and(FollowUps::wake(Wake::Agents)))
 }
 
 /// Record `recorded`, not begun, replacing what the space had, returning
 /// the generation it takes.
-pub(super) fn put(db: &Write<'_>, recorded: &Recorded) -> Result<String> {
-    let generation = uuid::Uuid::new_v4().to_string();
-    db.execute(
-        "INSERT INTO agent_restarts(space_id,restart,asked_by,recorded_at,generation,execution)
-         VALUES (?1,?2,?3,?4,?5,?6)
-         ON CONFLICT(space_id) DO UPDATE SET restart=excluded.restart,asked_by=excluded.asked_by,
-            generation=excluded.generation,execution=excluded.execution,begun=0",
-        params![
-            recorded.space_id,
-            StoredRestart::column(&recorded.restart),
-            SpaceId::or_root(recorded.asked_by.as_ref()),
-            UnixTime::now(),
-            generation,
-            recorded.execution,
-        ],
+pub(super) fn put(db: &Write<'_>, recorded: &Recorded) -> Result<(OperationId, FollowUps)> {
+    let (_, replaced) = take(db, &recorded.space_id)?;
+    let generation = operations::start::<AgentOperations>(
+        db,
+        &recorded.space_id,
+        AgentOperationKind::Restart,
+        &RestartState::Waiting,
+        AgentOperation::Restart(recorded.record()),
     )?;
-    Ok(generation)
+    Ok((generation, replaced))
 }
 
 /// Record `recorded` as begun, replacing what the space had, returning the
 /// generation it takes.
-pub fn put_begun(db: &Write<'_>, recorded: &Recorded) -> Result<String> {
-    let generation = put(db, recorded)?;
-    begin(db, &recorded.space_id, &generation)?;
-    Ok(generation)
+pub fn put_begun(db: &Write<'_>, recorded: &Recorded) -> Result<(OperationId, FollowUps)> {
+    let (generation, replaced) = put(db, recorded)?;
+    let restart = of_generation(db, generation)?;
+    let begun = match &restart {
+        Some(restart) => change(db, restart, &Event::Begin)?,
+        None => FollowUps::default(),
+    };
+    Ok((generation, replaced.and(begun)))
 }
 
 /// The restart recorded for the space `id`, which it no longer has.
-pub fn take(db: &Write<'_>, id: &SpaceId) -> Result<Option<Recorded>> {
-    let recorded = find(db, id)?;
-    db.execute("DELETE FROM agent_restarts WHERE space_id=?1", [id])?;
-    Ok(recorded)
+pub fn take(db: &Write<'_>, id: &SpaceId) -> Result<(Option<Recorded>, FollowUps)> {
+    let Some(restart) = restart(db, id)? else {
+        return Ok((None, FollowUps::default()));
+    };
+    let follow_ups = change(db, &restart, &Event::Ended)?;
+    Ok((Some(restart.recorded()), follow_ups))
 }
 
 /// The restart recorded for the space `id` that the daemon keeps for
 /// later, which it no longer has; one it began goes on.
-pub fn take_kept(db: &Write<'_>, id: &SpaceId) -> Result<Option<Recorded>> {
-    let kept = find(db, id)?.filter(|recorded| !recorded.begun);
-    db.execute(
-        "DELETE FROM agent_restarts WHERE space_id=?1 AND begun=0",
-        [id],
-    )?;
-    Ok(kept)
+pub fn take_kept(db: &Write<'_>, id: &SpaceId) -> Result<(Option<Recorded>, FollowUps)> {
+    let Some(restart) = restart(db, id)? else {
+        return Ok((None, FollowUps::default()));
+    };
+    let follow_ups = change(db, &restart, &Event::Cancel)?;
+    let kept = restart.recorded();
+    Ok(((!kept.begun).then_some(kept), follow_ups))
 }
 
 /// The restart recorded for the space `id`, with its generation, if it has
 /// one.
-pub fn find_generation(db: &Connection, id: &SpaceId) -> Result<Option<(Recorded, String)>> {
-    let Some(recorded) = find(db, id)? else {
-        return Ok(None);
+pub fn find_generation(db: &Connection, id: &SpaceId) -> Result<Option<(Recorded, OperationId)>> {
+    Ok(restart(db, id)?.map(|restart| (restart.recorded(), restart.id)))
+}
+
+/// Forget the restart of `generation`, which ended, unless a newer
+/// request's record replaced it already.
+pub fn take_generation(db: &Write<'_>, generation: OperationId) -> Result<FollowUps> {
+    match of_generation(db, generation)? {
+        Some(restart) => change(db, &restart, &Event::Ended),
+        None => Ok(FollowUps::default()),
+    }
+}
+
+/// Mark the restart of `generation` as begun, which `claim` carries out. A
+/// wrapper that reattaches to the next daemon continues it.
+pub fn begin(db: &Write<'_>, generation: OperationId, claim: ClaimId) -> Result<FollowUps> {
+    let Some(restart) = of_generation(db, generation)? else {
+        return Ok(FollowUps::default());
     };
-    let generation = db.query_row(
-        "SELECT generation FROM agent_restarts WHERE space_id=?1",
-        [id],
-        |row| row.get(0),
-    )?;
-    Ok(Some((recorded, generation)))
-}
-
-/// Forget the restart recorded for the space `id` if it is still of
-/// `generation`, which a newer request's record replaces.
-pub fn take_generation(db: &Write<'_>, id: &SpaceId, generation: &str) -> Result<()> {
-    db.execute(
-        "DELETE FROM agent_restarts WHERE space_id=?1 AND generation=?2",
-        params![id, generation],
-    )?;
-    Ok(())
-}
-
-/// Mark the restart of `generation` recorded for the space `id` as begun,
-/// which a wrapper that reattaches to the next daemon continues.
-pub fn begin(db: &Write<'_>, id: &SpaceId, generation: &str) -> Result<()> {
-    db.execute(
-        "UPDATE agent_restarts SET begun=1 WHERE space_id=?1 AND generation=?2",
-        params![id, generation],
-    )?;
-    Ok(())
+    let follow_ups = change(db, &restart, &Event::Begin)?;
+    operations::claim::<AgentOperations>(db, generation, &claim)?;
+    Ok(follow_ups)
 }
 
 /// The begun restart recorded for the agent that runs as `execution`,
 /// which its wrapper continues.
 pub fn begun(db: &Connection, execution: &ExecutionId) -> Result<Option<AgentRestart>> {
-    let restart = db
-        .query_row(
-            "SELECT restart FROM agent_restarts WHERE execution=?1 AND begun=1",
-            [execution],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(restart.map(StoredRestart::restart))
+    let begun = (restarts(db)?.into_iter())
+        .find(|restart| restart.is_for(execution) && restart.state == RestartState::Begun);
+    Ok(begun.map(|restart| restart.record.restart.into()))
 }
 
 /// Forget the begun restart recorded for the agent that runs as
 /// `execution`, whose restore applied its options.
-pub fn applied(db: &Write<'_>, execution: &ExecutionId) -> Result<()> {
-    db.execute(
-        "DELETE FROM agent_restarts WHERE execution=?1 AND begun=1",
-        [execution],
-    )?;
-    Ok(())
+pub fn applied(db: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
+    change_of_execution(db, execution, &Event::Applied)
 }
 
 /// Let the restart begun for the agent that runs as `execution` begin
 /// again, as its wrapper still runs the agent it never stopped.
-pub fn undelivered(db: &Write<'_>, execution: &ExecutionId) -> Result<()> {
-    db.execute(
-        "UPDATE agent_restarts SET begun=0 WHERE execution=?1",
-        [execution],
-    )?;
-    Ok(())
+pub fn undelivered(db: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
+    change_of_execution(db, execution, &Event::Undelivered)
 }
 
 /// Follow the agent that ran as `from` to `to`, the execution a new
 /// wrapper runs it as after a restart, whose registration applied the
 /// options of the restart begun for it.
-pub fn follow(db: &Write<'_>, from: &ExecutionId, to: &ExecutionId) -> Result<()> {
-    applied(db, from)?;
-    db.execute(
-        "UPDATE agent_restarts SET execution=?2 WHERE execution=?1",
-        params![from, to],
-    )?;
-    Ok(())
+pub fn follow(db: &Write<'_>, from: &ExecutionId, to: &ExecutionId) -> Result<FollowUps> {
+    change_of_execution(db, from, &Event::Followed(to))
 }
 
 /// How the agent of the space `id` restarts once the daemon acts on the
@@ -229,59 +331,22 @@ pub fn current(db: &Connection, id: &SpaceId) -> Result<Option<AgentRestart>> {
 
 /// Every recorded restart, in the order they were recorded.
 pub fn all(db: &Connection) -> Result<Vec<Recorded>> {
-    let rows = db
-        .prepare(&format!(
-            "SELECT {COLUMNS} FROM agent_restarts ORDER BY recorded_at,rowid"
-        ))?
-        .query_map([], row)?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    rows.into_iter().map(recorded).collect()
+    Ok(restarts(db)?.iter().map(Restart::recorded).collect())
 }
 
 /// The restart recorded for the space `id`, if it has one.
 pub fn find(db: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
-    let query = format!("SELECT {COLUMNS} FROM agent_restarts WHERE space_id=?1");
-    let found = db.prepare_cached(&query)?.query_row([id], row).optional()?;
-    found.map(recorded).transpose()
+    Ok(restart(db, id)?.map(|restart| restart.recorded()))
 }
 
 /// The spaces `among` covers whose agent a restart the daemon began
 /// replaces.
 pub fn restarting_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
-    let sql = format!(
-        "SELECT space_id FROM agent_restarts WHERE begun AND {}",
-        Among::condition("space_id")
-    );
-    Ok(db
-        .prepare_cached(&sql)?
-        .query_map([among], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-const COLUMNS: &str = "space_id,execution,restart,asked_by,begun";
-
-/// A row of [`COLUMNS`].
-type Row = (SpaceId, ExecutionId, Json<RestartRecord>, SpaceId, bool);
-
-fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
-    Ok((
-        row.get(0)?,
-        row.get(1)?,
-        row.get(2)?,
-        row.get(3)?,
-        row.get(4)?,
-    ))
-}
-
-fn recorded((space_id, execution, restart, asked_by, begun): Row) -> Result<Recorded> {
-    Ok(Recorded {
-        space_id,
-        execution,
-        restart: StoredRestart::restart(restart),
-        asked_by: asked_by.unless_root(),
-        begun,
-    })
+    let begun = (restarts(db)?.into_iter())
+        .filter(|restart| restart.state == RestartState::Begun)
+        .filter(|restart| among.ids().contains(&restart.space_id));
+    Ok(begun.map(|restart| restart.space_id).collect())
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

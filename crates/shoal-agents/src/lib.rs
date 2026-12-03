@@ -22,6 +22,7 @@ use shoal_store::Store;
 
 pub use migrations::SCHEMA;
 
+pub mod agent_operations;
 pub mod away;
 pub mod busy_cpu;
 pub mod caffeine;

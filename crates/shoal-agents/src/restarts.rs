@@ -23,11 +23,14 @@ use record::Recorded;
 use shoal_core::sessions::Origin;
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::operations::OperationId;
 
 pub mod agent;
+pub mod decide;
 pub mod deferred;
 pub mod line;
 pub mod record;
+pub mod steps;
 
 pub use line::run as run_line;
 
@@ -76,7 +79,7 @@ type Waiter = oneshot::Sender<Result<RestartOutcome, String>>;
 /// and the requests `waiting` for the one recorded before.
 struct BegunNow {
     space: SpaceId,
-    generation: String,
+    generation: OperationId,
     agent: Agent,
     answer: oneshot::Receiver<Result<Option<Origin>>>,
     waiting: Vec<Waiter>,
@@ -187,9 +190,10 @@ impl Agents {
         let space = daemon.spaces().space(space).await?;
         let _deciding = self.claim_restart_decision(&space.id).await?;
         let id = space.id.clone();
-        let cancelled = (self.store)
+        let (cancelled, follow_ups) = (self.store)
             .write(move |tx| record::take_kept(tx, &id))
             .await?;
+        self.follow_up(follow_ups);
         let waiting = self.restarts.take_waiters(&space.id);
         let skipped = RestartOutcome::Skipped {
             agent: None,
@@ -253,7 +257,7 @@ impl Agents {
         &self,
         execution: &ExecutionId,
         recorded: &Recorded,
-    ) -> Result<(Requested, String)> {
+    ) -> Result<(Requested, OperationId)> {
         if recorded.asked_by.is_none() {
             self.record_agent_interaction(execution).await;
         }
@@ -262,7 +266,7 @@ impl Agents {
         match (self.begin_restart(execution, restart.in_place, restart.change)).await {
             Ok(requested) => Ok((requested, generation)),
             Err(error) => {
-                (self.forget_ended_restart(&recorded.space_id, &generation)).await;
+                (self.forget_ended_restart(&recorded.space_id, generation)).await;
                 Err(error)
             }
         }
@@ -274,18 +278,20 @@ impl Agents {
     async fn restarted_now(&self, begun: BegunNow) -> Result<RestartOutcome> {
         let outcome = agent::outcome(begun.agent, restarted(begun.answer).await);
         if ended(&outcome) {
-            (self.forget_ended_restart(&begun.space, &begun.generation)).await;
+            (self.forget_ended_restart(&begun.space, begun.generation)).await;
         }
         answer_all(begun.waiting, &outcome);
         outcome
     }
 
     /// Record `recorded` as begun, returning the generation it takes.
-    async fn record_begun_restart(&self, recorded: &Recorded) -> Result<String> {
+    async fn record_begun_restart(&self, recorded: &Recorded) -> Result<OperationId> {
         let recorded = recorded.clone();
-        (self.store)
+        let (generation, follow_ups) = (self.store)
             .write(move |tx| record::put_begun(tx, &recorded))
-            .await
+            .await?;
+        self.follow_up(follow_ups);
+        Ok(generation)
     }
 
     async fn record_restart(&self, recorded: &Recorded) -> Result<()> {
@@ -300,16 +306,18 @@ impl Agents {
     /// Forget the restart recorded for the space `id`, if it has one.
     async fn forget_restart(&self, id: &SpaceId) -> Result<Option<Recorded>> {
         let id = id.to_owned();
-        self.store.write(move |tx| record::take(tx, &id)).await
+        let (taken, follow_ups) = self.store.write(move |tx| record::take(tx, &id)).await?;
+        self.follow_up(follow_ups);
+        Ok(taken)
     }
 
     /// Forget the restart of `generation` recorded for the space `id`,
     /// which ended, unless a newer request replaced it.
-    async fn forget_ended_restart(&self, id: &SpaceId, generation: &str) {
-        let (space, ended) = (id.to_owned(), generation.to_owned());
-        let forgotten = (self.store).write(move |tx| record::take_generation(tx, &space, &ended));
-        if let Err(error) = forgotten.await {
-            log!("ended restart of {id} not forgotten: {error:#}");
+    async fn forget_ended_restart(&self, id: &SpaceId, generation: OperationId) {
+        let forgotten = (self.store).write(move |tx| record::take_generation(tx, generation));
+        match forgotten.await {
+            Ok(follow_ups) => self.follow_up(follow_ups),
+            Err(error) => log!("ended restart of {id} not forgotten: {error:#}"),
         }
     }
 }

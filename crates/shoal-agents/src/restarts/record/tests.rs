@@ -2,11 +2,12 @@ use serde_json::json;
 use shoal_protocol::config::permissions::PermissionKey;
 use shoal_protocol::test_support::permission_narrowings;
 
-use super::StoredRestart;
+use crate::agent_operations::AgentOperation;
 
-/// Restarts as their rows keep them, which take every part of their shape:
-/// changes that set each narrowing, and one that drops every key.
-pub(super) fn restarts() -> Vec<StoredRestart> {
+/// Restarts as their operations keep them, which take every part of their
+/// shape: changes that set each narrowing, one that drops every key, and
+/// one that a space asked for.
+pub(crate) fn samples() -> Vec<AgentOperation> {
     let changes = permission_narrowings()
         .into_iter()
         .map(|set| json!({"set": set}));
@@ -16,7 +17,10 @@ pub(super) fn restarts() -> Vec<StoredRestart> {
     }))
     .chain(changes.map(|change| json!({"change": change})))
     .chain([json!({"change": {}}), json!({})]);
-    restarts
-        .map(|restart| serde_json::from_value(restart).unwrap())
+    let records = (restarts.enumerate())
+        .map(|(at, restart)| json!({"execution": format!("run-{at}"), "restart": restart}))
+        .chain([json!({"execution": "run-asked", "asked_by": "asker", "restart": {}})]);
+    records
+        .map(|record| serde_json::from_value(record).unwrap())
         .collect()
 }

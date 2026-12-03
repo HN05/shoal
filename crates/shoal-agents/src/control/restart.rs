@@ -205,9 +205,11 @@ impl Agents {
     /// `id`, whose restore applies its options now.
     pub async fn forget_applied_restart(&self, id: &ExecutionId) -> Result<()> {
         let execution = id.to_owned();
-        (self.store)
+        let follow_ups = (self.store)
             .write(move |tx| crate::restarts::record::applied(tx, &execution))
-            .await
+            .await?;
+        self.follow_up(follow_ups);
+        Ok(())
     }
 
     /// Let the restart the daemon recorded and began for the agent of `id`
@@ -218,8 +220,9 @@ impl Agents {
         let reset = (self.store)
             .write(move |tx| crate::restarts::record::undelivered(tx, &execution))
             .await;
-        if let Err(error) = reset {
-            log!("undelivered restart of execution {id} not reset: {error:#}");
+        match reset {
+            Ok(follow_ups) => self.follow_up(follow_ups),
+            Err(error) => log!("undelivered restart of execution {id} not reset: {error:#}"),
         }
     }
 

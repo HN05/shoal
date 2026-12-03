@@ -5,9 +5,9 @@
 [owners]
 shoal-agents = [
     "agent_oom_kills",
+    "agent_operations",
     "agent_queue",
     "agent_queue_blockers",
-    "agent_restarts",
     "agent_states",
     "agent_stops",
     "execution_registrations",

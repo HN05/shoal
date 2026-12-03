@@ -212,8 +212,9 @@ impl Agents {
         let followed = (self.store)
             .write(move |tx| crate::restarts::record::follow(tx, &old, &new))
             .await;
-        if let Err(error) = followed {
-            crate::log!("recorded restarts not moved to execution {to}: {error:#}");
+        match followed {
+            Ok(follow_ups) => self.follow_up(follow_ups),
+            Err(error) => crate::log!("recorded restarts not moved to execution {to}: {error:#}"),
         }
     }
 

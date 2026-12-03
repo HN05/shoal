@@ -23,18 +23,6 @@ CREATE TABLE "agent_queue_blockers" (
     PRIMARY KEY(entry_id, kind, target)
 );
 
-CREATE TABLE "agent_restarts" (
-    space_id TEXT PRIMARY KEY,
-    restart TEXT NOT NULL CHECK (json_valid(restart)),
-    asked_by TEXT NOT NULL,
-    recorded_at INTEGER NOT NULL,
-    generation TEXT NOT NULL,
-    execution TEXT NOT NULL,
-    begun INTEGER NOT NULL DEFAULT 0 CHECK(begun IN (0,1)),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE execution_registrations (
     execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK (json_valid(record))
@@ -177,6 +165,20 @@ CREATE TABLE "space_turns" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
+CREATE TABLE agent_operations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    kind TEXT NOT NULL,
+    state TEXT NOT NULL,
+    claim INTEGER REFERENCES claims(id) ON DELETE SET NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
 CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);
 
 CREATE INDEX reply_times_space ON reply_times(space_id, id);
+
+CREATE INDEX agent_operations_subjects ON agent_operations(subject, kind);
+
+CREATE INDEX agent_operations_ages ON agent_operations(created_at);

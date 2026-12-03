@@ -733,7 +733,7 @@ async fn a_request_whose_restart_went_with_its_space_is_answered() {
     }
     // As the removal of the space deletes its record.
     (fixture.agents.store)
-        .write(|db| Ok(db.execute("DELETE FROM agent_restarts", [])?))
+        .write(|db| Ok(db.execute("DELETE FROM agent_operations", [])?))
         .await
         .unwrap();
     fixture
@@ -768,8 +768,8 @@ async fn a_recorded_restart_follows_its_agent_to_a_new_execution() {
         .write(move |tx| {
             shoal_store::test_support::seeds::bare_space(tx, &old.space_id)?;
             let kept = record::keep(tx, &old)?;
-            record::follow(tx, &"old".into(), &"new".into())?;
-            Ok(kept)
+            let followed = record::follow(tx, &"old".into(), &"new".into())?;
+            Ok(kept.and(followed))
         })
         .await
         .unwrap();
@@ -782,17 +782,17 @@ async fn a_recorded_restart_follows_its_agent_to_a_new_execution() {
 async fn the_new_wrapper_of_a_begun_restart_applies_it() {
     let fixture = Arc::new(Fixture::new().await);
     let old = recorded_for("old");
-    fixture
+    let follow_ups = fixture
         .agents
         .store
         .write(move |tx| {
-            record::put(tx, &old)?;
-            let (_, generation) = record::find_generation(tx, &old.space_id)?.unwrap();
-            record::begin(tx, &old.space_id, &generation)?;
-            record::follow(tx, &"old".into(), &"new".into())
+            let (_, begun) = record::put_begun(tx, &old)?;
+            let followed = record::follow(tx, &"old".into(), &"new".into())?;
+            Ok(begun.and(followed))
         })
         .await
         .unwrap();
+    assert_eq!(follow_ups, FollowUps::default());
     assert!(recorded(&fixture).await.is_empty());
 }
 
