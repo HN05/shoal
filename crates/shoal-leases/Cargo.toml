@@ -26,6 +26,7 @@ rusqlite = { workspace = true, features = ["bundled"] }
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2 = "0.11"
 shoal-core.workspace = true
 shoal-daemon-base.workspace = true
 shoal-ids = { workspace = true, features = ["rusqlite"] }

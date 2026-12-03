@@ -3658,6 +3658,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
  "shoal-core",
  "shoal-daemon-base",
  "shoal-ids",

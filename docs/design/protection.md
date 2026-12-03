@@ -347,7 +347,7 @@ agent's memory thus includes the services its work started.
 The daemon reads the stats through the Docker Engine API, which Docker and
 Podman both serve on a Unix socket. A sample thus starts no process. It finds
 the socket as the runtime's CLI finds its host, from the environment the
-daemon inherited. It computes CPU and memory as
+daemon inherited and Docker's contexts. It computes CPU and memory as
 `docker stats` does. Where the CLI talks to a host that no local socket
 serves, such as one over SSH, or the socket does not answer, the daemon runs
 the runtime's `ps` and `stats` instead.
