@@ -476,6 +476,7 @@
         "name": "Plan",
         "narrowing": {
           "admin": "deny",
+          "any_space": "propose",
           "api_writes": "propose",
           "ci_approve": "direct",
           "daemon": "direct",
@@ -1042,7 +1043,8 @@
               "decide",
               "ci_approve",
               "pr_review",
-              "triggers"
+              "triggers",
+              "any_space"
             ]
           }
         },
@@ -1622,6 +1624,7 @@
         "name": "Plan",
         "narrowing": {
           "admin": "deny",
+          "any_space": "propose",
           "api_writes": "propose",
           "ci_approve": "direct",
           "daemon": "direct",
@@ -2097,7 +2100,8 @@
               "decide",
               "ci_approve",
               "pr_review",
-              "triggers"
+              "triggers",
+              "any_space"
             ]
           }
         },
@@ -2939,6 +2943,10 @@
         "permissions": {
           "admin": {
             "from": "mode",
+            "value": "direct"
+          },
+          "any_space": {
+            "from": "parent",
             "value": "direct"
           },
           "api_writes": {
@@ -4183,7 +4191,8 @@
             "space_number": 3,
             "specification": {
               "action": "admin",
-              "repository": "00eafea7-b7de-49a0-8a62-de4a346b4466"
+              "repository": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+              "space": "6f1c2c51-0d1e-4c42-9c55-6a4f3c1e2b10"
             },
             "status": "pending",
             "target": "action/admin"
@@ -5323,6 +5332,7 @@
         "name": "Plan",
         "narrowing": {
           "admin": "deny",
+          "any_space": "propose",
           "api_writes": "propose",
           "ci_approve": "direct",
           "daemon": "direct",
@@ -6089,6 +6099,10 @@
         "permissions": {
           "admin": {
             "from": "mode",
+            "value": "direct"
+          },
+          "any_space": {
+            "from": "parent",
             "value": "direct"
           },
           "api_writes": {

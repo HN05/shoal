@@ -10,10 +10,13 @@ use crate::daemon::{
     test_support::{chat, given_chat, manager, repository, workspace_below},
 };
 use crate::model::{QueueRequest, Repository, Workspace};
+use crate::protocol::{AlertMethod, AlertsFor};
 use crate::state::{QueueKind, QueueState};
 use shoal_agents::queue::store::seeds;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::model::Located;
+use shoal_protocol::space_names::SpaceSelector;
 
 fn caller(space: &SpaceId) -> Caller {
     Caller {
@@ -246,6 +249,60 @@ async fn proposing_any_space_grants_a_command_reach_to_the_approved_space() {
     assert!(!reaches(&other.id).await);
     // The approval let one command through; the next asks again.
     undecided(grant().await);
+}
+
+/// Under `any_space = "propose"`, a request or a lookup that names a space
+/// outside the subtree is refused as one the command may ask to reach,
+/// naming it by ID; under `deny`, a lookup finds no such space.
+#[tokio::test]
+async fn proposing_any_space_refuses_an_outside_space_as_one_to_reach() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let top = (manager.create_workspace(&repo.id, "top".into(), None, None, None))
+        .await
+        .unwrap();
+    let top = manager.spaces.space_by_id(&top.id).await.unwrap();
+    let given = any_space(Acting::Propose);
+    let proposing = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
+    let denied = chat(&manager, "solo", "chat", Some(&repo), None).await;
+    let executions = manager.agents.executions();
+    executions
+        .issue_scope("scope".into(), caller(&proposing.id))
+        .await;
+    let mut list = AlertMethod::ListAlerts {
+        to: AlertsFor::Space {
+            space: SpaceSelector::id(&top.id),
+        },
+        unread_only: true,
+        limit: 50,
+    };
+    let refused = scope::authorize(&manager, Some(&"scope".into()), &mut list).await;
+    assert_eq!(outside(refused.map(drop)), Some(top.id.clone()));
+    let number = SpaceSelector::Number(top.number);
+    let locate = async |space: &SpaceId| {
+        (manager
+            .spaces
+            .locate_space(&*manager, &caller(space), &number))
+        .await
+        .map(drop)
+    };
+    assert_eq!(outside(locate(&proposing.id).await), Some(top.id.clone()));
+    let missing = locate(&denied.id).await.unwrap_err();
+    assert!(
+        missing.downcast_ref::<OutsideReach>().is_none(),
+        "{missing:#}"
+    );
+}
+
+/// The space `result`'s refusal names as one to ask to reach.
+fn outside(result: anyhow::Result<()>) -> Option<SpaceId> {
+    let error = result.err()?;
+    Some(error.downcast_ref::<OutsideReach>()?.space.clone())
 }
 
 /// The request `result` waits for.

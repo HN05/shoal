@@ -16,7 +16,11 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-use crate::{log, scope::Caller};
+use crate::config::permissions::Acting;
+use crate::{
+    log,
+    scope::{Caller, unreached},
+};
 
 impl Spaces {
     /// This machine's as a listing shows them, with space 0 where `here`
@@ -87,7 +91,28 @@ impl Spaces {
         {
             return Ok(located_elsewhere(view, listed));
         }
-        Err(self.missing_space(selector).await)
+        Err(self.unseen(daemon, caller, selector).await?)
+    }
+
+    /// The refusal of `selector`, which names no space `caller` sees: as
+    /// outside its scope where it names a space here or on another machine
+    /// that the caller's command may ask to reach, else as missing, which
+    /// tells nothing of the spaces outside its scope.
+    async fn unseen(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        selector: &SpaceSelector,
+    ) -> Result<anyhow::Error> {
+        let coordination = daemon.coordination();
+        let at = daemon.coordination_daemon();
+        if coordination.any_space(at, caller).await? != Acting::Propose {
+            return Ok(self.missing_space(selector).await);
+        }
+        let Ok(found) = self.space_anywhere(daemon, selector).await else {
+            return Ok(self.missing_space(selector).await);
+        };
+        (coordination.outside_scope(at, caller, found.id(), unreached(selector))).await
     }
 
     /// With `machines`, every space of those joined machines. With `below`,

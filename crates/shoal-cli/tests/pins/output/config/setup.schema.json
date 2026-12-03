@@ -2030,7 +2030,8 @@
         "decide",
         "ci_approve",
         "pr_review",
-        "triggers"
+        "triggers",
+        "any_space"
       ],
       "type": "string"
     },
@@ -2038,6 +2039,16 @@
       "additionalProperties": false,
       "properties": {
         "admin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "any_space": {
           "anyOf": [
             {
               "$ref": "#/$defs/Acting"

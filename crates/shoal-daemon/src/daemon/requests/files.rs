@@ -11,6 +11,7 @@ use super::super::{
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{Body, FileMethod};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_spaces::workspace_files::{FilesOf, Received};
 
@@ -225,7 +226,15 @@ async fn narrow_to_removed(
             .await?
             .is_none(),
     };
-    ensure!(below, "space {} is outside this space's scope", space.id);
+    if !below {
+        // Reaching the space it was below reaches its results.
+        let above = space.parent_id.clone().unwrap_or_else(SpaceId::root);
+        let refusal = crate::daemon::scope::unreached(&space.id);
+        let refused = manager
+            .coordination
+            .outside_scope(manager, caller, &above, refusal);
+        return Err(refused.await?);
+    }
     *workspace = SpaceSelector::id(&space.id);
     Ok(())
 }

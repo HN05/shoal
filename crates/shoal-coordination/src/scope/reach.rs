@@ -4,9 +4,10 @@ use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 
-use super::{Caller, Requester, ScopeRefusal};
+use super::{Caller, Requester};
 use crate::config::permissions::{Acting, PermissionKey};
 use crate::model::Space;
+use shoal_protocol::approvals::OutsideReach;
 
 impl Coordination {
     /// The space whose subtree `caller`'s scope reaches; none when it
@@ -85,8 +86,31 @@ impl Coordination {
     ) -> Result<()> {
         match self.reaches(daemon, caller, &space.id).await? {
             true => Ok(()),
-            false => Err(outside_scope(space).into()),
+            false => Err(self
+                .outside_scope(daemon, caller, &space.id, unreached(&space.label()))
+                .await?),
         }
+    }
+
+    /// The refusal, saying `message`, of what needs the space `id`, which
+    /// `caller`'s scope does not reach: one its command may ask to reach,
+    /// naming the space by ID, where its `any_space` permission is
+    /// `propose`.
+    pub async fn outside_scope(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        id: &SpaceId,
+        message: String,
+    ) -> Result<anyhow::Error> {
+        Ok(match self.any_space(daemon, caller).await? {
+            Acting::Propose => OutsideReach {
+                space: id.clone(),
+                message: format!("{message}; its any_space permission asks approval to reach it"),
+            }
+            .into(),
+            Acting::Deny | Acting::Direct => anyhow::Error::msg(message),
+        })
     }
 
     /// The IDs of this machine's spaces `caller`'s scope reaches, through
@@ -111,37 +135,7 @@ impl Coordination {
     }
 }
 
-/// Why a scoped caller is refused `space`, which its scope does not reach.
-pub fn outside_scope(space: &Space) -> OutsideScope {
-    OutsideScope::named(&space.label())
+/// That the space a request names `named` is outside the caller's scope.
+pub fn unreached(named: &impl std::fmt::Display) -> String {
+    format!("space {named} is outside this space's scope")
 }
-
-/// The refusal of a space outside the caller's scope, which a caller whose
-/// `any_space` permission is `propose` asks approval for instead.
-#[derive(Debug)]
-pub struct OutsideScope(String);
-
-impl OutsideScope {
-    /// The refusal of the space `named`, as the request named it.
-    pub fn named(named: &impl std::fmt::Display) -> Self {
-        Self(format!("space {named} is outside this space's scope"))
-    }
-
-    /// Whether `error` is such a refusal, or was caused by one, which a
-    /// handler's [`ScopeRefusal`] may wrap.
-    pub fn caused(error: &anyhow::Error) -> bool {
-        error.chain().any(|cause| {
-            cause.is::<Self>()
-                || (cause.downcast_ref::<ScopeRefusal>())
-                    .is_some_and(|refusal| Self::caused(&refusal.0))
-        })
-    }
-}
-
-impl std::fmt::Display for OutsideScope {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for OutsideScope {}

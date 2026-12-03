@@ -14,6 +14,10 @@ impl Supervision for RecordedOwner {
     fn waiting_for_update(&self) {}
 
     fn waiting_for_restart(&self) {}
+
+    fn reach<'a>(&'a self, _: &'a Paths, _: &'a SpaceId) -> Reaching<'a> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 /// Where [`RecordedOwner`] reads the daemon that owns the state directory.
@@ -636,3 +640,86 @@ fn connectors_never_debug_their_token() {
 }
 
 mod requests;
+
+/// A daemon whose scope token changes each time it is read, as a command's
+/// does once reaching a space granted it one.
+struct Regranting {
+    paths: Paths,
+    reads: std::sync::atomic::AtomicUsize,
+}
+
+impl Daemon for Regranting {
+    fn paths(&self) -> &Paths {
+        &self.paths
+    }
+
+    fn scope(&self) -> Option<ScopeToken> {
+        let read = self.reads.fetch_add(1, Ordering::Relaxed);
+        Some(ScopeToken::from(format!("grant-{read}")))
+    }
+}
+
+/// Answer the requests sent to `paths` with `bodies`, one per connection,
+/// returning the scope each carried.
+fn answering(
+    paths: &Paths,
+    bodies: Vec<Body>,
+) -> Result<tokio::task::JoinHandle<Result<Vec<Option<ScopeToken>>>>> {
+    let listener = UnixListener::bind(&paths.socket)?;
+    Ok(tokio::spawn(async move {
+        let mut scopes = Vec::new();
+        for body in bodies {
+            let (mut stream, _) = listener.accept().await?;
+            let request: Request = protocol::read(&mut stream).await?;
+            scopes.push(request.scope);
+            protocol::write(&mut stream, &Response::new(request.id, body)).await?;
+        }
+        Ok(scopes)
+    }))
+}
+
+fn outside() -> Body {
+    Body::OutsideReach(OutsideReach {
+        space: SpaceId::from("top"),
+        message: "space 4 is outside this space's scope".into(),
+    })
+}
+
+/// A request refused for a space outside the scope goes again under the
+/// scope the command holds once it asked to reach that space.
+#[tokio::test]
+async fn a_request_refused_outside_the_scope_goes_again_under_the_reached_scope() -> Result<()> {
+    supervise(&RecordedOwner);
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = Paths::for_test(temp.path());
+    paths.prepare()?;
+    let daemon = answering(&paths, vec![outside(), Body::Ok])?;
+    let regranting = Regranting {
+        paths,
+        reads: Default::default(),
+    };
+    call(&regranting, DaemonMethod::Status).await?;
+    let scopes = daemon.await??;
+    let expected = ["grant-0", "grant-1"].map(|token| Some(ScopeToken::from(token)));
+    assert_eq!(scopes, expected);
+    Ok(())
+}
+
+/// Where asking to reach the space leaves the scope as it was, the refusal
+/// is the request's answer.
+#[tokio::test]
+async fn a_refusal_outside_the_scope_stands_where_the_scope_stays() -> Result<()> {
+    supervise(&RecordedOwner);
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = Paths::for_test(temp.path());
+    paths.prepare()?;
+    let daemon = answering(&paths, vec![outside()])?;
+    let error = call(&paths, DaemonMethod::Status).await.unwrap_err();
+    let refused = error.downcast_ref::<OutsideReach>();
+    assert_eq!(
+        refused.map(|outside| &outside.space),
+        Some(&SpaceId::from("top"))
+    );
+    daemon.await??;
+    Ok(())
+}

@@ -237,10 +237,17 @@ mode can hold. Scope is then no special case beside the tree: what a space
 reaches follows from its place and its permissions, never from its kind.
 
 - `"direct"` lets the space act on every space as it acts on those below it.
-- `"propose"` turns each request that names a space outside its subtree into an
-  approval request bound to that request. Lists show only its subtree, since a
-  list names no space to ask about.
+- `"propose"` lets a command ask to reach the space outside its subtree that
+  it names, as every key's approval binds a command.
 - `"deny"`, the default, keeps it to its subtree.
+
+Under `"propose"`, the daemon refuses a request or a lookup that names such a
+space as one to ask to reach, naming the space by ID. The CLI then asks to
+reach it with its command line. The approval binds that command and the
+space's ID, never its number, which may name another space later. It grants a
+scope token whose requests reach that space and the spaces below it, on any
+machine, and the refused request goes again under it. Lists show only the
+subtree, since a list names no space to ask about.
 
 A parent caps it as it caps every key, so a child of a space that reaches only
 its subtree never reaches further. Space 0's `root` mode holds it at

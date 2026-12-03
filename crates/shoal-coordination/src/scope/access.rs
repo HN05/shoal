@@ -8,7 +8,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use std::collections::HashMap;
 
-use super::{Caller, OutsideScope, Requester};
+use super::{Caller, Requester, unreached};
 use crate::{
     config::permissions::PermissionKey,
     item_numbers::ItemNumber,
@@ -49,7 +49,9 @@ impl Coordination {
         let root = SpaceId::root();
         match self.reaches(daemon, caller, &root).await? {
             true => Ok(root),
-            false => Err(OutsideScope::named(&0).into()),
+            false => Err(self
+                .outside_scope(daemon, caller, &root, unreached(&0))
+                .await?),
         }
     }
 
@@ -68,7 +70,11 @@ impl Coordination {
         match daemon.spaces().find_space(&id).await? {
             Some(space) => self.ensure_reaches(daemon, caller, &space).await?,
             None if daemon.hub().reaches_elsewhere(caller, &id).await? => {}
-            None => return Err(OutsideScope::named(named).into()),
+            None => {
+                return Err(self
+                    .outside_scope(daemon, caller, &id, unreached(named))
+                    .await?);
+            }
         }
         Ok(id)
     }
@@ -84,10 +90,11 @@ impl Coordination {
         let workspace = daemon.spaces().workspace(&source.workspace).await.context(
             "workspace processes copy only existing workspaces; ask the user to start from a removed workspace's checkpoint",
         )?;
-        ensure!(
-            self.reaches(daemon, caller, &workspace.id).await?,
-            "workspace processes copy only their own workspace and those below it"
-        );
+        if !self.reaches(daemon, caller, &workspace.id).await? {
+            let refusal = "workspace processes copy only their own workspace and those below it";
+            let refused = self.outside_scope(daemon, caller, &workspace.id, refusal.to_owned());
+            return Err(refused.await?);
+        }
         source.workspace = SpaceSelector::id(&workspace.id);
         Ok(())
     }

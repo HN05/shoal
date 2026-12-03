@@ -870,5 +870,22 @@ impl fmt::Display for Undecided {
 
 impl std::error::Error for Undecided {}
 
+/// The refusal of a space outside the caller's subtree that its
+/// `any_space` permission of `propose` lets its command ask to reach.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OutsideReach {
+    /// The space, by ID, which an approval binds.
+    pub space: SpaceId,
+    pub message: String,
+}
+
+impl fmt::Display for OutsideReach {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for OutsideReach {}
+
 #[cfg(test)]
 mod tests;

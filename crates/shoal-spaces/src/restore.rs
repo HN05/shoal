@@ -11,7 +11,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::transcripts::CarriedSessionFile;
 use std::collections::HashMap;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 
 use crate::model::{OpenedWorkspace, RemovedSpace, RestoredChat, RestoredSpace, RestoredWorkspace};
 use crate::refusal::{Reason, Refusal};
@@ -216,58 +216,79 @@ impl Spaces {
             .scoped_restore_refusal(daemon, &removed, caller)
             .await?
         {
-            Some(refusal) => bail!("{refusal}"),
+            Some(refusal) => Err(refusal),
             None => Ok(()),
         }
     }
 
-    /// The restore puts the space below its recorded parent. It is refused
-    /// when that space is gone or outside the caller's scope, or there is
-    /// none, which makes the restore the user's.
+    /// The restore puts the space below its recorded parent, space 0 for a
+    /// top-level one. It is refused when that space is gone or outside the
+    /// caller's scope, which makes the restore the user's unless the
+    /// caller's command may ask to reach it.
     async fn scoped_restore_refusal(
         &self,
         daemon: &dyn Daemon,
         removed: &RemovedSpace,
         caller: &Caller,
-    ) -> Result<Option<String>> {
+    ) -> Result<Option<anyhow::Error>> {
         if caller.restores_at_top_level() {
             return Ok(None);
         }
         let name = &removed.name;
         let Some(parent) = &removed.parent else {
-            return Ok(Some(format!(
-                "{name} was at the top level, so restoring it is the user's"
-            )));
+            let root = SpaceId::root();
+            let message = format!("{name} was at the top level, so restoring it is the user's");
+            return self.unless_reached(daemon, caller, &root, message).await;
         };
         let here = self.find_space(&parent.id).await?;
         if here.is_none() && daemon.hub().runs_elsewhere(&parent.id).await {
             return match daemon.hub().reaches_elsewhere(caller, &parent.id).await? {
                 true => self.scoped_chat_refusal(daemon, removed, caller).await,
-                false => Ok(Some(format!(
-                    "{name} was below {}, outside this space's scope, so restoring it is the user's",
-                    parent.name
-                ))),
+                false => {
+                    let outside = outside_parent(name, &parent.name);
+                    self.unless_reached(daemon, caller, &parent.id, outside)
+                        .await
+                }
             };
         }
-        let refusal = match here {
-            None => format!(
+        match here {
+            None => Ok(Some(anyhow::anyhow!(
                 "{name} was below {}, which is gone, so restoring it is the user's",
                 parent.name
-            ),
-            Some(_)
-                if !daemon
-                    .coordination()
-                    .reaches(daemon.coordination_daemon(), caller, &parent.id)
-                    .await? =>
-            {
-                format!(
-                    "{name} was below {}, outside this space's scope, so restoring it is the user's",
-                    parent.name
+            ))),
+            Some(_) => match self
+                .unless_reached(
+                    daemon,
+                    caller,
+                    &parent.id,
+                    outside_parent(name, &parent.name),
                 )
-            }
-            Some(_) => return self.scoped_chat_refusal(daemon, removed, caller).await,
-        };
-        Ok(Some(refusal))
+                .await?
+            {
+                Some(refusal) => Ok(Some(refusal)),
+                None => self.scoped_chat_refusal(daemon, removed, caller).await,
+            },
+        }
+    }
+
+    /// The refusal, saying `message`, of what needs the space `id`, unless
+    /// `caller`'s scope reaches it.
+    async fn unless_reached(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        id: &SpaceId,
+        message: String,
+    ) -> Result<Option<anyhow::Error>> {
+        let coordination = daemon.coordination();
+        if coordination
+            .reaches(daemon.coordination_daemon(), caller, id)
+            .await?
+        {
+            return Ok(None);
+        }
+        let refused = coordination.outside_scope(daemon.coordination_daemon(), caller, id, message);
+        Ok(Some(refused.await?))
     }
 
     /// Refuses a chat the caller could not start: one in the worktree of a
@@ -278,22 +299,24 @@ impl Spaces {
         daemon: &dyn Daemon,
         removed: &RemovedSpace,
         caller: &Caller,
-    ) -> Result<Option<String>> {
+    ) -> Result<Option<anyhow::Error>> {
         let Some(kept) = removed.chat() else {
             return Ok(None);
         };
         let name = &removed.name;
         if let Some(workspace) = &kept.workspace
             && self.find_space(&workspace.id).await?.is_some()
-            && !daemon
-                .coordination()
-                .reaches(daemon.coordination_daemon(), caller, &workspace.id)
-                .await?
         {
-            return Ok(Some(format!(
+            let message = format!(
                 "{name} ran in the worktree of {}, outside this space's scope, so restoring it is the user's",
                 workspace.name
-            )));
+            );
+            if let Some(refusal) = self
+                .unless_reached(daemon, caller, &workspace.id, message)
+                .await?
+            {
+                return Ok(Some(refusal));
+            }
         }
         let repository = removed.repository_id.as_ref();
         let held = (daemon.coordination().ensure_caller_holds(
@@ -304,7 +327,7 @@ impl Spaces {
         ))
         .await;
         Ok(held.err().map(|error| {
-            format!("{name} was given permissions this space does not hold: {error:#}")
+            anyhow::anyhow!("{name} was given permissions this space does not hold: {error:#}")
         }))
     }
 
@@ -521,6 +544,11 @@ mod worktree;
 pub use records::RESTORE_CLAIM;
 pub use records::rekey_converted;
 pub use records::{kept_record_ids, rehome_removed_chat};
+
+/// That `name` was below `parent`, which the caller's scope does not reach.
+fn outside_parent(name: &impl std::fmt::Display, parent: &impl std::fmt::Display) -> String {
+    format!("{name} was below {parent}, outside this space's scope, so restoring it is the user's")
+}
 
 #[cfg(test)]
 mod tests;

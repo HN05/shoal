@@ -1,6 +1,7 @@
 //! The connection to the daemon: one request per connection, sent with the
 //! caller's scope token, and its reply.
-use shoal_ids::space_ids::SpaceNumber;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::connection::ProtocolMismatch;
 use std::{
     io,
@@ -135,7 +136,15 @@ pub trait Supervision: Send + Sync {
     /// Tell the user a daemon about to exit held a request back until the
     /// next one answers.
     fn waiting_for_restart(&self);
+    /// Ask that this process's command reach `space`, outside its scope,
+    /// as the daemon of `paths` refused it, and hold the scope token an
+    /// approval grants for the command's later requests. Its error, such as
+    /// the approval request that waits, is the refused request's.
+    fn reach<'a>(&'a self, paths: &'a Paths, space: &'a SpaceId) -> Reaching<'a>;
 }
+
+/// What [`Supervision::reach`] does.
+pub type Reaching<'a> = std::pin::Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>;
 
 static SUPERVISION: OnceLock<&'static dyn Supervision> = OnceLock::new();
 
@@ -164,6 +173,19 @@ fn unresponsive(paths: &Paths) -> Option<Unresponsive> {
     Some(Unresponsive { owner })
 }
 
+/// The scope `daemon`'s requests carry once this process's command asked to
+/// reach the space `outside` names, as its supervision does; unchanged
+/// without one.
+async fn scope_reaching(
+    daemon: &impl Daemon,
+    outside: &OutsideReach,
+) -> Result<Option<ScopeToken>> {
+    if let Some(supervision) = SUPERVISION.get() {
+        supervision.reach(daemon.paths(), &outside.space).await?;
+    }
+    Ok(daemon.scope())
+}
+
 fn request_to(daemon: &impl Daemon, method: impl Into<Method>) -> Request {
     Request {
         scope: daemon.scope(),
@@ -183,8 +205,9 @@ pub async fn open_buffered(
     daemon: &impl Daemon,
     method: impl Into<Method>,
 ) -> Result<(BufReader<UnixStream>, Body)> {
-    let request = request_to(daemon, method);
+    let mut request = request_to(daemon, method);
     let mut waiting = DaemonWait::default();
+    let mut asked = Vec::new();
     loop {
         let mut reached = None;
         let sent = async {
@@ -197,6 +220,16 @@ pub async fn open_buffered(
         };
         match sent.await {
             Ok((stream, body)) => match waiting.held_back(daemon.paths(), &request, body) {
+                Some(Body::OutsideReach(outside)) if !asked.contains(&outside.space) => {
+                    // Refused before it acted, it goes again once reaching
+                    // the space gave the command a new scope.
+                    asked.push(outside.space.clone());
+                    let scope = scope_reaching(daemon, &outside).await?;
+                    if scope == request.scope {
+                        return Ok((stream, answered(&request, Body::OutsideReach(outside))));
+                    }
+                    request.scope = scope;
+                }
                 Some(body) => return Ok((stream, answered(&request, body))),
                 None => waiting.pause().await?,
             },

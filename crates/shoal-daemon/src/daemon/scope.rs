@@ -15,7 +15,7 @@ mod read_only;
 
 #[cfg(test)]
 pub(crate) use shoal_coordination::scope::ScopedExecution;
-pub use shoal_coordination::scope::{Access, Caller, ScopeRefusal, outside_scope};
+pub use shoal_coordination::scope::{Access, Caller, ScopeRefusal, unreached};
 
 /// The caller `token` stands for: a process of a space here, or one
 /// another machine vouches for, the user's among them. An unknown token
@@ -103,7 +103,11 @@ pub(in crate::daemon) async fn confine_target(
     if !manager.coordination.reaches(manager, caller, &id).await? {
         let home = manager.spaces.chat_home(&caller.space_id).await?;
         if home.as_ref() != Some(&id) {
-            return Err(outside_scope(&space).into());
+            let refusal = unreached(&space.label());
+            return Err((manager
+                .coordination
+                .outside_scope(manager, caller, &id, refusal))
+            .await?);
         }
         ensure!(
             reads,

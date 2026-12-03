@@ -3,9 +3,10 @@
 //! security boundary against the OS user.
 mod access;
 mod reach;
+
+pub use reach::unreached;
 pub mod tokens;
 
-pub use reach::{OutsideScope, outside_scope};
 pub use shoal_daemon_base::callers::{Access, Caller, Requester, ScopedExecution};
 
 use anyhow::Result;
@@ -18,12 +19,17 @@ pub struct ScopeRefusal(anyhow::Error);
 
 impl ScopeRefusal {
     /// `result`, its error a refusal by the caller's scope, except an
-    /// approval request and a refusal with a reason of its own, such as a
-    /// target that does not exist, which answer as they do anyway.
+    /// approval request, a space the caller's command may ask to reach, and
+    /// a refusal with a reason of its own, such as a target that does not
+    /// exist, which answer as they do anyway.
     pub fn of<T>(result: Result<T>) -> Result<T> {
         result.map_err(|error| {
             let undecided = error.downcast_ref::<shoal_protocol::approvals::Undecided>();
-            match undecided.is_some() || crate::refusal::Reason::of(&error).is_some() {
+            let outside = error.downcast_ref::<shoal_protocol::approvals::OutsideReach>();
+            match undecided.is_some()
+                || outside.is_some()
+                || crate::refusal::Reason::of(&error).is_some()
+            {
                 true => error,
                 false => Self(error).into(),
             }

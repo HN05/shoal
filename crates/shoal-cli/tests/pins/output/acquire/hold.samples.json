@@ -724,7 +724,8 @@
       "space_number": 3,
       "specification": {
         "action": "admin",
-        "repository": "00eafea7-b7de-49a0-8a62-de4a346b4466"
+        "repository": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+        "space": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca"
       },
       "status": "pending",
       "target": "action/admin"

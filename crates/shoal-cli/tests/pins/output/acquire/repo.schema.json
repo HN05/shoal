@@ -66,6 +66,16 @@
               "type": "null"
             }
           ]
+        },
+        "space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

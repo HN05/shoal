@@ -189,6 +189,12 @@ pub(in crate::cli::leaf::tests) fn requests() -> Result<Vec<ApprovalRequest>> {
             json!({}),
         ),
         request(22, "action/admin", json!({"action": "admin"}), json!({})),
+        request(
+            23,
+            "action/any_space",
+            json!({"action": "shoal stop 4, reaching space 4", "space": OTHER_SPACE}),
+            json!({}),
+        ),
     ])
 }
 

@@ -97,6 +97,16 @@
               "type": "null"
             }
           ]
+        },
+        "space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -4869,7 +4879,8 @@
         "decide",
         "ci_approve",
         "pr_review",
-        "triggers"
+        "triggers",
+        "any_space"
       ],
       "type": "string"
     },
@@ -4884,6 +4895,9 @@
     "Permissions": {
       "properties": {
         "admin": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "any_space": {
           "$ref": "#/$defs/Permission4"
         },
         "api_writes": {
@@ -4944,7 +4958,8 @@
         "decide",
         "ci_approve",
         "pr_review",
-        "triggers"
+        "triggers",
+        "any_space"
       ],
       "type": "object"
     },
@@ -4952,6 +4967,16 @@
       "additionalProperties": false,
       "properties": {
         "admin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "any_space": {
           "anyOf": [
             {
               "$ref": "#/$defs/Acting"

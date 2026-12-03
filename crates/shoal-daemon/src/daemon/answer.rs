@@ -4,6 +4,7 @@ use anyhow::Result;
 use futures_util::{FutureExt, future::BoxFuture};
 use tokio::{io::AsyncWrite, net::UnixStream};
 
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::hub::{Machine, routing::Queued};
 
 use super::{Manager, approvals::Undecided};
@@ -112,11 +113,15 @@ impl Answer {
 }
 
 /// The error body of an operation that failed with `error`: the approval
-/// request it waits for or was refused by, or what the hub holds for an
-/// offline machine, else its code and message.
+/// request it waits for or was refused by, the space outside its scope its
+/// command may ask to reach, or what the hub holds for an offline machine,
+/// else its code and message.
 pub(super) fn failure(error: &anyhow::Error) -> Body {
     if let Some(Undecided(request)) = error.downcast_ref::<Undecided>() {
         return Body::Undecided(request.clone());
+    }
+    if let Some(outside) = error.downcast_ref::<OutsideReach>() {
+        return Body::OutsideReach(outside.clone());
     }
     match error.downcast_ref::<Queued>() {
         Some(queued) => Body::Queued(queued.clone()),
@@ -127,10 +132,11 @@ pub(super) fn failure(error: &anyhow::Error) -> Body {
 /// The reply to a request its caller's scope refused with `error`: a
 /// target that does not exist is refused as such, not as outside the scope,
 /// and an action a permission holds back for approval answers with the
-/// request.
+/// request, as a space the command may ask to reach answers with it.
 pub(super) fn refusal(error: &anyhow::Error) -> Body {
     match Reason::of(error) {
         _ if error.downcast_ref::<Undecided>().is_some() => failure(error),
+        _ if error.downcast_ref::<OutsideReach>().is_some() => failure(error),
         Some(Reason::NotFound) => Body::error(ErrorCode::NotFound, format!("{error:#}")),
         _ => Body::error(ErrorCode::ScopeDenied, format!("{error:#}")),
     }

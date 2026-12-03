@@ -88,7 +88,8 @@ pub(in crate::cli::commands) async fn permits(ctx: &Context, key: PermissionKey)
     Ok(held.acting(key) != Acting::Deny)
 }
 
-fn command_line() -> String {
+/// This process's command, as an approval request shows it.
+pub(crate) fn command_line() -> String {
     let words: Vec<String> = std::iter::once("shoal".to_owned())
         .chain(std::env::args().skip(1))
         .collect();

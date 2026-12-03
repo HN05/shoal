@@ -302,6 +302,7 @@ response_bodies! {
     AppChange(crate::apps::store::Change),
     ScopeToken(crate::scope_tokens::ScopeToken),
     Granted(Option<crate::scope_tokens::ScopeToken>),
+    OutsideReach(crate::approvals::OutsideReach),
     Branches(Vec<crate::model::Branch>),
     OpenedWorkspace(crate::model::OpenedWorkspace),
     Inspection(Inspection),
@@ -627,6 +628,7 @@ impl Body {
             Self::Error { code, message } => Err(RemoteError { code, message }.into()),
             Self::Undecided(request) => Err(crate::approvals::Undecided(request).into()),
             Self::Queued(queued) => Err(queued.into()),
+            Self::OutsideReach(outside) => Err(outside.into()),
             body => Ok(body),
         }
     }
