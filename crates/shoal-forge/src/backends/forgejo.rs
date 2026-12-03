@@ -72,8 +72,7 @@ impl Backend for Forgejo {
             repo.host,
             request.endpoint
         );
-        let authorization = account.authorization(repo).await?;
-        repo.curl_send(&url, authorization, request).await
+        repo.send_signed(account, &url, request).await
     }
 
     /// Forgejo's Actions lists apply `limit` only with `page`, and without

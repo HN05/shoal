@@ -1,18 +1,18 @@
-//! Sending REST requests as an [`Account`] through curl, which reads the
-//! token on stdin, never on its command line.
+//! Sending REST requests as an [`Account`], and what a forge's responses
+//! to them say.
 use std::{path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use shoal_time::UnixTime;
-use tokio::process::Command;
 
 use crate::transport::{
     account::Account,
     backend::{Backend, RepositoryEndpoints},
-    programs,
+    download::MAX_DOWNLOAD_BYTES,
+    http,
     resend::{Resend, Transient, resending},
-    response::{Headed, Response, WRITE_OUT, split_output},
+    response::{Headed, Response},
 };
 use shoal_forge_types::ForgeRepo;
 use shoal_forge_types::raw::HttpMethod;
@@ -47,6 +47,28 @@ pub(crate) struct Request {
     /// The rate limit of its own the forge counts it against besides the
     /// one every request shares, such as GitHub's for searches.
     pub limit: Option<&'static str>,
+    pub accepts: Accepts,
+}
+
+/// What a request asks the forge to answer with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Accepts {
+    Json,
+    /// Plain text, such as a job's log.
+    Text,
+    /// A file in whatever type it has, which may be a large video.
+    File,
+}
+
+impl Accepts {
+    /// The `Accept` header that asks for it, if any.
+    pub fn header(self) -> Option<&'static str> {
+        match self {
+            Self::Json => Some("application/json"),
+            Self::Text => Some("text/plain"),
+            Self::File => None,
+        }
+    }
 }
 
 /// A file a request sends: as a multipart form's `field`, or as the raw
@@ -83,7 +105,25 @@ impl Request {
             max_bytes: MAX_RESPONSE_BYTES,
             changes,
             limit: None,
+            accepts: Accepts::Json,
         }
+    }
+
+    /// The GET of the file at `url`, following redirects to the storage
+    /// that serves it.
+    pub fn download(url: String) -> Self {
+        Self {
+            redirects: true,
+            max_bytes: MAX_DOWNLOAD_BYTES,
+            accepts: Accepts::File,
+            ..Self::get(url)
+        }
+    }
+
+    /// This request, asking for plain text.
+    pub fn text(mut self) -> Self {
+        self.accepts = Accepts::Text;
+        self
     }
 
     /// This request as a read whatever its method, such as a GraphQL query
@@ -95,8 +135,8 @@ impl Request {
         }
     }
 
-    /// Follow the redirects the forge answers with; curl leaves the
-    /// authorization out of a redirect to another host.
+    /// Follow the redirects the forge answers with, leaving the login out
+    /// of a redirect to another host.
     pub fn redirected(mut self) -> Self {
         self.redirects = true;
         self
@@ -130,8 +170,8 @@ impl Request {
         self
     }
 
-    fn timeout(&self) -> Duration {
-        if self.upload.is_some() {
+    pub(crate) fn timeout(&self) -> Duration {
+        if self.upload.is_some() || self.accepts == Accepts::File {
             FILE_TIMEOUT
         } else {
             TIMEOUT
@@ -293,62 +333,16 @@ impl ForgeRepo {
         Ok(response)
     }
 
-    /// Send with curl, passing the authorization header on stdin so no
-    /// command line shows it.
-    pub(crate) async fn curl_send(
+    /// The response to `request` at `url`, signed in as `account` to this
+    /// repository's host.
+    pub(crate) async fn send_signed(
         &self,
+        account: &Account,
         url: &str,
-        authorization: Option<Vec<u8>>,
         request: &Request,
     ) -> Result<Response> {
-        let mut curl = Command::new(programs::CURL);
-        // -q first: a user .curlrc must not trace the token header. Without
-        // globbing, braces and brackets in a path send one request, as given.
-        curl.args(["-q", "-sS", "--globoff", "--max-time"])
-            .arg(request.timeout().as_secs().to_string())
-            .args([
-                "-X",
-                request.method.as_str(),
-                "-H",
-                "Accept: application/json",
-                // The heads go before the body, since sandboxes such as
-                // Codex's refuse opening /dev/stderr.
-                "-D",
-                "-",
-                "-w",
-                WRITE_OUT,
-            ]);
-        for condition in &request.conditions {
-            curl.args(["-H", condition]);
-        }
-        if request.redirects {
-            curl.args(["-L", "--max-redirs", "5"]);
-        }
-        if let Some(upload) = &request.upload {
-            curl.args(upload_args(upload)?);
-        } else if let Some(body) = &request.body {
-            curl.args(["-H", "Content-Type: application/json", "--data-binary"])
-                .arg(body.to_string());
-        }
-        curl.args(["-K", "-", url]);
-        let output = shoal_subprocess::Run::new(curl)
-            .input(authorization.unwrap_or_default())
-            .timeout(request.timeout())
-            .output_limit(request.max_bytes)
-            .capture()
-            .await
-            .map_err(|error| curl_unrun(error, request.max_bytes))?;
-        if !output.status.success() {
-            return Err(curl_failure(&output));
-        }
-        let split = split_output(&output.stdout)?;
-        let body =
-            std::str::from_utf8(&output.stdout[split.body]).context("curl output is not UTF-8")?;
-        Ok(Response {
-            status: split.status,
-            headers: split.headers,
-            body: body.to_owned(),
-        })
+        let signature = account.authorization(self).await?;
+        http::send(account.http(), url, signature, request).await
     }
 
     /// Every item of a paginated list endpoint, read as `account`.
@@ -541,34 +535,6 @@ fn error_message(text: &str) -> Option<String> {
     })
 }
 
-/// Why curl did not run to its end: a timeout may pass, a missing curl or
-/// a response over `limit` bytes will not.
-fn curl_unrun(error: std::io::Error, limit: usize) -> anyhow::Error {
-    match error.kind() {
-        std::io::ErrorKind::TimedOut => Transient::Interrupted(error.to_string()).into(),
-        std::io::ErrorKind::NotFound => {
-            anyhow::Error::new(error).context("curl is required for this forge's API requests")
-        }
-        _ => unrun(error, limit, "read curl's response"),
-    }
-}
-
-/// Why a program sending a request did not run to its end: a response over
-/// `limit` bytes, which asking for fewer items avoids, or `failure`.
-pub(crate) fn unrun(
-    error: std::io::Error,
-    limit: usize,
-    failure: impl std::fmt::Display + Send + Sync + 'static,
-) -> anyhow::Error {
-    if error.kind() == std::io::ErrorKind::FileTooLarge {
-        return anyhow::anyhow!(
-            "the response is larger than {}; request fewer items, such as with a smaller page",
-            size(limit)
-        );
-    }
-    anyhow::Error::new(error).context(failure)
-}
-
 /// `bytes` in MiB when it is a whole number of them.
 pub(crate) fn size(bytes: usize) -> String {
     const MIB: usize = 1024 * 1024;
@@ -577,36 +543,6 @@ pub(crate) fn size(bytes: usize) -> String {
     } else {
         format!("{bytes} bytes")
     }
-}
-
-/// The failure curl's exit reports, marked when it may pass.
-pub(crate) fn curl_failure(output: &std::process::Output) -> anyhow::Error {
-    let message = format!(
-        "curl failed ({}): {}",
-        output.status,
-        shoal_subprocess::diagnostic(&output.stderr).trim()
-    );
-    match Transient::from_curl(output.status.code(), message.clone()) {
-        Some(transient) => transient.into(),
-        None => anyhow::anyhow!(message),
-    }
-}
-
-/// The body of a successful curl response, or the error a failed one reports.
-pub(crate) fn curl_body(text: &str) -> Result<&str> {
-    let (status, body) = curl_status(text)?;
-    http_body(status, body)
-}
-
-/// The status of curl's output, which ends with the one `-w` appends on its
-/// own line, and the body before it.
-fn curl_status(text: &str) -> Result<(u16, &str)> {
-    let (body, status) = text.rsplit_once('\n').unwrap_or(("", text));
-    let status = status
-        .trim()
-        .parse()
-        .context("response has no HTTP status")?;
-    Ok((status, body))
 }
 
 /// The body of a successful response, or the error a failed one reports.
@@ -623,30 +559,6 @@ pub(crate) fn http_body(status: u16, body: &str) -> Result<&str> {
         }
     }
     Ok(body)
-}
-
-/// curl's arguments that send `upload`: a form field, whose quoted file name
-/// escapes what curl reads specially, or the raw body.
-fn upload_args(upload: &Upload) -> Result<Vec<String>> {
-    let path = upload
-        .path
-        .to_str()
-        .context("the attached file's path is not UTF-8")?;
-    Ok(match upload.field {
-        Some(field) => {
-            let quoted = path.replace('\\', "\\\\").replace('"', "\\\"");
-            vec![
-                "-F".into(),
-                format!("{field}=@\"{quoted}\";type={}", upload.content_type),
-            ]
-        }
-        None => vec![
-            "-H".into(),
-            format!("Content-Type: {}", upload.content_type),
-            "--data-binary".into(),
-            format!("@{path}"),
-        ],
-    })
 }
 
 #[cfg(test)]

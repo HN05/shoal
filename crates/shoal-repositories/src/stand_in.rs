@@ -99,7 +99,7 @@ impl Fixture {
         let config = shoal_core::test_support::global_config("");
         let gates = Arc::new(Gates::default());
         let config = Arc::new(ConfigState::new(config));
-        let forges = ForgeAccess::new(store.clone(), gates.clone(), config.clone());
+        let forges = ForgeAccess::without_proxies(store.clone(), gates.clone(), config.clone());
         let recorded = Recorded::default();
         let mut daemon = Supplied::recorded(&recorded);
         supply(&mut daemon);

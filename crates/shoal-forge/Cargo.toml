@@ -23,11 +23,11 @@ serde.workspace = true
 serde_json.workspace = true
 shoal-forge-derive.workspace = true
 shoal-forge-types.workspace = true
+shoal-http.workspace = true
 shoal-refs.workspace = true
-shoal-subprocess.workspace = true
 shoal-text.workspace = true
 shoal-time.workspace = true
-tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
 uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]

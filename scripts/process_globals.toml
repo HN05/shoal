@@ -8,6 +8,7 @@
 # environment, each with the context it builds.
 [startup]
 "crates/shoal-cli/src/cli.rs" = "the CLI's command line and the output it selects"
+"crates/shoal-daemon/src/daemon/forge_client.rs" = "the proxies the daemon's forge requests go through"
 
 # Statics that hold a cache whose answer cannot change for its key, or a
 # value set once at startup, each with why.

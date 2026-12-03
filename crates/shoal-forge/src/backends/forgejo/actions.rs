@@ -1,7 +1,6 @@
 //! Forgejo Actions, which a commit status links by its run's URL.
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
-use tokio::process::Command;
 
 use super::Forgejo;
 use crate::{
@@ -14,8 +13,7 @@ use crate::{
     items::item::ItemSteps,
     transport::{
         account::Account,
-        api::{Request, TIMEOUT, TransportRequests, curl_body},
-        programs,
+        api::{Request, TransportRequests},
     },
 };
 use shoal_forge_types::{
@@ -354,33 +352,13 @@ pub(crate) fn job_location(repo: &ForgeRepo, target: &str) -> Result<(RunNumber,
 
 /// Read plaintext logs without following redirects or exposing the login.
 pub(crate) async fn job_log(repo: &ForgeRepo, account: &Account, endpoint: &str) -> Result<String> {
-    let authorization = account.authorization(repo).await?;
     let url = format!("{}://{}/api/v1/{endpoint}", repo.web_scheme(), repo.host);
-    let mut curl = Command::new(programs::CURL);
-    curl.args([
-        "-q",
-        "-sS",
-        "--max-time",
-        "30",
-        "--max-filesize",
-        &MAX_LOG_BYTES.to_string(),
-        "-H",
-        "Accept: text/plain",
-        "-w",
-        "\n%{http_code}",
-        "-K",
-        "-",
-        &url,
-    ]);
-    let output = shoal_subprocess::Run::new(curl)
-        .input(authorization.unwrap_or_default())
-        .timeout(TIMEOUT)
-        // curl appends a newline and a three-digit HTTP status.
-        .output_limit(MAX_LOG_BYTES + 4)
-        .output()
-        .await
+    let request = Request::get(endpoint.to_owned())
+        .text()
+        .limited(MAX_LOG_BYTES);
+    let response = (repo.send_signed(account, &url, &request).await)
         .context("fetch Forgejo job log (maximum 8 MiB)")?;
-    Ok(curl_body(&output)?.to_owned())
+    Ok(response.success_body()?.to_owned())
 }
 
 fn run_id(runs: &Value, number: RunNumber, head: Option<&str>) -> Result<RunId> {

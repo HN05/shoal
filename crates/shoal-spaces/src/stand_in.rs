@@ -258,7 +258,7 @@ impl StandIn {
             signals,
             paths.clone(),
             Arc::new(FileAccess::default()),
-            Arc::new(ForgeAccess::new(
+            Arc::new(ForgeAccess::without_proxies(
                 store.clone(),
                 gates.clone(),
                 config.clone(),

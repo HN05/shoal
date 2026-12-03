@@ -48,6 +48,7 @@ pub mod environment;
 mod exit_wait;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) mod fake_workers;
+mod forge_client;
 pub(crate) mod hub_service;
 mod idle_sleep;
 mod lease_service;
@@ -199,7 +200,7 @@ pub async fn run(
     // Before it starts any place or worker, which keep its score.
     #[cfg(target_os = "linux")]
     oom_scores::lower_own_score();
-    let manager = start(&startup, &paths).await?;
+    let manager = start(&startup, &paths, forge_client::from_environment()?).await?;
     if managed {
         crate::service::apart::start_apart_from_service().await;
         manager.refresh_service_definition().await;
@@ -438,10 +439,13 @@ pub async fn run(
 
 /// Open the daemon's state and reconcile it with what changed while it was
 /// not running.
-async fn start(startup: &startup::Startup, paths: &Paths) -> Result<Arc<Manager>> {
-    let manager = startup
-        .step("opening the state database", Manager::open(paths.clone()))
-        .await?;
+async fn start(
+    startup: &startup::Startup,
+    paths: &Paths,
+    http: shoal_http::Client,
+) -> Result<Arc<Manager>> {
+    let opening = Manager::open_through(paths.clone(), http);
+    let manager = startup.step("opening the state database", opening).await?;
     startup.follow(manager.file_access.clone());
     let claims = manager.claims.release_earlier_runs();
     startup

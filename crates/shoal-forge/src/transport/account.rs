@@ -5,7 +5,7 @@ use anyhow::{Result, bail, ensure};
 use futures_util::future::BoxFuture;
 use tokio::sync::OnceCell;
 
-use crate::transport::{backend::Backend, memory::Memory};
+use crate::transport::{backend::Backend, http::Signature, memory::Memory};
 use shoal_forge_types::{ForgeRepo, backends::ForgeKind};
 /// Fetches the token of one login, such as by running a command; the
 /// caller owns where it comes from and what a failure names.
@@ -69,8 +69,9 @@ struct Signer {
     token: OnceCell<String>,
 }
 
-#[derive(Default)]
 pub struct Account {
+    /// The client every request goes out through.
+    http: shoal_http::Client,
     logins: Logins,
     /// The user's tokens, which an agent reads with from hosts it has none
     /// of its own for.
@@ -82,20 +83,24 @@ pub struct Account {
 }
 
 impl Account {
-    pub fn user(logins: Logins) -> Self {
+    /// The user's account, sending through `http`.
+    pub fn user(logins: Logins, http: shoal_http::Client) -> Self {
         Self {
+            http,
             logins,
-            ..Self::default()
+            fallback: Logins::default(),
+            memory: Memory::default(),
+            missing: None,
         }
     }
 
-    /// An agent's account; it reads from hosts it has no token for with the
-    /// user's, as the agent itself would, but changes nothing there.
-    pub fn agent(agent: Logins, user: Logins) -> Self {
+    /// An agent's account, sending through `http`; it reads from hosts it
+    /// has no token for with the user's, as the agent itself would, but
+    /// changes nothing there.
+    pub fn agent(agent: Logins, user: Logins, http: shoal_http::Client) -> Self {
         Self {
-            logins: agent,
             fallback: user,
-            ..Self::default()
+            ..Self::user(agent, http)
         }
     }
 
@@ -118,9 +123,13 @@ impl Account {
         &self.memory
     }
 
-    /// The curl config line that signs a request to `repo`'s host in, or
-    /// none without a token, which reaches only public repositories.
-    pub(crate) async fn authorization(&self, repo: &ForgeRepo) -> Result<Option<Vec<u8>>> {
+    pub(crate) fn http(&self) -> &shoal_http::Client {
+        &self.http
+    }
+
+    /// The header that signs a request to `repo`'s host in, or none
+    /// without a token, which reaches only public repositories.
+    pub(crate) async fn authorization(&self, repo: &ForgeRepo) -> Result<Option<Signature>> {
         let Some(signer) = self.signer(&repo.host) else {
             return Ok(None);
         };
@@ -183,15 +192,15 @@ impl Account {
 }
 
 impl Signer {
-    /// The curl config line that signs a request to a `kind` forge in.
-    async fn authorization(&self, kind: ForgeKind) -> Result<Vec<u8>> {
+    /// The header that signs a request to a `kind` forge in.
+    async fn authorization(&self, kind: ForgeKind) -> Result<Signature> {
         let token = self.token().await?;
         let value = kind.authorization(token, self.login.email.as_deref());
-        Ok(format!("header = \"Authorization: {value}\"\n").into_bytes())
+        Ok(vec![("authorization", value)])
     }
 
-    /// The login's token, fetched once. It goes into a curl config line and
-    /// a Git credential, so anything but a plain token is refused.
+    /// The login's token, fetched once. It goes into a header and a Git
+    /// credential, so anything but a plain token is refused.
     async fn token(&self) -> Result<&str> {
         let token = self
             .token
@@ -206,6 +215,14 @@ impl Signer {
             "the token is empty or has an unexpected format"
         );
         Ok(token)
+    }
+}
+
+/// An anonymous account that sends directly, for tests.
+#[cfg(any(test, feature = "test-support"))]
+impl Default for Account {
+    fn default() -> Self {
+        Self::user(Logins::default(), crate::test_support::client())
     }
 }
 

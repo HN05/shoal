@@ -10,7 +10,17 @@ use std::sync::Arc;
 use super::Manager;
 
 impl Manager {
+    /// The manager of the daemon's state, sending forge requests directly,
+    /// for tests.
+    #[cfg(any(test, feature = "test-support"))]
     pub async fn open(paths: Paths) -> Result<Arc<Self>> {
+        let http = shoal_http::Client::new(&shoal_http::Proxies::default())?;
+        Self::open_through(paths, http).await
+    }
+
+    /// The manager of the daemon's state, sending forge requests through
+    /// `http`.
+    pub async fn open_through(paths: Paths, http: shoal_http::Client) -> Result<Arc<Self>> {
         paths.prepare()?;
         let config = Config::load(&paths)?;
         forge_access::learn_forge_pins(&Default::default(), &config.machine.forges);
@@ -24,6 +34,7 @@ impl Manager {
             store.clone(),
             gates.clone(),
             config_state.clone(),
+            http,
         ));
         let operations = Arc::new(Operations::new(paths.clone(), gates.clone()));
         #[cfg(any(test, feature = "test-support"))]

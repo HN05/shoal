@@ -21,7 +21,7 @@ async fn access() -> (tempfile::TempDir, Arc<ForgeAccess>) {
     .await
     .unwrap();
     let config = Arc::new(ConfigState::new(Config::default()));
-    let access = ForgeAccess::new(store, Arc::default(), config);
+    let access = ForgeAccess::without_proxies(store, Arc::default(), config);
     (temp, Arc::new(access))
 }
 

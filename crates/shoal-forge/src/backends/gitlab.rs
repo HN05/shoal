@@ -60,8 +60,7 @@ impl Backend for GitLab {
             repo.host,
             request.endpoint
         );
-        let authorization = account.authorization(repo).await?;
-        repo.curl_send(&url, authorization, request).await
+        repo.send_signed(account, &url, request).await
     }
 
     fn page_size(&self) -> (&'static str, usize) {

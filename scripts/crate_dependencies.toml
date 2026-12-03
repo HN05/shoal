@@ -106,6 +106,7 @@ dependencies = [
     "shoal-demos",
     "shoal-forge",
     "shoal-forge-types",
+    "shoal-http",
     "shoal-hub",
     "shoal-ids",
     "shoal-leases",
@@ -127,6 +128,7 @@ dependencies = [
     "shoal-core",
     "shoal-forge",
     "shoal-forge-types",
+    "shoal-http",
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",
@@ -151,6 +153,7 @@ dependencies = [
 dependencies = [
     "shoal-forge-derive",
     "shoal-forge-types",
+    "shoal-http",
     "shoal-refs",
     "shoal-states",
     "shoal-subprocess",

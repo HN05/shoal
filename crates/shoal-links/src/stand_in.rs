@@ -61,7 +61,7 @@ pub fn service_over(
     let config = Arc::new(ConfigState::new(shoal_core::test_support::global_config(
         text,
     )));
-    let forges = ForgeAccess::new(store.clone(), gates.clone(), config.clone());
+    let forges = ForgeAccess::without_proxies(store.clone(), gates.clone(), config.clone());
     let signals = Arc::new(Signals::default());
     let claims = shoal_daemon_base::claims::Claims::new(store.clone(), signals.clone());
     Arc::new(Links::new(

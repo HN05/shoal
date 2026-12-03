@@ -72,7 +72,7 @@ async fn a_job_no_runner_took_has_nothing_to_cancel() {
 }
 
 #[test]
-fn credentials_that_would_leave_their_line_are_refused() {
+fn credentials_that_are_not_plain_tokens_are_refused() {
     let quoted = RegisteredRunner {
         token: "a\"b".into(),
         ..runner()

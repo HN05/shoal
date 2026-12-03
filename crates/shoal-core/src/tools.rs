@@ -6,7 +6,6 @@ use std::{ffi::OsStr, path::Path};
 use anyhow::{Result, ensure};
 
 use crate::fsutil;
-use shoal_forge::transport::programs;
 
 #[derive(Clone, Copy)]
 pub enum Dependency {
@@ -43,7 +42,7 @@ tools! {
     Podman => ("podman", None),
     Tmux => ("tmux", None),
     Zellij => ("zellij", None),
-    Curl => (programs::CURL, None),
+    Curl => ("curl", None),
     Tar => ("tar", None),
     Diff => ("diff", None),
     Plutil => ("/usr/bin/plutil", None),

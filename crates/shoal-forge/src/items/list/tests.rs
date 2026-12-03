@@ -13,7 +13,7 @@ async fn a_search_by_meaning_alone_is_refused_where_the_forge_has_none() {
         matching: Matching::Meaning,
         ..Search::picker()
     };
-    let account = Account::agent(Default::default(), Default::default());
+    let account = Account::default();
     let error = (repo.list(&account, ItemKind::Issue, &search).await).unwrap_err();
     let refusal = error.downcast_ref::<Unsupported>();
     assert_eq!(

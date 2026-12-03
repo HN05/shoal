@@ -170,6 +170,11 @@ impl crate::transport::account::Token for Fixed {
     }
 }
 
+/// A client that sends directly, without proxies.
+pub fn client() -> shoal_http::Client {
+    shoal_http::Client::new(&shoal_http::Proxies::default()).unwrap()
+}
+
 /// An agent account whose token for `server`'s host is `token`.
 pub fn agent_on(server: &Server, token: &'static str) -> crate::transport::account::Account {
     let mut logins = crate::transport::account::Logins::default();
@@ -180,5 +185,5 @@ pub fn agent_on(server: &Server, token: &'static str) -> crate::transport::accou
             email: None,
         },
     );
-    crate::transport::account::Account::agent(logins, Default::default())
+    crate::transport::account::Account::agent(logins, Default::default(), client())
 }

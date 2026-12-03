@@ -214,7 +214,8 @@ async fn runner(root: &tempfile::TempDir, recorded: &Recorded) -> Arc<Runner> {
         .await
         .unwrap();
     let gates = Arc::new(Gates::default());
-    let forges = ForgeAccess::new(store.clone(), gates.clone(), recorded.config.clone());
+    let forges =
+        ForgeAccess::without_proxies(store.clone(), gates.clone(), recorded.config.clone());
     let signals = Arc::new(shoal_daemon_base::signals::Signals::default());
     let claims = shoal_daemon_base::claims::Claims::new(store.clone(), signals);
     Arc::new(Runner::new(

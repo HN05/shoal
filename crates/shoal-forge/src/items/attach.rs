@@ -44,12 +44,10 @@ pub(crate) trait Attachments: Supports {
 
     /// The response to a GET of `url`, a file on the forge's web host,
     /// sent as `account`. By default it carries the host's token, which
-    /// curl sends only to the host a URL names, so storage the file
-    /// redirects to gets none; an anonymous request reaches only what
-    /// anyone may see.
+    /// goes only to the host the URL names, so storage the file redirects
+    /// to gets none; an anonymous request reaches only what anyone may see.
     async fn download(&self, repo: &ForgeRepo, account: &Account, url: &str) -> Result<Fetched> {
-        let authorization = account.authorization(repo).await?;
-        download::with_curl(url, authorization).await
+        download::fetch(repo, account, url).await
     }
 
     /// The request that uploads `attachment` to `holder`.

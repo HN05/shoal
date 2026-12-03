@@ -21,8 +21,7 @@ impl Attachments for GitLab {
     async fn download(&self, repo: &ForgeRepo, account: &Account, url: &str) -> Result<Fetched> {
         let endpoint = api_route(url)?;
         let url = format!("{}://{}/api/v4/{endpoint}", repo.web_scheme(), repo.host);
-        let authorization = account.authorization(repo).await?;
-        download::with_curl(&url, authorization).await
+        download::fetch(repo, account, &url).await
     }
 
     fn upload(

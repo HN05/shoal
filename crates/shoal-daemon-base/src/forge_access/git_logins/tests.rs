@@ -24,7 +24,8 @@ async fn only_scoped_callers_get_the_agent_token_of_a_host_with_one() {
          [machine.forges.\"code.example.com\"]\ntype = \"gitlab\"\nuser_token = \"user\"\n",
     )
     .unwrap();
-    let access = ForgeAccess::new(store, Arc::default(), Arc::new(ConfigState::new(config)));
+    let access =
+        ForgeAccess::without_proxies(store, Arc::default(), Arc::new(ConfigState::new(config)));
     let caller = Caller {
         space_id: SpaceId::generate(),
         execution: None,

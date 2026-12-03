@@ -57,24 +57,14 @@ async fn reads_are_sent_again_after_a_failure_that_may_pass_and_changes_are_not(
 }
 
 #[test]
-fn forgejo_responses_report_status_and_messages() {
-    assert_eq!(curl_body("{\"number\":7}\n201").unwrap(), "{\"number\":7}");
-    assert_eq!(curl_body("\n204").unwrap(), "");
-    let error = curl_body("{\"message\":\"user does not exist\"}\n404").unwrap_err();
+fn failed_responses_report_status_and_messages() {
+    assert_eq!(http_body(201, "{\"number\":7}").unwrap(), "{\"number\":7}");
+    let error = http_body(404, "{\"message\":\"user does not exist\"}").unwrap_err();
     assert_eq!(format!("{error:#}"), "HTTP 404: user does not exist");
-    let error = curl_body("<html>busy</html>\n502").unwrap_err();
+    let error = http_body(502, "<html>busy</html>").unwrap_err();
     assert_eq!(format!("{error:#}"), "HTTP 502: <html>busy</html>");
-    assert_eq!(format!("{:#}", curl_body("\n404").unwrap_err()), "HTTP 404");
-    assert!(curl_body("{}").is_err());
-}
-
-#[test]
-fn an_oversized_response_names_the_limit_and_a_timeout_is_transient() {
-    use std::io::{Error, ErrorKind};
-    let oversized = curl_unrun(Error::from(ErrorKind::FileTooLarge), MAX_RESPONSE_BYTES);
-    assert!(format!("{oversized:#}").contains("64 MiB"), "{oversized:#}");
-    let slow = curl_unrun(Error::from(ErrorKind::TimedOut), 4);
-    assert!(slow.downcast_ref::<Transient>().is_some());
+    assert!(error.downcast_ref::<Transient>().is_some());
+    assert_eq!(format!("{:#}", http_body(404, "").unwrap_err()), "HTTP 404");
 }
 
 #[test]

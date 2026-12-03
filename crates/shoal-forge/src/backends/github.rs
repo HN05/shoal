@@ -64,9 +64,8 @@ impl Backend for GitHub {
         account: &Account,
         request: &Request,
     ) -> Result<Response> {
-        let authorization = account.authorization(repo).await?;
-        repo.curl_send(&api_url(repo, &request.endpoint), authorization, request)
-            .await
+        let url = api_url(repo, &request.endpoint);
+        repo.send_signed(account, &url, request).await
     }
 
     /// GraphQL reports a failed mutation in a successful response.

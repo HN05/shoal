@@ -108,7 +108,7 @@ async fn unassigning_its_own_takes_the_accounts_login_off() {
     // Without its login there, it has nothing to take off.
     let again = repo.unassign_own(&account, &issue).await.unwrap().unwrap();
     assert!(!again.removed && again.edited.is_empty());
-    let none = Account::agent(Default::default(), Default::default());
+    let none = Account::default();
     assert_eq!(repo.unassign_own(&none, &issue).await.unwrap(), None);
     assert_eq!(changes(&server).len(), 1);
 }
@@ -120,7 +120,7 @@ async fn reading_the_other_assignees_changes_nothing() {
     let (repo, issue) = issue(&server);
     let others = repo.others_assigned(&account, &issue).await.unwrap();
     assert_eq!(others, Some(vec!["ann".into()]));
-    let none = Account::agent(Default::default(), Default::default());
+    let none = Account::default();
     assert_eq!(repo.others_assigned(&none, &issue).await.unwrap(), None);
     assert!(changes(&server).is_empty());
 }
@@ -169,14 +169,14 @@ async fn an_accounts_assignee_login_is_its_own_login() {
     let (repo, _) = issue(&server);
     let login = repo.assignee_login(&account).await.unwrap();
     assert_eq!(login.as_deref(), Some("Agent"));
-    let none = Account::agent(Default::default(), Default::default());
+    let none = Account::default();
     assert_eq!(repo.assignee_login(&none).await.unwrap(), None);
 }
 
 #[tokio::test]
 async fn an_account_without_its_own_login_assigns_nothing() {
     let server = issue_server("open", &[]);
-    let account = Account::agent(Default::default(), Default::default());
+    let account = Account::default();
     let (repo, issue) = issue(&server);
     assert_eq!(repo.assign_own(&account, &issue).await.unwrap(), None);
     assert!(server.received().is_empty());

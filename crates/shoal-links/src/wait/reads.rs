@@ -12,8 +12,8 @@ use shoal_protocol::alerts::AlertKind;
 
 use crate::Links;
 
-/// How many of one space's items a poll reads at once: each read runs curl
-/// processes.
+/// How many of one space's items a poll reads at once, each with several
+/// requests, which bounds the requests a poll has in flight.
 const ITEMS_READ_AT_ONCE: usize = 4;
 
 /// An item a poll reads, with the activity its space already recorded of

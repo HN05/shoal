@@ -17,7 +17,7 @@ impl ForgeAccess {
     pub fn user_account(&self) -> Account {
         let forges = &self.config.current().machine.forges;
         let values = self.config.values();
-        Account::user(forges.logins(Whose::User, values))
+        Account::user(forges.logins(Whose::User, values), self.http.clone())
             .remembering(self.memories.of(&user_identity(forges)))
             .naming_missing(Whose::User.missing())
     }
@@ -38,6 +38,7 @@ impl ForgeAccess {
         Account::agent(
             forges.logins(Whose::Agent, values),
             forges.logins(Whose::User, values),
+            self.http.clone(),
         )
         .remembering(self.memories.of(&identity))
         .naming_missing(Whose::Agent.missing())
@@ -48,7 +49,8 @@ impl ForgeAccess {
     pub fn review_account(&self) -> Account {
         let forges = &self.config.current().machine.forges;
         let identity = format!("review {}", forges.identity(Whose::Review));
-        Account::user(forges.logins(Whose::Review, self.config.values()))
+        let logins = forges.logins(Whose::Review, self.config.values());
+        Account::user(logins, self.http.clone())
             .remembering(self.memories.of(&identity))
             .naming_missing(Whose::Review.missing())
     }

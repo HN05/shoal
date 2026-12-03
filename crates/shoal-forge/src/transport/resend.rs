@@ -43,17 +43,6 @@ impl std::fmt::Display for Transient {
 impl std::error::Error for Transient {}
 
 impl Transient {
-    /// The failure curl's exit `code` reports, if it may pass.
-    pub(crate) fn from_curl(code: Option<i32>, message: String) -> Option<Self> {
-        match code? {
-            // Resolving the host, connecting, or the TLS handshake.
-            6 | 7 | 35 => Some(Self::Unsent(message)),
-            // A timeout, a failed send or receive, or no reply.
-            28 | 52 | 55 | 56 => Some(Self::Interrupted(message)),
-            _ => None,
-        }
-    }
-
     /// The failure an HTTP `status` reports, if it may pass. Only 429 and 503
     /// say the request was not acted on; a proxy may answer another 5xx after
     /// the forge did.
