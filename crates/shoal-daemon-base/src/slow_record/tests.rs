@@ -20,13 +20,15 @@ fn kept(subject: &str) -> Vec<SlowUnit> {
 
 #[tokio::test(start_paused = true)]
 async fn a_slow_unit_is_kept_with_where_its_time_went() {
+    let unit = Unit::new(UnitKind::Request, "slow_request");
+    let learned = unit.learned.clone();
     let work = async {
-        acts_for(SpaceId::from("space"));
+        learned.set(SpaceId::from("space"));
         profile::step(Kind::StoreRun, millis(150), || Source::Named("read"));
         sleep(millis(200)).await;
     };
 
-    timed(Unit::new(UnitKind::Request, "slow_request"), &None, work).await;
+    timed(unit, &None, work).await;
 
     let [unit] = &kept("slow_request")[..] else {
         panic!("one slow unit: {:?}", kept("slow_request"));
@@ -177,8 +179,9 @@ async fn a_unit_within_the_threshold_never_reads_its_owner() {
 async fn a_unit_attributed_while_it_ran_keeps_that_space_over_its_owner() {
     let owner: Owner = Box::pin(async { panic!("an attributed unit reads no owner") });
     let unit = Unit::new(UnitKind::Request, "attributed").owned_by(owner);
+    let learned = unit.learned.clone();
     let work = async {
-        acts_for(SpaceId::from("named"));
+        learned.set(SpaceId::from("named"));
         sleep(millis(200)).await;
     };
 

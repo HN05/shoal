@@ -693,7 +693,8 @@ async fn serve_request(
     let span = request_span(&request, &name);
     let unit = (request_units::of(&request, &name))
         .map(|unit| request_units::owned(unit, request.scope.as_ref(), &server.manager));
-    let answered = answer_request(stream, server, request, &name, operation_guard);
+    let learned = unit.as_ref().map(|unit| unit.learned.clone());
+    let answered = answer_request(stream, server, request, &name, operation_guard, learned);
     match unit {
         Some(unit) => slow_record::timed(unit, &span, answered).await,
         None => answered.await,
@@ -701,13 +702,14 @@ async fn serve_request(
 }
 
 /// Admit a connection's request `name`, resume an execution or accept it,
-/// then answer it.
+/// then answer it, recording in `learned` the space its unit acts for.
 async fn answer_request(
     mut stream: UnixStream,
     server: Server,
     request: Request,
     name: &str,
     operation_guard: OperationGuard,
+    learned: Option<slow_record::ActsFor>,
 ) -> Result<()> {
     let Some(_slot) = admit(&mut stream, &server, &request).await? else {
         return Ok(());
@@ -797,8 +799,9 @@ async fn answer_request(
         }
     };
     let reads_only = operation.reads_only();
-    if let Some(space) = request_units::acted_for(&operation, &caller) {
-        slow_record::acts_for(space);
+    if let (Some(learned), Some(space)) = (&learned, request_units::acted_for(&operation, &caller))
+    {
+        learned.set(space);
     }
     // Its scope narrowed what it names to IDs, which every machine reads.
     let routing = match routes {

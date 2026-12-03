@@ -63,7 +63,6 @@
 # Move daemon memory and test switches out of statics.
 4249 = [
     "crates/shoal-daemon-base/src/slow_record.rs RECORD",
-    "crates/shoal-daemon-base/src/slow_record/units.rs ACTING_FOR",
     "crates/shoal-spaces/src/conversions/handovers.rs HELD",
 ]
 # Move the remaining changing statics into values.
