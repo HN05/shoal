@@ -1,5 +1,6 @@
-//! Issue and PR actions against a scripted forge: a `curl` that answers for
-//! GitHub, and an HTTP server on Forgejo, both from `fixtures/forge.py`.
+//! Issue and PR actions against a scripted forge from `fixtures/forge.py`:
+//! the server the daemon sends GitHub's requests to, and an HTTP server on
+//! Forgejo.
 mod support;
 
 #[path = "forge/agent_git.rs"]
@@ -2062,7 +2063,7 @@ fn github_comments_embed_files_uploaded_to_the_repository() {
 
 #[test]
 fn gitlab_uploads_send_a_form_as_the_agent() {
-    // The scripted curl answers for GitLab too.
+    // The scripted forge answers for GitLab too.
     let config = "[machine.forges.\"gitlab.com\"]\nagent_token = \"agenttoken\"\n";
     let fixture = Fixture::new(Forge::GitHub, config);
     git(
@@ -3772,28 +3773,16 @@ fn check_logs_read_github_and_gitlab_jobs_as_the_agent_and_refuse_external_check
 }
 
 #[test]
-fn check_log_downloads_are_bounded_even_when_curl_ignores_max_filesize() {
+fn check_log_downloads_are_bounded() {
     let fixture = Fixture::new(Forge::Forgejo, "");
-    fixture.respond(failed_check_responses());
-    support::install_test_script(
-        fixture.root.path().join("bin/curl"),
-        r#"#!/bin/sh
-for arg; do url=$arg; done
-case "$url" in
- */actions/jobs/*/logs)
-  exec python3 -c 'import sys
-while True:
- sys.stdout.buffer.write(b"x" * 65536)
-';;
- *) exec /usr/bin/curl "$@";;
-esac
-"#,
-    );
+    let mut responses = failed_check_responses();
+    responses["GET repos/team/project/actions/jobs/18345/logs"] = json!({"fill": 9 * 1024 * 1024});
+    fixture.respond(responses);
     let result = fixture.request(json!({"check_log": {
         "space": {"space": fixture.id("topic")}, "selection": {"kind": "pr", "input": "8"}, "check": "rust"
     }}));
     let message = result["data"]["message"].as_str().unwrap();
-    assert!(message.contains("exceeded"), "{result}");
+    assert!(message.contains("8 MiB"), "{result}");
 }
 
 #[test]
@@ -7032,14 +7021,15 @@ fn api_requests_reach_any_path_and_agents_only_read() {
         [json!(["GET repos/team/tool", null, "token usertoken"])]
     );
 
-    // curl sends braces and brackets as given instead of expanding them.
-    fixture.respond(json!({"GET repos/team/project/{a,b}[1-2]": {"body": {"one": true}}}));
+    // Braces and brackets go out in one request, percent-encoded where a
+    // URL path needs it, never expanded as a glob.
+    fixture.respond(json!({"GET repos/team/project/%7Ba,b%7D[1-2]": {"body": {"one": true}}}));
     let globbed = fixture.ok_in_topic(&["forge", "api", "repos/{owner}/{repo}/{a,b}[1-2]"]);
     assert_eq!(globbed, json!({"one": true}));
     assert_eq!(
         fixture.requests(),
         [json!([
-            "GET repos/team/project/{a,b}[1-2]",
+            "GET repos/team/project/%7Ba,b%7D[1-2]",
             null,
             "token usertoken"
         ])]
@@ -7135,7 +7125,7 @@ fn downloads_read_files_on_the_forge_with_its_login() {
 
 #[test]
 fn gitlab_downloads_read_an_upload_from_its_api_route() {
-    // The scripted curl answers for GitLab too.
+    // The scripted forge answers for GitLab too.
     let config = "[machine.forges.\"gitlab.com\"]\nagent_token = \"agenttoken\"\n";
     let fixture = Fixture::new(Forge::GitHub, config);
     let root = fixture.root.path();

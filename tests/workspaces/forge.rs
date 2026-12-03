@@ -347,7 +347,6 @@ fn a_chat_reviews_its_linked_pr_and_lists_and_cancels_that_review() {
     git_with_identity(&author, &["commit", "-m", "fix"]);
     git(&author, &["push", "origin", "fix"]);
     let bin = fixture.root.path().join("bin");
-    install_api_curl(&bin);
     let mut pull = forgejo_pull(7, "open", "fix", &"7".repeat(40));
     pull["head"]["repo"]["full_name"] = "team/project".into();
     script_api(fixture.root.path(), "repos/team/project/pulls/7", &pull);
@@ -420,7 +419,6 @@ fn review_opens_a_pr_head_against_its_base_and_reuses_the_owner() {
 
     // The daemon also queries the PR when linking it, through the fixture's bin.
     let bin = fixture.root.path().join("bin");
-    install_api_curl(&bin);
     let mut pull = forgejo_pull(7, "open", "stack/top", &"7".repeat(40));
     pull["title"] = "Top change".into();
     pull["base"]["ref"] = "stack/base".into();
@@ -453,7 +451,7 @@ fn review_opens_a_pr_head_against_its_base_and_reuses_the_owner() {
         git(&author, &["rev-parse", "stack/top"]).trim()
     );
     assert_eq!(ended["failure"], "execution-failed");
-    let urls = fs::read_to_string(fixture.root.path().join("curl-urls")).unwrap();
+    let urls = requested_urls(fixture.root.path());
     assert!(
         urls.contains("https://forge.example/api/v1/repos/team/project/pulls/7\n"),
         "{urls}"
@@ -582,39 +580,35 @@ fn link_picks_an_omitted_open_issue_or_pull_request() {
     );
 }
 
-/// A `curl` for `bin` that answers GitHub and Forgejo API requests from
-/// files that [`script_api`] writes, logging each URL to `$HOME/curl-urls`.
-pub(crate) fn install_api_curl(bin: &Path) {
-    install_test_script(
-        bin.join("curl"),
-        r#"#!/bin/sh
-cat >/dev/null
-for arg; do url=$arg; done
-printf '%s\n' "$url" >> "$HOME/curl-urls"
-case "$url" in
-  https://api.github.com/*) path=${url#https://api.github.com/};;
-  *) path=${url#*/api/v1/};;
-esac
-key=$(printf %s "$path" | tr '/?&=' '____')
-if [ -f "$HOME/api/$key" ]; then
-  cat "$HOME/api/$key"
-  printf '\n0 200'
-else
-  printf '{"message":"no fixture for %s"}\n0 404' "$key"
-fi
-"#,
+/// Answer `GET <endpoint>` under a forge's API root with `body`, besides
+/// the scripted forge's other responses in `home`.
+pub(crate) fn script_api(home: &Path, endpoint: &str, body: &Value) {
+    script(
+        home,
+        &format!("GET {endpoint}"),
+        serde_json::json!({ "body": body }),
     );
 }
 
-/// Answer `GET <endpoint>` under a forge's API root with `body` through the
-/// fake curl.
-pub(crate) fn script_api(home: &Path, endpoint: &str, body: &Value) {
-    let key: String = endpoint
-        .chars()
-        .map(|c| if "/?&=".contains(c) { '_' } else { c })
-        .collect();
-    fs::create_dir_all(home.join("api")).unwrap();
-    fs::write(home.join("api").join(key), body.to_string()).unwrap();
+/// Answer the request `key` names with `answer`, besides the scripted
+/// forge's other responses in `home`.
+pub(crate) fn script(home: &Path, key: &str, answer: Value) {
+    let path = home.join("forge/responses.json");
+    let mut responses: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    responses[key] = answer;
+    support::forge::respond(home, &responses);
+}
+
+/// The URLs of the forge requests sent from `home`, one per line, oldest
+/// first.
+pub(crate) fn requested_urls(home: &Path) -> String {
+    let log = fs::read_to_string(home.join("forge/requests.jsonl")).unwrap_or_default();
+    log.lines()
+        .filter_map(|line| {
+            let request: Value = serde_json::from_str(line).unwrap();
+            request["url"].as_str().map(|url| format!("{url}\n"))
+        })
+        .collect()
 }
 
 /// A Forgejo PR of `team/repo` from its `head` branch at commit `sha`.
@@ -1026,7 +1020,6 @@ fn pr_watch_checks_forgejo_merge_and_commits_through_the_api() {
         ],
     );
     let home = fixture.root.path();
-    install_api_curl(&home.join("bin"));
     let head = git(
         Path::new(workspace["path"].as_str().unwrap()),
         &["rev-parse", "HEAD"],
@@ -1168,18 +1161,8 @@ fn a_newer_pr_wait_supersedes_the_older_one_without_taking_its_updates() {
     let mut responses = github_pr(7, "waits");
     // Linked before its comment, which its watch then reports.
     fixture.script_github(&responses);
-    // Lookups after linking block until released, so the first wait is still polling when
+    // Lookups after linking hold until released, so the first wait is still polling when
     // the second starts.
-    install_test_script(
-        fixture.root.path().join("bin/curl"),
-        r#"#!/bin/sh
-if [ -f "$HOME/block" ]; then
-  touch "$HOME/polled"
-  while test ! -f "$HOME/release"; do sleep 0.02; done
-fi
-exec "$HOME/forge.py" "$@"
-"#,
-    );
     fixture.ok(&[
         "link",
         "pr",
@@ -1193,7 +1176,7 @@ exec "$HOME/forge.py" "$@"
         serde_json::json!({"body": [{"id":1,"node_id":"IC_1","body":"review"}]}),
     );
     fixture.script_github(&responses);
-    fs::write(fixture.root.path().join("block"), "").unwrap();
+    fs::write(fixture.root.path().join("forge/hold"), "").unwrap();
     let wait = || {
         fixture
             .command()
@@ -1204,7 +1187,7 @@ exec "$HOME/forge.py" "$@"
             .unwrap()
     };
     let mut older = wait();
-    let polled = fixture.root.path().join("polled");
+    let polled = fixture.root.path().join("forge/held");
     wait_until("the first wait's lookup", || polled.exists());
     let newer = wait();
     wait_until("the superseded wait", || {
@@ -1219,7 +1202,7 @@ exec "$HOME/forge.py" "$@"
     let superseded: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(superseded["superseded"], true);
     assert!(superseded["updates"].as_array().unwrap().is_empty());
-    fs::write(fixture.root.path().join("release"), "").unwrap();
+    fs::write(fixture.root.path().join("forge/release"), "").unwrap();
     let output = newer.wait_with_output().unwrap();
     assert!(
         output.status.success(),
@@ -1432,7 +1415,6 @@ fn watch_explicit_forgejo_fork_pr_without_linking_or_checkout() {
         ],
     );
     let home = fixture.root.path();
-    install_api_curl(&home.join("bin"));
     let sha = "a".repeat(40);
     let mut pull = forgejo_pull(7, "open", "fork-topic", &sha);
     pull["head"]["repo"]["full_name"] = "other/repo".into();
@@ -1487,7 +1469,6 @@ fn watch_forgejo_issue_reports_comments_closure_and_reopening() {
         ],
     );
     let home = fixture.root.path();
-    install_api_curl(&home.join("bin"));
     let state = |state: &str| {
         script_api(
             home,
@@ -1541,7 +1522,6 @@ fn pr_wait_reads_forgejo_ci_and_conflicts_from_the_api() {
         ],
     );
     let home = fixture.root.path();
-    install_api_curl(&home.join("bin"));
     let sha = "2".repeat(40);
     let mut pull = forgejo_pull(7, "open", "api", &sha);
     pull["mergeable"] = false.into();
@@ -1590,9 +1570,7 @@ fn pr_wait_reads_forgejo_ci_and_conflicts_from_the_api() {
     );
     assert_eq!(confirmed["updates"][0]["message"], "PR has merge conflicts");
     assert!(
-        fs::read_to_string(home.join("curl-urls"))
-            .unwrap()
-            .starts_with("https://forge.example/api/v1/repos/team/repo/pulls/7\n")
+        requested_urls(home).starts_with("https://forge.example/api/v1/repos/team/repo/pulls/7\n")
     );
 }
 
@@ -1610,7 +1588,6 @@ fn pr_wait_reports_forgejo_reviews_when_the_ci_lookup_fails() {
         ],
     );
     let home = fixture.root.path();
-    install_api_curl(&home.join("bin"));
     let sha = "1".repeat(40);
     let status = format!("repos/team/repo/commits/{sha}/status?limit=50");
     let checks = |rust: &str| {
@@ -1647,11 +1624,11 @@ fn pr_wait_reports_forgejo_reviews_when_the_ci_lookup_fails() {
     assert_eq!(first["updates"].as_array().unwrap().len(), 1, "{first}");
     assert_eq!(first["updates"][0]["kind"], "comment");
     // A failed CI lookup reports itself without hiding a new review.
-    fs::remove_file(
-        home.join("api")
-            .join(status.replace(['/', '?', '&', '='], "_")),
-    )
-    .unwrap();
+    script(
+        home,
+        &format!("GET {status}"),
+        serde_json::json!({"status": 404, "body": {"message": "no fixture"}}),
+    );
     script_api(home, reviews, &review("Another finding"));
     let second = fixture.ok(&["watch", "pr", "--space", &fixture.id("watch")]);
     assert_eq!(second["updates"][0]["kind"], "comment", "{second}");
@@ -2164,22 +2141,10 @@ fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &
         ],
     );
     let root = fixture.root.path().to_owned();
-    let bin = root.join("bin");
-    fs::create_dir_all(&bin).unwrap();
-    install_api_curl(&bin);
-    let fake_api = fs::read_to_string(bin.join("curl")).unwrap();
-    install_test_script(
-        bin.join("curl"),
-        fake_api.replacen(
-            "cat >/dev/null\n",
-            r#"case "$*" in *PATCH*)
-  printf '%s\n' "$@" > "$HOME/curl-args"; cat > "$HOME/curl-stdin"
-  echo "2 main" >> "$HOME/edits"; printf '{}\n0 200'; exit;;
-esac
-cat >/dev/null
-"#,
-            1,
-        ),
+    script(
+        &root,
+        "PATCH repos/team/project/pulls/2",
+        serde_json::json!({"body": {}}),
     );
     let head = git(
         Path::new(lower["path"].as_str().unwrap()),
@@ -2234,25 +2199,25 @@ cat >/dev/null
     wait_until("restacked upper", || {
         fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_workspace"].is_null()
     });
-    let edits = fs::read_to_string(root.join("edits")).unwrap();
-    assert_eq!(edits, "2 main\n");
     let (api, authorization) = if github {
         ("https://api.github.com", "Bearer secret123")
     } else {
         ("https://forge.example/api/v1", "token secret123")
     };
-    let args = fs::read_to_string(root.join("curl-args")).unwrap();
-    assert!(args.contains("PATCH\n"), "{args}");
-    assert!(args.contains("{\"base\":\"main\"}\n"), "{args}");
-    assert!(
-        args.contains(&format!("{api}/repos/team/project/pulls/2\n")),
-        "{args}"
-    );
-    assert!(!args.contains("secret123"), "{args}");
-    let config = fs::read_to_string(root.join("curl-stdin")).unwrap();
+    let log = fs::read_to_string(root.join("forge/requests.jsonl")).unwrap();
+    let edits: Vec<Value> = (log.lines())
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|request| request["key"].as_str().unwrap().starts_with("PATCH"))
+        .collect();
     assert_eq!(
-        config,
-        format!("header = \"Authorization: {authorization}\"\n")
+        edits,
+        [serde_json::json!({
+            "key": "PATCH repos/team/project/pulls/2",
+            "body": {"base": "main"},
+            "auth": authorization,
+            "status": 200,
+            "url": format!("{api}/repos/team/project/pulls/2"),
+        })]
     );
     // A PR activity lookup that failed around the restart may report
     // before the update the restack queued.
@@ -2295,14 +2260,8 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
     fixture.ok(&["create", &repo, "--branch", "upper", "--base", "lower"]);
     fixture.add_github_origin();
     let root = fixture.root.path().to_owned();
-    // Fail the requests whose URL contains the pattern in ~/fail, with
-    // curl's HTTP error, which the forge client does not send again.
-    install_test_script(
-        root.join("bin/curl"),
-        "#!/bin/sh\nfor arg; do url=$arg; done\n\
-         [ -e \"$HOME/fail\" ] && case \"$url\" in *\"$(cat \"$HOME/fail\")\"*) echo failed >&2; exit 22;; esac\n\
-         exec \"$HOME/forge.py\" \"$@\"\n",
-    );
+    // The scripted forge fails the requests whose URL holds the text of
+    // forge/fail, with a 400 the forge client does not send again.
     let head = git(
         Path::new(lower["path"].as_str().unwrap()),
         &["rev-parse", "HEAD"],
@@ -2352,7 +2311,7 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
     .unwrap();
     // An unknown merge holds the base back and records why, without alerts.
     write_pr(&fixture, 1, "merged", "lower", "main", head.trim());
-    fs::write(root.join("fail"), "commits").unwrap();
+    fs::write(root.join("forge/fail"), "commits").unwrap();
     fixture.restart();
     wait_until("recorded merge lookup failure", || {
         fixture.ok(&["status", &fixture.id("lower")])["pr_cleanup"]["error"]
@@ -2368,7 +2327,7 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
     );
     // A merge that left out the base's HEAD keeps the stack, since rebasing
     // onto it would drop the missing commits.
-    fs::remove_file(root.join("fail")).unwrap();
+    fs::remove_file(root.join("forge/fail")).unwrap();
     write_pr(&fixture, 1, "merged", "lower", "main", &"0".repeat(40));
     fixture.restart();
     wait_until("recorded unmerged base HEAD", || {
@@ -2435,7 +2394,6 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
         head
     };
     let bin = fixture.root.path().join("bin");
-    install_api_curl(&bin);
     let script = |head: &str| {
         let mut pull = forgejo_pull(8, "open", "topic", head);
         pull["head"]["repo"]["full_name"] = "someone/project".into();
@@ -2560,7 +2518,6 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
 fn an_apps_workspace_linking_a_pr_takes_its_title_without_a_name() {
     let fixture = Fixture::new();
     forge_origin(&fixture);
-    install_api_curl(&fixture.root.path().join("bin"));
     let pull = forgejo_pull(7, "open", "fix", &"7".repeat(40));
     script_api(fixture.root.path(), "repos/team/project/pulls/7", &pull);
     fixture.ok(&["list"]);

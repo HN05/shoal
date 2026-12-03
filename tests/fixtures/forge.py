@@ -1,30 +1,42 @@
 #!/usr/bin/env python3
-"""A scripted forge for tests: `curl`, which the scripted `curl` of
-`fixtures/curl` runs for every request but those to the loopback server, or
-a Forgejo API server with `serve <port-file>`, over HTTPS with
-`serve <port-file> <pem>`, `pem` holding its key and certificate.
+"""A scripted forge for tests: a Forgejo API server with
+`serve <port-file>`, over HTTPS with `serve <port-file> <pem>`, `pem`
+holding its key and certificate, or with `divert <port-file>` the server a
+test daemon sends every other forge's requests to, naming each request's
+URL in X-Diverted-From. That one exits once its stdin closes, which it does
+when the test that started it ends.
 
 Responses come from $HOME/forge/responses.json, keyed by "METHOD endpoint",
 the endpoint relative to the forge's API root, or the whole URL outside one.
-A string body is sent as text, anything else as JSON. A list answers
+A string body is sent as text, anything else as JSON; "fill": n sends n
+bytes of text instead. A list answers
 successive requests in turn, repeating its last entry. Each entry is
 {"status": 200, "body": ...}, and may add "headers" to send, which may
-replace its JSON Content-Type. Both tag each
+replace its JSON Content-Type. The servers tag each
 successful body, and answer a request that names its tag in If-None-Match
 with 304. Every request is appended to $HOME/forge/requests.jsonl with its
-body, its Authorization value and status; an uploaded file's body is
+body, its Authorization value, status and URL; an uploaded file's body is
 {"file": name, "type": content type, "bytes": size}, with its "field" in a
-form. The server reports a Forgejo version, unlogged, when no response names
-"GET version", so Shoal recognizes it as Forgejo. Git's own requests to a
+form; a raw upload's name is its `name` query parameter. The Forgejo server
+reports a Forgejo version, unlogged, when no response names "GET version",
+so Shoal recognizes it as Forgejo. Git's own requests to a
 clone URL, such as the daemon's background fetch, get 404 unlogged: they
 are not forge API calls, and arrive whenever a sync runs. Pushes are the
 exception: `git http-backend` serves them to a repository under
 $HOME/forge/git, once the client signs in with Basic auth, and each is
 logged as "PUSH owner/name" with its ref updates, each "old new ref", as
 the body and its "username:password" as the authorization.
+
+Tests steer requests with files under $HOME/forge: while `hold` exists,
+each request creates `held` and waits for `release`, and a request whose
+URL holds the text of `fail` gets an unlogged 400.
 """
 import base64
 import hashlib
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import re
@@ -41,7 +53,7 @@ def load_responses():
         return json.load(f)
 
 
-def respond(key, body, auth=None, tag=None):
+def respond(key, body, auth=None, tag=None, url=None):
     responses = load_responses()
     seen = 0
     if os.path.exists(LOG):
@@ -51,10 +63,10 @@ def respond(key, body, auth=None, tag=None):
     if isinstance(answer, list):
         answer = answer[min(seen, len(answer) - 1)]
     status, headers = answer.get("status", 200), answer.get("headers", {})
-    answer = answer.get("body")
+    answer = "x" * answer["fill"] if "fill" in answer else answer.get("body")
     if status == 200 and tag is not None and tag == etag(answer):
         status, answer = 304, None
-    log(key, body, auth, status)
+    log(key, body, auth, status, url)
     return status, answer, headers
 
 
@@ -78,66 +90,6 @@ def endpoint(url):
     return url
 
 
-def curl(args):
-    """Answer as curl does with Shoal's arguments: the body and the status
-    on stdout, the head on stderr, the authorization in config on stdin."""
-    config = sys.stdin.read()
-    auth = re.search(r'header = "Authorization: ([^"]*)"', config)
-    method, headers, body, write_out = "GET", [], None, ""
-    i = 0
-    while i < len(args):
-        arg = args[i]
-        if arg == "-X":
-            method = args[i + 1]
-        elif arg == "-H":
-            headers.append(args[i + 1])
-        elif arg == "-w":
-            write_out = args[i + 1]
-        elif arg == "--data-binary":
-            data = args[i + 1]
-            if data.startswith("@"):
-                with open(data[1:], "rb") as f:
-                    size = len(f.read())
-                kind = next((h for h in headers if h.startswith("Content-Type: ")), "")
-                body = {
-                    "file": os.path.basename(data[1:]),
-                    "type": kind.removeprefix("Content-Type: "),
-                    "bytes": size,
-                }
-            else:
-                body = json.loads(data)
-        elif arg == "-F":
-            field, _, rest = args[i + 1].partition("=@")
-            path, _, kind = rest.rpartition(";type=")
-            path = path.strip('"').replace('\\"', '"').replace("\\\\", "\\")
-            with open(path, "rb") as f:
-                size = len(f.read())
-            body = {"field": field, "file": os.path.basename(path), "type": kind, "bytes": size}
-        if arg in ("-X", "-H", "--data-binary", "-F", "-w", "-D", "-K", "--max-time", "--max-redirs"):
-            i += 2
-        else:
-            i += 1
-    url = args[-1]
-    tag = next((h.removeprefix("If-None-Match: ") for h in headers if h.startswith("If-None-Match: ")), None)
-    status, answer, sent = respond(
-        f"{method} {endpoint(url)}", body, auth.group(1) if auth else None, tag=tag
-    )
-    if status == 200:
-        sent = {"ETag": etag(answer), **sent}
-    if "Content-Type" not in sent:
-        sent = {"Content-Type": "application/json", **sent}
-    head = "".join(f"{name}: {value}\r\n" for name, value in sent.items())
-    head = f"HTTP/1.1 {status} Scripted\r\n{head}\r\n" if "-D" in args else ""
-    sys.stdout.write(head)
-    if isinstance(answer, str):
-        sys.stdout.write(answer)
-    elif answer is not None:
-        sys.stdout.write(json.dumps(answer))
-    sys.stdout.write(
-        write_out.replace("%{size_header}", str(len(head.encode()))).replace("%{http_code}", str(status))
-    )
-
-
 # Git's smart HTTP requests under a repository's clone URL.
 GIT_TRANSPORT = re.compile(r"^/[^?]*\.git/(info/refs|git-upload-pack|git-receive-pack)")
 
@@ -156,9 +108,30 @@ def form_file(data):
     }
 
 
-def log(key, body, auth, status):
+def log(key, body, auth, status, url=None):
+    entry = {"key": key, "body": body, "auth": auth, "status": status, "url": url}
     with open(LOG, "a") as f:
-        f.write(json.dumps({"key": key, "body": body, "auth": auth, "status": status}) + "\n")
+        f.write(json.dumps(entry) + "\n")
+
+
+def hold():
+    """While $HOME/forge/hold exists, mark that a request arrived in
+    $HOME/forge/held and wait until $HOME/forge/release exists."""
+    if not os.path.exists(os.path.join(ROOT, "hold")):
+        return
+    open(os.path.join(ROOT, "held"), "w").close()
+    while not os.path.exists(os.path.join(ROOT, "release")):
+        time.sleep(0.02)
+
+
+def failing(url):
+    """Whether `url` holds the text of $HOME/forge/fail."""
+    try:
+        with open(os.path.join(ROOT, "fail")) as f:
+            pattern = f.read()
+    except FileNotFoundError:
+        return False
+    return pattern in url
 
 
 def git_push(method, path, headers, data):
@@ -206,28 +179,43 @@ def ref_updates(data):
     return updates
 
 
-def serve(port_file, pem=None):
+def raw_file(url, kind, data):
+    """A raw upload to `url`, as its name, type and size."""
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+    return {"file": query.get("name", [""])[0], "type": kind, "bytes": len(data)}
+
+
+def serve(port_file, pem=None, until_stdin_closes=False):
     """Serve the scripted Forgejo API on a loopback port, written to
     `port_file` once it listens, over HTTPS with the key and certificate in
-    `pem` when given."""
-    # Only the server needs http.server, whose import takes longer than the
-    # rest of a scripted curl's run.
-    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    `pem` when given, until its stdin closes when `until_stdin_closes`."""
 
     class Handler(BaseHTTPRequestHandler):
         def handle_request(self):
             length = int(self.headers.get("Content-Length") or 0)
             data = self.rfile.read(length)
-            if GIT_TRANSPORT.match(self.path):
+            diverted = self.headers.get("X-Diverted-From")
+            url = diverted or self.path
+            hold()
+            if failing(url):
+                self.send(400, {"Content-Type": "application/json"}, b'{"message": "failed"}')
+                return
+            if diverted is None and GIT_TRANSPORT.match(self.path):
                 self.send(*git_push(self.command, self.path, self.headers, data))
                 return
-            if self.headers.get("Content-Type", "").startswith("multipart/form-data"):
+            kind = self.headers.get("Content-Type", "")
+            if kind.startswith("multipart/form-data"):
                 body = form_file(data)
+            elif length and kind != "application/json":
+                body = raw_file(url, kind, data)
             else:
                 body = json.loads(data) if length else None
-            path = self.path.removeprefix("/api/v1/")
+            if diverted is None:
+                path = self.path.removeprefix("/api/v1/")
+            else:
+                path = endpoint(diverted)
             key = f"{self.command} {path}"
-            if key == "GET version" and key not in load_responses():
+            if diverted is None and key == "GET version" and key not in load_responses():
                 status, answer, headers = 200, {"version": "11.0.0+gitea-1.22.0"}, {}
             else:
                 status, answer, headers = respond(
@@ -235,6 +223,7 @@ def serve(port_file, pem=None):
                     body,
                     self.headers.get("Authorization"),
                     tag=self.headers.get("If-None-Match"),
+                    url=url,
                 )
             data = b"" if answer is None else (answer if isinstance(answer, str) else json.dumps(answer)).encode()
             if status == 200:
@@ -266,11 +255,15 @@ def serve(port_file, pem=None):
     with open(port_file + ".tmp", "w") as f:
         f.write(str(server.server_address[1]))
     os.rename(port_file + ".tmp", port_file)
+    if until_stdin_closes:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        sys.stdin.read()
+        return
     server.serve_forever()
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["serve"]:
         serve(*sys.argv[2:4])
-    else:
-        curl(sys.argv[1:])
+    elif sys.argv[1:2] == ["divert"]:
+        serve(sys.argv[2], until_stdin_closes=True)

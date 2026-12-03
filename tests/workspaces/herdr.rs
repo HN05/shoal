@@ -428,10 +428,10 @@ fn herdr_reports_issue_lookup_errors_before_the_agent_picker() {
     fixture.add_github_origin();
     install_fake_herdr(&fixture);
     install_test_script(fixture.root.path().join("bin/codex"), "#!/bin/sh\nexit 0\n");
-    install_test_script(
-        fixture.root.path().join("bin/curl"),
-        "#!/bin/sh\necho lookup-failed >&2\nexit 1\n",
-    );
+    fixture.script_github(&serde_json::Map::from_iter([(
+        "GET repos/team/project/issues/34".to_owned(),
+        serde_json::json!({"status": 403, "body": {"message": "lookup-failed"}}),
+    )]));
     install_test_script(
         fixture.root.path().join("bin/fzf"),
         "#!/bin/sh\necho \"$*\" >&2\nhead -n 1\n",

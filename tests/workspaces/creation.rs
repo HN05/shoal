@@ -1,6 +1,6 @@
 //! Creating workspaces: `shoal start` and `create`, their bases and issues, and
 //! setup and its interruptions.
-use super::forge::{forge_origin, github_issue, github_open_items, install_api_curl, script_api};
+use super::forge::{forge_origin, github_issue, github_open_items, requested_urls, script_api};
 use super::recovery::recovery_report;
 use super::start::strip_shoal_arguments;
 use super::*;
@@ -87,8 +87,7 @@ fn add_issue_takes_the_repository_of_the_current_checkout_or_workspace() {
     ));
     forge_origin(&fixture);
     let bin = fixture.root.path().join("issue-bin");
-    // The daemon reads the issue through the scripted curl.
-    install_api_curl(&fixture.root.path().join("bin"));
+    // The daemon reads the issue from the scripted forge.
     script_api(
         fixture.root.path(),
         "repos/team/project/issues/12",
@@ -1256,8 +1255,7 @@ fn setup_interruption_preserves_work_and_blocks_concurrent_execution() {
 fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
     let fixture = Fixture::new();
     let bin = fixture.root.path().join("issue-bin");
-    // The daemon reads the issue through the scripted curl.
-    install_api_curl(&fixture.root.path().join("bin"));
+    // The daemon reads the issue from the scripted forge.
     for tool in ["codex", "claude"] {
         let script = bin.join(tool);
         install_test_script_with_mode(
@@ -1347,7 +1345,7 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
         } else {
             "https://forge.example/api/v1"
         };
-        let urls = fs::read_to_string(fixture.root.path().join("curl-urls")).unwrap();
+        let urls = requested_urls(fixture.root.path());
         assert!(
             urls.contains(&format!("{api}/repos/team/project/issues/{number}\n")),
             "{urls}"
@@ -1412,8 +1410,7 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
     fixture.ok(&["repo", "add", other.to_str().unwrap()]);
     fixture.add_github_origin();
     let bin = fixture.root.path().join("issue-bin");
-    // The daemon reads the issue through the scripted curl.
-    install_api_curl(&fixture.root.path().join("bin"));
+    // The daemon reads the issue from the scripted forge.
     for tool in ["codex", "claude"] {
         let script = bin.join(tool);
         install_test_script_with_mode(
@@ -1496,7 +1493,7 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
         let workspace: Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(workspace["name"], "Paste an issue");
         assert_eq!(workspace["branch"], format!("{number}-paste-issue"));
-        let urls = fs::read_to_string(fixture.root.path().join("curl-urls")).unwrap();
+        let urls = requested_urls(fixture.root.path());
         assert!(
             urls.contains(&format!(
                 "https://api.github.com/repos/team/project/issues/{number}\n"
@@ -1624,17 +1621,17 @@ fn issue_lookup_errors_never_create_a_workspace() {
     std::os::unix::fs::symlink(git, bin.join("git")).unwrap();
     // Agents are checked before the issue lookup these cases exercise.
     install_test_script_with_mode(bin.join("codex"), "#!/bin/sh\n", 0o700);
-    // The daemon reads the issue with the curl on its own PATH.
-    let tool = fixture.root.path().join("bin/curl");
-    for (input, script, diagnostic) in [
+    // The daemon reads the issue from the scripted forge.
+    let issue = "GET repos/team/project/issues/4";
+    for (input, answer, diagnostic) in [
         (
             "4",
-            Some("#!/bin/sh\necho login-required >&2\nexit 1\n"),
+            Some(serde_json::json!({"status": 403, "body": {"message": "login-required"}})),
             "login-required",
         ),
         (
             "4",
-            Some("#!/bin/sh\nprintf 'bad-json\\n0 200'\n"),
+            Some(serde_json::json!({"body": "bad-json"})),
             "invalid JSON response",
         ),
         (
@@ -1643,8 +1640,8 @@ fn issue_lookup_errors_never_create_a_workspace() {
             "different repository",
         ),
     ] {
-        if let Some(script) = script {
-            install_test_script_with_mode(&tool, script, 0o700);
+        if let Some(answer) = answer {
+            fixture.script_github(&serde_json::Map::from_iter([(issue.to_owned(), answer)]));
         }
         let output = fixture
             .command()
@@ -1669,16 +1666,19 @@ fn issue_lookup_errors_never_create_a_workspace() {
         assert_eq!(fixture.ok(&["list"]), serde_json::json!([]));
     }
     // A found issue still needs an agent before anything is created.
-    install_test_script_with_mode(
-        &tool,
-        r#"#!/bin/sh
-case "$*" in
-  *blocked_by*) printf '[]\n0 200';;
-  *) printf '{"state":"open","number":4,"title":"Four","body":"","labels":[]}\n0 200';;
-esac
-"#,
-        0o700,
-    );
+    let found = serde_json::json!({"state": "open", "number": 4, "title": "Four", "body": "", "labels": []});
+    let mut responses = serde_json::Map::new();
+    for repository in ["team/project", "team/other"] {
+        responses.insert(
+            format!("GET repos/{repository}/issues/4"),
+            serde_json::json!({ "body": found }),
+        );
+        responses.insert(
+            format!("GET repos/{repository}/issues/4/dependencies/blocked_by?per_page=100&page=1"),
+            serde_json::json!({"body": []}),
+        );
+    }
+    fixture.script_github(&responses);
     for (args, diagnostic) in [
         (
             vec![
@@ -1997,7 +1997,6 @@ pub(crate) fn issue_fixture(host: &str) -> Fixture {
             &format!("https://{host}/team/repo"),
         ],
     );
-    install_api_curl(&fixture.root.path().join("bin"));
     if host == "github.com" {
         // The issue has no blocking issues.
         script_api(

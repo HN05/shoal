@@ -3,7 +3,7 @@
 use super::chats::{
     chat_args, chat_session_fixture, install_recording_agent, journal, save_running_chat,
 };
-use super::forge::{forge_origin, forgejo_pull, github_issue, install_api_curl, script_api};
+use super::forge::{forge_origin, forgejo_pull, github_issue, script_api};
 use super::zmx::{created_zmx_session, wait_zmx_sessions_ended, zmx_calls};
 use super::*;
 
@@ -2989,7 +2989,6 @@ fn labelled_issues() -> Fixture {
         "[modes.plan]\nlabel = 'needs-plan'\n[modes.worker]\nlabel = 'planned'\n",
     ));
     forge_origin(&fixture);
-    install_api_curl(&fixture.root.path().join("bin"));
     for (number, title, labels) in [
         (9, "Pick a cache", vec!["needs-plan"]),
         (5, "Retry uploads", vec!["planned"]),
@@ -3146,7 +3145,6 @@ fn labelled_pull() -> Fixture {
     git(&author, &["add", "fix"]);
     git_with_identity(&author, &["commit", "-m", "fix"]);
     git(&author, &["push", "origin", "fix"]);
-    install_api_curl(&fixture.root.path().join("bin"));
     let mut pull = forgejo_pull(7, "open", "fix", &"7".repeat(40));
     pull["head"]["repo"]["full_name"] = "team/project".into();
     // The plan mode's label names a chat, which a PR's workspace cannot be.
@@ -3207,7 +3205,6 @@ fn plan_mode_opens_a_chat_on_an_issue_that_needs_a_plan() {
     ));
     forge_origin(&fixture);
     // The agents' directory is on the terminal's PATH.
-    install_api_curl(&fixture.root.path().join("bin"));
     let issue = |number: u64, title: &str| {
         serde_json::json!({"number": number, "title": title, "state": "open",
             "body": format!("Body of {number}."), "labels": [{"name": "needs-plan"}],

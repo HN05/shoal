@@ -1,23 +1,64 @@
-//! The scripted forge from `fixtures/forge.py`: a `curl` that answers GitHub's
-//! API from `forge/responses.json`, and an HTTP server that serves Forgejo's.
+//! The scripted forge from `fixtures/forge.py`: the server a test daemon
+//! sends every forge request to, answering from `forge/responses.json`, and
+//! HTTP servers that serve Forgejo's API on a loopback port.
 use serde_json::Value;
-use std::{fs, path::Path, process::Child};
+use std::{
+    fs,
+    path::Path,
+    process::{Child, Stdio},
+};
 
 use crate::support;
 
-/// Install the scripted forge in `root` as the `curl` on every Shoal process's
-/// PATH, answering no request until a test scripts it.
+/// Where the server that stands in for every remote forge writes its port.
+const DIVERSION_PORT: &str = "forge/diversion-port";
+
+/// Install the scripted forge in `root`, and start the server every Shoal
+/// process [`support::isolated`] starts there sends its forge requests to,
+/// answering no request until a test scripts it. It runs until the test
+/// ends.
 pub fn install(root: &Path) {
-    fs::create_dir_all(root.join("forge")).unwrap();
-    fs::create_dir_all(root.join("bin")).unwrap();
-    respond(root, &Value::Object(Default::default()));
+    respond_nothing_yet(root);
+    if root.join(DIVERSION_PORT).exists() {
+        return;
+    }
     support::install_test_script(root.join("forge.py"), include_str!("../fixtures/forge.py"));
-    support::install_test_script(root.join("bin/curl"), include_str!("../fixtures/curl"));
     fs::write(
         root.join("forge/tls.pem"),
         include_str!("../fixtures/forge-tls.pem"),
     )
     .unwrap();
+    let port_file = root.join(DIVERSION_PORT);
+    let mut server = support::isolated(root, "python3")
+        .arg(root.join("forge.py"))
+        .args(["divert", port_file.to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    // The server stops once its stdin closes, which the test's exit does:
+    // this thread holds it open and reaps the server until then.
+    let stdin = server.stdin.take();
+    std::thread::spawn(move || {
+        let _open = stdin;
+        let _ = server.wait();
+    });
+    // A hang guard only: the server writes its port once it listens.
+    support::wait::wait_until("forge server to start", || port_file.exists());
+}
+
+/// The URL of the server that stands in for every remote forge in `root`,
+/// once [`install`] started it.
+pub fn diversion(root: &Path) -> Option<String> {
+    let port = fs::read_to_string(root.join(DIVERSION_PORT)).ok()?;
+    Some(format!("http://127.0.0.1:{port}"))
+}
+
+fn respond_nothing_yet(root: &Path) {
+    fs::create_dir_all(root.join("forge")).unwrap();
+    fs::create_dir_all(root.join("bin")).unwrap();
+    respond(root, &Value::Object(Default::default()));
 }
 
 /// Answer later forge requests in `root` with `responses`, replacing the

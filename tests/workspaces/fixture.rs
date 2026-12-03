@@ -170,7 +170,7 @@ impl Fixture {
         );
     }
 
-    /// Answer forge requests through the scripted `curl` with `responses`,
+    /// Answer forge requests from the scripted forge with `responses`,
     /// as tests/forge.rs does; later calls replace the responses.
     pub(crate) fn script_github(&self, responses: &serde_json::Map<String, Value>) {
         support::forge::respond(self.root.path(), &Value::from(responses.clone()));

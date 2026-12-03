@@ -1,6 +1,6 @@
 //! Chats: their sessions and places, renames, the spaces below them and
 //! their agents' scope.
-use super::forge::{forge_origin, github_issue, install_api_curl, script_api};
+use super::forge::{forge_origin, github_issue, script_api};
 use super::herdr::{
     herdr_call, herdr_calls, herdr_worker, herdr_worker_command, install_fake_herdr,
 };
@@ -2431,7 +2431,6 @@ fn a_chat_on_an_issue_is_assigned_the_issue() {
     let fixture = Fixture::new();
     forge_origin(&fixture);
     // The agents' directory is on the terminal's PATH.
-    install_api_curl(&fixture.root.path().join("bin"));
     let url = "https://forge.example/team/project/issues/12";
     script_api(
         fixture.root.path(),

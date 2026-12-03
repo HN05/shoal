@@ -1,7 +1,7 @@
 //! Pickers, navigation, shell completion, the inbox, and the status and lists
 //! of spaces.
 use super::approvals::pending_approval;
-use super::forge::{forgejo_pull, install_api_curl, script_api};
+use super::forge::{forgejo_pull, script_api};
 use super::resources::RESOURCE_CONFIG;
 use super::zmx::{agent_in_session, zmx_calls};
 use super::*;
@@ -545,7 +545,6 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
         &["remote", "add", "origin", "https://forge.example/team/repo"],
     );
     let home = fixture.root.path();
-    install_api_curl(&home.join("bin"));
     let sha = "7".repeat(40);
     let mut pull = forgejo_pull(7, "open", "summary", &sha);
     pull["mergeable"] = false.into();

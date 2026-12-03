@@ -74,6 +74,11 @@ pub fn isolated(root: &Path, program: impl AsRef<OsStr>) -> Command {
         // Nor a Zellij one the user's sessions.
         .env("ZELLIJ_SOCKET_DIR", root.join("z"))
         .env("PATH", path);
+    // Every forge request goes to the scripted forge, so none leaves the
+    // machine.
+    if let Some(server) = forge::diversion(root) {
+        command.env(shoal_protocol::env::TEST_FORGE, server);
+    }
     command
 }
 
