@@ -50,3 +50,21 @@ fn a_url_gives_its_kind_and_must_match_the_one_named() -> Result<()> {
 fn a_review_selection_names_no_item() {
     assert!(selection(&["review", "17"]).is_err());
 }
+
+#[test]
+fn each_offered_word_selects_a_kind() {
+    use clap::builder::TypedValueParser;
+    for parser in [ItemWords::every(), ItemWords::prs()] {
+        for offered in parser.possible_values().unwrap() {
+            let word: ItemWord = offered.get_name().parse().unwrap();
+            assert!(!matches!(word, ItemWord::Item(_)), "{word:?}");
+        }
+    }
+    let offered = |parser: ItemWords| {
+        (parser.possible_values().unwrap())
+            .map(|value| value.get_name().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(offered(ItemWords::prs()), ["pr"]);
+    assert!(offered(ItemWords::every()).len() > 1);
+}

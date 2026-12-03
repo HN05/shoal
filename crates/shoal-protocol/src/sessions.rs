@@ -14,7 +14,7 @@ states!(
     /// The terminal hosts Shoal runs work in, in the order they claim a
     /// terminal; a plain terminal is none, and every terminal falls back to
     /// it.
-    HostName: Variants {
+    HostName: ValueEnum {
         Herdr => "herdr",
         Rex => "rex",
         Zmx => "zmx",

@@ -6,7 +6,7 @@ use crate::{
     cli::args::{
         ConfirmationArgs,
         changes::TargetRepo,
-        items::{ItemArgs, ItemWord, item_word},
+        items::{ItemArgs, ItemWord, ItemWords},
     },
     forge::items::{action::MergeMethod, link::LinkKind, reference::ItemInput},
 };
@@ -16,7 +16,7 @@ use shoal_protocol::space_names::SpaceSelector;
 pub struct MergeArgs {
     /// pr, then a PR's number or URL, or the number or URL alone; omit to
     /// merge the space's work.
-    #[arg(value_parser = item_word, value_name = "pr|NUMBER|URL")]
+    #[arg(value_parser = ItemWords::prs(), value_name = "pr|NUMBER|URL")]
     pub kind_or_url: Option<ItemWord>,
     /// The PR's number or URL after pr.
     #[arg(requires = "kind_or_url", value_name = "NUMBER|URL")]

@@ -160,13 +160,23 @@ pub enum ItemWord {
     Item(ItemInput),
 }
 
+impl ItemWord {
+    const REVIEW: &str = "review";
+    const THREAD: &str = "thread";
+
+    /// The words that name a kind rather than one item.
+    fn kinds() -> impl Iterator<Item = &'static str> {
+        (LinkKind::ALL.iter().map(|kind| kind.as_str())).chain([Self::REVIEW, Self::THREAD])
+    }
+}
+
 impl std::str::FromStr for ItemWord {
     type Err = anyhow::Error;
 
     fn from_str(word: &str) -> Result<Self> {
         match word {
-            "review" => return Ok(Self::Review),
-            "thread" => return Ok(Self::Thread),
+            Self::REVIEW => return Ok(Self::Review),
+            Self::THREAD => return Ok(Self::Thread),
             _ => {}
         }
         Ok(
@@ -180,9 +190,9 @@ impl std::str::FromStr for ItemWord {
 
 #[derive(Debug, Args)]
 pub struct ItemArgs {
-    /// pr/issue/ci/review/thread to select a kind, an issue or PR number,
-    /// or an issue, PR or CI run URL.
-    #[arg(value_parser = item_word)]
+    /// A kind to select, an issue or PR number, or an issue, PR or CI run
+    /// URL.
+    #[arg(value_parser = ItemWords::every())]
     pub kind_or_url: Option<ItemWord>,
     /// Number or URL when a kind is supplied, a review's ID, or a thread's
     /// number.
@@ -194,8 +204,51 @@ pub struct ItemArgs {
     pub space: Option<SpaceSelector>,
 }
 
-pub(in crate::cli::args) fn item_word(word: &str) -> Result<ItemWord, String> {
+fn item_word(word: &str) -> Result<ItemWord, String> {
     word.parse().map_err(|error| format!("{error:#}"))
+}
+
+/// Parses an item selection's first word, and offers the kinds a command
+/// selects by, as completion and help list them.
+#[derive(Clone)]
+pub(in crate::cli::args) struct ItemWords {
+    kinds: Vec<&'static str>,
+}
+
+impl ItemWords {
+    /// Every kind.
+    pub(in crate::cli::args) fn every() -> Self {
+        Self {
+            kinds: ItemWord::kinds().collect(),
+        }
+    }
+
+    /// Only the PR kind, for a command that acts on PRs alone.
+    pub(in crate::cli::args) fn prs() -> Self {
+        Self {
+            kinds: vec![LinkKind::Pr.as_str()],
+        }
+    }
+}
+
+impl clap::builder::TypedValueParser for ItemWords {
+    type Value = ItemWord;
+
+    fn parse_ref(
+        &self,
+        command: &clap::Command,
+        arg: Option<&clap::Arg>,
+        value: &std::ffi::OsStr,
+    ) -> Result<ItemWord, clap::Error> {
+        item_word.parse_ref(command, arg, value)
+    }
+
+    fn possible_values(
+        &self,
+    ) -> Option<Box<dyn Iterator<Item = clap::builder::PossibleValue> + '_>> {
+        let kinds = self.kinds.iter().copied();
+        Some(Box::new(kinds.map(clap::builder::PossibleValue::new)))
+    }
 }
 
 impl ItemArgs {
