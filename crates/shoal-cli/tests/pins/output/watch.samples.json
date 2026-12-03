@@ -1408,6 +1408,15 @@
         "seq": 1023
       },
       {
+        "created_at": 1795901200,
+        "id": 23,
+        "kind": "update_failed",
+        "message": "message 20",
+        "read": true,
+        "sender": "shoal",
+        "seq": 1023
+      },
+      {
         "created_at": 1795901260,
         "id": 24,
         "kind": "access_stalled",

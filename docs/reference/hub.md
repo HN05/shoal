@@ -192,7 +192,9 @@ migrated. It tells you to update the hub instead, on the hub or with
 suggests such a release either.
 
 [`[machine] auto_update = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
-turns following off.
+turns following off. It also keeps a machine from
+[installing the latest release](install.md#automatic-updates), which a joined
+machine never does.
 
 A Homebrew installation never updates on its own. Its machine tells you to run
 `brew upgrade hn05/tap/shoal` there. When the hub runs an older release, which

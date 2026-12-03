@@ -531,6 +531,15 @@
     "seq": 1057
   },
   {
+    "created_at": 1795903240,
+    "id": 57,
+    "kind": "update_failed",
+    "message": "message 54",
+    "read": true,
+    "sender": "user",
+    "seq": 1057
+  },
+  {
     "created_at": 1795903300,
     "id": 58,
     "kind": "access_stalled",

@@ -17,8 +17,8 @@
 # Parent of every repository's workspaces and URL clones.
 # root_dir = "~/shoal"
 
-# Whether a downloaded Shoal on a machine joined to a hub installs the hub's
-# release once the hub refuses this one.
+# Whether a downloaded Shoal installs releases on its own: the latest, or on a
+# machine joined to a hub, the hub's.
 # auto_update = true
 
 # Heavy slots: agents of heavy modes that run at once; `dynamic` starts them

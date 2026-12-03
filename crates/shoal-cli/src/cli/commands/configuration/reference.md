@@ -111,9 +111,11 @@ checkout and every repository directory. A change applies to new
 registrations; [`repo move`](../../../../../../docs/reference/repo.md#move-repositories-to-a-new-root)
 moves existing ones.
 
-`auto_update`, on a joined machine, installs the hub's release when the hub
-refuses this machine for running another version. See
-[following the hub's version](../../../../../../docs/reference/hub.md#follow-the-hubs-version).
+`auto_update` has a downloaded Shoal install releases on its own. Its daemon
+installs the latest release once it is newer, and a machine joined to a hub
+installs the hub's release instead. Off, the installed release stays until
+`shoal update`. See
+[automatic updates](../../../../../../docs/reference/install.md#automatic-updates).
 
 `max_heavy_agents` limits how many agents of
 [`heavy` modes](#modes-and-rules) run at once on the machine. `max_jobs`

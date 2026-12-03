@@ -420,6 +420,13 @@
     "subject": null
   },
   {
+    "kind": "update_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
     "kind": "access_stalled",
     "message": "Seen",
     "relayed_files": [],

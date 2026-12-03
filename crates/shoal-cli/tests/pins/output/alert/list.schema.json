@@ -152,6 +152,7 @@
         "state_report_failed",
         "environment_problem",
         "sync_failed",
+        "update_failed",
         "access_stalled",
         "runner_failed",
         "jobs_rerun",

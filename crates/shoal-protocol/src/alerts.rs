@@ -138,6 +138,9 @@ states!(AlertKind: Variants {
     EnvironmentProblem => "environment_problem",
     /// A repository's default branch has not synced with its remote for a while.
     SyncFailed => "sync_failed",
+    /// Shoal could not check for, download or install a newer release on
+    /// its own.
+    UpdateFailed => "update_failed",
     /// File access in a directory timed out, as under heavy memory pressure or
     /// while a macOS privacy prompt waits.
     AccessStalled => "access_stalled",

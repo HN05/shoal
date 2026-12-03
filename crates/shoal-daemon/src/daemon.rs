@@ -49,6 +49,7 @@ mod exit_wait;
 mod forge_client;
 pub(crate) mod hub_service;
 mod idle_sleep;
+mod latest_release;
 mod lease_service;
 pub mod links;
 pub mod manager;
@@ -370,6 +371,13 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "runner", |manager| {
         shoal_runner::jobs::run(manager.runner.clone(), manager)
     });
+    let executable = update.as_ref().map(|update| update.executable.clone());
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "latest release",
+        move |manager| latest_release::run(manager, executable.clone()),
+    );
     // A foreground daemon never restarts on a replaced binary.
     let restarts_on_update = update.is_some();
     spawn_supervised(&mut background, &manager, "hub", move |manager| {

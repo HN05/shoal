@@ -36,6 +36,22 @@ macOS, when that file sits in a `Shoal.app` bundle, it replaces the bundle
 from the release's archive ending in `-app`. It refuses a Homebrew
 installation, which Homebrew updates.
 
+## Automatic updates
+
+A downloaded Shoal updates itself. Its managed daemon looks for the latest
+release when it starts and every hour after. It installs a newer one as
+`shoal update` does, then [restarts on it](#after-an-update). The daemon's log
+(`shoal log`) records each update. A failed check, download or install raises
+one alert per release.
+
+A machine joined to a hub installs the hub's release instead, and never the
+latest on its own. See [following the hub's version](hub.md#follow-the-hubs-version).
+
+[`[machine] auto_update = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
+keeps the installed release until `shoal update`. Homebrew installations,
+development builds and foreground daemons never install the latest release on
+their own.
+
 ## After an update
 
 A managed daemon notices the new binary and restarts on it once no daemon

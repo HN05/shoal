@@ -444,7 +444,8 @@ brew update
 brew upgrade hn05/tap/shoal
 ```
 
-Update a downloaded binary or `Shoal.app` with `shoal update`. The daemon
+A downloaded binary or `Shoal.app` updates itself every hour, unless
+`[machine] auto_update = false`; `shoal update` updates it now. The daemon
 applies an upgrade once it is idle; `shoal daemon restart` applies it at once.
 Running agents and commands reattach to the new daemon. Reload
 `source <(shoal shell init)` in open terminals. See

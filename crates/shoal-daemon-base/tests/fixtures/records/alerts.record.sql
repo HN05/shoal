@@ -117,6 +117,8 @@ INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
 INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
     VALUES (1,'sync_failed','shoal','Seen','[]');
 INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
+    VALUES (1,'update_failed','shoal','Seen','[]');
+INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
     VALUES (1,'access_stalled','shoal','Seen','[]');
 INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
     VALUES (1,'runner_failed','shoal','Seen','[]');

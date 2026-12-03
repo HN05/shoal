@@ -37,6 +37,31 @@ the binary directly, without a shell.
 leaves a Homebrew installation to Homebrew, so one package manager owns each
 installation.
 
+## Automatic updates
+
+A downloaded installation updates itself, unless `[machine] auto_update` is
+off. The machine's role decides the release it installs:
+
+- A machine on its own, or the hub, installs the latest release. Its managed
+  daemon looks for one when it starts and every hour after, and installs a
+  newer one at once, through `shoal update`'s checks. The daemon's restart on
+  the replaced binary carries its agents through.
+- A joined machine installs the hub's release, as
+  [the hub](hub.md#versions) describes. It never installs the latest release
+  on its own, which would keep it off the hub.
+
+Only a managed daemon looks for the latest release, since only a managed
+daemon restarts on it. A foreground daemon would leave the new release's
+commands failing until someone restarts it. A daemon that waits to restart
+on a replaced binary looks no further, since it still reports the release it
+runs.
+
+Homebrew installations update through Homebrew, since one package manager owns
+each installation. Development builds never update themselves.
+
+The daemon's log records each update. A failure raises one alert per release,
+rather than one each hour.
+
 ## Moving an installation
 
 An installation can move, such as from Homebrew to `~/.local/bin`, while
