@@ -10,7 +10,7 @@ use shoal_protocol::agent_ends::{SessionEnd, StopCause};
 use shoal_protocol::executions::{Tier, TrackedAgent};
 use shoal_protocol::launches::LaunchSource;
 use shoal_protocol::slow_units::UnitKind;
-use std::sync::Arc;
+use std::{collections::BTreeMap, ffi::OsString, sync::Arc};
 
 use anyhow::{Context, Result, ensure};
 use tokio::{
@@ -115,6 +115,10 @@ pub struct Connected {
     /// What the command's scope recorded of its memory, as the wrapper
     /// reported it.
     memory: ReportedMemory,
+    /// The environment this daemon's latest plan gave the command, which a
+    /// resume starts it with again; none for a wrapper that reattached, whose
+    /// plan an earlier daemon gave.
+    launched: Option<BTreeMap<String, OsString>>,
 }
 
 /// What the scope of an execution's run recorded of its memory, as the
@@ -262,6 +266,7 @@ pub async fn reattach(
         records: None,
         source: None,
         memory: ReportedMemory::default(),
+        launched: None,
     };
     serve(
         stream,
@@ -448,6 +453,7 @@ async fn relay(
         stop,
         source,
         memory,
+        launched,
         ..
     } = execution;
     let reattach = *reattach;
@@ -590,6 +596,9 @@ async fn relay(
                 });
                 let control =
                     register_again(agents, daemon, execution_id, &space.id, *tier, place).await;
+                if let Control::Registered { plan } = &control {
+                    *launched = Some(plan.environment.clone());
+                }
                 if let Some(cause) = refusal_cause(&control) {
                     sent_stop = true;
                     *stop_cause = Some(cause);
@@ -634,6 +643,7 @@ async fn relay(
                     notices: hears_restore_waits.then_some(controls),
                     runs_under: agent.as_ref().map(|agent| agent.narrowing),
                     takes_narrowing: *takes_narrowing,
+                    launched: launched.as_ref(),
                 };
                 match execution_recovery::pause(
                     agents,

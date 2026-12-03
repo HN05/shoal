@@ -198,6 +198,7 @@ pub async fn register(
         records: RecordChange::of(&plan),
         source,
         memory: Default::default(),
+        launched: Some(plan.environment.clone()),
     };
     Ok(Registered {
         execution,
