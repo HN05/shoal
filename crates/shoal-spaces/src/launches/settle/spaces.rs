@@ -14,19 +14,20 @@ use crate::scope::Caller;
 
 impl Spaces {
     /// Refuses together the spaces outside `caller`'s scope that the start
-    /// names to copy, to go below and to fork from, so that its command asks
-    /// to reach them all at once. Any other refusal waits for the step that
-    /// settles its space.
-    pub(super) async fn refuse_named_outsiders(
+    /// names to run in, to copy, to go below and to fork from, so that its
+    /// command asks to reach them all at once. Any other refusal waits for
+    /// the step that settles its space.
+    pub async fn refuse_named_outsiders(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: &Caller,
     ) -> Result<()> {
         let checks = [
+            named_space_reached(daemon, launch.in_workspace.as_ref(), caller).await,
             self.named_copy_reached(daemon, launch, caller).await,
             named_parent_reached(daemon, launch, caller).await,
-            named_fork_reached(daemon, launch, caller).await,
+            named_space_reached(daemon, launch.fork_from.as_ref(), caller).await,
         ];
         OutsideReach::together(checks.map(outside_only))
     }
@@ -198,9 +199,9 @@ fn outside_only(result: Result<()>) -> Result<()> {
 }
 
 /// Refuses the space the start names to go below unless `caller`'s scope
-/// reaches it; a start into an existing workspace keeps that one's place.
+/// reaches it.
 async fn named_parent_reached(daemon: &dyn Daemon, launch: &Launch, caller: &Caller) -> Result<()> {
-    if launch.in_workspace.is_some() || launch.parent.is_none() {
+    if launch.parent.is_none() {
         return Ok(());
     }
     let mut parent = launch.parent.clone();
@@ -208,10 +209,14 @@ async fn named_parent_reached(daemon: &dyn Daemon, launch: &Launch, caller: &Cal
     (coordination.parent_below(daemon.coordination_daemon(), caller, &mut parent)).await
 }
 
-/// Refuses the space the start names to fork from unless `caller`'s scope
-/// reaches it.
-async fn named_fork_reached(daemon: &dyn Daemon, launch: &Launch, caller: &Caller) -> Result<()> {
-    let Some(named) = launch.fork_from.as_ref().and_then(SpaceChoice::named) else {
+/// Refuses the space `choice` names unless `caller`'s scope reaches it; a
+/// bare flag names one the start was made in.
+async fn named_space_reached(
+    daemon: &dyn Daemon,
+    choice: Option<&SpaceChoice>,
+    caller: &Caller,
+) -> Result<()> {
+    let Some(named) = choice.and_then(SpaceChoice::named) else {
         return Ok(());
     };
     let coordination = daemon.coordination();

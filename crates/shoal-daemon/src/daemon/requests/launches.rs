@@ -88,8 +88,14 @@ impl Scoped for LaunchMethod {
             // A scoped caller starts agents only in its own tree, in the
             // existing workspace it names as in the new spaces it creates,
             // which the launch puts below its own space or one below it;
-            // settling confines them as the start does.
+            // settling confines them as the start does. Every space the
+            // launch names outside the scope is refused together first, so
+            // that its command asks to reach them at once.
             LaunchMethod::Launch { launch } | LaunchMethod::Settle { launch, .. } => {
+                (manager
+                    .spaces
+                    .refuse_named_outsiders(manager, launch, caller))
+                .await?;
                 manager.spaces.select_launch_spaces(manager, launch).await?;
                 match &mut launch.in_workspace {
                     Some(SpaceChoice::Space(workspace)) => Some(workspace),

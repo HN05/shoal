@@ -573,3 +573,40 @@ async fn denying_any_space_revokes_a_granted_reach() {
     assert!(!reaches(&token).await);
     assert!(!reaches(&operation).await);
 }
+
+/// A start in one space outside the subtree, below another, is refused
+/// naming both before its `--in` workspace is confined alone, so that its
+/// command asks to reach them together.
+#[tokio::test]
+async fn a_settled_start_refuses_its_outside_workspace_and_parent_together() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let mut outside_ids = Vec::new();
+    for name in ["within", "parent"] {
+        let created = manager.create_workspace(&repo.id, name.into(), None, None, None);
+        outside_ids.push(created.await.unwrap().id);
+    }
+    let given = any_space(Acting::Propose);
+    let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
+    (manager.agents.executions())
+        .issue_scope("scope".into(), caller(&lead.id))
+        .await;
+    let launch = shoal_protocol::launches::Launch {
+        in_workspace: Some(shoal_protocol::launches::SpaceChoice::Space(
+            SpaceSelector::id(&outside_ids[0]),
+        )),
+        parent: Some(SpaceSelector::id(&outside_ids[1])),
+        ..Default::default()
+    };
+    let mut settle = crate::protocol::LaunchMethod::Settle {
+        launch: Box::new(launch),
+        dialogue: Default::default(),
+    };
+    let refused = scope::authorize(&manager, Some(&"scope".into()), &mut settle).await;
+    assert_eq!(outside(refused.map(drop)), Some(outside_ids));
+}

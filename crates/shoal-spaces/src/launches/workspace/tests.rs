@@ -123,11 +123,11 @@ async fn copy_of_an_outside_workspace(
 }
 
 /// A start that copies one workspace outside the caller's subtree and goes
-/// below another is refused naming both as it settles, so that its command
-/// asks to reach them together.
+/// below another is refused naming both, so that its command asks to reach
+/// them together.
 #[tokio::test]
-async fn settling_refuses_an_outside_copy_and_parent_together() {
-    settling_refuses_both(|copied, other| Launch {
+async fn a_start_refuses_an_outside_copy_and_parent_together() {
+    refuses_both(|copied, other| Launch {
         copy: Some(SpaceChoice::Space(copied)),
         parent: Some(other),
         ..Launch::default()
@@ -138,8 +138,8 @@ async fn settling_refuses_an_outside_copy_and_parent_together() {
 /// So is a start that copies one outside workspace and forks another's
 /// session.
 #[tokio::test]
-async fn settling_refuses_an_outside_copy_and_fork_source_together() {
-    settling_refuses_both(|copied, other| Launch {
+async fn a_start_refuses_an_outside_copy_and_fork_source_together() {
+    refuses_both(|copied, other| Launch {
         copy: Some(SpaceChoice::Space(copied)),
         fork_from: Some(SpaceChoice::Space(other)),
         ..Launch::default()
@@ -147,18 +147,28 @@ async fn settling_refuses_an_outside_copy_and_fork_source_together() {
     .await;
 }
 
-/// Settle the start `launch` makes of two workspaces outside a proposing
+/// So is a start in one outside workspace below another.
+#[tokio::test]
+async fn a_start_refuses_an_outside_workspace_and_parent_together() {
+    refuses_both(|within, other| Launch {
+        in_workspace: Some(SpaceChoice::Space(within)),
+        parent: Some(other),
+        ..Launch::default()
+    })
+    .await;
+}
+
+/// Check the start `launch` makes of two workspaces outside a proposing
 /// chat's subtree, and expect one refusal that names both.
-async fn settling_refuses_both(launch: impl FnOnce(SpaceSelector, SpaceSelector) -> Launch) {
-    let (manager, outside, lead) = outside_of_proposing_chat(&["copied", "other"]).await;
+async fn refuses_both(launch: impl FnOnce(SpaceSelector, SpaceSelector) -> Launch) {
+    let (manager, outside, lead) = outside_of_proposing_chat(&["first", "second"]).await;
     let number = |at: usize| SpaceSelector::Number(outside[at].1);
     let launch = launch(number(0), number(1));
-    let dialogue = Default::default();
-    let settling = manager
+    let refused = manager
         .spaces
-        .settle_launch(&*manager, launch, &dialogue, &lead);
+        .refuse_named_outsiders(&*manager, &launch, &lead);
     let ids: Vec<_> = outside.iter().map(|(id, _)| id.clone()).collect();
-    assert_eq!(outside_spaces(settling.await.map(drop)), ids);
+    assert_eq!(outside_spaces(refused.await), ids);
 }
 
 /// Workspaces of `names`, by ID and number, and a chat that proposes to

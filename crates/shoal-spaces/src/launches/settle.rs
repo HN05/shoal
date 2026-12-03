@@ -88,7 +88,6 @@ impl Spaces {
             settled!(decide::registration(named, asks)?);
             self.check_named_mode(daemon, &launch, caller).await?;
         }
-        self.refuse_named_outsiders(daemon, &launch, caller).await?;
         settled!(
             self.settle_given_spaces(daemon, &mut launch, asks.picks, caller)
                 .await?
