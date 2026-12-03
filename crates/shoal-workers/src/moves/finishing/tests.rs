@@ -24,10 +24,15 @@ async fn a_move_whose_file_has_its_package_ends_the_space_here_child() {
         path: home.join("moving.shoal"),
     };
     let (paths, record, path) = left_move(&daemon, file).await;
+    let id = record.space.clone();
 
-    let report = finish(crate::caller::Caller::of(&paths), record, &Unfollowed)
-        .await
-        .unwrap();
+    let report = finish(
+        crate::caller::Caller::of(&paths),
+        record,
+        &Unfollowed::of(&daemon, &id),
+    )
+    .await
+    .unwrap();
     assert!(report.failed.is_empty(), "{report:?}");
     assert!(report.moved[0].manifest.is_some());
     assert!(!path.exists());
@@ -59,7 +64,7 @@ async fn a_move_that_stopped_while_another_machine_imported_it_stays_stopped_her
     let report = finish(
         crate::caller::Caller::of(&paths),
         record.clone(),
-        &Unfollowed,
+        &Unfollowed::of(&daemon, &id),
     )
     .await
     .unwrap();
@@ -71,12 +76,9 @@ async fn a_move_that_stopped_while_another_machine_imported_it_stays_stopped_her
     assert!(path.exists());
     // The move ended, so nothing finishes it again.
     let reason = "it stays here".to_owned();
-    let left = crate::client::transfer::abandon_move(
-        &paths,
-        SpaceSelector::id(&id),
-        reason,
-        record.ticket,
-    );
+    let giving_up = (record.ticket, Unfollowed::of(&daemon, &id).0);
+    let left =
+        crate::client::transfer::abandon_move(&paths, SpaceSelector::id(&id), reason, giving_up);
     assert!(left.await.unwrap().is_empty());
 }
 
@@ -96,10 +98,15 @@ async fn a_package_its_command_took_before_it_went_leaves_the_space_stopped_here
         path: home.join("streamed.shoal"),
     };
     let (paths, record, path) = left_move(&daemon, stream).await;
+    let id = record.space.clone();
 
-    let report = finish(crate::caller::Caller::of(&paths), record, &Unfollowed)
-        .await
-        .unwrap();
+    let report = finish(
+        crate::caller::Caller::of(&paths),
+        record,
+        &Unfollowed::of(&daemon, &id),
+    )
+    .await
+    .unwrap();
     assert!(
         report.failed[0]
             .error
@@ -123,15 +130,20 @@ async fn a_held_move_given_back_keeps_the_space_here_and_drops_its_package_child
     }
     let daemon = TestDaemon::start().await;
     let (paths, mut record, path) = left_move(&daemon, |_| MoveDestination::Held).await;
+    let id = record.space.clone();
     let package = (daemon.manager.paths.move_packages())
         .join(shoal_core::transfer::package_name(&record.space));
     assert!(package.exists());
     // As the reader's give-back records it.
     record.phase = MovePhase::Packing;
 
-    let report = finish(crate::caller::Caller::of(&paths), record, &Unfollowed)
-        .await
-        .unwrap();
+    let report = finish(
+        crate::caller::Caller::of(&paths),
+        record,
+        &Unfollowed::of(&daemon, &id),
+    )
+    .await
+    .unwrap();
 
     assert!(
         report.failed[0].error.contains("it stays here"),

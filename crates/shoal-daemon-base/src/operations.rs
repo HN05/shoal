@@ -154,6 +154,14 @@ impl Operations {
         worker::spawn(&self.paths, order, env, token)
     }
 
+    /// Record an operation of `kind` in `workspace` that runs until the
+    /// test ends, as a worker this daemon started whose steps a test takes
+    /// itself, and return its ID.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn running_for_test(&self, workspace: SpaceId, kind: OperationKind) -> String {
+        self.register(workspace, kind, None).0
+    }
+
     /// Whether an operation in the workspace `id` still runs.
     pub fn runs_in(&self, id: &SpaceId) -> bool {
         (self.running().iter()).any(|entry| &entry.workspace == id)

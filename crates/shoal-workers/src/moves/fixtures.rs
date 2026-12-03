@@ -23,8 +23,16 @@ pub(super) fn helper() -> bool {
     std::env::var_os("SHOAL_TEST_HELPER").is_some()
 }
 
-/// Steps no one follows.
-pub(super) struct Unfollowed;
+/// Steps no one follows, of the move the daemon's operation of this ID
+/// runs.
+pub(super) struct Unfollowed(pub(super) String);
+
+impl Unfollowed {
+    /// Of a move of the space `id`, which `daemon` counts as its worker's.
+    pub(super) fn of(daemon: &TestDaemon, id: &shoal_ids::space_ids::SpaceId) -> Self {
+        Self(shoal_daemon::test_daemon::move_worker(&daemon.manager, id))
+    }
+}
 
 impl Steps for Unfollowed {
     async fn reached(&self, _step: Step) {}
@@ -34,7 +42,7 @@ impl Steps for Unfollowed {
     }
 
     fn worker(&self) -> &str {
-        "unfollowed"
+        &self.0
     }
 }
 

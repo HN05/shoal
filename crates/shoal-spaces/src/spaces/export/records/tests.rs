@@ -192,3 +192,16 @@ fn a_move_takes_its_space_and_those_it_saved_work_of_until_forgotten() -> Result
     assert_eq!(moving(&tx)?, [false, false, false]);
     Ok(())
 }
+
+#[test]
+fn forgetting_an_earlier_move_leaves_a_later_one_of_the_space() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let tx = shoal_store::test_support::write(&mut db)?;
+    let record = recorded(&tx, MovePhase::Packing)?;
+
+    let earlier = MoveTicket::generate();
+    assert_eq!(forget(&tx, &record.space, &earlier)?, None);
+    assert_eq!(read(&tx, &record.space)?, Some(record.clone()));
+    assert_eq!(forget(&tx, &record.space, &record.ticket)?, Some(false));
+    Ok(())
+}

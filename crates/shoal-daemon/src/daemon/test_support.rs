@@ -662,6 +662,13 @@ pub async fn move_to_file(
     Ok((exported, removal))
 }
 
+/// The ID of an operation that moves the space `id`, which the daemon
+/// counts as a worker it started, for a test that takes its steps itself.
+pub fn move_worker(manager: &Manager, id: &SpaceId) -> String {
+    let kind = crate::protocol::operations::OperationKind::Move;
+    manager.operations.running_for_test(id.clone(), kind)
+}
+
 /// Record the move of the space `id` to `destination` under `ticket`, and
 /// write its package, as a worker the daemon started would.
 pub async fn export_moving(

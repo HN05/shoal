@@ -314,15 +314,20 @@ impl Spaces {
         removed
     }
 
-    /// Also deletes the package it delivers to another machine from here.
-    /// Returns whether the move waited for the turn of its space's agent.
+    /// Also deletes the package it delivers to another machine from here,
+    /// unless a later move of the space took its place. Returns whether the
+    /// move waited for the turn of its space's agent.
     async fn forget_move(&self, record: &MoveRecord) -> bool {
         let (space, ticket) = (record.space.clone(), record.ticket.clone());
         let forgotten = (self.store).write(move |tx| records::forget(tx, &space, &ticket));
-        let after_turn = forgotten.await.unwrap_or_else(|error| {
+        let forgotten = forgotten.await.unwrap_or_else(|error| {
             crate::log!("forget the move of {}: {error:#}", record.space);
-            false
+            None
         });
+        let Some(after_turn) = forgotten else {
+            // A later move of the space, whose package it is now, stays.
+            return false;
+        };
         if record.destination.stages_package() {
             let name = crate::transfer::package_name(&record.space);
             let _ = std::fs::remove_file(self.paths.move_packages().join(name));

@@ -32,6 +32,7 @@ pub async fn finish(
         file: (record.destination).package(&record.space, &paths.move_packages()),
         again: true,
         ticket: record.ticket.clone(),
+        worker: steps.worker().to_owned(),
     };
     match finish_from(caller, &record, &moving, steps).await {
         Ok(moved) => report.moved.push(moved),

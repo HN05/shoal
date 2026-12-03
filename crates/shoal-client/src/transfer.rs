@@ -76,18 +76,20 @@ pub async fn end_moved(
 }
 
 /// Forgets the failed move `ticket` of `space`, which stays here for
-/// `reason`. Returns the executions whose work its spaces saved when the
-/// move stopped their agents.
+/// `reason`, as the operation `worker`, which the daemon started, gives it
+/// up. Returns the executions whose work its spaces saved when the move
+/// stopped their agents.
 pub async fn abandon_move(
     daemon: &impl Daemon,
     space: SpaceSelector,
     reason: String,
-    ticket: MoveTicket,
+    (ticket, worker): (MoveTicket, String),
 ) -> Result<StoppedExecutions> {
     let method = RemovalMethod::AbandonMove {
         space,
         reason,
         ticket,
+        worker,
     };
     request(daemon, method).await
 }

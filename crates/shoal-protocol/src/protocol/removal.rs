@@ -176,6 +176,9 @@ pub enum RemovalMethod {
         space: SpaceSelector,
         reason: String,
         ticket: MoveTicket,
+        /// The operation whose worker gives the move up, which the daemon
+        /// started.
+        worker: String,
     },
     /// Import a package another Shoal exported. Once the whole package
     /// checks out, its spaces are recorded as removed here and its own space

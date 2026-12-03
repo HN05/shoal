@@ -266,11 +266,15 @@ pub(super) async fn handle(
             space,
             reason,
             ticket,
-        } => Body::MoveAbandoned(
-            (manager.spaces)
-                .abandon_move(&**manager, &space, &reason, &ticket)
-                .await?,
-        ),
+            worker,
+        } => {
+            manager.spaces.ensure_own_worker(&worker)?;
+            Body::MoveAbandoned(
+                (manager.spaces)
+                    .abandon_move(&**manager, &space, &reason, &ticket)
+                    .await?,
+            )
+        }
         RemovalMethod::DeliverMove { space, ticket } => Body::ImportedMove(
             (manager.spaces)
                 .deliver_move(&**manager, &space, &ticket)

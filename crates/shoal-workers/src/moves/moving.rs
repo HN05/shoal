@@ -39,6 +39,8 @@ pub(super) struct Moving<'a> {
     pub(super) again: bool,
     /// The ticket of its move, which each of the move's steps names.
     pub(super) ticket: MoveTicket,
+    /// The operation whose worker moves it, which the daemon started.
+    pub(super) worker: String,
 }
 
 /// Move the `checked` space with the spaces it carries, as `order` says,
@@ -61,6 +63,7 @@ pub(super) async fn move_one(
         file,
         again: false,
         ticket: MoveTicket::generate(),
+        worker: steps.worker().to_owned(),
     };
     // Whoever takes its package ends it.
     if let MoveDestination::Client { .. } | MoveDestination::Held = moving.destination {
@@ -95,11 +98,7 @@ async fn pack(
     let space = SpaceSelector::id(&moving.id);
     let (unsaved, carrying) = (moving.unsaved.clone(), moving.carrying.clone());
     let destination = moving.destination.clone();
-    let recorded = (
-        moving.again,
-        moving.ticket.clone(),
-        steps.worker().to_owned(),
-    );
+    let recorded = (moving.again, moving.ticket.clone(), moving.worker.clone());
     let packing = crate::client::transfer::export_moving(
         paths,
         space,
@@ -245,9 +244,9 @@ pub(super) async fn maybe_there(
     holder: &str,
     error: anyhow::Error,
 ) -> anyhow::Error {
-    let (space, ticket) = (SpaceSelector::id(&moving.id), moving.ticket.clone());
-    let reason = format!("{error:#}");
-    let abandoning = crate::client::transfer::abandon_move(paths, space, reason, ticket);
+    let (space, reason) = (SpaceSelector::id(&moving.id), format!("{error:#}"));
+    let giving_up = (moving.ticket.clone(), moving.worker.clone());
+    let abandoning = crate::client::transfer::abandon_move(paths, space, reason, giving_up);
     if let Err(abandoned) = abandoning.await {
         super::warn(&format!("warning: {abandoned:#}"));
     }
@@ -278,8 +277,8 @@ pub(super) async fn stays_here(
 ) -> anyhow::Error {
     let paths = caller.paths;
     let (space, reason) = (SpaceSelector::id(&moving.id), format!("{error:#}"));
-    let ticket = moving.ticket.clone();
-    match crate::client::transfer::abandon_move(paths, space, reason, ticket).await {
+    let giving_up = (moving.ticket.clone(), moving.worker.clone());
+    match crate::client::transfer::abandon_move(paths, space, reason, giving_up).await {
         Ok(stopped) => restore_here(caller, stopped).await,
         Err(abandoned) => super::warn(&format!("warning: {abandoned:#}")),
     }

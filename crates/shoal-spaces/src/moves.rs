@@ -130,6 +130,18 @@ impl Spaces {
         Ok(())
     }
 
+    /// Refuses a step of a move for any but a worker this daemon run started
+    /// and still runs, as one that a worker of an earlier run asks for after
+    /// a restart: the daemon finished that move itself, and a later move of
+    /// the space may stand in its place.
+    pub fn ensure_own_worker(&self, worker: &str) -> Result<()> {
+        if !self.operations.runs(worker) {
+            let message = "no worker of this daemon gives the move up; Shoal finishes it";
+            return Err(Refusal::new(Reason::MoveInProgress, message).into());
+        }
+        Ok(())
+    }
+
     /// Releases `claim` once the worker `worker`, which it carries, ends.
     fn release_when_ended(&self, claim: Claim, worker: String) {
         let operations = self.operations.clone();
