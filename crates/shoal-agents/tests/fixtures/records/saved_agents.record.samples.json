@@ -284,7 +284,9 @@
   {
     "agent": "claude",
     "cause": {
-      "cause": "shoal stop",
+      "cause": {
+        "kind": "user_stop"
+      },
       "kind": "job_rerun"
     },
     "stopped_at": 1700000000

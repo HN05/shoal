@@ -3546,7 +3546,9 @@
                     "record": {
                       "agent": "agent 1",
                       "cause": {
-                        "cause": "shoal stop",
+                        "cause": {
+                          "kind": "user_stop"
+                        },
                         "kind": "job_rerun"
                       },
                       "converted": true,
@@ -4701,7 +4703,9 @@
                     "record": {
                       "agent": "agent 1",
                       "cause": {
-                        "cause": "shoal stop",
+                        "cause": {
+                          "kind": "user_stop"
+                        },
                         "kind": "job_rerun"
                       },
                       "converted": true,

@@ -182,7 +182,7 @@ INSERT INTO queue_entries(entry_id,record)
 INSERT INTO agent_queue(id,kind,state,space_id,execution_id)
     VALUES ('cause-37','restore','queued','work','cause-run-37');
 INSERT INTO queue_entries(entry_id,record)
-    VALUES ('cause-37','{"automatic":true,"entry":{"agent":"claude","cause":{"kind":"job_rerun","cause":"shoal stop"},"created_at":1795721037,"name":"fix-login"},"env":{},"kind":"restore"}');
+    VALUES ('cause-37','{"automatic":true,"entry":{"agent":"claude","cause":{"kind":"job_rerun","cause":{"kind":"user_stop"}},"created_at":1795721037,"name":"fix-login"},"env":{},"kind":"restore"}');
 INSERT INTO agent_queue(id,kind,state,space_id,execution_id)
     VALUES ('cause-38','restore','queued','work','cause-run-38');
 INSERT INTO queue_entries(entry_id,record)

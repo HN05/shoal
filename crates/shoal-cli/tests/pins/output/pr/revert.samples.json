@@ -3997,7 +3997,9 @@
     "workspace": {
       "asleep": {
         "cause": {
-          "cause": "shoal stop",
+          "cause": {
+            "kind": "user_stop"
+          },
           "kind": "job_rerun"
         },
         "held_by": {

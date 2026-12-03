@@ -80,6 +80,6 @@ INSERT INTO saved_agents(space_id,execution_id,kind,record)
 INSERT INTO saved_agents(space_id,execution_id,kind,record)
     VALUES ('space','cause-36','stopped','{"agent":"claude","stopped_at":1700000000,"cause":{"kind":"job_untaken"}}');
 INSERT INTO saved_agents(space_id,execution_id,kind,record)
-    VALUES ('space','cause-37','stopped','{"agent":"claude","stopped_at":1700000000,"cause":{"kind":"job_rerun","cause":"shoal stop"}}');
+    VALUES ('space','cause-37','stopped','{"agent":"claude","stopped_at":1700000000,"cause":{"kind":"job_rerun","cause":{"kind":"user_stop"}}}');
 INSERT INTO saved_agents(space_id,execution_id,kind,record)
     VALUES ('space','cause-38','stopped','{"agent":"claude","stopped_at":1700000000,"cause":{"kind":"unknown"}}');

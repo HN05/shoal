@@ -1710,7 +1710,7 @@ async fn load_protection_ends_a_job_before_agents_and_reruns_it_once_its_run_fin
     assert!(!*agent.stop.borrow(), "agents stop only once no job runs");
     assert_eq!(
         logged_stops(manager),
-        [JobStop::Overload(Pressure::Memory.reason())]
+        [JobStop::Overload(Pressure::Memory.load())]
     );
     assert_eq!(cut_short(manager).await, [true]);
     let reasons: Vec<_> = manager
@@ -1726,7 +1726,7 @@ async fn load_protection_ends_a_job_before_agents_and_reruns_it_once_its_run_fin
             _ => None,
         })
         .collect();
-    assert_eq!(reasons, ["stopped for critical memory pressure"]);
+    assert_eq!(reasons, ["critical memory pressure, to rerun its CI job"]);
 
     assert!(manager.agents.overload_recovery().published().is_none());
     manager.runner.rerun_stopped_jobs().await.unwrap();
@@ -1752,7 +1752,7 @@ async fn a_refused_load_stop_leaves_a_job_no_rerun() {
         .await
         .unwrap();
 
-    let memory = crate::daemon::overload::Pressure::Memory.reason();
+    let memory = crate::daemon::overload::Pressure::Memory.load();
     (manager
         .runner
         .stop_job_to_rerun(&**manager, &workspace, JobStop::Overload(memory)))

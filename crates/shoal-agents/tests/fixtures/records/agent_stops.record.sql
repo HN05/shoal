@@ -79,6 +79,6 @@ INSERT INTO agent_stops(execution_id,record) VALUES ('cause-35','{"cause":{"kind
 INSERT INTO executions(id,space_id,state) VALUES ('cause-36','space-0','running');
 INSERT INTO agent_stops(execution_id,record) VALUES ('cause-36','{"cause":{"kind":"job_untaken"}}');
 INSERT INTO executions(id,space_id,state) VALUES ('cause-37','space-0','running');
-INSERT INTO agent_stops(execution_id,record) VALUES ('cause-37','{"cause":{"kind":"job_rerun","cause":"shoal stop"}}');
+INSERT INTO agent_stops(execution_id,record) VALUES ('cause-37','{"cause":{"kind":"job_rerun","cause":{"kind":"user_stop"}}}');
 INSERT INTO executions(id,space_id,state) VALUES ('cause-38','space-0','running');
 INSERT INTO agent_stops(execution_id,record) VALUES ('cause-38','{"cause":{"kind":"unknown"}}');

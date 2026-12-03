@@ -30,7 +30,7 @@ fn mapped() -> Vec<(EndCause, SleepReason, StopCause)> {
         error: "unknown execution".into(),
     };
     let rerun = EndCause::JobRerun {
-        cause: "shoal stop".into(),
+        cause: Box::new(EndCause::UserStop),
     };
     vec![
         (EndCause::IdleSleep, Sleep::SleptIdle, Stop::UserStop),

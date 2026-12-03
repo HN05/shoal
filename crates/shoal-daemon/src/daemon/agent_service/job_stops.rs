@@ -28,8 +28,8 @@ impl JobStops for Manager {
     fn stop_job_for_overload<'a>(
         &'a self,
         id: &'a SpaceId,
-        pressure: &'static str,
+        load: shoal_protocol::agent_ends::Load,
     ) -> BoxFuture<'a, Result<bool>> {
-        Box::pin((self.runner).stop_job_to_rerun(self, id, JobStop::Overload(pressure)))
+        Box::pin((self.runner).stop_job_to_rerun(self, id, JobStop::Overload(load)))
     }
 }

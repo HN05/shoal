@@ -80,7 +80,7 @@ impl Runner {
         let (stopped, cancelled) =
             (self.interrupt_job(daemon, &job, taken.as_ref().ok(), cause)).await?;
         let end = EndCause::JobRerun {
-            cause: cause.to_string(),
+            cause: Box::new(cause.cause()),
         };
         let reason = end.to_string();
         (daemon.stops().stop_job_runner(&job.workspace_id, end)).await?;

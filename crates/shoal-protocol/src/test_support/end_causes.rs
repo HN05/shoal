@@ -55,7 +55,7 @@ pub fn samples() -> Vec<EndCause> {
         EndCause::JobRunFinished,
         EndCause::JobUntaken,
         EndCause::JobRerun {
-            cause: "shoal stop".into(),
+            cause: Box::new(EndCause::UserStop),
         },
         EndCause::Unknown,
     ]

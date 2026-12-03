@@ -103,7 +103,7 @@ pub enum EndCause {
     JobUntaken,
     /// Shoal ended its CI job for `cause`, to rerun it.
     JobRerun {
-        cause: String,
+        cause: Box<EndCause>,
     },
     /// Its stop recorded no cause, as one a wrapper of an earlier release
     /// saved.
@@ -269,7 +269,7 @@ impl fmt::Display for EndCause {
             Self::DemoReplaced { name } => write!(f, "replaced by another start of demo {name}"),
             Self::JobRunFinished => f.write_str("its CI job's run finished on the forge"),
             Self::JobUntaken => f.write_str("another runner took its CI job, or none will"),
-            Self::JobRerun { cause } => write!(f, "stopped for {cause}"),
+            Self::JobRerun { cause } => write!(f, "{cause}, to rerun its CI job"),
             Self::Unknown => f.write_str("its session ended"),
         }
     }

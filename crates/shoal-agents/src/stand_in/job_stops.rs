@@ -30,8 +30,8 @@ impl JobStops for Recorded {
     fn stop_job_for_overload<'a>(
         &'a self,
         id: &'a SpaceId,
-        pressure: &'static str,
+        load: shoal_protocol::agent_ends::Load,
     ) -> BoxFuture<'a, Result<bool>> {
-        Absent.stop_job_for_overload(id, pressure)
+        Absent.stop_job_for_overload(id, load)
     }
 }

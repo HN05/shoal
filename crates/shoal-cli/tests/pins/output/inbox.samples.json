@@ -5652,7 +5652,9 @@
         "space_state": {
           "agent": {
             "cause": {
-              "cause": "shoal stop",
+              "cause": {
+                "kind": "user_stop"
+              },
               "kind": "job_rerun"
             },
             "state": "asleep"

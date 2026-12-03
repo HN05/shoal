@@ -43,9 +43,9 @@ fn causes_keep_their_persisted_shape() {
         ),
         (
             EndCause::JobRerun {
-                cause: "shoal stop".into(),
+                cause: Box::new(EndCause::UserStop),
             },
-            json!({"kind": "job_rerun", "cause": "shoal stop"}),
+            json!({"kind": "job_rerun", "cause": {"kind": "user_stop"}}),
         ),
         (EndCause::IdleSleep, json!({"kind": "idle_sleep"})),
     ] {
@@ -64,7 +64,7 @@ fn each_cause_shows_its_text() {
         error: "execution run-1 is unknown".into(),
     };
     let rerun = EndCause::JobRerun {
-        cause: "the machine's pause".into(),
+        cause: Box::new(EndCause::MachinePause),
     };
     for (cause, text) in [
         (EndCause::IdleSleep, "idle while the user is away"),
@@ -151,7 +151,7 @@ fn each_cause_shows_its_text() {
             EndCause::JobUntaken,
             "another runner took its CI job, or none will",
         ),
-        (rerun, "stopped for the machine's pause"),
+        (rerun, "the user paused this machine, to rerun its CI job"),
         (EndCause::Unknown, "its session ended"),
     ] {
         assert_eq!(cause.to_string(), text, "{cause:?}");

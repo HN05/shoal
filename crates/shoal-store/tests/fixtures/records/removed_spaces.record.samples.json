@@ -1009,7 +1009,9 @@
         "record": {
           "agent": "claude",
           "cause": {
-            "cause": "shoal stop",
+            "cause": {
+              "kind": "user_stop"
+            },
             "kind": "job_rerun"
           },
           "mode": "worker"
@@ -1428,7 +1430,9 @@
         "mode": "worker",
         "stop": {
           "cause": {
-            "cause": "shoal stop",
+            "cause": {
+              "kind": "user_stop"
+            },
             "kind": "job_rerun"
           }
         }

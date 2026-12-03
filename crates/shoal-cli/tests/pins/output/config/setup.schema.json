@@ -1457,7 +1457,7 @@
         {
           "properties": {
             "cause": {
-              "type": "string"
+              "$ref": "#/$defs/EndCause"
             },
             "kind": {
               "const": "job_rerun",

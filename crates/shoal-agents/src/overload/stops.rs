@@ -99,7 +99,9 @@ impl Agents {
         let Some(space) = &stop.space else {
             return false;
         };
-        let stopped = daemon.job_stops().stop_job_for_overload(space, reason);
+        let stopped = daemon
+            .job_stops()
+            .stop_job_for_overload(space, pressure.load());
         stopped.await.unwrap_or_else(|error| {
             log!("{reason}: CI job of {space} not stopped: {error:#}");
             false
