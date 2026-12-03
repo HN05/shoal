@@ -1,0 +1,130 @@
+//! What the line typed so far says about the value being completed, such as
+//! the workspace it names and the request its command sends.
+use std::{
+    ffi::OsString,
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+};
+
+use clap::{Command, FromArgMatches};
+
+use super::{decorate::Target, settings::Settings};
+use crate::{cli::ui::Acting, env};
+use shoal_protocol::space_names::SpaceSelector;
+
+#[derive(Default)]
+pub(super) struct Typed {
+    /// The environment the completing process inherited.
+    pub(super) env: env::Environment,
+    /// The state directory `--state-dir` names, else the environment.
+    pub(super) state: Option<PathBuf>,
+    pub(super) workspace: Option<SpaceSelector>,
+    pub(super) pool: Option<String>,
+    pub(super) all: bool,
+    pub(super) restore: RestoreAction,
+    /// Workspaces already named on the line, which are not offered again.
+    pub(super) named: Vec<String>,
+    /// What the typed command sends for the space it acts on. The daemon judges
+    /// the offered spaces by it.
+    pub(super) acting: Option<Acting>,
+    pub(super) settings: OnceLock<Settings>,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) enum RestoreAction {
+    /// Removed spaces, which it reopens.
+    #[default]
+    Reopen,
+    /// An existing workspace, for `--checkpoint`.
+    Checkpoint,
+    /// Spaces whose agent can resume, for `--discard-agent`.
+    Discard,
+}
+
+impl RestoreAction {
+    pub(super) fn of(matches: &clap::ArgMatches) -> Self {
+        let given = |id: &str| matches.try_contains_id(id).unwrap_or(false);
+        let discard = matches.try_get_one::<bool>("discard_agent").ok().flatten() == Some(&true);
+        match (given("checkpoint"), discard) {
+            (true, _) => Self::Checkpoint,
+            (false, true) => Self::Discard,
+            (false, false) => Self::Reopen,
+        }
+    }
+
+    pub(super) fn target(self) -> Target {
+        match self {
+            Self::Reopen => Target::RemovedSpaces,
+            Self::Checkpoint => Target::Workspaces,
+            Self::Discard => Target::ResumeSpaces,
+        }
+    }
+}
+
+impl Typed {
+    /// What `words`, the line up to and including the word being completed,
+    /// say to `command`, in a process that inherited `env`.
+    pub(super) fn of(command: &Command, words: &[OsString], env: env::Environment) -> Arc<Self> {
+        let mut typed = Self {
+            env,
+            ..Self::default()
+        };
+        if !words.is_empty()
+            && let Ok(matches) = command
+                .clone()
+                .ignore_errors(true)
+                .try_get_matches_from(words)
+        {
+            typed.state = matches
+                .try_get_one::<PathBuf>("state_dir")
+                .ok()
+                .flatten()
+                .cloned();
+            let mut leaf = &matches;
+            let mut path = Vec::new();
+            while let Some((name, child)) = leaf.subcommand() {
+                path.push(name);
+                leaf = child;
+            }
+            typed.workspace = space_value(leaf, "workspace").or_else(|| space_value(leaf, "space"));
+            typed.named = leaf
+                .try_get_many::<SpaceSelector>("workspace")
+                .ok()
+                .flatten()
+                .or_else(|| leaf.try_get_many::<SpaceSelector>("space").ok().flatten())
+                .map(|names| names.map(ToString::to_string).collect())
+                .unwrap_or_default();
+            typed.pool = value(leaf, "pool");
+            typed.all = leaf.try_get_one::<bool>("all").ok().flatten() == Some(&true);
+            if path == ["restore"] {
+                typed.restore = RestoreAction::of(leaf);
+            }
+            typed.acting = typed_acting(words);
+        }
+        typed.state =
+            (typed.state.take()).or_else(|| typed.env.var_os(env::STATE_DIR).map(PathBuf::from));
+        Arc::new(typed)
+    }
+}
+
+/// What the command in `words` sends for the space it acts on. None while
+/// the words do not parse yet, such as while a required argument is missing.
+pub(super) fn typed_acting(words: &[OsString]) -> Option<Acting> {
+    let typed = &words[..words.len().saturating_sub(1)];
+    let command = <crate::cli::Cli as clap::CommandFactory>::command().ignore_errors(true);
+    let matches = command.try_get_matches_from(typed).ok()?;
+    let cli = crate::cli::Cli::from_arg_matches(&matches).ok()?;
+    cli.command.as_ref().and_then(crate::cli::commands::acting)
+}
+
+fn value(matches: &clap::ArgMatches, id: &str) -> Option<String> {
+    matches.try_get_one::<String>(id).ok().flatten().cloned()
+}
+
+fn space_value(matches: &clap::ArgMatches, id: &str) -> Option<SpaceSelector> {
+    matches
+        .try_get_one::<SpaceSelector>(id)
+        .ok()
+        .flatten()
+        .cloned()
+}

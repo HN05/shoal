@@ -1,10 +1,22 @@
-use super::*;
+use std::{ffi::OsString, time::Duration};
+
+use anyhow::Result;
+use clap::CommandFactory;
+use clap_complete::engine::CompletionCandidate;
+
+use super::{
+    candidates::{STOPPED_CHAT, live, offered, stopped_chat_candidates},
+    decorate::{Target, target_of},
+    settings::layered_settings,
+    typed::{RestoreAction, typed_acting},
+};
 use crate::time::UnixTime;
 use crate::{
-    config::repo::ConfigLayers,
+    config::{Config, repo::ConfigLayers},
     model::Space,
     protocol::{Operation, RemovalMethod},
 };
+use shoal_protocol::model::Offer;
 use shoal_protocol::space_state::SpaceState;
 
 #[tokio::test(start_paused = true)]

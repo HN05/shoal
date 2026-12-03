@@ -1,0 +1,136 @@
+//! The configuration completion reads: configured commands, agents and
+//! modes, from the typed workspace's layers when the daemon names them.
+use std::ffi::OsStr;
+
+use anyhow::Context as _;
+
+use super::{candidates::live, typed::Typed};
+use crate::paths::PathsExt;
+use crate::{
+    agent::Agent,
+    ai,
+    cli::agents,
+    client::connection::CommandPaths,
+    config::{Config, modes::ModeName, repo::ConfigLayers, resolve::Stack},
+    named_commands::Commands,
+    paths::Paths,
+    protocol::ConfigTarget,
+    scoping::Scoping,
+    workspace_context::{ScopeOrder, WorkspaceContext},
+};
+use shoal_protocol::space_names::SpaceSelector;
+
+/// The configuration completion reads, from the current directory when no
+/// workspace resolves.
+pub(super) struct Settings {
+    pub(super) commands: Commands,
+    /// The agents' launchers, whose programs decide which agents complete.
+    pub(super) launchers: Commands,
+    /// Agents pickers offer, installed or not.
+    pub(super) agents: Vec<Agent>,
+    pub(super) modes: Vec<ModeName>,
+}
+
+impl Typed {
+    pub(super) fn command_names(&self) -> Vec<String> {
+        self.settings().commands.keys().cloned().collect()
+    }
+
+    /// Whether `agent`'s programs are on `search_path`, including the ones
+    /// integrations add, such as Happy's.
+    pub(super) fn launchable(&self, agent: &Agent, search_path: &OsStr) -> bool {
+        agents::installed(agent, &self.settings().launchers, search_path)
+    }
+
+    pub(super) fn settings(&self) -> &Settings {
+        self.settings.get_or_init(|| self.load_settings())
+    }
+
+    fn load_settings(&self) -> Settings {
+        let Ok(paths) = Paths::of_command(&self.env, self.state.clone()).map(CommandPaths::from)
+        else {
+            return Settings {
+                commands: Commands::new(),
+                launchers: ai::default_commands(),
+                agents: crate::ai::PROVIDERS
+                    .iter()
+                    .filter_map(|provider| provider.name.parse().ok())
+                    .collect(),
+                modes: (crate::config::modes::built_in_modes().into_keys())
+                    .map(ModeName::from)
+                    .collect(),
+            };
+        };
+        // Modes and rules may be defined only by the files beside it.
+        let global = Config::load_with_templates(&paths).unwrap_or_default();
+        let mut layers = ConfigLayers::default();
+        if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            let layer = runtime.block_on(live(async {
+                let workspaces = crate::client::spaces::list(&paths).await?.into_workspaces();
+                let cwd = std::env::current_dir().ok();
+                let context = WorkspaceContext::from_directory(&workspaces, cwd.as_deref());
+                let workspace = context
+                    .resolve(
+                        self.workspace.as_ref(),
+                        Scoping::of_workspace(&self.env),
+                        ScopeOrder::AfterDirectory,
+                    )
+                    // Command names remain available from cwd while a typed
+                    // workspace is incomplete or unknown.
+                    .or_else(|| {
+                        context.resolve(None, Scoping::Unscoped, ScopeOrder::AfterDirectory)
+                    })
+                    .context("no current workspace")?;
+                let target = ConfigTarget::Space(SpaceSelector::id(&workspace.id));
+                crate::client::config::config_layers(&paths, target).await
+            }));
+            if let Ok(found) = layer {
+                layers = found;
+            }
+        }
+        layered_settings(&global, &layers)
+    }
+}
+
+pub(super) fn layered_settings(global: &Config, layers: &ConfigLayers) -> Settings {
+    let commands: Commands = Stack::new(global, layers)
+        .map(|stack| stack.named(|config| &config.commands))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(name, (argv, _))| (name, argv))
+        .collect();
+    let resolved = global.resolve(layers);
+    let launchers = match &resolved {
+        Ok(settings) => settings.launchers.clone(),
+        Err(_) => ai::default_commands(),
+    };
+    let modes = match &resolved {
+        Ok(settings) => settings
+            .modes
+            .keys()
+            .map(|name| name.as_str().into())
+            .collect(),
+        Err(_) => (crate::config::modes::built_in_modes().into_keys())
+            .map(ModeName::from)
+            .collect(),
+    };
+    // The target's agents, so a repository's own are agents here too.
+    let agents = resolved.map_or_else(
+        |_| {
+            let tools = global.tools().unwrap_or_default();
+            (crate::ai::agents(&tools))
+                .filter_map(|name| name.parse().ok())
+                .collect()
+        },
+        |settings| agents::names(&settings),
+    );
+    Settings {
+        commands,
+        launchers,
+        agents,
+        modes,
+    }
+}
