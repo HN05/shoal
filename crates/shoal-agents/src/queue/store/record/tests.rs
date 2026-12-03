@@ -18,8 +18,10 @@ pub(super) fn queued() -> Vec<StoredQueued> {
         base_branch: Some("main".into()),
         seen_at: Some(UnixTime::from_seconds(1_795_721_040)),
         starts_at_once: true,
-        stop_reason: Some("memory is low".into()),
-        wakes_when: Some("memory is free".into()),
+        cause: Some(EndCause::Pressure {
+            load: shoal_protocol::agent_ends::Load::Memory,
+        }),
+        between_turns: true,
         ..entry()
     };
     let mut queued: Vec<StoredQueued> = (super::super::plans::tests::plans().into_iter())
@@ -66,5 +68,20 @@ pub(super) fn queued() -> Vec<StoredQueued> {
         automatic: false,
     }));
     queued.push(StoredQueued::Job(JobEntry { entry: entry() }));
+    // A restore Shoal queued on its own for an agent of each cause.
+    queued.extend(
+        shoal_protocol::test_support::end_causes::samples()
+            .into_iter()
+            .map(|cause| {
+                StoredQueued::Restore(RestoreEntry {
+                    entry: StoredEntry {
+                        cause: Some(cause),
+                        ..entry()
+                    },
+                    env: Some(BTreeMap::new()),
+                    automatic: true,
+                })
+            }),
+    );
     queued
 }

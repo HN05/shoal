@@ -249,7 +249,7 @@ async fn merged_cleanup_waits_for_grace_and_keeps_saved_agents_for_restore() {
         &ExecutionId::from("saved"),
     );
     fs::create_dir_all(f.manager.paths.space_state(&f.workspace.id)).unwrap();
-    let record = r#"{"agent":"claude","mode":"worker","stage":"stopped","session":"kept-session","stop_reason":"memory pressure"}"#;
+    let record = r#"{"agent":"claude","mode":"worker","stage":"stopped","session":"kept-session","cause":{"kind":"pressure","load":"memory"}}"#;
     fs::write(&path, record).unwrap();
     f.manager.agents.record_saved(&f.workspace.id).await;
     let saved = recovery::Record::load(&path).unwrap().unwrap();

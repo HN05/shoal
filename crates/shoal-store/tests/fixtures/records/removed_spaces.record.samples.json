@@ -5,6 +5,9 @@
         "execution": "run-1",
         "record": {
           "agent": "claude",
+          "cause": {
+            "kind": "user_stop"
+          },
           "converted": true,
           "copied": {
             "earlier_files": true,
@@ -55,7 +58,6 @@
           },
           "session": "s1",
           "stage": "stopped",
-          "stop_reason": "the user stopped it",
           "turn": "working",
           "waiting": {
             "birth": "Sat Nov 28 10:00:00 2026",
@@ -138,7 +140,9 @@
         "session": "s3",
         "stop": {
           "at": 30,
-          "reason": "idle"
+          "cause": {
+            "kind": "idle_sleep"
+          }
         },
         "turn": "idle"
       },
@@ -571,5 +575,882 @@
     },
     "name": "space-15",
     "removed_at": 50
+  },
+  {
+    "agents": [
+      {
+        "execution": "cause-0",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "idle_sleep"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-1",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "making_room"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-2",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "blocked"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-3",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "rate_limited"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-4",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "turn_retry"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-5",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "pressure",
+            "load": "memory"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-6",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "pressure",
+            "load": "cpu"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-7",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "free_bytes": 1073741824,
+            "kind": "disk_space",
+            "path": "/home",
+            "resume_gib": 5,
+            "stop_gib": 2
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-8",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "restart"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-9",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "cause": {
+              "kind": "pressure",
+              "load": "memory"
+            },
+            "kind": "unrecorded"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-10",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "user_stop"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-11",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "restore_cancelled"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-12",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "moving"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-13",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "taken_over"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-14",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "repair"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-15",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "conversion"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-16",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "handoff"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-17",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "removal"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-18",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "shutdown"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-19",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "daemon_stop"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-20",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "walked_away"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-21",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "machine_sleep"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-22",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "machine_pause"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-23",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "machine_down"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-24",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "signal",
+            "reached": "wrapper",
+            "signal": "SIGHUP"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-25",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "signal",
+            "reached": "agent",
+            "signal": "SIGTERM"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-26",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "signal",
+            "reached": "agent",
+            "signal": "SIGKILL"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-27",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "oom_kill"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-28",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "error": "execution run-1 is unknown",
+            "kind": "refused"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-29",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "recovery_disabled"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-30",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "error": "the session is gone",
+            "kind": "restore_failed"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-31",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "work_done"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-32",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "restarts_elsewhere"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-33",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "demo_stop"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-34",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "demo_replaced",
+            "name": "web"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-35",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "job_run_finished"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-36",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "job_untaken"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-37",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "cause": "shoal stop",
+            "kind": "job_rerun"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-38",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "unknown"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      }
+    ],
+    "cause": "manual",
+    "chat": {
+      "mode": "chat"
+    },
+    "last_sessions": [
+      {
+        "agent": "claude",
+        "execution": "ended-0",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "idle_sleep"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-1",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "making_room"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-2",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "blocked"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-3",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "rate_limited"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-4",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "turn_retry"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-5",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "pressure",
+            "load": "memory"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-6",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "pressure",
+            "load": "cpu"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-7",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "free_bytes": 1073741824,
+            "kind": "disk_space",
+            "path": "/home",
+            "resume_gib": 5,
+            "stop_gib": 2
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-8",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "restart"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-9",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "cause": {
+              "kind": "pressure",
+              "load": "memory"
+            },
+            "kind": "unrecorded"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-10",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "user_stop"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-11",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "restore_cancelled"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-12",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "moving"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-13",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "taken_over"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-14",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "repair"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-15",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "conversion"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-16",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "handoff"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-17",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "removal"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-18",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "shutdown"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-19",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "daemon_stop"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-20",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "walked_away"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-21",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "machine_sleep"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-22",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "machine_pause"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-23",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "machine_down"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-24",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "signal",
+            "reached": "wrapper",
+            "signal": "SIGHUP"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-25",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "signal",
+            "reached": "agent",
+            "signal": "SIGTERM"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-26",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "signal",
+            "reached": "agent",
+            "signal": "SIGKILL"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-27",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "oom_kill"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-28",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "error": "execution run-1 is unknown",
+            "kind": "refused"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-29",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "recovery_disabled"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-30",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "error": "the session is gone",
+            "kind": "restore_failed"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-31",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "work_done"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-32",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "restarts_elsewhere"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-33",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "demo_stop"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-34",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "demo_replaced",
+            "name": "web"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-35",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "job_run_finished"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-36",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "job_untaken"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-37",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "cause": "shoal stop",
+            "kind": "job_rerun"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-38",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "unknown"
+          }
+        }
+      }
+    ],
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "space-16",
+    "removed_at": 51
   }
 ]

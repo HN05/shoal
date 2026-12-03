@@ -5,13 +5,14 @@
 use shoal_store::schema::{Floor, Migration, Schema, Step};
 
 mod operations;
+mod typed_end_causes;
 
 /// The agents schema, whose version 1 holds what core's migrations made of
 /// its tables.
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 8,
+    version: 9,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -44,6 +45,11 @@ const MIGRATIONS: &[Migration] = &[
         8,
         include_str!("migrations/0008_restart_operations.sql"),
         Some(Step::Before(operations::create)),
+    ),
+    (
+        9,
+        include_str!("migrations/0009_typed_end_causes.sql"),
+        Some(Step::Before(typed_end_causes::type_causes)),
     ),
 ];
 

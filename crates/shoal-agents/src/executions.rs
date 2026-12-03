@@ -11,6 +11,7 @@ pub(crate) mod tier;
 
 use crate::Agents;
 use crate::config::repo::Cache;
+use crate::control::{Protection, ProtectionExt};
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
 use crate::hooks::HookKind;
@@ -1033,8 +1034,9 @@ impl Agents {
             )
             .await;
             match &request.awaiting_restore {
-                Some(protection) => {
-                    (self.await_agent_restore(&request.execution, protection.clone())).await
+                Some(waiting) => {
+                    let protection = Protection::awaited(waiting);
+                    (self.await_agent_restore(&request.execution, protection)).await
                 }
                 None => self.restart_undelivered(&request.execution).await,
             }

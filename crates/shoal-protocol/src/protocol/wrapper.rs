@@ -1,5 +1,6 @@
 //! The execution wrapper's messages: reattachment, execution events and
 //! the daemon's controls.
+use crate::agent_ends::EndCause;
 use crate::model::Protection;
 use crate::processes::Identity;
 use schemars::JsonSchema;
@@ -46,7 +47,7 @@ pub struct Reattach {
     /// Set while the wrapper waits to restore an agent that protection
     /// stopped; `child` and `group_id` then name the stopped child.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub awaiting_restore: Option<Protection>,
+    pub awaiting_restore: Option<AwaitingRestore>,
     /// Set from a demo's report that its child exited until the next run
     /// registers; `child` and `group_id` name the exited child, which the
     /// daemon may already have forgotten.
@@ -55,6 +56,19 @@ pub struct Reattach {
     /// The wrapper's terminal reads [`Control::ProgramStatus`] reports.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reports_status: bool,
+}
+
+/// The stop a reattaching wrapper waits to restore its agent after.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum AwaitingRestore {
+    Protection(Protection),
+    /// The stop as a wrapper from before typed causes names it, by the
+    /// text of its cause and of what wakes it. #4301 removes it.
+    Text {
+        reason: String,
+        resumes_when: String,
+    },
 }
 
 /// Wrapper → daemon messages after an
@@ -149,9 +163,14 @@ pub enum Control {
     /// The daemon is still recording the child's start, which
     /// [`Control::Started`] acknowledges once it has.
     Keepalive,
-    /// Stop without saving anything to resume. Older wrappers ignore the
-    /// reason and `removed`.
+    /// Stop without saving anything to resume, for `cause` when the daemon
+    /// gives one.
     Stop {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cause: Option<EndCause>,
+        /// The cause's text, for wrappers from before typed causes, which
+        /// take a stop without it for their command's own exit. New
+        /// wrappers ignore it; #4301 removes it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
         /// The workspace is being removed; its removal record keeps the agent
@@ -162,17 +181,17 @@ pub enum Control {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         keep_place: bool,
     },
-    /// Stop and save what `shoal resume` restores. Older wrappers ignore the
-    /// reason.
+    /// Stop and save what `shoal resume` restores.
     Pause {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        reason: Option<String>,
+        cause: EndCause,
+        /// The cause as text, which wrappers an upgrade left running show.
+        /// #4301 removes it.
+        reason: String,
         /// The workspace is being removed; its removal record keeps the session.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         removed: bool,
         /// The system is shutting down, which may end the wrapper before its
         /// command: save the session first, as a signal ending it does.
-        /// Older wrappers pause as `shoal stop` does.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         shutdown: bool,
         /// The agent continues in the place it ran in, which a wrapper whose
@@ -181,13 +200,14 @@ pub enum Control {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         keep_place: bool,
     },
+    /// Stop for protection, which restores the agent once what its cause
+    /// waits for comes when `recover`.
     OverloadStop {
         recover: bool,
-        #[serde(default = "default_overload_reason")]
+        protection: Protection,
+        /// The cause as text, which wrappers an upgrade left running show.
+        /// #4301 removes it.
         reason: String,
-        /// The condition automatic recovery waits for, completing "once …".
-        #[serde(default = "default_resumes_when")]
-        resumes_when: String,
     },
     Resume {
         ports: Vec<crate::model::PortReservation>,
@@ -228,11 +248,15 @@ pub enum Control {
     },
 }
 
-fn default_overload_reason() -> String {
-    "system overload".into()
-}
-
-/// What memory and CPU protection wait for, and what older daemons meant.
-pub fn default_resumes_when() -> String {
-    "system load is healthy".into()
+impl Control {
+    /// A stop for `cause`, when the daemon gives one, with the text that
+    /// wrappers from before typed causes read.
+    pub fn stop(cause: Option<EndCause>, removed: bool, keep_place: bool) -> Self {
+        Self::Stop {
+            reason: cause.as_ref().map(ToString::to_string),
+            cause,
+            removed,
+            keep_place,
+        }
+    }
 }

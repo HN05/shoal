@@ -78,14 +78,17 @@
     "entry": {
       "agent": "claude",
       "base_branch": "main",
+      "between_turns": true,
+      "cause": {
+        "kind": "pressure",
+        "load": "memory"
+      },
       "created_at": 1795721037,
       "issue_title": "Fix the login",
       "mode": "worker",
       "name": "fix-login",
       "seen_at": 1795721040,
-      "starts_at_once": true,
-      "stop_reason": "memory is low",
-      "wakes_when": "memory is free"
+      "starts_at_once": true
     },
     "env": {
       "TERM": "xterm"
@@ -164,14 +167,17 @@
     "entry": {
       "agent": "claude",
       "base_branch": "main",
+      "between_turns": true,
+      "cause": {
+        "kind": "pressure",
+        "load": "memory"
+      },
       "created_at": 1795721037,
       "issue_title": "Fix the login",
       "mode": "worker",
       "name": "fix-login",
       "seen_at": 1795721040,
-      "starts_at_once": true,
-      "stop_reason": "memory is low",
-      "wakes_when": "memory is free"
+      "starts_at_once": true
     },
     "env": {
       "TERM": "xterm"
@@ -193,5 +199,532 @@
       "name": "fix-login"
     },
     "kind": "job"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "idle_sleep"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "making_room"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "blocked"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "rate_limited"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "turn_retry"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "pressure",
+        "load": "memory"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "pressure",
+        "load": "cpu"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "free_bytes": 1073741824,
+        "kind": "disk_space",
+        "path": "/home",
+        "resume_gib": 5,
+        "stop_gib": 2
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "restart"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "cause": {
+          "kind": "pressure",
+          "load": "memory"
+        },
+        "kind": "unrecorded"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "user_stop"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "restore_cancelled"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "moving"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "taken_over"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "repair"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "conversion"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "handoff"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "removal"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "shutdown"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "daemon_stop"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "walked_away"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "machine_sleep"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "machine_pause"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "machine_down"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "signal",
+        "reached": "wrapper",
+        "signal": "SIGHUP"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "signal",
+        "reached": "agent",
+        "signal": "SIGTERM"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "signal",
+        "reached": "agent",
+        "signal": "SIGKILL"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "oom_kill"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "error": "execution run-1 is unknown",
+        "kind": "refused"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "recovery_disabled"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "error": "the session is gone",
+        "kind": "restore_failed"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "work_done"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "restarts_elsewhere"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "demo_stop"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "demo_replaced",
+        "name": "web"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "job_run_finished"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "job_untaken"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "cause": "shoal stop",
+        "kind": "job_rerun"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
+        "kind": "unknown"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
   }
 ]

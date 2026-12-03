@@ -1,6 +1,7 @@
 //! Claimed jobs whose runner never takes them, which the waiting-jobs poll
 //! stops. Such a runner keeps no run for its job's cost: it used nothing a
 //! run does.
+use shoal_protocol::agent_ends::EndCause;
 use std::collections::HashSet;
 
 use anyhow::{Context, Result};
@@ -71,10 +72,9 @@ impl Runner {
     /// for its job's cost.
     async fn end_untaken_job(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<()> {
         self.discard_job_usage(&job.id).await?;
-        let reason = "another runner took its CI job, or none will".to_owned();
         daemon
             .stops()
-            .stop_job_runner(&job.workspace_id, reason)
+            .stop_job_runner(&job.workspace_id, EndCause::JobUntaken)
             .await?;
         self.log_job_stop(job, JobStop::Untaken, "it had taken no job");
         Ok(())

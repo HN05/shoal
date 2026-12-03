@@ -17,6 +17,7 @@ use crate::Agents;
 use crate::daemon::Daemon;
 use crate::log;
 use crate::warnings::{self, Signal, Warning, Warnings};
+use shoal_protocol::agent_ends::{EndCause, Load};
 
 /// What a sample found the machine short of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,12 +27,22 @@ pub enum Pressure {
 }
 
 impl Pressure {
+    /// What protection's stops for it name.
+    pub fn load(self) -> Load {
+        match self {
+            Self::Memory => Load::Memory,
+            Self::Cpu => Load::Cpu,
+        }
+    }
+
     /// Why protection stops work for it.
     pub fn reason(self) -> &'static str {
-        match self {
-            Self::Memory => "critical memory pressure",
-            Self::Cpu => "sustained CPU overload",
-        }
+        self.load().describe()
+    }
+
+    /// The cause protection's stops of agents for it record.
+    pub fn cause(self) -> EndCause {
+        EndCause::Pressure { load: self.load() }
     }
 }
 

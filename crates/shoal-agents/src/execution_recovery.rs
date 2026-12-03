@@ -26,6 +26,7 @@ use crate::protocol::ExecutionEvent;
 use crate::protocol::timing;
 use crate::queue::Grant;
 use crate::queue::RestoreLink;
+use shoal_protocol::agent_ends::EndCause;
 
 pub enum Action {
     Resume(Resumed),
@@ -45,8 +46,8 @@ pub struct Resumed {
 
 /// A cancelled restore, as the wrapper reports it.
 pub struct Cancel {
-    /// The reason the wrapper shows, if there is one.
-    pub reason: Option<String>,
+    /// Why, which the wrapper shows, if the daemon gives a cause.
+    pub cause: Option<EndCause>,
     /// Removal cancelled it, and the removal record keeps the agent.
     pub removed: bool,
     /// A stop someone requested cancelled it, rather than Shoal on its own.
@@ -56,9 +57,9 @@ pub struct Cancel {
 }
 
 impl Cancel {
-    fn because(reason: impl Into<String>) -> Self {
+    fn because(cause: EndCause) -> Self {
         Self {
-            reason: Some(reason.into()),
+            cause: Some(cause),
             removed: false,
             requested: false,
             keep_place: false,
@@ -72,24 +73,20 @@ impl Cancel {
                 .as_ref()
                 .is_some_and(StopRequest::keeps_removed_agents),
             keep_place: request.as_ref().is_some_and(|request| request.keeps_place),
-            reason: request.map(|request| request.reason),
+            cause: request.map(|request| request.cause),
             requested: true,
         }
     }
 
     /// Why Shoal cancelled the restore on its own, which the agent's exit
     /// alert reports; none for a stop someone requested, who knows of it.
-    pub fn unrequested_reason(&self) -> Option<&str> {
-        self.reason.as_deref().filter(|_| !self.requested)
+    pub fn unrequested_cause(&self) -> Option<&EndCause> {
+        self.cause.as_ref().filter(|_| !self.requested)
     }
 
     /// The control that tells the waiting wrapper.
     pub fn control(self) -> Control {
-        Control::Stop {
-            reason: self.reason,
-            removed: self.removed,
-            keep_place: self.keep_place,
-        }
+        Control::stop(self.cause, self.removed, self.keep_place)
     }
 }
 
@@ -162,7 +159,7 @@ pub async fn pause(
             biased;
             action = interrupted(agents, daemon, execution_id, incoming, stop) => return action,
             () = recovery_disabled(agents), if follows_policy => {
-                return Ok(Action::Stop(Cancel::because("automatic recovery was disabled")));
+                return Ok(Action::Stop(Cancel::because(EndCause::RecoveryDisabled)));
             }
             ready = async {
                 setbacks.wait().await;
@@ -307,10 +304,8 @@ async fn restart(
     let (agents, execution_id) = (resumes.agents, resumes.execution_id);
     let action = restart_once_stopped(resumes, incoming, stop, notices).await;
     if let Ok(Action::Stop(cancel)) = &action {
-        let reason = cancel
-            .reason
-            .clone()
-            .unwrap_or_else(|| "the restart was cancelled".into());
+        let reason = (cancel.cause.as_ref())
+            .map_or_else(|| "the restart was cancelled".into(), ToString::to_string);
         agents.fail_restart(execution_id, reason).await;
     }
     action
@@ -368,9 +363,7 @@ async fn restart_once_stopped(
 /// finishes on the stop that cancels its restore.
 async fn hand_over(agents: &Agents, execution_id: &ExecutionId) -> Result<Action> {
     agents.hand_over_restart(execution_id).await?;
-    Ok(Action::Stop(Cancel::because(
-        "the agent restarts in a new terminal",
-    )))
+    Ok(Action::Stop(Cancel::because(EndCause::RestartsElsewhere)))
 }
 
 /// Resolves when the wrapper finishes or a stop cancels the restore it waits
@@ -449,11 +442,13 @@ async fn admit_restore(
 
 fn restore_failed(error: anyhow::Error) -> Action {
     log!("agent recovery cancelled: {error:#}");
-    Action::Stop(Cancel::because(format!("{error:#}")))
+    Action::Stop(Cancel::because(EndCause::RestoreFailed {
+        error: format!("{error:#}"),
+    }))
 }
 
 fn cancelled_as_done() -> Action {
-    Action::Stop(Cancel::because("the assignment is done"))
+    Action::Stop(Cancel::because(EndCause::WorkDone))
 }
 
 /// How often a waiting restore checks again for survivors it could not stop.

@@ -1,3 +1,4 @@
+use shoal_protocol::agent_ends::EndCause;
 use std::collections::BTreeMap;
 
 use shoal_protocol::demos::{Launch, PORT, Preset, Scheme};
@@ -62,7 +63,7 @@ async fn stopping_every_demo_stops_those_of_every_workspace() {
     let site = fixture.demo(&first.id, launch("site", "site")).await;
     let tui = fixture.demo(&second.id, launch("tui", "tui")).await;
     (fixture.demos)
-        .stop_all(&*fixture.daemon, "paused".into())
+        .stop_all(&*fixture.daemon, EndCause::MachinePause)
         .await
         .unwrap();
     let mut asked = fixture.asked_to_stop();

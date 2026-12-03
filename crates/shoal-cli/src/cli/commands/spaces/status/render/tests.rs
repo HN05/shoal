@@ -581,7 +581,7 @@ fn an_asleep_agent_shows_how_to_wake_it_and_what_it_keeps() {
 
     let until = NOW + Duration::from_secs(3600);
     let asleep: crate::model::Asleep = from(json!({
-        "reason": "idle", "wakes_when": "a message arrives",
+        "cause": {"kind": "idle_sleep"}, "between_turns": true,
         "keeps": [{"kind": "simulator", "until": until}, {"kind": "containers", "name": "db"}],
     }));
     let mut snapshot = states::stopped();
@@ -592,7 +592,7 @@ fn an_asleep_agent_shows_how_to_wake_it_and_what_it_keeps() {
     let text = shown(&view);
     let asleep = field(&text, "Asleep:").unwrap_or_default();
     assert!(
-        asleep.contains("a message arrives") && asleep.contains("shoal attach 7"),
+        asleep.contains("an update arrives for it") && asleep.contains("shoal attach 7"),
         "{text}"
     );
     let keeps = field(&text, "Keeps:").unwrap_or_default();
@@ -977,7 +977,7 @@ fn status_shows_each_state() {
             "needs input  ready | Agent state:   needs input",
             "waiting  ready | Agent state:   waiting",
             "idle asleep  ready | Agent state:   waiting",
-            "stopped asleep  ready | Agent state:   none | Asleep:        idle; wakes once a message arrives; wake it now with shoal attach 8 or shoal queue start 8",
+            "stopped asleep  ready | Agent state:   none | Asleep:        idle while the user is away; wakes once an update arrives for it; wake it now with shoal attach 8 or shoal queue start 8",
             "ready  ready | Agent state:   waiting",
             "blocked  ready | Agent state:   waiting",
             "finished  ready | Agent state:   waiting",
@@ -997,7 +997,7 @@ fn status_shows_each_state() {
             "chat stopped  stopped",
             "chat finished  finished",
             "chat blocked  blocked",
-            "chat asleep  asleep | Asleep:        idle; wakes once a message arrives; wake it now with shoal attach 28 or shoal queue start 28",
+            "chat asleep  asleep | Asleep:        idle while the user is away; wakes once an update arrives for it; wake it now with shoal attach 28 or shoal queue start 28",
         ]
     );
 }

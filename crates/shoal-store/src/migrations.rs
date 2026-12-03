@@ -41,6 +41,7 @@ mod simulator_columns;
 mod space_blockers;
 mod space_operations;
 mod thread_outcomes;
+mod typed_end_causes;
 
 /// The core schema.
 pub static CORE: Schema = Schema {
@@ -55,7 +56,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 430;
+pub const SCHEMA_VERSION: i64 = 431;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -654,6 +655,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         430,
         include_str!("migrations/0430_removal_directory_records.sql"),
         Some(Step::Before(removal_directories::carry)),
+    ),
+    (
+        431,
+        include_str!("migrations/0431_typed_end_causes.sql"),
+        Some(Step::Before(typed_end_causes::type_causes)),
     ),
 ];
 

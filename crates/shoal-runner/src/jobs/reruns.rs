@@ -1,5 +1,6 @@
 //! Ending a CI job so it runs again elsewhere, and rerunning it once its run
 //! has finished. `docs/reference/ci.md` says when Shoal does this.
+use shoal_protocol::agent_ends::EndCause;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -78,11 +79,11 @@ impl Runner {
         let taken = self.identified_job(&job).await;
         let (stopped, cancelled) =
             (self.interrupt_job(daemon, &job, taken.as_ref().ok(), cause)).await?;
-        let reason = format!("stopped for {cause}");
-        (daemon
-            .stops()
-            .stop_job_runner(&job.workspace_id, reason.clone()))
-        .await?;
+        let end = EndCause::JobRerun {
+            cause: cause.to_string(),
+        };
+        let reason = end.to_string();
+        (daemon.stops().stop_job_runner(&job.workspace_id, end)).await?;
         let (name, run) = match &taken {
             Ok(taken) => (taken.name.clone(), taken.run.to_string()),
             Err(_) => (job.job.job.name.clone(), job.job.run.url.to_string()),

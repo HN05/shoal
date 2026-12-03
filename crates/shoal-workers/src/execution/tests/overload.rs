@@ -541,7 +541,9 @@ async fn built_in_restore_child() {
     fs::write(workspace.path.join(".shoal.toml"), config).unwrap();
     // A restore tells the session why and when it stopped.
     let stop = shoal_core::execution::recovery::Stop {
-        reason: Some("critical memory pressure".into()),
+        cause: Some(shoal_protocol::agent_ends::EndCause::Pressure {
+            load: shoal_protocol::agent_ends::Load::Memory,
+        }),
         at: None,
     };
     let mut ending = shoal_core::execution::recovery::Ending {
@@ -812,7 +814,8 @@ async fn an_agent_whose_terminal_closes_is_saved_as_stopped() {
     );
     let saved = Saved::from_files(&manager.paths, &workspace.id).unwrap();
     let record = Record::load(&saved.agents[0].path).unwrap().unwrap();
-    assert_eq!(record.stop_reason.as_deref(), Some("its terminal closed"));
+    let cause = record.cause.as_ref().map(ToString::to_string);
+    assert_eq!(cause.as_deref(), Some("its terminal closed"));
     assert_eq!(record.session, Some("closed-session".into()));
     serving.abort();
 }
@@ -907,10 +910,8 @@ async fn an_agent_whose_session_ends_is_saved_before_it_stops() {
     let path = record_path(&manager.paths, &workspace.id, &execution.id);
     let record = Record::load(&path).unwrap().unwrap();
     assert_eq!(record.agent, "fixture");
-    assert_eq!(
-        record.stop_reason.as_deref(),
-        Some("its session was terminated")
-    );
+    let cause = record.cause.as_ref().map(ToString::to_string);
+    assert_eq!(cause.as_deref(), Some("its session was terminated"));
     assert_eq!(record.session, Some("ending-session".into()));
     // It comes back through the agent queue once its execution has ended.
     let requested: Vec<_> = restore_requests(&manager.paths, &workspace.id)
@@ -1631,7 +1632,7 @@ async fn manual_stop_cancels_waiting_recovery_and_leaves_a_restore_record() {
         record,
         serde_json::json!({
             "agent": "fixture",
-            "stop_reason": "critical memory pressure",
+            "cause": {"kind": "pressure", "load": "memory"},
             "stage": "stopped",
             "mode": "worker",
             "for_load": true,
@@ -2168,7 +2169,9 @@ async fn critical_disk_space_stops_commands_and_restores_agents_once_space_recov
     assert_eq!(records.len(), 1);
     let record: serde_json::Value =
         serde_json::from_slice(&fs::read(&records[0]).unwrap()).unwrap();
-    let reason = record["stop_reason"].as_str().unwrap();
+    let cause: shoal_protocol::agent_ends::EndCause =
+        serde_json::from_value(record["cause"].clone()).unwrap();
+    let reason = cause.to_string();
     assert!(reason.contains("0.0 GiB free"), "{reason}");
     let messages = manager
         .notifications

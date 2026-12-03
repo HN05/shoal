@@ -1860,6 +1860,26 @@
   {
     "agent": {
       "cause": {
+        "kind": "rate_limited"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
         "kind": "turn_retry"
       },
       "execution_id": "run-1",
@@ -1880,8 +1900,53 @@
   {
     "agent": {
       "cause": {
-        "kind": "protection",
-        "reason": "memory"
+        "kind": "pressure",
+        "load": "memory"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "pressure",
+        "load": "cpu"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "free_bytes": 1073741824,
+        "kind": "disk_space",
+        "path": "/home",
+        "resume_gib": 5,
+        "stop_gib": 2
       },
       "execution_id": "run-1",
       "exit_code": null,
@@ -1902,6 +1967,310 @@
     "agent": {
       "cause": {
         "kind": "restart"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "cause": {
+          "kind": "pressure",
+          "load": "memory"
+        },
+        "kind": "unrecorded"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "user_stop"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "restore_cancelled"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "moving"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "taken_over"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "repair"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "conversion"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "handoff"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "removal"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "shutdown"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "daemon_stop"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "walked_away"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "machine_sleep"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "machine_pause"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "machine_down"
       },
       "execution_id": "run-1",
       "exit_code": null,
@@ -2007,7 +2376,8 @@
   {
     "agent": {
       "cause": {
-        "kind": "machine_down"
+        "error": "execution run-1 is unknown",
+        "kind": "refused"
       },
       "execution_id": "run-1",
       "exit_code": null,
@@ -2027,7 +2397,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "shutdown"
+        "kind": "recovery_disabled"
       },
       "execution_id": "run-1",
       "exit_code": null,
@@ -2047,7 +2417,8 @@
   {
     "agent": {
       "cause": {
-        "kind": "user_stop"
+        "error": "the session is gone",
+        "kind": "restore_failed"
       },
       "execution_id": "run-1",
       "exit_code": null,
@@ -2067,7 +2438,7 @@
   {
     "agent": {
       "cause": {
-        "kind": "removal"
+        "kind": "work_done"
       },
       "execution_id": "run-1",
       "exit_code": null,
@@ -2087,8 +2458,129 @@
   {
     "agent": {
       "cause": {
-        "kind": "requested",
-        "reason": "asked"
+        "kind": "restarts_elsewhere"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "demo_stop"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "demo_replaced",
+        "name": "web"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "job_run_finished"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "job_untaken"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "cause": "shoal stop",
+        "kind": "job_rerun"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "unknown"
       },
       "execution_id": "run-1",
       "exit_code": null,

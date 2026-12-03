@@ -35,6 +35,7 @@ use crate::{
     workers::{Worker, internal_command},
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, report_ids::ReportId};
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::approvals::Undecided;
 use shoal_protocol::protocol::ScopeMemory;
 use shoal_protocol::runs::RunReport;
@@ -237,10 +238,10 @@ impl TrackedLaunch {
             }
             Outcome::Stopped {
                 code,
-                reason,
+                cause,
                 keep_place,
             } => {
-                self.report_stopped(&reason);
+                self.report_stopped(&cause);
                 self.keeps_place = keep_place;
                 Ok(Some(code))
             }
@@ -257,14 +258,14 @@ impl TrackedLaunch {
         }
     }
 
-    /// Tell the user the daemon stopped the agent or command for `reason`.
-    fn report_stopped(&self, reason: &str) {
+    /// Tell the user the daemon stopped the agent or command for `cause`.
+    fn report_stopped(&self, cause: &EndCause) {
         let stopped = if self.recovery.is_some() {
             "agent"
         } else {
             "command"
         };
-        eprintln!("shoal: {stopped} stopped: {reason}");
+        eprintln!("shoal: {stopped} stopped: {cause}");
     }
 
     /// Wait `delay` before the demo's next run: `None` to run it again, or

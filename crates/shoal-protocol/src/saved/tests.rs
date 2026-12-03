@@ -6,7 +6,7 @@ fn session(id: &str) -> SavedSession {
         path: format!("{id}.json").into(),
         agent: None,
         stopped_at: None,
-        stop_reason: None,
+        cause: None,
         idle: false,
         waits_in_wrapper: false,
         origin: None,

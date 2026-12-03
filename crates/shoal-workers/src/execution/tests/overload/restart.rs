@@ -85,8 +85,13 @@ async fn daemon_crash_under_memory_pressure_keeps_the_agent_waiting_for_its_rest
 async fn daemon_crash_under_disk_pressure_keeps_the_agent_waiting_for_its_restore() {
     interrupt_while_protected(Interruption::Crash, async |manager| {
         let protection = shoal_protocol::model::Protection {
-            reason: "test disk pressure".into(),
-            resumes_when: "free disk space recovers".into(),
+            cause: shoal_protocol::agent_ends::EndCause::DiskSpace {
+                path: "/".into(),
+                free_bytes: 0,
+                stop_gib: 2,
+                resume_gib: 5,
+            },
+            between_turns: false,
         };
         assert_eq!(
             manager
@@ -118,7 +123,9 @@ async fn update_restart_discards_a_stop_that_never_reached_the_agent() {
         &workspace.id,
         &id,
         &shoal_protocol::executions::TrackedAgent::named("fixture"),
-        Some("critical memory pressure"),
+        Some(&shoal_protocol::agent_ends::EndCause::Pressure {
+            load: shoal_protocol::agent_ends::Load::Memory,
+        }),
         None,
     )
     .unwrap();

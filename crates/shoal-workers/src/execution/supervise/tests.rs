@@ -1,5 +1,6 @@
 use shoal_ids::execution_ids::ExecutionId;
-use shoal_protocol::agent_ends::{EndingSignal, SessionEnd, SignalTarget};
+use shoal_protocol::agent_ends::{EndCause, EndingSignal, Load, SessionEnd, SignalTarget};
+use shoal_protocol::model::Protection;
 use std::time::Duration;
 
 use super::*;
@@ -58,14 +59,13 @@ async fn adjacent_controls_child() {
         report(),
         Control::OverloadStop {
             recover: true,
+            protection: Protection {
+                cause: EndCause::Pressure { load: Load::Memory },
+                between_turns: false,
+            },
             reason: "critical memory pressure".into(),
-            resumes_when: "system load is healthy".into(),
         },
-        Control::Stop {
-            reason: Some("the workspace is being removed".into()),
-            removed: true,
-            keep_place: false,
-        },
+        Control::stop(Some(EndCause::Removal), true, false),
     ] {
         protocol::write(&mut bytes, &control).await.unwrap();
     }
@@ -111,8 +111,8 @@ async fn adjacent_controls_child() {
             outcome,
             Outcome::Paused {
                 code: 143,
-                stop: Halt::Protection { recover: true, reason, .. },
-            } if reason == "critical memory pressure"
+                stop: Halt::Protection { recover: true, protection },
+            } if protection.cause == EndCause::Pressure { load: Load::Memory }
         ));
         assert!(matches!(
             super::super::pause::wait(&mut link, &mut super::super::pause::Place::lines())
@@ -273,11 +273,7 @@ async fn reattachment_child() {
         .unwrap();
         protocol::write(
             daemon.get_mut(),
-            &Control::Stop {
-                reason: Some("the workspace is being removed".into()),
-                removed: false,
-                keep_place: false,
-            },
+            &Control::stop(Some(EndCause::Removal), false, false),
         )
         .await
         .unwrap();
@@ -297,7 +293,11 @@ async fn reattachment_child() {
         .unwrap();
         assert!(matches!(
             outcome,
-            Outcome::Stopped { code: 143, reason, .. } if reason == "the workspace is being removed"
+            Outcome::Stopped {
+                code: 143,
+                cause: EndCause::Removal,
+                ..
+            }
         ));
         assert!(
             report_completion(&mut link, End::exited(143), None, &mode)
@@ -378,8 +378,8 @@ async fn reattachment_child() {
                 &outcome,
                 Outcome::Paused {
                     code: 143,
-                    stop: Halt::Pause { reason: Some(reason), removed: false, .. },
-                } if reason.contains("execution record is missing")
+                    stop: Halt::Pause { cause: EndCause::Refused { error }, removed: false, .. },
+                } if error.contains("execution record is missing")
             ),
             "{outcome:?}"
         );
@@ -505,7 +505,8 @@ async fn ended_session_child() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         let control = Control::Pause {
-            reason: Some("the system is shutting down".into()),
+            cause: EndCause::Shutdown,
+            reason: "the system is shutting down".into(),
             removed: false,
             shutdown: true,
             keep_place: false,
@@ -539,8 +540,10 @@ async fn ended_session_child() {
             &outcome,
             Outcome::Paused {
                 code: 3,
-                stop: Halt::Shutdown { reason: Some(reason) },
-            } if reason == "the system is shutting down"
+                stop: Halt::Shutdown {
+                    cause: EndCause::Shutdown
+                },
+            }
         ),
         "{outcome:?}"
     );
@@ -549,7 +552,7 @@ async fn ended_session_child() {
         format!(
             "{:?}",
             Halt::Shutdown {
-                reason: Some("the system is shutting down".into())
+                cause: EndCause::Shutdown
             }
         )
     );
@@ -846,11 +849,7 @@ async fn a_start_the_daemon_goes_silent_on_fails_naming_what_it_waited_for() {
 #[test]
 fn a_stop_that_keeps_the_place_keeps_it_whether_it_saves_or_not() {
     let stopped = Outcome::stopped_by(
-        Ok(Control::Stop {
-            reason: Some("its chat became a workspace".into()),
-            removed: false,
-            keep_place: true,
-        }),
+        Ok(Control::stop(Some(EndCause::Conversion), false, true)),
         143,
     );
     assert!(
@@ -865,7 +864,8 @@ fn a_stop_that_keeps_the_place_keeps_it_whether_it_saves_or_not() {
     );
     let paused = Outcome::stopped_by(
         Ok(Control::Pause {
-            reason: Some("the workspace is being removed".into()),
+            cause: EndCause::Removal,
+            reason: EndCause::Removal.to_string(),
             removed: true,
             shutdown: false,
             keep_place: true,

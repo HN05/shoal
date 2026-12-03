@@ -18,8 +18,10 @@ fn an_agent_session_is_found_by_its_execution_whatever_its_name() {
     // Two windows of one host share the name `work`.
     let stopped = Session {
         stopped: Some(Protection {
-            reason: "critical memory pressure".into(),
-            resumes_when: "an update arrives for it".into(),
+            cause: shoal_protocol::agent_ends::EndCause::Pressure {
+                load: shoal_protocol::agent_ends::Load::Memory,
+            },
+            between_turns: true,
         }),
         ..agent_in("@1", "stopped")
     };

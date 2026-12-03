@@ -197,7 +197,9 @@ async fn import_opens_the_exported_branch_with_its_files_and_agents() {
         &workspace.id,
         &ExecutionId::from("stopped-agent"),
         &shoal_protocol::executions::TrackedAgent::named("claude"),
-        Some("overload"),
+        Some(&shoal_protocol::agent_ends::EndCause::Pressure {
+            load: shoal_protocol::agent_ends::Load::Memory,
+        }),
         None,
     )
     .unwrap();

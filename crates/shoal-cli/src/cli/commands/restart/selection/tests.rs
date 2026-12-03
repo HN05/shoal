@@ -115,8 +115,10 @@ fn without_names_only_spaces_running_a_matching_agent_shoal_did_not_stop_are_sel
         ["claude", "codex", "idle", "stopped", "gone"].map(space);
     let mut protected = running(&stopped, Some("claude"));
     protected.stopped = Some(Protection {
-        reason: "memory pressure".into(),
-        resumes_when: "memory frees".into(),
+        cause: shoal_protocol::agent_ends::EndCause::Pressure {
+            load: shoal_protocol::agent_ends::Load::Memory,
+        },
+        between_turns: false,
     });
     let agents = [
         running(&claude, Some("claude")),

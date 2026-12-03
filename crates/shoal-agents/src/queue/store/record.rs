@@ -9,6 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::agent::Agent;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::state::QueueKind;
@@ -98,12 +99,13 @@ pub struct StoredEntry {
     /// holds.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub starts_at_once: bool,
-    /// Why Shoal stopped the agent a restore brings back.
+    /// Why Shoal stopped the agent a restore it queued on its own brings
+    /// back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stop_reason: Option<String>,
-    /// What a restore Shoal queued on its own waits for.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wakes_when: Option<String>,
+    pub cause: Option<EndCause>,
+    /// Whether that agent stopped idle between turns.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub between_turns: bool,
 }
 
 impl StoredEntry {
@@ -119,8 +121,8 @@ impl StoredEntry {
             base_branch: None,
             seen_at: None,
             starts_at_once: false,
-            stop_reason: None,
-            wakes_when: None,
+            cause: None,
+            between_turns: false,
         }
     }
 }

@@ -695,13 +695,15 @@ async fn a_wrapper_awaiting_a_restore_reattaches_after_its_child_was_forgotten()
         .reattach_execution(&*manager, &request)
         .await
         .unwrap_err();
-    let protection = crate::model::Protection::load("test memory pressure");
+    let protection = crate::model::Protection::load(crate::daemon::overload::Pressure::Memory);
     let reattached = manager
         .agents
         .reattach_execution(
             &*manager,
             &Reattach {
-                awaiting_restore: Some(protection.clone()),
+                awaiting_restore: Some(crate::protocol::AwaitingRestore::Protection(
+                    protection.clone(),
+                )),
                 ..request
             },
         )

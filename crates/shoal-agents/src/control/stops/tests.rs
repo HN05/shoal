@@ -75,7 +75,7 @@ async fn a_protection_stop_is_recorded_until_the_agent_runs_again() {
     );
     assert!(*execution.stop.borrow());
     let stop = recorded(&fixture, id).await.unwrap();
-    assert_eq!(stop.reason, "critical memory pressure");
+    assert_eq!(stop.cause, crate::overload::Pressure::Memory.cause());
     assert_eq!(fixture.agents.agent_overload(id).await, Some(stop));
     // The recorded stop refuses another.
     let restart = fixture
@@ -135,7 +135,12 @@ async fn a_stop_that_loses_leaves_the_winners_handoff() {
     );
     let lost = fixture
         .agents
-        .protect(id, &Protection::load("disk space"), None, None)
+        .protect(
+            id,
+            &Protection::load(crate::overload::Pressure::Cpu),
+            None,
+            None,
+        )
         .await;
     assert!(lost.is_none());
     let workspace = (fixture.agents.executions())
@@ -145,8 +150,8 @@ async fn a_stop_that_loses_leaves_the_winners_handoff() {
     let path = crate::execution::recovery::record_path(&fixture.agents.paths, &workspace, id);
     let record = Record::load(&path).unwrap().unwrap();
     assert_eq!(
-        record.stop_reason.as_deref(),
-        Some("critical memory pressure")
+        record.cause,
+        Some(crate::overload::Pressure::Memory.cause())
     );
 }
 
@@ -217,7 +222,7 @@ async fn a_stop_recorded_beside_a_restart_leaves_the_restart_its_stop() {
             agent.restarts.current = Some(crate::control::restart::Restart::new(false, None, None));
         })
         .await;
-    let protection = Protection::load("critical memory pressure");
+    let protection = Protection::load(crate::overload::Pressure::Memory);
     assert!(
         fixture
             .agents
@@ -227,4 +232,21 @@ async fn a_stop_recorded_beside_a_restart_leaves_the_restart_its_stop() {
     );
     assert_eq!(fixture.agents.agent_overload(id).await, None);
     assert!(fixture.agents.restart_requested(id).await);
+}
+
+/// Stops as their rows keep them: the floor's load stop between turns, and
+/// one of each cause.
+pub(super) fn samples() -> Vec<StoredStop> {
+    let mut samples = vec![StoredStop {
+        cause: EndCause::Pressure {
+            load: shoal_protocol::agent_ends::Load::Memory,
+        },
+        between_turns: true,
+    }];
+    let causes = shoal_protocol::test_support::end_causes::samples();
+    samples.extend(causes.into_iter().map(|cause| StoredStop {
+        cause,
+        between_turns: false,
+    }));
+    samples
 }

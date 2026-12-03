@@ -1,11 +1,22 @@
 use super::*;
 
+fn disk() -> Protection {
+    Protection {
+        cause: EndCause::DiskSpace {
+            path: "/".into(),
+            free_bytes: 1 << 30,
+            stop_gib: 2,
+            resume_gib: 5,
+        },
+        between_turns: false,
+    }
+}
+
 #[test]
 fn stopped_lines_name_the_cause_and_how_to_restore() {
     let protection = Halt::Protection {
         recover: false,
-        reason: "free disk space is below 2 GiB".into(),
-        resumes_when: "free disk space reaches 5 GiB".into(),
+        protection: disk(),
     };
     let workspace = SpaceId::from("workspace-id");
     let number = SpaceNumber::from(7);
@@ -14,7 +25,7 @@ fn stopped_lines_name_the_cause_and_how_to_restore() {
     assert!(line.contains("free disk space reaches 5 GiB"), "{line}");
     assert!(line.ends_with("shoal resume 7 --execution id"), "{line}");
     let stop = Halt::Pause {
-        reason: Some("stopped by shoal stop".into()),
+        cause: EndCause::UserStop,
         removed: false,
         keep_place: false,
     };
@@ -22,7 +33,7 @@ fn stopped_lines_name_the_cause_and_how_to_restore() {
     assert!(line.contains("stopped by shoal stop"), "{line}");
     assert!(line.contains("--execution id"), "{line}");
     let removal = Halt::Pause {
-        reason: Some("the workspace is being removed".into()),
+        cause: EndCause::Removal,
         removed: true,
         keep_place: false,
     };
@@ -54,7 +65,7 @@ fn only_an_ended_session_or_shutdown_of_an_agent_that_restores_unattended_queues
         Restorer::User
     ));
     let shutdown = Halt::Shutdown {
-        reason: Some("the system is shutting down".into()),
+        cause: EndCause::Shutdown,
     };
     assert!(matches!(
         restorer(&recovery(true), &shutdown, false, &Default::default()),
@@ -65,7 +76,7 @@ fn only_an_ended_session_or_shutdown_of_an_agent_that_restores_unattended_queues
         Restorer::User
     ));
     let stop = Halt::Pause {
-        reason: Some("stopped by shoal stop".into()),
+        cause: EndCause::UserStop,
         removed: false,
         keep_place: false,
     };
@@ -82,7 +93,7 @@ fn a_kill_names_the_oom_killer_once_the_scope_counted_one() {
     let memory = |oom_kills| Some(ScopeMemory { oom_kills, peak: 0 });
     let killed = Halt::killed();
     let oom = killed.killed_for_memory(memory(1)).unwrap();
-    assert_eq!(oom.saved_reason(), Some(recovery::OOM_REASON));
+    assert_eq!(oom.cause(), &EndCause::OomKill);
     assert!(killed.killed_for_memory(memory(0)).is_none());
     assert!(killed.killed_for_memory(None).is_none());
 }

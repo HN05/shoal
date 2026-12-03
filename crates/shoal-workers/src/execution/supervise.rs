@@ -33,7 +33,7 @@ use crate::{
     protocol::{Control, ExecutionEvent, timing},
 };
 use shoal_core::execution::{DetachedLaunch, Terminal, exit_code, report_launch};
-use shoal_protocol::agent_ends::SignalTarget;
+use shoal_protocol::agent_ends::{EndCause, SignalTarget};
 use shoal_protocol::executions::Tier;
 use shoal_protocol::protocol::ScopeMemory;
 
@@ -50,7 +50,7 @@ pub(super) enum Outcome {
     /// for the agent's rerun when `keep_place`.
     Stopped {
         code: i32,
-        reason: String,
+        cause: EndCause,
         keep_place: bool,
     },
     Paused {
@@ -90,33 +90,32 @@ impl Outcome {
         Ok(match control {
             Ok(Control::OverloadStop {
                 recover,
-                reason,
-                resumes_when,
+                protection,
+                ..
             }) => Self::Paused {
                 code,
                 stop: Halt::Protection {
                     recover,
-                    reason,
-                    resumes_when,
+                    protection,
                 },
             },
             Ok(Control::Pause {
-                reason,
+                cause,
                 shutdown: true,
                 ..
             }) => Self::Paused {
                 code,
-                stop: Halt::Shutdown { reason },
+                stop: Halt::Shutdown { cause },
             },
             Ok(Control::Pause {
-                reason,
+                cause,
                 removed,
                 keep_place,
                 ..
             }) => Self::Paused {
                 code,
                 stop: Halt::Pause {
-                    reason,
+                    cause,
                     removed,
                     keep_place,
                 },
@@ -125,21 +124,23 @@ impl Outcome {
             Err(error) if error.is::<Refused>() => Self::Paused {
                 code,
                 stop: Halt::Pause {
-                    reason: Some(error.to_string()),
+                    cause: EndCause::Refused {
+                        error: error.to_string(),
+                    },
                     removed: false,
                     keep_place: false,
                 },
             },
             Ok(Control::Stop {
-                reason: Some(reason),
+                cause: Some(cause),
                 keep_place,
                 ..
             }) => Self::Stopped {
                 code,
-                reason,
+                cause,
                 keep_place,
             },
-            Ok(Control::Stop { reason: None, .. }) => Self::Exited(code),
+            Ok(Control::Stop { cause: None, .. }) => Self::Exited(code),
             Ok(_) => bail!("unexpected execution control"),
             Err(error) => {
                 return Err(error.context(
@@ -432,11 +433,11 @@ async fn wait_for_child(
                     Ok(Received::Control(control)) => Ok(control),
                     Err(error) => Err(error),
                 };
-                if let Ok(Control::OverloadStop { reason, .. }) = &control {
-                    eprintln!("shoal: stopping agent: {reason}; workspace and resource leases retained");
+                if let Ok(Control::OverloadStop { protection, .. }) = &control {
+                    eprintln!("shoal: stopping agent: {}; workspace and resource leases retained", protection.cause);
                 }
-                if let Ok(Control::Pause { reason, shutdown: true, .. }) = &control {
-                    ending(&Halt::Shutdown { reason: reason.clone() });
+                if let Ok(Control::Pause { cause, shutdown: true, .. }) = &control {
+                    ending(&Halt::Shutdown { cause: cause.clone() });
                 }
                 let status = stop(child, group, libc::SIGTERM).await?;
                 return Outcome::stopped_by(control, exit_code(status));

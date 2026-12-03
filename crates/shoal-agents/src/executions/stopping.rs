@@ -19,6 +19,7 @@ use crate::state::WorkspaceState;
 use anyhow::{Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store;
@@ -278,9 +279,9 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        reason: String,
+        cause: EndCause,
     ) -> Result<()> {
-        let request = StopRequest::requested(reason, Save::Everything);
+        let request = StopRequest::requested(cause, Save::Everything);
         self.stop_keeping_restores(daemon, selector, request).await
     }
 
@@ -496,7 +497,7 @@ impl Agents {
             .executions
             .shut_down(StopRequest {
                 save: Save::Everything,
-                ..StopRequest::shutdown("the Shoal daemon shut down")
+                ..StopRequest::shutdown(EndCause::DaemonStop)
             })
             .await;
         while Instant::now() < deadline && self.executions.has_connections().await {

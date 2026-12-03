@@ -23,8 +23,8 @@ async fn a_restore_that_runs_elsewhere_closes_the_blocks_its_records_left() {
     for block in blocks {
         host.add(block, workspace.id.as_str());
         let origin = Origin::created(HostName::Rex, block.into());
-        let reason = Some("its session ended");
-        let record = Record::new(&agent, reason, Stage::Stopped, Some(origin));
+        let cause = shoal_protocol::agent_ends::EndCause::Unknown;
+        let record = Record::new(&agent, Some(&cause), Stage::Stopped, Some(origin));
         let execution = format!("saved-{block}").into();
         let saved = recovery::save_stopped(&agents.paths, &workspace.id, &execution, record, None);
         if block != "waiting" {

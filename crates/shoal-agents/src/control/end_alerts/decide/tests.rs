@@ -1,5 +1,6 @@
 use super::*;
 use crate::control::ProtectionExt;
+use crate::overload::Pressure;
 
 const EXECUTION: &str = "run-1";
 
@@ -60,15 +61,14 @@ fn stop_message(
 
 #[test]
 fn a_stop_names_what_it_ended_by_its_cause_and_turn() {
-    let load = StopCause::Protection {
-        reason: "memory".into(),
-    };
+    let load = Pressure::Memory.cause();
     let cases = [
-        (StopCause::Restart, false, Stopped::Restart),
-        (StopCause::Blocked, true, Stopped::Blocked),
-        (StopCause::TurnRetry, true, Stopped::TurnRetry),
-        (StopCause::IdleSleep, true, Stopped::BetweenTurns),
-        (StopCause::MakingRoom, true, Stopped::BetweenTurns),
+        (EndCause::Restart, false, Stopped::Restart),
+        (EndCause::Blocked, true, Stopped::Blocked),
+        (EndCause::RateLimited, true, Stopped::TurnRetry),
+        (EndCause::TurnRetry, true, Stopped::TurnRetry),
+        (EndCause::IdleSleep, true, Stopped::BetweenTurns),
+        (EndCause::MakingRoom, true, Stopped::BetweenTurns),
         (load.clone(), true, Stopped::BetweenTurns),
         (load, false, Stopped::MidTurn),
     ];
@@ -79,14 +79,14 @@ fn a_stop_names_what_it_ended_by_its_cause_and_turn() {
 
 #[test]
 fn an_idle_stop_of_a_space_that_waits_alerts_no_one() {
-    let away = Protection::away();
+    let away = Protection::idle(EndCause::IdleSleep);
     let sent = stop_alert(&away, Stopped::BetweenTurns, Restore::Automatic, waiting());
     assert_eq!(sent, None);
 }
 
 #[test]
 fn an_idle_stop_with_nothing_to_wait_on_says_so() {
-    let away = Protection::away();
+    let away = Protection::idle(EndCause::IdleSleep);
     let message = stop_message(&away, Stopped::BetweenTurns, Restore::Automatic, idle());
     assert!(
         message.contains("nothing that will restore it"),
@@ -100,7 +100,7 @@ fn an_idle_stop_with_nothing_to_wait_on_says_so() {
 
 #[test]
 fn an_idle_stop_without_an_automatic_restore_alerts_though_the_space_waits() {
-    let away = Protection::away();
+    let away = Protection::idle(EndCause::IdleSleep);
     let message = stop_message(&away, Stopped::BetweenTurns, Restore::Unrecorded, waiting());
     assert!(message.contains("could not be recorded"), "{message}");
 }
@@ -114,7 +114,7 @@ fn a_stop_for_a_turn_retry_alerts_no_one() {
 
 #[test]
 fn a_blocked_stop_alerts_no_one() {
-    let blocked = Protection::blocked();
+    let blocked = Protection::idle(EndCause::Blocked);
     let sent = stop_alert(&blocked, Stopped::Blocked, Restore::Automatic, idle());
     assert_eq!(sent, None);
 }
@@ -128,10 +128,10 @@ fn a_restart_alerts_no_one() {
 
 #[test]
 fn a_stop_mid_turn_for_load_alerts_though_the_space_waits() {
-    let load = Protection::load("memory pressure");
+    let load = Protection::load(Pressure::Memory);
     let message = stop_message(&load, Stopped::MidTurn, Restore::Automatic, waiting());
     assert!(
-        message.starts_with("Stopping claude: memory pressure;"),
+        message.starts_with("Stopping claude: critical memory pressure;"),
         "{message}"
     );
     assert!(
@@ -142,7 +142,7 @@ fn a_stop_mid_turn_for_load_alerts_though_the_space_waits() {
 
 #[test]
 fn a_stop_mid_turn_names_a_disabled_recovery() {
-    let load = Protection::load("memory pressure");
+    let load = Protection::load(Pressure::Memory);
     let message = stop_message(&load, Stopped::MidTurn, Restore::RecoveryDisabled, idle());
     assert!(message.contains("recovery.enabled"), "{message}");
 }
@@ -150,7 +150,7 @@ fn a_stop_mid_turn_names_a_disabled_recovery() {
 #[test]
 fn a_stop_tells_of_an_unsaved_handoff() {
     let (agent, execution, space) = (agent(), EXECUTION.into(), SpaceSelector::from("7"));
-    let load = Protection::load("memory pressure");
+    let load = Protection::load(Pressure::Memory);
     let stop = Stop {
         agent: &agent,
         execution: &execution,
@@ -166,7 +166,7 @@ fn a_stop_tells_of_an_unsaved_handoff() {
 
 #[test]
 fn no_stop_of_a_done_space_alerts() {
-    let load = Protection::load("memory pressure");
+    let load = Protection::load(Pressure::Memory);
     let sent = stop_alert(&load, Stopped::MidTurn, Restore::Unrecorded, done());
     assert_eq!(sent, None);
 }
@@ -241,8 +241,10 @@ fn an_exit_after_a_stop_names_its_restore() {
     let execution = ExecutionId::from(EXECUTION);
     let stop = |recovery_record| StopEnd {
         execution: &execution,
-        reason: "memory pressure",
-        restore_cancelled: Some("its space was removed"),
+        cause: &EndCause::Pressure {
+            load: shoal_protocol::agent_ends::Load::Memory,
+        },
+        restore_cancelled: Some(&EndCause::WorkDone),
         recovery_record,
     };
     let stopped = |recovery_record| Exit {
@@ -251,7 +253,7 @@ fn an_exit_after_a_stop_names_its_restore() {
     };
     let message = exit_message(stopped(true), idle());
     assert!(
-        message.starts_with("claude stopped after memory pressure (with code 143); its automatic restore was cancelled: its space was removed; resume with shoal resume 7 --execution run-1"),
+        message.starts_with("claude stopped after critical memory pressure (with code 143); its automatic restore was cancelled: the assignment is done; resume with shoal resume 7 --execution run-1"),
         "{message}"
     );
     let message = exit_message(stopped(false), idle());

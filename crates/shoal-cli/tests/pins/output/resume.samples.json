@@ -1471,8 +1471,10 @@
       "state": "idle"
     },
     "asleep": {
-      "reason": "reason 2",
-      "wakes_when": "wakes_when 2"
+      "cause": {
+        "kind": "idle_sleep"
+      },
+      "readings": true
     },
     "base_workspace": {
       "branch": null,
@@ -1742,9 +1744,10 @@
     "setup_skipped": true,
     "space_state": {
       "agent": {
-        "reason": "Memory pressure",
-        "state": "asleep",
-        "wakes_when": "memory frees"
+        "cause": {
+          "kind": "making_room"
+        },
+        "state": "asleep"
       },
       "presence": {
         "phase": "delivering",
@@ -2350,6 +2353,9 @@
               "execution": "execution 1",
               "record": {
                 "agent": "agent 1",
+                "cause": {
+                  "kind": "blocked"
+                },
                 "converted": true,
                 "effort": "effort 1",
                 "for_load": true,
@@ -2358,8 +2364,576 @@
                 "moved": true,
                 "narrowing": {
                   "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "rate_limited"
                 },
-                "stop_reason": "stop_reason 1"
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "turn_retry"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "pressure",
+                  "load": "memory"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "pressure",
+                  "load": "cpu"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "free_bytes": 1073741824,
+                  "kind": "disk_space",
+                  "path": "/home",
+                  "resume_gib": 5,
+                  "stop_gib": 2
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "restart"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "cause": {
+                    "kind": "pressure",
+                    "load": "memory"
+                  },
+                  "kind": "unrecorded"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "user_stop"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "restore_cancelled"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "moving"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "taken_over"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "repair"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "conversion"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "handoff"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "removal"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "shutdown"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "daemon_stop"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "walked_away"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "machine_sleep"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "machine_pause"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "machine_down"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "signal",
+                  "reached": "wrapper",
+                  "signal": "SIGHUP"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "signal",
+                  "reached": "agent",
+                  "signal": "SIGTERM"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "signal",
+                  "reached": "agent",
+                  "signal": "SIGKILL"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "oom_kill"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "error": "execution run-1 is unknown",
+                  "kind": "refused"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "recovery_disabled"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "error": "the session is gone",
+                  "kind": "restore_failed"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
+              },
+              "stopped_at": 1795900060
+            },
+            {
+              "execution": "execution 1",
+              "record": {
+                "agent": "agent 1",
+                "cause": {
+                  "kind": "work_done"
+                },
+                "converted": true,
+                "effort": "effort 1",
+                "for_load": true,
+                "mode": "mode 1",
+                "model": "model 1",
+                "moved": true,
+                "narrowing": {
+                  "admin": "propose"
+                }
               },
               "stopped_at": 1795900060
             },
@@ -2453,7 +3027,9 @@
               "execution": "execution 2",
               "mode": "mode 2",
               "stop": {
-                "reason": "reason 2"
+                "cause": {
+                  "kind": "idle_sleep"
+                }
               }
             }
           ],
@@ -2507,6 +3083,10 @@
             "state": "working"
           },
           "asleep": {
+            "between_turns": true,
+            "cause": {
+              "kind": "restarts_elsewhere"
+            },
             "held_by": {
               "left": 3,
               "needed": 3,
@@ -2525,8 +3105,10 @@
                 "kind": "resource"
               }
             ],
-            "reason": "reason 0",
-            "wakes_when": "wakes_when 0"
+            "oom_kills": {
+              "kills": 2,
+              "until": 1795900000
+            }
           },
           "at": {
             "commit": "4083579493ce993013b9bfcee66789b25d020efb",
@@ -2980,8 +3562,9 @@
             "state": "idle"
           },
           "asleep": {
-            "reason": "reason 2",
-            "wakes_when": "wakes_when 2"
+            "cause": {
+              "kind": "demo_stop"
+            }
           },
           "base_workspace": null,
           "branch": "fix-login",
@@ -3351,9 +3934,11 @@
           "repository_id": null,
           "space_state": {
             "agent": {
-              "reason": "Memory pressure",
-              "state": "asleep",
-              "wakes_when": "memory frees"
+              "cause": {
+                "kind": "demo_replaced",
+                "name": "web"
+              },
+              "state": "asleep"
             },
             "presence": {
               "phase": "delivering",
@@ -4048,6 +4633,9 @@
               "execution": "execution 1",
               "record": {
                 "agent": "agent 1",
+                "cause": {
+                  "kind": "job_run_finished"
+                },
                 "converted": true,
                 "effort": "effort 1",
                 "for_load": true,
@@ -4056,8 +4644,7 @@
                 "moved": true,
                 "narrowing": {
                   "admin": "propose"
-                },
-                "stop_reason": "stop_reason 1"
+                }
               },
               "stopped_at": 1795900060
             },
@@ -4151,7 +4738,9 @@
               "execution": "execution 2",
               "mode": "mode 2",
               "stop": {
-                "reason": "reason 2"
+                "cause": {
+                  "kind": "making_room"
+                }
               }
             }
           ],
@@ -4206,6 +4795,10 @@
             "state": "working"
           },
           "asleep": {
+            "between_turns": true,
+            "cause": {
+              "kind": "job_untaken"
+            },
             "held_by": {
               "reason": "moving"
             },
@@ -4222,8 +4815,10 @@
                 "kind": "resource"
               }
             ],
-            "reason": "reason 0",
-            "wakes_when": "wakes_when 0"
+            "oom_kills": {
+              "kills": 1
+            },
+            "readings": true
           },
           "at": {
             "commit": "4083579493ce993013b9bfcee66789b25d020efb",
@@ -4599,8 +5194,10 @@
             "state": "idle"
           },
           "asleep": {
-            "reason": "reason 2",
-            "wakes_when": "wakes_when 2"
+            "cause": {
+              "cause": "shoal stop",
+              "kind": "job_rerun"
+            }
           },
           "base_workspace": null,
           "branch": "fix-login",
@@ -4867,9 +5464,10 @@
           "setup_skipped": true,
           "space_state": {
             "agent": {
-              "reason": "Memory pressure",
-              "state": "asleep",
-              "wakes_when": "memory frees"
+              "cause": {
+                "kind": "unknown"
+              },
+              "state": "asleep"
             },
             "presence": {
               "phase": "delivering",

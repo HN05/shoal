@@ -6,7 +6,7 @@ use shoal_protocol::space_names::SpaceName;
 
 pub mod decide;
 
-use super::{OverloadEnd, ProtectionExt, StoppedAgent};
+use super::{OverloadEnd, ProtectionExt as _, StoppedAgent};
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::log;
@@ -49,7 +49,7 @@ impl Agents {
     /// Tell the coordinator, or the user, that protection stopped `agent`,
     /// when [`decide::alert`] says so.
     pub(super) async fn notify_protection_stop(&self, daemon: &dyn Daemon, agent: &StoppedAgent) {
-        let stopped = Stopped::of(&agent.protection.cause(), agent.between_turns);
+        let stopped = Stopped::of(&agent.protection.cause, agent.between_turns);
         let space = self.shown_space(&agent.workspace_id).await;
         let stop = Stop {
             agent: &agent.name,
@@ -75,7 +75,7 @@ impl Agents {
         let record = crate::execution::recovery::record_path(&self.paths, id, end.execution);
         StopEnd {
             execution: end.execution,
-            reason: end.reason,
+            cause: end.cause,
             restore_cancelled: end.restore_cancelled,
             recovery_record: record.is_file(),
         }

@@ -14,11 +14,11 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::records::Json;
 
-use crate::execution::recovery::{self, OOM_REASON, RecordExt};
-use crate::model::Asleep;
-use crate::queue::stopped::WAKES_IN_QUEUE;
+use crate::execution::recovery::{self, RecordExt};
+use crate::model::{Asleep, OomBackoff};
 use crate::state::AgentState;
 use crate::time::UnixTime;
+use shoal_protocol::agent_ends::EndCause;
 
 /// The OOM kills of a space's agent since it last finished a turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,27 +45,16 @@ impl OomKills {
         self.killed_at + backoff(self.kills)
     }
 
-    /// `asleep` as these kills make it, at `now`: named by its kills, and
-    /// waking after its backoff while that lasts, and once memory recovers
-    /// besides what it waited for while recovery's healthy `readings` are on.
-    pub fn asleep(self, asleep: Asleep, now: UnixTime, readings: bool) -> Asleep {
-        let times = match self.kills {
-            1 => "once".to_owned(),
-            kills => format!("{kills} times"),
-        };
+    /// `asleep` as these kills make it at `now`: named by its kills, and
+    /// waking after its backoff while that lasts.
+    pub fn asleep(self, asleep: Asleep, now: UnixTime) -> Asleep {
         let restores_after = self.restores_after();
-        let after = match now < restores_after {
-            true => format!(" after {}", restores_after.local_minutes()),
-            false => String::new(),
-        };
-        let wakes_when = match (readings, asleep.wakes_when.as_str()) {
-            (false, wakes) => format!("{wakes}{after}"),
-            (true, WAKES_IN_QUEUE) => format!("memory recovers{after}"),
-            (true, update) => format!("{update} and memory recovers{after}"),
+        let oom = OomBackoff {
+            kills: self.kills,
+            until: (now < restores_after).then_some(restores_after),
         };
         Asleep {
-            reason: format!("OOM-killed {times}"),
-            wakes_when,
+            oom_kills: Some(oom),
             ..asleep
         }
     }
@@ -244,7 +233,7 @@ impl crate::Agents {
     ) -> Result<()> {
         let path = recovery::record_path(&self.paths, id, execution);
         let saved = recovery::Record::load(&path).ok().flatten();
-        if !saved.is_some_and(|saved| saved.stop_reason.as_deref() == Some(OOM_REASON)) {
+        if !saved.is_some_and(|saved| saved.cause == Some(EndCause::OomKill)) {
             return Ok(());
         }
         let (space, ended) = (id.to_owned(), execution.to_owned());

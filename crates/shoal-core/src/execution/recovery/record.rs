@@ -3,6 +3,7 @@
 use crate::paths::StateFiles;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::executions::TrackedAgent;
 use std::{
     collections::BTreeMap,
@@ -61,11 +62,11 @@ impl Recovery {
         paths: &Paths,
         space_id: &SpaceId,
         id: &ExecutionId,
-        reason: Option<&str>,
+        cause: Option<&EndCause>,
         place: Option<Origin>,
         restorer: Restorer,
     ) -> Result<PathBuf> {
-        let record = Record::new(&self.tracked(), reason, Stage::Stopped, place);
+        let record = Record::new(&self.tracked(), cause, Stage::Stopped, place);
         save_restorable(paths, space_id, id, record, restorer)
     }
 
@@ -76,11 +77,11 @@ impl Recovery {
         paths: &Paths,
         space_id: &SpaceId,
         id: &ExecutionId,
-        reason: Option<&str>,
+        cause: Option<&EndCause>,
         place: Option<Origin>,
         restorer: Restorer,
     ) -> Result<PathBuf> {
-        let record = Record::new(&self.tracked(), reason, Stage::Stopping, place);
+        let record = Record::new(&self.tracked(), cause, Stage::Stopping, place);
         save_restorable(paths, space_id, id, record, restorer)
     }
 }
@@ -156,10 +157,10 @@ pub enum Restorer {
 
 /// Operations on the client type [`Record`] that only the `shoal` command uses.
 pub trait RecordExt: Sized {
-    /// The record of `agent`, stopped for `reason`.
+    /// The record of `agent`, stopped for `cause`.
     fn new(
         agent: &TrackedAgent,
-        reason: Option<&str>,
+        cause: Option<&EndCause>,
         stage: Stage,
         origin: Option<Origin>,
     ) -> Self;
@@ -187,13 +188,13 @@ pub trait RecordExt: Sized {
 impl RecordExt for Record {
     fn new(
         agent: &TrackedAgent,
-        reason: Option<&str>,
+        cause: Option<&EndCause>,
         stage: Stage,
         origin: Option<Origin>,
     ) -> Self {
         Self {
             agent: agent.name.normalized(),
-            stop_reason: reason.map(str::to_owned),
+            cause: cause.cloned(),
             stage: Some(stage),
             origin,
             waiting: None,
@@ -267,10 +268,10 @@ pub fn save_record(
     space_id: &SpaceId,
     id: &ExecutionId,
     agent: &TrackedAgent,
-    reason: Option<&str>,
+    cause: Option<&EndCause>,
     turn: Option<AgentState>,
 ) -> Result<PathBuf> {
-    let record = stopping_record(agent, reason, turn);
+    let record = stopping_record(agent, cause, turn);
     write_record(paths, space_id, id, record)
 }
 
@@ -281,21 +282,25 @@ pub fn save_load_record(
     space_id: &SpaceId,
     id: &ExecutionId,
     agent: &TrackedAgent,
-    reason: Option<&str>,
+    cause: Option<&EndCause>,
     turn: Option<AgentState>,
 ) -> Result<PathBuf> {
     let record = Record {
         for_load: true,
-        ..stopping_record(agent, reason, turn)
+        ..stopping_record(agent, cause, turn)
     };
     write_record(paths, space_id, id, record)
 }
 
-/// The record of `agent`, which a stop for `reason` reaches in `turn`.
-fn stopping_record(agent: &TrackedAgent, reason: Option<&str>, turn: Option<AgentState>) -> Record {
+/// The record of `agent`, which a stop for `cause` reaches in `turn`.
+fn stopping_record(
+    agent: &TrackedAgent,
+    cause: Option<&EndCause>,
+    turn: Option<AgentState>,
+) -> Record {
     Record {
         turn,
-        ..Record::new(agent, reason, Stage::Stopping, None)
+        ..Record::new(agent, cause, Stage::Stopping, None)
     }
 }
 
@@ -337,7 +342,7 @@ pub(super) fn write_record(
     // or the daemon's handoff after the wrapper's, keeps the value saved first,
     // and never moves the stage back.
     if let Ok(Some(saved)) = Record::load(&path) {
-        record.stop_reason = record.stop_reason.or(saved.stop_reason);
+        record.cause = record.cause.or(saved.cause);
         record.origin = record.origin.or(saved.origin);
         record.waiting = record.waiting.or(saved.waiting);
         record.session = record.session.or(saved.session);

@@ -2,8 +2,8 @@ use super::*;
 
 fn screen() -> Screen {
     Screen::new(&Protection {
-        reason: "idle until an update arrives".into(),
-        resumes_when: "an update arrives for it".into(),
+        cause: shoal_protocol::agent_ends::EndCause::IdleSleep,
+        between_turns: true,
     })
 }
 
@@ -20,7 +20,7 @@ fn the_block_shows_what_wakes_the_agent_and_why_it_sleeps() {
                 && row.ends_with(" an update arrives for it")),
         "{rows:?}"
     );
-    assert!(shows(&rows, "idle until an update arrives"), "{rows:?}");
+    assert!(shows(&rows, "idle while the user is away"), "{rows:?}");
 }
 
 #[test]

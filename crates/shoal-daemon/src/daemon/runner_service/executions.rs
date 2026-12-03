@@ -1,5 +1,6 @@
 //! The executions of the runner's jobs: launching a job's runner, the
 //! process proof of whether it still runs, and stopping its processes.
+use shoal_protocol::agent_ends::EndCause;
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -91,8 +92,12 @@ impl Stops for Manager {
         })
     }
 
-    fn stop_job_runner<'a>(&'a self, id: &'a SpaceId, reason: String) -> BoxFuture<'a, Result<()>> {
-        let request = StopRequest::requested(reason, Save::Nothing);
+    fn stop_job_runner<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        cause: EndCause,
+    ) -> BoxFuture<'a, Result<()>> {
+        let request = StopRequest::requested(cause, Save::Nothing);
         Box::pin(async move {
             self.agents
                 .stop_space(self, &SpaceSelector::id(id), request)

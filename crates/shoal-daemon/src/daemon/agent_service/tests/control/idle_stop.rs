@@ -16,6 +16,7 @@ use crate::{
 };
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_schedule::priority::Priority;
 use std::collections::HashMap;
@@ -126,7 +127,7 @@ async fn an_idle_agent_the_user_is_away_from_sleeps_seconds_after_its_turn() {
     assert!(*execution.stop.borrow());
     assert_eq!(
         stop_reason(&manager, &execution).await,
-        Some(Protection::away().reason)
+        Some(EndCause::IdleSleep)
     );
     let path =
         crate::execution::recovery::record_path(&manager.paths, &workspace.id, &execution.plan.id);
@@ -352,7 +353,7 @@ async fn a_wake_after_a_recorded_stop_records_no_turn() {
     let id = execution.plan.id.clone();
     let before = manager.agents.reported_turns().await.unwrap()[&id];
     // The stop is recorded but has not reached the wrapper yet.
-    let protection = Protection::away();
+    let protection = Protection::idle(EndCause::IdleSleep);
     assert!(
         manager
             .agents
@@ -400,7 +401,7 @@ async fn an_idle_stop_after_a_wake_keeps_the_agent() {
 /// the turn it reports now.
 async fn chosen_away(manager: &Manager, execution: &ExecutionId) -> HashMap<ExecutionId, Chosen> {
     let stop = Chosen {
-        protection: Protection::away(),
+        protection: Protection::idle(EndCause::IdleSleep),
         turn: manager.agents.reported_turns().await.unwrap()[execution],
         interacted_at: None,
     };
@@ -676,9 +677,9 @@ async fn a_blocked_chats_idle_agent_stops_until_its_space_clears() {
 }
 
 /// Why Shoal stopped the agent of `execution`, while it waits to restore.
-async fn stop_reason(manager: &Manager, execution: &StartedExecution) -> Option<String> {
+async fn stop_reason(manager: &Manager, execution: &StartedExecution) -> Option<EndCause> {
     let protection = manager.agents.agent_overload(&execution.plan.id).await;
-    protection.map(|protection| protection.reason)
+    protection.map(|protection| protection.cause)
 }
 
 /// Report a turn of the agent `execution` runs in `workspace`, ending now.
@@ -931,7 +932,7 @@ async fn an_agent_the_user_is_away_from_sleeps_to_make_room_for_queued_work() {
         .unwrap();
     assert_eq!(
         stop_reason(&manager, away).await,
-        Some(Protection::making_room().reason)
+        Some(EndCause::MakingRoom)
     );
     assert!(!*ranked_higher.stop.borrow(), "a higher priority keeps it");
     assert!(!*with_user.stop.borrow(), "the user is engaged with it");

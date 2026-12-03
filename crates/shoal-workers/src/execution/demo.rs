@@ -83,15 +83,11 @@ async fn release_child(link: &mut Link) -> Result<Option<String>> {
             loop {
                 match link.recv().await? {
                     Received::Control(Control::ChildReleased) => return Ok(Some(None)),
-                    Received::Control(
-                        Control::Stop { reason, .. } | Control::Pause { reason, .. },
-                    ) => {
-                        return Ok(Some(Some(reason.unwrap_or_else(|| "stopped".into()))));
+                    Received::Control(control) => {
+                        if let Some(reason) = stop_reason(control) {
+                            return Ok(Some(Some(reason)));
+                        }
                     }
-                    Received::Control(Control::OverloadStop { reason, .. }) => {
-                        return Ok(Some(Some(reason)));
-                    }
-                    Received::Control(_) => {}
                     Received::Detached | Received::Reattached => {
                         return Ok::<_, anyhow::Error>(None);
                     }
@@ -104,6 +100,19 @@ async fn release_child(link: &mut Link) -> Result<Option<String>> {
         if let Some(outcome) = answered {
             return Ok(outcome);
         }
+    }
+}
+
+/// Why `control` stops the demo, as the wrapper prints it; none for a
+/// control that stops nothing.
+fn stop_reason(control: Control) -> Option<String> {
+    match control {
+        Control::Stop { cause, .. } => {
+            Some(cause.map_or_else(|| "stopped".into(), |cause| cause.to_string()))
+        }
+        Control::Pause { cause, .. } => Some(cause.to_string()),
+        Control::OverloadStop { protection, .. } => Some(protection.cause.to_string()),
+        _ => None,
     }
 }
 
@@ -123,12 +132,10 @@ async fn await_restart(link: &mut Link, delay: Duration) -> Result<Option<String
             _ = interrupt.recv() => return Ok(Some("interrupted".into())),
             received = link.recv() => match received? {
                 Received::Detached | Received::Reattached => {}
-                Received::Control(
-                    Control::Stop { reason, .. }
-                    | Control::Pause { reason, .. },
-                ) => return Ok(Some(reason.unwrap_or_else(|| "stopped".into()))),
-                Received::Control(Control::OverloadStop { reason, .. }) => return Ok(Some(reason)),
-                Received::Control(_) => bail!("unexpected execution control"),
+                Received::Control(control) => match stop_reason(control) {
+                    Some(reason) => return Ok(Some(reason)),
+                    None => bail!("unexpected execution control"),
+                },
             },
         }
     }

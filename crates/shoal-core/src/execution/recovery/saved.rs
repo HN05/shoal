@@ -128,9 +128,7 @@ fn stopped_agent(file: &SavedFile, path: PathBuf) -> SavedSession {
     SavedSession {
         stopped_at: file.stopped_at,
         agent: record.as_ref().map(|record| record.agent.clone()),
-        stop_reason: record
-            .as_ref()
-            .and_then(|record| record.stop_reason.clone()),
+        cause: record.as_ref().and_then(|record| record.cause.clone()),
         idle: record.as_ref().is_some_and(Record::between_turns),
         waits_in_wrapper: record.as_ref().is_some_and(waits),
         origin: record.and_then(|record| record.origin),
@@ -146,7 +144,7 @@ fn last_session(file: &SavedFile, path: PathBuf) -> SavedSession {
     SavedSession {
         stopped_at: file.stopped_at,
         agent: last.as_ref().map(|last| last.agent.clone()),
-        stop_reason: None,
+        cause: None,
         idle: false,
         waits_in_wrapper: false,
         origin: last.and_then(|last| last.origin),

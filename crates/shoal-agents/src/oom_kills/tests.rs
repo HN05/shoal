@@ -1,5 +1,4 @@
 use super::*;
-use crate::execution::recovery;
 
 /// The restore after the first kill waits for nothing more, and each
 /// further kill before a finished turn doubles the wait, up to two hours.
@@ -36,41 +35,33 @@ fn a_finished_turn_forgets_the_kills() {
     assert_eq!(get(db, &id).unwrap(), None);
 }
 
-/// An agent the OOM killer ended shows its kills and that it also waits for
-/// memory while recovery is on, after its backoff while that lasts.
+/// An agent the OOM killer ended counts its kills, and waits out its
+/// backoff only while that lies ahead.
 #[test]
-fn an_asleep_agent_names_its_kills_and_what_it_waits_for() {
+fn an_asleep_agent_carries_its_kills_and_backoff() {
     let killed_at = UnixTime::from_seconds(1_000_000);
-    let asleep = |wakes_when: &str| Asleep {
-        reason: recovery::OOM_REASON.into(),
-        wakes_when: wakes_when.into(),
-        keeps: Vec::new(),
-        held_by: None,
-    };
-    let once = OomKills {
-        kills: 1,
-        killed_at,
-    };
-    let between = once.asleep(asleep("an update arrives for it"), killed_at, true);
-    assert_eq!(between.reason, "OOM-killed once");
-    assert_eq!(
-        between.wakes_when,
-        "an update arrives for it and memory recovers"
-    );
+    let asleep = || Asleep::new(EndCause::OomKill, false);
     let thrice = OomKills {
         kills: 3,
         killed_at,
     };
-    let mid_turn = thrice.asleep(asleep(WAKES_IN_QUEUE), killed_at, true);
-    assert_eq!(mid_turn.reason, "OOM-killed 3 times");
-    let after = thrice.restores_after().local_minutes();
+    let restores_after = thrice.restores_after();
+    let backing_off = thrice.asleep(asleep(), killed_at);
     assert_eq!(
-        mid_turn.wakes_when,
-        format!("memory recovers after {after}")
+        backing_off.oom_kills,
+        Some(OomBackoff {
+            kills: 3,
+            until: Some(restores_after)
+        })
     );
-    // Without recovery's readings, it waits only for its backoff and its stop.
-    let unread = thrice.asleep(asleep(WAKES_IN_QUEUE), killed_at, false);
-    assert_eq!(unread.wakes_when, format!("{WAKES_IN_QUEUE} after {after}"));
+    let waited = thrice.asleep(asleep(), restores_after);
+    assert_eq!(
+        waited.oom_kills,
+        Some(OomBackoff {
+            kills: 3,
+            until: None
+        })
+    );
 }
 
 fn kill_of(execution: &str) -> StoredKill {

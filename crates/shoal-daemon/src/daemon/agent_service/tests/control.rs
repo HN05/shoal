@@ -314,7 +314,7 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
             serde_json::from_slice::<serde_json::Value>(&std::fs::read(&record).unwrap()).unwrap(),
             serde_json::json!({
                 "agent": "codex",
-                "stop_reason": "critical memory pressure",
+                "cause": {"kind": "pressure", "load": "memory"},
                 "stage": "stopping",
                 "mode": "worker",
                 "for_load": true,
@@ -337,7 +337,7 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
         );
         assert_eq!(
             manager.agents.agent_overload(id).await,
-            Some(Protection::load("critical memory pressure"))
+            Some(Protection::load(crate::daemon::overload::Pressure::Memory))
         );
         manager
             .agents
@@ -349,7 +349,7 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
                 false,
                 Some(crate::daemon::agents::OverloadEnd {
                     execution: id,
-                    reason: "critical memory pressure",
+                    cause: &crate::daemon::overload::Pressure::Memory.cause(),
                     restore_cancelled: None,
                 }),
                 0,
@@ -431,7 +431,7 @@ async fn inspection_and_agent_list_report_an_agent_awaiting_its_restore() {
             .stop_for_overload(&*manager, crate::daemon::overload::Pressure::Memory)
             .await
     );
-    let protection = Some(Protection::load("critical memory pressure"));
+    let protection = Some(Protection::load(crate::daemon::overload::Pressure::Memory));
     assert_eq!(stopped().await, (protection.clone(), protection));
     manager
         .agents
@@ -814,7 +814,7 @@ async fn a_turn_reported_after_protection_read_the_turns_counts_as_working() {
         .agents
         .stop_agents_by_turn(
             &*manager,
-            &Protection::load("critical memory pressure"),
+            &Protection::load(crate::daemon::overload::Pressure::Memory),
             Select::One(crate::daemon::overload::Pressure::Memory),
             turns,
         )

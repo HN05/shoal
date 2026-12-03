@@ -166,7 +166,7 @@ impl Agents {
             &agent.workspace_id,
             id,
             &agent.tracked(),
-            Some(&Protection::restart().reason),
+            Some(&Protection::restart().cause),
             turn,
         )
         .context("save the agent's recovery record")?;

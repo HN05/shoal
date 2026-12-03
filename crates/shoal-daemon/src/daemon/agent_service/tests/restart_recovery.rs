@@ -58,7 +58,7 @@ async fn interrupted(
     let (id, workspace_id) = saved;
     let saved = serde_json::json!({
         "agent": "fixture",
-        "stop_reason": "test memory pressure",
+        "cause": {"kind": "pressure", "load": "memory"},
         "stage": stage,
         "mode": "worker",
     });
@@ -95,9 +95,10 @@ async fn restart_forgets_a_stopped_agent_whose_wrapper_exited_and_keeps_its_reco
     assert_eq!(
         record(&reopened, &workspace, &ExecutionId::from("paused"))
             .unwrap()
-            .stop_reason
-            .as_deref(),
-        Some("test memory pressure")
+            .cause,
+        Some(shoal_protocol::agent_ends::EndCause::Pressure {
+            load: shoal_protocol::agent_ends::Load::Memory
+        })
     );
     assert!(blocked(&reopened).await.is_empty());
     reopened.store.shutdown().await;

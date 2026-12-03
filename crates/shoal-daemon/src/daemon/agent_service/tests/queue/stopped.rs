@@ -1,7 +1,7 @@
 use super::{connected_agent, create, limit_globally, queue, register, started};
 use crate::daemon::scope::Caller;
 use crate::{
-    daemon::{Manager, agents},
+    daemon::Manager,
     execution::recovery,
     model::{Asleep, QueueEntry},
 };
@@ -179,8 +179,8 @@ async fn a_signal_stopped_idle_agent_waits_for_an_update_unless_resumed() {
     assert_eq!(
         asleep(&manager, "idle")
             .await
-            .map(|asleep| asleep.wakes_when),
-        Some(agents::WAKES_ON_UPDATE.into())
+            .map(|asleep| asleep.wakes_when()),
+        Some("an update arrives for it".into())
     );
     assert_eq!(asleep(&manager, "resumed").await, None);
     manager

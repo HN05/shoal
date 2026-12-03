@@ -80,7 +80,9 @@ fn stopped_reason(space: &Space, running: &RunningAgent) -> Option<String> {
         .unwrap_or("its agent");
     Some(format!(
         "{agent} is stopped ({}) and resumes once {}; restore it now with shoal queue start {}",
-        protection.reason, protection.resumes_when, space.number
+        protection.cause,
+        protection.wakes(),
+        space.number
     ))
 }
 

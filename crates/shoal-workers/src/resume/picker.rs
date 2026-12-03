@@ -24,7 +24,7 @@ pub(super) fn select_agent(
 /// why when known, and whether it was interrupted mid-turn or idle.
 pub(super) fn agent_label(agent: &SavedSession) -> String {
     let mut label = session_label(agent);
-    if let Some(reason) = &agent.stop_reason {
+    if let Some(reason) = &agent.cause {
         label.push_str(&format!(" ({reason})"));
     }
     label.push_str(if agent.idle {

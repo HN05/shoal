@@ -309,8 +309,11 @@ async fn an_agent_asleep_while_its_usage_limit_stands_is_restored_once_it_resets
         .unwrap();
     let limited = Protection::retrying(TurnFailure::RateLimited);
     assert_eq!(
-        (asleep.reason, asleep.wakes_when),
-        (limited.reason, limited.resumes_when)
+        (asleep.cause.clone(), asleep.wakes_when()),
+        (
+            limited.cause,
+            "the limit resets and Shoal retries its turn".into()
+        )
     );
     end_execution(&manager, &execution).await;
     let idle = manager

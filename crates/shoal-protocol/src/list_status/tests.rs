@@ -170,12 +170,10 @@ fn an_asleep_agent_s_restore_stays_out_of_its_queued_agents() {
     .expect("a queue entry");
     let queued = [entry];
     let mut asleep = ready();
-    asleep.agent.asleep = Some(crate::model::Asleep {
-        reason: "idle".into(),
-        wakes_when: "a message arrives".into(),
-        keeps: Vec::new(),
-        held_by: None,
-    });
+    asleep.agent.asleep = Some(crate::model::Asleep::new(
+        crate::agent_ends::EndCause::IdleSleep,
+        true,
+    ));
     assert!(queued_in(&space(&asleep), &queued).is_empty());
     assert_eq!(queued_in(&space(&ready()), &queued).len(), 1);
 }

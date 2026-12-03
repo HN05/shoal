@@ -793,12 +793,12 @@ fn an_agent_shoal_brings_back_shows_asleep_rather_than_stopped_or_queued() {
     let mut workspace = workspace("repo", "child", "child", WorkspaceState::Ready);
     // Its stop saved work, which comes back on its own.
     let mut snapshot = states::stopped();
-    snapshot.agent.asleep = Some(crate::model::Asleep {
-        reason: "critical memory pressure".into(),
-        wakes_when: "an update arrives for it".into(),
-        keeps: Vec::new(),
-        held_by: None,
-    });
+    snapshot.agent.asleep = Some(crate::model::Asleep::new(
+        shoal_protocol::agent_ends::EndCause::Pressure {
+            load: shoal_protocol::agent_ends::Load::Memory,
+        },
+        true,
+    ));
     workspace.space_state = SpaceState::of(&snapshot);
     assert_eq!(ListStatus::of(&workspace), ListStatus::Asleep);
     let mut restore: QueueEntry = serde_json::from_value(serde_json::json!({
@@ -828,13 +828,12 @@ fn durations_read_in_minutes_and_seconds() {
 /// not the update it no longer waits for.
 #[test]
 fn an_asleep_agent_due_to_wake_shows_what_holds_its_restore() {
-    let mut asleep = crate::model::Asleep {
-        reason: "idle while the user is away".into(),
-        wakes_when: "an update arrives for it".into(),
-        keeps: Vec::new(),
-        held_by: None,
-    };
-    assert!(asleep_label(&asleep).ends_with("wakes once an update arrives for it"));
+    let mut asleep =
+        crate::model::Asleep::new(shoal_protocol::agent_ends::EndCause::IdleSleep, true);
+    assert_eq!(
+        asleep_label(&asleep),
+        "idle while the user is away; wakes once an update arrives for it"
+    );
 
     asleep.held_by = Some(HeldBy::MaxHeavyAgents);
     let label = asleep_label(&asleep);

@@ -1,5 +1,6 @@
 //! The demos running now: listing them, stopping them and running a demo's
 //! command again.
+use shoal_protocol::agent_ends::EndCause;
 use std::collections::HashSet;
 
 use anyhow::{Result, ensure};
@@ -74,27 +75,26 @@ impl Demos {
             .filter(|demo| name.as_ref().is_none_or(|name| *name == demo.launch.name))
             .map(|demo| demo.execution_id)
             .collect();
-        let reason = "stopped by shoal demo stop".to_owned();
-        self.stop_executions(daemon, executions, reason).await
+        (self.stop_executions(daemon, executions, EndCause::DemoStop)).await
     }
 
-    /// Ask every demo of this machine to stop for `reason`, as
+    /// Ask every demo of this machine to stop for `cause`, as
     /// [`Self::stop`] stops a space's.
-    pub async fn stop_all(&self, daemon: &dyn Daemon, reason: String) -> Result<()> {
+    pub async fn stop_all(&self, daemon: &dyn Daemon, cause: EndCause) -> Result<()> {
         let demos = self.list(daemon, None).await?;
         let executions = demos.into_iter().map(|demo| demo.execution_id).collect();
-        self.stop_executions(daemon, executions, reason).await
+        self.stop_executions(daemon, executions, cause).await
     }
 
-    /// Ask the demos `executions` run to stop for `reason`, stopping the
+    /// Ask the demos `executions` run to stop for `cause`, stopping the
     /// verified processes of those whose wrappers are away.
     pub(crate) async fn stop_executions(
         &self,
         daemon: &dyn Daemon,
         executions: Vec<ExecutionId>,
-        reason: String,
+        cause: EndCause,
     ) -> Result<()> {
-        let disconnected = daemon.stops().ask_to_stop(executions, reason).await;
+        let disconnected = daemon.stops().ask_to_stop(executions, cause).await;
         for id in disconnected {
             if let Some(execution) = daemon.executions().execution(&id).await? {
                 self.stop_disconnected(daemon, &execution).await?;

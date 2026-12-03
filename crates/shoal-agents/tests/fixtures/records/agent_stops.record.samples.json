@@ -1,6 +1,224 @@
 [
   {
-    "reason": "memory is low",
-    "resumes_when": "memory is free"
+    "between_turns": true,
+    "cause": {
+      "kind": "pressure",
+      "load": "memory"
+    }
+  },
+  {
+    "cause": {
+      "kind": "idle_sleep"
+    }
+  },
+  {
+    "cause": {
+      "kind": "making_room"
+    }
+  },
+  {
+    "cause": {
+      "kind": "blocked"
+    }
+  },
+  {
+    "cause": {
+      "kind": "rate_limited"
+    }
+  },
+  {
+    "cause": {
+      "kind": "turn_retry"
+    }
+  },
+  {
+    "cause": {
+      "kind": "pressure",
+      "load": "memory"
+    }
+  },
+  {
+    "cause": {
+      "kind": "pressure",
+      "load": "cpu"
+    }
+  },
+  {
+    "cause": {
+      "free_bytes": 1073741824,
+      "kind": "disk_space",
+      "path": "/home",
+      "resume_gib": 5,
+      "stop_gib": 2
+    }
+  },
+  {
+    "cause": {
+      "kind": "restart"
+    }
+  },
+  {
+    "cause": {
+      "cause": {
+        "kind": "pressure",
+        "load": "memory"
+      },
+      "kind": "unrecorded"
+    }
+  },
+  {
+    "cause": {
+      "kind": "user_stop"
+    }
+  },
+  {
+    "cause": {
+      "kind": "restore_cancelled"
+    }
+  },
+  {
+    "cause": {
+      "kind": "moving"
+    }
+  },
+  {
+    "cause": {
+      "kind": "taken_over"
+    }
+  },
+  {
+    "cause": {
+      "kind": "repair"
+    }
+  },
+  {
+    "cause": {
+      "kind": "conversion"
+    }
+  },
+  {
+    "cause": {
+      "kind": "handoff"
+    }
+  },
+  {
+    "cause": {
+      "kind": "removal"
+    }
+  },
+  {
+    "cause": {
+      "kind": "shutdown"
+    }
+  },
+  {
+    "cause": {
+      "kind": "daemon_stop"
+    }
+  },
+  {
+    "cause": {
+      "kind": "walked_away"
+    }
+  },
+  {
+    "cause": {
+      "kind": "machine_sleep"
+    }
+  },
+  {
+    "cause": {
+      "kind": "machine_pause"
+    }
+  },
+  {
+    "cause": {
+      "kind": "machine_down"
+    }
+  },
+  {
+    "cause": {
+      "kind": "signal",
+      "reached": "wrapper",
+      "signal": "SIGHUP"
+    }
+  },
+  {
+    "cause": {
+      "kind": "signal",
+      "reached": "agent",
+      "signal": "SIGTERM"
+    }
+  },
+  {
+    "cause": {
+      "kind": "signal",
+      "reached": "agent",
+      "signal": "SIGKILL"
+    }
+  },
+  {
+    "cause": {
+      "kind": "oom_kill"
+    }
+  },
+  {
+    "cause": {
+      "error": "execution run-1 is unknown",
+      "kind": "refused"
+    }
+  },
+  {
+    "cause": {
+      "kind": "recovery_disabled"
+    }
+  },
+  {
+    "cause": {
+      "error": "the session is gone",
+      "kind": "restore_failed"
+    }
+  },
+  {
+    "cause": {
+      "kind": "work_done"
+    }
+  },
+  {
+    "cause": {
+      "kind": "restarts_elsewhere"
+    }
+  },
+  {
+    "cause": {
+      "kind": "demo_stop"
+    }
+  },
+  {
+    "cause": {
+      "kind": "demo_replaced",
+      "name": "web"
+    }
+  },
+  {
+    "cause": {
+      "kind": "job_run_finished"
+    }
+  },
+  {
+    "cause": {
+      "kind": "job_untaken"
+    }
+  },
+  {
+    "cause": {
+      "cause": "shoal stop",
+      "kind": "job_rerun"
+    }
+  },
+  {
+    "cause": {
+      "kind": "unknown"
+    }
   }
 ]

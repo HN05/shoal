@@ -5,6 +5,7 @@ use crate::model::EventCause;
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::agent_ends::EndCause;
 use std::{
     io,
     os::unix::fs::MetadataExt,
@@ -466,8 +467,13 @@ async fn stop_executions(
         filesystem.free as f64 / f64::from(1 << 30)
     );
     let protection = Protection {
-        reason: format!("{low}; all running agents stopped"),
-        resumes_when: format!("free disk space reaches {} GiB", settings.cleanup_free_gib),
+        cause: EndCause::DiskSpace {
+            path: filesystem.path.clone(),
+            free_bytes: filesystem.free,
+            stop_gib: settings.stop_free_gib,
+            resume_gib: settings.cleanup_free_gib,
+        },
+        between_turns: false,
     };
     for agent in manager
         .agents
@@ -485,10 +491,10 @@ async fn stop_executions(
         log!("disk space protection stopped {oneshots} one-shot agent runs: {low}");
     }
     let workspaces = workspaces_with_unprotected_executions(manager).await?;
-    let (low, reason) = (&low, &protection.reason);
+    let (low, cause) = (&low, &protection.cause);
     let stops = workspaces.into_iter().map(|id| async move {
         let workspace = manager.spaces.workspace_by_id(&id).await?;
-        let (kind, message) = match manager.agents.stop_unprotected(&*manager, &SpaceSelector::id(&id), reason.clone()).await {
+        let (kind, message) = match manager.agents.stop_unprotected(&*manager, &SpaceSelector::id(&id), cause.clone()).await {
             Ok(()) => {
                 log!("disk space protection stopped commands in {}: {low}", workspace.name);
                 (

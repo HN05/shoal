@@ -51,9 +51,11 @@ waiting thread passed the thread to.
 
 The state covers what the store records. Presence follows the worktree's
 state and the move that carries the space. The agent region has the spec's
-top-level stages, and a sleep keeps its cause as free text. Retention lists
-each claim in the order cleanup checks it. A space without an agent of its
-own counts the agent of the nearest space above it here that has one.
+top-level stages, and a sleep carries the cause the store records of the
+agent, as [agent stops](agent-lifecycle.md#why-an-agent-stopped) describe
+it. Retention lists each claim in the order cleanup checks it. A space
+without an agent of its own counts the agent of the nearest space above it
+here that has one.
 
 Live checks stay outside the state: a dirty or unpushed worktree, processes
 using its directory, a missing directory, idle settings, whether a completed

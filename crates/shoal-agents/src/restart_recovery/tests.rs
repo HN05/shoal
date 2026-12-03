@@ -91,7 +91,7 @@ async fn interrupted(
     let (id, workspace_id) = saved;
     let saved = serde_json::json!({
         "agent": "fixture",
-        "stop_reason": "test memory pressure",
+        "cause": {"kind": "pressure", "load": "memory"},
         "stage": stage,
         "mode": "worker",
     });
@@ -223,8 +223,10 @@ async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_
     assert_eq!(kept(&locked).await, ["this-boot"]);
     let rebooted = record(&locked, "rebooted").unwrap();
     assert_eq!(
-        rebooted.stop_reason.as_deref(),
-        Some("test memory pressure")
+        rebooted.cause,
+        Some(shoal_protocol::agent_ends::EndCause::Pressure {
+            load: shoal_protocol::agent_ends::Load::Memory
+        })
     );
     // The one that saved nothing is saved as stopped mid-turn, with its session.
     let unrecorded = record(&locked, "unrecorded").unwrap();

@@ -252,23 +252,7 @@ fn agents(log: &mut Log) {
         let agent = with(agent.clone(), json!({"source": source}));
         log.event(json!({"kind": "agent_started", "agent": agent}));
     }
-    for cause in [
-        json!({"kind": "idle_sleep"}),
-        json!({"kind": "making_room"}),
-        json!({"kind": "blocked"}),
-        json!({"kind": "turn_retry"}),
-        json!({"kind": "protection", "reason": "low memory"}),
-        json!({"kind": "restart"}),
-        json!({"kind": "signal", "signal": "SIGHUP", "reached": "wrapper"}),
-        json!({"kind": "signal", "signal": "SIGTERM", "reached": "agent"}),
-        json!({"kind": "signal", "signal": "SIGKILL", "reached": "agent"}),
-        json!({"kind": "oom_kill"}),
-        json!({"kind": "machine_down"}),
-        json!({"kind": "shutdown"}),
-        json!({"kind": "user_stop"}),
-        json!({"kind": "removal"}),
-        json!({"kind": "requested", "reason": "its turn ended"}),
-    ] {
+    for cause in shoal_protocol::test_support::end_causes::samples() {
         let agent = with(agent.clone(), json!({"cause": cause}));
         log.event(json!({"kind": "agent_stopped", "agent": agent}));
     }

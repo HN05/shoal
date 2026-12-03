@@ -264,8 +264,8 @@ async fn a_restart_answers_once_the_agent_runs_again_or_with_why_not() {
     .unwrap();
     assert_eq!(handoff.stage, Some(recovery::Stage::Stopping));
     assert_eq!(
-        handoff.stop_reason.as_deref(),
-        Some("restarted by shoal restart")
+        handoff.cause,
+        Some(shoal_protocol::agent_ends::EndCause::Restart)
     );
     // A first start that registers only now is not the fixture agent, so
     // the wrapper still receives the restart's stop.

@@ -133,7 +133,7 @@ fn running_record(execution: &Execution, carried: recovery::carried::Carried) ->
             narrowing: execution.narrowing,
             // Named as recovery records name it.
             agent: execution.agent.as_ref()?.normalized(),
-            stop_reason: None,
+            cause: None,
             stage: None,
             origin: None,
             waiting: None,

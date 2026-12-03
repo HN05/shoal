@@ -66,7 +66,7 @@ fn around() -> Around {
 /// An agent of the space `space` as the daemon lists it, named `agent`,
 /// stopped by Shoal when `stopped`.
 fn agent_of(space: &str, agent: Option<&str>, stopped: bool) -> RunningAgent {
-    let protection = json!({"reason": "memory", "resumes_when": "memory frees"});
+    let protection = json!({"cause": {"kind": "pressure", "load": "memory"}});
     serde_json::from_value(json!({
         "execution": format!("{space}-execution"), "space_id": space, "agent": agent,
         "restorable": true, "stopped": stopped.then_some(protection),

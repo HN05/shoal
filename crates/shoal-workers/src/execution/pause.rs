@@ -7,7 +7,7 @@ use std::{ffi::OsString, io::Write, path::PathBuf};
 
 use anyhow::Result;
 
-use shoal_protocol::agent_ends::{EndingSignal, SessionEnd, SignalTarget};
+use shoal_protocol::agent_ends::{EndCause, EndingSignal, SessionEnd, SignalTarget};
 use shoal_protocol::protocol::ScopeMemory;
 
 use super::{
@@ -244,7 +244,7 @@ fn save_paused_agent(
         paths,
         &plan.space.id,
         &plan.id,
-        stop.saved_reason(),
+        Some(stop.cause()),
         agent_place(mode, env),
         restorer,
     )
@@ -268,7 +268,7 @@ pub(super) fn save_ending_agent(
         paths,
         &plan.space.id,
         &plan.id,
-        stop.saved_reason(),
+        Some(stop.cause()),
         agent_place(mode, env),
         restorer(recovery, stop, recovery.automatic && stop.recovers(), env),
     );
@@ -331,34 +331,30 @@ fn this_wrapper() -> Option<process::identity::Identity> {
         .flatten()
 }
 
-/// Why the daemon stopped a command it expects to be restored.
+/// Why the daemon stopped a command it expects to be restored. Each saves
+/// its cause for `shoal resume`.
 #[derive(Debug)]
 pub(super) enum Halt {
-    /// Overload or disk space protection; the reason is saved for `shoal resume`.
+    /// Protection, which restores the agent when `recover`.
     Protection {
         recover: bool,
-        reason: String,
-        resumes_when: String,
+        protection: Protection,
     },
     /// `shoal stop`, workspace removal, a daemon shutdown or a refused
-    /// reattachment; the reason is saved for `shoal resume`.
+    /// reattachment.
     Pause {
-        reason: Option<String>,
+        cause: EndCause,
         /// The removal record of the removed workspace keeps the session.
         removed: bool,
         /// The agent continues in the place it ran in.
         keep_place: bool,
     },
-    /// A hangup or terminate signal ended the session the command ran in, as
-    /// closing its terminal, logging out or shutting down does; the reason is
-    /// saved for `shoal resume`.
-    Ended {
-        reason: &'static str,
-        end: SessionEnd,
-    },
-    /// The daemon stopped it before the system shut down; the reason is
-    /// saved for `shoal resume`.
-    Shutdown { reason: Option<String> },
+    /// A signal ended the session the command ran in, as closing its
+    /// terminal, logging out or shutting down does, or the OOM killer
+    /// killed the agent: `cause` says which.
+    Ended { cause: EndCause, end: SessionEnd },
+    /// The daemon stopped it before the system shut down.
+    Shutdown { cause: EndCause },
 }
 
 impl Halt {
@@ -380,36 +376,32 @@ impl Halt {
     /// The protection the daemon restores the agent after.
     fn protection(&self) -> Option<Protection> {
         match self {
-            Self::Protection {
-                reason,
-                resumes_when,
-                ..
-            } => Some(Protection {
-                reason: reason.clone(),
-                resumes_when: resumes_when.clone(),
-            }),
+            Self::Protection { protection, .. } => Some(protection.clone()),
             Self::Pause { .. } | Self::Ended { .. } | Self::Shutdown { .. } => None,
         }
     }
 
-    fn saved_reason(&self) -> Option<&str> {
+    /// Why it stopped, which its saved record keeps.
+    fn cause(&self) -> &EndCause {
         match self {
-            Self::Protection { reason, .. } => Some(reason),
-            Self::Ended { reason, .. } => Some(reason),
-            Self::Shutdown { reason } | Self::Pause { reason, .. } => reason.as_deref(),
+            Self::Protection { protection, .. } => &protection.cause,
+            Self::Pause { cause, .. } | Self::Ended { cause, .. } | Self::Shutdown { cause } => {
+                cause
+            }
         }
     }
 
     /// The halt for a session ended by `signal`, which `reached` the wrapper
     /// or ended the command before the wrapper's own arrived.
     pub(super) fn ended_by(signal: i32, reached: SignalTarget) -> Option<Self> {
-        let (reason, signal) = match signal {
-            libc::SIGHUP => ("its terminal closed", EndingSignal::Hangup),
-            libc::SIGTERM => ("its session was terminated", EndingSignal::Terminate),
+        let signal = match signal {
+            libc::SIGHUP => EndingSignal::Hangup,
+            libc::SIGTERM => EndingSignal::Terminate,
             _ => return None,
         };
         let end = SessionEnd { signal, reached };
-        Some(Self::Ended { reason, end })
+        let cause = EndCause::Signal(end);
+        Some(Self::Ended { cause, end })
     }
 
     /// The halt of an agent killed by a SIGKILL neither the wrapper nor the
@@ -420,7 +412,7 @@ impl Halt {
             reached: SignalTarget::Agent,
         };
         Self::Ended {
-            reason: "it was killed",
+            cause: EndCause::Signal(end),
             end,
         }
     }
@@ -433,7 +425,7 @@ impl Halt {
         };
         let counted = memory.is_some_and(|memory| memory.oom_kills > 0);
         (end.signal == EndingSignal::Kill && counted).then_some(Self::Ended {
-            reason: recovery::OOM_REASON,
+            cause: EndCause::OomKill,
             end: *end,
         })
     }
@@ -448,18 +440,7 @@ impl Halt {
 
     /// The cause for every line after the stop.
     fn stated_reason(&self) -> String {
-        match self {
-            Self::Protection { reason, .. }
-            | Self::Pause {
-                reason: Some(reason),
-                ..
-            }
-            | Self::Shutdown {
-                reason: Some(reason),
-            } => format!(": {reason}"),
-            Self::Ended { reason, .. } => format!(": {reason}"),
-            Self::Pause { reason: None, .. } | Self::Shutdown { reason: None } => String::new(),
-        }
+        format!(": {}", self.cause())
     }
 
     /// The line for an agent of the space `workspace`, numbered `number`,
@@ -471,7 +452,7 @@ impl Halt {
         execution: &ExecutionId,
     ) -> String {
         let condition = match self {
-            Self::Protection { resumes_when, .. } => format!("once {resumes_when}, "),
+            Self::Protection { protection, .. } => format!("once {}, ", protection.wakes()),
             Self::Pause { .. } | Self::Ended { .. } | Self::Shutdown { .. } => String::new(),
         };
         format!(
@@ -563,7 +544,8 @@ pub(super) async fn wait(link: &mut Link, place: &mut Place) -> Result<Waited> {
                     link.disarm();
                     return Ok(Waited::Resume { ports, executable, narrowing });
                 }
-                Ok(Received::Control(Control::Stop { reason, removed, keep_place })) => {
+                Ok(Received::Control(Control::Stop { cause, removed, keep_place, .. })) => {
+                    let reason = cause.map(|cause| cause.to_string());
                     return Ok(Waited::Cancelled { reason, removed, keep_place });
                 }
                 Ok(Received::Control(Control::RestoreWaits { issue })) => {

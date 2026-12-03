@@ -187,7 +187,6 @@ async fn a_signal_stops_work_saved_first_keeping_its_restores() {
         matches!(
             &control,
             Control::Pause {
-                reason: Some(_),
                 removed: false,
                 shutdown: true,
                 ..
@@ -209,7 +208,6 @@ async fn daemon_stop_stops_work_as_stop_all_does() {
         matches!(
             &control,
             Control::Pause {
-                reason: Some(_),
                 removed: false,
                 shutdown: false,
                 ..

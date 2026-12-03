@@ -4,7 +4,7 @@
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceNumber;
-use shoal_protocol::agent_ends::StopCause;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::agent::Agent;
@@ -45,12 +45,12 @@ pub enum Stopped {
 impl Stopped {
     /// What a stop for `cause` ended, of an agent stopped `between_turns`
     /// or in a turn.
-    pub fn of(cause: &StopCause, between_turns: bool) -> Self {
+    pub fn of(cause: &EndCause, between_turns: bool) -> Self {
         match cause {
-            StopCause::Restart => Self::Restart,
-            StopCause::Blocked => Self::Blocked,
-            StopCause::TurnRetry => Self::TurnRetry,
-            StopCause::IdleSleep | StopCause::MakingRoom => Self::BetweenTurns,
+            EndCause::Restart => Self::Restart,
+            EndCause::Blocked => Self::Blocked,
+            EndCause::RateLimited | EndCause::TurnRetry => Self::TurnRetry,
+            EndCause::IdleSleep | EndCause::MakingRoom => Self::BetweenTurns,
             _ if between_turns => Self::BetweenTurns,
             _ => Self::MidTurn,
         }
@@ -100,9 +100,9 @@ pub struct Exit<'a> {
 /// The protection stop an execution ended after.
 pub struct StopEnd<'a> {
     pub execution: &'a ExecutionId,
-    pub reason: &'a str,
+    pub cause: &'a EndCause,
     /// Why Shoal cancelled its automatic restore on its own, if it did.
-    pub restore_cancelled: Option<&'a str>,
+    pub restore_cancelled: Option<&'a EndCause>,
     /// Whether its recovery record is saved, which `shoal resume` restores.
     pub recovery_record: bool,
 }
@@ -162,11 +162,11 @@ fn stop_text(stop: &Stop<'_>) -> String {
         }
         Restore::Automatic if stop.stopped == Stopped::BetweenTurns => format!(
             "it stopped idle with nothing that will restore it; automatic session restore waits until {}",
-            protection.resumes_when
+            protection.wakes()
         ),
         Restore::Automatic => format!(
             "automatic session restore waits until {}",
-            protection.resumes_when
+            protection.wakes()
         ),
     };
     let handoff = match stop.handoff_saved || stop.restore == Restore::Unrecorded {
@@ -175,7 +175,7 @@ fn stop_text(stop: &Stop<'_>) -> String {
     };
     format!(
         "Stopping {agent}: {}; {recovery}; after the wrapper exits, resume with shoal resume {space} --execution {execution}{handoff}; workspace and resource leases retained",
-        protection.reason
+        protection.cause
     )
 }
 
@@ -237,7 +237,7 @@ fn stopped_text(exit: &Exit<'_>, stop: &StopEnd<'_>) -> String {
         .unwrap_or_default();
     format!(
         "{agent} stopped after {} ({status}){cancelled}; {recovery}{reconcile}; {kind} and resource leases retained",
-        stop.reason
+        stop.cause
     )
 }
 

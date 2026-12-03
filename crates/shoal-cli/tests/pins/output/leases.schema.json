@@ -199,21 +199,17 @@
         },
         {
           "properties": {
-            "reason": {
-              "type": "string"
+            "cause": {
+              "$ref": "#/$defs/EndCause"
             },
             "state": {
               "const": "asleep",
-              "type": "string"
-            },
-            "wakes_when": {
               "type": "string"
             }
           },
           "required": [
             "state",
-            "reason",
-            "wakes_when"
+            "cause"
           ],
           "type": "object"
         },
@@ -273,6 +269,12 @@
     },
     "Asleep": {
       "properties": {
+        "between_turns": {
+          "type": "boolean"
+        },
+        "cause": {
+          "$ref": "#/$defs/EndCause"
+        },
         "held_by": {
           "anyOf": [
             {
@@ -289,16 +291,22 @@
           },
           "type": "array"
         },
-        "reason": {
-          "type": "string"
+        "oom_kills": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OomBackoff"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
-        "wakes_when": {
-          "type": "string"
+        "readings": {
+          "type": "boolean"
         }
       },
       "required": [
-        "reason",
-        "wakes_when"
+        "cause"
       ],
       "type": "object"
     },
@@ -867,6 +875,497 @@
       ],
       "type": "object"
     },
+    "EndCause": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "idle_sleep",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "making_room",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "blocked",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "rate_limited",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "turn_retry",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "pressure",
+              "type": "string"
+            },
+            "load": {
+              "$ref": "#/$defs/Load"
+            }
+          },
+          "required": [
+            "kind",
+            "load"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "free_bytes": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "const": "disk_space",
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "resume_gib": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "stop_gib": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "free_bytes",
+            "stop_gib",
+            "resume_gib"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "restart",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "cause": {
+              "$ref": "#/$defs/EndCause"
+            },
+            "kind": {
+              "const": "unrecorded",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "cause"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "user_stop",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "restore_cancelled",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "moving",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "taken_over",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "repair",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "conversion",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "handoff",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "removal",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "shutdown",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "daemon_stop",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "walked_away",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "machine_sleep",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "machine_pause",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "machine_down",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/SessionEnd",
+          "properties": {
+            "kind": {
+              "const": "signal",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "oom_kill",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "refused",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "error"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "recovery_disabled",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "restore_failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "error"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "work_done",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "restarts_elsewhere",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "demo_stop",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "demo_replaced",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "job_run_finished",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "job_untaken",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "cause": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "job_rerun",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "cause"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "unknown",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "EndingSignal": {
+      "enum": [
+        "SIGHUP",
+        "SIGTERM",
+        "SIGKILL"
+      ],
+      "type": "string"
+    },
     "ExecutionId": {
       "type": "string"
     },
@@ -1241,6 +1740,13 @@
       ],
       "type": "object"
     },
+    "Load": {
+      "enum": [
+        "memory",
+        "cpu"
+      ],
+      "type": "string"
+    },
     "LockMode": {
       "enum": [
         "permit",
@@ -1287,6 +1793,29 @@
         "delivered"
       ],
       "type": "string"
+    },
+    "OomBackoff": {
+      "properties": {
+        "kills": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kills"
+      ],
+      "type": "object"
     },
     "Opening": {
       "enum": [
@@ -2243,6 +2772,21 @@
       ],
       "type": "string"
     },
+    "SessionEnd": {
+      "properties": {
+        "reached": {
+          "$ref": "#/$defs/SignalTarget"
+        },
+        "signal": {
+          "$ref": "#/$defs/EndingSignal"
+        }
+      },
+      "required": [
+        "signal",
+        "reached"
+      ],
+      "type": "object"
+    },
     "ShoalOnly": {
       "oneOf": [
         {
@@ -2254,6 +2798,13 @@
           "type": "string"
         }
       ]
+    },
+    "SignalTarget": {
+      "enum": [
+        "wrapper",
+        "agent"
+      ],
+      "type": "string"
     },
     "Simulator": {
       "properties": {

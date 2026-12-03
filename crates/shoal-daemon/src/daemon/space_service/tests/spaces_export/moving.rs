@@ -77,7 +77,9 @@ async fn stopped_workspace(manager: &Manager, repo: &crate::model::Repository) -
         &workspace.id,
         &ExecutionId::from("stopped-agent"),
         &shoal_protocol::executions::TrackedAgent::named("claude"),
-        Some("overload"),
+        Some(&shoal_protocol::agent_ends::EndCause::Pressure {
+            load: shoal_protocol::agent_ends::Load::Memory,
+        }),
         None,
     )
     .unwrap();

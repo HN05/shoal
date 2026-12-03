@@ -1,13 +1,12 @@
 //! Whether a space's agent is asleep: Shoal stopped it and queued its restore
-//! on its own. The restore the daemon starts keeps why and what wakes it; a
-//! waiting wrapper's restore reads both from the agent's recorded stop.
+//! on its own. The restore the daemon starts keeps its cause; a waiting
+//! wrapper's restore reads it from the agent's recorded stop.
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_store::Write;
 use shoal_store::among::Among;
 use std::collections::{HashMap, HashSet};
 
-use super::stopped::{UNKNOWN_STOP, WAKES_IN_QUEUE};
 use super::store::QueuedRestore;
 use super::store::record::{StoredEntry, StoredQueued};
 use crate::model::Asleep;
@@ -16,10 +15,10 @@ use crate::oom_kills::OomKills;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::agent_ends::EndCause;
 
-/// Why the agent of the space `id` is asleep and what wakes it, while a
-/// restore Shoal queued on its own waits for it, with recovery's healthy
-/// `readings` on or off.
+/// Why the agent of the space `id` is asleep, while a restore Shoal queued on
+/// its own waits for it, with recovery's healthy `readings` on or off.
 pub fn current(db: &Connection, id: &SpaceId, readings: bool) -> Result<Option<Asleep>> {
     Ok(among(db, &Among::new([id]), readings)?.remove(id))
 }
@@ -46,9 +45,9 @@ pub fn among(db: &Connection, among: &Among, readings: bool) -> Result<HashMap<S
         .collect())
 }
 
-/// Why the agent a restore's `entry` restores is asleep and what wakes it
-/// at `now`: from the agent's recorded `stop` where the entry lacks them,
-/// and named by the `kills` counted of it.
+/// Why the agent a restore's `entry` restores is asleep at `now`: from the
+/// agent's recorded `stop` where the entry lacks its cause, and named by the
+/// `kills` counted of it.
 fn described(
     entry: StoredEntry,
     stop: Option<Protection>,
@@ -56,20 +55,19 @@ fn described(
     now: crate::time::UnixTime,
     readings: bool,
 ) -> Asleep {
-    let (reason, wakes_when) = (entry.stop_reason, entry.wakes_when);
-    let reason = reason.or_else(|| Some(stop.as_ref()?.reason.clone()));
-    let wakes_when = wakes_when.or_else(|| Some(stop?.resumes_when));
-    let asleep = Asleep {
-        reason: reason.unwrap_or_else(|| UNKNOWN_STOP.to_owned()),
-        wakes_when: wakes_when.unwrap_or_else(|| WAKES_IN_QUEUE.to_owned()),
-        keeps: Vec::new(),
-        held_by: None,
+    let (cause, between_turns) = match (entry.cause, stop) {
+        (Some(cause), _) => (cause, entry.between_turns),
+        (None, Some(stop)) => (stop.cause, stop.between_turns),
+        (None, None) => (EndCause::Unknown, false),
     };
-    // A kill the store did not count still names the OOM killer as the reason.
-    let uncounted =
-        (asleep.reason == crate::execution::recovery::OOM_REASON).then(|| OomKills::uncounted(now));
+    let asleep = Asleep {
+        readings,
+        ..Asleep::new(cause, between_turns)
+    };
+    // A kill the store did not count still names the OOM killer.
+    let uncounted = (asleep.cause == EndCause::OomKill).then(|| OomKills::uncounted(now));
     match kills.or(uncounted) {
-        Some(kills) => kills.asleep(asleep, now, readings),
+        Some(kills) => kills.asleep(asleep, now),
         None => asleep,
     }
 }

@@ -1,6 +1,7 @@
 //! Pausing and unpausing this machine, or another joined machine where the
 //! hub carries the request. `docs/design/hub.md` says what a pause stops.
 use crate::daemon::scope::Caller;
+use shoal_protocol::agent_ends::EndCause;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
@@ -13,9 +14,6 @@ use shoal_protocol::{
 use shoal_agents::pause::PauseStop;
 
 use super::{Manager, log};
-
-/// What the demos a pause stops are told.
-const PAUSE_REASON: &str = "stopped as the user paused this machine";
 
 impl Manager {
     /// Pause the joined machine `machine` names, or this one: admit no new
@@ -43,7 +41,7 @@ impl Manager {
         let ((), (), demos) = tokio::join!(
             self.agents.stop_for_pause(&*self, stop),
             self.reviews.stop_to_run_later(),
-            self.demos.stop_all(&*self, PAUSE_REASON.to_owned()),
+            self.demos.stop_all(&*self, EndCause::MachinePause),
         );
         if let Err(error) = demos {
             log!("pause: could not stop every demo: {error:#}");

@@ -961,6 +961,9 @@
         "state": "waiting"
       },
       "asleep": {
+        "cause": {
+          "kind": "idle_sleep"
+        },
         "held_by": {
           "limit": "rate_limited",
           "reason": "upstream_limit",
@@ -979,8 +982,7 @@
             "kind": "resource"
           }
         ],
-        "reason": "reason 1",
-        "wakes_when": "wakes_when 1"
+        "readings": true
       },
       "children": [
         {
@@ -1646,8 +1648,14 @@
         "state": "idle"
       },
       "asleep": {
-        "reason": "reason 5",
-        "wakes_when": "wakes_when 5"
+        "between_turns": true,
+        "cause": {
+          "kind": "making_room"
+        },
+        "oom_kills": {
+          "kills": 2,
+          "until": 1795900000
+        }
       },
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
@@ -1892,12 +1900,13 @@
     {
       "agent": "agent 1",
       "asleep": {
+        "cause": {
+          "kind": "blocked"
+        },
         "held_by": {
           "ahead": 10,
           "reason": "ranked_behind"
-        },
-        "reason": "reason 7",
-        "wakes_when": "wakes_when 7"
+        }
       },
       "completion": {
         "cleanup": false,
@@ -2827,6 +2836,10 @@
         "state": "waiting"
       },
       "asleep": {
+        "between_turns": true,
+        "cause": {
+          "kind": "rate_limited"
+        },
         "held_by": {
           "limit": "rate_limited",
           "reason": "upstream_limit",
@@ -2845,8 +2858,10 @@
             "kind": "resource"
           }
         ],
-        "reason": "reason 1",
-        "wakes_when": "wakes_when 1"
+        "oom_kills": {
+          "kills": 1
+        },
+        "readings": true
       },
       "children": [
         {
@@ -3485,8 +3500,9 @@
         "state": "idle"
       },
       "asleep": {
-        "reason": "reason 5",
-        "wakes_when": "wakes_when 5"
+        "cause": {
+          "kind": "turn_retry"
+        }
       },
       "completion": {
         "cleanup": false,
@@ -3737,11 +3753,18 @@
     },
     {
       "asleep": {
+        "between_turns": true,
+        "cause": {
+          "kind": "pressure",
+          "load": "memory"
+        },
         "held_by": {
           "reason": "moving"
         },
-        "reason": "reason 7",
-        "wakes_when": "wakes_when 7"
+        "oom_kills": {
+          "kills": 2,
+          "until": 1795900000
+        }
       },
       "completion": {
         "cleanup": false,
@@ -3802,12 +3825,15 @@
   [
     {
       "asleep": {
+        "cause": {
+          "kind": "pressure",
+          "load": "cpu"
+        },
         "held_by": {
           "behind": "behind 1",
           "reason": "memory_kept"
         },
-        "reason": "reason 1",
-        "wakes_when": "wakes_when 1"
+        "readings": true
       },
       "base_workspace": null,
       "branch": "main",
@@ -3906,11 +3932,20 @@
     {
       "agent": "agent 1",
       "asleep": {
+        "between_turns": true,
+        "cause": {
+          "free_bytes": 1073741824,
+          "kind": "disk_space",
+          "path": "/home",
+          "resume_gib": 5,
+          "stop_gib": 2
+        },
         "held_by": {
           "reason": "max_heavy_agents"
         },
-        "reason": "reason 3",
-        "wakes_when": "wakes_when 3"
+        "oom_kills": {
+          "kills": 1
+        }
       },
       "at": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -4052,11 +4087,12 @@
     },
     {
       "asleep": {
+        "cause": {
+          "kind": "restart"
+        },
         "held_by": {
           "reason": "repository_limit"
-        },
-        "reason": "reason 5",
-        "wakes_when": "wakes_when 5"
+        }
       },
       "at": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
@@ -4119,9 +4155,14 @@
       "setup_skipped": false,
       "space_state": {
         "agent": {
-          "reason": "Memory pressure",
-          "state": "asleep",
-          "wakes_when": "memory frees"
+          "cause": {
+            "cause": {
+              "kind": "pressure",
+              "load": "memory"
+            },
+            "kind": "unrecorded"
+          },
+          "state": "asleep"
         },
         "presence": {
           "phase": "delivering",
@@ -4152,9 +4193,10 @@
       "reported_at": 1795900360,
       "space_state": {
         "agent": {
-          "reason": "Memory pressure",
-          "state": "asleep",
-          "wakes_when": "memory frees"
+          "cause": {
+            "kind": "user_stop"
+          },
+          "state": "asleep"
         },
         "presence": {
           "phase": "delivering",
@@ -4173,11 +4215,18 @@
     },
     {
       "asleep": {
+        "between_turns": true,
+        "cause": {
+          "kind": "restore_cancelled"
+        },
         "held_by": {
           "reason": "reading"
         },
-        "reason": "reason 7",
-        "wakes_when": "wakes_when 7"
+        "oom_kills": {
+          "kills": 2,
+          "until": 1795900000
+        },
+        "readings": true
       },
       "at": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -4410,11 +4459,12 @@
     {
       "agent": "agent 1",
       "asleep": {
+        "cause": {
+          "kind": "moving"
+        },
         "held_by": {
           "reason": "max_jobs"
-        },
-        "reason": "reason 3",
-        "wakes_when": "wakes_when 3"
+        }
       },
       "at": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -4516,11 +4566,16 @@
     },
     {
       "asleep": {
+        "between_turns": true,
+        "cause": {
+          "kind": "taken_over"
+        },
         "held_by": {
           "reason": "permits"
         },
-        "reason": "reason 5",
-        "wakes_when": "wakes_when 5"
+        "oom_kills": {
+          "kills": 1
+        }
       },
       "at": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -4613,13 +4668,15 @@
     },
     {
       "asleep": {
+        "cause": {
+          "kind": "repair"
+        },
         "held_by": {
           "busy": 10,
           "level": 10,
           "reason": "cpu"
         },
-        "reason": "reason 7",
-        "wakes_when": "wakes_when 7"
+        "readings": true
       },
       "at": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -4701,13 +4758,19 @@
     {
       "agent": "agent 1",
       "asleep": {
+        "between_turns": true,
+        "cause": {
+          "kind": "conversion"
+        },
         "held_by": {
           "left": 12,
           "needed": 12,
           "reason": "memory"
         },
-        "reason": "reason 9",
-        "wakes_when": "wakes_when 9"
+        "oom_kills": {
+          "kills": 2,
+          "until": 1795900000
+        }
       },
       "completion": {
         "cleanup": false,
@@ -4769,11 +4832,12 @@
   [
     {
       "asleep": {
+        "cause": {
+          "kind": "handoff"
+        },
         "held_by": {
           "reason": "disk"
-        },
-        "reason": "reason 3",
-        "wakes_when": "wakes_when 3"
+        }
       },
       "completion": {
         "cleanup": true,
@@ -4850,13 +4914,19 @@
     },
     {
       "asleep": {
+        "between_turns": true,
+        "cause": {
+          "kind": "removal"
+        },
         "held_by": {
           "limit": "exhausted",
           "reason": "upstream_limit",
           "until": 1795900300
         },
-        "reason": "reason 5",
-        "wakes_when": "wakes_when 5"
+        "oom_kills": {
+          "kills": 1
+        },
+        "readings": true
       },
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
@@ -5028,9 +5098,600 @@
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
-          "reason": "Memory pressure",
-          "state": "asleep",
-          "wakes_when": "memory frees"
+          "cause": {
+            "kind": "shutdown"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "daemon_stop"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "walked_away"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "machine_sleep"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "machine_pause"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "machine_down"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "signal",
+            "reached": "wrapper",
+            "signal": "SIGHUP"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "signal",
+            "reached": "agent",
+            "signal": "SIGTERM"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "signal",
+            "reached": "agent",
+            "signal": "SIGKILL"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "oom_kill"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "error": "execution run-1 is unknown",
+            "kind": "refused"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "recovery_disabled"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "error": "the session is gone",
+            "kind": "restore_failed"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "work_done"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "restarts_elsewhere"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "demo_stop"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "demo_replaced",
+            "name": "web"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "job_run_finished"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "job_untaken"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "cause": "shoal stop",
+            "kind": "job_rerun"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "delivering",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "unknown"
+          },
+          "state": "asleep"
         },
         "presence": {
           "phase": "delivering",

@@ -93,8 +93,10 @@ fn unrecorded(place: &Origin) -> Recorded<'_> {
 
 fn stopped_by_load() -> Protection {
     Protection {
-        reason: "critical memory pressure".into(),
-        resumes_when: "an update arrives for it".into(),
+        cause: shoal_protocol::agent_ends::EndCause::Pressure {
+            load: shoal_protocol::agent_ends::Load::Memory,
+        },
+        between_turns: true,
     }
 }
 
@@ -202,8 +204,10 @@ fn agent_places_count_stopped_agents_as_connected() {
         agent("w1", Some(&running), Some("claude")),
         RunningAgent {
             stopped: Some(Protection {
-                reason: "critical memory pressure".into(),
-                resumes_when: "an update arrives for it".into(),
+                cause: shoal_protocol::agent_ends::EndCause::Pressure {
+                    load: shoal_protocol::agent_ends::Load::Memory,
+                },
+                between_turns: true,
             }),
             ..agent("w2", Some(&stopped), Some("claude"))
         },

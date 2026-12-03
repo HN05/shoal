@@ -69,6 +69,9 @@
           "state": "working"
         },
         "asleep": {
+          "cause": {
+            "kind": "idle_sleep"
+          },
           "held_by": {
             "limit": "rate_limited",
             "reason": "upstream_limit",
@@ -87,8 +90,7 @@
               "kind": "resource"
             }
           ],
-          "reason": "reason 0",
-          "wakes_when": "wakes_when 0"
+          "readings": true
         },
         "at": {
           "commit": "4083579493ce993013b9bfcee66789b25d020efb",
@@ -798,6 +800,10 @@
           "state": "working"
         },
         "asleep": {
+          "between_turns": true,
+          "cause": {
+            "kind": "making_room"
+          },
           "held_by": {
             "reason": "moving"
           },
@@ -814,8 +820,10 @@
               "kind": "resource"
             }
           ],
-          "reason": "reason 0",
-          "wakes_when": "wakes_when 0"
+          "oom_kills": {
+            "kills": 2,
+            "until": 1795900000
+          }
         },
         "at": {
           "commit": "4083579493ce993013b9bfcee66789b25d020efb",
@@ -1372,8 +1380,9 @@
           "state": "idle"
         },
         "asleep": {
-          "reason": "reason 1",
-          "wakes_when": "wakes_when 1"
+          "cause": {
+            "kind": "blocked"
+          }
         },
         "at": {
           "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1498,11 +1507,17 @@
         "reserved": [],
         "workspace": {
           "asleep": {
+            "between_turns": true,
+            "cause": {
+              "kind": "rate_limited"
+            },
             "held_by": {
               "reason": "disk"
             },
-            "reason": "reason 2",
-            "wakes_when": "wakes_when 2"
+            "oom_kills": {
+              "kills": 1
+            },
+            "readings": true
           },
           "at": {
             "commit": "4083579493ce993013b9bfcee66789b25d020efb",
@@ -1605,11 +1620,12 @@
       "workspace": {
         "agent": "agent 7",
         "asleep": {
+          "cause": {
+            "kind": "turn_retry"
+          },
           "held_by": {
             "reason": "max_heavy_agents"
-          },
-          "reason": "reason 2",
-          "wakes_when": "wakes_when 2"
+          }
         },
         "base_workspace": null,
         "branch": "fix-login",
@@ -1681,11 +1697,18 @@
       "error": "error 3",
       "workspace": {
         "asleep": {
+          "between_turns": true,
+          "cause": {
+            "kind": "pressure",
+            "load": "memory"
+          },
           "held_by": {
             "reason": "max_jobs"
           },
-          "reason": "reason 3",
-          "wakes_when": "wakes_when 3"
+          "oom_kills": {
+            "kills": 2,
+            "until": 1795900000
+          }
         },
         "at": {
           "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1763,11 +1786,14 @@
         "reserved": [],
         "workspace": {
           "asleep": {
+            "cause": {
+              "kind": "pressure",
+              "load": "cpu"
+            },
             "held_by": {
               "reason": "repository_limit"
             },
-            "reason": "reason 4",
-            "wakes_when": "wakes_when 4"
+            "readings": true
           },
           "base_workspace": null,
           "branch": "fix-login",
@@ -1830,11 +1856,20 @@
       "workspace": {
         "agent": "agent 7",
         "asleep": {
+          "between_turns": true,
+          "cause": {
+            "free_bytes": 1073741824,
+            "kind": "disk_space",
+            "path": "/home",
+            "resume_gib": 5,
+            "stop_gib": 2
+          },
           "held_by": {
             "reason": "permits"
           },
-          "reason": "reason 4",
-          "wakes_when": "wakes_when 4"
+          "oom_kills": {
+            "kills": 1
+          }
         },
         "base_workspace": null,
         "branch": "fix-login",
@@ -1901,12 +1936,13 @@
       "error": "error 5",
       "workspace": {
         "asleep": {
+          "cause": {
+            "kind": "restart"
+          },
           "held_by": {
             "ahead": 8,
             "reason": "ranked_behind"
-          },
-          "reason": "reason 5",
-          "wakes_when": "wakes_when 5"
+          }
         },
         "at": {
           "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1943,9 +1979,14 @@
         "setup_skipped": false,
         "space_state": {
           "agent": {
-            "reason": "Memory pressure",
-            "state": "asleep",
-            "wakes_when": "memory frees"
+            "cause": {
+              "cause": {
+                "kind": "pressure",
+                "load": "memory"
+              },
+              "kind": "unrecorded"
+            },
+            "state": "asleep"
           },
           "presence": {
             "phase": "delivering",
@@ -1976,11 +2017,18 @@
         "reserved": [],
         "workspace": {
           "asleep": {
+            "between_turns": true,
+            "cause": {
+              "kind": "user_stop"
+            },
             "held_by": {
               "reason": "reading"
             },
-            "reason": "reason 6",
-            "wakes_when": "wakes_when 6"
+            "oom_kills": {
+              "kills": 2,
+              "until": 1795900000
+            },
+            "readings": true
           },
           "base_workspace": null,
           "branch": "fix-login",
@@ -2104,13 +2152,14 @@
       "workspace": {
         "agent": "agent 7",
         "asleep": {
+          "cause": {
+            "kind": "restore_cancelled"
+          },
           "held_by": {
             "busy": 9,
             "level": 9,
             "reason": "cpu"
-          },
-          "reason": "reason 6",
-          "wakes_when": "wakes_when 6"
+          }
         },
         "base_workspace": null,
         "branch": "fix-login",
@@ -2177,13 +2226,1647 @@
       "error": "error 7",
       "workspace": {
         "asleep": {
+          "between_turns": true,
+          "cause": {
+            "kind": "moving"
+          },
           "held_by": {
             "left": 10,
             "needed": 10,
             "reason": "memory"
           },
-          "reason": "reason 7",
-          "wakes_when": "wakes_when 7"
+          "oom_kills": {
+            "kills": 1
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "cause": {
+            "kind": "taken_over"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "readings": true
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "kind": "repair"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "oom_kills": {
+            "kills": 2,
+            "until": 1795900000
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "cause": {
+            "kind": "conversion"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "kind": "handoff"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "oom_kills": {
+            "kills": 1
+          },
+          "readings": true
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "cause": {
+            "kind": "removal"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "kind": "shutdown"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "oom_kills": {
+            "kills": 2,
+            "until": 1795900000
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "cause": {
+            "kind": "daemon_stop"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "readings": true
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "kind": "walked_away"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "oom_kills": {
+            "kills": 1
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "cause": {
+            "kind": "machine_sleep"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "kind": "machine_pause"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "oom_kills": {
+            "kills": 2,
+            "until": 1795900000
+          },
+          "readings": true
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "cause": {
+            "kind": "machine_down"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "kind": "signal",
+            "reached": "wrapper",
+            "signal": "SIGHUP"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "oom_kills": {
+            "kills": 1
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "cause": {
+            "kind": "signal",
+            "reached": "agent",
+            "signal": "SIGTERM"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "readings": true
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "kind": "signal",
+            "reached": "agent",
+            "signal": "SIGKILL"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "oom_kills": {
+            "kills": 2,
+            "until": 1795900000
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "cause": {
+            "kind": "oom_kill"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "error": "execution run-1 is unknown",
+            "kind": "refused"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "oom_kills": {
+            "kills": 1
+          },
+          "readings": true
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "cause": {
+            "kind": "recovery_disabled"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "error": "the session is gone",
+            "kind": "restore_failed"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "oom_kills": {
+            "kills": 2,
+            "until": 1795900000
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "cause": {
+            "kind": "work_done"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "readings": true
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "kind": "restarts_elsewhere"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "oom_kills": {
+            "kills": 1
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "cause": {
+            "kind": "demo_stop"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          }
+        },
+        "at": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "base_workspace": null,
+        "checkout": {
+          "base": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "git_dir": "/home/user/src/repo-7/git_dir",
+          "state": "created"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": false,
+        "error": "error 7",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 10,
+        "parent": null,
+        "path": "/home/user/src/repo-7/path",
+        "repository_id": null,
+        "setup_skipped": false,
+        "space_state": {
+          "agent": {
+            "state": "running",
+            "turn": "working"
+          },
+          "presence": {
+            "state": "ready"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900780,
+        "state": "failed",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-7/path"
+        }
+      }
+    },
+    {
+      "error": "error 7",
+      "workspace": {
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "kind": "demo_replaced",
+            "name": "web"
+          },
+          "held_by": {
+            "left": 10,
+            "needed": 10,
+            "reason": "memory"
+          },
+          "oom_kills": {
+            "kills": 2,
+            "until": 1795900000
+          },
+          "readings": true
         },
         "at": {
           "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2251,12 +3934,13 @@
         "reserved": [],
         "workspace": {
           "asleep": {
+            "cause": {
+              "kind": "job_run_finished"
+            },
             "held_by": {
               "behind": "behind 8",
               "reason": "memory_kept"
-            },
-            "reason": "reason 8",
-            "wakes_when": "wakes_when 8"
+            }
           },
           "base_workspace": null,
           "branch": "fix-login",
@@ -2314,13 +3998,18 @@
       "workspace": {
         "agent": "agent 7",
         "asleep": {
+          "between_turns": true,
+          "cause": {
+            "kind": "job_untaken"
+          },
           "held_by": {
             "limit": "exhausted",
             "reason": "upstream_limit",
             "until": 1795900480
           },
-          "reason": "reason 8",
-          "wakes_when": "wakes_when 8"
+          "oom_kills": {
+            "kills": 1
+          }
         },
         "base_workspace": null,
         "branch": "fix-login",
@@ -2776,8 +4465,11 @@
         "state": "working"
       },
       "asleep": {
-        "reason": "reason 6",
-        "wakes_when": "wakes_when 6"
+        "cause": {
+          "cause": "shoal stop",
+          "kind": "job_rerun"
+        },
+        "readings": true
       },
       "base_workspace": {
         "branch": null,
@@ -2867,9 +4559,10 @@
       "sleep": "turn",
       "space_state": {
         "agent": {
-          "reason": "Memory pressure",
-          "state": "asleep",
-          "wakes_when": "memory frees"
+          "cause": {
+            "kind": "unknown"
+          },
+          "state": "asleep"
         },
         "presence": {
           "phase": "delivering",

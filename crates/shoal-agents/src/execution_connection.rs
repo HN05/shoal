@@ -6,7 +6,7 @@ use crate::control::ProtectionExt;
 use shoal_daemon_base::slow_record::Unit;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::agent_ends::{SessionEnd, StopCause};
+use shoal_protocol::agent_ends::{EndCause, SessionEnd};
 use shoal_protocol::executions::{Tier, TrackedAgent};
 use shoal_protocol::launches::LaunchSource;
 use shoal_protocol::slow_units::UnitKind;
@@ -104,10 +104,10 @@ pub struct Connected {
     /// The daemon stopped the command before it finished.
     stopped: bool,
     /// What the stop the daemon sent names as its cause.
-    stop_cause: Option<StopCause>,
+    stop_cause: Option<EndCause>,
     /// Why Shoal cancelled on its own the automatic restore the wrapper
     /// waited for, which the agent's exit alert reports.
-    restore_cancelled: Option<String>,
+    restore_cancelled: Option<EndCause>,
     stop: watch::Receiver<bool>,
     /// What the execution changes in the merge records once it ends.
     records: Option<RecordChange>,
@@ -570,11 +570,7 @@ async fn relay(
                     .await
                 {
                     Ok(()) => Control::ChildReleased,
-                    Err(error) => Control::Stop {
-                        reason: Some(format!("{error:#}")),
-                        removed: false,
-                        keep_place: false,
-                    },
+                    Err(error) => refusal(&error),
                 };
                 if let Some(cause) = refusal_cause(&control) {
                     sent_stop = true;
@@ -686,7 +682,7 @@ async fn relay(
                         return Ok(Ended::Detached);
                     }
                     Action::Stop(cancel) => {
-                        *restore_cancelled = cancel.unrequested_reason().map(str::to_owned);
+                        *restore_cancelled = cancel.unrequested_cause().cloned();
                         controls.send(&cancel.control()).await?;
                     }
                     Action::Finished(exit) => {
@@ -718,15 +714,7 @@ async fn register_again(
             let plan = Box::new(plan);
             (Control::Registered { plan }, skills)
         }
-        Err(error) => {
-            let reason = Some(format!("{error:#}"));
-            let stop = Control::Stop {
-                reason,
-                removed: false,
-                keep_place: false,
-            };
-            (stop, None)
-        }
+        Err(error) => (refusal(&error), None),
     }
 }
 
@@ -745,7 +733,7 @@ struct Stopping<'a> {
 struct PreparedStop {
     control: Control,
     recovery: Option<OverloadRecovery>,
-    cause: Option<StopCause>,
+    cause: Option<EndCause>,
 }
 
 /// Whether an overload stop's agent waits to be restored.
@@ -796,11 +784,11 @@ async fn prepare_overload_stop(
         .await
         .filter(|_| recovering);
     PreparedStop {
-        cause: Some(protection.cause()),
+        cause: Some(protection.cause.clone()),
         control: Control::OverloadStop {
             recover: recovering,
-            reason: protection.reason,
-            resumes_when: protection.resumes_when,
+            reason: protection.cause.to_string(),
+            protection,
         },
         recovery: Some(OverloadRecovery {
             recovering,
@@ -812,16 +800,13 @@ async fn prepare_overload_stop(
 /// A restart stops the agent as protection does, so wrappers of every
 /// release restore it, and recovers it whatever the overload policy.
 fn prepare_restart() -> PreparedStop {
-    let Protection {
-        reason,
-        resumes_when,
-    } = Protection::restart();
+    let protection = Protection::restart();
     PreparedStop {
-        cause: Some(StopCause::Restart),
+        cause: Some(protection.cause.clone()),
         control: Control::OverloadStop {
             recover: true,
-            reason,
-            resumes_when,
+            reason: protection.cause.to_string(),
+            protection,
         },
         recovery: Some(OverloadRecovery {
             recovering: true,
@@ -843,14 +828,11 @@ fn requested_stop(request: Option<StopRequest>, stopping: Stopping<'_>) -> Contr
                 removed: request.keeps_removed_agents(),
                 shutdown: request.before_shutdown(),
                 keep_place,
-                reason: Some(request.reason),
+                reason: request.cause.to_string(),
+                cause: request.cause,
             }
         }
-        request => Control::Stop {
-            keep_place,
-            reason: request.map(|request| request.reason),
-            removed: false,
-        },
+        request => Control::stop(request.map(|request| request.cause), false, keep_place),
     }
 }
 
@@ -889,11 +871,11 @@ async fn finish(
             .await;
     }
     let oom_kills = memory.map_or(0, |memory| memory.oom_kills);
-    let mut overload_reason = if agent.is_some() {
+    let mut overload_cause = if agent.is_some() {
         agents
             .agent_overload(&execution_id)
             .await
-            .map(|protection| protection.reason)
+            .map(|protection| protection.cause)
     } else {
         None
     };
@@ -941,10 +923,10 @@ async fn finish(
             .end_agent_session(daemon, &space.id, agent, &execution_id, exited, turn)
             .await;
     }
-    if (overload_reason.is_some() || restarting) && !handoff_claimed && complete {
+    if (overload_cause.is_some() || restarting) && !handoff_claimed && complete {
         execution_recovery::discard_handoff(agents, &space.id, &execution_id);
         agents.record_saved(&space.id).await;
-        overload_reason = None;
+        overload_cause = None;
     }
     let requeued = if let Some(agent) = &agent
         && let Some(exit) = failed_restore
@@ -973,12 +955,12 @@ async fn finish(
                 &agent.name,
                 code,
                 complete,
-                overload_reason
-                    .as_deref()
-                    .map(|reason| crate::control::OverloadEnd {
+                overload_cause
+                    .as_ref()
+                    .map(|cause| crate::control::OverloadEnd {
                         execution: &execution_id,
-                        reason,
-                        restore_cancelled: restore_cancelled.as_deref(),
+                        cause,
+                        restore_cancelled: restore_cancelled.as_ref(),
                     }),
                 oom_kills,
             )
@@ -1005,13 +987,19 @@ async fn finish(
     result.map(|_| ())
 }
 
-/// The cause a stop that refuses the wrapper's request names: the refusal's
-/// reason. None for any other control.
-fn refusal_cause(control: &Control) -> Option<StopCause> {
+/// The stop that refuses the wrapper's request for `error`.
+fn refusal(error: &anyhow::Error) -> Control {
+    let cause = EndCause::Refused {
+        error: format!("{error:#}"),
+    };
+    Control::stop(Some(cause), false, false)
+}
+
+/// The cause a stop that refuses the wrapper's request names. None for any
+/// other control.
+fn refusal_cause(control: &Control) -> Option<EndCause> {
     match control {
-        Control::Stop { reason, .. } => Some(StopCause::Requested {
-            reason: reason.clone().unwrap_or_default(),
-        }),
+        Control::Stop { cause, .. } => Some(cause.clone().unwrap_or(EndCause::Unknown)),
         _ => None,
     }
 }
@@ -1022,7 +1010,7 @@ fn refusal_cause(control: &Control) -> Option<StopCause> {
 struct Pause {
     reported: Option<ScopeMemory>,
     ended: Option<SessionEnd>,
-    sent: Option<StopCause>,
+    sent: Option<EndCause>,
 }
 
 /// Record that `agent`, which `execution` ran in `space`, stopped as its
@@ -1036,8 +1024,8 @@ async fn record_pause(
     pause: Pause,
 ) {
     let oom_kills = pause.reported.map_or(0, |memory| memory.oom_kills);
-    let ended = pause.ended.map(|end| StopCause::ended(end, oom_kills));
-    if ended == Some(StopCause::OomKill) {
+    let ended = pause.ended.map(|end| EndCause::ended(end, oom_kills));
+    if ended == Some(EndCause::OomKill) {
         agents.count_oom_kill(space, execution).await;
     }
     let stopped = AgentEvent {

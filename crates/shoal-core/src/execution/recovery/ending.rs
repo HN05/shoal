@@ -3,6 +3,7 @@ use std::path::Path;
 
 use super::{Record, Stop};
 use crate::state::AgentState;
+use shoal_protocol::agent_ends::EndCause;
 
 /// Operations on the client type [`Stop`] that only the `shoal` command uses.
 pub trait StopExt {
@@ -16,7 +17,7 @@ pub trait StopExt {
 impl StopExt for Stop {
     fn of(record: &Record, path: &Path) -> Self {
         Self {
-            reason: record.stop_reason.clone(),
+            cause: record.cause.clone(),
             at: saved_at(path),
         }
     }
@@ -26,10 +27,8 @@ impl StopExt for Stop {
             .at
             .map(|at| format!(" at {}", at.local_minutes()))
             .unwrap_or_default();
-        let reason = self
-            .reason
-            .as_deref()
-            .map(|reason| format!(" ({reason})"))
+        let reason = (self.cause.as_ref())
+            .map(|cause| format!(" ({cause})"))
             .unwrap_or_default();
         format!("This session stopped{at}{reason}; its subagents and background commands ended.")
     }
@@ -61,10 +60,6 @@ impl Ending<'_> {
     }
 }
 
-/// The stop reason of an agent the OOM killer ended, which its restore tells
-/// it whenever it stopped.
-pub const OOM_REASON: &str = "the OOM killer ended it";
-
 /// What an agent the OOM killer ended is told to do about it.
 const OOM_ADVICE: &str = "Use less memory, such as by running builds through `shoal run`.";
 
@@ -73,7 +68,7 @@ const OOM_ADVICE: &str = "Use less memory, such as by running builds through `sh
 /// otherwise `handoff` alone, so that it waits for what comes next. One the
 /// OOM killer ended is told of it either way.
 pub fn resumed_prompt(ending: Ending<'_>, handoff: Option<&str>) -> Option<String> {
-    let oom = (ending.stop).filter(|stop| stop.reason.as_deref() == Some(OOM_REASON));
+    let oom = (ending.stop).filter(|stop| stop.cause == Some(EndCause::OomKill));
     let told = match (ending.mid_turn(), ending.stop) {
         (true, stop) => {
             let stop = stop.map(|stop| format!("{} ", stop.describe()));

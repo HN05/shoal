@@ -125,8 +125,8 @@ impl Target {
         format!(
             "{}'s agent is stopped ({}) and resumes once {}",
             self.name(),
-            protection.reason,
-            protection.resumes_when,
+            protection.cause,
+            protection.wakes(),
         )
     }
 }

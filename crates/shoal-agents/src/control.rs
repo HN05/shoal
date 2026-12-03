@@ -6,7 +6,7 @@ use crate::execution::recovery::LastSessionExt;
 use rusqlite::OptionalExtension;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::agent_ends::StopCause;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_schedule::stopping::{Stop, StopOrder};
@@ -28,7 +28,7 @@ use crate::agent::ModelChoice;
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
 use crate::log;
-use crate::protocol::timing;
+use crate::protocol::{AwaitingRestore, timing};
 use crate::state::AgentState;
 use crate::state::TurnFailure;
 use shoal_daemon_base::alerts::AlertKind;
@@ -52,7 +52,7 @@ pub use stops::recorded as stop_recorded;
 /// Operations on the client type [`Protection`] that only the `shoal` command uses.
 pub trait ProtectionExt {
     /// Memory or CPU pressure.
-    fn load(reason: &str) -> Self;
+    fn load(pressure: Pressure) -> Self;
 
     /// `shoal restart`, whose wrapper restores the agent once its processes
     /// stop. Wrappers handle it as any protection stop they restore.
@@ -60,23 +60,19 @@ pub trait ProtectionExt {
 
     fn is_restart(&self) -> bool;
 
-    /// An idle agent the user is away from, which Shoal puts to sleep.
-    fn away() -> Self;
-
-    /// An idle agent Shoal puts to sleep to make room for queued work.
-    fn making_room() -> Self;
-
-    /// An idle stop for `reason`, whose restore waits for an update. Wrappers
-    /// handle it as any protection stop they restore.
-    fn idle(reason: &str) -> Self;
-
-    /// An agent whose turn ended while its space is blocked, whose restore
-    /// waits until nothing blocks the space.
-    fn blocked() -> Self;
+    /// An idle stop for `cause`, whose restore waits for what `cause` names
+    /// between turns. Wrappers handle it as any protection stop they
+    /// restore.
+    fn idle(cause: EndCause) -> Self;
 
     /// An idle agent whose turn retry waits for `failure` to pass, which
     /// Shoal puts to sleep until the retry's message restores it.
     fn retrying(failure: TurnFailure) -> Self;
+
+    /// The stop a reattaching wrapper waits to restore after. A wrapper from
+    /// before typed causes names it by text, which reads as the store's
+    /// migrations read what such a release recorded.
+    fn awaited(waiting: &AwaitingRestore) -> Self;
 
     /// Whether Shoal stopped the agent between turns, idle, blocked or
     /// waiting to retry its turn, not for load.
@@ -89,9 +85,6 @@ pub trait ProtectionExt {
     /// load or disk space caused; idle stops restore whatever it says.
     fn follows_overload_recovery(&self) -> bool;
 
-    /// What the stop's `agent_stopped` event names as its cause.
-    fn cause(&self) -> StopCause;
-
     /// Whether a done assignment cancels its restore. An idle stop's restore
     /// waits for an update all the same, since the agent ran until Shoal
     /// stopped it; a blocked one's would only restore an agent with nothing
@@ -100,70 +93,51 @@ pub trait ProtectionExt {
 }
 
 impl ProtectionExt for Protection {
-    fn load(reason: &str) -> Self {
+    fn load(pressure: Pressure) -> Self {
         Self {
-            reason: reason.into(),
-            resumes_when: crate::protocol::default_resumes_when(),
+            cause: pressure.cause(),
+            between_turns: false,
         }
     }
 
     fn restart() -> Self {
         Self {
-            reason: RESTART_REASON.into(),
-            resumes_when: "its processes stop".into(),
+            cause: EndCause::Restart,
+            between_turns: false,
         }
     }
 
     fn is_restart(&self) -> bool {
-        self.reason == RESTART_REASON
+        self.cause == EndCause::Restart
     }
 
-    fn away() -> Self {
-        Self::idle(AWAY_REASON)
-    }
-
-    fn making_room() -> Self {
-        Self::idle(ROOM_REASON)
-    }
-
-    fn idle(reason: &str) -> Self {
+    fn idle(cause: EndCause) -> Self {
         Self {
-            reason: reason.into(),
-            resumes_when: WAKES_ON_UPDATE.into(),
-        }
-    }
-
-    fn blocked() -> Self {
-        Self {
-            reason: BLOCKED_REASON.into(),
-            resumes_when: WAKES_UNBLOCKED.into(),
+            cause,
+            between_turns: true,
         }
     }
 
     fn retrying(failure: TurnFailure) -> Self {
-        let reason = match failure {
-            TurnFailure::RateLimited => LIMITED_REASON,
-            _ => FAILED_TURN_REASON,
-        };
-        Self {
-            reason: reason.into(),
-            resumes_when: wakes_between_turns(reason).into(),
-        }
+        Self::idle(match failure {
+            TurnFailure::RateLimited => EndCause::RateLimited,
+            _ => EndCause::TurnRetry,
+        })
     }
 
     fn is_idle(&self) -> bool {
-        [
-            AWAY_REASON,
-            ROOM_REASON,
-            BLOCKED_REASON,
-            LIMITED_REASON,
-            FAILED_TURN_REASON,
-        ]
-        .contains(&self.reason.as_str())
+        matches!(
+            self.cause,
+            EndCause::IdleSleep
+                | EndCause::MakingRoom
+                | EndCause::Blocked
+                | EndCause::RateLimited
+                | EndCause::TurnRetry
+        )
     }
 
     fn is_blocked(&self) -> bool {
-        self.reason == BLOCKED_REASON
+        self.cause == EndCause::Blocked
     }
 
     fn follows_overload_recovery(&self) -> bool {
@@ -174,61 +148,20 @@ impl ProtectionExt for Protection {
         !self.is_idle() || self.is_blocked()
     }
 
-    fn cause(&self) -> StopCause {
-        match self.reason.as_str() {
-            RESTART_REASON => StopCause::Restart,
-            AWAY_REASON => StopCause::IdleSleep,
-            ROOM_REASON => StopCause::MakingRoom,
-            BLOCKED_REASON => StopCause::Blocked,
-            LIMITED_REASON | FAILED_TURN_REASON => StopCause::TurnRetry,
-            reason => StopCause::Protection {
-                reason: reason.to_owned(),
-            },
+    fn awaited(waiting: &AwaitingRestore) -> Self {
+        match waiting {
+            AwaitingRestore::Protection(protection) => protection.clone(),
+            AwaitingRestore::Text {
+                reason,
+                resumes_when,
+            } => {
+                let cause = shoal_store::end_causes::cause(reason, Some(resumes_when));
+                Self {
+                    cause: serde_json::from_value(cause).unwrap_or(EndCause::Unknown),
+                    between_turns: shoal_store::end_causes::between_turns(resumes_when),
+                }
+            }
         }
-    }
-}
-
-/// The stop reason a restarted agent's wrapper shows and saves.
-const RESTART_REASON: &str = "restarted by shoal restart";
-
-/// The stop reason of an idle agent the user is away from.
-const AWAY_REASON: &str = "idle while the user is away";
-
-/// The stop reason of an idle agent put to sleep for queued work.
-const ROOM_REASON: &str = "making room for queued work";
-
-/// The stop reason of an agent whose turn ended while its space is blocked,
-/// which its recovery record keeps.
-pub const BLOCKED_REASON: &str = "its space is blocked";
-
-/// The stop reason of an idle agent whose turn a rate or usage limit
-/// ended, which waits for its turn retry.
-const LIMITED_REASON: &str = "its rate or usage limit is reached";
-
-/// The stop reason of an idle agent whose turn another API error ended,
-/// which waits for its turn retry.
-const FAILED_TURN_REASON: &str = "its last turn failed with an API error";
-
-/// What wakes an agent stopped between turns, which has nothing to do until
-/// then.
-pub const WAKES_ON_UPDATE: &str = "an update arrives for it";
-
-/// What wakes an agent stopped because its space is blocked.
-pub const WAKES_UNBLOCKED: &str = "nothing blocks its space";
-
-/// What wakes an agent stopped while a rate or usage limit stands.
-const WAKES_LIMIT_RESET: &str = "the limit resets and Shoal retries its turn";
-
-/// What wakes an agent stopped while its failed turn waits for a retry.
-const WAKES_TURN_RETRY: &str = "Shoal retries its turn";
-
-/// What wakes an agent Shoal stopped between turns for `reason`.
-pub fn wakes_between_turns(reason: &str) -> &'static str {
-    match reason {
-        BLOCKED_REASON => WAKES_UNBLOCKED,
-        LIMITED_REASON => WAKES_LIMIT_RESET,
-        FAILED_TURN_REASON => WAKES_TURN_RETRY,
-        _ => WAKES_ON_UPDATE,
     }
 }
 
@@ -293,8 +226,8 @@ impl Agent {
             anyhow::bail!(
                 "{} is stopped ({}) and resumes once {}; restore it now with shoal queue start {space}",
                 self.name,
-                protection.reason,
-                protection.resumes_when,
+                protection.cause,
+                protection.wakes(),
             );
         }
         anyhow::ensure!(
@@ -312,12 +245,12 @@ impl Agent {
 }
 
 /// The end of an agent's execution `execution`, which protection stopped
-/// for `reason`, with why Shoal cancelled its automatic restore on its own,
+/// for `cause`, with why Shoal cancelled its automatic restore on its own,
 /// if it did.
 pub struct OverloadEnd<'a> {
     pub execution: &'a ExecutionId,
-    pub reason: &'a str,
-    pub restore_cancelled: Option<&'a str>,
+    pub cause: &'a EndCause,
+    pub restore_cancelled: Option<&'a EndCause>,
 }
 
 impl Agents {
@@ -1012,7 +945,7 @@ impl Agents {
         pressure: Pressure,
         turns: HashMap<ExecutionId, Turn>,
     ) -> bool {
-        let protection = Protection::load(pressure.reason());
+        let protection = Protection::load(pressure);
         !(self.stop_agents_by_turn(daemon, &protection, Select::One(pressure), turns))
             .await
             .is_empty()
@@ -1139,7 +1072,7 @@ impl Agents {
         // Nothing presses an idle stop, so it waits for a record that
         // restores the agent.
         let handoff = stops::Handoff {
-            reason: &protection.reason,
+            cause: &protection.cause,
             turn,
             for_load: protection.follows_overload_recovery(),
             required: protection.is_idle(),
@@ -1155,8 +1088,8 @@ impl Agents {
                 self.stop_unrecorded(stopped, &error).await
             }
             Err(error) => {
-                let (name, reason) = (&stopped.name, &protection.reason);
-                log!("{name} not stopped for {reason}: {error:#}");
+                let (name, cause) = (&stopped.name, &protection.cause);
+                log!("{name} not stopped for {cause}: {error:#}");
                 None
             }
         }
@@ -1170,9 +1103,9 @@ impl Agents {
         mut stopped: StoppedAgent,
         error: &anyhow::Error,
     ) -> Option<StoppedAgent> {
-        let (name, reason) = (&stopped.name, &stopped.protection.reason);
-        log!("{name} stops for {reason} without automatic restore: {error:#}");
-        let request = crate::executions::StopRequest::unrecorded(reason);
+        let (name, cause) = (&stopped.name, &stopped.protection.cause);
+        log!("{name} stops for {cause} without automatic restore: {error:#}");
+        let request = crate::executions::StopRequest::unrecorded(cause);
         let connections = self.executions.connections().await;
         match connections.stop(&stopped.id, &request).await {
             Ok(true) => {
@@ -1181,7 +1114,7 @@ impl Agents {
             }
             Ok(false) => None,
             Err(error) => {
-                log!("{name} not stopped for {reason}: {error:#}");
+                log!("{name} not stopped for {cause}: {error:#}");
                 None
             }
         }
@@ -1280,15 +1213,11 @@ pub struct StoppedAgent {
 }
 
 /// The `protection` an agent stopped in `turn` restores after: one stopped
-/// between turns waits for what [`wakes_between_turns`] names for its
-/// reason, having nothing to do until then.
+/// between turns has nothing to do until what its cause names then.
 fn restored_after(protection: &Protection, turn: Option<AgentState>) -> Protection {
-    match turn {
-        Some(AgentState::Idle) => Protection {
-            reason: protection.reason.clone(),
-            resumes_when: wakes_between_turns(&protection.reason).into(),
-        },
-        _ => protection.clone(),
+    Protection {
+        between_turns: protection.between_turns || turn == Some(AgentState::Idle),
+        ..protection.clone()
     }
 }
 
@@ -1317,3 +1246,5 @@ where
 
 #[cfg(test)]
 mod process_proof_tests;
+#[cfg(test)]
+mod tests;

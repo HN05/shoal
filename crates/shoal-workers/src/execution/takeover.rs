@@ -224,9 +224,8 @@ pub(super) async fn register_again(
     match answer {
         Control::Registered { plan } => Ok(*plan),
         Control::Stop {
-            reason: Some(reason),
-            ..
-        } => bail!("the daemon refused the agent: {reason}"),
+            cause: Some(cause), ..
+        } => bail!("the daemon refused the agent: {cause}"),
         control => bail!("unexpected answer to the registration: {control:?}"),
     }
 }

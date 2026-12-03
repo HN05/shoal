@@ -134,12 +134,10 @@ fn a_stop_leaves_a_stopped_space_to_its_handler() {
     ));
     // A stop cancels the restore an asleep agent's wrapper waits for.
     let mut snapshot = shoal_protocol::test_support::states::stopped();
-    snapshot.agent.asleep = Some(shoal_protocol::model::Asleep {
-        reason: "idle".into(),
-        wakes_when: "a message arrives".into(),
-        keeps: Vec::new(),
-        held_by: None,
-    });
+    snapshot.agent.asleep = Some(shoal_protocol::model::Asleep::new(
+        shoal_protocol::agent_ends::EndCause::IdleSleep,
+        true,
+    ));
     let mut asleep = stopped;
     asleep.space_state = SpaceState::of(&snapshot);
     assert!(matches!(

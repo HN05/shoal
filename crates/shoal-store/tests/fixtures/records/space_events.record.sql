@@ -219,7 +219,7 @@ INSERT INTO space_events(space_id,record)
 INSERT INTO space_events(space_id,record)
     VALUES ('work','{"agent":{"cause":{"kind":"turn_retry"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
 INSERT INTO space_events(space_id,record)
-    VALUES ('work','{"agent":{"cause":{"kind":"protection","reason":"memory"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+    VALUES ('work','{"agent":{"cause":{"kind":"protection","reason":"critical memory pressure"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
 INSERT INTO space_events(space_id,record)
     VALUES ('work','{"agent":{"cause":{"kind":"restart"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
 INSERT INTO space_events(space_id,record)
@@ -239,7 +239,7 @@ INSERT INTO space_events(space_id,record)
 INSERT INTO space_events(space_id,record)
     VALUES ('work','{"agent":{"cause":{"kind":"removal"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
 INSERT INTO space_events(space_id,record)
-    VALUES ('work','{"agent":{"cause":{"kind":"requested","reason":"asked"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+    VALUES ('work','{"agent":{"cause":{"kind":"requested","reason":"its space moves to another machine"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
 INSERT INTO space_events(space_id,record)
     VALUES ('work','{"branch":"fix","cause":"manual","error":null,"kind":"thread_resolved","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace","thread":{"item":1,"name":"Question","number":"4.1","outcome":"done","space_number":4}}');
 INSERT INTO space_events(space_id,record)
@@ -306,3 +306,80 @@ INSERT INTO space_events(space_id,record)
     VALUES (NULL,'{"kind":"cleanup_ran","removed":["fix","talk"]}');
 INSERT INTO space_events(space_id,record)
     VALUES ('work','{"branch":"fix","cause":"manual","error":null,"kind":"progress_changed","name":"fix","path":"/work/fix","progress":{"blockers":[{"kind":"issue","name":"#3","reason":"needs a fix","recorded":{"dependency":{"issue":"https://forge.example/team/repo/issues/3","state":"writing"}},"target":"https://forge.example/team/repo/issues/9"},{"kind":"issue","name":"#3","reason":"needs a fix","recorded":{"dependency":{"issue":"https://forge.example/team/repo/issues/3","state":"written"}},"target":"https://forge.example/team/repo/issues/9"},{"kind":"issue","name":"#3","reason":"needs a fix","recorded":{"dependency":{"issue":"https://forge.example/team/repo/issues/3","state":"existing"}},"target":"https://forge.example/team/repo/issues/9"},{"kind":"issue","name":"#3","reason":"needs a fix","recorded":{"section":{"issue":"https://forge.example/team/repo/issues/3","state":"listing"}},"target":"https://forge.example/team/repo/issues/9"},{"kind":"issue","name":"#3","reason":"needs a fix","recorded":{"section":{"issue":"https://forge.example/team/repo/issues/3","state":"listed"}},"target":"https://forge.example/team/repo/issues/9"},{"kind":"issue","name":"#3","reason":"needs a fix","recorded":{"shoal_only":{"reason":"setting"}},"target":"https://forge.example/team/repo/issues/9"},{"kind":"issue","name":"#3","reason":"needs a fix","recorded":{"shoal_only":{"reason":"unassigned"}},"target":"https://forge.example/team/repo/issues/9"}],"current":null,"status":null,"steps":[],"updated_at":1795912803},"repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+    VALUES ('work','{"agent":{"cause":{"kind":"idle_sleep"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"making_room"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"blocked"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"rate_limited"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"turn_retry"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"pressure","load":"memory"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"pressure","load":"cpu"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"disk_space","path":"/home","free_bytes":1073741824,"stop_gib":2,"resume_gib":5},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"restart"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"unrecorded","cause":{"kind":"pressure","load":"memory"}},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"user_stop"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"restore_cancelled"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"moving"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"taken_over"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"repair"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"conversion"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"handoff"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"removal"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"shutdown"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"daemon_stop"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"walked_away"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"machine_sleep"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"machine_pause"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"machine_down"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"signal","signal":"SIGHUP","reached":"wrapper"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"signal","signal":"SIGTERM","reached":"agent"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"signal","signal":"SIGKILL","reached":"agent"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"oom_kill"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"refused","error":"execution run-1 is unknown"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"recovery_disabled"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"restore_failed","error":"the session is gone"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"work_done"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"restarts_elsewhere"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"demo_stop"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"demo_replaced","name":"web"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"job_run_finished"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"job_untaken"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"job_rerun","cause":"shoal stop"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"unknown"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');

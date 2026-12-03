@@ -1,4 +1,5 @@
 //! Running agents, their reported state and sessions.
+use crate::agent_ends::{EndCause, Wake};
 use crate::state::AgentState;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -17,12 +18,23 @@ pub struct AgentStatus {
     pub prompt_cache_expires_at: Option<crate::time::UnixTime>,
 }
 
-/// Why protection stopped an agent, and what its automatic restore waits for.
+/// Why protection stopped an agent, which its automatic restore follows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Protection {
-    pub reason: String,
-    /// Completes "once …"; recovery also waits for every other signal.
-    pub resumes_when: String,
+    pub cause: EndCause,
+    /// It stopped idle between turns, with nothing to do until an update.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub between_turns: bool,
+}
+
+impl Protection {
+    /// What its waiting wrapper restores it after, which completes "once
+    /// …". Recovery also waits for every other signal.
+    pub fn wakes(&self) -> Wake {
+        // A wrapper restores an agent load stopped only while recovery
+        // takes healthy readings.
+        self.cause.wakes(self.between_turns, true)
+    }
 }
 
 /// Why Shoal put a space's agent to sleep and what wakes it: an asleep
@@ -30,9 +42,18 @@ pub struct Protection {
 /// one, which waits for `shoal resume`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Asleep {
-    pub reason: String,
-    /// Completes "wakes once …".
-    pub wakes_when: String,
+    pub cause: EndCause,
+    /// It stopped idle between turns, with nothing to do until an update.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub between_turns: bool,
+    /// Whether the healthy readings of `[machine.overload.recovery]` hold
+    /// back its restore.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub readings: bool,
+    /// The OOM kills of its agent since it last finished a turn, which name
+    /// the sleep instead of its cause.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oom_kills: Option<OomBackoff>,
     /// The leases the agent keeps while it sleeps, which a space's status
     /// shows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -42,6 +63,58 @@ pub struct Asleep {
     /// slot or room frees.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held_by: Option<super::queue::HeldBy>,
+}
+
+/// The OOM kills of an asleep agent, and the backoff they make its restore
+/// wait out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OomBackoff {
+    pub kills: u32,
+    /// When its restore may start, while that lies ahead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<crate::time::UnixTime>,
+}
+
+impl Asleep {
+    /// An agent asleep for `cause`, which stopped `between_turns`, with
+    /// nothing else known.
+    pub fn new(cause: EndCause, between_turns: bool) -> Self {
+        Self {
+            cause,
+            between_turns,
+            readings: false,
+            oom_kills: None,
+            keeps: Vec::new(),
+            held_by: None,
+        }
+    }
+
+    /// Why it sleeps: its OOM kills while it has any, else its cause.
+    pub fn reason(&self) -> String {
+        match self.oom_kills.map(|oom| oom.kills) {
+            Some(1) => "OOM-killed once".to_owned(),
+            Some(kills) => format!("OOM-killed {kills} times"),
+            None => self.cause.to_string(),
+        }
+    }
+
+    /// What wakes it, which completes "wakes once …": after its OOM backoff
+    /// while that lasts, and once memory recovers besides what it waits for
+    /// while the healthy readings hold its restore back.
+    pub fn wakes_when(&self) -> String {
+        let wakes = self.cause.wakes(self.between_turns, self.readings);
+        let Some(oom) = self.oom_kills else {
+            return wakes.to_string();
+        };
+        let after = (oom.until)
+            .map(|until| format!(" after {}", until.local_minutes()))
+            .unwrap_or_default();
+        match (self.readings, wakes) {
+            (false, wakes) => format!("{wakes}{after}"),
+            (true, Wake::Queue) => format!("memory recovers{after}"),
+            (true, wakes) => format!("{wakes} and memory recovers{after}"),
+        }
+    }
 }
 
 /// A lease an asleep agent keeps.
@@ -111,3 +184,6 @@ pub struct AgentSession {
     pub agent: crate::agent::Agent,
     pub session: AgentSessionId,
 }
+
+#[cfg(test)]
+mod tests;

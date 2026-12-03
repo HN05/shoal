@@ -4,6 +4,7 @@
 use crate::execution::recovery::RecordExt;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_protocol::agent_ends::EndCause;
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -93,11 +94,7 @@ pub enum Stopped {
 impl Stopped {
     fn of(record: Option<&recovery::Record>) -> Self {
         match record {
-            Some(record)
-                if record.stop_reason.as_deref() == Some(crate::control::BLOCKED_REASON) =>
-            {
-                Self::Blocked
-            }
+            Some(record) if record.cause == Some(EndCause::Blocked) => Self::Blocked,
             Some(record) if record.between_turns() => Self::BetweenTurns,
             Some(record) if record.for_load => Self::ForLoad,
             Some(_) | None => Self::MidTurn,

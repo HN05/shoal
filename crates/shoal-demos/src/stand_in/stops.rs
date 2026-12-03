@@ -15,7 +15,7 @@ impl Stops for Recorded {
     fn ask_to_stop(
         &self,
         executions: Vec<ExecutionId>,
-        _: String,
+        _: shoal_protocol::agent_ends::EndCause,
     ) -> BoxFuture<'_, Vec<ExecutionId>> {
         self.0.asked_to_stop.lock().unwrap().extend(executions);
         self.0.acted.notify_waiters();

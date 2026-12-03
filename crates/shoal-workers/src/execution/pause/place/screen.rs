@@ -46,8 +46,8 @@ pub(super) enum Wake {
 impl Screen {
     pub(super) fn new(protection: &Protection) -> Self {
         Self {
-            reason: protection.reason.clone(),
-            resumes_when: protection.resumes_when.clone(),
+            reason: protection.cause.to_string(),
+            resumes_when: protection.wakes().to_string(),
             notes: Vec::new(),
             wake: None,
             drawn: 0,

@@ -72,7 +72,7 @@ fn details_name_what_each_entry_is_about() {
         details(serde_json::json!({"kind": "agent_stopped",
             "agent": {"name": "claude", "execution_id": "e", "exit_code": null,
             "cause": {"kind": "signal", "signal": "SIGTERM", "reached": "agent"}}})),
-        "claude, SIGTERM to its agent"
+        "claude, its session was terminated"
     );
     assert_eq!(
         details(

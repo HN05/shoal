@@ -8,6 +8,7 @@ use std::{collections::HashSet, time::Duration};
 
 use anyhow::Result;
 use futures_util::future::join_all;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::hub::packages::{Destination, Handed, Handing, Leaving};
 use tokio::time::Instant;
 
@@ -15,7 +16,7 @@ use crate::Agents;
 use crate::daemon::Daemon;
 use crate::execution::recovery;
 use crate::execution::recovery::Saved;
-use crate::executions::{Save, StopRequest};
+use crate::executions::StopRequest;
 use crate::log;
 use crate::model::Space;
 use crate::protocol::QueuedLaunches;
@@ -61,19 +62,13 @@ pub enum Shutdown {
 
 impl Shutdown {
     fn request(self) -> StopRequest {
-        let reason = match self {
-            Self::System => "the system is shutting down",
-            Self::Daemon => "the Shoal daemon is stopping",
-            Self::Away => "the user walked away from this machine",
-            Self::Sleep => "this machine is going to sleep",
-            Self::Pause => "the user paused this machine",
-        };
-        match self {
-            Self::System | Self::Daemon => StopRequest::shutdown(reason),
-            Self::Away | Self::Sleep | Self::Pause => {
-                StopRequest::requested(reason, Save::Shutdown)
-            }
-        }
+        StopRequest::shutdown(match self {
+            Self::System => EndCause::Shutdown,
+            Self::Daemon => EndCause::DaemonStop,
+            Self::Away => EndCause::WalkedAway,
+            Self::Sleep => EndCause::MachineSleep,
+            Self::Pause => EndCause::MachinePause,
+        })
     }
 
     /// When the work stopped, as the user's notifications say it.

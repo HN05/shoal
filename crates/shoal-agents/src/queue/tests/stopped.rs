@@ -186,7 +186,7 @@ async fn entry(fixture: &Fixture, execution: &str) -> QueueEntry {
 
 /// The record of an agent load stopped mid-turn.
 const LOAD_STOPPED: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped",
-    "stop_reason":"critical memory pressure","for_load":true}"#;
+    "cause":{"kind":"pressure","load":"memory"},"for_load":true}"#;
 
 /// Leave the restores of agents load stopped mid-turn in each of
 /// `workspaces`, as their sessions' end requested them, to the daemon.
@@ -236,11 +236,11 @@ async fn a_daemon_started_restore_after_a_load_stop_waits_for_healthy_readings()
 
 /// The record of an agent the OOM killer ended mid-turn.
 const OOM_KILLED: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped",
-    "stop_reason":"the OOM killer ended it"}"#;
+    "cause":{"kind":"oom_kill"}}"#;
 
 /// The record of an agent the OOM killer ended between turns.
 const OOM_KILLED_IDLE: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped",
-    "turn":"idle","stop_reason":"the OOM killer ended it"}"#;
+    "turn":"idle","cause":{"kind":"oom_kill"}}"#;
 
 /// Leave the restore of an agent the OOM killer ended mid-turn in
 /// `workspace`, killed `kills` times since its last finished turn, the last

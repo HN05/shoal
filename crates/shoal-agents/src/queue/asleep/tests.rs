@@ -46,8 +46,14 @@ fn reading_more_asleep_agents_runs_no_more_statements() {
 fn a_first_kill_the_store_did_not_count_waits_for_no_backoff() {
     let now = crate::time::UnixTime::from_seconds(1_000_000);
     let mut entry = StoredEntry::new("worker".parse().unwrap(), "claude".into(), now);
-    entry.stop_reason = Some(crate::execution::recovery::OOM_REASON.into());
+    entry.cause = Some(EndCause::OomKill);
     let asleep = described(entry, None, None, now, false);
-    assert_eq!(asleep.reason, "OOM-killed once");
-    assert_eq!(asleep.wakes_when, WAKES_IN_QUEUE);
+    assert_eq!(asleep.reason(), "OOM-killed once");
+    assert_eq!(
+        asleep.oom_kills,
+        Some(crate::model::OomBackoff {
+            kills: 1,
+            until: None
+        })
+    );
 }

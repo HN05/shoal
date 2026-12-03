@@ -140,7 +140,7 @@ fn a_chat_shoal_brings_back_is_listed_asleep_with_what_wakes_it() {
         let agent = match &asleep {
             serde_json::Value::Null => serde_json::json!({"state": "running"}),
             asleep => {
-                serde_json::json!({"state": "asleep", "reason": asleep["reason"], "wakes_when": asleep["wakes_when"]})
+                serde_json::json!({"state": "asleep", "cause": asleep["cause"]})
             }
         };
         serde_json::from_value(serde_json::json!({
@@ -152,8 +152,8 @@ fn a_chat_shoal_brings_back_is_listed_asleep_with_what_wakes_it() {
         .unwrap()
     };
     let asleep = serde_json::json!({
-        "reason": "critical memory pressure",
-        "wakes_when": "an update arrives for it",
+        "cause": {"kind": "pressure", "load": "memory"},
+        "between_turns": true,
     });
     let chats = [
         chat("asleep", asleep),
@@ -288,11 +288,11 @@ fn the_inbox_shows_what_each_state_asks_of_the_user() {
             "needs input  needs input",
             "blocked      blocked           issue https://forge.example/o/r/issues/1: Needs it",
             "failed       failed setup",
-            "asleep       stopped asleep    idle; wakes once a message arrives                  wake it now with shoal attach 8 or shoal queue start 8",
+            "asleep       stopped asleep    idle while the user is away; wakes once an update arrives for it  wake it now with shoal attach 8 or shoal queue start 8",
             "ready        ready",
             "needs input  chat needs input",
             "blocked      chat blocked      issue https://forge.example/o/r/issues/1: Needs it",
-            "asleep       chat asleep       idle; wakes once a message arrives                  wake it now with shoal attach 28 or shoal queue start 28",
+            "asleep       chat asleep       idle while the user is away; wakes once an update arrives for it  wake it now with shoal attach 28 or shoal queue start 28",
             "ready        chat ready",
             "finished     chat done",
         ]

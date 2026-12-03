@@ -4,6 +4,7 @@
 use crate::control::ProtectionExt;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::space_names::SpaceName;
 use std::collections::HashMap;
 
@@ -117,11 +118,11 @@ impl Agents {
     ) -> Result<Option<Chosen>> {
         let id = &candidate.workspace_id;
         let protection = if daemon.completions().space_blocked(id).await? {
-            Protection::blocked()
+            Protection::idle(EndCause::Blocked)
         } else if !candidate.light
             && (self.sleeps_at(daemon, id, candidate.turn.since).await?).is_some_and(|at| at <= now)
         {
-            Protection::away()
+            Protection::idle(EndCause::IdleSleep)
         } else {
             return Ok(None);
         };

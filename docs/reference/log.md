@@ -35,8 +35,10 @@ A space's log shows these events of the space:
 - its agent's starts, stops and exits. Each names the agent's `mode`, null for
   an agent whose execution was gone when Shoal began recording it. A start
   names its launch's source, such as `manual` for `shoal start`'s. A stop names
-  its cause, such as idle sleep, `shoal stop` or `SIGTERM to its agent`, which
-  the daemon's log also records. An exit gives the exit code;
+  its cause, such as `idle while the user is away`, `stopped by shoal stop` or
+  `its session was terminated`, which the daemon's log also records. With
+  `--json`, the cause is a value with its `kind`, such as `idle_sleep`. An exit
+  gives the exit code;
 - a restore of its agent that failed before the agent started, with the
   wrapper's exit code and error;
 - its ready marks, its completion, and the withdrawal of each;

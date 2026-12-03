@@ -4,6 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::AgentRecords;
+use crate::agent_ends::EndCause;
 use crate::state::{AgentState, ExecutionState, QueueState};
 
 shoal_states::states!(
@@ -16,7 +17,7 @@ shoal_states::states!(
     }
 );
 
-/// Where the space's own agent is. A sleep carries its cause as free text.
+/// Where the space's own agent is. A sleep carries its cause.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum AgentStage {
@@ -39,11 +40,7 @@ pub enum AgentStage {
     /// The daemon restarted and its agent's wrapper has not reattached.
     Unknown,
     /// Shoal stopped it and restores it on its own.
-    Asleep {
-        reason: String,
-        /// Completes "wakes once …".
-        wakes_when: String,
-    },
+    Asleep { cause: EndCause },
     /// It stopped with a session saved, which waits for `shoal resume`.
     Stopped,
 }
@@ -66,8 +63,7 @@ impl AgentStage {
         }
         if let Some(asleep) = &records.asleep {
             return Self::Asleep {
-                reason: asleep.reason.clone(),
-                wakes_when: asleep.wakes_when.clone(),
+                cause: asleep.cause.clone(),
             };
         }
         // A turn stays recorded only while what reported it runs, so a

@@ -16,7 +16,7 @@ use crate::model::Execution;
 use crate::state::ExecutionState;
 use crate::terminal::detached_start_environment;
 use shoal_daemon_base::events::{AgentEvent, EventKind};
-use shoal_protocol::agent_ends::StopCause;
+use shoal_protocol::agent_ends::EndCause;
 
 impl Agents {
     /// Forget the unknown executions of an earlier boot.
@@ -103,7 +103,7 @@ impl Agents {
             exit_code: None,
             oom_kills: 0,
             source: None,
-            cause: Some(StopCause::MachineDown),
+            cause: Some(EndCause::MachineDown),
         };
         let kind = EventKind::AgentStopped;
         let space = &execution.space_id;
@@ -132,17 +132,13 @@ impl Agents {
         let place = execution.origin.clone();
         let record = Record {
             turn: self.reported_turn(&execution.id).await,
-            ..Record::new(&agent, Some(MACHINE_DOWN_REASON), Stage::Stopping, place)
+            ..Record::new(&agent, Some(&EndCause::MachineDown), Stage::Stopping, place)
         };
         let (paths, space) = (&self.paths, &execution.space_id);
         let path = recovery::save_stopping(paths, space, &execution.id, record)?;
         Record::load(&path)
     }
 }
-
-/// The stop reason of an agent its machine going down ended, which its
-/// restore tells it.
-const MACHINE_DOWN_REASON: &str = "its machine went down";
 
 /// Whether the execution's wrapper, and its child when recorded, ran in an
 /// earlier boot. One without a recorded wrapper may have run in this one.

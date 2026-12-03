@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_store::Write;
 use shoal_store::records::Json;
 use std::collections::HashMap;
@@ -19,42 +20,40 @@ use crate::time::UnixTime;
 use std::path::{Path, PathBuf};
 
 shoal_store::stored_record! {
-    /// Why protection stopped an agent, and what its restore waits for.
+    /// Why protection stopped an agent, which its restore follows.
     pub StopRecord(StoredStop) in agent_stops.record;
     schema = crate::SCHEMA;
-    samples = vec![StoredStop {
-        reason: "memory is low".into(),
-        resumes_when: "memory is free".into(),
-    }];
+    samples = tests::samples();
 }
 
 /// What a stop's row keeps of its [`Protection`].
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct StoredStop {
-    reason: String,
-    resumes_when: String,
+    cause: EndCause,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    between_turns: bool,
 }
 
 impl StoredStop {
     fn of(protection: &Protection) -> Json<StopRecord> {
         let Protection {
-            reason,
-            resumes_when,
+            cause,
+            between_turns,
         } = protection.clone();
         Json::new(Self {
-            reason,
-            resumes_when,
+            cause,
+            between_turns,
         })
     }
 
     fn protection(self) -> Protection {
         let Self {
-            reason,
-            resumes_when,
+            cause,
+            between_turns,
         } = self;
         Protection {
-            reason,
-            resumes_when,
+            cause,
+            between_turns,
         }
     }
 }
@@ -107,10 +106,10 @@ impl std::fmt::Display for Unrecorded {
 }
 
 /// What a stop saves for the agent's restore before it is delivered: the
-/// reason and turn its recovery record keeps, whether load or free disk
+/// cause and turn its recovery record keeps, whether load or free disk
 /// space stops it, and whether the stop goes only with it saved.
 pub struct Handoff<'a> {
-    pub reason: &'a str,
+    pub cause: &'a EndCause,
     pub turn: Option<AgentState>,
     pub for_load: bool,
     pub required: bool,
@@ -370,7 +369,7 @@ impl Agents {
             &agent.workspace_id,
             id,
             &agent.tracked(),
-            Some(handoff.reason),
+            Some(handoff.cause),
             handoff.turn,
         )
         .context("save the agent's recovery record");

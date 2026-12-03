@@ -8,6 +8,7 @@ use super::{
 use crate::daemon::{log, runner_service::JobStop};
 use crate::protocol::{Exit, QueuedLaunches};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::space_names::SpaceSelector;
 use std::collections::HashSet;
 
@@ -105,7 +106,7 @@ impl Manager {
                     {
                         let request = StopRequest {
                             save: Save::Everything,
-                            ..StopRequest::shutdown("the Shoal daemon stopped")
+                            ..StopRequest::shutdown(EndCause::DaemonStop)
                         };
                         return self
                             .agents

@@ -293,24 +293,10 @@ fn space_events() -> Vec<Value> {
             "udid": null}}),
         )
     }));
-    let stops = [
-        json!({"kind": "idle_sleep"}),
-        json!({"kind": "making_room"}),
-        json!({"kind": "blocked"}),
-        json!({"kind": "turn_retry"}),
-        json!({"kind": "protection", "reason": "memory"}),
-        json!({"kind": "restart"}),
-        json!({"kind": "signal", "signal": "SIGHUP", "reached": "wrapper"}),
-        json!({"kind": "signal", "signal": "SIGTERM", "reached": "agent"}),
-        json!({"kind": "signal", "signal": "SIGKILL", "reached": "agent"}),
-        json!({"kind": "oom_kill"}),
-        json!({"kind": "machine_down"}),
-        json!({"kind": "shutdown"}),
-        json!({"kind": "user_stop"}),
-        json!({"kind": "removal"}),
-        json!({"kind": "requested", "reason": "asked"}),
-    ];
-    events.extend(stops.map(|cause| {
+    let stops = (shoal_protocol::test_support::end_causes::samples().iter())
+        .map(|cause| serde_json::to_value(cause).unwrap())
+        .collect::<Vec<_>>();
+    events.extend(stops.into_iter().map(|cause| {
         workspace(json!({"kind": "agent_stopped", "agent": {"name": "claude",
             "execution_id": "run-1", "exit_code": null, "mode": "worker", "cause": cause}}))
     }));

@@ -124,8 +124,10 @@ states!(
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Record {
     pub agent: crate::agent::Agent,
+    /// Why it stopped; unknown for an agent a wrapper of an earlier release
+    /// saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stop_reason: Option<String>,
+    pub cause: Option<crate::agent_ends::EndCause>,
     /// Unknown for records saved before stages existed, which may come from
     /// either side of the stop.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -208,7 +210,7 @@ pub struct Copied {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Stop {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
+    pub cause: Option<crate::agent_ends::EndCause>,
     /// When its recovery record was saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<crate::time::UnixTime>,

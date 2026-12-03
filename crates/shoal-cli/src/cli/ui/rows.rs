@@ -431,10 +431,10 @@ pub fn asleep_label(asleep: &Asleep) -> String {
     match &asleep.held_by {
         Some(held) => format!(
             "{}; due to wake, held by {}",
-            asleep.reason,
+            asleep.reason(),
             held_by_label(held)
         ),
-        None => format!("{}; wakes once {}", asleep.reason, asleep.wakes_when),
+        None => format!("{}; wakes once {}", asleep.reason(), asleep.wakes_when()),
     }
 }
 

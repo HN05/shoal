@@ -1,0 +1,3 @@
+-- An agent's stop names its cause as a typed value instead of text: an
+-- agent_stopped event's protection and requested causes, and a removed
+-- space's stopped agents and last sessions. The preparation rewrites them.

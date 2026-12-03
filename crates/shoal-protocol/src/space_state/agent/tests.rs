@@ -1,14 +1,15 @@
 use super::*;
+use crate::agent_ends::EndCause;
 use crate::model::Asleep;
 use crate::space_state::PendingStart;
 
 fn asleep() -> Asleep {
-    Asleep {
-        reason: "memory pressure".to_owned(),
-        wakes_when: "memory frees".to_owned(),
-        keeps: Vec::new(),
-        held_by: None,
-    }
+    Asleep::new(
+        EndCause::Pressure {
+            load: crate::agent_ends::Load::Memory,
+        },
+        false,
+    )
 }
 
 fn queued(kind: StartKind, state: QueueState) -> Option<PendingStart> {
@@ -56,7 +57,7 @@ fn a_begun_restart_outranks_the_execution_it_replaces() {
 }
 
 #[test]
-fn an_asleep_agent_carries_why_and_what_wakes_it() {
+fn an_asleep_agent_carries_its_cause() {
     let records = AgentRecords {
         asleep: Some(asleep()),
         queued: queued(StartKind::Restore, QueueState::Queued),
@@ -66,8 +67,9 @@ fn an_asleep_agent_carries_why_and_what_wakes_it() {
     assert_eq!(
         AgentStage::of(&records),
         AgentStage::Asleep {
-            reason: "memory pressure".to_owned(),
-            wakes_when: "memory frees".to_owned(),
+            cause: EndCause::Pressure {
+                load: crate::agent_ends::Load::Memory,
+            },
         }
     );
 }

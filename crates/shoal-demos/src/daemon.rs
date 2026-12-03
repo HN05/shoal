@@ -1,5 +1,6 @@
 //! What demos need of the rest of the daemon, one interface per capability
 //! of the subsystem that provides it.
+use shoal_protocol::agent_ends::EndCause;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 
@@ -58,12 +59,12 @@ pub trait Executions: Send + Sync {
 /// The stops of executions and of their processes.
 #[interface]
 pub trait Stops: Send + Sync {
-    /// Ask the connected wrappers among `executions` to stop for `reason`,
+    /// Ask the connected wrappers among `executions` to stop for `cause`,
     /// saving nothing, and return the rest.
     fn ask_to_stop(
         &self,
         executions: Vec<ExecutionId>,
-        reason: String,
+        cause: EndCause,
     ) -> BoxFuture<'_, Vec<ExecutionId>>;
 
     /// Stop the verified processes of `execution`, whose wrapper is away,

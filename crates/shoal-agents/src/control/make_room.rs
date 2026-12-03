@@ -3,6 +3,7 @@
 //! no idle turn until it has worked one, so it finishes that turn before it can
 //! sleep for room again.
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::agent_ends::EndCause;
 use shoal_schedule::priority::Priority;
 use std::collections::HashMap;
 
@@ -86,7 +87,7 @@ impl Agents {
             };
             let sleeper = sleepers.remove(index);
             let stop = Chosen {
-                protection: Protection::making_room(),
+                protection: Protection::idle(EndCause::MakingRoom),
                 turn: sleeper.candidate.turn,
                 interacted_at: sleeper.candidate.interacted_at,
             };

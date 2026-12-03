@@ -605,7 +605,7 @@ pub struct AgentEvent {
     /// What stopped it, on a stop; absent where the stop's cause is not
     /// known, as for one a wrapper of an earlier release reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cause: Option<crate::agent_ends::StopCause>,
+    pub cause: Option<crate::agent_ends::EndCause>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

@@ -93,7 +93,15 @@ async fn load_leaves_a_light_chats_agent_running_while_disk_space_stops_it() {
             .await
     );
     assert!(!*execution.stop.borrow());
-    let protection = Protection::load("low disk space");
+    let protection = Protection {
+        cause: shoal_protocol::agent_ends::EndCause::DiskSpace {
+            path: "/".into(),
+            free_bytes: 0,
+            stop_gib: 2,
+            resume_gib: 5,
+        },
+        between_turns: false,
+    };
     let stopped = (fixture
         .agents
         .stop_agents_for_disk_space(daemon, &protection))
@@ -197,7 +205,7 @@ async fn load_stops_a_light_agent_below_the_heavy_one_it_stops() {
 
     let stopped = (fixture.agents.stop_agents_by_turn(
         &*fixture.daemon,
-        &Protection::load("critical memory pressure"),
+        &Protection::load(Pressure::Memory),
         Select::One(Pressure::Memory),
         fixture.agents.agent_turns().await.unwrap(),
     ))

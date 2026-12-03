@@ -20,8 +20,8 @@ use crate::{
     paths::Paths,
     process::identity::Identity,
     protocol::{
-        self, Body, Control, ExecutionEvent, ExecutionMethod, Method, Reattach, Request, Response,
-        timing,
+        self, AwaitingRestore, Body, Control, ExecutionEvent, ExecutionMethod, Method, Reattach,
+        Request, Response, timing,
     },
 };
 
@@ -137,7 +137,7 @@ impl Link {
         if let Some(reattach) = &mut self.reattach
             && reattach.armed.is_some()
         {
-            reattach.request.awaiting_restore = Some(protection);
+            reattach.request.awaiting_restore = Some(AwaitingRestore::Protection(protection));
         } else {
             self.disarm();
         }

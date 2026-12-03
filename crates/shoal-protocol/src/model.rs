@@ -25,7 +25,7 @@ mod workspaces;
 
 pub use actors::Actor;
 pub use agents::{
-    AgentSession, AgentStatus, Asleep, KeptKind, KeptLease, Protection, RunningAgent,
+    AgentSession, AgentStatus, Asleep, KeptKind, KeptLease, OomBackoff, Protection, RunningAgent,
 };
 pub use chats::{ChatHome, chat_mode};
 pub use checkpoints::{Checkpoint, CheckpointCause, RestoredCheckpoint};

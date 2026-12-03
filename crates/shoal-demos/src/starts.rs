@@ -10,6 +10,7 @@ mod follow_ups;
 mod provide;
 mod records;
 
+use shoal_protocol::agent_ends::EndCause;
 use std::collections::BTreeMap;
 
 use anyhow::{Result, bail};
@@ -176,8 +177,10 @@ impl Demos {
                 Replacement::Done => return Ok(()),
                 Replacement::Stop(execution) => {
                     let _operation = self.gates.operation().await;
-                    let reason = format!("replaced by another start of demo {name}");
-                    (self.stop_executions(daemon, vec![execution.clone()], reason)).await?;
+                    let cause = EndCause::DemoReplaced {
+                        name: name.to_string(),
+                    };
+                    (self.stop_executions(daemon, vec![execution.clone()], cause)).await?;
                     asked = Some((execution, UnixTime::now()));
                 }
                 Replacement::Wait { until } => changes.wait_until(until).await?,

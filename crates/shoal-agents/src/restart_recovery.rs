@@ -316,10 +316,7 @@ impl Agents {
             execution,
             record,
         } = interrupted;
-        let reason = record
-            .stop_reason
-            .as_deref()
-            .map_or(String::new(), |reason| format!(" ({reason})"));
+        let reason = (record.cause.as_ref()).map_or(String::new(), |cause| format!(" ({cause})"));
         daemon.alerts().notify_space(&space.name, &space.id,
             AlertKind::RecoveryBlocked,
             format!(

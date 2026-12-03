@@ -166,8 +166,8 @@ pub(super) fn commands_only<C: Prints<StoppedCommands>>(
     ctx.show(report.clone(), |_| {})
 }
 
-pub(super) fn restoring(agent: impl Display, reason: &str) {
-    eprintln!("shoal: restoring {agent}, stopped: {reason}");
+pub(super) fn restoring(agent: impl Display, cause: impl Display) {
+    eprintln!("shoal: restoring {agent}, stopped: {cause}");
 }
 
 pub(super) fn continuing(agent: impl Display) {

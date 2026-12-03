@@ -8,8 +8,21 @@ use crate::{
 };
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::agent_ends::{EndCause, EndingSignal, Load, SessionEnd, SignalTarget};
 use shoal_protocol::sessions::Origin;
 use std::{collections::BTreeMap, ffi::OsString};
+
+fn memory() -> EndCause {
+    EndCause::Pressure { load: Load::Memory }
+}
+
+/// The cause a closed terminal saves.
+fn hangup() -> EndCause {
+    EndCause::Signal(SessionEnd {
+        signal: EndingSignal::Hangup,
+        reached: SignalTarget::Wrapper,
+    })
+}
 
 /// What the space's files save, as a process without the store lists it.
 fn on_disk(paths: &crate::paths::Paths, space: &SpaceId) -> Saved {
@@ -26,7 +39,7 @@ fn pressure_handoffs_are_private() {
         &SpaceId::from("workspace"),
         &ExecutionId::from("execution"),
         &shoal_protocol::executions::TrackedAgent::named("codex"),
-        Some("critical memory pressure"),
+        Some(&memory()),
         None,
     )
     .unwrap();
@@ -36,10 +49,7 @@ fn pressure_handoffs_are_private() {
     );
     let record: Record = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(record.agent, "codex");
-    assert_eq!(
-        record.stop_reason.as_deref(),
-        Some("critical memory pressure")
-    );
+    assert_eq!(record.cause, Some(memory()));
     assert_eq!(record.stage, Some(Stage::Stopping));
     assert!(pending(&paths, &SpaceId::from("workspace")).unwrap());
     let recovery = Recovery {
@@ -72,10 +82,7 @@ fn pressure_handoffs_are_private() {
     )
     .unwrap();
     let record: Record = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(
-        record.stop_reason.as_deref(),
-        Some("critical memory pressure")
-    );
+    assert_eq!(record.cause, Some(memory()));
     assert_eq!(record.origin, Some(herdr_pane("w1:p2")));
     // The daemon's late handoff cannot undo the wrapper's stop.
     assert_eq!(record.stage, Some(Stage::Stopped));
@@ -87,8 +94,8 @@ fn the_wrappers_save_keeps_a_load_stops_mark() {
     let paths = Paths::for_test(root.path());
     let (space, execution) = (SpaceId::from("workspace"), ExecutionId::from("execution"));
     let agent = shoal_protocol::executions::TrackedAgent::named("codex");
-    let reason = Some("critical memory pressure");
-    let path = save_load_record(&paths, &space, &execution, &agent, reason, None).unwrap();
+    let cause = memory();
+    let path = save_load_record(&paths, &space, &execution, &agent, Some(&cause), None).unwrap();
     let recovery = Recovery {
         narrowing: Default::default(),
         mode: "worker".into(),
@@ -100,7 +107,14 @@ fn the_wrappers_save_keeps_a_load_stops_mark() {
         proxy: None,
     };
     recovery
-        .save(&paths, &space, &execution, reason, None, Restorer::User)
+        .save(
+            &paths,
+            &space,
+            &execution,
+            Some(&cause),
+            None,
+            Restorer::User,
+        )
         .unwrap();
     assert!(Record::load(&path).unwrap().unwrap().for_load);
 }
@@ -224,7 +238,7 @@ fn a_restored_workspace_saves_the_removed_ones_stopped_agents() {
 }
 
 #[test]
-fn saved_agents_carry_their_agent_stop_reason_and_turn() {
+fn saved_agents_carry_their_agent_cause_and_turn() {
     let root = tempfile::tempdir().unwrap();
     let paths = Paths::for_test(root.path());
     let workspace = SpaceId::from("workspace");
@@ -235,31 +249,21 @@ fn saved_agents_carry_their_agent_stop_reason_and_turn() {
     };
     save(
         "busy",
-        r#"{"agent":"claude","stop_reason":"memory pressure","mode":"worker"}"#,
+        r#"{"agent":"claude","cause":{"kind":"pressure","load":"memory"},"mode":"worker"}"#,
     );
     save("idle", r#"{"agent":"codex","turn":"idle","mode":"worker"}"#);
     let saved = Saved::from_files(&paths, &workspace).unwrap();
     let agents = (saved.agents.iter())
         .map(|agent| {
             let name = agent.agent.as_ref().map(ToString::to_string);
-            (
-                agent.id.as_str(),
-                name,
-                agent.stop_reason.as_deref(),
-                agent.idle,
-            )
+            (agent.id.as_str(), name, agent.cause.clone(), agent.idle)
         })
         .collect::<Vec<_>>();
     // A record without a turn counts as interrupted.
     assert_eq!(
         agents,
         [
-            (
-                "busy",
-                Some("claude".into()),
-                Some("memory pressure"),
-                false
-            ),
+            ("busy", Some("claude".into()), Some(memory()), false),
             ("idle", Some("codex".into()), None, true),
         ]
     );
@@ -436,7 +440,7 @@ fn a_restore_request_sits_beside_the_record_until_forgotten() {
             &paths,
             &SpaceId::from("workspace"),
             &ExecutionId::from("execution"),
-            Some("its terminal closed"),
+            Some(&hangup()),
             None,
             Restorer::Queue(env.clone()),
         )
@@ -466,7 +470,7 @@ fn a_restore_request_sits_beside_the_record_until_forgotten() {
             .is_empty()
     );
     let record = Record::load(&record).unwrap().expect("the record stays");
-    assert_eq!(record.stop_reason.as_deref(), Some("its terminal closed"));
+    assert_eq!(record.cause, Some(hangup()));
     forget_restore_request(
         &paths,
         &SpaceId::from("workspace"),
@@ -573,7 +577,7 @@ fn a_stopped_agent_kept_as_a_last_session_keeps_its_session_and_stop() {
             session: Some("stopped".into()),
             ..Record::new(
                 &shoal_protocol::executions::TrackedAgent::named("claude"),
-                Some("its terminal closed"),
+                Some(&hangup()),
                 Stage::Stopped,
                 Some(herdr_pane("w1:p2")),
             )
@@ -607,7 +611,7 @@ fn a_stopped_agent_kept_as_a_last_session_keeps_its_session_and_stop() {
             copied: None,
             origin: Some(herdr_pane("w1:p2")),
             stop: Some(Stop {
-                reason: Some("its terminal closed".into()),
+                cause: Some(hangup()),
                 at: Some(UnixTime::from_seconds(1_800_000_000)),
             }),
             turn: None,
@@ -645,7 +649,7 @@ fn a_restored_session_learns_why_and_when_it_stopped_and_what_the_stop_ended() {
         &SpaceId::from("workspace"),
         &ExecutionId::from("execution"),
         &shoal_protocol::executions::TrackedAgent::named("claude"),
-        Some("critical memory pressure"),
+        Some(&memory()),
         None,
     )
     .unwrap();
@@ -659,7 +663,7 @@ fn a_restored_session_learns_why_and_when_it_stopped_and_what_the_stop_ended() {
     assert_eq!(
         stop,
         Stop {
-            reason: Some("critical memory pressure".into()),
+            cause: Some(memory()),
             at: Some(UnixTime::from_seconds(1_800_000_000)),
         }
     );
@@ -756,7 +760,7 @@ fn a_permission_change_reaches_each_saved_agent_and_keeps_the_rest() {
         &workspace,
         &ExecutionId::from("stopped"),
         &agent,
-        Some("asked"),
+        Some(&EndCause::UserStop),
         None,
     )
     .unwrap();
@@ -781,8 +785,8 @@ fn a_permission_change_reaches_each_saved_agent_and_keeps_the_rest() {
     .unwrap()
     .unwrap();
     assert_eq!(
-        (record.narrowing, record.stop_reason.as_deref()),
-        (replacement, Some("asked"))
+        (record.narrowing, record.cause),
+        (replacement, Some(EndCause::UserStop))
     );
     let last = LastSession::all(&on_disk(&paths, &workspace));
     assert_eq!(
@@ -818,7 +822,7 @@ fn a_permission_change_reaches_each_saved_agent_and_keeps_the_rest() {
 #[test]
 fn a_session_the_oom_killer_ended_is_told_of_it() {
     let stop = Stop {
-        reason: Some(OOM_REASON.into()),
+        cause: Some(EndCause::OomKill),
         at: None,
     };
     for turn in [AgentState::Idle, AgentState::Working] {
@@ -827,7 +831,7 @@ fn a_session_the_oom_killer_ended_is_told_of_it() {
             turn: Some(turn),
         };
         let prompt = resumed_prompt(ending, Some("handoff")).unwrap();
-        assert!(prompt.contains(OOM_REASON), "{prompt}");
+        assert!(prompt.contains("the OOM killer ended it"), "{prompt}");
         assert!(prompt.contains("shoal run"), "{prompt}");
         assert!(prompt.ends_with("\n\nhandoff"), "{prompt}");
         assert_eq!(prompt.contains("Continue"), turn == AgentState::Working);

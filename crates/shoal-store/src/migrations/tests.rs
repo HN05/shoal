@@ -292,6 +292,7 @@ mod thread_outcomes;
 mod thread_parties;
 mod thread_states;
 mod turn_retry_narrowing;
+mod typed_end_causes;
 
 /// A thread at the floor where the holder offered choices twice, the user
 /// picked the second of the first offer, a post on the holder's own side

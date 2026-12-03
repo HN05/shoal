@@ -234,12 +234,7 @@ fn saved(mut snapshot: SpaceSnapshot) -> Recorded {
 /// `snapshot`'s space with an agent Shoal stopped and restores on its own.
 fn asleep(mut snapshot: SpaceSnapshot) -> Recorded {
     snapshot.agent.recovery = true;
-    snapshot.agent.asleep = Some(Asleep {
-        reason: "idle".into(),
-        wakes_when: "a message arrives".into(),
-        keeps: Vec::new(),
-        held_by: None,
-    });
+    snapshot.agent.asleep = Some(Asleep::new(crate::agent_ends::EndCause::IdleSleep, true));
     recorded(snapshot)
 }
 

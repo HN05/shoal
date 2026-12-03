@@ -67,8 +67,8 @@ async fn restore_agent<C: Prints<Started>>(
     // elsewhere claims for itself.
     let _commands = commands::claim(&mut commands);
     let (_claim, recorded) = claim_record(&picked.path)?;
-    if let Some(reason) = &recorded.stop_reason {
-        reports::restoring(&recorded.agent, reason);
+    if let Some(cause) = &recorded.cause {
+        reports::restoring(&recorded.agent, cause);
     }
     let session = recorded.into_last_session(picked.id, &picked.path);
     restore(ctx, &space, session, picked.path, commands).await

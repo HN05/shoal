@@ -537,10 +537,10 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
         .unwrap()
         .asleep;
     assert_eq!(
-        asleep.map(|asleep| (asleep.reason, asleep.wakes_when)),
+        asleep.map(|asleep| (asleep.reason(), asleep.wakes_when())),
         Some((
             "critical memory pressure".into(),
-            crate::daemon::agents::WAKES_ON_UPDATE.into()
+            "an update arrives for it".into()
         ))
     );
 
@@ -774,7 +774,10 @@ async fn an_update_restores_an_idle_agent_only_once_disk_space_recovered() {
     assert!(
         manager
             .agents
-            .stop_agents_for_disk_space(&*manager, &crate::model::Protection::load("low disk"))
+            .stop_agents_for_disk_space(
+                &*manager,
+                &crate::model::Protection::load(crate::daemon::overload::Pressure::Memory)
+            )
             .await
             .len()
             == 1

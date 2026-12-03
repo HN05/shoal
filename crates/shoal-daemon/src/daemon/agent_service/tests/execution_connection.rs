@@ -199,7 +199,6 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
     assert!(matches!(
         read(&mut legacy).await,
         Control::Pause {
-            reason: Some(_),
             removed: false,
             shutdown: false,
             ..
@@ -1003,7 +1002,7 @@ async fn an_agents_pause_after_an_oom_kill_counts_the_kill() {
 async fn a_restore_from_an_uncounted_oom_kill_counts_it_as_it_starts() {
     let (root, manager) = manager().await;
     let record = r#"{"agent":"claude","mode":"worker","stage":"stopped",
-        "stop_reason":"the OOM killer ended it"}"#;
+        "cause":{"kind":"oom_kill"}}"#;
     let run = running_agent_from(&manager, root.path(), Some(record)).await;
 
     let kills = manager

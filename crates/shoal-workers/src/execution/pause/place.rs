@@ -25,7 +25,8 @@ impl Place {
         let Some(keys) = Keys::open() else {
             eprintln!(
                 "shoal: agent stopped: {}; waiting until {}; the agent resumes automatically",
-                protection.reason, protection.resumes_when
+                protection.cause,
+                protection.wakes()
             );
             return Self(Shown::Lines);
         };

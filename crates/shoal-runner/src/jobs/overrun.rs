@@ -1,5 +1,6 @@
 //! Ending a job whose runner keeps running after the forge finished its run,
 //! as when a process a step left holds the runner's output open.
+use shoal_protocol::agent_ends::EndCause;
 use std::time::Duration;
 
 use anyhow::Result;
@@ -27,10 +28,9 @@ impl Runner {
             return Ok(false);
         };
         let stopped = daemon.stops().stop_job_processes(&job.workspace_id).await?;
-        let reason = "its CI job's run finished on the forge".to_owned();
         daemon
             .stops()
-            .stop_job_runner(&job.workspace_id, reason)
+            .stop_job_runner(&job.workspace_id, EndCause::JobRunFinished)
             .await?;
         self.log_job_stop(job, JobStop::Overrun, "its run had finished");
         let reason = "its runner outlived its finished run".into();

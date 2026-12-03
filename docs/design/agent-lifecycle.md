@@ -33,15 +33,34 @@ daemon's log, so a missed wake can be traced to the stop before it.
 A stop that lasts until `shoal resume` stops the spaces below first. A parent
 may sleep before its children, since their reports wake it.
 
-The asleep state belongs to the restore. The restore keeps why the agent sleeps
-and what wakes it, so lists, status and the inbox read it without the recovery
-records. An agent that nothing will wake sleeps too, since the user wakes it
-with `shoal attach` or Enter on its sleep screen.
+The asleep state belongs to the restore. The restore keeps why the agent
+sleeps, so lists, status and the inbox read it without the recovery records.
+An agent that nothing will wake sleeps too, since the user wakes it with
+`shoal attach` or Enter on its sleep screen.
+
+### Why an agent stopped
+
+Every stop names its cause, one value of a closed set, `EndCause`. A cause
+carries the details its text shows, such as the threshold and free space of
+a disk space stop, and no code decides on them. Lists, status, `shoal log`
+and the wrapper show a cause as text, and nothing records that text.
+
+The cause is recorded wherever the stop is: on a protection stop's row, on a
+restore Shoal queued on its own, in the recovery record or last session the
+stop saves, and on the `agent_stopped` event. The daemon sends it to the wrapper in the stop, and the
+wrapper saves it with the agent. A signal or the OOM killer's end is the
+wrapper's own cause, which it saves the same way.
+
+What wakes an asleep agent is never recorded. It follows from the cause,
+from whether the agent stopped between turns and from whether recovery's
+healthy readings hold its restore back: a load stop mid-turn waits for
+healthy readings, a disk space stop for its threshold, and any stop between
+turns for an update. Its OOM kills add their backoff.
 
 ## Recovery records
 
 Before it delivers a stop, the daemon saves a minimal recovery record with the
-stop's reason. A wrapper lost after that still leaves the handoff. A record
+stop's cause. A wrapper lost after that still leaves the handoff. A record
 that fails to save warns, and protection stays on.
 
 A load or disk stop that the store cannot record, as on a full disk, still
@@ -55,7 +74,7 @@ A saved record stands for unfinished work until a restore uses it or the user
 discards it. Records persist across daemon restarts, so manual recovery does
 too.
 
-Stop and exit alerts carry the pressure reason and the way back. They tell an
+Stop and exit alerts carry the stop's cause and the way back. They tell an
 automatic restore from manual recovery, and both from a missing record.
 
 ### Where saved agents are recorded

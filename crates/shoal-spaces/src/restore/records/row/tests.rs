@@ -28,7 +28,7 @@ fn agents() -> Value {
     json!([{
         "execution": "run-1",
         "record": {
-            "agent": "claude", "stop_reason": "the user stopped it", "stage": "stopped",
+            "agent": "claude", "cause": {"kind": "user_stop"}, "stage": "stopped",
             "origin": {"host": "rex", "place": "block:1", "group": "session:01a1",
                 "data": {"bin_dir": "/usr/bin"}, "owned": true, "instance": "2",
                 "nested": {"host": "zmx", "place": "chat-1", "nested": {"host": "herdr"}}},
@@ -60,7 +60,7 @@ fn last_sessions() -> Value {
         "execution": "run-4", "agent": "claude", "session": "s3", "moved": true,
         "copied": {}, "converted": true, "handoff": {"told": "Carry on"},
         "origin": {"host": "tmux", "place": "%1"},
-        "stop": {"reason": "idle", "at": 30}, "turn": "idle", "model": "sonnet",
+        "stop": {"cause": {"kind": "idle_sleep"}, "at": 30}, "turn": "idle", "model": "sonnet",
         "mode": "worker", "narrowing": {"issue_open": "gate", "pr_open": "propose",
             "issue_other_repositories": "propose", "push": "gate", "notifications": "direct"},
     }, {
@@ -72,6 +72,26 @@ fn last_sessions() -> Value {
         "execution": "run-6", "agent": "codex", "mode": "worker",
         "origin": {"host": "zellij"},
     }])
+}
+
+/// A stopped agent for each cause.
+fn stopped_for_each_cause() -> Value {
+    let causes = shoal_protocol::test_support::end_causes::samples().into_iter();
+    let agents = causes.enumerate().map(|(number, cause)| {
+        json!({"execution": format!("cause-{number}"), "stopped_at": 1,
+            "record": {"agent": "claude", "mode": "worker", "cause": cause}})
+    });
+    Value::Array(agents.collect())
+}
+
+/// A last session for each cause.
+fn ended_for_each_cause() -> Value {
+    let causes = shoal_protocol::test_support::end_causes::samples().into_iter();
+    let sessions = causes.enumerate().map(|(number, cause)| {
+        json!({"execution": format!("ended-{number}"), "agent": "claude", "mode": "worker",
+            "stop": {"cause": cause}})
+    });
+    Value::Array(sessions.collect())
 }
 
 /// Removal records as their rows keep them, which take every part of their
@@ -167,6 +187,10 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
     samples.push(json!({
         "links": links(), "cause": "manual", "removed_at": 50,
         "checkpoint": checkpoint(7, "removal", 215), "branch": "fix-7", "builds_on": 7,
+    }));
+    samples.push(json!({
+        "links": links(), "cause": "manual", "removed_at": 51, "chat": {"mode": "chat"},
+        "agents": stopped_for_each_cause(), "last_sessions": ended_for_each_cause(),
     }));
     // Each sample is the space of the migration sample's row at its place.
     for (number, sample) in samples.iter_mut().enumerate() {

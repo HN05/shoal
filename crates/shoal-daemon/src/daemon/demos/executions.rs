@@ -10,6 +10,7 @@ use shoal_demos::daemon::{
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_leases::{allocation::Allocation, ports::Acquisition};
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -96,10 +97,10 @@ impl Stops for Manager {
     fn ask_to_stop(
         &self,
         executions: Vec<ExecutionId>,
-        reason: String,
+        cause: EndCause,
     ) -> BoxFuture<'_, Vec<ExecutionId>> {
         Box::pin(async move {
-            let request = StopRequest::requested(reason, Save::Nothing);
+            let request = StopRequest::requested(cause, Save::Nothing);
             // Native scans run after the connection map is released, as a
             // workspace stop runs them.
             let connections = self.agents.executions().connections().await;

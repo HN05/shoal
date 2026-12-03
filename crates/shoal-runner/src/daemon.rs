@@ -1,5 +1,6 @@
 //! What the triggers and the runner need of the rest of the daemon, one
 //! interface per capability of the subsystem that provides it.
+use shoal_protocol::agent_ends::EndCause;
 use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -252,9 +253,10 @@ pub trait Stops: Send + Sync {
         first: BoxFuture<'a, Result<()>>,
     ) -> BoxFuture<'a, Result<Vec<StoppedProcess>>>;
 
-    /// Stop the runner of the job workspace `id` for `reason`, saving
+    /// Stop the runner of the job workspace `id` for `cause`, saving
     /// nothing.
-    fn stop_job_runner<'a>(&'a self, id: &'a SpaceId, reason: String) -> BoxFuture<'a, Result<()>>;
+    fn stop_job_runner<'a>(&'a self, id: &'a SpaceId, cause: EndCause)
+    -> BoxFuture<'a, Result<()>>;
 }
 
 /// The workspaces jobs run in.

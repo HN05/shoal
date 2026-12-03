@@ -9,6 +9,7 @@ use shoal_ids::{
     queue_entry_ids::QueueEntryId,
     space_ids::{SpaceId, SpaceNumber},
 };
+use shoal_protocol::agent_ends::EndCause;
 use shoal_store::Write;
 use std::{
     collections::{BTreeMap, HashSet},
@@ -138,11 +139,8 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
     let now = crate::time::UnixTime::now();
     let record = StoredEntry {
         seen_at: Some(now),
-        stop_reason: restore.asleep.as_ref().map(|asleep| asleep.reason.clone()),
-        wakes_when: restore
-            .asleep
-            .as_ref()
-            .map(|asleep| asleep.wakes_when.clone()),
+        cause: restore.asleep.as_ref().map(|asleep| asleep.cause.clone()),
+        between_turns: (restore.asleep.as_ref()).is_some_and(|asleep| asleep.between_turns),
         ..StoredEntry::new(
             restore.target.name.clone().into(),
             restore.agent.clone(),
@@ -313,8 +311,8 @@ fn adopt(
         if let StoredQueued::Restore(restore) = queued {
             restore.env = Some(env.clone());
             let automatic = restore.automatic;
-            restore.entry.stop_reason = automatic.then(|| asleep.reason.clone());
-            restore.entry.wakes_when = automatic.then(|| asleep.wakes_when.clone());
+            restore.entry.cause = automatic.then(|| asleep.cause.clone());
+            restore.entry.between_turns = automatic && asleep.between_turns;
         }
     })?;
     Ok(())
@@ -369,28 +367,14 @@ fn resolved_restores(
         .collect()
 }
 
-/// Why the agent whose stop saved `record` is asleep and what wakes it, for a
-/// restore Shoal queues on its own.
+/// Why the agent whose stop saved `record` is asleep, for a restore Shoal
+/// queues on its own. A record that names no cause stopped for an unknown
+/// one.
 fn asleep(record: &recovery::Record) -> Asleep {
-    let reason = record.stop_reason.as_deref();
-    let between_turns = record.between_turns() || reason == Some(crate::control::BLOCKED_REASON);
-    let wakes_when = match between_turns {
-        true => crate::control::wakes_between_turns(reason.unwrap_or_default()),
-        false => WAKES_IN_QUEUE,
-    };
-    Asleep {
-        reason: reason.unwrap_or(UNKNOWN_STOP).to_owned(),
-        wakes_when: wakes_when.to_owned(),
-        keeps: Vec::new(),
-        held_by: None,
-    }
+    let cause = record.cause.clone().unwrap_or(EndCause::Unknown);
+    let between_turns = record.between_turns() || cause == EndCause::Blocked;
+    Asleep::new(cause, between_turns)
 }
-
-/// What wakes an agent interrupted mid-turn whose restore the daemon starts.
-pub const WAKES_IN_QUEUE: &str = "the agent queue starts it";
-
-/// Why a stop that saved no reason put an agent to sleep.
-pub const UNKNOWN_STOP: &str = "its session ended";
 
 /// The agent stopped as `execution` in `workspace_id`, from its recovery
 /// record or else its last session.

@@ -48,7 +48,7 @@ pub struct SavedSession {
     /// When it stopped, when known.
     pub stopped_at: Option<UnixTime>,
     /// Why it stopped, when known.
-    pub stop_reason: Option<String>,
+    pub cause: Option<crate::agent_ends::EndCause>,
     /// It stopped between turns, with no work in flight, rather than
     /// during one.
     pub idle: bool,
