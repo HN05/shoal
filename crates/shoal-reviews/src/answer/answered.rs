@@ -5,9 +5,24 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 use rusqlite::{Connection, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use crate::daemon::{AwaitedPost, Records};
+
+shoal_store::stored_record! {
+    /// The thread of a post the reviewer ran for, beside the post.
+    AnsweredRecord(Answered) in review_answered_posts.record;
+    schema = crate::SCHEMA;
+    samples = tests::answered_posts();
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Answered {
+    thread_id: i64,
+}
 
 /// Of the posts `awaited`, those the reviewer has not run for, as
 /// `answered` lists those it ran for.
@@ -44,11 +59,14 @@ pub(crate) fn pending(tx: &Write<'_>, records: &dyn Records) -> Result<Vec<Await
 
 /// The posts the reviewer ran for.
 pub(crate) fn answered(db: &Connection) -> Result<HashSet<AwaitedPost>> {
-    let mut statement = db.prepare("SELECT thread_id, post_id FROM review_answered_posts")?;
+    let mut statement = db.prepare("SELECT post_id, record FROM review_answered_posts")?;
     let rows = statement.query_map([], |row| {
         Ok(AwaitedPost {
-            thread: row.get(0)?,
-            post: row.get(1)?,
+            thread: row
+                .get::<_, Json<AnsweredRecord>>(1)?
+                .into_inner()
+                .thread_id,
+            post: row.get(0)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -57,9 +75,14 @@ pub(crate) fn answered(db: &Connection) -> Result<HashSet<AwaitedPost>> {
 /// Record that the reviewer runs for the post `awaited`.
 pub(crate) fn record(tx: &Write<'_>, awaited: AwaitedPost) -> Result<()> {
     tx.execute(
-        "INSERT INTO review_answered_posts(post_id, thread_id) VALUES (?1,?2)
+        "INSERT INTO review_answered_posts(post_id, record) VALUES (?1,?2)
          ON CONFLICT(post_id) DO NOTHING",
-        params![awaited.post, awaited.thread],
+        params![
+            awaited.post,
+            Json::<AnsweredRecord>::new(Answered {
+                thread_id: awaited.thread
+            })
+        ],
     )?;
     Ok(())
 }

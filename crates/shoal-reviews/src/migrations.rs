@@ -9,7 +9,7 @@ use shoal_store::schema::{Floor, Migration, Schema};
 pub static SCHEMA: Schema = Schema {
     name: "reviews",
     package: "crates/shoal-reviews",
-    version: 2,
+    version: 3,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -19,7 +19,10 @@ pub static SCHEMA: Schema = Schema {
 
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`, from version 2.
-const MIGRATIONS: &[Migration] = &[(2, include_str!("migrations/0002_gate_records.sql"), None)];
+const MIGRATIONS: &[Migration] = &[
+    (2, include_str!("migrations/0002_gate_records.sql"), None),
+    (3, include_str!("migrations/0003_reopen_records.sql"), None),
+];
 
 #[cfg(test)]
 mod tests;

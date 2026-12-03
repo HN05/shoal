@@ -95,7 +95,7 @@ impl Reviews {
                          reopen one whose problem remains"
                     )
                 })?;
-                store::hold_reopen(tx, id, thread, &post.text)?;
+                store::reopens::hold(tx, id, thread, &post.text)?;
                 records.threads().threads(tx, &[thread])
             })
             .await?;

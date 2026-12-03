@@ -2,17 +2,6 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-reviews -E 'test(a_new_database_takes)'
 
-CREATE TABLE review_reopens (
-    review_id INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
-    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE, reason TEXT,
-    PRIMARY KEY(review_id, thread_id)
-);
-
-CREATE TABLE review_answered_posts (
-    post_id INTEGER PRIMARY KEY,
-    thread_id INTEGER NOT NULL
-);
-
 CREATE TABLE "reviews" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -71,6 +60,18 @@ CREATE TABLE "gate_verdicts" (
     record TEXT NOT NULL CHECK (json_valid(record)),
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "review_answered_posts" (
+    post_id INTEGER PRIMARY KEY,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "review_reopens" (
+    review_id INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(review_id, thread_id)
 );
 
 CREATE INDEX reviews_workspace ON reviews(workspace_id, id);

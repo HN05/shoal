@@ -20,6 +20,7 @@ use shoal_protocol::threads::{Sender, ThreadSpace};
 use shoal_protocol::{space_names::SpaceName, time::UnixTime};
 
 mod records;
+pub(crate) mod reopens;
 mod target;
 
 shoal_store::lifecycle! {
@@ -298,17 +299,6 @@ pub fn attempt(db: &Write<'_>, id: ReviewId, agent: &Agent) -> Result<()> {
     Ok(())
 }
 
-/// Hold, until running review `id` is submitted, its reopen of the finding
-/// whose thread is `thread`, with the `reason` its post gives.
-pub fn hold_reopen(db: &Write<'_>, id: ReviewId, thread: i64, reason: &str) -> Result<()> {
-    db.execute(
-        "INSERT INTO review_reopens(review_id,thread_id,reason) VALUES (?1,?2,?3)
-            ON CONFLICT(review_id,thread_id) DO UPDATE SET reason=excluded.reason",
-        params![id, thread, reason],
-    )?;
-    Ok(())
-}
-
 /// What a review submitted with `comments` says: it approves when its
 /// writer says so, else asks for changes when it comments, else only
 /// comments.
@@ -339,7 +329,7 @@ pub fn submit_run(
     }
     let comments = records.threads().review_threads(tx, id)?.len();
     record_submit(tx, id, summary, verdict(approve, comments), now)?;
-    post_held_reopens(tx, records, id, workspace)?;
+    reopens::post_held(tx, records, id, workspace)?;
     records.threads().release_review_threads(tx, id)?;
     Ok(moved)
 }
@@ -360,34 +350,6 @@ fn record_submit(
     Ok(())
 }
 
-/// Post the reopens review `id` held in the threads of the workspace
-/// `workspace`, dropping each whose thread is no longer a finding resolved
-/// `fixed`.
-fn post_held_reopens(
-    tx: &Write<'_>,
-    records: &dyn Records,
-    id: ReviewId,
-    workspace: &SpaceId,
-) -> Result<()> {
-    let held: Vec<(i64, String)> = tx
-        .prepare(
-            "SELECT thread_id,reason FROM review_reopens WHERE review_id=?1 AND reason IS NOT NULL",
-        )?
-        .query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    for (thread, reason) in held {
-        let sql = match records
-            .threads()
-            .reopen_finding(tx, workspace, thread, &reason)?
-        {
-            true => "UPDATE review_reopens SET reason=NULL WHERE review_id=?1 AND thread_id=?2",
-            false => "DELETE FROM review_reopens WHERE review_id=?1 AND thread_id=?2",
-        };
-        tx.execute(sql, params![id, thread])?;
-    }
-    Ok(())
-}
-
 /// Drop what the run of Shoal's review `id` wrote while the review has not
 /// finished: the threads it opened and the reopens it held, before the
 /// review fails, its fallback runs or it runs again; whether it did.
@@ -399,7 +361,7 @@ pub fn drop_run_writes(tx: &Write<'_>, records: &dyn Records, id: ReviewId) -> R
     )?;
     if unfinished {
         records.threads().drop_review_threads(tx, id)?;
-        tx.execute("DELETE FROM review_reopens WHERE review_id=?1", [id])?;
+        reopens::drop_all(tx, id)?;
     }
     Ok(unfinished)
 }
@@ -712,10 +674,7 @@ fn author(row: &Row) -> rusqlite::Result<Author> {
 /// `review` with the threads it opened and those it reopened.
 fn with_threads(db: &Connection, records: &dyn Records, mut review: Review) -> Result<Review> {
     review.threads = records.threads().review_threads(db, review.id)?;
-    let reopened: Vec<i64> = db
-        .prepare("SELECT thread_id FROM review_reopens WHERE review_id=?1 ORDER BY rowid")?
-        .query_map([review.id], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    let reopened = reopens::threads(db, review.id)?;
     review.reopened = records.threads().threads(db, &reopened)?;
     Ok(review)
 }

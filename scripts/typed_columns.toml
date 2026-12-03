@@ -14,8 +14,6 @@ pending_moves = ["created_at", "operation_id"]
 removal_directories = ["identity"]
 repository_moves = ["destination", "destination_id", "source", "source_id"]
 repository_removals = ["directory_id"]
-review_answered_posts = ["thread_id"]
-review_reopens = ["reason"]
 reviews = [
     "base",
     "cancelled_by",

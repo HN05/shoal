@@ -68,7 +68,7 @@ fn submit_with(
     }
     for reopen in reopened {
         if let Some(thread) = records.fixed_finding(tx, &workspace, reopen.thread)? {
-            hold_reopen(tx, id, thread, &reopen.reason)?;
+            reopens::hold(tx, id, thread, &reopen.reason)?;
         }
     }
     let now = UnixTime::from_seconds(3);

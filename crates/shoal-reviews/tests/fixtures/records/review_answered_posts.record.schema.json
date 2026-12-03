@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "thread_id": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "thread_id"
+  ],
+  "title": "Answered",
+  "type": "object"
+}
