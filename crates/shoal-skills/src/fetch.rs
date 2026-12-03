@@ -31,26 +31,28 @@ impl Skills {
         self.lock_statuses().retain(&enabled);
         let mut changed = false;
         for source in &sources {
-            if let Location::Git {
+            let Location::Git {
                 url,
                 branch,
                 fetch_every,
             } = &source.location
-            {
-                let due = all
-                    || self
-                        .lock_statuses()
-                        .source(&source.name)
-                        .due(Instant::now());
-                if due {
-                    let fetch = Fetch {
-                        name: &source.name,
-                        url,
-                        branch: branch.as_ref(),
-                        every: *fetch_every,
-                    };
-                    changed |= self.fetch_and_record(fetch).await;
-                }
+            else {
+                self.lock_statuses().source(&source.name).forget_fetch();
+                continue;
+            };
+            let due = all
+                || self
+                    .lock_statuses()
+                    .source(&source.name)
+                    .due(Instant::now());
+            if due {
+                let fetch = Fetch {
+                    name: &source.name,
+                    url,
+                    branch: branch.as_ref(),
+                    every: *fetch_every,
+                };
+                changed |= self.fetch_and_record(fetch).await;
             }
         }
         self.remove_other_clones(&sources).await;

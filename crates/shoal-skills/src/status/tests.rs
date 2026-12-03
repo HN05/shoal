@@ -40,3 +40,14 @@ fn the_next_fetch_is_the_earliest_due_source() {
     assert!(statuses.sources["soon"].due(now));
     assert!(!statuses.sources["late"].due(now));
 }
+
+#[test]
+fn a_source_that_stops_being_fetched_leaves_no_deadline() {
+    let mut statuses = Statuses::default();
+    let status = statuses.source("team");
+    status.next_fetch = Some(Instant::now());
+    status.fetch.record(Some("offline".into()));
+    statuses.source("team").forget_fetch();
+    assert_eq!(statuses.next_fetch(), None);
+    assert_eq!(statuses.sources["team"].error(), None);
+}

@@ -45,6 +45,14 @@ impl Status {
         (self.fetch.error.as_deref()).or(self.read.error.as_deref())
     }
 
+    /// Forget what fetching recorded, for a source that is no Git source
+    /// now, so no deadline of its earlier location wakes the daemon.
+    pub(crate) fn forget_fetch(&mut self) {
+        self.next_fetch = None;
+        self.last_fetch = None;
+        self.fetch = Problem::default();
+    }
+
     pub(crate) fn due(&self, now: Instant) -> bool {
         self.next_fetch.is_none_or(|next| next <= now)
     }

@@ -263,3 +263,24 @@ async fn a_git_sources_skill_is_installed_once_fetched() {
     let listing = fixture.skills.list().await.unwrap();
     assert!(listing.sources[0].last_fetch.is_some(), "{listing:?}");
 }
+
+#[tokio::test]
+async fn a_git_source_that_becomes_a_directory_is_no_longer_due() {
+    let root = tempfile::tempdir().unwrap();
+    let missing = root.path().join("missing");
+    let git = format!(
+        "[machine.sources.team]\nurl = '{}'\n[machine.sources.team.skills]\n",
+        missing.display()
+    );
+    let fixture = fixture(&git).await;
+    fixture.skills.fetch_sources(true).await;
+    assert!(fixture.skills.next_fetch().is_some());
+    fixture
+        .config
+        .publish(shoal_core::test_support::global_config(&directory_source(
+            "team",
+            root.path(),
+        )));
+    fixture.skills.fetch_sources(false).await;
+    assert_eq!(fixture.skills.next_fetch(), None);
+}
