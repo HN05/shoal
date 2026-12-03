@@ -6,20 +6,16 @@ use super::read_optional;
 /// The file naming the owner of a directory Shoal created beside workspaces.
 pub const OWNER_MARKER: &str = "owner";
 
-/// Serializes creating marked directories, so no caller in this process finds
-/// one another has created but not yet marked. Only the daemon creates them.
-pub(crate) static CREATING_MARKED: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 /// Create `root` marked as `owner`'s when it is missing; an existing one,
 /// even one appearing meanwhile, is never claimed and is left for
 /// [`is_marked_dir`] to judge.
 pub(crate) fn create_marked_dir(root: &Path, owner: &str) -> io::Result<()> {
-    let _creating = CREATING_MARKED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(parent) = root.parent() {
-        fs::create_dir_all(parent)?;
-    }
+    let parent = root.parent().unwrap_or(Path::new("/"));
+    fs::create_dir_all(parent)?;
+    // Creators in any process take turns on the parent, so none finds a
+    // directory another has created but not yet marked.
+    let creating = fs::File::open(parent)?;
+    fs2::FileExt::lock_exclusive(&creating)?;
     match fs::create_dir(root) {
         Ok(()) => fs::write(root.join(OWNER_MARKER), format!("{owner}\n")),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
