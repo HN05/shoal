@@ -17,6 +17,7 @@ use crate::model::{OpenedWorkspace, RemovedSpace, RestoredChat, RestoredSpace, R
 use crate::refusal::{Reason, Refusal};
 use crate::scope::{Caller, Requester};
 use crate::transfer::MoveLock;
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::CloseCause;
@@ -221,10 +222,9 @@ impl Spaces {
         }
     }
 
-    /// The restore puts the space below its recorded parent, space 0 for a
-    /// top-level one. It is refused when that space is gone or outside the
-    /// caller's scope, which makes the restore the user's unless the
-    /// caller's command may ask to reach it.
+    /// Refuses a restore `caller`'s scope does not allow: its place, and a
+    /// chat's worktree and permissions. The spaces outside the scope are
+    /// refused together, so that its command asks to reach them at once.
     async fn scoped_restore_refusal(
         &self,
         daemon: &dyn Daemon,
@@ -234,19 +234,32 @@ impl Spaces {
         if caller.restores_at_top_level() {
             return Ok(None);
         }
+        let placed = self.scoped_place_refusal(daemon, removed, caller).await?;
+        let hosted = self.scoped_chat_refusal(daemon, removed, caller).await?;
+        let refusals = [placed, hosted].into_iter().flatten().map(Err);
+        Ok(OutsideReach::together(refusals).err())
+    }
+
+    /// The restore puts the space below its recorded parent, space 0 for a
+    /// top-level one. It is refused when that space is gone or outside the
+    /// caller's scope, which makes the restore the user's unless the
+    /// caller's command may ask to reach it.
+    async fn scoped_place_refusal(
+        &self,
+        daemon: &dyn Daemon,
+        removed: &RemovedSpace,
+        caller: &Caller,
+    ) -> Result<Option<anyhow::Error>> {
         let name = &removed.name;
         let Some(parent) = &removed.parent else {
             let root = SpaceId::root();
             let message = format!("{name} was at the top level, so restoring it is the user's");
-            return match self.unless_reached(daemon, caller, &root, message).await? {
-                Some(refusal) => Ok(Some(refusal)),
-                None => self.scoped_chat_refusal(daemon, removed, caller).await,
-            };
+            return self.unless_reached(daemon, caller, &root, message).await;
         };
         let here = self.find_space(&parent.id).await?;
         if here.is_none() && daemon.hub().runs_elsewhere(&parent.id).await {
             return match daemon.hub().reaches_elsewhere(caller, &parent.id).await? {
-                true => self.scoped_chat_refusal(daemon, removed, caller).await,
+                true => Ok(None),
                 false => {
                     let outside = outside_parent(name, &parent.name);
                     self.unless_reached(daemon, caller, &parent.id, outside)
@@ -259,18 +272,11 @@ impl Spaces {
                 "{name} was below {}, which is gone, so restoring it is the user's",
                 parent.name
             ))),
-            Some(_) => match self
-                .unless_reached(
-                    daemon,
-                    caller,
-                    &parent.id,
-                    outside_parent(name, &parent.name),
-                )
-                .await?
-            {
-                Some(refusal) => Ok(Some(refusal)),
-                None => self.scoped_chat_refusal(daemon, removed, caller).await,
-            },
+            Some(_) => {
+                let outside = outside_parent(name, &parent.name);
+                self.unless_reached(daemon, caller, &parent.id, outside)
+                    .await
+            }
         }
     }
 

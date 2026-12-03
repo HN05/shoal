@@ -158,6 +158,45 @@ async fn a_start_refuses_an_outside_workspace_and_parent_together() {
     .await;
 }
 
+/// A chat sees the workspace it runs in, which its scope does not reach:
+/// a copy of it below another outside workspace is refused naming both.
+#[tokio::test]
+async fn a_hosted_chat_s_copy_of_its_workspace_and_parent_are_refused_together() {
+    let (manager, outside, _) = outside_of_proposing_chat(&["host", "parent"]).await;
+    let given = crate::config::permissions::PermissionsConfig {
+        any_space: Some(crate::config::permissions::Acting::Propose),
+        ..Default::default()
+    };
+    let new = crate::chats::NewChat {
+        priority: None,
+        disposable: false,
+        pooled: None,
+        name: "hosted".into(),
+        agent: "claude".into(),
+        mode: crate::model::chat_mode(),
+        narrowing: given,
+        origin: None,
+        parent: None,
+    };
+    let host = SpaceSelector::id(&outside[0].0);
+    let hosted = (manager
+        .spaces
+        .start_new_chat(&*manager, None, Some(&host), new))
+    .await
+    .unwrap();
+    let launch = Launch {
+        copy: Some(SpaceChoice::Space(SpaceSelector::Number(outside[0].1))),
+        parent: Some(SpaceSelector::Number(outside[1].1)),
+        ..Launch::default()
+    };
+    let caller = Caller::of_space(hosted.id);
+    let refused = manager
+        .spaces
+        .refuse_named_outsiders(&*manager, &launch, &caller);
+    let ids: Vec<_> = outside.iter().map(|(id, _)| id.clone()).collect();
+    assert_eq!(outside_spaces(refused.await), ids);
+}
+
 /// Check the start `launch` makes of two workspaces outside a proposing
 /// chat's subtree, and expect one refusal that names both.
 async fn refuses_both(launch: impl FnOnce(SpaceSelector, SpaceSelector) -> Launch) {

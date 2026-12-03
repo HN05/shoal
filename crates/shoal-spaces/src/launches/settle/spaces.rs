@@ -33,17 +33,23 @@ impl Spaces {
     }
 
     /// Refuses the workspace the start names to copy unless `caller`'s scope
-    /// reaches it.
+    /// reaches it, as the copy confines it: a chat sees the workspace it runs
+    /// in, which its scope may not reach.
     async fn named_copy_reached(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: &Caller,
     ) -> Result<()> {
-        match launch.copy.as_ref().and_then(SpaceChoice::named) {
-            Some(_) => self.launch_copy(daemon, launch, caller).await.map(drop),
-            None => Ok(()),
+        if launch.copy.as_ref().and_then(SpaceChoice::named).is_none() {
+            return Ok(());
         }
+        let Some(mut copied) = self.launch_copy(daemon, launch, caller).await? else {
+            return Ok(());
+        };
+        let coordination = daemon.coordination();
+        let source = &mut copied.creation.source;
+        (coordination.copy_within(daemon.coordination_daemon(), caller, source)).await
     }
 
     /// Puts the spaces in `launch` by name, with the session and agent a

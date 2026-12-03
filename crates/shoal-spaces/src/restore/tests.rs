@@ -1155,3 +1155,53 @@ async fn a_disposable_chat_below_a_removed_parent_leaves_nothing_to_restore() {
     let restored = (manager.spaces).restore_space(&*manager, &selector, Caller::root());
     assert!(restored.await.is_err());
 }
+
+/// A removed chat that ran in one workspace outside the caller's subtree,
+/// below another, is refused naming both, so that the command asks to
+/// reach them together.
+#[tokio::test]
+async fn a_chats_outside_place_and_worktree_are_refused_together() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let create = |name: &str| manager.create_workspace(&repo.id, name.into(), None, None, None);
+    let (host, parent) = (
+        create("host").await.unwrap(),
+        create("parent").await.unwrap(),
+    );
+    let new = crate::chats::NewChat {
+        priority: None,
+        disposable: false,
+        pooled: None,
+        name: "review".into(),
+        agent: "claude".into(),
+        mode: crate::model::chat_mode(),
+        narrowing: Default::default(),
+        origin: None,
+        parent: Some(parent.id.clone()),
+    };
+    let hosted = SpaceSelector::id(&host.id);
+    let chat = (manager
+        .spaces
+        .start_new_chat(&*manager, None, Some(&hosted), new))
+    .await
+    .unwrap();
+    remove(&manager, &chat.id).await;
+    let given = crate::config::permissions::PermissionsConfig {
+        any_space: Some(crate::config::permissions::Acting::Propose),
+        ..Default::default()
+    };
+    let lead = Caller::of_space(manager.given_chat("lead", Some(&repo), given).await.id);
+    let selector = SpaceSelector::id(&chat.id);
+    let restoring = manager
+        .spaces
+        .ensure_restorable_by(&*manager, &selector, &lead);
+    let refused = restoring.await.unwrap_err();
+    let outside = refused.downcast_ref::<shoal_protocol::approvals::OutsideReach>();
+    let mut spaces = outside
+        .map(|outside| outside.spaces.clone())
+        .unwrap_or_default();
+    spaces.sort();
+    let mut expected = vec![host.id, parent.id];
+    expected.sort();
+    assert_eq!(spaces, expected, "{refused:#}");
+}
