@@ -46,16 +46,19 @@ pub(super) async fn set_up<C: Prints<Installed>>(
     let executable = service::executable(executable)?;
     let platform = Platform::current()?;
     let preserve_running = running_service(ctx, platform).await?;
-    let (config, config_created) = crate::config::Config::install(&ctx.paths)?;
+    // The install may end the daemon that granted a scope token, which
+    // alone knows it.
+    let paths = &ctx.paths.in_own_right();
+    let (config, config_created) = crate::config::Config::install(paths)?;
     let changed = ctx
         .progress(
             "Installing daemon service",
-            service::setup(&ctx.paths, &executable, preserve_running),
+            service::setup(paths, &executable, preserve_running),
         )
         .await?;
-    ctx.progress("Waiting for daemon", client::wait(&ctx.paths, true))
+    ctx.progress("Waiting for daemon", client::wait(paths, true))
         .await?;
-    let notes = Notes::find((&ctx.paths, &ctx.env), changed && preserve_running).await;
+    let notes = Notes::find((paths, &ctx.env), changed && preserve_running).await;
     ctx.emit_styled(
         Style::Success,
         "Daemon service installed and running",
@@ -73,7 +76,7 @@ pub(super) async fn set_up<C: Prints<Installed>>(
         },
     )?;
     if !ctx.json {
-        notes.print((&ctx.paths, &ctx.env), &config, config_created);
+        notes.print((paths, &ctx.env), &config, config_created);
     }
     Ok(0)
 }

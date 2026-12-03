@@ -80,7 +80,7 @@ pub(super) async fn cancel<C: Prints<QueueEntry>>(
 /// daemon would take for the user; with the token it confines the change.
 fn require_scope_token(ctx: &Context) -> Result<()> {
     ensure!(
-        !ctx.inherits_scope() || crate::env::is_scoped(),
+        !ctx.inherits_scope() || ctx.paths.is_scoped(),
         "workspace processes change the agent queue only with their scope token"
     );
     Ok(())

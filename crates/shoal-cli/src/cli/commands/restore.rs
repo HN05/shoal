@@ -42,7 +42,7 @@ async fn reopen(
     resume: Option<resume::Options>,
 ) -> Result<i32> {
     if ctx.inherits_scope() {
-        resume::ensure_queued()?;
+        resume::ensure_queued(ctx)?;
     }
     if resume.as_ref().is_some_and(|options| options.focus) {
         ensure_one_agent(&removed)?;

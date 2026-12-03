@@ -123,7 +123,7 @@ async fn listing(ctx: &Context, args: &AlertListArgs) -> Result<Listing> {
 /// Whether this process acts in a space of its own, a scoped one or its
 /// chat's agent, whose alerts are its own and whose sends go up.
 pub(in crate::cli::commands) fn in_own_space(ctx: &Context) -> bool {
-    crate::env::is_scoped() || crate::env::own_chat(&ctx.env).is_some()
+    ctx.paths.is_scoped() || crate::env::own_chat(&ctx.env).is_some()
 }
 
 /// The space of the caller's own agent, whose alerts it reads: its chat's
@@ -191,7 +191,7 @@ pub(super) async fn clear(ctx: &CommandContext<AlertClearArgs>) -> Result<i32> {
 /// its scope token, which the daemon would take for the user.
 pub(super) fn refuse_workspace_processes(ctx: &Context) -> Result<()> {
     ensure!(
-        crate::env::is_scoped() || !ctx.inherits_scope(),
+        ctx.paths.is_scoped() || !ctx.inherits_scope(),
         "workspace processes read, send and withdraw alerts only with their scope token"
     );
     Ok(())

@@ -152,7 +152,7 @@ async fn check_registered(
     let Some(mut repository) = repository else {
         return Ok(());
     };
-    let offer = !crate::env::is_scoped() && crate::env::own_chat(&ctx.env).is_none();
+    let offer = !ctx.paths.is_scoped() && crate::env::own_chat(&ctx.env).is_none();
     if offer
         && let Some(registered) = super::repositories::offer_unregistered(ctx, &repository).await?
     {
@@ -283,7 +283,7 @@ fn report(ctx: &CommandContext<CreateArgs>, child: &Workspace) -> Result<()> {
             workspace: child.clone(),
         },
     )?;
-    if hosting::follows_caller(ctx.caller()) && !crate::env::is_scoped() {
+    if hosting::follows_caller(ctx.caller()) && !ctx.paths.is_scoped() {
         shell::navigate(ctx, &child.path)?;
     }
     Ok(())

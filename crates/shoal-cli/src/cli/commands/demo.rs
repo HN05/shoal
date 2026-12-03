@@ -30,7 +30,7 @@ impl LeafCommand for DemoArgs {
 pub(super) async fn run(ctx: Context, mut args: DemoArgs) -> Result<i32> {
     // Without its token, the daemon would answer a workspace process as the user.
     ensure!(
-        crate::env::is_scoped() || !ctx.inherits_scope(),
+        ctx.paths.is_scoped() || !ctx.inherits_scope(),
         "a workspace process that cleared its scope token cannot use shoal demo"
     );
     // Before a picker opens or anything is stopped or replaced.

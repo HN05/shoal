@@ -5,7 +5,7 @@ use crate::{
     daemon_owner,
 };
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{paths::Paths, processes::Identity};
+use shoal_protocol::{paths::Paths, processes::Identity, scope_tokens::ScopeToken};
 
 pub struct Command;
 
@@ -24,16 +24,16 @@ impl Supervision for Command {
 
     /// The command asks to reach the spaces as its own command line, which
     /// the approval requests show, and runs under the grant from then on.
-    fn reach<'a>(&'a self, paths: &'a Paths, spaces: &'a [SpaceId]) -> Reaching<'a> {
+    fn reach<'a>(
+        &'a self,
+        paths: &'a Paths,
+        scope: Option<ScopeToken>,
+        spaces: &'a [SpaceId],
+    ) -> Reaching<'a> {
         Box::pin(async move {
-            let paths = CommandPaths::from(paths.clone());
+            let paths = CommandPaths::new(paths.clone(), scope);
             let command = crate::cli::commands::authorization::command_line();
-            let granted =
-                crate::client::approvals::authorize_reach(&paths, command, spaces.to_vec());
-            if let Some(token) = granted.await? {
-                shoal_protocol::env::act_under_grant(token);
-            }
-            Ok(())
+            crate::client::approvals::authorize_reach(&paths, command, spaces.to_vec()).await
         })
     }
 }

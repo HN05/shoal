@@ -1,6 +1,7 @@
 //! Carrying out a start the daemon recorded, in the process that runs its
 //! agent. What the process reports its own way is its [`Starting`]
 //! frontend.
+mod in_space;
 mod placed;
 mod prepared;
 mod run;

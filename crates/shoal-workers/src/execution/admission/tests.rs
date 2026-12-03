@@ -42,7 +42,7 @@ async fn a_run_s_end_the_daemon_did_not_acknowledge_is_sent_again() -> Result<()
     };
     let space = SpaceSelector::id(&"w".into());
     let wrapper = tokio::spawn(async move {
-        let paths = CommandPaths::from(paths);
+        let paths = CommandPaths::new(paths, None);
         let admission = Admission::wait(&paths, &space, &run, AdmitAs::New).await?;
         let ran = RunReport::Ran {
             report: "run".into(),

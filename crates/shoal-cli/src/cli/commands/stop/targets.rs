@@ -45,7 +45,7 @@ pub(in crate::cli::commands) fn ensure_below(ctx: &Context, selected: &[Space]) 
 /// The daemon would take a process that cleared its scope token for the user.
 pub(super) fn ensure_scoped(ctx: &Context) -> Result<shoal_ids::space_ids::SpaceId> {
     let own = crate::env::own_space(&ctx.env).context(REFUSAL)?;
-    ensure!(crate::env::is_scoped(), "{REFUSAL}");
+    ensure!(ctx.paths.is_scoped(), "{REFUSAL}");
     Ok(own)
 }
 

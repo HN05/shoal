@@ -367,7 +367,7 @@ async fn escalate(
 /// A process that cleared the scope token it inherits would act as the user.
 pub(super) fn ensure_scope_token(ctx: &Context) -> Result<()> {
     ensure!(
-        crate::env::is_scoped() || !ctx.inherits_scope(),
+        ctx.paths.is_scoped() || !ctx.inherits_scope(),
         "workspace processes cannot decide approval requests without their scope token"
     );
     Ok(())

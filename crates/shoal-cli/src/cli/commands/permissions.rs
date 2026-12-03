@@ -9,7 +9,7 @@ pub(super) async fn ensure_held(
     repository: Option<crate::repository::Selector>,
     given: &PermissionsConfig,
 ) -> Result<()> {
-    if !crate::env::is_scoped() || given.is_empty() {
+    if !ctx.paths.is_scoped() || given.is_empty() {
         return Ok(());
     }
     let held = crate::client::permissions::held_permissions(&ctx.paths, repository).await?;

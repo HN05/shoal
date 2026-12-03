@@ -54,12 +54,6 @@
 
 # The offenders that #4238's sub-issues remove, under the number of each.
 [removes]
-# Carry the request scope as a value of the client.
-4247 = [
-    "crates/shoal-protocol/src/env/scope.rs GRANTED_SCOPE",
-    "crates/shoal-protocol/src/env/scope.rs HANDED_SCOPE",
-    "crates/shoal-protocol/src/env/scope.rs env::var",
-]
 # Move the remaining changing statics into values.
 4526 = [
     "crates/shoal-client/src/connection.rs ANSWERED_CHANGE",

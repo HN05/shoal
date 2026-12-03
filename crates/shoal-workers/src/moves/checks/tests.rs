@@ -83,7 +83,7 @@ fn a_batch_writes_a_file_for_each_space_no_other_selected_space_carries() {
 #[tokio::test]
 async fn a_disposable_chat_is_refused() {
     let temp = tempfile::tempdir().unwrap();
-    let paths = CommandPaths::from(crate::paths::Paths::for_test(temp.path()));
+    let paths = CommandPaths::new(crate::paths::Paths::for_test(temp.path()), None);
     let mut scratch = chat("scratch", None);
     scratch.disposable = true;
     let spaces = Spaces(vec![scratch.clone()]);
@@ -97,7 +97,7 @@ async fn a_disposable_chat_is_refused() {
 #[tokio::test]
 async fn a_disposable_chat_below_the_moved_one_is_refused() {
     let temp = tempfile::tempdir().unwrap();
-    let paths = CommandPaths::from(crate::paths::Paths::for_test(temp.path()));
+    let paths = CommandPaths::new(crate::paths::Paths::for_test(temp.path()), None);
     let (top, mut scratch) = (chat("top", None), chat("scratch", None));
     scratch.parent = Some(reference("top", SpaceKind::Chat));
     scratch.disposable = true;

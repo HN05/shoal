@@ -91,7 +91,7 @@ async fn chat_restore_child() {
         return;
     }
     let (_root, manager, workspace, serving) = fixture().await;
-    let paths = CommandPaths::from(manager.paths.clone());
+    let paths = CommandPaths::new(manager.paths.clone(), None);
     let checkout = manager
         .repositories
         .repository(workspace.repository())
@@ -189,7 +189,7 @@ async fn chat_restore_trust_child() {
         return;
     }
     let (_root, manager, workspace, serving) = fixture().await;
-    let paths = CommandPaths::from(manager.paths.clone());
+    let paths = CommandPaths::new(manager.paths.clone(), None);
     let chat = manager
         .start_chat(
             workspace.repository().clone().into(),
@@ -238,7 +238,7 @@ async fn built_in_restore_child() {
     }
     let (_root, manager, workspace, serving) = fixture().await;
     // The daemon as the workspace's wrapper reaches it.
-    let paths = CommandPaths::from(manager.paths.clone());
+    let paths = CommandPaths::new(manager.paths.clone(), None);
     fs::write(
         workspace.path.join(".shoal.toml"),
         "[agents.codex]\ncommand = ['codex-fixture', '{args}']\n[agents.claude]\ncommand = ['claude-fixture', '{args}']\n",

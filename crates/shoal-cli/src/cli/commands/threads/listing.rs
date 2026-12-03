@@ -65,7 +65,7 @@ pub(in crate::cli::commands) async fn read<C: Prints<Thread>>(
     ctx: &CommandContext<C>,
     thread: Thread,
 ) -> Result<i32> {
-    if ctx.interactive_output() && thread.waits_for_user() && !crate::env::is_scoped() {
+    if ctx.interactive_output() && thread.waits_for_user() && !ctx.paths.is_scoped() {
         return reply(ctx, thread).await;
     }
     ctx.show(thread, |thread| {

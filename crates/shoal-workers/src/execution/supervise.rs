@@ -26,6 +26,7 @@ use super::{
 };
 use crate::{
     caller::Caller,
+    client::connection::CommandPaths,
     env::Environment,
     model::ExecutionPlan,
     paths::Paths,
@@ -189,7 +190,7 @@ pub(super) async fn supervise(
         link.status(),
     )?;
     let watch = MemoryWatch::start(baseline, mode, group.pid());
-    register_child(link, paths, plan, mode, &group, saving.restored_from).await?;
+    register_child(link, caller.paths, plan, mode, &group, saving.restored_from).await?;
     let report = SignalReport { paths, plan };
     let outcome = wait_for_child(link, &mut child, &group, signals, saving.ending, report).await?;
     if let Outcome::Exited(code) | Outcome::Interrupted(code) = outcome {
@@ -244,7 +245,7 @@ async fn launcher(tier: Tier, env: &Environment) -> &'static [OsString] {
 /// Register the process group of the child `mode` started with the daemon.
 async fn register_child(
     link: &mut Link,
-    paths: &Paths,
+    paths: &CommandPaths,
     plan: &ExecutionPlan,
     mode: &Mode,
     group: &ProcessGroup,
@@ -382,10 +383,9 @@ fn restored_records<'a>(mode: &'a Mode, recovery_record: Option<&'a Path>) -> Ve
 /// Have the daemon record what the space saved once this restore consumed
 /// its records: a refresh meanwhile, such as another restore's start in the
 /// space, may have recorded them again. The agent runs either way.
-async fn record_consumed(paths: &Paths, plan: &ExecutionPlan) {
+async fn record_consumed(paths: &CommandPaths, plan: &ExecutionPlan) {
     let space = shoal_protocol::space_names::SpaceSelector::id(&plan.space.id);
-    let daemon = crate::client::connection::CommandPaths::from(paths.clone());
-    if let Err(error) = crate::client::saved::record(space).send(&daemon).await {
+    if let Err(error) = crate::client::saved::record(space).send(paths).await {
         eprintln!("warning: the daemon did not hear the restore consumed its records: {error:#}");
     }
 }

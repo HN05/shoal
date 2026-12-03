@@ -74,7 +74,7 @@ pub(super) async fn run_tracked(
 ) -> Result<i32> {
     // A scoped process that runs an agent here runs its own space's agent,
     // which its starter's stops leave running.
-    let _group = (agent.is_some() && crate::env::is_scoped())
+    let _group = (agent.is_some() && caller.paths.is_scoped())
         .then(super::own_group::OwnGroup::lead)
         .transpose()?;
     let launch = prepare_tracked_launch(caller, workspace, command, &mode, agent).await?;

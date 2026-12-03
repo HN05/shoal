@@ -54,7 +54,7 @@ pub(super) async fn left_move(
     destination: impl FnOnce(&std::path::Path) -> MoveDestination,
 ) -> (CommandPaths, MoveRecord, std::path::PathBuf) {
     let workspace = daemon.workspace("moving").await;
-    let paths = CommandPaths::from(daemon.manager.paths.clone());
+    let paths = CommandPaths::new(daemon.manager.paths.clone(), None);
     let destination = destination(&daemon.manager.paths.home);
     let (unsaved, carrying) = (UnsavedWork::default(), Carrying::Subtree);
     let ticket = shoal_ids::move_tickets::MoveTicket::generate();

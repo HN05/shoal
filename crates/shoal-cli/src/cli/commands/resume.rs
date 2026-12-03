@@ -52,7 +52,7 @@ pub(super) async fn run<C: Resumes>(
     options: Options,
 ) -> Result<i32> {
     if ctx.inherits_scope() {
-        ensure_queued()?;
+        ensure_queued(ctx)?;
     }
     let Some(selected) = Selected::load(ctx, targets, Taking::Resumes).await? else {
         return Ok(0);
@@ -171,11 +171,11 @@ fn agent_resume(ctx: &Context, resuming: &Resuming, options: Options) -> AgentRe
 
 /// A scoped process only queues the restores of the agents of the spaces its
 /// scope reaches, which the daemon starts.
-pub(in crate::cli::commands) fn ensure_queued() -> Result<()> {
+pub(in crate::cli::commands) fn ensure_queued(ctx: &Context) -> Result<()> {
     // The daemon checks that each space is in the caller's scope, which
     // needs the scope token: a process that cleared it stays refused.
     ensure!(
-        crate::env::is_scoped(),
+        ctx.paths.is_scoped(),
         "scoped processes queue the restores of the spaces their scope reaches only with their scope token"
     );
     Ok(())

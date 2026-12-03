@@ -7,7 +7,7 @@ use std::{
     io,
     ops::Deref,
     sync::{
-        OnceLock,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -39,6 +39,9 @@ pub trait Daemon: Sync {
     fn paths(&self) -> &Paths;
     /// The scope token requests carry. `None` sends them as the user.
     fn scope(&self) -> Option<ScopeToken>;
+    /// Carry `token`, which an approval of what the command does granted
+    /// it, in the requests from now on, where the daemon keeps grants.
+    fn hold_grant(&self, _token: ScopeToken) {}
 }
 
 #[cfg(test)]
@@ -89,20 +92,60 @@ impl Daemon for Connector {
     }
 }
 
-/// The daemon of the `shoal` command, reached with the scope token of its
-/// environment. Apps use [`Connector`] instead.
+/// The daemon of the `shoal` command, with the scope its requests carry.
+/// Apps use [`Connector`] instead.
 #[derive(Debug, Clone)]
-pub struct CommandPaths(Paths);
+pub struct CommandPaths {
+    paths: Paths,
+    /// The scope of the space the process acts for, which it inherited or
+    /// acts in; `None` for the user.
+    scope: Option<ScopeToken>,
+    /// The scope an approval of what the command does granted it, which
+    /// requests carry in place of `scope`. Clones share it: a grant that a
+    /// request deep in the command obtains, such as one to reach a space
+    /// outside the scope, covers the command's later requests.
+    granted: Arc<Mutex<Option<ScopeToken>>>,
+}
 
-impl From<Paths> for CommandPaths {
-    fn from(paths: Paths) -> Self {
-        Self(paths)
+impl CommandPaths {
+    /// The daemon of `paths`, reached in `scope`, the scope the process
+    /// inherited.
+    pub fn new(paths: Paths, scope: Option<ScopeToken>) -> Self {
+        Self {
+            paths,
+            scope,
+            granted: Arc::default(),
+        }
+    }
+
+    /// Whether requests act for a space, whose permissions bound them,
+    /// rather than for the user.
+    pub fn is_scoped(&self) -> bool {
+        self.scope.is_some()
+    }
+
+    /// Requests in the process's own scope, without the command's grant,
+    /// which later grants to the command leave out too: an execution acts
+    /// in its own right, and only the daemon that granted a scope token
+    /// knows it.
+    pub fn in_own_right(&self) -> Self {
+        Self::new(self.paths.clone(), self.scope.clone())
+    }
+
+    /// Requests in the scope of `token`, that of the space whose agent the
+    /// process runs, which no grant of the command so far covers.
+    pub fn in_space_scope(&self, token: ScopeToken) -> Self {
+        Self::new(self.paths.clone(), Some(token))
+    }
+
+    fn granted(&self) -> std::sync::MutexGuard<'_, Option<ScopeToken>> {
+        (self.granted.lock()).unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
 impl From<CommandPaths> for Paths {
     fn from(paths: CommandPaths) -> Self {
-        paths.0
+        paths.paths
     }
 }
 
@@ -110,17 +153,21 @@ impl Deref for CommandPaths {
     type Target = Paths;
 
     fn deref(&self) -> &Paths {
-        &self.0
+        &self.paths
     }
 }
 
 impl Daemon for CommandPaths {
     fn paths(&self) -> &Paths {
-        &self.0
+        &self.paths
     }
 
     fn scope(&self) -> Option<ScopeToken> {
-        shoal_protocol::env::scope_token()
+        (self.granted().clone()).or_else(|| self.scope.clone())
+    }
+
+    fn hold_grant(&self, token: ScopeToken) {
+        *self.granted() = Some(token);
     }
 }
 
@@ -136,15 +183,22 @@ pub trait Supervision: Send + Sync {
     /// Tell the user a daemon about to exit held a request back until the
     /// next one answers.
     fn waiting_for_restart(&self);
-    /// Ask that this process's command reach `spaces`, outside its scope,
-    /// as the daemon of `paths` refused them, and hold the scope token the
-    /// approvals grant for the command's later requests. Its error, such as
-    /// an approval request that waits, is the refused request's.
-    fn reach<'a>(&'a self, paths: &'a Paths, spaces: &'a [SpaceId]) -> Reaching<'a>;
+    /// Ask, in `scope`, that this process's command reach `spaces`,
+    /// outside its scope, as the daemon of `paths` refused them, with the
+    /// scope token the approvals grant for the command's later requests.
+    /// Its error, such as an approval request that waits, is the refused
+    /// request's.
+    fn reach<'a>(
+        &'a self,
+        paths: &'a Paths,
+        scope: Option<ScopeToken>,
+        spaces: &'a [SpaceId],
+    ) -> Reaching<'a>;
 }
 
-/// What [`Supervision::reach`] does.
-pub type Reaching<'a> = std::pin::Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>;
+/// What [`Supervision::reach`] does: the scope token an approval granted.
+pub type Reaching<'a> =
+    std::pin::Pin<Box<dyn Future<Output = Result<Option<ScopeToken>>> + Send + 'a>>;
 
 static SUPERVISION: OnceLock<&'static dyn Supervision> = OnceLock::new();
 
@@ -181,7 +235,10 @@ async fn scope_reaching(
     outside: &OutsideReach,
 ) -> Result<Option<ScopeToken>> {
     if let Some(supervision) = SUPERVISION.get() {
-        supervision.reach(daemon.paths(), &outside.spaces).await?;
+        let reaching = supervision.reach(daemon.paths(), daemon.scope(), &outside.spaces);
+        if let Some(token) = reaching.await? {
+            daemon.hold_grant(token);
+        }
     }
     Ok(daemon.scope())
 }

@@ -271,8 +271,8 @@ pub(crate) async fn run(cli: Cli, env: crate::env::Environment, daemon: RunDaemo
     })) = &cli.command
     {
         let state = crate::paths::Paths::command_state_dir(&env, cli.state_dir.clone())?;
-        let inherits_scope =
-            crate::process::scoped::inherits_scope(&state, crate::env::is_scoped());
+        let scoped = crate::env::inherited_scope(&env).is_some();
+        let inherits_scope = crate::process::scoped::inherits_scope(&state, scoped);
         // The shell function reads the path, whatever format it inherits.
         let destination = shell::recovery_directory(path, inherits_scope)?;
         outln!("{}", destination.display());

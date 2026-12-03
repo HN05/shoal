@@ -92,7 +92,7 @@ async fn send_kept(
 /// as `own` says, makes it. One that cannot be kept is sent all the same.
 fn keep(caller: Caller<'_>, own: bool, report: &Report) -> Option<Sending> {
     let paths = caller.paths;
-    let space = crate::env::own_space(caller.env).filter(|_| own && crate::env::is_scoped())?;
+    let space = crate::env::own_space(caller.env).filter(|_| own && paths.is_scoped())?;
     let execution = (caller.env.nonempty(crate::env::EXECUTION_ID))
         .map(|execution| ExecutionId::from(execution.to_owned()));
     Sending::keep(paths, &space, report.clone(), execution).ok()

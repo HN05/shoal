@@ -147,13 +147,13 @@ impl Typed {
     /// inherited.
     pub(super) fn paths(&self) -> anyhow::Result<CommandPaths> {
         let paths = Paths::of_command(&self.env, self.state.clone())?;
-        Ok(CommandPaths::from(paths))
+        Ok(CommandPaths::new(paths, env::inherited_scope(&self.env)))
     }
 
     /// Whether the command being completed carries a scope that names its
     /// own workspace.
     pub(super) fn workspace_scoping(&self) -> Scoping {
-        Scoping::of_workspace(&self.env, env::is_scoped())
+        Scoping::of_workspace(&self.env, env::inherited_scope(&self.env).is_some())
     }
 }
 

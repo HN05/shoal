@@ -14,7 +14,7 @@ mod scope;
 
 pub use environment::Environment;
 pub use inherited::inherited_path;
-pub use scope::{act_in_space_scope, act_under_grant, is_scoped, release_grant, scope_token};
+pub use scope::inherited_scope;
 
 pub const PREFIX: &str = "SHOAL_";
 

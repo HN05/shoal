@@ -153,7 +153,7 @@ pub(super) fn ensure_below(ctx: &Context, spaces: &[Target]) -> Result<()> {
     let own = crate::env::own_space(&ctx.env);
     ensure!(
         own.is_some()
-            && crate::env::is_scoped()
+            && ctx.paths.is_scoped()
             && spaces.iter().all(|space| Some(&space.id) != own.as_ref()),
         "scoped processes restart only the spaces below their own; finish their own with shoal done"
     );

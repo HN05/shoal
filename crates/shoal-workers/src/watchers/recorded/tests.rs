@@ -28,7 +28,7 @@ async fn a_watcher_records_its_place_until_the_daemon_takes_it_and_forgets_it_at
     let paths = Paths::for_test(temp.path());
     paths.prepare().unwrap();
     let listener = UnixListener::bind(&paths.socket).unwrap();
-    let paths = CommandPaths::from(paths);
+    let paths = CommandPaths::new(paths, None);
     let place = Watched {
         id: "%3".into(),
         workspace: "workspace".into(),

@@ -17,6 +17,13 @@ process which started it handed down. It passes both to the code it calls,
 which reads no variable itself. Shell completion reads the environment the
 same way before it completes a word.
 
+The context's client holds the scope the process inherited, and each request
+it sends carries that scope. A grant to the command, such as an approval of
+its permission or of reaching a space outside its scope, goes into that
+client, so the command's later requests carry it. A command that acts in a
+space's scope builds a client with that scope, and the code that follows
+sends its requests through that client.
+
 What styles every printed line, such as `TERM`, `NO_COLOR` and the locale, the
 entry point keeps once at startup instead. Every print reads it, and most
 prints have no context at hand.

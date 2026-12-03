@@ -48,7 +48,7 @@ pub(super) async fn to_workspace(
         shoal_core::git::check_branch_name(branch)?;
     }
     let converting = to_workspace_request(mode.clone(), agent.clone());
-    let chat = ui::select_space(ctx, space, own_space(&converting)).await?;
+    let chat = ui::select_space(ctx, space, own_space(ctx, &converting)).await?;
     let issue = match &branch.issue {
         Some(input) => Some(load_issue(ctx, &chat, input).await?),
         None => None,
@@ -99,7 +99,7 @@ pub(super) async fn to_chat(
     agent: AgentChange,
 ) -> Result<i32> {
     let converting = to_chat_request(mode.clone(), agent.clone());
-    let workspace = ui::select_space(ctx, space, own_space(&converting)).await?;
+    let workspace = ui::select_space(ctx, space, own_space(ctx, &converting)).await?;
     let workspace = (crate::client::conversions::to_chat(workspace, mode, agent))
         .send(&ctx.paths)
         .await?;
@@ -118,7 +118,7 @@ pub(super) async fn to_agent(
     agent: AgentChange,
 ) -> Result<i32> {
     let switching = to_agent_request(mode.clone(), agent.clone());
-    let space = ui::select_space(ctx, space, own_space(&switching)).await?;
+    let space = ui::select_space(ctx, space, own_space(ctx, &switching)).await?;
     let switched = (crate::client::conversions::to_agent(space, mode, agent))
         .send(&ctx.paths)
         .await?;
@@ -138,8 +138,8 @@ pub(super) async fn to_agent(
 
 /// Where a conversion's space comes from without `--space`: an agent's own
 /// space, or the user's current workspace, else a picker.
-fn own_space(acting: &Acting) -> Fallback<'_> {
-    match crate::env::is_scoped() {
+fn own_space<'a>(ctx: &Context, acting: &'a Acting) -> Fallback<'a> {
+    match ctx.paths.is_scoped() {
         true => Fallback::OwnSpace,
         false => Fallback::CurrentDirectory(acting),
     }

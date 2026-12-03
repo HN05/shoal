@@ -19,7 +19,7 @@ pub(in crate::cli::commands) async fn run(
     execution: Option<ExecutionId>,
 ) -> Result<i32> {
     if ctx.inherits_scope() {
-        resume::ensure_queued()?;
+        resume::ensure_queued(ctx)?;
     }
     let Some(selected) = Selected::load(ctx, targets, Taking::Discards).await? else {
         return Ok(0);

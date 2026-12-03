@@ -48,7 +48,7 @@ pub async fn unmerge_worker(caller: Caller<'_>, plan: String, result: PathBuf) -
 
 async fn finish(caller: Caller<'_>, plan: String) -> Result<Unmerged> {
     anyhow::ensure!(
-        crate::env::is_scoped(),
+        caller.paths.is_scoped(),
         "unmerge worker requires a tracked execution"
     );
     crate::client::executions::check_unmerge(caller.paths).await?;

@@ -138,7 +138,7 @@ pub(super) async fn start(ctx: &CommandContext<DaemonStartArgs>) -> Result<i32> 
     {
         return install::set_up(ctx, None).await;
     }
-    start_service(ctx).await?;
+    start_service(ctx, &ctx.paths).await?;
     let started = Running {
         running: true,
         stopped_work: None,
@@ -177,7 +177,8 @@ pub(super) async fn restart(
         Stopping::Stopped { left, waited_for } => (left, waited_for),
         Stopping::Refused(work) => return kept(ctx, Exit::Restart, work),
     };
-    start_service(ctx).await?;
+    // The daemon that granted a scope token exited.
+    start_service(ctx, &ctx.paths.in_own_right()).await?;
     emit_stopped_work(ctx, "Daemon restarted", true, left, waited_for)?;
     Ok(0)
 }
@@ -277,10 +278,10 @@ async fn stop_showing_work(ctx: &Context, exit: Exit, when: ExitWhen) -> Result<
     }
 }
 
-async fn start_service(ctx: &Context) -> Result<()> {
-    ctx.progress("Starting daemon service", service::start(&ctx.paths))
+async fn start_service(ctx: &Context, paths: &CommandPaths) -> Result<()> {
+    ctx.progress("Starting daemon service", service::start(paths))
         .await?;
-    ctx.progress("Waiting for daemon", client::wait(&ctx.paths, true))
+    ctx.progress("Waiting for daemon", client::wait(paths, true))
         .await
 }
 
@@ -301,11 +302,12 @@ pub(super) async fn stop_daemon(
     mut waiting: impl FnMut(&[Work]),
 ) -> Result<Stopping> {
     let mut waited_for = Vec::new();
+    // Only the daemon asked to exit knows a granted scope token, so no later
+    // request carries it, to that daemon's successor least of all.
+    let (mut asking, paths) = (paths, &paths.in_own_right());
     let exiting = loop {
-        let answer = client::exit(paths, request, &mut waiting).await?;
-        // Only the daemon asked to exit knows a granted scope token, so no
-        // later request carries it, to that daemon's successor least of all.
-        crate::env::release_grant();
+        let answer = client::exit(asking, request, &mut waiting).await?;
+        asking = paths;
         match answer {
             ExitAnswer::Exiting(exiting) => break exiting,
             ExitAnswer::Refused(work) => return Ok(Stopping::Refused(work)),

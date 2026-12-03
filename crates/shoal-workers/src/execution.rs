@@ -49,7 +49,11 @@ pub async fn run(
     ensure!(!command.is_empty(), "a command is required after --");
     // The execution acts in its own right, never under what an approval of
     // the command that started it granted.
-    crate::env::release_grant();
+    let own = caller.paths.in_own_right();
+    let caller = Caller {
+        paths: &own,
+        ..caller
+    };
     let ran_agent = agent.is_some();
     let result = run_tracked(
         caller,

@@ -3,7 +3,7 @@ use std::ffi::OsString;
 
 use anyhow::{Context as _, Result};
 
-use super::{Starting, enter_workspace};
+use super::{Starting, enter_workspace, in_space::InSpace};
 use crate::launch::{LaunchOptions, ModelRequest, Opening};
 use crate::{
     agent::Agent,
@@ -35,9 +35,9 @@ pub async fn run_entry(
     // The space's scope reaches its entry, which the starter's may no
     // longer, so the failure is reported before the scope is revoked.
     if let Err(error) = &started {
-        crate::queued_starts::fail(starting.caller().paths, entry, error).await;
+        crate::queued_starts::fail(scope.paths(starting), entry, error).await;
     }
-    scope.leave(starting).await;
+    scope.leave().await;
     started
 }
 
@@ -55,8 +55,10 @@ async fn start_entry(
     let space = (queued.entry.space()).context("the starting launch names no space")?;
     let space = crate::homes::records(starting.caller().paths, &SpaceSelector::id(space)).await?;
     host(starting, &space, place_name, Some(&start.launch.agent)).await?;
-    *scope = SpaceScope::act_in(starting, &space).await?;
-    launch_in(starting, space, entry, start.launch).await
+    *scope = SpaceScope::issue(starting, &space).await?;
+    let paths = scope.paths(starting);
+    let in_space = InSpace { starting, paths };
+    launch_in(&in_space, space, entry, start.launch).await
 }
 
 /// Launch the agent of `launch` in `space`, taking the slot of `entry`.
@@ -180,34 +182,44 @@ async fn launch(
 }
 
 /// The scope a scoped process issues itself for the space whose agent it
-/// runs, which that agent outlasts the scope it inherited with.
+/// runs, which that agent outlasts the scope it inherited with, and the
+/// client that acts in it.
 struct SpaceScope {
-    held: Option<(SpaceSelector, ScopeToken)>,
+    held: Option<(SpaceSelector, ScopeToken, CommandPaths)>,
 }
 
 impl SpaceScope {
-    /// Make this process act in a scope it issues for `space`, when it is
-    /// scoped.
-    async fn act_in(starting: &impl Starting, space: &HomeRecords) -> Result<Self> {
-        if !crate::env::is_scoped() {
+    /// Issue a scope for `space`, when the process `starting` is scoped.
+    async fn issue(starting: &impl Starting, space: &HomeRecords) -> Result<Self> {
+        let paths = starting.caller().paths;
+        if !paths.is_scoped() {
             return Ok(Self { held: None });
         }
         let space = SpaceSelector::id(space.home()?.id());
         let token = crate::client::spaces::issue_scope(space.clone())
-            .send(starting.caller().paths)
+            .send(paths)
             .await?;
-        crate::env::act_in_space_scope(token.clone());
+        let in_space = paths.in_space_scope(token.clone());
         Ok(Self {
-            held: Some((space, token)),
+            held: Some((space, token, in_space)),
         })
+    }
+
+    /// The client of what the start does from now on: in the space's scope
+    /// where this holds one, else the one `starting` inherited.
+    fn paths<'a>(&'a self, starting: &'a impl Starting) -> &'a CommandPaths {
+        match &self.held {
+            Some((_, _, paths)) => paths,
+            None => starting.caller().paths,
+        }
     }
 
     /// Revoke the scope, once the start ended. A token it cannot revoke
     /// goes with the space, as when its removal ended its agent.
-    async fn leave(self, starting: &impl Starting) {
-        if let Some((space, token)) = self.held {
+    async fn leave(self) {
+        if let Some((space, token, paths)) = self.held {
             let _ = crate::client::spaces::revoke_scope(space, token)
-                .send(starting.caller().paths)
+                .send(&paths)
                 .await;
         }
     }

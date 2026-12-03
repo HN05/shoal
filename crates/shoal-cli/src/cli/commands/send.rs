@@ -125,7 +125,7 @@ pub(super) async fn send_in_chat(
     // Only an agent's turn has a final message, so the user's terminal is
     // refused before it picks a recipient.
     ensure!(
-        crate::env::is_scoped(),
+        ctx.paths.is_scoped(),
         "only an agent Shoal runs sends its turn's final message; give the text to shoal send instead"
     );
     let attachments = attachments(&attach)?;

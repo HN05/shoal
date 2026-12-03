@@ -54,7 +54,7 @@ pub(super) async fn scope(
         Some(selector) => Some(ui::explicit_workspace(ctx, selector).await?),
         // A workspace process selects as start and stop do: the directory's
         // workspace, which may be a child of its own, otherwise its own.
-        None if crate::env::is_scoped() => {
+        None if ctx.paths.is_scoped() => {
             Some(ui::select_workspace(ctx, None, Fallback::CurrentDirectoryOnly).await?)
         }
         None => {

@@ -34,8 +34,8 @@ a failed restore's log entry and alert name it.
 The wrapper and the workers run in a `shoal` process, so they read their
 environment once as its entry point starts, as
 [the CLI](cli.md#the-processs-environment) does. Each builds its caller from
-it: its paths, its environment, its launch values, its output format and the
-place a host opened for it. The code below takes what it needs from the
+it: its client, which carries the scope it inherited, its environment, its
+launch values, its output format and the place a host opened for it. The code below takes what it needs from the
 caller. A launch value, such as the queue entry whose slot the wrapper runs
 in, reaches the wrapper alone: every command the wrapper starts leaves it out.
 

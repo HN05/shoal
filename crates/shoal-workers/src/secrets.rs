@@ -61,7 +61,7 @@ async fn authorize(
     if !must_authorize(
         tool,
         crate::caller::inherits_scope(paths),
-        crate::env::is_scoped(),
+        paths.is_scoped(),
     )? {
         return Ok(());
     }

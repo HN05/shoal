@@ -15,8 +15,8 @@ impl Supervision for RecordedOwner {
 
     fn waiting_for_restart(&self) {}
 
-    fn reach<'a>(&'a self, _: &'a Paths, _: &'a [SpaceId]) -> Reaching<'a> {
-        Box::pin(async { Ok(()) })
+    fn reach<'a>(&'a self, _: &'a Paths, _: Option<ScopeToken>, _: &'a [SpaceId]) -> Reaching<'a> {
+        Box::pin(async { Ok(None) })
     }
 }
 
@@ -640,24 +640,7 @@ fn connectors_never_debug_their_token() {
 }
 
 mod requests;
-
-/// A daemon whose scope token changes each time it is read, as a command's
-/// does once reaching a space granted it one.
-struct Regranting {
-    paths: Paths,
-    reads: std::sync::atomic::AtomicUsize,
-}
-
-impl Daemon for Regranting {
-    fn paths(&self) -> &Paths {
-        &self.paths
-    }
-
-    fn scope(&self) -> Option<ScopeToken> {
-        let read = self.reads.fetch_add(1, Ordering::Relaxed);
-        Some(ScopeToken::from(format!("grant-{read}")))
-    }
-}
+mod scope;
 
 /// Answer the requests sent to `paths` with `bodies`, one per connection,
 /// returning the scope each carried.
@@ -683,26 +666,6 @@ fn outside() -> Body {
         spaces: vec![SpaceId::from("top")],
         message: "space 4 is outside this space's scope".into(),
     })
-}
-
-/// A request refused for a space outside the scope goes again under the
-/// scope the command holds once it asked to reach that space.
-#[tokio::test]
-async fn a_request_refused_outside_the_scope_goes_again_under_the_reached_scope() -> Result<()> {
-    supervise(&RecordedOwner);
-    let temp = tempfile::tempdir_in("/tmp")?;
-    let paths = Paths::for_test(temp.path());
-    paths.prepare()?;
-    let daemon = answering(&paths, vec![outside(), Body::Ok])?;
-    let regranting = Regranting {
-        paths,
-        reads: Default::default(),
-    };
-    call(&regranting, DaemonMethod::Status).await?;
-    let scopes = daemon.await??;
-    let expected = ["grant-0", "grant-1"].map(|token| Some(ScopeToken::from(token)));
-    assert_eq!(scopes, expected);
-    Ok(())
 }
 
 /// Where asking to reach the space leaves the scope as it was, the refusal

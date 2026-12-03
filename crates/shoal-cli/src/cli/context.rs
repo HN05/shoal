@@ -49,7 +49,7 @@ impl Context {
     pub fn new(paths: Paths, env: Environment, json: bool) -> Self {
         let proxies = shoal_http::Proxies::from_variables(|name| env.var(name).map(Into::into));
         Self {
-            paths: paths.into(),
+            paths: CommandPaths::new(paths, crate::env::inherited_scope(&env)),
             launch: Launch::handed(&env),
             http: shoal_http::LazyClient::new(proxies),
             env,
@@ -69,13 +69,13 @@ impl Context {
     /// Whether this process acts for a space, as [`Self::inherits_scope`]
     /// says.
     pub fn scoping(&self) -> Scoping {
-        Scoping::inherited(&self.paths.state, crate::env::is_scoped())
+        Scoping::inherited(&self.paths.state, self.paths.is_scoped())
     }
 
     /// Whether this process carries a scope that names its own workspace;
     /// a chat's scope names none.
     pub fn workspace_scoping(&self) -> Scoping {
-        Scoping::of_workspace(&self.env, crate::env::is_scoped())
+        Scoping::of_workspace(&self.env, self.paths.is_scoped())
     }
 
     /// This context for a launch that takes the slot of the queue entry

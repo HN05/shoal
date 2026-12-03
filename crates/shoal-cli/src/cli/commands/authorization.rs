@@ -4,8 +4,8 @@ use anyhow::{Result, ensure};
 
 use crate::{
     cli::{Command, context::Context},
+    client::connection::Daemon as _,
     config::permissions::{Acting, PermissionKey},
-    env,
 };
 
 /// Refuse a scoped process `command` where its space's permissions do not let
@@ -40,6 +40,8 @@ pub(in crate::cli::commands) async fn authorize_key(
     authorize_in(ctx, key, None).await
 }
 
+/// Have the command's client carry the scope token an approval of what the
+/// command does grants it, where the permission `key` holds it back.
 async fn authorize_in(ctx: &Context, key: PermissionKey, repository: Option<&str>) -> Result<()> {
     if !scoped(ctx)? {
         return Ok(());
@@ -59,7 +61,7 @@ async fn authorize_in(ctx: &Context, key: PermissionKey, repository: Option<&str
     let action = command_line();
     let granted = crate::client::approvals::authorize(&ctx.paths, key, action, repository).await?;
     if let Some(token) = granted {
-        env::act_under_grant(token);
+        ctx.paths.hold_grant(token);
     }
     Ok(())
 }
@@ -72,7 +74,7 @@ pub(in crate::cli::commands) fn scoped(ctx: &Context) -> Result<bool> {
         return Ok(false);
     }
     ensure!(
-        env::is_scoped(),
+        ctx.paths.is_scoped(),
         "this process runs below a scoped one without its scope; run it where the agent runs"
     );
     Ok(true)

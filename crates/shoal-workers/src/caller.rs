@@ -35,7 +35,7 @@ impl Caller<'_> {
     /// Whether this process carries a scope that names its own workspace;
     /// a chat's scope names none.
     pub fn workspace_scoping(&self) -> Scoping {
-        Scoping::of_workspace(self.env, crate::env::is_scoped())
+        Scoping::of_workspace(self.env, self.paths.is_scoped())
     }
 
     /// What starts the work this process opens places for beside its
@@ -54,7 +54,7 @@ impl Caller<'_> {
 /// ancestor, carries a space's scope, so a child that cleared its scope
 /// token is still bound by it.
 pub fn inherits_scope(paths: &CommandPaths) -> bool {
-    crate::process::scoped::inherits_scope(&paths.state, crate::env::is_scoped())
+    crate::process::scoped::inherits_scope(&paths.state, paths.is_scoped())
 }
 
 #[cfg(test)]
@@ -62,7 +62,7 @@ impl Caller<'static> {
     /// A caller with `paths` that inherited nothing and prints text.
     pub fn of(paths: &crate::paths::Paths) -> Self {
         Self {
-            paths: Box::leak(Box::new(CommandPaths::from(paths.clone()))),
+            paths: Box::leak(Box::new(CommandPaths::new(paths.clone(), None))),
             env: Box::leak(Box::default()),
             http: Box::leak(Box::default()),
             launch: Box::leak(Box::default()),

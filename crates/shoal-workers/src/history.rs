@@ -139,7 +139,7 @@ pub async fn remember(
         return;
     };
     let current = from_current.and_then(|env| {
-        let scoping = Scoping::of_workspace(env, crate::env::is_scoped());
+        let scoping = Scoping::of_workspace(env, paths.is_scoped());
         current(&spaces, env, scoping).ok()?.into_iter().next()
     });
     let _ = History::update(paths, |history| {

@@ -425,9 +425,10 @@ async fn inspect(
             protocol::write(stream.get_mut(), &response).await.unwrap();
         }
     });
-    let lifecycle = workspace_lifecycle(&CommandPaths::from(paths), &SpaceId::from("workspace"))
-        .await
-        .unwrap();
+    let lifecycle =
+        workspace_lifecycle(&CommandPaths::new(paths, None), &SpaceId::from("workspace"))
+            .await
+            .unwrap();
     // Only a kept workspace's lifecycle reads what it saved.
     server.abort();
     lifecycle

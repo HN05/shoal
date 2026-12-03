@@ -281,7 +281,7 @@ fn one_line(message: &str) -> String {
 /// first.
 async fn workspace(paths: &CommandPaths, env: &Environment) -> Result<SpaceSelector> {
     let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
-    let scoping = Scoping::of_workspace(env, crate::env::is_scoped());
+    let scoping = Scoping::of_workspace(env, paths.is_scoped());
     let workspace = workspace_context::current(&workspaces, ScopeOrder::AfterDirectory, scoping)?
         .context("the push comes from no workspace")?;
     Ok(SpaceSelector::id(&workspace.id))

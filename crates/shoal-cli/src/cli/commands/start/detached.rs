@@ -4,5 +4,5 @@
 use crate::cli::context::Context;
 
 pub(in crate::cli::commands) fn leaves_caller(ctx: &Context, here: bool) -> bool {
-    !here && (crate::env::is_scoped() || !ctx.on_terminal())
+    !here && (ctx.paths.is_scoped() || !ctx.on_terminal())
 }
