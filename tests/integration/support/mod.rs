@@ -1,10 +1,5 @@
 //! Shared fixtures and process defaults for integration tests. Apply overrides with
 //! `Command::env` / `current_dir` / `stdin` after constructing a command.
-#![allow(
-    dead_code,
-    unused_imports,
-    reason = "each integration test binary uses its own subset of support"
-)]
 
 pub mod daemon;
 pub mod daemon_client;
@@ -32,6 +27,13 @@ use std::{
     process::{Command, Stdio},
     time::Duration,
 };
+
+/// The name libtest gives the test `name` of the module whose
+/// `module_path!()` is `module`, for running this binary's test alone.
+pub fn test_name(module: &str, name: &str) -> String {
+    let (_, path) = module.split_once("::").unwrap();
+    format!("{path}::{name}")
+}
 
 /// A generous bound on a daemon socket read or write, never a timing assertion.
 pub const HANG_GUARD: Duration = Duration::from_secs(60);

@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use support::{daemon::DaemonGuard, home::Home, printed, prompt};
 

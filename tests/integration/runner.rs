@@ -1,6 +1,6 @@
 //! The runner against a scripted Forgejo, with a `forgejo-runner` that
 //! records how it was run and waits for the test to end it.
-mod support;
+use crate::support;
 
 use std::{fs, path::Path, process::Output};
 

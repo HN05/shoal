@@ -22,10 +22,13 @@ pub fn install(root: &Path) {
     if root.join(DIVERSION_PORT).exists() {
         return;
     }
-    support::install_test_script(root.join("forge.py"), include_str!("../fixtures/forge.py"));
+    support::install_test_script(
+        root.join("forge.py"),
+        include_str!("../../fixtures/forge.py"),
+    );
     fs::write(
         root.join("forge/tls.pem"),
-        include_str!("../fixtures/forge-tls.pem"),
+        include_str!("../../fixtures/forge-tls.pem"),
     )
     .unwrap();
     let port_file = root.join(DIVERSION_PORT);

@@ -14,7 +14,7 @@
 /// Calls from a place watcher go to `$HOME/zmx-watch-calls`, out of the
 /// recorded actions, as do version checks. It reports itself as zmx 1.0.1,
 /// or the version in `$HOME/zmx-version`.
-pub const PASSTHROUGH_ZMX: &str = include_str!("../fixtures/zmx.py");
+pub const PASSTHROUGH_ZMX: &str = include_str!("../../fixtures/zmx.py");
 
 /// A [`PASSTHROUGH_ZMX`] whose sessions run their command on a terminal of
 /// their own, as a chat needs. It waits for the command rather than for the

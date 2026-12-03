@@ -9,7 +9,7 @@ use super::*;
 fn install_fake_happy(fixture: &Fixture) -> PathBuf {
     let bin = fixture.root.path().join("bin");
     let script = bin.join("happy");
-    install_test_script_with_mode(&script, include_str!("../fixtures/happy.py"), 0o700);
+    install_test_script_with_mode(&script, include_str!("../../fixtures/happy.py"), 0o700);
     // Happy starts these itself; launches need them on PATH.
     for agent in ["claude", "codex"] {
         let path = bin.join(agent);
@@ -349,7 +349,7 @@ impl FakeHappyServer {
     fn start_with(fixture: &Fixture, args: &[&str]) -> Self {
         use std::io::BufRead;
         let script = fixture.root.path().join("happy_server.py");
-        fs::write(&script, include_str!("../fixtures/happy_server.py")).unwrap();
+        fs::write(&script, include_str!("../../fixtures/happy_server.py")).unwrap();
         let record = fixture.root.path().join("happy-server.json");
         let mut child = Command::new("python3")
             .arg(&script)

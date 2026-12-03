@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use support::{printed, pty};
 
@@ -79,7 +79,11 @@ fn clearing_scope_in_a_child_keeps_the_ancestor_scope_for_its_state() {
     let run = |args: &str, state: Option<&Path>| {
         let mut parent = support::isolated(home.path(), std::env::current_exe().unwrap());
         parent
-            .args(["--exact", "unscoped_child", "--ignored", "--nocapture"])
+            .args([
+                "--exact",
+                &support::test_name(module_path!(), "unscoped_child"),
+            ])
+            .args(["--ignored", "--nocapture"])
             .env("XDG_CONFIG_HOME", home.path().join("xdg"))
             .env("SHOAL_SCOPE_TOKEN", "test-scope")
             .env("CHILD_ARGS", args);
@@ -130,7 +134,7 @@ fn install_works_offline_and_backs_up_the_existing_config() {
     let home = tempfile::tempdir().unwrap();
     let config = home.path().join("xdg/shoal/config.toml");
     let backup = config.with_extension("toml.backup");
-    let template = include_str!("../crates/shoal-core/configs/default.toml");
+    let template = include_str!("../../crates/shoal-core/configs/default.toml");
     for previous in [None, Some("invalid TOML ["), Some("# another edit\n")] {
         if let Some(previous) = previous {
             fs::write(&config, previous).unwrap();

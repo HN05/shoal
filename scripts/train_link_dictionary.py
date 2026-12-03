@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DICTIONARY = ROOT / "crates/shoal-hub/src/compression/link.dict"
 # The tests that open hub links: those of the hub and the daemon, and the
 # root package's tests of joined machines.
-TESTS = "package(=shoal-hub) | package(=shoal-daemon) | (package(=shoal) & binary(=hub))"
+TESTS = "package(=shoal-hub) | package(=shoal-daemon) | (package(=shoal) & binary(=integration) & test(/^hub::/))"
 # What the tests run with of this process's environment. Some messages carry
 # the tests' own environment, and the dictionary keeps what recurs in them, so
 # the runner's other variables, its secrets among them, stay out.

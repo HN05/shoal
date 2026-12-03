@@ -23,8 +23,7 @@ mod shared_config;
 mod shared_repositories;
 mod shutdowns;
 mod starts;
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 mod values;
 
 use std::{fs, path::Path, process::Output};

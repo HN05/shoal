@@ -67,12 +67,11 @@ const WATCHED: &str = "SHOAL_TEST_HOMES_OF";
 /// test sweeps them. The watcher has a session of its own, which the
 /// signals for the test's process group or terminal do not reach.
 fn watch_this_process() {
-    let (_, module) = module_path!().split_once("::").unwrap();
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
         .args([
             "--exact",
-            &format!("{module}::sweep_after_exit"),
+            &super::test_name(module_path!(), "sweep_after_exit"),
             "--ignored",
         ])
         .env(WATCHED, std::process::id().to_string())

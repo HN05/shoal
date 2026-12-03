@@ -242,7 +242,7 @@ fn failed_zmx_handoffs_exclude_cross_state_reassignment() -> anyhow::Result<()> 
         for fixture in [&original, &other] {
             install_test_script(
                 fixture.root.path().join("bin/zmx"),
-                include_str!("../fixtures/zmx_handoff.py"),
+                include_str!("../../fixtures/zmx_handoff.py"),
             );
         }
         install_test_script(

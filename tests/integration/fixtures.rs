@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use std::{
     fs,
@@ -98,7 +98,11 @@ fn an_abandoned_home_goes_with_its_processes() {
 #[test]
 fn a_killed_test_process_leaves_nothing_in_its_home() {
     let mut test = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "killed_test_process", "--ignored", "--nocapture"])
+        .args([
+            "--exact",
+            &support::test_name(module_path!(), "killed_test_process"),
+        ])
+        .args(["--ignored", "--nocapture"])
         .env(KILLED, "1")
         .stdout(Stdio::piped())
         // The loop it leaves keeps none of the runner's output open.
@@ -183,7 +187,11 @@ fn processes_ignore_launching_environment_and_allow_explicit_overrides() {
     fs::write(outside.join("config.toml"), "invalid config").unwrap();
     // Pollute a subprocess running the probe, never the parallel test runner.
     let output = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "isolation_probe", "--nocapture"])
+        .args([
+            "--exact",
+            &support::test_name(module_path!(), "isolation_probe"),
+        ])
+        .arg("--nocapture")
         .env("SHOAL_FIXTURE_PROBE", root.path())
         .env("HOME", &outside)
         .env("SHOAL_STATE_DIR", &outside)

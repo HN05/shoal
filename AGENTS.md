@@ -483,6 +483,10 @@ test that loops over cases that each need their own repository, workspace or
 daemon outlasts the others: split those cases into separate tests that share a
 helper. Let cases that need no isolation share one fixture.
 
+Each test binary links every crate it uses, so a package's integration tests
+share one binary. A new area of the root package's tests is a module of
+`tests/integration`, not a file of its own under `tests/`.
+
 ## Profiling
 
 [docs/profiling.md](docs/profiling.md) covers the tools that time Shoal's

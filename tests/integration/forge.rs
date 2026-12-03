@@ -1,11 +1,9 @@
 //! Issue and PR actions against a scripted forge from `fixtures/forge.py`:
 //! the server the daemon sends GitHub's requests to, and an HTTP server on
 //! Forgejo.
-mod support;
+use crate::support;
 
-#[path = "forge/agent_git.rs"]
 mod agent_git;
-#[path = "forge/branches.rs"]
 mod branches;
 
 use support::{

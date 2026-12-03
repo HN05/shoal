@@ -37,7 +37,7 @@ fn failed_demo_handoffs_only_close_the_original_known_session(after: &str) -> an
         let home = fixture.root.path();
         install_test_script(
             home.join("bin/zmx"),
-            include_str!("../fixtures/zmx_handoff.py"),
+            include_str!("../../fixtures/zmx_handoff.py"),
         );
         fs::write(home.join("handoff-fail"), stage)?;
         fs::write(home.join("handoff-after"), after)?;

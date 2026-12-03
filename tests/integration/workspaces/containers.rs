@@ -11,7 +11,7 @@ fn with_containers(config: &str) -> Fixture {
     let fixture = Fixture::new();
     install_test_script(
         fixture.root.path().join("bin/docker"),
-        include_str!("../fixtures/compose.py"),
+        include_str!("../../fixtures/compose.py"),
     );
     fs::write(fixture.repo.join("compose.yaml"), "services: {}\n").unwrap();
     commit_resource_config(&fixture.repo, config);

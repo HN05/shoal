@@ -42,8 +42,7 @@ mod upgrades;
 mod zellij;
 mod zmx;
 
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use support::{
     cli,
