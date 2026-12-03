@@ -58,5 +58,14 @@ async fn a_host_only_the_cli_knows_names_no_socket() {
     // keeps every connection there.
     assert_eq!(sockets_with(Some(&connections(""))).await, none);
     assert_eq!(sockets_with(Some(r#"{"Farm": {}}"#)).await, none);
+    // A connection of the machine's name that Podman did not make for it.
+    let renamed = connections("podman-machine-default").replacen(
+        r#""IsMachine": true"#,
+        r#""IsMachine": false"#,
+        1,
+    );
+    assert_eq!(sockets_with(Some(&renamed)).await, none);
+    let bare = r#"{"Connection": {"Default": "podman-machine-default", "Connections": {}}}"#;
+    assert_eq!(sockets_with(Some(bare)).await, none);
     assert_eq!(sockets_with(None).await, none);
 }

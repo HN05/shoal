@@ -1,6 +1,9 @@
 //! The API socket of Podman's default machine, in which Podman on macOS
 //! runs its containers.
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 use serde::Deserialize;
 
@@ -39,25 +42,34 @@ fn config_dir(environment: &Environment) -> Option<PathBuf> {
 }
 
 /// Whether `connections`, the text of `podman-connections.json`, names the
-/// default machine's rootless or rootful connection as the default. Any
-/// other default, or none, which leaves `containers.conf` to name one,
+/// default machine's rootless or rootful connection as the default, as
+/// Podman marks it, so one of that name to another host does not count.
+/// Any other default, or none, which leaves `containers.conf` to name one,
 /// names a host only the CLI knows.
 fn uses_default_machine(connections: &str) -> bool {
     #[derive(Deserialize)]
-    struct Connections {
+    struct File {
         #[serde(rename = "Connection")]
-        connection: Defaults,
+        connection: Connections,
     }
     #[derive(Deserialize)]
-    struct Defaults {
+    struct Connections {
         #[serde(rename = "Default")]
         default: String,
+        #[serde(rename = "Connections", default)]
+        connections: HashMap<String, Connection>,
     }
-    let Ok(connections) = serde_json::from_str::<Connections>(connections) else {
+    #[derive(Deserialize)]
+    struct Connection {
+        #[serde(rename = "IsMachine", default)]
+        is_machine: bool,
+    }
+    let Ok(File { connection }) = serde_json::from_str::<File>(connections) else {
         return false;
     };
-    let default = connections.connection.default;
-    default == PODMAN_MACHINE || default.strip_suffix("-root") == Some(PODMAN_MACHINE)
+    let default = &connection.default;
+    let named = default == PODMAN_MACHINE || default.strip_suffix("-root") == Some(PODMAN_MACHINE);
+    named && (connection.connections.get(default)).is_some_and(|default| default.is_machine)
 }
 
 #[cfg(test)]
