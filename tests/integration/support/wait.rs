@@ -21,6 +21,7 @@ pub fn try_wait_for<T>(poll: impl FnMut() -> Option<T>) -> Option<T> {
 pub fn try_wait_within<T>(limit: Duration, mut poll: impl FnMut() -> Option<T>) -> Option<T> {
     // A hang guard only: test outcomes must not depend on runner speed.
     let deadline = Instant::now() + limit;
+    let mut pause = FIRST_PAUSE;
     loop {
         if let Some(value) = poll() {
             return Some(value);
@@ -28,6 +29,14 @@ pub fn try_wait_within<T>(limit: Duration, mut poll: impl FnMut() -> Option<T>) 
         if Instant::now() >= deadline {
             return None;
         }
-        thread::sleep(Duration::from_millis(20));
+        thread::sleep(pause);
+        pause = (pause * 3 / 2).min(LONGEST_PAUSE);
     }
 }
+
+/// The pause before the second poll. Most waits end within a few polls.
+const FIRST_PAUSE: Duration = Duration::from_millis(20);
+
+/// The longest pause between polls. A poll often runs a Shoal command, so
+/// a wait that lasts seconds polls a few times a second rather than fifty.
+const LONGEST_PAUSE: Duration = Duration::from_millis(250);
