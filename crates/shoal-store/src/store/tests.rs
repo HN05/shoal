@@ -254,3 +254,37 @@ async fn freeing_pages_gives_the_space_of_deleted_rows_back() {
 
     assert_eq!(free().await.unwrap(), 0);
 }
+
+#[tokio::test]
+async fn a_write_after_a_checkpoint_shrinks_the_write_ahead_log() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("state.db");
+    let store = Store::open(path.clone(), &[]).await.unwrap();
+    let wal = || {
+        std::fs::metadata(path.with_extension("db-wal"))
+            .unwrap()
+            .len()
+    };
+    let limit = worker::WAL_SIZE_LIMIT as u64;
+    // One transaction larger than the limit, which its commit's checkpoint
+    // then copies into the database.
+    store
+        .write(|tx| {
+            tx.execute_batch(
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<5000)
+                    INSERT INTO log(at,class,compressed,body)
+                    SELECT 1,'journal',0,randomblob(4000) FROM n;",
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(wal() > limit, "the log holds {} bytes", wal());
+
+    store
+        .write(|tx| Ok(tx.execute_batch("DELETE FROM log WHERE sequence = 1")?))
+        .await
+        .unwrap();
+
+    assert!(wal() <= limit, "the log holds {} bytes", wal());
+}

@@ -201,6 +201,9 @@ instead, so they run beside the writer rather than wait in its queue.
 
 The connection keeps foreign keys on and a five-second busy timeout. A panic or
 an unfinished transaction discards the connection before the next operation.
+The first commit after a checkpoint has copied the whole WAL into the database
+truncates it to 16 MiB. A WAL that grew while reads held checkpoints off thus
+shrinks once they end.
 
 The store keeps incremental auto-vacuum, so the file shrinks once history
 goes. A new database takes it before its first table, and an older one with

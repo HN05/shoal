@@ -13,6 +13,10 @@ const QUEUE_CAPACITY: usize = 128;
 /// enough for every statement that fills in a listed space, which a listing
 /// runs once per space.
 const STATEMENT_CACHE_CAPACITY: usize = 128;
+/// The size SQLite truncates the write-ahead log to once a checkpoint has
+/// copied all of it into the database. Without a limit, the file keeps the
+/// largest size it ever reached, as while a long read held checkpoints off.
+pub(super) const WAL_SIZE_LIMIT: i64 = 16 << 20;
 type Job = Box<dyn FnOnce(&mut Option<Connection>, &Path, Syncs) + Send>;
 
 /// How long an operation waited for the connection's thread, and how long
@@ -217,6 +221,7 @@ fn connect(path: &Path, syncs: Syncs) -> Result<Connection> {
         PRAGMA auto_vacuum=INCREMENTAL;",
     )?;
     db.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get::<_, String>(0))?;
+    db.pragma_update(None, "journal_size_limit", WAL_SIZE_LIMIT)?;
     Ok(db)
 }
 
