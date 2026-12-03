@@ -122,6 +122,8 @@ anything moves. Then it switches the records and repairs Git's worktree links.
 So a daemon that stopped during a move finishes it once the directory has
 arrived, and rolls it back otherwise. A rollback deletes only directories that
 carry their recorded identity.
+`crates/shoal-repositories/specs` models the move and the removal in Quint,
+across crashes and directories that go or change underneath them.
 
 `repo move` stops the commands and agents running there as `shoal stop` does.
 It queues the agents' restores for after the move, since a stop keeps
