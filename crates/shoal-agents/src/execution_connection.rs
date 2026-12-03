@@ -831,8 +831,10 @@ fn prepare_restart() -> PreparedStop {
 }
 
 /// Pause a command whose stop request saves it for `shoal resume`, and stop
-/// anything else.
+/// anything else. Only an agent keeps its place, since only an agent
+/// restarts there; any other command ends and returns to its caller.
 fn requested_stop(request: Option<StopRequest>, stopping: Stopping<'_>) -> Control {
+    let keep_place = stopping.agent && request.as_ref().is_some_and(|request| request.keeps_place);
     match request {
         Some(request)
             if stopping.kind == ExecutionKind::Command && request.saves(stopping.agent) =>
@@ -840,12 +842,12 @@ fn requested_stop(request: Option<StopRequest>, stopping: Stopping<'_>) -> Contr
             Control::Pause {
                 removed: request.keeps_removed_agents(),
                 shutdown: request.before_shutdown(),
-                keep_place: request.keeps_place,
+                keep_place,
                 reason: Some(request.reason),
             }
         }
         request => Control::Stop {
-            keep_place: request.as_ref().is_some_and(|request| request.keeps_place),
+            keep_place,
             reason: request.map(|request| request.reason),
             removed: false,
         },

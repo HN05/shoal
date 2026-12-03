@@ -64,4 +64,15 @@ fn a_stop_that_keeps_the_place_tells_the_wrapper_whether_it_saves_or_not() {
         ),
         "{manual:?}"
     );
+    let command = requested_stop(Some(StopRequest::conversion()), stopping(false));
+    assert!(
+        matches!(
+            command,
+            Control::Stop {
+                keep_place: false,
+                ..
+            }
+        ),
+        "{command:?}"
+    );
 }
