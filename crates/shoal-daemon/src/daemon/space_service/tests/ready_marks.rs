@@ -106,7 +106,7 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
         &workspace.path,
         &["remote", "add", "origin", &github.remote()],
     );
-    let forge = ForgeRepo::parse(&github.remote()).unwrap();
+    let forge = github.forge();
     let pr = url_of(&forge, LinkKind::Pr, 12);
     let issue = url_of(&forge, LinkKind::Issue, 7);
     let head = current_head(&workspace).await.unwrap();
@@ -365,7 +365,7 @@ async fn ready_skips_linked_prs_that_are_closed_or_at_another_head() {
         &workspace.path,
         &["remote", "add", "origin", &github.remote()],
     );
-    let forge = ForgeRepo::parse(&github.remote()).unwrap();
+    let forge = github.forge();
     let pr = url_of(&forge, LinkKind::Pr, 12);
     let issue = url_of(&forge, LinkKind::Issue, 7);
     link(&manager, workspace.id.as_str(), &pr, Some(&issue)).await;
@@ -613,6 +613,13 @@ impl FakeGitHub {
         format!("http://{}/acme/widgets.git", self.server.host)
     }
 
+    /// Its repository, on the GitHub its host is pinned as: the remote's
+    /// text alone reads an unknown host as Forgejo.
+    fn forge(&self) -> ForgeRepo {
+        let kind = crate::forge::backends::ForgeKind::GitHub;
+        ForgeRepo::on(kind, self.server.host.clone(), "acme/widgets", "http").unwrap()
+    }
+
     /// Report `head` as the PR's head commit.
     fn push(&self, head: &str) {
         *self.head.lock().unwrap() = head.to_owned();
@@ -658,11 +665,7 @@ async fn ready_takes_marked_prs_out_of_draft_and_unready_can_return_them() {
         &workspace.path,
         &["remote", "add", "origin", &github.remote()],
     );
-    let pr = url_of(
-        &ForgeRepo::parse(&github.remote()).unwrap(),
-        LinkKind::Pr,
-        12,
-    );
+    let pr = url_of(&github.forge(), LinkKind::Pr, 12);
     link(&manager, workspace.id.as_str(), &pr, None).await;
     github.push(current_head(&workspace).await.unwrap().as_str());
     let draft = || github.draft();
@@ -900,11 +903,7 @@ async fn a_chats_ready_mark_reaches_the_agent_above_it() {
             .await
             .unwrap();
     }
-    let pr = url_of(
-        &ForgeRepo::parse(&github.remote()).unwrap(),
-        LinkKind::Pr,
-        12,
-    );
+    let pr = url_of(&github.forge(), LinkKind::Pr, 12);
     link(&manager, chat.id.as_str(), &pr, None).await;
 
     manager
