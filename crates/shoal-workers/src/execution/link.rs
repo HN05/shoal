@@ -296,7 +296,7 @@ async fn read_controls(
     status: Reporter,
 ) {
     loop {
-        let control = match protocol::read_buffered::<Control>(&mut reader).await {
+        let control = match protocol::read::<Control>(&mut reader).await {
             Ok(Control::ProgramStatus { status: report }) => {
                 status.report(report);
                 continue;
@@ -352,7 +352,7 @@ async fn attempt(
     let mut reader = BufReader::new(reader);
     let reply = timeout(
         timing::REATTACH_RESPONSE_TIMEOUT,
-        protocol::read_buffered::<Response>(&mut reader),
+        protocol::read::<Response>(&mut reader),
     )
     .await;
     // Any protocol version may answer; only its verdict matters.

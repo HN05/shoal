@@ -20,10 +20,7 @@ use tokio::{io::BufReader, net::UnixStream, task::JoinHandle};
 
 async fn receive(stream: &mut BufReader<UnixStream>) -> Body {
     tokio::time::timeout(Duration::from_secs(60), async {
-        protocol::read_buffered::<Response>(stream)
-            .await
-            .unwrap()
-            .body
+        protocol::read::<Response>(stream).await.unwrap().body
     })
     .await
     .expect("event stream hung")

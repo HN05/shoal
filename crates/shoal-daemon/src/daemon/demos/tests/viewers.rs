@@ -397,9 +397,7 @@ async fn a_demo_that_ends_while_its_viewer_cannot_be_proven_stopped_keeps_its_re
         operation,
     ));
     let mut wrapper_side = BufReader::new(client);
-    let _: Response = crate::protocol::read_buffered(&mut wrapper_side)
-        .await
-        .unwrap();
+    let _: Response = crate::protocol::read(&mut wrapper_side).await.unwrap();
     let started = ExecutionEvent::Started {
         child: None,
         group_id: wrapper.pid,
@@ -410,9 +408,7 @@ async fn a_demo_that_ends_while_its_viewer_cannot_be_proven_stopped_keeps_its_re
     crate::protocol::write(wrapper_side.get_mut(), &started)
         .await
         .unwrap();
-    let control: Control = crate::protocol::read_buffered(&mut wrapper_side)
-        .await
-        .unwrap();
+    let control: Control = crate::protocol::read(&mut wrapper_side).await.unwrap();
     assert!(matches!(control, Control::Started));
     let demo = listed(&manager, &workspace.id).await;
     let _helper = unprovable_viewer(&manager, temp.path(), &demo).await;
@@ -427,9 +423,7 @@ async fn a_demo_that_ends_while_its_viewer_cannot_be_proven_stopped_keeps_its_re
     crate::protocol::write(wrapper_side.get_mut(), &finished)
         .await
         .unwrap();
-    let control: Control = crate::protocol::read_buffered(&mut wrapper_side)
-        .await
-        .unwrap();
+    let control: Control = crate::protocol::read(&mut wrapper_side).await.unwrap();
     tokio::time::resume();
     assert!(
         matches!(control, Control::Finished { complete: false }),

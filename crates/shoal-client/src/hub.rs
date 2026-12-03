@@ -69,7 +69,7 @@ impl Placing {
     /// The next start to place, which [`answer_placement`] answers by its
     /// number.
     pub async fn next(&mut self) -> Result<Asked> {
-        let response: Response = protocol::read_buffered(&mut self.stream)
+        let response: Response = protocol::read(&mut self.stream)
             .await
             .context("the daemon ended the placer's registration")?;
         Asked::try_from(response.body)

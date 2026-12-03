@@ -48,6 +48,37 @@ async fn reattachment_is_served_at_every_protocol_version_without_scope() {
     served.await.unwrap().unwrap();
 }
 
+/// A CLI of the release before MessagePack opens in JSON, and hears in JSON
+/// that the daemon speaks another protocol, so it hands over to the
+/// installed binary.
+#[tokio::test]
+async fn a_request_in_json_is_refused_in_json_as_of_its_protocol() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let (_root, manager) = crate::daemon::test_support::manager().await;
+    let request = serde_json::json!({
+        "protocol": 1, "id": 6, "method": {"type": "daemon_status"}
+    });
+    let (client, stream) = UnixStream::pair().unwrap();
+    let operation = manager.gates.owned_operation().await;
+    let served = tokio::spawn(serve(stream, server(manager), operation));
+    let mut client = BufReader::new(client);
+    client
+        .get_mut()
+        .write_all(format!("{request}\n").as_bytes())
+        .await
+        .unwrap();
+    let mut response = String::new();
+    timeout(Duration::from_secs(60), client.read_line(&mut response))
+        .await
+        .unwrap()
+        .unwrap();
+    let response: serde_json::Value = serde_json::from_str(&response).unwrap();
+    assert_eq!(response["id"], 6);
+    assert_eq!(response["protocol"], crate::protocol::VERSION);
+    assert_eq!(response["data"]["code"], "protocol_mismatch", "{response}");
+    served.await.unwrap().unwrap();
+}
+
 #[tokio::test]
 async fn an_exit_request_is_served_at_every_protocol_version_except_to_scopes() {
     let (_root, manager) = crate::daemon::test_support::manager().await;
@@ -167,7 +198,7 @@ async fn ask_exit(
     scope: Option<&str>,
     exit: &str,
 ) -> (serde_json::Value, tokio::io::BufReader<UnixStream>) {
-    use tokio::io::{AsyncWriteExt, BufReader};
+    use tokio::io::BufReader;
     let request = serde_json::json!({
         "protocol": 1, "id": 4, "scope": scope, "method": {"exit": exit}
     });
@@ -175,11 +206,7 @@ async fn ask_exit(
     let operation = server.manager.gates.owned_operation().await;
     let served = tokio::spawn(serve(stream, server.clone(), operation));
     let mut client = BufReader::new(client);
-    client
-        .get_mut()
-        .write_all(format!("{request}\n").as_bytes())
-        .await
-        .unwrap();
+    protocol::write(client.get_mut(), &request).await.unwrap();
     let response = read_response(&mut client).await;
     served.await.unwrap().unwrap();
     (response, client)
@@ -187,13 +214,10 @@ async fn ask_exit(
 
 /// The next response `client` reads.
 async fn read_response(client: &mut tokio::io::BufReader<UnixStream>) -> serde_json::Value {
-    use tokio::io::AsyncBufReadExt;
-    let mut response = String::new();
-    timeout(Duration::from_secs(60), client.read_line(&mut response))
+    timeout(Duration::from_secs(60), protocol::read(client))
         .await
         .unwrap()
-        .unwrap();
-    serde_json::from_str(&response).unwrap()
+        .unwrap()
 }
 
 /// A server for `manager`, as the daemon runs it unmanaged.
@@ -216,24 +240,18 @@ pub(super) async fn serve_pages(
     manager: &Arc<Manager>,
     method: serde_json::Value,
 ) -> Vec<serde_json::Value> {
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::io::BufReader;
     let request =
         serde_json::json!({"protocol": crate::protocol::VERSION, "id": 5, "method": method});
     let (client, stream) = UnixStream::pair().unwrap();
     let operation = manager.gates.owned_operation().await;
     let served = tokio::spawn(serve(stream, server(manager.clone()), operation));
     let mut client = BufReader::new(client);
-    client
-        .get_mut()
-        .write_all(format!("{request}\n").as_bytes())
-        .await
-        .unwrap();
+    protocol::write(client.get_mut(), &request).await.unwrap();
     let mut pages = Vec::new();
     loop {
-        let mut line = String::new();
-        client.read_line(&mut line).await.unwrap();
-        assert!(line.len() <= crate::protocol::MAX_FRAME, "{}", line.len());
-        let mut response: serde_json::Value = serde_json::from_str(&line).unwrap();
+        // A read refuses a frame longer than the limit.
+        let mut response: serde_json::Value = protocol::read(&mut client).await.unwrap();
         match response["type"].as_str() {
             Some("ok") => break,
             Some("error") | None => panic!("{response}"),

@@ -581,7 +581,7 @@ async fn a_list_too_large_for_a_frame_arrives_in_pages_that_join() {
 async fn ready_outcomes_too_large_for_a_frame_arrive_in_pages() {
     use crate::model::{ReadyMarks, ReadyOutcome, ReviewMark, SkippedPr};
     let ready = ReadyMarks {
-        marks: (0..400)
+        marks: (0..1000)
             .map(|n| ReviewMark {
                 kind: Some(crate::forge::items::link::ItemKind::Pr),
                 url: Some(
@@ -593,9 +593,9 @@ async fn ready_outcomes_too_large_for_a_frame_arrive_in_pages() {
                 warnings: Vec::new(),
             })
             .collect(),
-        skipped: (0..400)
+        skipped: (0..1000)
             .map(|n| SkippedPr {
-                url: format!("https://forge.invalid/team/project/pulls/{}", 400 + n)
+                url: format!("https://forge.invalid/team/project/pulls/{}", 1000 + n)
                     .parse()
                     .unwrap(),
                 reason: "the PR is merged".into(),

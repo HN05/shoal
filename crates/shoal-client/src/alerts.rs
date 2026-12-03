@@ -169,7 +169,7 @@ impl Watch {
 
     pub async fn next(&mut self, daemon: &impl Daemon) -> Result<Alert> {
         loop {
-            let response: Response = match protocol::read_buffered(&mut self.stream).await {
+            let response: Response = match protocol::read(&mut self.stream).await {
                 Ok(response) => response,
                 Err(error) if stream_closed(&error) => {
                     let (keep_unread, after) = (self.keep_unread, self.delivered.clone());

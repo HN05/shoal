@@ -125,7 +125,9 @@ use shoal_daemon_base::slow_record;
 
 use crate::{
     paths::Paths,
-    protocol::{self, Body, ErrorCode, Method, Reattachment, Request, Response, timing},
+    protocol::{
+        self, Body, Encoding, Envelope, ErrorCode, Method, Reattachment, Request, Response, timing,
+    },
 };
 use shoal_protocol::hub::link::Opening;
 
@@ -688,23 +690,22 @@ async fn serve(
     operation_guard: OperationGuard,
 ) -> Result<()> {
     match read_request(&mut stream).await? {
-        Some(protocol_mismatch::Frame::Request(request)) => {
-            serve_request(stream, server, *request, operation_guard).await
+        Some((encoding, protocol_mismatch::Frame::Request(request))) => {
+            serve_request(stream, encoding, server, *request, operation_guard).await
         }
-        Some(protocol_mismatch::Frame::OtherProtocol { id, protocol }) => {
+        Some((encoding, protocol_mismatch::Frame::OtherProtocol { id, protocol })) => {
             let mismatches = &server.mismatches;
-            mismatches
-                .refuse(&server.manager, &mut stream, id, protocol)
-                .await
+            (mismatches.refuse(&server.manager, &mut stream, encoding, id, protocol)).await
         }
         None => Ok(()),
     }
 }
 
 /// Answer a connection's request within its profile span, as a unit of
-/// work for the slow record.
+/// work for the slow record, in the connection's `encoding`.
 async fn serve_request(
     stream: UnixStream,
+    encoding: Encoding,
     server: Server,
     request: Request,
     operation_guard: OperationGuard,
@@ -715,7 +716,15 @@ async fn serve_request(
         .map(|unit| request_units::owned(unit, request.scope.as_ref(), &server.manager));
     let learned = unit.as_ref().map(|unit| unit.learned.clone());
     let record = server.manager.slow_record.clone();
-    let answered = answer_request(stream, server, request, &name, operation_guard, learned);
+    let answered = answer_request(
+        stream,
+        encoding,
+        server,
+        request,
+        &name,
+        operation_guard,
+        learned,
+    );
     match unit {
         Some(unit) => record.timed(unit, &span, answered).await,
         None => answered.await,
@@ -723,18 +732,23 @@ async fn serve_request(
 }
 
 /// Admit a connection's request `name`, resume an execution or accept it,
-/// then answer it, recording in `learned` the space its unit acts for.
+/// then answer it in the connection's `encoding`, recording in `learned` the
+/// space its unit acts for. A connection in JSON is a wrapper of an earlier
+/// release that reattaches, or a member's hub link; any other is refused as
+/// of its protocol.
 async fn answer_request(
     mut stream: UnixStream,
+    encoding: Encoding,
     server: Server,
     request: Request,
     name: &str,
     operation_guard: OperationGuard,
     learned: Option<slow_record::ActsFor>,
 ) -> Result<()> {
-    let Some(_slot) = admit(&mut stream, &server, &request).await? else {
+    let Some(_slot) = admit(&mut stream, encoding, &server, &request).await? else {
         return Ok(());
     };
+    let mismatches = &server.mismatches;
     let name = format!("request {name}");
     let mut operation = match request.method {
         // Wrappers from any release reattach, and their launch scope does not
@@ -742,8 +756,11 @@ async fn answer_request(
         Method::Reattach(Reattachment::Reattach(reattach)) => {
             return execution_connection::reattach(
                 stream,
-                request.id,
-                request.protocol,
+                encoding,
+                Envelope {
+                    protocol: request.protocol,
+                    id: request.id,
+                },
                 server.manager.agents.clone(),
                 server.manager,
                 reattach,
@@ -758,7 +775,8 @@ async fn answer_request(
                     ErrorCode::OperationFailed,
                     "a space's processes open no hub link; only the user's own terminal or a command it runs, such as over ssh, does",
                 );
-                return protocol::write(&mut stream, &Response::new(request.id, body)).await;
+                let refusal = Response::new(request.id, body);
+                return encoding.write(&mut stream, &refusal).await;
             }
             // A link lasts as long as its member keeps it open, so it holds
             // no operation, which would hold off every update meanwhile.
@@ -773,6 +791,11 @@ async fn answer_request(
             )
             .await;
             return Ok(());
+        }
+        // Only an earlier release opens any other connection in JSON.
+        _ if encoding == Encoding::Json => {
+            let (id, protocol) = (request.id, request.protocol);
+            return (mismatches.refuse(&server.manager, &mut stream, encoding, id, protocol)).await;
         }
         // Service commands end a daemon of any release.
         Method::Exit(exit) => {
@@ -790,7 +813,6 @@ async fn answer_request(
         Method::Operation(operation) => operation,
     };
     let scope = request.scope.as_ref();
-    let mismatches = &server.mismatches;
     if !(mismatches.speaks(&server.manager, &mut stream, request.id, request.protocol)).await? {
         return Ok(());
     }
@@ -870,16 +892,21 @@ async fn unless_abandoned<T>(
     }
 }
 
-/// The client's request, or `None` once an unreadable one was refused.
-async fn read_request(stream: &mut UnixStream) -> Result<Option<protocol_mismatch::Frame>> {
-    let frame = timeout(timing::REQUEST_READ_TIMEOUT, protocol::read(stream)).await?;
-    let error = match frame.map(|frame| protocol_mismatch::read(&frame)) {
-        Ok(Ok(frame)) => return Ok(Some(frame)),
-        Ok(Err(error)) => anyhow::Error::new(error),
-        Err(error) => error,
+/// The client's request, in the encoding its connection chose, or `None`
+/// once an unreadable one was refused.
+async fn read_request(
+    stream: &mut UnixStream,
+) -> Result<Option<(Encoding, protocol_mismatch::Frame)>> {
+    let opening = timeout(timing::REQUEST_READ_TIMEOUT, protocol::read_opening(stream)).await?;
+    let (encoding, error) = match opening {
+        Ok((encoding, payload)) => match protocol_mismatch::read(encoding, &payload) {
+            Ok(frame) => return Ok(Some((encoding, frame))),
+            Err(error) => (encoding, error),
+        },
+        Err(error) => (Encoding::MessagePack, error),
     };
     let response = Response::new(0, Body::error(ErrorCode::InvalidRequest, error));
-    protocol::write(stream, &response).await?;
+    encoding.write(stream, &response).await?;
     Ok(None)
 }
 
@@ -896,6 +923,7 @@ fn request_span(request: &Request, name: &str) -> Option<crate::profile::Span> {
 /// The connection slot the request keeps, or `None` once it was refused.
 async fn admit(
     stream: &mut UnixStream,
+    encoding: Encoding,
     server: &Server,
     request: &Request,
 ) -> Result<Option<connections::Slot>> {
@@ -905,7 +933,9 @@ async fn admit(
         Err(_) if request.method.retries_when_closed() => Ok(None),
         Err(error) => {
             let body = Body::error(ErrorCode::OperationFailed, format!("{error:#}"));
-            protocol::write(stream, &Response::new(request.id, body)).await?;
+            encoding
+                .write(stream, &Response::new(request.id, body))
+                .await?;
             Ok(None)
         }
     }

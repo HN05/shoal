@@ -2,7 +2,7 @@
 //! of the hub link, as they come, under the request's own ID.
 use anyhow::Result;
 use shoal_protocol::{
-    protocol::{self, Body, ErrorCode, Response},
+    protocol::{self, Body, ErrorCode, FrameBuffer, Response},
     scope_tokens::ScopeToken,
 };
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -56,7 +56,7 @@ impl Relayed<'_> {
                 Err(error) => {
                     let error = error.context("the other machine's answer broke off");
                     let error = Refusal::wrap(Reason::MachineUnreachable, error);
-                    let failure = body_frame(self.request_id, answer::failure(&error))?;
+                    let failure = body_frame(self.request_id, answer::failure(&error));
                     return self.write(writer, vec![failure]).await.map(drop);
                 }
             };
@@ -79,7 +79,7 @@ impl Relayed<'_> {
     /// End the answer, whose scope token no longer acts for a caller.
     async fn refuse_scope(&self, writer: &mut (impl AsyncWrite + Unpin)) -> Result<()> {
         let body = Body::error(ErrorCode::ScopeDenied, "expired or unknown workspace scope");
-        let refusal = vec![body_frame(self.request_id, body)?];
+        let refusal = vec![body_frame(self.request_id, body)];
         self.write(writer, refusal).await.map(drop)
     }
 
@@ -89,7 +89,7 @@ impl Relayed<'_> {
     async fn write(
         &self,
         writer: &mut (impl AsyncWrite + Unpin),
-        frames: Vec<serde_json::Value>,
+        frames: Vec<Response>,
     ) -> Result<bool> {
         let _operation = match self.held {
             true => None,
@@ -99,7 +99,7 @@ impl Relayed<'_> {
             },
         };
         for mut frame in frames {
-            frame["id"] = self.request_id.into();
+            frame.id = self.request_id;
             protocol::write(writer, &frame).await?;
         }
         Ok(true)
@@ -107,28 +107,22 @@ impl Relayed<'_> {
 }
 
 /// The frame of `body` in answer to `request_id`.
-fn body_frame(request_id: u64, body: Body) -> Result<serde_json::Value> {
-    Ok(serde_json::to_value(Response::new(request_id, body))?)
+fn body_frame(request_id: u64, body: Body) -> Response {
+    Response::new(request_id, body)
 }
 
-/// The frames of an answer as its bytes come, a frame per line.
+/// The frames of an answer as its bytes come.
 #[derive(Default)]
-struct Frames(Vec<u8>);
+struct Frames(FrameBuffer);
 
 impl Frames {
     /// The frames `bytes` complete, keeping the rest for the next.
-    fn take(&mut self, bytes: &[u8]) -> Result<Vec<serde_json::Value>> {
-        self.0.extend_from_slice(bytes);
-        let Some(end) = self.0.iter().rposition(|byte| *byte == b'\n') else {
-            return Ok(Vec::new());
-        };
-        let rest = self.0.split_off(end + 1);
-        let whole = std::mem::replace(&mut self.0, rest);
-        let lines = whole
-            .split(|byte| *byte == b'\n')
-            .filter(|line| !line.is_empty());
-        Ok(lines
-            .map(serde_json::from_slice)
-            .collect::<serde_json::Result<_>>()?)
+    fn take(&mut self, bytes: &[u8]) -> Result<Vec<Response>> {
+        self.0.extend(bytes);
+        let mut frames = Vec::new();
+        while let Some(frame) = self.0.take_value()? {
+            frames.push(frame);
+        }
+        Ok(frames)
     }
 }

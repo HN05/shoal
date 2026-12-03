@@ -3,7 +3,7 @@
 use anyhow::Result;
 use shoal_protocol::{
     apps::store::EntryPiece,
-    protocol::{AppMethod, Body, Response},
+    protocol::{self, AppMethod, Body, Response},
 };
 
 use crate::{Apps, Holder};
@@ -53,12 +53,11 @@ impl Apps {
     }
 }
 
-/// The frames of `body`, one per line, as the socket writes them.
+/// The frames of `body`, as the socket writes them.
 pub fn frames(body: Body) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     for frame in Response::new(0, body).frames()? {
-        serde_json::to_writer(&mut bytes, &frame)?;
-        bytes.push(b'\n');
+        bytes.extend(protocol::frame(&frame)?);
     }
     Ok(bytes)
 }

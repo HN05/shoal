@@ -55,7 +55,7 @@ fn a_stranded_daemon_names_what_brings_it_to_the_update() {
 #[test]
 fn a_newer_request_of_an_unknown_method_is_refused_as_of_its_protocol() {
     let frame = json!({"protocol": NEWER, "id": 7, "method": {"type": "future_method"}});
-    match read(&frame) {
+    match read(Encoding::MessagePack, &packed(&frame)) {
         Ok(Frame::OtherProtocol { id, protocol }) => assert_eq!((id, protocol), (7, NEWER)),
         frame => panic!("not refused as of its protocol: {frame:?}"),
     }
@@ -65,8 +65,8 @@ fn a_newer_request_of_an_unknown_method_is_refused_as_of_its_protocol() {
 fn a_request_of_this_protocol_that_does_not_decode_is_invalid() {
     let frame =
         json!({"protocol": protocol::VERSION, "id": 7, "method": {"type": "future_method"}});
-    assert!(read(&frame).is_err());
-    assert!(read(&json!({"id": 7})).is_err());
+    assert!(read(Encoding::MessagePack, &packed(&frame)).is_err());
+    assert!(read(Encoding::MessagePack, &packed(&json!({"id": 7}))).is_err());
 }
 
 #[test]
@@ -78,7 +78,29 @@ fn a_request_every_release_reads_decodes_whatever_its_protocol() {
     let mut request = Request::new(exit);
     request.protocol = NEWER;
     let frame = serde_json::to_value(&request).unwrap();
-    assert!(matches!(read(&frame), Ok(Frame::Request(_))), "{frame}");
+    assert!(
+        matches!(
+            read(Encoding::MessagePack, &packed(&frame)),
+            Ok(Frame::Request(_))
+        ),
+        "{frame}"
+    );
+}
+
+/// A wrapper of the release before MessagePack reattaches in JSON, and its
+/// CLIs' requests are refused as of their protocol.
+#[test]
+fn a_request_in_json_reads_as_in_messagepack() {
+    let frame = json!({"protocol": OLDER, "id": 7, "method": {"type": "past_method"}});
+    let line = serde_json::to_vec(&frame).unwrap();
+    match read(Encoding::Json, &line) {
+        Ok(Frame::OtherProtocol { id, protocol }) => assert_eq!((id, protocol), (7, OLDER)),
+        frame => panic!("not refused as of its protocol: {frame:?}"),
+    }
+}
+
+fn packed(frame: &serde_json::Value) -> Vec<u8> {
+    shoal_protocol::encoding::encode(frame).unwrap()
 }
 
 #[test]

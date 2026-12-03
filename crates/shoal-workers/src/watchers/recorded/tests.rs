@@ -9,7 +9,7 @@ use tokio::{io::BufReader, net::UnixListener};
 async fn answer(listener: &UnixListener, body: Body) -> PlaceMethod {
     let (stream, _) = listener.accept().await.unwrap();
     let mut stream = BufReader::new(stream);
-    let request: Request = protocol::read_buffered(&mut stream).await.unwrap();
+    let request: Request = protocol::read(&mut stream).await.unwrap();
     let response = Response::new(request.id, body);
     protocol::write(stream.get_mut(), &response).await.unwrap();
     match request.method {

@@ -249,7 +249,7 @@ fn admission_frames(
     let (sender, receiver) = tokio::sync::mpsc::channel(4);
     tokio::spawn(async move {
         loop {
-            let frame = shoal_protocol::protocol::read_buffered(&mut reader).await;
+            let frame = shoal_protocol::protocol::read(&mut reader).await;
             let failed = frame.is_err();
             if sender.send(frame).await.is_err() || failed {
                 break;

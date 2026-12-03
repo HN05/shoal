@@ -55,7 +55,7 @@ pub async fn ask_bytes(
 async fn receive(reader: &mut (impl AsyncBufRead + Unpin), size: u64) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     while (bytes.len() as u64) < size {
-        let piece = tokio::time::timeout(REQUEST_READ_TIMEOUT, protocol::read_buffered(reader));
+        let piece = tokio::time::timeout(REQUEST_READ_TIMEOUT, protocol::read(reader));
         let piece: AppData = piece
             .await
             .context("the client stopped sending the entry's bytes")??;

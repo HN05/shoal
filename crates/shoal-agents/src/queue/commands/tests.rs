@@ -29,7 +29,7 @@ struct Wrapper {
 
 impl Wrapper {
     async fn frame(&mut self) -> AdmissionFrame {
-        protocol::read_buffered(&mut self.reader).await.unwrap()
+        protocol::read(&mut self.reader).await.unwrap()
     }
 
     /// Report `ran` and hang up, once the daemon says it recorded it.
@@ -96,7 +96,7 @@ async fn request(
     ));
     let (reader, writer) = client.into_split();
     let mut reader = BufReader::new(reader);
-    let response: Response = protocol::read_buffered(&mut reader).await.unwrap();
+    let response: Response = protocol::read(&mut reader).await.unwrap();
     let wrapper = Wrapper {
         reader,
         writer,

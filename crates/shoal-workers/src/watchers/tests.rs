@@ -373,7 +373,7 @@ async fn inspect(
     let server = tokio::spawn(async move {
         let (stream, _) = listener.accept().await.unwrap();
         let mut stream = BufReader::new(stream);
-        let request: Request = protocol::read_buffered(&mut stream).await.unwrap();
+        let request: Request = protocol::read(&mut stream).await.unwrap();
         assert!(
             matches!(request.method, Method::Operation(Operation::Workspace(WorkspaceMethod::InspectWorkspace { workspace })) if workspace == "workspace")
         );
@@ -414,7 +414,7 @@ async fn inspect(
         // A kept workspace's lifecycle also reads what it saved.
         let (stream, _) = listener.accept().await.unwrap();
         let mut stream = BufReader::new(stream);
-        let request: Request = protocol::read_buffered(&mut stream).await.unwrap();
+        let request: Request = protocol::read(&mut stream).await.unwrap();
         assert!(
             matches!(request.method, Method::Operation(Operation::Recovery(RecoveryMethod::Saved { space })) if space == "workspace")
         );

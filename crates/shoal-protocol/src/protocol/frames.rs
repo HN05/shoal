@@ -1,55 +1,150 @@
-//! Reading and writing frames, and splitting what does not fit in one.
+//! Reading and writing the socket's frames, and splitting what does not fit
+//! in one. A frame is its length in 4 bytes, big-endian, then its
+//! MessagePack.
 use super::Response;
+use crate::encoding;
 use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+pub use json::Encoding;
+
+mod json;
+
+/// The most bytes of a frame, its length included.
 pub const MAX_FRAME: usize = 64 * 1024;
 
-pub async fn read<T: DeserializeOwned>(stream: &mut (impl AsyncRead + Unpin)) -> Result<T> {
-    read_buffered(&mut BufReader::new(stream)).await
+/// The bytes that hold a frame's length.
+const LENGTH: usize = 4;
+
+/// The frame of `value`: its length, then its MessagePack.
+pub fn frame(value: &(impl Serialize + ?Sized)) -> Result<Vec<u8>> {
+    let encoded = encoding::encode(value)?;
+    let bytes = LENGTH + encoded.len();
+    if bytes > MAX_FRAME {
+        return Err(FrameTooLarge { bytes }.into());
+    }
+    let length = u32::try_from(encoded.len())?.to_be_bytes();
+    Ok([length.as_slice(), &encoded].concat())
 }
 
-pub async fn read_buffered<T: DeserializeOwned>(
-    stream: &mut (impl tokio::io::AsyncBufRead + Unpin),
-) -> Result<T> {
-    let mut bytes = Vec::new();
-    stream
-        .take(MAX_FRAME as u64 + 1)
-        .read_until(b'\n', &mut bytes)
-        .await?;
+/// The value whose MessagePack a frame's `payload` holds.
+pub fn decode<T: DeserializeOwned>(payload: &[u8]) -> Result<T> {
+    encoding::decode(payload).context("invalid protocol message")
+}
+
+pub async fn write<T: Serialize>(stream: &mut (impl AsyncWrite + Unpin), value: &T) -> Result<()> {
+    stream.write_all(&frame(value)?).await?;
+    stream.flush().await?;
+    Ok(())
+}
+
+/// The next frame's value. A reply in JSON is a daemon of an earlier
+/// release's, which fails as its [`ProtocolMismatch`](crate::connection::ProtocolMismatch).
+pub async fn read<T: DeserializeOwned>(stream: &mut (impl AsyncRead + Unpin)) -> Result<T> {
+    match read_frame(stream).await? {
+        (Encoding::MessagePack, payload) => decode(&payload),
+        (Encoding::Json, line) => Err(json::earlier_daemon(&line)),
+    }
+}
+
+/// The first frame of a connection, the client's request, with the
+/// encoding the client chose for the connection.
+pub async fn read_opening(stream: &mut (impl AsyncRead + Unpin)) -> Result<(Encoding, Vec<u8>)> {
+    read_frame(stream).await
+}
+
+/// The next frame's payload, in the encoding its first byte shows. It
+/// reads no byte past the frame, so the stream holds what follows it.
+async fn read_frame(stream: &mut (impl AsyncRead + Unpin)) -> Result<(Encoding, Vec<u8>)> {
+    let mut length = [0; LENGTH];
+    stream.read_exact(&mut length).await.map_err(incomplete)?;
+    if Encoding::of_first(length[0]) == Encoding::Json {
+        return Ok((Encoding::Json, json::rest_of_line(stream, &length).await?));
+    }
+    let mut payload = vec![0; payload_length(length)?];
+    stream.read_exact(&mut payload).await.map_err(incomplete)?;
+    Ok((Encoding::MessagePack, payload))
+}
+
+/// The payload length that a frame's `length` bytes state, within
+/// [`MAX_FRAME`].
+fn payload_length(length: [u8; LENGTH]) -> Result<usize> {
+    let payload = u32::from_be_bytes(length) as usize;
     ensure!(
-        bytes.len() <= MAX_FRAME,
+        LENGTH + payload <= MAX_FRAME,
         "protocol frame exceeds {MAX_FRAME} bytes"
     );
-    // The peer closed the connection, possibly partway through a frame.
-    if bytes.last() != Some(&b'\n') {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::UnexpectedEof,
-            "incomplete protocol frame",
-        )
-        .into());
+    Ok(payload)
+}
+
+/// A read that the peer cut off, possibly partway through a frame, as the
+/// end of the stream.
+fn incomplete(error: std::io::Error) -> anyhow::Error {
+    if error.kind() != std::io::ErrorKind::UnexpectedEof {
+        return error.into();
     }
-    serde_json::from_slice(&bytes).context("invalid protocol message")
+    std::io::Error::new(
+        std::io::ErrorKind::UnexpectedEof,
+        "incomplete protocol frame",
+    )
+    .into()
 }
 
 /// A response, joining the pages of one sent in several frames.
-pub async fn read_response(
-    stream: &mut (impl tokio::io::AsyncBufRead + Unpin),
-) -> Result<Response> {
-    let mut response: Response = read_buffered(stream).await?;
+pub async fn read_response(stream: &mut (impl AsyncRead + Unpin)) -> Result<Response> {
+    let mut response: Response = read(stream).await?;
     while response.more {
-        let page: Response = read_buffered(stream).await?;
-        ensure!(
-            page.id == response.id,
-            "a response page answers another request"
-        );
-        response.body.extend(page.body)?;
-        response.more = page.more;
+        let page: Response = read(stream).await?;
+        response.join(page)?;
     }
     response.body = response.body.joined()?;
     Ok(response)
+}
+
+/// Bytes of a stream as they arrive, from which each frame is taken once it
+/// is whole.
+#[derive(Debug, Default)]
+pub struct FrameBuffer(Vec<u8>);
+
+impl FrameBuffer {
+    pub fn extend(&mut self, bytes: &[u8]) {
+        self.0.extend_from_slice(bytes);
+    }
+
+    /// The payload of the first frame the buffer holds whole, taken out of
+    /// it; none while that frame is incomplete. A reply in JSON fails as
+    /// [`read`] says.
+    pub fn take(&mut self) -> Result<Option<Vec<u8>>> {
+        let Some(&length) = self.0.first_chunk::<LENGTH>() else {
+            return Ok(None);
+        };
+        if Encoding::of_first(length[0]) == Encoding::Json {
+            return json::take_line(&self.0).map_or(Ok(None), Err);
+        }
+        let end = LENGTH + payload_length(length)?;
+        if self.0.len() < end {
+            return Ok(None);
+        }
+        let payload = self.0[LENGTH..end].to_vec();
+        self.0.drain(..end);
+        Ok(Some(payload))
+    }
+
+    /// The value of the first whole frame, taken out of the buffer.
+    pub fn take_value<T: DeserializeOwned>(&mut self) -> Result<Option<T>> {
+        self.take()?.map(|payload| decode(&payload)).transpose()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Whatever the buffer holds past its whole frames.
+    pub fn into_rest(self) -> Vec<u8> {
+        self.0
+    }
 }
 
 /// Responses read one after another from a stream, such as a subscription's,
@@ -58,7 +153,7 @@ pub async fn read_response(
 pub struct Responses<R> {
     reader: R,
     /// Bytes read past the last whole frame.
-    buffer: Vec<u8>,
+    buffer: FrameBuffer,
     /// A paged response whose remaining pages have yet to arrive.
     joined: Option<Response>,
 }
@@ -67,7 +162,7 @@ impl<R: AsyncRead + Unpin> Responses<R> {
     pub fn new(reader: R) -> Self {
         Self {
             reader,
-            buffer: Vec::new(),
+            buffer: FrameBuffer::default(),
             joined: None,
         }
     }
@@ -83,12 +178,7 @@ impl<R: AsyncRead + Unpin> Responses<R> {
                 }
                 return Ok(page);
             };
-            ensure!(
-                page.id == response.id,
-                "a response page answers another request"
-            );
-            response.body.extend(page.body)?;
-            response.more = page.more;
+            response.join(page)?;
             if !response.more {
                 response.body = response.body.joined()?;
                 return Ok(response);
@@ -101,14 +191,9 @@ impl<R: AsyncRead + Unpin> Responses<R> {
     /// cancelled one leaves it as it was.
     async fn frame<T: DeserializeOwned>(&mut self) -> Result<T> {
         loop {
-            if let Some(end) = self.buffer.iter().position(|byte| *byte == b'\n') {
-                let frame: Vec<u8> = self.buffer.drain(..=end).collect();
-                return serde_json::from_slice(&frame).context("invalid protocol message");
+            if let Some(value) = self.buffer.take_value()? {
+                return Ok(value);
             }
-            ensure!(
-                self.buffer.len() <= MAX_FRAME,
-                "protocol frame exceeds {MAX_FRAME} bytes"
-            );
             let mut chunk = [0u8; 8192];
             let read = self.reader.read(&mut chunk).await?;
             if read == 0 {
@@ -118,7 +203,7 @@ impl<R: AsyncRead + Unpin> Responses<R> {
                 )
                 .into());
             }
-            self.buffer.extend_from_slice(&chunk[..read]);
+            self.buffer.extend(&chunk[..read]);
         }
     }
 }
@@ -130,7 +215,7 @@ pub fn frame_pages<T: Serialize>(items: Vec<T>) -> Result<Vec<Vec<T>>> {
     let mut pages = vec![Vec::new()];
     let mut bytes = 0;
     for item in items {
-        let size = serde_json::to_vec(&item)?.len() + 1;
+        let size = encoding::encode(&item)?.len();
         let page = pages.last_mut().expect("pages start with one");
         if bytes + size > PAGE_BYTES && !page.is_empty() {
             pages.push(Vec::new());
@@ -142,10 +227,15 @@ pub fn frame_pages<T: Serialize>(items: Vec<T>) -> Result<Vec<Vec<T>>> {
     Ok(pages)
 }
 
-/// `text` in pieces that each fit in a frame's page, however much JSON
-/// escaping grows them.
+/// `bytes` in pieces that each fit in a frame's page, even where a relay
+/// carries each byte as a number of its own.
+pub fn byte_pieces(bytes: &[u8]) -> Vec<Vec<u8>> {
+    bytes.chunks(PIECE_BYTES).map(<[u8]>::to_vec).collect()
+}
+
+/// `text` in pieces that each fit in a frame's page, each a run of whole
+/// characters.
 pub fn text_pieces(text: &str) -> Vec<String> {
-    const PIECE_BYTES: usize = MAX_FRAME / 4;
     let mut pieces = Vec::new();
     let mut rest = text;
     while !rest.is_empty() {
@@ -159,6 +249,9 @@ pub fn text_pieces(text: &str) -> Vec<String> {
     }
     pieces
 }
+
+/// The most bytes of a piece.
+const PIECE_BYTES: usize = MAX_FRAME / 4;
 
 /// A message longer than [`MAX_FRAME`]; none of it was written.
 #[derive(Debug)]
@@ -177,17 +270,6 @@ impl std::fmt::Display for FrameTooLarge {
 }
 
 impl std::error::Error for FrameTooLarge {}
-
-pub async fn write<T: Serialize>(stream: &mut (impl AsyncWrite + Unpin), value: &T) -> Result<()> {
-    let mut bytes = serde_json::to_vec(value)?;
-    bytes.push(b'\n');
-    if bytes.len() > MAX_FRAME {
-        return Err(FrameTooLarge { bytes: bytes.len() }.into());
-    }
-    stream.write_all(&bytes).await?;
-    stream.flush().await?;
-    Ok(())
-}
 
 #[cfg(test)]
 mod tests;

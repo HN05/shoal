@@ -668,12 +668,12 @@ pub async fn exit(
         let stream = UnixStream::connect(&daemon.paths().socket).await.ok()?;
         let mut stream = BufReader::new(stream);
         protocol::write(stream.get_mut(), &request).await.ok()?;
-        let response = protocol::read_buffered::<Response>(&mut stream)
-            .await
-            .ok()?;
+        let response = protocol::read::<Response>(&mut stream).await.ok()?;
         Some((response, stream))
     };
-    // The answer reads the same in every protocol version.
+    // The answer reads the same in every protocol version. A daemon of a
+    // release before MessagePack reads no request of this one, so it leaves
+    // the exit unanswered.
     let Ok(Some((response, mut stream))) = timeout(timing::ADMIN_REQUEST_TIMEOUT, asked).await
     else {
         return Ok(ExitAnswer::Unanswered);
@@ -698,7 +698,7 @@ pub async fn exit(
         }
         // The work waited for may take long, and the daemon may go meanwhile,
         // as for an update or another exit.
-        body = match protocol::read_buffered::<Response>(&mut stream).await {
+        body = match protocol::read::<Response>(&mut stream).await {
             Ok(response) => response.body,
             Err(_) => return Ok(ExitAnswer::Gone(waited_for)),
         };
@@ -731,7 +731,7 @@ impl Exiting {
     /// once its work has ended; `None` when the daemon does not say which.
     pub async fn stopped_spaces(mut self) -> Option<Vec<SpaceNumber>> {
         let limit = timing::DAEMON_WAIT_TIMEOUT + timing::WORKSPACE_STOP_TIMEOUT;
-        let read = protocol::read_buffered::<Response>(&mut self.stream);
+        let read = protocol::read::<Response>(&mut self.stream);
         match timeout(limit, read).await {
             Ok(Ok(Response {
                 body: Body::Exited(exited),

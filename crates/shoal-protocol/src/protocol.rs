@@ -1,5 +1,6 @@
-//! Newline-delimited JSON over the daemon's Unix socket. Bump [`VERSION`]
-//! whenever a request, response, or event changes shape or spelling.
+//! Length-prefixed MessagePack over the daemon's Unix socket. Bump
+//! [`VERSION`] whenever a request, response, or event changes shape or
+//! spelling.
 // Every arm names its variants, so each classifier decides a new request
 // method or policy variant.
 #![deny(clippy::wildcard_enum_match_arm)]
@@ -73,8 +74,8 @@ pub use executions::{ExecutionMethod, SessionSignal};
 pub use files::FileMethod;
 pub use forwarding::{Forwarding, Target, attaches_files};
 pub use frames::{
-    FrameTooLarge, MAX_FRAME, Responses, frame_pages, read, read_buffered, read_response,
-    text_pieces, write,
+    Encoding, FrameBuffer, FrameTooLarge, MAX_FRAME, Responses, byte_pieces, decode, frame,
+    frame_pages, read, read_opening, read_response, text_pieces, write,
 };
 pub use holds::HoldMethod;
 pub use hub::{HubMethod, JoinVia};

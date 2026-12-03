@@ -42,8 +42,7 @@ fn daemon_refusing(
         while let Ok((stream, _)) = listener.accept().await {
             let (read, mut write) = stream.into_split();
             let mut read = tokio::io::BufReader::new(read);
-            let request: serde_json::Value =
-                crate::protocol::read_buffered(&mut read).await.unwrap();
+            let request: serde_json::Value = crate::protocol::read(&mut read).await.unwrap();
             let method = &request["method"];
             let name = method
                 .as_object()

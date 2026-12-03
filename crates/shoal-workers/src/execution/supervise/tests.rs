@@ -76,15 +76,11 @@ async fn adjacent_controls_child() {
     let daemon = async {
         let mut server = BufReader::new(server);
         assert!(matches!(
-            protocol::read_buffered::<ExecutionEvent>(&mut server)
-                .await
-                .unwrap(),
+            protocol::read::<ExecutionEvent>(&mut server).await.unwrap(),
             ExecutionEvent::Started { .. }
         ));
         assert!(matches!(
-            protocol::read_buffered::<ExecutionEvent>(&mut server)
-                .await
-                .unwrap(),
+            protocol::read::<ExecutionEvent>(&mut server).await.unwrap(),
             ExecutionEvent::Finished { exit_code: 143, .. }
         ));
         protocol::write(server.get_mut(), &Control::Finished { complete: true })
@@ -189,7 +185,7 @@ fn connected(paths: &Paths, plan: &ExecutionPlan) -> (Link, BufReader<UnixStream
 async fn acknowledge_start(daemon: &mut BufReader<UnixStream>) -> (Option<Identity>, u32) {
     let ExecutionEvent::Started {
         child, group_id, ..
-    } = protocol::read_buffered(daemon).await.unwrap()
+    } = protocol::read(daemon).await.unwrap()
     else {
         panic!("wrapper did not register its child");
     };
@@ -202,7 +198,7 @@ async fn acknowledge_start(daemon: &mut BufReader<UnixStream>) -> (Option<Identi
 async fn accept_reattach(listener: &tokio::net::UnixListener) -> (Reattach, BufReader<UnixStream>) {
     let (stream, _) = listener.accept().await.unwrap();
     let mut stream = BufReader::new(stream);
-    let request: protocol::Request = protocol::read_buffered(&mut stream).await.unwrap();
+    let request: protocol::Request = protocol::read(&mut stream).await.unwrap();
     let protocol::Method::Reattach(protocol::Reattachment::Reattach(reattach)) = request.method
     else {
         panic!("wrapper did not reattach");
@@ -212,9 +208,7 @@ async fn accept_reattach(listener: &tokio::net::UnixListener) -> (Reattach, BufR
 }
 
 async fn acknowledge_finish(daemon: &mut BufReader<UnixStream>, expected: i32) {
-    let event = protocol::read_buffered::<ExecutionEvent>(daemon)
-        .await
-        .unwrap();
+    let event = protocol::read::<ExecutionEvent>(daemon).await.unwrap();
     assert!(
         matches!(event, ExecutionEvent::Finished { exit_code, .. } if exit_code == expected),
         "{event:?}"
@@ -627,7 +621,7 @@ async fn signal_report_child() {
         terminate_once_ready(&ready).await;
         let (stream, _) = listener.accept().await.unwrap();
         let mut stream = BufReader::new(stream);
-        let request: protocol::Request = protocol::read_buffered(&mut stream).await.unwrap();
+        let request: protocol::Request = protocol::read(&mut stream).await.unwrap();
         assert!(
             matches!(
                 request.method,
@@ -703,9 +697,7 @@ async fn terminal_child() {
     // has the terminal, so the check runs before any handoff that waits for
     // registration.
     let registration = async {
-        let event = protocol::read_buffered::<ExecutionEvent>(&mut daemon)
-            .await
-            .unwrap();
+        let event = protocol::read::<ExecutionEvent>(&mut daemon).await.unwrap();
         assert!(matches!(event, ExecutionEvent::Started { .. }), "{event:?}");
         while !checked.exists() {
             tokio::time::sleep(Duration::from_millis(10)).await;

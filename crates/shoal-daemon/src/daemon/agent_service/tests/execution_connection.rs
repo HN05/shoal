@@ -21,7 +21,7 @@ async fn bounded<T>(future: impl std::future::Future<Output = T>) -> T {
 }
 
 async fn read<T: serde::de::DeserializeOwned>(stream: &mut BufReader<UnixStream>) -> T {
-    bounded(protocol::read_buffered(stream)).await.unwrap()
+    bounded(protocol::read(stream)).await.unwrap()
 }
 
 #[tokio::test]
@@ -121,8 +121,11 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
     let (client, server) = UnixStream::pair().unwrap();
     let reattached = tokio::spawn(reattach(
         server,
-        7,
-        crate::protocol::VERSION,
+        crate::protocol::Encoding::MessagePack,
+        crate::protocol::Envelope {
+            protocol: crate::protocol::VERSION,
+            id: 7,
+        },
         manager.agents.clone(),
         manager.clone(),
         Reattach {

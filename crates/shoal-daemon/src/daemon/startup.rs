@@ -17,7 +17,7 @@ use super::{
     serve_request,
 };
 use crate::protocol::{
-    self, Body, DaemonMethod, ErrorCode, Method, Operation, PRIVACY_PROMPT, Response, timing,
+    Body, DaemonMethod, Encoding, ErrorCode, Method, Operation, PRIVACY_PROMPT, Response, timing,
 };
 
 /// A check of a path that has run this long is named in a status answer.
@@ -127,10 +127,10 @@ async fn connection(
     progress: Arc<Progress>,
     server: watch::Receiver<Option<Server>>,
 ) {
-    let request = match read_request(&mut stream).await {
-        Ok(Some(Frame::Request(request))) => *request,
-        Ok(Some(Frame::OtherProtocol { id, protocol })) => {
-            return refuse_once_ready(stream, server, id, protocol).await;
+    let (encoding, request) = match read_request(&mut stream).await {
+        Ok(Some((encoding, Frame::Request(request)))) => (encoding, *request),
+        Ok(Some((encoding, Frame::OtherProtocol { id, protocol }))) => {
+            return refuse_once_ready(stream, encoding, server, id, protocol).await;
         }
         Ok(None) | Err(_) => return,
     };
@@ -144,7 +144,7 @@ async fn connection(
     let server = if status {
         match tokio::time::timeout(timing::STARTUP_STATUS_WAIT, ready(server)).await {
             Ok(server) => server,
-            Err(_) => return answer_step(stream, request.id, &progress).await,
+            Err(_) => return answer_step(stream, encoding, request.id, &progress).await,
         }
     } else {
         ready(server).await
@@ -154,7 +154,7 @@ async fn connection(
         return;
     };
     let operation = server.manager.gates.owned_operation().await;
-    if let Err(error) = serve_request(stream, server, request, operation).await {
+    if let Err(error) = serve_request(stream, encoding, server, request, operation).await {
         log!("client connection: {error:#}");
     }
 }
@@ -163,6 +163,7 @@ async fn connection(
 /// so a newer Shoal's request tells the user as it would after startup.
 async fn refuse_once_ready(
     mut stream: UnixStream,
+    encoding: Encoding,
     server: watch::Receiver<Option<Server>>,
     id: u64,
     protocol: u32,
@@ -173,7 +174,7 @@ async fn refuse_once_ready(
     };
     let mismatches = &server.mismatches;
     if let Err(error) = mismatches
-        .refuse(&server.manager, &mut stream, id, protocol)
+        .refuse(&server.manager, &mut stream, encoding, id, protocol)
         .await
     {
         log!("client connection: {error:#}");
@@ -182,7 +183,12 @@ async fn refuse_once_ready(
 
 /// Refuse a status request with the startup step running, how long it has
 /// run, and the file access it waits on.
-async fn answer_step(mut stream: UnixStream, request_id: u64, progress: &Progress) {
+async fn answer_step(
+    mut stream: UnixStream,
+    encoding: Encoding,
+    request_id: u64,
+    progress: &Progress,
+) {
     let Step { name, since } = *lock(&progress.step);
     let mut message = format!(
         "the daemon is starting: {name} for {}",
@@ -192,7 +198,7 @@ async fn answer_step(mut stream: UnixStream, request_id: u64, progress: &Progres
         message.push_str(&format!("; {waiting}"));
     }
     let response = Response::new(request_id, Body::error(ErrorCode::Starting, message));
-    let _ = protocol::write(&mut stream, &response).await;
+    let _ = encoding.write(&mut stream, &response).await;
 }
 
 /// The stalled directory, or else the check that has run longer than

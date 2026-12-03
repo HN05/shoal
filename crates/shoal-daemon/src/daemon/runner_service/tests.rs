@@ -1083,7 +1083,7 @@ async fn read<T: serde::de::DeserializeOwned>(
 ) -> T {
     tokio::time::timeout(
         std::time::Duration::from_secs(60),
-        crate::protocol::read_buffered(stream),
+        crate::protocol::read(stream),
     )
     .await
     .expect("the daemon sent nothing")

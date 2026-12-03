@@ -4,17 +4,25 @@
 use anyhow::Result;
 use tokio::{net::unix::OwnedWriteHalf, sync::Mutex};
 
-use crate::protocol::{self, Control};
+use crate::protocol::{Control, Encoding};
 
-pub struct Controls(Mutex<OwnedWriteHalf>);
+pub struct Controls {
+    writer: Mutex<OwnedWriteHalf>,
+    /// The encoding the wrapper's connection chose.
+    encoding: Encoding,
+}
 
 impl Controls {
-    pub fn new(writer: OwnedWriteHalf) -> Self {
-        Self(Mutex::new(writer))
+    pub fn new(writer: OwnedWriteHalf, encoding: Encoding) -> Self {
+        Self {
+            writer: Mutex::new(writer),
+            encoding,
+        }
     }
 
     /// Send `control` once no other control is being sent.
     pub async fn send(&self, control: &Control) -> Result<()> {
-        protocol::write(&mut *self.0.lock().await, control).await
+        let mut writer = self.writer.lock().await;
+        self.encoding.write(&mut *writer, control).await
     }
 }

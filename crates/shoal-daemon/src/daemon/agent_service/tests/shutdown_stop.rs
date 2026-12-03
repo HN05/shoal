@@ -22,7 +22,7 @@ async fn bounded<T>(future: impl Future<Output = T>) -> T {
 }
 
 async fn read<T: serde::de::DeserializeOwned>(stream: &mut BufReader<UnixStream>) -> T {
-    bounded(protocol::read_buffered(stream)).await.unwrap()
+    bounded(protocol::read(stream)).await.unwrap()
 }
 
 #[tokio::test]

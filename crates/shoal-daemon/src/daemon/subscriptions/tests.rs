@@ -77,7 +77,7 @@ async fn a_large_snapshot_arrives_in_pages() {
     let mut frames = 0;
     let mut records = 0;
     loop {
-        let response: protocol::Response = protocol::read_buffered(&mut reader).await.unwrap();
+        let response: protocol::Response = protocol::read(&mut reader).await.unwrap();
         let Body::Records(page) = response.body else {
             panic!("expected the snapshot: {response:?}");
         };

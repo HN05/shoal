@@ -3,12 +3,12 @@
 //! its own socket would write.
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use shoal_apps::{Holder, Watched, Watcher, frames};
 use shoal_protocol::{
     apps::store::AppScope,
     hub::{Member, link::Call},
-    protocol::{AppMethod, Body, Response},
+    protocol::{AppMethod, Body, FrameBuffer, Response},
     scope_tokens::ScopeToken,
 };
 use tokio::net::UnixStream;
@@ -55,16 +55,14 @@ impl Manager {
     /// before its bytes go; none once the hub would take it.
     pub(crate) async fn refused_at_hub(&self, method: AppMethod) -> Result<Option<Body>> {
         let mut incoming = self.app_request_at_hub(method, None).await?;
-        let mut answer = Vec::new();
+        let mut answer = FrameBuffer::default();
         let read = async {
             while let Some(bytes) = incoming.next().await? {
-                answer.extend(bytes);
+                answer.extend(&bytes);
             }
-            let frame = answer
-                .split(|byte| *byte == b'\n')
-                .next()
-                .unwrap_or_default();
-            anyhow::Ok(serde_json::from_slice::<Response>(frame)?)
+            answer
+                .take_value::<Response>()?
+                .context("the hub sent no answer")
         };
         let response =
             (read.await).map_err(|error| Refusal::wrap(Reason::MachineUnreachable, error))?;

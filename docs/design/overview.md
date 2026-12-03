@@ -91,8 +91,8 @@ cover each.
 
 ### Protocol
 
-The daemon listens on a private Unix socket and speaks a versioned JSON
-protocol. The CLI and apps use the same protocol, through the `shoal-client`
+The daemon listens on a private Unix socket and speaks a versioned protocol
+in MessagePack. The CLI and apps use the same protocol, through the `shoal-client`
 library. [Apps](../reference/apps.md) says how an app takes the library.
 
 The protocol keeps no compatibility promise, as

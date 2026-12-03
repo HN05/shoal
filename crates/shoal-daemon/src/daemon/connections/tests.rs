@@ -35,7 +35,7 @@ async fn send(socket: &std::path::Path, method: impl Into<Method>) -> BufReader<
 }
 
 async fn reply(stream: &mut BufReader<UnixStream>) -> Body {
-    let response: Response = bounded(protocol::read_buffered(stream)).await.unwrap();
+    let response: Response = bounded(protocol::read(stream)).await.unwrap();
     response.body
 }
 

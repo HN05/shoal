@@ -647,7 +647,7 @@ async fn exit_before_reporting(
         manager.gates.owned_operation().await,
     ));
     let mut wrapper_side = BufReader::new(client);
-    let _: Response = protocol::read_buffered(&mut wrapper_side).await.unwrap();
+    let _: Response = protocol::read(&mut wrapper_side).await.unwrap();
     // The restore that starts it claimed it first.
     manager.agents.claim_saved_for_test(&saved).await.unwrap();
     let started = ExecutionEvent::Started {
@@ -660,7 +660,7 @@ async fn exit_before_reporting(
     protocol::write(wrapper_side.get_mut(), &started)
         .await
         .unwrap();
-    let control: Control = protocol::read_buffered(&mut wrapper_side).await.unwrap();
+    let control: Control = protocol::read(&mut wrapper_side).await.unwrap();
     assert!(matches!(control, Control::Started), "{control:?}");
     let finished = ExecutionEvent::Finished {
         exit_code: 1,
@@ -671,7 +671,7 @@ async fn exit_before_reporting(
         .await
         .unwrap();
     loop {
-        match protocol::read_buffered(&mut wrapper_side).await.unwrap() {
+        match protocol::read(&mut wrapper_side).await.unwrap() {
             Control::Finished { .. } => break,
             Control::ProgramStatus { .. } => {}
             control => panic!("expected the execution to finish, got {control:?}"),

@@ -8,7 +8,7 @@ use tokio::{
 use super::*;
 use crate::{
     daemon::test_support::manager,
-    protocol::{AgentMethod, Request, SpaceMethod},
+    protocol::{self, AgentMethod, Request, SpaceMethod},
 };
 
 /// A hang guard, not the behavior under test.
@@ -31,7 +31,7 @@ async fn send(socket: &std::path::Path, id: u64, method: impl Into<Method>) -> U
 }
 
 async fn reply(stream: UnixStream) -> Body {
-    let response: Response = bounded(protocol::read_buffered(&mut BufReader::new(stream)))
+    let response: Response = bounded(protocol::read(&mut BufReader::new(stream)))
         .await
         .unwrap();
     response.body

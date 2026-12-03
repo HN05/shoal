@@ -8,11 +8,10 @@ use std::sync::{
 };
 
 use anyhow::Result;
-use serde::Deserialize as _;
 use tokio::net::UnixStream;
 
 use super::{Manager, auto_update::Executable, log, notifications::AlertKind};
-use crate::protocol::{self, Body, Envelope, ErrorCode, Request, Response};
+use crate::protocol::{self, Body, Encoding, Envelope, ErrorCode, Request, Response};
 
 /// What this daemon knows of its own restarts, which decides how it refuses
 /// a request of another protocol.
@@ -47,23 +46,27 @@ impl Mismatches {
         if protocol == protocol::VERSION {
             return Ok(true);
         }
-        self.refuse(manager, stream, request_id, protocol).await?;
+        let encoding = Encoding::MessagePack;
+        (self.refuse(manager, stream, encoding, request_id, protocol)).await?;
         Ok(false)
     }
 
     /// Refuse the request `request_id` of `protocol`, which is not this
-    /// daemon's, on `stream`.
+    /// daemon's, on `stream`, in the `encoding` its connection chose.
     pub(super) async fn refuse(
         &self,
         manager: &Manager,
         stream: &mut UnixStream,
+        encoding: Encoding,
         request_id: u64,
         protocol: u32,
     ) -> Result<()> {
         let restarting = (self.executable.as_ref()).is_some_and(|executable| executable.replaced());
         let refusal = refusal(protocol, self.managed, restarting);
         let body = refusal.body(protocol);
-        protocol::write(stream, &Response::new(request_id, body)).await?;
+        encoding
+            .write(stream, &Response::new(request_id, body))
+            .await?;
         if let Some(message) = self.alert(&refusal, protocol) {
             tell_user(manager, message).await;
         }
@@ -93,15 +96,16 @@ pub(super) enum Frame {
     },
 }
 
-/// Read a request from `frame`. Requests that every release reads, such as
-/// an exit, decode whatever their protocol, so only one this release cannot
-/// read falls back to the envelope every release's request carries.
-pub(super) fn read(frame: &serde_json::Value) -> Result<Frame, serde_json::Error> {
-    let error = match Request::deserialize(frame) {
+/// Read a request from `payload`, a frame in `encoding`. Requests that
+/// every release reads, such as an exit, decode whatever their protocol, so
+/// only one this release cannot read falls back to the envelope every
+/// release's request carries.
+pub(super) fn read(encoding: Encoding, payload: &[u8]) -> Result<Frame> {
+    let error = match encoding.decode::<Request>(payload) {
         Ok(request) => return Ok(Frame::Request(Box::new(request))),
         Err(error) => error,
     };
-    match Envelope::deserialize(frame) {
+    match encoding.decode::<Envelope>(payload) {
         Ok(envelope) if envelope.protocol != protocol::VERSION => Ok(Frame::OtherProtocol {
             id: envelope.id,
             protocol: envelope.protocol,

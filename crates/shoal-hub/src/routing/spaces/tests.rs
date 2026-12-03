@@ -208,10 +208,7 @@ fn a_reported_status_too_large_for_a_frame_arrives_in_frames_that_fit() {
     let frames = frames(reported).unwrap();
     assert!(frames.len() > 1, "the status fits one frame");
     for frame in &frames {
-        let size = serde_json::to_vec(frame).unwrap().len();
-        assert!(
-            size <= shoal_protocol::protocol::MAX_FRAME,
-            "a frame of {size} bytes"
-        );
+        let written = shoal_protocol::protocol::frame(frame);
+        assert!(written.is_ok(), "{written:?}");
     }
 }

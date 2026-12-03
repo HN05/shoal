@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use anyhow::{Result, bail};
-use shoal_protocol::protocol::{Body, Response};
+use shoal_protocol::protocol::{Body, FrameBuffer, Response};
 
 use super::{Incoming, Outgoing};
 
@@ -37,14 +37,14 @@ pub(crate) async fn deliver_file(
 /// The answers another machine's daemon writes on a stream, frame by frame.
 struct Answers {
     incoming: Incoming,
-    read: Vec<u8>,
+    read: FrameBuffer,
 }
 
 impl Answers {
     fn new(incoming: Incoming) -> Self {
         Self {
             incoming,
-            read: Vec::new(),
+            read: FrameBuffer::default(),
         }
     }
 
@@ -52,16 +52,14 @@ impl Answers {
     /// prepared it; its refusal as an error. Cancelling it loses nothing.
     async fn next(&mut self) -> Result<Body> {
         loop {
-            if let Some(end) = self.read.iter().position(|byte| *byte == b'\n') {
-                let line: Vec<u8> = self.read.drain(..=end).collect();
-                let response: Response = serde_json::from_slice(&line)?;
+            if let Some(response) = self.read.take_value::<Response>()? {
                 if !matches!(response.body, Body::Keepalive) {
                     return response.body.into_result();
                 }
                 continue;
             }
             match self.incoming.next().await? {
-                Some(bytes) => self.read.extend(bytes),
+                Some(bytes) => self.read.extend(&bytes),
                 None => bail!("the other machine's daemon ended the stream unanswered"),
             }
         }

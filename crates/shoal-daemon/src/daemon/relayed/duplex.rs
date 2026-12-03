@@ -12,6 +12,8 @@ use tokio::{
     },
 };
 
+use shoal_protocol::protocol::{FrameBuffer, Response};
+
 use super::{Relayed, body_frame};
 use crate::{
     daemon::{
@@ -64,7 +66,7 @@ impl Relayed<'_> {
             Err(error) => {
                 let error = error.context("the other machine's answer broke off");
                 let error = Refusal::wrap(Reason::MachineUnreachable, error);
-                let failure = body_frame(self.request_id, answer::failure(&error))?;
+                let failure = body_frame(self.request_id, answer::failure(&error));
                 self.write(writer, vec![failure]).await?;
                 Ok(None)
             }
@@ -89,20 +91,15 @@ impl Relayed<'_> {
     }
 }
 
-/// The first frame `incoming` brings, as JSON, with the bytes that came
-/// after it.
-async fn answer_frame(incoming: &mut Incoming) -> Result<(serde_json::Value, Vec<u8>)> {
-    let mut read = Vec::new();
+/// The first frame `incoming` brings, with the bytes that came after it.
+async fn answer_frame(incoming: &mut Incoming) -> Result<(Response, Vec<u8>)> {
+    let mut read = FrameBuffer::default();
     loop {
-        if let Some(end) = read.iter().position(|byte| *byte == b'\n') {
-            let after = read.split_off(end + 1);
-            return Ok((serde_json::from_slice(&read)?, after));
-        }
-        if read.len() > shoal_protocol::protocol::MAX_FRAME {
-            bail!("the answer's first frame is longer than a frame may be");
+        if let Some(frame) = read.take_value()? {
+            return Ok((frame, read.into_rest()));
         }
         match incoming.next().await? {
-            Some(bytes) => read.extend(bytes),
+            Some(bytes) => read.extend(&bytes),
             None => bail!("it ended before its first frame"),
         }
     }

@@ -2,11 +2,11 @@
 //! its own callers, with the frames written to the hub's stream.
 use std::path::Path;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use shoal_hub::streams::{Incoming, Outgoing};
-use shoal_protocol::protocol::{self, Request};
+use shoal_protocol::protocol::{self, FrameBuffer, Request, Response};
 use tokio::{
-    io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
     net::{
         UnixStream,
         unix::{OwnedReadHalf, OwnedWriteHalf},
@@ -21,14 +21,19 @@ const READ_BYTES: usize = 64 << 10;
 pub(super) async fn answer(socket: &Path, request: Request) -> Result<Vec<serde_json::Value>> {
     let mut stream = connect(socket).await?;
     protocol::write(&mut stream, &request).await?;
-    let mut reader = BufReader::new(stream);
+    let mut read = FrameBuffer::default();
     let mut frames = Vec::new();
+    let mut bytes = vec![0; READ_BYTES];
     loop {
-        let mut line = Vec::new();
-        if reader.read_until(b'\n', &mut line).await? == 0 {
+        while let Some(frame) = read.take_value::<Response>()? {
+            frames.push(serde_json::to_value(frame)?);
+        }
+        let count = stream.read(&mut bytes).await?;
+        if count == 0 {
+            ensure!(read.is_empty(), "the daemon ended a response frame partway");
             return Ok(frames);
         }
-        frames.push(serde_json::from_slice(&line).context("unreadable response frame")?);
+        read.extend(&bytes[..count]);
     }
 }
 

@@ -45,14 +45,11 @@ async fn answered(
     manager
         .serve_app_request(member, method, data, out)
         .unwrap();
-    let mut all = Vec::new();
+    let mut all = shoal_protocol::protocol::FrameBuffer::default();
     while let Some(bytes) = incoming.next().await.unwrap() {
-        all.extend(bytes);
+        all.extend(&bytes);
     }
-    (all.split(|byte| *byte == b'\n'))
-        .filter(|line| !line.is_empty())
-        .map(|line| serde_json::from_slice(line).unwrap())
-        .collect()
+    std::iter::from_fn(|| all.take_value().unwrap()).collect()
 }
 
 fn write(scope: AppScope) -> AppMethod {

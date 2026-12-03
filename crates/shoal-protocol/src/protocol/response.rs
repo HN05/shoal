@@ -1,7 +1,7 @@
 //! The response envelope, its bodies and the errors they carry.
 use super::{
-    DaemonStatus, DownloadPiece, Exited, MAX_FRAME, ReviewPiece, VERSION, ViewPiece,
-    WaitingUpdates, WokenTurn, Work, chats, frame_pages, operations, text_pieces,
+    DaemonStatus, DownloadPiece, Exited, ReviewPiece, VERSION, ViewPiece, WaitingUpdates,
+    WokenTurn, Work, byte_pieces, chats, frame, frame_pages, operations,
 };
 use crate::alerts::Alert;
 use crate::events::EventItem;
@@ -42,21 +42,21 @@ impl Response {
     }
 
     /// The frames that send this response: itself, or the pages of a list
-    /// too large for one frame, or else pieces of its body's JSON, each but
-    /// the last marked [`Self::more`].
+    /// too large for one frame, or else pieces of its body's MessagePack,
+    /// each but the last marked [`Self::more`].
     pub fn frames(self) -> Result<Vec<Self>> {
-        if serde_json::to_vec(&self)?.len() < MAX_FRAME {
+        if fits(&self)? {
             return Ok(vec![self]);
         }
         let id = self.id;
-        let text = serde_json::to_string(&self.body)?;
+        let encoded = crate::encoding::encode(&self.body)?;
         let page = |body| Self {
             more: true,
             ..Self::new(id, body)
         };
         let mut frames: Vec<_> = self.body.pages()?.into_iter().map(page).collect();
-        if !fits(&frames)? {
-            frames = text_pieces(&text)
+        if !all_fit(&frames)? {
+            frames = byte_pieces(&encoded)
                 .into_iter()
                 .map(Body::Piece)
                 .map(page)
@@ -67,16 +67,36 @@ impl Response {
         }
         Ok(frames)
     }
+
+    /// Append `page`, the next frame of this paged response.
+    pub fn join(&mut self, page: Self) -> Result<()> {
+        anyhow::ensure!(
+            page.id == self.id,
+            "a response page answers another request"
+        );
+        self.body.extend(page.body)?;
+        self.more = page.more;
+        Ok(())
+    }
 }
 
 /// Whether every one of `frames` fits in a frame.
-fn fits(frames: &[Response]) -> Result<bool> {
+fn all_fit(frames: &[Response]) -> Result<bool> {
     for frame in frames {
-        if serde_json::to_vec(frame)?.len() >= MAX_FRAME {
+        if !fits(frame)? {
             return Ok(false);
         }
     }
     Ok(true)
+}
+
+/// Whether `response` fits in a frame.
+fn fits(response: &Response) -> Result<bool> {
+    match frame(response) {
+        Ok(_) => Ok(true),
+        Err(error) if error.is::<super::FrameTooLarge>() => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 shoal_states::open_enum! {
@@ -199,9 +219,14 @@ macro_rules! response_bodies {
             /// The daemon still prepares what the request asked for, as it
             /// sends while it registers an execution.
             Keepalive,
-            /// A piece of the JSON of a body too large for one frame even
-            /// in pages, such as a thread; a response's pieces join into it.
-            Piece(String),
+            /// A piece of the MessagePack of a body too large for one frame
+            /// even in pages, such as a thread; a response's pieces join
+            /// into it.
+            Piece(
+                #[serde(with = "serde_bytes")]
+                #[schemars(with = "Vec<u8>")]
+                Vec<u8>,
+            ),
             $($variant($(#[$attribute])* $payload),)*
         }
 
@@ -467,7 +492,7 @@ macro_rules! paged_bodies {
             pub fn extend(&mut self, page: Self) -> Result<()> {
                 match (self, page) {
                     $((Self::$variant(items), Self::$variant(more)) => items.extend(more),)*
-                    (Self::Piece(text), Self::Piece(more)) => text.push_str(&more),
+                    (Self::Piece(bytes), Self::Piece(more)) => bytes.extend(more),
                     (body, page) => anyhow::bail!(
                         "a {} response cannot continue with {}",
                         body.variant_name(),
@@ -595,15 +620,16 @@ impl Body {
         }
     }
 
-    /// The body a response's joined pieces of JSON make, or this body.
+    /// The body a response's joined pieces of MessagePack make, or this
+    /// body.
     #[expect(
         clippy::wildcard_enum_match_arm,
         reason = "only pieces join into another body"
     )]
     pub fn joined(self) -> Result<Self> {
         match self {
-            Self::Piece(text) => {
-                serde_json::from_str(&text).context("invalid pieces of a protocol message")
+            Self::Piece(bytes) => {
+                crate::encoding::decode(&bytes).context("invalid pieces of a protocol message")
             }
             body => Ok(body),
         }

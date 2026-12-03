@@ -43,7 +43,7 @@ impl Events {
     /// The next item; `None` once a replay without `follow` ends.
     pub async fn next(&mut self, daemon: &impl Daemon) -> Result<Option<EventItem>> {
         loop {
-            let response: Response = match protocol::read_buffered(&mut self.reader).await {
+            let response: Response = match protocol::read(&mut self.reader).await {
                 Ok(response) => response,
                 Err(error) if self.follow && stream_closed(&error) => {
                     let (after, follow) = (self.cursor, self.follow);

@@ -2,7 +2,7 @@ use serde_json::json;
 
 use super::*;
 use crate::model::Everywhere;
-use crate::protocol::{Body, MAX_FRAME, Response};
+use crate::protocol::{Body, Response};
 
 /// The listing of every machine's spaces that carries `view`.
 fn everywhere(view: HubView) -> Everywhere {
@@ -45,7 +45,7 @@ fn a_view_larger_than_a_frame_arrives_in_pages_whole() {
     let mut frames = frames.into_iter();
     let mut body = frames.next().unwrap().body;
     for frame in frames {
-        assert!(serde_json::to_vec(&frame).unwrap().len() <= MAX_FRAME);
+        assert!(crate::protocol::frame(&frame).is_ok());
         body.extend(frame.body).unwrap();
     }
     let Body::SpacesEverywhere(parts) = body else {

@@ -134,8 +134,14 @@ async fn a_streamed_request_s_vouch_stands_for_its_caller_only_until_its_answer_
         )
         .unwrap();
     let started = tokio::time::timeout(HANG, incoming.next()).await.unwrap();
-    let started = String::from_utf8(started.unwrap().unwrap()).unwrap();
-    assert!(started.contains("followed_session"), "{started}");
+    let mut started_frames = shoal_protocol::protocol::FrameBuffer::default();
+    started_frames.extend(&started.unwrap().unwrap());
+    let started: Response = started_frames.take_value().unwrap().unwrap();
+    assert!(
+        matches!(started.body, Body::FollowedSession(_)),
+        "{}",
+        started.body.variant_name()
+    );
     // The follow goes on without the vouch, which later requests of the
     // space's process bring afresh.
     assert_eq!(manager.hub.vouches_held(), 0);

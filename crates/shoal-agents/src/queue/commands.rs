@@ -187,7 +187,7 @@ fn reports(reader: OwnedReadHalf) -> mpsc::Receiver<Result<RunReport>> {
     tokio::spawn(async move {
         let mut reader = BufReader::new(reader);
         loop {
-            let report = protocol::read_buffered::<RunReport>(&mut reader).await;
+            let report = protocol::read::<RunReport>(&mut reader).await;
             let failed = report.is_err();
             if sender.send(report).await.is_err() || failed {
                 break;

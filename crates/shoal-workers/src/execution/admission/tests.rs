@@ -23,10 +23,10 @@ async fn admit_and_read_end(
 ) -> Result<(RunReport, tokio::net::UnixStream)> {
     let (stream, _) = listener.accept().await?;
     let mut stream = BufReader::new(stream);
-    let request: Request = protocol::read_buffered(&mut stream).await?;
+    let request: Request = protocol::read(&mut stream).await?;
     protocol::write(stream.get_mut(), &Response::new(request.id, Body::Ok)).await?;
     protocol::write(stream.get_mut(), &AdmissionFrame::Admitted).await?;
-    let ran = protocol::read_buffered(&mut stream).await?;
+    let ran = protocol::read(&mut stream).await?;
     Ok((ran, stream.into_inner()))
 }
 
