@@ -939,3 +939,30 @@ fn a_start_on_another_machine_outside_a_checkout_offers_that_machine_s_repositor
     );
     on_laptop(&machines, "picked", "workspace");
 }
+
+#[test]
+fn a_start_on_another_machine_in_a_mode_without_a_repository_leaves_an_originless_checkout() {
+    let machines = machines();
+    // A checkout the hub registers, without an origin another machine
+    // could clone.
+    let root = machines.hub.root.path();
+    git(root, &["init", "-q", "-b", "main", "local"]);
+    let local = root.join("local");
+    git_with_identity(&local, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    machines.hub.ok(&["repo", "add", local.to_str().unwrap()]);
+    let mut command = machines.hub.command();
+    command.current_dir(&local);
+    let args = [
+        "start",
+        "--machine",
+        "laptop",
+        "--mode",
+        "orchestrate",
+        "--name",
+        "boss",
+    ];
+    let rest = ["--agent", "pi", "--json", "--", "plan"];
+    let started = machines.hub.output(command.args(args).args(rest));
+    assert!(started.status.success(), "{}", printed(&started));
+    on_laptop(&machines, "boss", "chat");
+}

@@ -5,6 +5,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail};
+use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{Member, placement::Decision};
 use shoal_protocol::launches::{
     Carried, CarriedCopy, Launch,
@@ -12,6 +13,7 @@ use shoal_protocol::launches::{
 };
 use shoal_protocol::protocol::{LaunchMethod, Operation};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_schedule::placement::snapshot::Request;
 
 use super::decide::Chosen;
 use crate::launches::destination::{Destination, Machine};
@@ -144,17 +146,7 @@ impl Spaces {
         let Some(this) = daemon.machines().this_machine().await? else {
             return Ok(Settles::Here);
         };
-        let mut placed = launch.clone();
-        // Placement matches machines by the repository the start chose,
-        // which may come from a space it goes below.
-        if let Some(chosen) = chosen {
-            unname_repository(&mut placed);
-            placed.repository = Some(match chosen {
-                Chosen::Here(id) => id.to_string(),
-                Chosen::Elsewhere(url) => url.clone(),
-            });
-        }
-        let request = self.placement_request(daemon, &mut placed, caller, &this.id);
+        let request = self.chosen_request(daemon, launch, chosen, caller, &this.id);
         // A hub that cannot be asked places the start nowhere, as its
         // launch would leave it here.
         let decision = match request.await {
@@ -221,6 +213,41 @@ impl Spaces {
         }
     }
 
+    /// The placement request of the start, by what its arguments ask, which
+    /// matches machines by the origin of the repository it chose. A
+    /// repository only other machines register, which a space it goes
+    /// below gave it, is one the launch does not name.
+    async fn chosen_request(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        chosen: Option<&Chosen>,
+        caller: &Caller,
+        this: &MemberId,
+    ) -> Result<Option<Request>> {
+        let mut placed = launch.clone();
+        let request = self
+            .placement_request(daemon, &mut placed, caller, this)
+            .await?;
+        let Some(Chosen::Elsewhere(url)) = chosen else {
+            return Ok(request);
+        };
+        let origin = shoal_protocol::repository::url_key(url);
+        if let Some(mut request) = request {
+            if request.origin.is_none() {
+                request.origin = Some(origin);
+                request.origin_elsewhere = true;
+            }
+            return Ok(Some(request));
+        }
+        // Its arguments need a repository, which it then names.
+        let mut named = launch.clone();
+        unname_repository(&mut named);
+        named.repository = Some(url.clone());
+        self.placement_request(daemon, &mut named, caller, this)
+            .await
+    }
+
     /// Forwards the round to the machine that settles the rest, carrying
     /// the repository by its origin, and a copy as the files it starts
     /// from. Its settled start names that machine.
@@ -236,7 +263,10 @@ impl Spaces {
         let machine = &elsewhere.machine;
         self.ensure_parent_takes_chosen(daemon, &launch, chosen)
             .await?;
-        let carried = self.settling_carried(daemon, chosen, machine).await?;
+        let named = crate::launches::origins::named_repository(&launch).is_some();
+        let carried = self
+            .settling_carried(daemon, (chosen, named), machine)
+            .await?;
         self.copy_settling(daemon, &mut launch, caller).await?;
         self.forwarded_spaces(daemon, &mut launch, caller).await?;
         unname_repository(&mut launch);
@@ -281,11 +311,13 @@ impl Spaces {
     }
 
     /// The repository by the URL of its origin, with the config it tracks
-    /// where this machine has it.
+    /// where this machine has it. One the start does not name and that has
+    /// no origin, as its checkout gave it, goes as none, which a mode
+    /// without a repository needs none of there.
     async fn settling_carried(
         &self,
         daemon: &dyn Daemon,
-        chosen: Option<&Chosen>,
+        (chosen, named): (Option<&Chosen>, bool),
         machine: &Member,
     ) -> Result<Carried> {
         Ok(match chosen {
@@ -299,6 +331,9 @@ impl Spaces {
                     .repository(crate::repository::Selector::from(id.clone()))
                     .await?;
                 let origin = crate::repository::remote_url_from_source(&repository.source).await?;
+                if origin.is_none() && !named {
+                    return Ok(Carried::default());
+                }
                 let origin = origin.with_context(|| {
                     format!(
                         "repository {} has no origin that machine {} could clone",
