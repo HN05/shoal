@@ -212,19 +212,24 @@ class ReleaseTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "m" * 40):
                         release.check_only_versions_changed("m" * 40)
 
-    @staticmethod
-    def statuses(**states):
-        contexts = {"rust": release.REQUIRED_CHECKS[0], "musl": release.REQUIRED_CHECKS[1],
-                    "crates": release.REQUIRED_CHECKS[2], "gate": "ci / gate (push)"}
-        return {"statuses": [{"context": contexts[name], "status": state}
+    # Each required check by its job's name, with the gate, which is not required.
+    CONTEXTS = {**{context.split()[2]: context for context in release.REQUIRED_CHECKS},
+                "gate": "ci / gate (push)"}
+
+    @classmethod
+    def statuses(cls, **states):
+        return {"statuses": [{"context": cls.CONTEXTS[name], "status": state}
                              for name, state in states.items()] or None}
+
+    @classmethod
+    def all_passed(cls):
+        return {name: "success" for name in cls.CONTEXTS if name != "gate"}
 
     def test_validation_reads_main_ci_from_the_forge_and_checks_the_build(self):
         with patch.dict(release.os.environ, {"RELEASE_REPOSITORY": "HN05/shoal"}), \
                 patch.object(release, "tested_commit", return_value="m" * 40), \
                 patch.object(release, "forge",
-                             return_value=self.statuses(rust="success", musl="success",
-                                                        crates="success")) as forge, \
+                             return_value=self.statuses(**self.all_passed())) as forge, \
                 patch.object(release, "check_only_versions_changed") as versions_only, \
                 patch.object(release, "run") as run:
             self.assertEqual(release.validate("r" * 40), "m" * 40)
@@ -237,8 +242,7 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(release, "forge", side_effect=[
                     self.statuses(),
                     self.statuses(rust="pending", gate="success"),
-                    self.statuses(rust="success", musl="success", crates="success",
-                                  gate="success")]) as forge, \
+                    self.statuses(**self.all_passed(), gate="success")]) as forge, \
                 patch.object(release.time, "sleep") as sleep:
             release.await_passed_ci("m" * 40)
         self.assertEqual(forge.call_count, 3)
@@ -253,16 +257,16 @@ class ReleaseTests(unittest.TestCase):
                 self.assertRaises(ValueError) as refused:
             release.await_passed_ci("m" * 40)
         self.assertEqual(forge.call_count, 2)
-        self.assertIn(f"{release.REQUIRED_CHECKS[1]} is missing", str(refused.exception))
+        self.assertIn(f"{self.CONTEXTS['crates']} is missing", str(refused.exception))
 
     def test_ci_status_refuses_a_failed_check_without_waiting(self):
         with patch.object(release, "forge",
-                          return_value=self.statuses(rust="pending", musl="failure")), \
+                          return_value=self.statuses(rust="pending", crates="failure")), \
                 patch.object(release.time, "sleep") as sleep, \
                 self.assertRaises(ValueError) as refused:
             release.await_passed_ci("m" * 40)
         self.assertIn("m" * 40, str(refused.exception))
-        self.assertIn(f"{release.REQUIRED_CHECKS[1]} is failure", str(refused.exception))
+        self.assertIn(f"{self.CONTEXTS['crates']} is failure", str(refused.exception))
         sleep.assert_not_called()
 
     def test_forge_reads_through_shoal_without_the_workflow_token(self):

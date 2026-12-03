@@ -6,10 +6,12 @@ in `.forgejo/workflows/`. AGENTS.md says what to do when a check fails.
 ## Required checks
 
 `ci.yml` runs on pull requests and pushes to `main`. Its required checks are
-three jobs:
+these jobs:
 
 - `rust` runs `cargo fmt --check`, Clippy, `cargo nextest run` with the `ci`
-  profile, `cargo test --doc` and the Python release-script tests.
+  profile and `cargo test --doc`.
+- `scripts` runs the Python scripts' tests and the checks below that read only
+  the manifests and sources, whatever the change affects.
 - `musl` checks the build of the packages a change can affect for the host's
   musl target with cargo-zigbuild. It runs the ownership module's tests there
   when a change touches them, the dependencies or the workflow, and the
@@ -25,53 +27,51 @@ whose image carries Bun and Quint. A PR checks the specs it changes and those
 that import them, in parallel; pushes to `main` and dispatches check every
 spec.
 
-The `rust` job also runs `scripts/check_stored_json.py`, whatever the change
-affects. It refuses the SQL that [stored JSON](design/daemon.md#stored-json)
-rules out, in the SQL files and Rust string literals of every package's `src/`
-and `tests/`, and names each one's file, line and function.
+The `scripts` job runs `scripts/check_stored_json.py`. It refuses the SQL that
+[stored JSON](design/daemon.md#stored-json) rules out, in the SQL files and
+Rust string literals of every package's `src/` and `tests/`, and names each
+one's file, line and function.
 
-It also runs `scripts/check_transitions.py`, whatever the change affects. It
-refuses a write to a lifecycle column outside its declared transition, and a
-`state`, `status` or `phase` column of the schema declared neither as a
-lifecycle nor as an observation, as [transactions](design/daemon.md#transactions)
-say. It skips the columns `scripts/state_columns.toml` lists.
+It also runs `scripts/check_transitions.py`. It refuses a write to a lifecycle
+column outside its declared transition, and a `state`, `status` or `phase`
+column of the schema declared neither as a lifecycle nor as an observation, as
+[transactions](design/daemon.md#transactions) say. It skips the columns
+`scripts/state_columns.toml` lists.
 
-It also runs `scripts/check_typed_columns.py`, whatever the change affects. It
-refuses a column of a generated schema that is neither a record nor one SQL
-enforces, as [stored JSON](design/daemon.md#stored-json) says, and names each
-one's schema and table. It skips the columns `scripts/typed_columns.toml`
-lists, refuses an entry there that names no such column, and on a PR one that
-the base's list lacks.
+It also runs `scripts/check_typed_columns.py`. It refuses a column of a
+generated schema that is neither a record nor one SQL enforces, as [stored
+JSON](design/daemon.md#stored-json) says, and names each one's schema and
+table. It skips the columns `scripts/typed_columns.toml` lists, refuses an
+entry there that names no such column, and on a PR one that the base's list
+lacks.
 
-It also runs `scripts/check_table_owners.py`, whatever the change affects. It
-refuses a write to a store table from production code of a crate other than
-its owner, a table `scripts/table_owners.toml` does not name once, and an
-exception there that matches no write, as [table owners](design/daemon.md#table-owners)
-say.
+It also runs `scripts/check_table_owners.py`. It refuses a write to a store
+table from production code of a crate other than its owner, a table
+`scripts/table_owners.toml` does not name once, and an exception there that
+matches no write, as [table owners](design/daemon.md#table-owners) say.
 
-It also runs `scripts/check_assert_messages.py`, whatever the change affects.
-It refuses an `assert!` over `.contains(` that passes no message, in every
-package's `src/` and `tests/`, and names each one's file and line.
+It also runs `scripts/check_assert_messages.py`. It refuses an `assert!` over
+`.contains(` that passes no message, in every package's `src/` and `tests/`,
+and names each one's file and line.
 
-It also runs `scripts/check_cli_decisions.py`, whatever the change affects. It
-refuses `shoal-cli` production code that names config resolution, the store or
-the `git` module, as AGENTS.md's [Crates](../AGENTS.md#crates) rules say, and
-names each file and line. It skips the files `scripts/cli_decisions.toml`
-lists, and refuses an entry there whose file names none of these.
+It also runs `scripts/check_cli_decisions.py`. It refuses `shoal-cli`
+production code that names config resolution, the store or the `git` module, as
+AGENTS.md's [Crates](../AGENTS.md#crates) rules say, and names each file and
+line. It skips the files `scripts/cli_decisions.toml` lists, and refuses an
+entry there whose file names none of these.
 
-It also runs `scripts/check_process_globals.py`, whatever the change affects.
-It refuses production code that keeps process-global state, as AGENTS.md's
-[Code](../AGENTS.md#code) rules say: a static that holds what can change, a
-read of the environment outside a startup module, and a change to the
-environment. It names each one's file and line. It skips what
-`scripts/process_globals.toml` lists, and refuses an entry there that matches
-nothing.
+It also runs `scripts/check_process_globals.py`. It refuses production code
+that keeps process-global state, as AGENTS.md's [Code](../AGENTS.md#code) rules
+say: a static that holds what can change, a read of the environment outside a
+startup module, and a change to the environment. It names each one's file and
+line. It skips what `scripts/process_globals.toml` lists, and refuses an entry
+there that matches nothing.
 
-It also runs `scripts/check_spec_imports.py`, whatever the change affects. It
-refuses a Quint file or an import that [space states](design/states.md#the-spec)
-rules out, and names each file.
+It also runs `scripts/check_spec_imports.py`. It refuses a Quint file or an
+import that [space states](design/states.md#the-spec) rules out, and names each
+file.
 
-A PR's jobs build, lint and test only when it changes a package or a file
+A PR's cargo jobs build, lint and test only when it changes a package or a file
 every package's build reads. They run the tests of the packages
 `scripts/affected_packages.py` names: those the PR changes and the packages
 that depend on them.
@@ -117,7 +117,8 @@ did.
 ## Docker runner
 
 Jobs that gain nothing from the seed build run on the Docker runner. Examples
-are jobs that only query the forge, or build with feature sets the seed lacks.
+are jobs that only query the forge, build nothing, or build with feature sets
+the seed lacks.
 The `musl` job runs there too, since it needs the image's Zig and musl targets.
 
 The Docker jobs run in the image built from `.forgejo/ci-image/Containerfile`,
