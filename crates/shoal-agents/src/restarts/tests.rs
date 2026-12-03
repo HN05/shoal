@@ -782,11 +782,17 @@ async fn a_recorded_restart_follows_its_agent_to_a_new_execution() {
 async fn the_new_wrapper_of_a_begun_restart_applies_it() {
     let fixture = Arc::new(Fixture::new().await);
     let old = recorded_for("old");
+    let deciding = shoal_daemon_base::claims::Wanted::exclusive(
+        shoal_daemon_base::claims::ClaimKind::RestartDecision,
+        [old.space_id.as_str()],
+    );
+    let deciding = fixture.agents.claims.take(deciding).await.unwrap();
+    let claim = deciding.id();
     let follow_ups = fixture
         .agents
         .store
         .write(move |tx| {
-            let (_, begun) = record::put_begun(tx, &old)?;
+            let (_, begun) = record::put_begun(tx, &old, claim)?;
             let followed = record::follow(tx, &"old".into(), &"new".into())?;
             Ok(begun.and(followed))
         })
@@ -794,6 +800,33 @@ async fn the_new_wrapper_of_a_begun_restart_applies_it() {
         .unwrap();
     assert_eq!(follow_ups, FollowUps::default());
     assert!(recorded(&fixture).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_begun_restart_records_the_claim_that_carries_it_out() {
+    let fixture = Arc::new(Fixture::new().await);
+    let old = recorded_for("old");
+    let deciding = shoal_daemon_base::claims::Wanted::exclusive(
+        shoal_daemon_base::claims::ClaimKind::RestartDecision,
+        [old.space_id.as_str()],
+    );
+    let deciding = fixture.agents.claims.take(deciding).await.unwrap();
+    let claim = deciding.id();
+    let claimed =
+        fixture
+            .agents
+            .store
+            .write(move |tx| {
+                shoal_store::test_support::seeds::bare_space(tx, &old.space_id)?;
+                let (generation, _) = record::put_begun(tx, &old, claim)?;
+                let operation = shoal_store::operations::get::<
+                    crate::agent_operations::AgentOperations,
+                >(tx, generation)?;
+                Ok(operation.is_some_and(|operation| operation.claimed))
+            })
+            .await
+            .unwrap();
+    assert!(claimed);
 }
 
 #[tokio::test]

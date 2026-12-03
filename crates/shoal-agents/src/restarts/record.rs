@@ -237,15 +237,15 @@ pub(super) fn put(db: &Write<'_>, recorded: &Recorded) -> Result<(OperationId, F
     Ok((generation, replaced))
 }
 
-/// Record `recorded` as begun, replacing what the space had, returning the
-/// generation it takes.
-pub fn put_begun(db: &Write<'_>, recorded: &Recorded) -> Result<(OperationId, FollowUps)> {
+/// Record `recorded` as begun, which `claim` carries out, replacing what the
+/// space had, returning the generation it takes.
+pub fn put_begun(
+    db: &Write<'_>,
+    recorded: &Recorded,
+    claim: ClaimId,
+) -> Result<(OperationId, FollowUps)> {
     let (generation, replaced) = put(db, recorded)?;
-    let restart = of_generation(db, generation)?;
-    let begun = match &restart {
-        Some(restart) => change(db, restart, &Event::Begin)?,
-        None => FollowUps::default(),
-    };
+    let begun = begin(db, generation, claim)?;
     Ok((generation, replaced.and(begun)))
 }
 

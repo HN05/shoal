@@ -135,7 +135,7 @@ impl Agents {
         restart: AgentRestart,
         asked_by: Option<SpaceId>,
     ) -> Result<Decision> {
-        let _deciding = self.claim_restart_decision(&space.id).await?;
+        let deciding = self.claim_restart_decision(&space.id).await?;
         let waiting = self.restarts.take_waiters(&space.id);
         let earlier = self.forget_restart(&space.id).await?;
         let (agent, execution) = match self.restartable_agent(space).await? {
@@ -161,7 +161,7 @@ impl Agents {
                 return Ok(answered(waiting, waits(agent, RestartWait::Line)));
             }
         }
-        match self.restart_now(&execution, &recorded).await? {
+        match self.restart_now(&execution, &recorded, &deciding).await? {
             (Requested::Answers(answer), generation) => Ok(Decision::Restarting(BegunNow {
                 space: space.id.clone(),
                 generation,
@@ -248,20 +248,21 @@ impl Agents {
     }
 
     /// Begin `recorded`, the restart of the agent of its space, which runs as
-    /// `execution`. It is recorded as begun first, with the generation the
-    /// record took, so a daemon that exits before the agent's restore applies
-    /// its options leaves them to the wrapper that reattaches. One that does
-    /// not begin is forgotten again. The user's restart is their interaction
-    /// with the agent.
+    /// `execution`, under the `deciding` claim. It is recorded as begun
+    /// first, with that claim and the generation the record took, so a daemon
+    /// that exits before the agent's restore applies its options leaves them
+    /// to the wrapper that reattaches. One that does not begin is forgotten
+    /// again. The user's restart is their interaction with the agent.
     async fn restart_now(
         &self,
         execution: &ExecutionId,
         recorded: &Recorded,
+        deciding: &Claim,
     ) -> Result<(Requested, OperationId)> {
         if recorded.asked_by.is_none() {
             self.record_agent_interaction(execution).await;
         }
-        let generation = self.record_begun_restart(recorded).await?;
+        let generation = self.record_begun_restart(recorded, deciding).await?;
         let restart = recorded.restart.clone();
         match (self.begin_restart(execution, restart.in_place, restart.change)).await {
             Ok(requested) => Ok((requested, generation)),
@@ -284,11 +285,16 @@ impl Agents {
         outcome
     }
 
-    /// Record `recorded` as begun, returning the generation it takes.
-    async fn record_begun_restart(&self, recorded: &Recorded) -> Result<OperationId> {
-        let recorded = recorded.clone();
+    /// Record `recorded` as begun, which `deciding` carries out, returning
+    /// the generation it takes.
+    async fn record_begun_restart(
+        &self,
+        recorded: &Recorded,
+        deciding: &Claim,
+    ) -> Result<OperationId> {
+        let (recorded, claim) = (recorded.clone(), deciding.id());
         let (generation, follow_ups) = (self.store)
-            .write(move |tx| record::put_begun(tx, &recorded))
+            .write(move |tx| record::put_begun(tx, &recorded, claim))
             .await?;
         self.follow_up(follow_ups);
         Ok(generation)
