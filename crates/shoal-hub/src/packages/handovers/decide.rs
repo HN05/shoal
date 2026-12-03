@@ -32,8 +32,9 @@ pub(crate) enum Event {
     /// placement chose for a space it kept.
     Continue { to: MemberId },
     /// The call that asked the chosen machine to continue it ended: it
-    /// `answered` that the space continues there, or not, and the machine
-    /// `claimed` the space or not, as the directory says.
+    /// `answered` that the space continues there, which proves its claim,
+    /// or not, and the machine `claimed` the space or not, as the directory
+    /// says.
     Continued { answered: bool, claimed: bool },
     /// It continues on no other machine, as the workspace a chat follows
     /// stayed.
@@ -99,9 +100,12 @@ pub(crate) fn decide(space: &SpaceId, standing: Option<&Standing>, event: Event)
         },
         // A claim whose answer was lost may still be importing, so the
         // hub asks the machine again rather than let chats follow it.
+        // An answered call proves the claim, though the space may since
+        // have left the machine that claimed it.
         Event::Continued { answered, claimed } => match (state, answered, claimed) {
-            (Some(Continuing), true, true) => Step::Record(moved(space, standing, Claimed, to)),
-            (Some(Continuing), _, false) => Step::Finish,
+            (Some(Continuing), true, _) => Step::Record(moved(space, standing, Claimed, to)),
+            (Some(Continuing), false, true) => Step::Unchanged,
+            (Some(Continuing), false, false) => Step::Finish,
             _ => Step::Unchanged,
         },
         Event::Failed => match state {

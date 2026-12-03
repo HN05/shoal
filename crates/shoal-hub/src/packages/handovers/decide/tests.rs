@@ -103,6 +103,8 @@ fn a_space_that_did_not_continue_stays_unless_its_claim_went_through() {
     // A claim whose answer was lost may still be importing, so the hub asks
     // again before the chats in its worktree follow it.
     assert_eq!(ended(false, true), Some(HandoverState::Continuing));
+    // An answer proves the claim, though the space since left its claimer.
+    assert_eq!(ended(true, false), Some(HandoverState::Claimed));
     // A chat whose workspace stayed stays too.
     let released = Some(standing(HandoverState::Released, Some("desk")));
     assert_eq!(after(released, Event::Failed), None);

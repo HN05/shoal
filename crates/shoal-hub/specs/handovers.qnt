@@ -253,6 +253,8 @@ module handovers {
     val went = claimed and answered
     all {
       h.state == Continuing,
+      // A machine answers only once it imported, so claimed, the space.
+      answered implies claimed,
       handover' = if (went) handover.set(from, { state: Claimed, to: h.to })
         else if (claimed) handover
         else handover.set(from, NO_HANDOVER),
