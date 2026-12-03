@@ -1,8 +1,8 @@
-//! What lists read besides a workspace's record to tell its status: the
+//! What lists read besides a space's record to tell its status: the
 //! agents queued to start in it.
 use super::{Cell, status_cell, waiting_reasons};
 use crate::cli::list_status::{self, ListStatus};
-use crate::model::{QueueEntry, Workspace};
+use crate::model::{QueueEntry, Space, Workspace, WorktreePart};
 
 #[derive(Default)]
 pub struct Statuses {
@@ -10,8 +10,8 @@ pub struct Statuses {
 }
 
 impl Statuses {
-    pub fn of(&self, workspace: &Workspace) -> ListStatus {
-        ListStatus::of_queued(workspace, &self.queued)
+    pub fn of<W: WorktreePart>(&self, space: &Space<W>) -> ListStatus {
+        ListStatus::of_queued(space, &self.queued)
     }
 
     /// Every status the row of `workspace` shows: its own, and those of the
@@ -30,8 +30,8 @@ impl Statuses {
         shown
     }
 
-    pub(super) fn entries(&self, workspace: &Workspace) -> Vec<&QueueEntry> {
-        list_status::queued_in(workspace, &self.queued)
+    pub(super) fn entries<W: WorktreePart>(&self, space: &Space<W>) -> Vec<&QueueEntry> {
+        list_status::queued_in(space, &self.queued)
     }
 
     /// Sort `workspaces` as lists show them: by status, then number.

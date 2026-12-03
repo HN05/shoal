@@ -68,10 +68,11 @@ pub(super) fn status_cell(status: ListStatus) -> Cell {
     (status.label().into(), Some(status.style()))
 }
 
-/// The chat's status, followed by when its agent restarts for the restart
-/// the daemon recorded.
-fn chat_status_cell(chat: &Space, status: ListStatus) -> Cell {
-    let (label, style) = status_cell(status);
+/// The chat's status with the places of `entries`, the entries queued in
+/// it, such as a waiting seed build's in its task space, followed by when
+/// its agent restarts for the restart the daemon recorded.
+fn chat_status_cell(chat: &Space, status: ListStatus, entries: &[&QueueEntry]) -> Cell {
+    let (label, style) = statuses::place_cell(status, entries);
     match &chat.restart {
         Some(restart) => (format!("{label}, {}", restart_label(restart)), style),
         None => (label, style),
@@ -209,8 +210,9 @@ fn workspace_subject(workspace: &Workspace) -> String {
 }
 
 pub fn chat_entries(chats: &[Space], palette: Palette, width: Option<usize>) -> Entries {
-    let (markers, cells): (Vec<_>, Vec<_>) =
-        chats.iter().map(|chat| chat_row(chat, 0, palette)).unzip();
+    let (markers, cells): (Vec<_>, Vec<_>) = (chats.iter())
+        .map(|chat| chat_row(chat, (ListStatus::of(chat), &[]), 0, palette))
+        .unzip();
     let labels = markers
         .into_iter()
         .zip(aligned_to(cells, palette, title_limit(width)))
@@ -225,8 +227,12 @@ pub fn chat_entries(chats: &[Space], palette: Palette, width: Option<usize>) -> 
 /// A chat's row: its status marker, number and name, the workspace it
 /// runs in, its mode, its status, its progress, and its agent's status
 /// line, else its agent.
-fn chat_row(chat: &Space, depth: usize, palette: Palette) -> (String, [Cell; 8]) {
-    let status = ListStatus::of(chat);
+fn chat_row(
+    chat: &Space,
+    (status, entries): (ListStatus, &[&QueueEntry]),
+    depth: usize,
+    palette: Palette,
+) -> (String, [Cell; 8]) {
     let place = chat.workdir.workspace();
     (
         status.marker(palette),
@@ -238,7 +244,7 @@ fn chat_row(chat: &Space, depth: usize, palette: Palette) -> (String, [Cell; 8])
                 None,
             ),
             chat_mode_cell(chat),
-            chat_status_cell(chat, status),
+            chat_status_cell(chat, status, entries),
             (String::new(), None),
             progress_cell(chat.progress.as_ref()),
             (

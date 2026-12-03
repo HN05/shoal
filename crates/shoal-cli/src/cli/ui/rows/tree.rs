@@ -148,10 +148,13 @@ impl<'a> SpaceTree<'a> {
             chats,
             elsewhere,
         } = listing;
-        let listed: HashSet<&SpaceId> = workspaces.iter().map(|workspace| &workspace.id).collect();
+        // An entry queued in a listed space shows in that space's row.
+        let listed: HashSet<&SpaceId> = (workspaces.iter().map(|workspace| &workspace.id))
+            .chain(chats.iter().map(|chat| &chat.id))
+            .collect();
         let workspaces = (workspaces.iter())
             .map(|workspace| (Listed::Workspace(workspace), statuses.of(workspace)));
-        let chats = (chats.iter()).map(|chat| (Listed::Chat(chat), ListStatus::of(chat)));
+        let chats = (chats.iter()).map(|chat| (Listed::Chat(chat), statuses.of(chat)));
         let queued = (statuses.queued.iter())
             .filter(|entry| entry.space().is_none_or(|id| !listed.contains(id)))
             .map(|entry| (Listed::Queued(entry), ListStatus::of_entry(entry)));
@@ -212,7 +215,10 @@ impl<'a> SpaceTree<'a> {
                 let status = (status, &entries[..]);
                 tree_workspace_row(workspace, status, repository, depth, self.palette)
             }
-            Listed::Chat(chat) => chat_row(chat, depth, self.palette),
+            Listed::Chat(chat) => {
+                let entries = self.statuses.entries(chat);
+                chat_row(chat, (status, &entries[..]), depth, self.palette)
+            }
             Listed::Queued(entry) => queued_row(entry, status, repository, depth, self.palette),
             Listed::Elsewhere(remote) => remote_row(remote, repository, depth, self.palette),
         };

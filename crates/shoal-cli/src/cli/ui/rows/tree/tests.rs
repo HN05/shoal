@@ -227,3 +227,18 @@ fn another_machines_space_lists_below_its_parent_naming_its_machine() {
     // Without a status line, it names the agent that runs there.
     assert!(rows[1].trim_end().ends_with("codex"), "{rows:?}");
 }
+
+#[test]
+fn a_waiting_seed_build_shows_in_the_row_of_its_task_space() {
+    let plain = Palette::stdout(true);
+    let mut task = shoal_protocol::test_support::chat("task", Some("a"), "chat", "/a".as_ref());
+    (task.number, task.name, task.hidden) = (9.into(), "seed build".into(), true);
+    task.instead.task = Some(crate::model::SpaceTask::SeedBuild);
+    let mut seed = entry("seed build", Some(1), Some(&task.id));
+    seed.kind = crate::state::QueueKind::SeedBuild;
+    let statuses = Statuses { queued: vec![seed] };
+    let rows = workspace_tree_rows(&[], &[task], &statuses, &[], plain, None);
+    assert_eq!(rows.len(), 1, "{}", rows.join("\n"));
+    assert!(rows[0].contains("9  seed build"), "{}", rows[0]);
+    assert!(rows[0].contains("queued (1)"), "{}", rows[0]);
+}
