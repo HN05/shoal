@@ -1,5 +1,16 @@
 {
   "$defs": {
+    "HandingOver": {
+      "properties": {
+        "began_at": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "began_at"
+      ],
+      "type": "object"
+    },
     "Sends": {
       "properties": {
         "sent": {
@@ -38,6 +49,9 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "anyOf": [
+    {
+      "$ref": "#/$defs/HandingOver"
+    },
     {
       "$ref": "#/$defs/Sends"
     }

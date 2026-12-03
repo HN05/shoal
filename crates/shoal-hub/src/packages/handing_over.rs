@@ -23,8 +23,16 @@ use crate::{
     session::{Calls, Unanswered},
     time::UnixTime,
 };
+use decide::Event;
 
+pub(crate) mod decide;
 mod own;
+pub(crate) mod records;
+mod settling;
+
+pub(crate) use records::HandingOver;
+#[cfg(test)]
+pub(crate) use records::samples as handing_samples;
 
 /// Where this machine sends the spaces it hands over.
 enum Route {
@@ -74,24 +82,25 @@ impl Hub {
         // The pool, not a hand-over, places a start that waits for a claim
         // or prepares one.
         let pooled = self.pooled_here(daemon).await;
-        let spaces = (spaces.into_iter()).filter(|space| {
-            packageable(space)
-                && handing.takes(space)
-                && !kept.contains(&space.id)
-                && !pooled.contains(&space.id)
-        });
+        let went = self.went_spaces().await;
+        let spaces: Vec<Space> = (spaces.into_iter())
+            .filter(|space| {
+                packageable(space)
+                    && handing.takes(space)
+                    && !kept.contains(&space.id)
+                    && !pooled.contains(&space.id)
+                    && !went.contains(&space.id)
+            })
+            .collect();
         let route = match hands_over {
-            true => self
-                .route(daemon)
-                .await
-                .map_err(|error| format!("{error:#}")),
+            true => self.begin_handing(daemon, &spaces).await,
             false => Err(IN_NO_HUB.to_owned()),
         };
         let route = match route {
             Ok(route) => route,
             Err(why) => {
                 return Some(
-                    spaces
+                    (spaces.into_iter())
                         .map(|space| (space, Handed::Stayed(why.clone())))
                         .collect(),
                 );
@@ -99,7 +108,7 @@ impl Hub {
         };
         // A chat in a workspace's worktree follows that workspace.
         let (chats, others): (Vec<Space>, Vec<Space>) =
-            spaces.partition(|space| space.within().is_some());
+            (spaces.into_iter()).partition(|space| space.within().is_some());
         let none = HashSet::new();
         let mut handed = (self.hand_over_all(daemon, &route, others, (deadline, &none))).await;
         let left: HashSet<SpaceId> = (handed.iter())
@@ -108,6 +117,30 @@ impl Hub {
             .collect();
         handed.extend((self.hand_over_all(daemon, &route, chats, (deadline, &left))).await);
         Some(handed)
+    }
+
+    /// Record that this machine begins to hand `spaces` over, and where it
+    /// sends them; why they stay when it can send them nowhere.
+    async fn begin_handing(
+        &self,
+        daemon: &dyn Daemon,
+        spaces: &[Space],
+    ) -> std::result::Result<Route, String> {
+        let route = (self.route(daemon).await).map_err(|error| format!("{error:#}"))?;
+        let (ids, at): (Vec<SpaceId>, _) = (
+            spaces.iter().map(|space| space.id.clone()).collect(),
+            UnixTime::now(),
+        );
+        let begun = self.store.write(move |tx| {
+            for id in &ids {
+                records::change(tx, id, Event::Begin { at })?;
+            }
+            Ok(())
+        });
+        begun
+            .await
+            .map_err(|error| format!("this machine could not record its hand-over: {error:#}"))?;
+        Ok(route)
     }
 
     /// Where this machine sends the spaces it hands over: the hub its daemon
@@ -132,6 +165,7 @@ impl Hub {
         let handing = spaces.into_iter().map(|space| async move {
             let handed = match space.within() {
                 Some(workspace) if !left.contains(workspace) => {
+                    self.record_handing(&space.id, Event::Stays).await;
                     let why = "the workspace whose worktree it runs in stays here";
                     Handed::Stayed(why.into())
                 }
@@ -155,17 +189,25 @@ impl Hub {
     ) -> Handed {
         let handing = self.send_final_package(daemon, route, (space, within));
         let destination = match tokio::time::timeout_at(deadline, handing).await {
-            Ok(Ok(Some(destination))) => destination,
-            Ok(Ok(None)) => {
-                return Handed::Stayed("the hub has no start to place it by".into());
-            }
+            Ok(Ok(Some(destination))) => Ok(destination),
+            Ok(Ok(None)) => Err("the hub has no start to place it by".to_owned()),
             Ok(Err(error)) => {
                 log!("hub: could not hand space {} over: {error:#}", space.name);
-                return Handed::Stayed(format!("{error:#}"));
+                Err(format!("{error:#}"))
             }
-            Err(_) => {
-                let why = "its package did not reach the hub in time";
-                return Handed::Stayed(why.into());
+            Err(_) => Err("its package did not reach the hub in time".to_owned()),
+        };
+        // Recorded before the word goes, which may reach the hub whatever
+        // its answer.
+        let releasing = match destination {
+            Ok(destination) => self.record_releasing(&space.id).await.map(|()| destination),
+            Err(why) => Err(why),
+        };
+        let destination = match releasing {
+            Ok(destination) => destination,
+            Err(why) => {
+                self.record_handing(&space.id, Event::Stays).await;
+                return Handed::Stayed(why);
             }
         };
         let released = self.release(route, &space.id, deadline).await;
@@ -175,7 +217,64 @@ impl Hub {
                 space.name
             );
         }
-        released_as(released, destination)
+        let handed = released_as(released, destination);
+        match &handed {
+            Handed::Went(_) => self.record_handing(&space.id, Event::Confirmed).await,
+            Handed::Stayed(_) => self.record_handing(&space.id, Event::Stays).await,
+            Handed::Unconfirmed(_) => {}
+        }
+        handed
+    }
+
+    /// Record that this machine tells the hub it leaves the space `id`
+    /// where the hub sends it.
+    async fn record_releasing(&self, id: &SpaceId) -> std::result::Result<(), String> {
+        let id = id.clone();
+        let recorded = self
+            .store
+            .write(move |tx| records::change(tx, &id, Event::Releasing));
+        recorded
+            .await
+            .map(drop)
+            .map_err(|error| format!("this machine could not record its release: {error:#}"))
+    }
+
+    /// Record what `event` does to the hand-over of the space `id`, which
+    /// goes on whether or not the record took.
+    pub(super) async fn record_handing(&self, id: &SpaceId, event: Event) {
+        let space = id.clone();
+        let recorded = self
+            .store
+            .write(move |tx| records::change(tx, &space, event));
+        if let Err(error) = recorded.await {
+            log!("hub: could not record the hand-over of space {id}: {error:#}");
+        }
+    }
+
+    /// The spaces a hand-over sent or sends, whose packages a sleep's or a
+    /// shutdown's announcement leaves to it; none when unreadable.
+    pub(super) async fn handed_spaces(&self) -> HashSet<SpaceId> {
+        let gone = self
+            .store
+            .read(|tx| records::spaces(tx, decide::gone))
+            .await;
+        gone.unwrap_or_else(|error| {
+            log!("hub: could not read the spaces handed over: {error:#}");
+            HashSet::new()
+        })
+    }
+
+    /// The spaces a hand-over may have sent to other machines, which a later
+    /// one leaves out until this machine is back; none when unreadable.
+    async fn went_spaces(&self) -> HashSet<SpaceId> {
+        let went = self
+            .store
+            .read(|tx| records::spaces(tx, decide::went))
+            .await;
+        went.unwrap_or_else(|error| {
+            log!("hub: could not read the spaces handed over: {error:#}");
+            HashSet::new()
+        })
     }
 
     /// Send the hub on `route` the final package of `space`, and return where
@@ -218,6 +317,7 @@ impl Hub {
     /// hub does nothing more.
     pub async fn stay(&self, daemon: &dyn Daemon) {
         self.change_risk(|causes| causes.going = false);
+        self.forget_handed_over().await;
         if self.is_hub(daemon) {
             return self.stay_own(daemon).await;
         }
@@ -271,6 +371,7 @@ impl Hub {
         let (mut answer, mut package) = calls.duplex(hand_over).await?;
         package.write_file(&file).await?;
         package.end(None).await;
+        self.record_handing(&space.id, Event::Delivered).await;
         let mut written = Vec::new();
         while let Some(bytes) = answer.next().await? {
             written.extend(bytes);

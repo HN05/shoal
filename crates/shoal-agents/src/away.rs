@@ -47,9 +47,6 @@ pub struct Presences {
     /// The user came back, or the machine woke, and no hand-over has acted
     /// on it yet: one under way then acts on it once it ends.
     returned: AtomicBool,
-    /// The spaces a hand-over sent to other machines, which a later one
-    /// leaves out until this machine retires its copies.
-    gone: std::sync::Mutex<HashSet<SpaceId>>,
 }
 
 impl Default for Presences {
@@ -58,37 +55,11 @@ impl Default for Presences {
             presence: watch::Sender::new(Presence::default()),
             handing: Default::default(),
             returned: Default::default(),
-            gone: Default::default(),
         }
     }
 }
 
 impl Presences {
-    /// The `spaces` are on their way to other machines, which a shutdown
-    /// meanwhile leaves to that hand-over.
-    pub(crate) fn leaving(&self, spaces: &HashSet<SpaceId>) {
-        self.gone.lock().unwrap().extend(spaces.iter().cloned());
-    }
-
-    /// The hand-over of `spaces` ended, and those `left` went to other
-    /// machines, at once, so no shutdown meanwhile finds one of them neither
-    /// under way nor gone.
-    pub(crate) fn settled(&self, spaces: &HashSet<SpaceId>, left: HashSet<SpaceId>) {
-        let mut gone = self.gone.lock().unwrap();
-        gone.retain(|id| !spaces.contains(id));
-        gone.extend(left);
-    }
-
-    /// The spaces a hand-over sent to other machines.
-    pub(crate) fn gone(&self) -> HashSet<SpaceId> {
-        self.gone.lock().unwrap().clone()
-    }
-
-    /// Forget the spaces that went, whose copies this machine retires.
-    pub(crate) fn forget_gone(&self) {
-        self.gone.lock().unwrap().clear();
-    }
-
     fn current(&self) -> Presence {
         *self.presence.borrow()
     }

@@ -96,7 +96,9 @@ fn recorded(tx: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
 
 fn read(operation: Operation<MemberOperations>) -> Result<Recorded> {
     let state = operation.state()?;
-    let MemberOperation::Package(sends) = operation.record;
+    let MemberOperation::Package(sends) = operation.record else {
+        bail!("operation {} records no package sends", operation.id);
+    };
     Ok(Recorded {
         id: operation.id,
         standing: Standing {

@@ -20,6 +20,8 @@ impl Hub {
         self.ensure_package_room(daemon).await?;
         self.record_leaving(own, true).await?;
         let start = self.keep_own_package(daemon, own, (space, within)).await?;
+        self.record_handing(&space.id, super::decide::Event::Delivered)
+            .await;
         let destination = (self.destination(daemon, own, (within, Some(start)))).await?;
         if let Some(destination) = &destination {
             (self.record_placed((own, &space.id), within, destination)).await?;

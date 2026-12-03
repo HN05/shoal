@@ -114,7 +114,7 @@ pub(crate) struct State {
     pub(crate) leavings: Mutex<Vec<shoal_protocol::hub::packages::Leaving>>,
     /// The spaces each shutdown's announcement to the hub left out, and
     /// those it named as having something to do.
-    pub(crate) shutdowns: Mutex<Vec<(HashSet<SpaceId>, HashSet<SpaceId>)>>,
+    pub(crate) shutdowns: Mutex<Vec<HashSet<SpaceId>>>,
     /// The executions the demos heard end.
     pub(crate) demo_executions_ended: Mutex<Vec<ExecutionId>>,
     /// What each stop of every CI job, to rerun, was for.

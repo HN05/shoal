@@ -210,7 +210,7 @@ impl Agents {
                 log!("hand-over: the spaces with something to do are unreadable: {error:#}");
                 HashSet::new()
             });
-        leave_plan(shutdown, busy, &self.presences.gone())
+        leave_plan(shutdown, busy)
     }
 
     /// The spaces whose agent the stop saved mid-turn, read once it ended.
@@ -242,11 +242,7 @@ impl Agents {
             }
             Leave::ShutDown { mut busy } => {
                 busy.extend(self.work_the_stop_saved(daemon).await);
-                let gone = self.presences.gone();
-                daemon
-                    .handovers()
-                    .announce_shutdown(deadline, gone, busy)
-                    .await;
+                daemon.handovers().announce_shutdown(deadline, busy).await;
                 Vec::new()
             }
         }
@@ -280,7 +276,6 @@ impl Agents {
     /// Have this machine retire its copies of the spaces handed over.
     async fn retire_handed_over(&self, daemon: &dyn Daemon) {
         daemon.handovers().stay().await;
-        self.presences.forget_gone();
     }
 
     /// Stop each space `shoal stop --all` stops that `stops` takes, with
@@ -352,13 +347,10 @@ impl Agents {
         handing: Handing,
         leaving: Leaving,
     ) -> Vec<(Space, Handed)> {
-        let under_way = handing.0.clone();
-        self.presences.leaving(&under_way);
         let handed = daemon
             .handovers()
             .hand_over(deadline, handing, leaving)
             .await;
-        self.presences.settled(&under_way, went(&handed));
         for (space, handed) in &handed {
             if !handed.left() {
                 continue;
@@ -479,13 +471,12 @@ pub fn waits_for_resume(
 
 /// What a stop before `shutdown` does with the spaces `busy` that have
 /// something to do: once the user walked away or paused the machine, or
-/// before it sleeps, it hands them over but those `gone` that an earlier
-/// hand-over sent. As the machine shuts down, it names them to the hub.
-fn leave_plan(shutdown: Shutdown, busy: HashSet<SpaceId>, gone: &HashSet<SpaceId>) -> Leave {
+/// before it sleeps, it hands them over, but for those the hub's record
+/// says an earlier hand-over sent. As the machine shuts down, it names them
+/// to the hub.
+fn leave_plan(shutdown: Shutdown, busy: HashSet<SpaceId>) -> Leave {
     match shutdown.leaving() {
-        Some(leaving) => {
-            Leave::HandOver(Handing(busy.difference(gone).cloned().collect()), leaving)
-        }
+        Some(leaving) => Leave::HandOver(Handing(busy), leaving),
         None => Leave::ShutDown { busy },
     }
 }

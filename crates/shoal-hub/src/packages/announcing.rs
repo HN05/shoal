@@ -27,13 +27,11 @@ impl Hub {
     pub async fn announce_sleep(&self, daemon: &dyn Daemon, deadline: Instant) {
         self.member.sleeps(true);
         self.change_risk(|causes| causes.going = true);
-        let none = HashSet::new();
-        (self.announce_going_dark(daemon, deadline, (&none, &none))).await;
+        (self.announce_going_dark(daemon, deadline, &HashSet::new())).await;
     }
 
     /// Tell the hub this machine shuts down and send it, by `deadline`, the
-    /// final packages of the spaces that changed but those `gone`, which a
-    /// hand-over sends or sent. The `busy` spaces had something to do
+    /// final packages of the spaces that changed. The `busy` spaces had something to do
     /// before the stop, which left their agents stopped. The hub waits for
     /// the machine to come back before it takes them over. The hub's own
     /// machine and one in no hub do nothing.
@@ -41,29 +39,28 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         deadline: Instant,
-        (gone, busy): (&HashSet<SpaceId>, &HashSet<SpaceId>),
+        busy: &HashSet<SpaceId>,
     ) {
         self.change_risk(|causes| causes.going = true);
-        self.announce_going_dark(daemon, deadline, (gone, busy))
-            .await;
+        self.announce_going_dark(daemon, deadline, busy).await;
     }
 
     /// Tell the hub this machine goes dark and send it the packages of the
-    /// spaces that changed but those `gone` by `deadline`, counting the
+    /// spaces that changed by `deadline`, counting the
     /// `busy` ones among those with work, on a machine joined to a hub other
     /// than the hub's own.
     async fn announce_going_dark(
         &self,
         daemon: &dyn Daemon,
         deadline: Instant,
-        (gone, busy): (&HashSet<SpaceId>, &HashSet<SpaceId>),
+        busy: &HashSet<SpaceId>,
     ) {
         let joined = matches!(self.store.read(membership::load).await, Ok(Some(_)));
         if !self.is_hub(daemon)
             && joined
             && let Some(calls) = self.member.calls()
         {
-            let announced = self.send_going_dark(daemon, &calls, (gone, busy));
+            let announced = self.send_going_dark(daemon, &calls, busy);
             if tokio::time::timeout_at(deadline, announced).await.is_err() {
                 log!(
                     "hub: the packages of this machine's spaces did not all reach the hub before it went dark"
@@ -87,14 +84,9 @@ impl Hub {
     }
 
     /// Send the hub over `calls` the notice that this machine goes dark,
-    /// then the packages of its spaces but those `gone` that changed,
-    /// counting the `busy` ones among those with work.
-    async fn send_going_dark(
-        &self,
-        daemon: &dyn Daemon,
-        calls: &Calls,
-        (gone, busy): (&HashSet<SpaceId>, &HashSet<SpaceId>),
-    ) {
+    /// then the packages of its spaces that changed but those a hand-over
+    /// sends or sent, counting the `busy` ones among those with work.
+    async fn send_going_dark(&self, daemon: &dyn Daemon, calls: &Calls, busy: &HashSet<SpaceId>) {
         let intermittent = self.member.has_availability(Availability::Intermittent);
         // The packages it compares with may be gone from the hub since the
         // packaging loop last asked.
@@ -108,8 +100,9 @@ impl Hub {
                 return log!("hub: could not tell the hub this machine goes dark: {error:#}");
             }
         };
+        let gone = self.handed_spaces().await;
         let spaces = (spaces.into_iter())
-            .filter(|space| !went(space, gone))
+            .filter(|space| !went(space, &gone))
             .collect();
         (self.send_current_packages(daemon, calls, spaces, !intermittent)).await;
     }

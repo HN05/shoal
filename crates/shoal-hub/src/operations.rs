@@ -10,13 +10,15 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, move_tickets::MoveTicket, space_ids::SpaceId};
 use shoal_store::operations::OperationsTable;
 
-use crate::packages::{Handover, KeptPackage, Sends};
+use crate::packages::{HandingOver, Handover, KeptPackage, Sends};
 
 shoal_states::states! {
     /// The kinds of operation a machine runs on its own spaces.
     MemberOperationKind {
         /// Keeping the hub's package of the space current.
         Package => "package",
+        /// Handing the space over through the hub.
+        Handover => "handover",
     }
 }
 
@@ -36,14 +38,18 @@ shoal_store::stored_record! {
     /// variant by kind.
     pub(crate) MemberOperationRecord(MemberOperation) in hub_member_operations.record;
     schema = crate::SCHEMA;
-    samples = crate::packages::sends_samples().into_iter().map(MemberOperation::Package).collect();
+    samples = (crate::packages::sends_samples().into_iter().map(MemberOperation::Package))
+        .chain(crate::packages::handing_samples().into_iter().map(MemberOperation::Handover))
+        .collect();
 }
 
 /// An operation's record. Its kind is a column, and its fields tell the
-/// kinds apart.
+/// kinds apart: a hand-over's names when it began, which a package's
+/// sends, whose fields may all be absent, never do.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum MemberOperation {
+    Handover(HandingOver),
     Package(Sends),
 }
 

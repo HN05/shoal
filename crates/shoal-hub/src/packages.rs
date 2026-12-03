@@ -13,6 +13,9 @@ mod sending;
 pub(crate) mod takeovers;
 
 pub(crate) use dark::{DarkMachines, forget as forget_dark};
+pub(crate) use handing_over::HandingOver;
+#[cfg(test)]
+pub(crate) use handing_over::handing_samples;
 #[cfg(test)]
 pub(crate) use handovers::handover_samples;
 pub(crate) use handovers::{Handover, Handovers};

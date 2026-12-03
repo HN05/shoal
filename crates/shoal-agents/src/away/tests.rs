@@ -59,8 +59,7 @@ fn handings(fixture: &Fixture) -> Vec<Handing> {
 
 /// The spaces each shutdown's announcement to the hub left out.
 fn shutdowns(fixture: &Fixture) -> Vec<HashSet<SpaceId>> {
-    let shutdowns = fixture.recorded.shutdowns.lock().unwrap();
-    shutdowns.iter().map(|(gone, _)| gone.clone()).collect()
+    fixture.recorded.shutdowns.lock().unwrap().clone()
 }
 
 #[tokio::test]
@@ -134,7 +133,7 @@ async fn walking_away_hands_the_spaces_with_work_over_once_until_the_user_is_bac
 }
 
 #[tokio::test]
-async fn a_shutdown_after_walking_away_sends_the_hub_every_space_but_those_that_went() {
+async fn a_shutdown_after_walking_away_hands_nothing_over_again() {
     let (fixture, working, _) = handing_over().await;
     let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
     fixture.recorded.handed.lock().unwrap().push(went(&working));
@@ -142,7 +141,7 @@ async fn a_shutdown_after_walking_away_sends_the_hub_every_space_but_those_that_
     (agents.stop_for_system_shutdown(daemon, Duration::from_secs(60))).await;
     // The shutdown hands nothing over; the hub waits for the machine.
     assert_eq!(handings(&fixture).len(), 1);
-    assert_eq!(shutdowns(&fixture), [[working.id.clone()].into()]);
+    assert_eq!(shutdowns(&fixture).len(), 1);
 }
 
 #[tokio::test]
@@ -150,8 +149,7 @@ async fn a_shutdown_names_the_spaces_with_work_before_its_stop() {
     let (fixture, working, _) = handing_over().await;
     let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
     (agents.stop_for_system_shutdown(daemon, Duration::from_secs(60))).await;
-    let shutdowns = fixture.recorded.shutdowns.lock().unwrap();
-    assert_eq!(shutdowns[0].1, [working.id.clone()].into());
+    assert_eq!(shutdowns(&fixture), [[working.id.clone()].into()]);
 }
 
 #[tokio::test]
@@ -229,7 +227,7 @@ async fn a_wake_during_a_hand_over_the_sleep_froze_admits_work_once_it_ends() {
 }
 
 #[tokio::test]
-async fn a_shutdown_during_a_walk_away_hand_over_leaves_it_the_spaces_under_way() {
+async fn a_shutdown_during_a_walk_away_hand_over_does_not_wait_for_it() {
     let (fixture, working, _) = handing_over().await;
     let sending = fixture.recorded.handing_gate.write().await;
     let walking_away = tokio::spawn({

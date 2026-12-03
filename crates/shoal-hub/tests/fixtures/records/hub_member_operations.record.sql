@@ -5,3 +5,7 @@ INSERT INTO hub_member_operations(subject,kind,state,record)
     VALUES ('fix','package','changed','{"sent":"state-1","tried_at":1700000000,"unsent_since":1700000060}');
 INSERT INTO hub_member_operations(subject,kind,state,record)
     VALUES ('plan','package','current','{}');
+-- At hub migration 21, as a hand-over that began wrote it:
+INSERT INTO spaces(id,record) VALUES ('talk','{}');
+INSERT INTO hub_member_operations(subject,kind,state,record)
+    VALUES ('talk','handover','unconfirmed','{"began_at":1700000000}');

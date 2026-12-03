@@ -36,10 +36,9 @@ impl Handovers for Recorded {
     fn announce_shutdown(
         &self,
         _: tokio::time::Instant,
-        gone: HashSet<SpaceId>,
         busy: HashSet<SpaceId>,
     ) -> BoxFuture<'_, ()> {
-        self.shutdowns.lock().unwrap().push((gone, busy));
+        self.shutdowns.lock().unwrap().push(busy);
         self.handing_started.notify_one();
         Box::pin(async move {
             let _gate = self.handing_gate.read().await;

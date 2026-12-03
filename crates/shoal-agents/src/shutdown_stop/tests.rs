@@ -253,20 +253,18 @@ async fn a_shutdown_names_work_its_stop_saved_mid_turn_that_the_snapshot_missed(
     let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
     (fixture.agents.leave(&*fixture.daemon, deadline, missed)).await;
     let shutdowns = fixture.recorded.shutdowns.lock().unwrap();
-    assert_eq!(shutdowns[0].1, [started.id.clone()].into());
+    assert_eq!(shutdowns[0], [started.id.clone()].into());
 }
 
 #[test]
-fn a_hand_over_leaves_out_the_spaces_an_earlier_one_sent_and_a_shutdown_names_them_all() {
+fn walking_away_hands_the_busy_spaces_over_and_a_shutdown_names_them() {
     let id = |id: &str| SpaceId::from(id.to_owned());
     let busy = HashSet::from([id("fix"), id("went")]);
-    let gone = HashSet::from([id("went")]);
-    let Leave::HandOver(handing, Leaving::Away) = leave_plan(Shutdown::Away, busy.clone(), &gone)
-    else {
+    let Leave::HandOver(handing, Leaving::Away) = leave_plan(Shutdown::Away, busy.clone()) else {
         panic!("walking away hands spaces over as away");
     };
-    assert_eq!(handing.0, HashSet::from([id("fix")]));
-    let Leave::ShutDown { busy: named } = leave_plan(Shutdown::System, busy.clone(), &gone) else {
+    assert_eq!(handing.0, busy);
+    let Leave::ShutDown { busy: named } = leave_plan(Shutdown::System, busy.clone()) else {
         panic!("a system shutdown hands nothing over");
     };
     assert_eq!(named, busy);

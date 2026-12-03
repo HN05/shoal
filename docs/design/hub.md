@@ -766,6 +766,22 @@ agents' restores. So a machine that gave up waiting keeps its space. One whose
 word went unanswered keeps no restore, since the space may have gone. Nothing
 waits for an import.
 
+The machine records each space's hand-over as one state, an operation of its
+operations table, before each step that reaches the hub:
+
+- **packaging**: its final package is on its way, recorded before its stream
+  starts;
+- **placing**: the package reached the hub, which places the space;
+- **unconfirmed**: the machine says it leaves the space, recorded before the
+  word goes, and the hub has not confirmed it;
+- **released**: the hub confirmed the release;
+- **stayed**: the space stays here.
+
+A later hand-over leaves out a space that is released or unconfirmed, and
+tries one that stayed or that a restart cut off before its release. A
+shutdown's packages leave out every space but those that stayed. Once the
+user is back, the machine forgets each hand-over but an unconfirmed one.
+
 A chat in a workspace's worktree follows the workspace to the same machine. It
 is released and continued after the workspace, since it opens only in that
 worktree.
