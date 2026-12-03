@@ -6,7 +6,7 @@ use clap_complete::engine::CompletionCandidate;
 
 use super::{
     candidates::{
-        agents, coordination, leases, live, machines,
+        agents, coordination, edits_space, leases, live, machines,
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
     decorate::{Completion, Target, completion_of},
@@ -20,6 +20,7 @@ use crate::{
     model::Space,
     protocol::{Operation, RemovalMethod},
 };
+use crate::{scoping::Scoping, workspace_context::WorkspaceContext};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::demos::Running;
 use shoal_protocol::edits::Edit;
@@ -29,6 +30,7 @@ use shoal_protocol::model::{Checkpoint, LinkedItem, Offer, QueueEntry, SpaceHold
 use shoal_protocol::progress::RecordedBlocker;
 use shoal_protocol::reviews::Review;
 use shoal_protocol::sim::SimulatorCatalog;
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::space_state::SpaceState;
 
 #[tokio::test(start_paused = true)]
@@ -913,5 +915,36 @@ fn a_blocker_completes_by_what_selects_it_with_its_reason() {
     assert_eq!(
         shown(coordination::blocker_candidates(&[blocker])),
         [described("https://github.com/o/r/issues/7", help)]
+    );
+}
+
+#[test]
+fn edits_complete_in_the_space_their_commands_resolve() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(temporary.path()).unwrap();
+    std::fs::create_dir_all(root.join("own")).unwrap();
+    std::fs::create_dir_all(root.join("child/src")).unwrap();
+    let own = shoal_protocol::test_support::workspace("own", "repo", "own", &root.join("own"));
+    let child =
+        shoal_protocol::test_support::workspace("child", "repo", "child", &root.join("child"));
+    // The daemon lists a scoped caller's own workspace first.
+    let workspaces = [own, child];
+    let in_child = WorkspaceContext::from_directory(&workspaces, Some(&root.join("child/src")));
+    let space = |typed: Option<&str>, chat: Option<&str>, scoping| {
+        let typed = typed.map(|typed| SpaceSelector::parse(typed).unwrap());
+        edits_space(typed.as_ref(), chat.map(SpaceId::from), scoping, &in_child)
+            .map(|space| space.to_string())
+    };
+    // A scoped agent's bare numbers name its own workspace, not the
+    // child it stands in.
+    assert_eq!(space(None, None, Scoping::Scoped), Some("own".into()));
+    assert_eq!(space(None, None, Scoping::Unscoped), Some("child".into()));
+    assert_eq!(
+        space(None, Some("chat"), Scoping::Unscoped),
+        Some("chat".into())
+    );
+    assert_eq!(
+        space(Some("7"), Some("chat"), Scoping::Scoped),
+        Some("7".into())
     );
 }

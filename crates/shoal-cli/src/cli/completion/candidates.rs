@@ -6,6 +6,7 @@ use anyhow::{Context as _, Result};
 use clap_complete::engine::CompletionCandidate;
 
 use super::{decorate::Target, typed::Typed};
+use crate::scoping::Scoping;
 use crate::{
     client::connection::CommandPaths,
     model::{Space, Spaces, Workspace},
@@ -96,13 +97,19 @@ impl Typed {
         let spaces = crate::client::spaces::list(paths).await?;
         let workspaces = spaces.clone().into_workspaces();
         let workspace = self.workspace(&workspaces);
-        let selected = workspace.map(|workspace| SpaceSelector::id(&workspace.id));
         match target {
             Target::Workspaces | Target::Spaces => {
                 self.live_spaces(paths, &workspaces, target).await
             }
             Target::ResumeSpaces => spaces::resumable(paths, workspaces).await,
-            Target::Edits => coordination::edits(paths, selected).await,
+            Target::Edits => {
+                let context =
+                    WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
+                let own_chat = crate::env::own_chat(&self.env);
+                let scoping = self.workspace_scoping();
+                let space = edits_space(self.workspace.as_ref(), own_chat, scoping, &context);
+                coordination::edits(paths, space).await
+            }
             Target::LinkedIssues | Target::Holds | Target::AttachedFiles | Target::Blockers => {
                 let space = self.space(&spaces, workspace).context("no current space")?;
                 space_records(paths, space, target).await
@@ -155,6 +162,26 @@ impl Typed {
             ScopeOrder::AfterDirectory,
         )
     }
+}
+
+/// The space whose edits a bare number names, as the commands that take
+/// one resolve it: `typed`, else the caller's own chat or workspace, else
+/// the workspace `context` finds the current directory in; none leaves the
+/// daemon to take the caller's own.
+pub(super) fn edits_space(
+    typed: Option<&SpaceSelector>,
+    own_chat: Option<SpaceId>,
+    scoping: Scoping,
+    context: &WorkspaceContext,
+) -> Option<SpaceSelector> {
+    if let Some(typed) = typed {
+        return Some(typed.clone());
+    }
+    if let Some(chat) = own_chat {
+        return Some(SpaceSelector::Id(chat));
+    }
+    let workspace = context.resolve(None, scoping, ScopeOrder::BeforeDirectory)?;
+    Some(SpaceSelector::id(&workspace.id))
 }
 
 /// The candidates of `target` among `space`'s records.
