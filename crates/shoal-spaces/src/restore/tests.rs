@@ -866,7 +866,7 @@ async fn restore_refuses_a_record_whose_move_the_hub_cannot_settle() {
         .write(move |tx| {
             let ticket = "ticket".to_owned().into();
             crate::removed_operations::delivering(tx, &id, &ticket, "laptop")?;
-            crate::removed_operations::settling(tx, &id)
+            crate::removed_operations::settling(tx, &id, &ticket)
         })
         .await
         .unwrap();

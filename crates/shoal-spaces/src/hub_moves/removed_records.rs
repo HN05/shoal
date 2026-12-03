@@ -40,6 +40,10 @@ impl Spaces {
             .await?;
         let _carried = self.lock_carried_records(&exported.manifest).await?;
         let moving = moved_records(&exported.manifest);
+        if let Err(error) = self.settle_earlier_moves(daemon, &moving).await {
+            self.discard_staged_package(&id);
+            return Err(error);
+        }
         let machine = (destination.machine.as_str(), ticket);
         self.record_moving(&moving, machine).await?;
         let delivered =
@@ -50,8 +54,8 @@ impl Spaces {
             .await?;
         match &arrival {
             RecordArrival::Recorded => {}
-            RecordArrival::Refused { .. } => self.records_stay(&moving).await?,
-            RecordArrival::Unknown { .. } => self.records_settling(&moving).await?,
+            RecordArrival::Refused { .. } => self.records_stay(&moving, ticket).await?,
+            RecordArrival::Unknown { .. } => self.records_settling(&moving, ticket).await?,
         }
         exported.warnings.extend(warnings);
         Ok(RemovedDelivery { exported, arrival })
@@ -83,7 +87,7 @@ impl Spaces {
                 false => kept.push(record.clone()),
             }
         }
-        self.records_stay(&kept).await?;
+        self.records_stay(&kept, ticket).await?;
         // The destination claims the space's own record before any other.
         let settled = match claimed.contains(&id) {
             true => MoveSettled::Arrived,
@@ -111,27 +115,39 @@ impl Spaces {
             .await
     }
 
-    /// Whether the destination claimed the records `ids` stays unknown
-    /// until the hub settles it.
-    async fn records_settling(&self, ids: &[SpaceId]) -> Result<()> {
-        let ids = ids.to_vec();
+    /// Settles at the hub each earlier move of the records `ids` whose
+    /// arrival is unknown, before another move of them starts: a record
+    /// another machine may have taken moves nowhere else. The caller holds
+    /// the records' claims.
+    async fn settle_earlier_moves(&self, daemon: &dyn Daemon, ids: &[SpaceId]) -> Result<()> {
+        for id in ids {
+            self.settle_record_moves(daemon, id).await?;
+        }
+        Ok(())
+    }
+
+    /// Whether the destination of the move `ticket` claimed the records
+    /// `ids` stays unknown until the hub settles it.
+    async fn records_settling(&self, ids: &[SpaceId], ticket: &MoveTicket) -> Result<()> {
+        let (ids, ticket) = (ids.to_vec(), ticket.clone());
         (self.store)
             .write(move |tx| {
                 for id in &ids {
-                    removed_operations::settling(tx, id)?;
+                    removed_operations::settling(tx, id, &ticket)?;
                 }
                 Ok(())
             })
             .await
     }
 
-    /// The records `ids` stay here, which the destination did not claim.
-    async fn records_stay(&self, ids: &[SpaceId]) -> Result<()> {
-        let ids = ids.to_vec();
+    /// The records `ids` stay here, which the destination of the move
+    /// `ticket` did not claim.
+    async fn records_stay(&self, ids: &[SpaceId], ticket: &MoveTicket) -> Result<()> {
+        let (ids, ticket) = (ids.to_vec(), ticket.clone());
         (self.store)
             .write(move |tx| {
                 for id in &ids {
-                    removed_operations::finish(tx, id)?;
+                    removed_operations::finish_move(tx, id, &ticket)?;
                 }
                 Ok(())
             })
@@ -227,8 +243,8 @@ impl Spaces {
         }
         forgotten.extend(recorded.iter().cloned());
         self.forget_moved_records(forgotten).await?;
-        self.records_stay(&kept).await?;
-        self.records_settling(&unsettled).await?;
+        self.records_stay(&kept, ticket).await?;
+        self.records_settling(&unsettled, ticket).await?;
         Ok(warnings)
     }
 

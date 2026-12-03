@@ -61,7 +61,7 @@ impl Spaces {
     /// space `id`, refusing the restore while the space may be another
     /// machine's. Forgets the record once the hub says it is. The caller
     /// holds the record's claim.
-    pub(super) async fn settle_record_moves(
+    pub(crate) async fn settle_record_moves(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,

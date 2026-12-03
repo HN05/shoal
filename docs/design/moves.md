@@ -309,7 +309,7 @@ it claimed it. It forgets the record once the claim stands, or once the hub
 says it does. A record the destination did not claim stays here. A source that
 stops before it learns keeps the record, still settling. A restore of a record
 that settles asks the hub first, and opens it only once the hub says the space
-stayed here.
+stayed here. So does another move of the record, before it starts.
 
 ## The import
 

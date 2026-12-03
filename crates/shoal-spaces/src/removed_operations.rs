@@ -93,6 +93,13 @@ pub enum RemovedOperation {
     Import(Import),
 }
 
+impl RemovedOperation {
+    /// Whether it is the source's side of the move `ticket`.
+    fn moves(&self, ticket: &MoveTicket) -> bool {
+        matches!(self, Self::Move(moved) if moved.ticket == *ticket)
+    }
+}
+
 /// An import's claim carries the ticket of the move that brought it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Import {
@@ -174,11 +181,11 @@ pub fn delivering(tx: &Write<'_>, id: &SpaceId, ticket: &MoveTicket, machine: &s
 }
 
 /// Record that whether the destination claimed the record of the space
-/// `id` is unknown until the hub settles it. A move settling already stays
-/// as it is.
-pub fn settling(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+/// `id`, which its move `ticket` took, is unknown until the hub settles it.
+/// A move settling already stays as it is.
+pub fn settling(tx: &Write<'_>, id: &SpaceId, ticket: &MoveTicket) -> Result<()> {
     for pending in of_record(tx, id)? {
-        if let Step::Move(_) = pending.step {
+        if let (Step::Move(_), true) = (pending.step, pending.operation.moves(ticket)) {
             let (from, to) = ([RecordMoveState::Delivering], RecordMoveState::Settling);
             match RecordMoveSteps::transition(tx, &pending.id, &from, to)? {
                 Transition::Moved | Transition::Stale(RecordMoveState::Settling) => {}
@@ -194,6 +201,17 @@ pub fn settling(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 pub fn finish(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     for pending in of_record(tx, id)? {
         operations::finish::<RemovedOperations>(tx, pending.id)?;
+    }
+    Ok(())
+}
+
+/// Forget the move `ticket` of the record of the space `id`, which ended
+/// with the record still here, leaving any other operation on it.
+pub fn finish_move(tx: &Write<'_>, id: &SpaceId, ticket: &MoveTicket) -> Result<()> {
+    for pending in of_record(tx, id)? {
+        if pending.operation.moves(ticket) {
+            operations::finish::<RemovedOperations>(tx, pending.id)?;
+        }
     }
     Ok(())
 }

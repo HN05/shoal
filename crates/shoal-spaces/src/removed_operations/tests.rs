@@ -19,10 +19,11 @@ fn id() -> SpaceId {
 fn a_record_move_settles_once_and_goes_with_its_record() {
     let mut db = store();
     let tx = write(&mut db).unwrap();
-    delivering(&tx, &id(), &"t".to_owned().into(), "laptop").unwrap();
-    settling(&tx, &id()).unwrap();
+    let ticket = "t".to_owned().into();
+    delivering(&tx, &id(), &ticket, "laptop").unwrap();
+    settling(&tx, &id(), &ticket).unwrap();
     // A second settle finds it settling already.
-    settling(&tx, &id()).unwrap();
+    settling(&tx, &id(), &ticket).unwrap();
     let [pending] = of_record(&tx, &id()).unwrap().try_into().unwrap();
     assert_eq!(pending.step, Step::Move(RecordMoveState::Settling));
     tx.execute("DELETE FROM removed_spaces WHERE space_id='s'", [])
@@ -40,4 +41,19 @@ fn a_finished_import_leaves_its_record() {
     finish(&tx, &id()).unwrap();
     assert_eq!(of_record(&tx, &id()).unwrap(), Vec::new());
     assert!(crate::restore::records::kept(&tx, &id()).unwrap());
+}
+
+#[test]
+fn a_record_move_that_ends_leaves_an_earlier_one_settling() {
+    let mut db = store();
+    let tx = write(&mut db).unwrap();
+    let (earlier, later) = ("earlier".to_owned().into(), "later".to_owned().into());
+    delivering(&tx, &id(), &earlier, "laptop").unwrap();
+    settling(&tx, &id(), &earlier).unwrap();
+    delivering(&tx, &id(), &later, "desk").unwrap();
+
+    finish_move(&tx, &id(), &later).unwrap();
+
+    let [pending] = of_record(&tx, &id()).unwrap().try_into().unwrap();
+    assert_eq!(pending.step, Step::Move(RecordMoveState::Settling));
 }
