@@ -120,7 +120,7 @@ fn system_battery_power(class: &std::path::Path) -> Option<Power> {
 mod iokit {
     use std::ffi::{CStr, c_char, c_void};
 
-    use shoal_daemon_base::frameworks::Library;
+    use shoal_daemon_base::frameworks::{Library, Owned};
 
     type CFTypeRef = *const c_void;
     type CFIndex = isize;
@@ -194,38 +194,27 @@ mod iokit {
         }
     }
 
-    /// A Core Foundation object this code owns, released when dropped.
-    struct Owned<'a> {
-        object: CFTypeRef,
-        functions: &'a Functions,
-    }
-
-    impl<'a> Owned<'a> {
-        /// `object`, from a Copy or Create function, none for null.
-        fn new(functions: &'a Functions, object: CFTypeRef) -> Option<Self> {
-            // Never built for null: dropping one releases it, and `CFRelease`
-            // crashes on null.
-            if object.is_null() {
-                None
-            } else {
-                Some(Self { object, functions })
+    impl Functions {
+        fn string(&self, text: &CStr) -> Option<Owned> {
+            // SAFETY: `text` is NUL-terminated; a null allocator is the
+            // default, and the string is a Create result.
+            unsafe {
+                let object =
+                    (self.string_create_with_c_string)(std::ptr::null(), text.as_ptr(), UTF8);
+                self.owned(object)
             }
         }
 
-        fn string(functions: &'a Functions, text: &CStr) -> Option<Self> {
-            // SAFETY: `text` is NUL-terminated; a null allocator is the default.
-            let object = unsafe {
-                (functions.string_create_with_c_string)(std::ptr::null(), text.as_ptr(), UTF8)
-            };
-            Self::new(functions, object)
-        }
-    }
-
-    impl Drop for Owned<'_> {
-        fn drop(&mut self) {
-            // SAFETY: the object came from a Copy or Create function and is
-            // released once.
-            unsafe { (self.functions.release)(self.object) }
+        /// `object`, released when dropped, none for null.
+        ///
+        /// # Safety
+        ///
+        /// A non-null `object` came from a Copy or Create function, and
+        /// nothing else releases it.
+        unsafe fn owned(&self, object: CFTypeRef) -> Option<Owned> {
+            // SAFETY: the caller guarantees `object`, and `release` is
+            // `CFRelease`.
+            unsafe { Owned::new(object, self.release) }
         }
     }
 
@@ -244,18 +233,18 @@ mod iokit {
     /// not say.
     pub(super) fn power() -> Option<super::Power> {
         let functions = Functions::loaded()?;
-        let battery_power = Owned::string(functions, c"Battery Power")?;
+        let battery_power = functions.string(c"Battery Power")?;
         let (current, max) = (
-            Owned::string(functions, c"Current Capacity")?,
-            Owned::string(functions, c"Max Capacity")?,
+            functions.string(c"Current Capacity")?,
+            functions.string(c"Max Capacity")?,
         );
         with_internal_battery(functions, |blob, description| {
-            let number = |key: &Owned<'_>| {
+            let number = |key: &Owned| {
                 let mut value: i32 = 0;
                 // SAFETY: the value belongs to the description, which
                 // outlives this read; `value` holds an SInt32.
                 let read = unsafe {
-                    let number = (functions.dictionary_get_value)(description, key.object);
+                    let number = (functions.dictionary_get_value)(description, key.get());
                     !number.is_null()
                         && (functions.number_get_value)(number, SINT32, (&raw mut value).cast())
                             != 0
@@ -267,7 +256,7 @@ mod iokit {
             // SAFETY: the type belongs to the blob, which outlives this read.
             let on_battery = unsafe {
                 let providing = (functions.get_providing_power_source_type)(blob);
-                !providing.is_null() && (functions.equal)(providing, battery_power.object) != 0
+                !providing.is_null() && (functions.equal)(providing, battery_power.get()) != 0
             };
             Some(super::Power {
                 on_battery,
@@ -283,22 +272,22 @@ mod iokit {
         functions: &Functions,
         read: impl Fn(CFTypeRef, CFTypeRef) -> Option<T>,
     ) -> Option<T> {
-        let key = Owned::string(functions, c"Type")?;
-        let battery = Owned::string(functions, c"InternalBattery")?;
+        let key = functions.string(c"Type")?;
+        let battery = functions.string(c"InternalBattery")?;
         // SAFETY: each Copy result is owned and released; the description
         // and the values read from it belong to the blob, which outlives them.
         unsafe {
-            let blob = Owned::new(functions, (functions.copy_power_sources_info)())?;
-            let sources = Owned::new(functions, (functions.copy_power_sources_list)(blob.object))?;
-            (0..(functions.array_get_count)(sources.object)).find_map(|index| {
-                let source = (functions.array_get_value_at_index)(sources.object, index);
-                let description = (functions.get_power_source_description)(blob.object, source);
+            let blob = functions.owned((functions.copy_power_sources_info)())?;
+            let sources = functions.owned((functions.copy_power_sources_list)(blob.get()))?;
+            (0..(functions.array_get_count)(sources.get())).find_map(|index| {
+                let source = (functions.array_get_value_at_index)(sources.get(), index);
+                let description = (functions.get_power_source_description)(blob.get(), source);
                 if description.is_null() {
                     return None;
                 }
-                let kind = (functions.dictionary_get_value)(description, key.object);
-                let internal = !kind.is_null() && (functions.equal)(kind, battery.object) != 0;
-                internal.then(|| read(blob.object, description)).flatten()
+                let kind = (functions.dictionary_get_value)(description, key.get());
+                let internal = !kind.is_null() && (functions.equal)(kind, battery.get()) != 0;
+                internal.then(|| read(blob.get(), description)).flatten()
             })
         }
     }

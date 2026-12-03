@@ -1,7 +1,10 @@
 //! Apple frameworks loaded at run time, so that the binary links only
 //! libSystem: the release cross-builds macOS against an SDK without Apple
 //! frameworks.
-use std::ffi::{CStr, c_void};
+use std::{
+    ffi::{CStr, c_void},
+    ptr::NonNull,
+};
 
 /// A framework `dlopen` loaded, never closed, so that the functions and
 /// values read from it stay valid.
@@ -38,3 +41,41 @@ impl Library {
         Some(unsafe { std::mem::transmute_copy(&symbol) })
     }
 }
+
+/// A function that releases a Core Foundation object, such as `CFRelease`.
+pub type Release = unsafe extern "C" fn(object: *const c_void);
+
+/// A Core Foundation object this code owns, released once when dropped.
+pub struct Owned {
+    object: NonNull<c_void>,
+    release: Release,
+}
+
+impl Owned {
+    /// `object`, none for null, which is never released: `CFRelease`
+    /// crashes on null.
+    ///
+    /// # Safety
+    ///
+    /// A non-null `object` came from a Copy or Create function, nothing
+    /// else releases it, and `release` releases it.
+    pub unsafe fn new(object: *const c_void, release: Release) -> Option<Self> {
+        NonNull::new(object.cast_mut()).map(|object| Self { object, release })
+    }
+
+    /// The object, valid while this lives.
+    pub fn get(&self) -> *const c_void {
+        self.object.as_ptr()
+    }
+}
+
+impl Drop for Owned {
+    fn drop(&mut self) {
+        // SAFETY: `new`'s caller handed the object over with the function
+        // that releases it, and this releases it once.
+        unsafe { (self.release)(self.object.as_ptr()) }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -24,7 +24,7 @@ pub mod file_access;
 pub mod file_copies;
 pub mod forge_access;
 pub mod frames;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 pub mod frameworks;
 pub mod gates;
 pub mod item_numbers;

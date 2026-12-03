@@ -4,7 +4,7 @@
 use std::ffi::{CStr, c_char, c_void};
 
 use anyhow::{Context, Result, bail};
-use shoal_daemon_base::frameworks::Library;
+use shoal_daemon_base::frameworks::{Library, Owned};
 
 type CFTypeRef = *const c_void;
 type CFIndex = isize;
@@ -82,11 +82,25 @@ impl Functions {
     }
 
     /// A Core Foundation string of `text`.
-    fn string(&self, text: &CStr) -> Result<Owned<'_>> {
-        // SAFETY: `text` is NUL-terminated; a null allocator is the default.
-        let object =
-            unsafe { (self.string_create_with_c_string)(std::ptr::null(), text.as_ptr(), UTF8) };
-        Owned::new(self, object).context("Core Foundation could not make a string")
+    fn string(&self, text: &CStr) -> Result<Owned> {
+        // SAFETY: `text` is NUL-terminated; a null allocator is the default,
+        // and the string is a Create result.
+        unsafe {
+            let object = (self.string_create_with_c_string)(std::ptr::null(), text.as_ptr(), UTF8);
+            self.owned(object)
+        }
+        .context("Core Foundation could not make a string")
+    }
+
+    /// `object`, released when dropped, none for null.
+    ///
+    /// # Safety
+    ///
+    /// A non-null `object` came from a Copy or Create function, and nothing
+    /// else releases it.
+    unsafe fn owned(&self, object: CFTypeRef) -> Option<Owned> {
+        // SAFETY: the caller guarantees `object`, and `release` is `CFRelease`.
+        unsafe { Owned::new(object, self.release) }
     }
 
     /// `object`'s value, none for null or another type than a boolean.
@@ -178,16 +192,18 @@ impl IoKit {
         // belongs to the power sources' blob, and the settings to the
         // preferences, which outlive the reads of them.
         unsafe {
-            let preferences = Owned::new(functions, (functions.copy_active_preferences)())
+            let preferences = functions
+                .owned((functions.copy_active_preferences)())
                 .context("IOKit has no active power settings")?;
-            let sources = Owned::new(functions, (functions.copy_power_sources_info)())
+            let sources = functions
+                .owned((functions.copy_power_sources_info)())
                 .context("IOKit lists no power sources")?;
-            let source = (functions.get_providing_power_source_type)(sources.object);
+            let source = (functions.get_providing_power_source_type)(sources.get());
             if source.is_null() {
                 bail!("IOKit names no power source in use");
             }
-            let settings = functions.value(preferences.object, source);
-            Ok(functions.number(functions.value(settings, key.object)))
+            let settings = functions.value(preferences.get(), source);
+            Ok(functions.number(functions.value(settings, key.get())))
         }
     }
 
@@ -225,7 +241,7 @@ impl Service<'_> {
     fn boolean(&self, key: &CStr) -> Result<Option<bool>> {
         let property = self.property(key)?;
         // SAFETY: the property is an object this code owns.
-        Ok(property.and_then(|property| unsafe { self.functions.boolean(property.object) }))
+        Ok(property.and_then(|property| unsafe { self.functions.boolean(property.get()) }))
     }
 
     /// The entry's number property `key`, none when it is missing or no
@@ -233,18 +249,20 @@ impl Service<'_> {
     fn number(&self, key: &CStr) -> Result<Option<i64>> {
         let property = self.property(key)?;
         // SAFETY: the property is an object this code owns.
-        Ok(property.and_then(|property| unsafe { self.functions.number(property.object) }))
+        Ok(property.and_then(|property| unsafe { self.functions.number(property.get()) }))
     }
 
     /// The entry's property `key`, none when it has none.
-    fn property(&self, key: &CStr) -> Result<Option<Owned<'_>>> {
+    fn property(&self, key: &CStr) -> Result<Option<Owned>> {
         let key = self.functions.string(key)?;
         // SAFETY: the entry is held, the key is a string, a null allocator
-        // is the default and no options are given.
-        let object = unsafe {
-            (self.functions.create_property)(self.entry, key.object, std::ptr::null(), 0)
-        };
-        Ok(Owned::new(self.functions, object))
+        // is the default and no options are given; the property is a Create
+        // result.
+        Ok(unsafe {
+            let object =
+                (self.functions.create_property)(self.entry, key.get(), std::ptr::null(), 0);
+            self.functions.owned(object)
+        })
     }
 }
 
@@ -253,32 +271,5 @@ impl Drop for Service<'_> {
         // SAFETY: the entry came from `IOServiceGetMatchingService` and is
         // released once.
         unsafe { (self.functions.object_release)(self.entry) };
-    }
-}
-
-/// A Core Foundation object this code owns, released when dropped.
-struct Owned<'a> {
-    object: CFTypeRef,
-    functions: &'a Functions,
-}
-
-impl<'a> Owned<'a> {
-    /// `object`, from a Copy or Create function, none for null.
-    fn new(functions: &'a Functions, object: CFTypeRef) -> Option<Self> {
-        // Never built for null: dropping one releases it, and `CFRelease`
-        // crashes on null.
-        if object.is_null() {
-            None
-        } else {
-            Some(Self { object, functions })
-        }
-    }
-}
-
-impl Drop for Owned<'_> {
-    fn drop(&mut self) {
-        // SAFETY: the object came from a Copy or Create function and is
-        // released once.
-        unsafe { (self.functions.release)(self.object) }
     }
 }
