@@ -2,7 +2,13 @@
 use anyhow::{Context as _, Result};
 use shoal_core::fsutil::off_runtime;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::{hub::packages::Destination, model::Space};
+use shoal_protocol::{
+    hub::{
+        link::{Call, Reply},
+        packages::Destination,
+    },
+    model::Space,
+};
 
 use super::super::{Continuation, Sent};
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
@@ -92,6 +98,22 @@ impl Hub {
             log!("hub: could not record that its own machine stays: {error:#}");
         }
         self.retire_own(daemon, &own).await;
+        // A release a crash cut off before the hub took it settles here, as
+        // another machine's settles once its link opens.
+        let ask = async |call| self.answer_own_unconfirmed(&own, call).await;
+        self.settle_unconfirmed(daemon, ask).await;
+    }
+
+    /// As the hub: answer its own machine's question about the releases it
+    /// never confirmed.
+    async fn answer_own_unconfirmed(&self, own: &MemberId, call: Call) -> Result<Reply> {
+        match call {
+            Call::Unconfirmed { spaces } => Ok(Reply::Unchosen(self.unchosen(own, spaces).await?)),
+            call => Err(anyhow::anyhow!(
+                "its own machine asks the hub no {}",
+                call.name()
+            )),
+        }
     }
 }
 
