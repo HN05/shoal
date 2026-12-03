@@ -100,3 +100,21 @@ fn each_space_a_ticket_carries_settles_by_its_own_claim() {
     assert!(!settle(&tx, &child, &laptop, &ticket).unwrap());
     assert!(record_claim(&tx, &laptop, &child, &ticket).is_err());
 }
+
+#[test]
+fn a_claim_forgets_the_outcomes_older_than_they_are_kept() {
+    let (space, laptop) = ids();
+    let mut db = database();
+    let (old, new) = (MoveTicket::generate(), MoveTicket::generate());
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    record_claim(&tx, &laptop, &space, &old).unwrap();
+    let aged = UnixTime::now() - KEPT - Duration::from_secs(60);
+    tx.execute("UPDATE hub_machine_operations SET created_at=?1", [aged])
+        .unwrap();
+
+    record_claim(&tx, &laptop, &space, &new).unwrap();
+
+    assert_eq!(outcome(&tx, &laptop, &space, &old).unwrap(), None);
+    let claimed = Some(TicketOutcome::Claimed);
+    assert_eq!(outcome(&tx, &laptop, &space, &new).unwrap(), claimed);
+}

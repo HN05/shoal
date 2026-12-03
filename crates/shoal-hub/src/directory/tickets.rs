@@ -68,6 +68,7 @@ pub(super) fn record_claim(
     id: &SpaceId,
     ticket: &MoveTicket,
 ) -> Result<()> {
+    expire(tx)?;
     let recorded = outcome(tx, member, id, ticket)?;
     if let Some(outcome) = claimed(recorded)? {
         start(tx, member, id, ticket, outcome)?;
