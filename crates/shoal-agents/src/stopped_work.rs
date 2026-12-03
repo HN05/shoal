@@ -179,23 +179,20 @@ impl Agents {
                     .await?,
             );
         }
-        // A restore that holds an agent refuses the change before any of it.
         let agents: Vec<ExecutionId> = (changed.iter())
             .flat_map(|saved| saved.agent_ids().cloned().collect::<Vec<_>>())
             .collect();
-        let checked = agents.clone();
-        (self.store)
-            .read(move |db| crate::saved_agents::rows::refuse_claimed(db, &checked))
-            .await?;
-        // The launches change together, refusing one started or removed
-        // since.
         let (failed, waiting): (Vec<_>, Vec<_>) = (launches.into_iter())
             .map(|launch| (launch.state, launch.id, change.applied_to(launch.narrowing)))
             .partition(|(state, ..)| *state == crate::state::QueueState::Failed);
         let given = |launches: Vec<_>| (launches.into_iter()).map(|(_, id, given)| (id, given));
-        (self.give_launches(given(waiting).collect(), given(failed).collect())).await?;
+        let (waiting, failed) = (given(waiting).collect(), given(failed).collect());
         let change = change.clone();
+        // Every target changes in one transaction, refusing them all when a
+        // restore holds an agent or a launch started or went since.
         (self.write_saved(move |tx| {
+            crate::saved_agents::rows::refuse_claimed(tx, &agents)?;
+            crate::queue::setup_waits::give_launches(tx, waiting, failed)?;
             let mut follow_ups = crate::follow_ups::FollowUps::default();
             for execution in &agents {
                 let changed = crate::saved_agents::rows::change_permission(tx, execution, &change)?;

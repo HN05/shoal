@@ -109,35 +109,43 @@ impl Agents {
         waiting: Vec<(QueueEntryId, PermissionsConfig)>,
         failed: Vec<(QueueEntryId, PermissionsConfig)>,
     ) -> Result<()> {
-        let (waiting, failed) = (given_keys(waiting), given_keys(failed));
-        self.store
-            .write(move |tx| {
-                for (id, given) in waiting {
-                    let opens = shoal_store::exists(
-                        tx,
-                        "SELECT 1 FROM agent_queue
-                         WHERE id=?1 AND state=?2 AND space_id IN (SELECT id FROM workspaces)",
-                        params![id, QueueState::Queued],
-                    )?;
-                    let mut given = Some(given);
-                    let updated = opens
-                        && super::store::record::update_queued(tx, &id, |queued| {
-                            if let StoredQueued::Launch(launch) = queued {
-                                launch.narrowing = given.take().unwrap_or_default();
-                            }
-                        })?;
-                    ensure!(
-                        updated && given.is_none(),
-                        "{id} no longer waits to open its workspace"
-                    );
-                }
-                for (id, given) in failed {
-                    super::failures::give(tx, &id, given)?;
-                }
-                Ok(())
-            })
+        (self.store)
+            .write(move |tx| give_launches(tx, waiting, failed))
             .await
     }
+}
+
+/// Give the permissions beside it to each launch `waiting` names and each
+/// failed launch `failed` names, refusing them all when one no longer waits
+/// to open its workspace or to be restored.
+pub(crate) fn give_launches(
+    tx: &Write<'_>,
+    waiting: Vec<(QueueEntryId, PermissionsConfig)>,
+    failed: Vec<(QueueEntryId, PermissionsConfig)>,
+) -> Result<()> {
+    for (id, given) in given_keys(waiting) {
+        let opens = shoal_store::exists(
+            tx,
+            "SELECT 1 FROM agent_queue
+             WHERE id=?1 AND state=?2 AND space_id IN (SELECT id FROM workspaces)",
+            params![id, QueueState::Queued],
+        )?;
+        let mut given = Some(given);
+        let updated = opens
+            && super::store::record::update_queued(tx, &id, |queued| {
+                if let StoredQueued::Launch(launch) = queued {
+                    launch.narrowing = given.take().unwrap_or_default();
+                }
+            })?;
+        ensure!(
+            updated && given.is_none(),
+            "{id} no longer waits to open its workspace"
+        );
+    }
+    for (id, given) in given_keys(failed) {
+        super::failures::give(tx, &id, given)?;
+    }
+    Ok(())
 }
 
 /// The keys and values of the permissions `given` each launch.
