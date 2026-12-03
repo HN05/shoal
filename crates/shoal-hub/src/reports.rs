@@ -125,6 +125,10 @@ impl Hub {
                 let registrations = (self.registrations(daemon, &mut registered_origins)).await?;
                 let changes = changes(&sent, &current);
                 let repositories = (registrations != registered).then(|| registrations.clone());
+                // The capacity lists what each registration can launch.
+                if repositories.is_some() {
+                    self.capacity_changed();
+                }
                 if reported.elapsed() >= QUIET
                     || changes.is_some()
                     || holds != held
