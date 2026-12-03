@@ -110,7 +110,8 @@ async fn a_space_handed_over_is_taken_over_while_its_machine_is_still_connected(
     report(&hub, "laptop", &["plan"]).await;
     send(&hub, "laptop", "plan", b"plan").await.unwrap();
     take_over_from_linked_laptop(&hub, true).await.unwrap();
-    assert_eq!(takeovers(&hub).await, [SpaceId::from("plan".to_owned())]);
+    // It stays continuing until the call that asked the desk ends.
+    assert!(takeovers(&hub).await.is_empty());
 }
 
 #[tokio::test]

@@ -112,6 +112,12 @@ pub(crate) fn taken_from(tx: &Connection, member: &MemberId) -> Result<Vec<Space
     )
 }
 
+/// Whether `member` claimed the space `id`, or the directory lists the
+/// space under it once its claim's import reported it.
+pub(crate) fn taken_by(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {
+    Ok(owner(tx, id)?.as_ref() == Some(member) || super::records::claimed_by(tx, id, member)?)
+}
+
 /// Whether another machine took the space `id` over from `member`, which
 /// has yet to retire its copy.
 pub(crate) fn taken_over_from(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {

@@ -42,6 +42,7 @@ fn event() -> impl Strategy<Value = Event> {
         Just(Event::Back),
         machine().prop_map(|to| Event::Continue { to }),
         Just(Event::Failed),
+        any::<bool>().prop_map(|claimed| Event::Continued { claimed }),
         Just(Event::Retired),
         Just(Event::Revoked),
     ]
@@ -115,12 +116,12 @@ proptest! {
         let repeated = state == Some(HandoverState::Claimed) && to.as_ref() == Some(&claimer);
         match decided {
             Ok(Step::Record(after)) => {
-                prop_assert!(!elsewhere && (handed || !connected));
+                prop_assert!(!elsewhere && !handed && !connected);
                 prop_assert_eq!(after.state, HandoverState::Claimed);
                 prop_assert_eq!(after.handover.to, Some(claimer));
             }
             Ok(step) => {
-                prop_assert!(repeated);
+                prop_assert!(repeated || handed);
                 prop_assert_eq!(step, Step::Unchanged);
             }
             Err(ClaimRefused::HandedTo(other)) => prop_assert!(elsewhere && to == Some(other)),

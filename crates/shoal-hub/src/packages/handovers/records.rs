@@ -33,7 +33,8 @@ shoal_states::states! {
         /// it again as each machine reports its capacity.
         Released => "released",
         /// The hub asked the machine it chose to continue it, which may
-        /// claim it while the machine it leaves is connected.
+        /// claim it while the machine it leaves is connected. It stays here
+        /// until that call ends, which the chats in its worktree wait for.
         Continuing => "continuing",
         /// Another machine claimed it, so the machine it left retires its
         /// copy.

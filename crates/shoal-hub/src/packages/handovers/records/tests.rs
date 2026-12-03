@@ -32,11 +32,14 @@ fn a_hand_over_moves_through_its_recorded_states_until_its_copy_is_retired() {
     change(&tx, (&laptop, &plan), Event::Continue { to }).unwrap();
     assert_eq!(state(&tx, "plan"), Some(HandoverState::Continuing));
     // Each space of the machine has its own hand-over.
-    change(&tx, (&laptop, &space("fix")), Event::Failed).unwrap();
+    change(&tx, (&laptop, &space("fix")), Event::Retired).unwrap();
     assert_eq!(of_member(&tx, &laptop).unwrap().len(), 1);
     change(&tx, (&laptop, &plan), Event::Retired).unwrap();
     assert_eq!(state(&tx, "plan"), Some(HandoverState::Continuing));
-    change(&tx, (&laptop, &plan), Event::Failed).unwrap();
+    let claimed = Event::Continued { claimed: true };
+    change(&tx, (&laptop, &plan), claimed).unwrap();
+    assert_eq!(state(&tx, "plan"), Some(HandoverState::Claimed));
+    change(&tx, (&laptop, &plan), Event::Retired).unwrap();
     assert_eq!(state(&tx, "plan"), None);
 }
 

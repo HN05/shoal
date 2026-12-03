@@ -812,9 +812,14 @@ is the machine the space leaves:
 - **released**: its machine released it, and the hub continues it after the
   workspace a chat follows, or places it again as each machine reports its
   capacity;
-- **continuing**: the hub asked the chosen machine to continue it;
+- **continuing**: the hub asked the chosen machine to continue it, which may
+  claim it while the machine it leaves is connected, until that call ends;
 - **claimed**: another machine claimed it, so the machine it left retires
   its copy.
+
+A chat in a workspace's worktree follows the workspace once the call that
+continued the workspace ended, since the import prepares the worktree after
+its claim. That call's end goes by the claim, even when its answer was lost.
 
 A takeover without a hand-over, by `shoal restore` or
 [after going dark](#takeover-after-going-dark), starts in **claimed**. The

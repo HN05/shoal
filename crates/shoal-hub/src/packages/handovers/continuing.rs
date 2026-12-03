@@ -240,21 +240,40 @@ impl Hub {
         let continued = self
             .ask_to_continue(daemon, space, (from, to), departure)
             .await;
-        let error = match continued {
-            Ok(()) => return self.retire_after_continuing(daemon, from).await,
-            Err(error) => error,
-        };
-        log!("hub: space {space} handed over did not continue: {error:#}");
-        // A claim that went through before the answer failed keeps the
-        // space where it went.
-        match self.record_handover((from, space), Event::Failed).await {
+        // Its claim decides where the space is, even when the answer was
+        // lost, as when a restart asks again a machine that imported it.
+        match self.record_continued((from, space), to).await {
+            Ok(Step::Record(_)) => return self.retire_after_continuing(daemon, from).await,
             Ok(Step::Finish) => {}
             Ok(_) => return,
-            Err(error) => return log!("hub: could not record that space {space} stays: {error:#}"),
+            Err(error) => return log!("hub: could not record where space {space} went: {error:#}"),
         }
+        let error = continued
+            .err()
+            .unwrap_or_else(|| anyhow!("it did not claim the space"));
+        log!("hub: space {space} handed over did not continue: {error:#}");
         let message = (self.failed_message(daemon, space, (from, to), departure, &error)).await;
         let about = About::named(None);
         (self.notify(daemon, about, AlertKind::HandoverFailed, message)).await;
+    }
+
+    /// Record that the call asking `to` to continue the space `space`, which
+    /// `from` handed over, ended, as the directory says whether `to`
+    /// claimed it.
+    pub(in crate::packages) async fn record_continued(
+        &self,
+        (from, space): (&MemberId, &SpaceId),
+        to: &MemberId,
+    ) -> Result<Step> {
+        let (from, space, to) = (from.clone(), space.clone(), to.clone());
+        let step = (self.store)
+            .write(move |tx| {
+                let claimed = directory::takeovers::taken_by(tx, &space, &to)?;
+                records::change(tx, (&from, &space), Event::Continued { claimed })
+            })
+            .await?;
+        self.handovers.changed();
+        Ok(step)
     }
 
     /// Have `from`, which a space it handed over left, retire the spaces

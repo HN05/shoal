@@ -31,8 +31,12 @@ pub(crate) enum Event {
     /// one the workspace a chat follows went to, or the first that
     /// placement chose for a space it kept.
     Continue { to: MemberId },
-    /// It continues on no other machine: the one it was handed to did not
-    /// continue it, or the workspace a chat follows stayed.
+    /// The call that asked the chosen machine to continue it ended, once
+    /// that machine imported it or failed to. It `claimed` the space, as
+    /// the directory says, even when the call's answer was lost.
+    Continued { claimed: bool },
+    /// It continues on no other machine, as the workspace a chat follows
+    /// stayed.
     Failed,
     /// The machine it left retired its copy.
     Retired,
@@ -93,8 +97,13 @@ pub(crate) fn decide(space: &SpaceId, standing: Option<&Standing>, event: Event)
             Some(Released) => Step::Record(moved(space, standing, Continuing, Some(&chosen))),
             _ => Step::Unchanged,
         },
+        Event::Continued { claimed } => match (state, claimed) {
+            (Some(Continuing), true) => Step::Record(moved(space, standing, Claimed, to)),
+            (Some(Continuing), false) => Step::Finish,
+            _ => Step::Unchanged,
+        },
         Event::Failed => match state {
-            Some(Released | Continuing) => Step::Finish,
+            Some(Released) => Step::Finish,
             _ => Step::Unchanged,
         },
         Event::Retired => match state {
@@ -168,7 +177,9 @@ pub(crate) fn decide_claim(
     let state = standing.map(|standing| standing.state);
     let to = standing.and_then(|standing| standing.handover.to.as_ref());
     match (state, to) {
-        (Some(Continuing), Some(to)) if to == claimer => {}
+        // The space stays continuing until the call that asked the claimer
+        // to continue it ends, which the chats in its worktree wait for.
+        (Some(Continuing), Some(to)) if to == claimer => return Ok(Step::Unchanged),
         (Some(Placed | Released | Continuing), Some(to)) if to != claimer => {
             return Err(ClaimRefused::HandedTo(to.clone()));
         }

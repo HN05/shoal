@@ -96,9 +96,13 @@ fn a_space_kept_on_the_hub_continues_on_the_machine_chosen_later_unless_it_staye
 
 #[test]
 fn a_space_that_did_not_continue_stays_unless_its_claim_went_through() {
-    let failed = |state| after(Some(standing(state, Some("desk"))), Event::Failed);
-    assert_eq!(failed(HandoverState::Continuing), None);
-    assert_eq!(failed(HandoverState::Claimed), Some(HandoverState::Claimed));
+    let continuing = || Some(standing(HandoverState::Continuing, Some("desk")));
+    let ended = |claimed| after(continuing(), Event::Continued { claimed });
+    assert_eq!(ended(false), None);
+    assert_eq!(ended(true), Some(HandoverState::Claimed));
+    // A chat whose workspace stayed stays too.
+    let released = Some(standing(HandoverState::Released, Some("desk")));
+    assert_eq!(after(released, Event::Failed), None);
 }
 
 #[test]
@@ -117,12 +121,9 @@ fn a_claim_takes_a_space_over_only_while_its_machine_is_away_or_handed_it_to_the
     );
     assert_eq!(claim(None, "desk", true), Err(ClaimRefused::Connected));
     // The machine the hub asked to continue it, while the one it left is
-    // still connected.
+    // still connected: the space stays continuing until that call ends.
     let continuing = Some(standing(HandoverState::Continuing, Some("desk")));
-    assert_eq!(
-        claimed(claim(continuing.clone(), "desk", true)),
-        (HandoverState::Claimed, Some(member("desk")))
-    );
+    assert_eq!(claim(continuing.clone(), "desk", true), Ok(Step::Unchanged));
     assert_eq!(
         claim(continuing, "server", false),
         Err(ClaimRefused::HandedTo(member("desk")))
