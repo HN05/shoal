@@ -463,6 +463,13 @@ async fn start(
             manager.spaces.interrupted_operations(),
         )
         .await?;
+    let undecodable = manager.coordination.report_undecodable_requests();
+    if let Err(error) = (startup)
+        .step("reporting undecodable approval requests", undecodable)
+        .await
+    {
+        log!("{error:#}");
+    }
     // Finishing a move restores the states quarantine failed.
     let moves = manager.repositories.finish_moves(&*manager);
     if let Err(error) = startup.step("finishing repository moves", moves).await {

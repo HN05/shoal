@@ -8,7 +8,8 @@ use shoal_store::test_support::{lifecycles, seeds};
 use super::routing::{decide, route};
 use super::row::RequestLifecycle;
 use super::store::{
-    BY_KEY, CANDIDATES, CURRENT, by_key, list, record_withdrawal, request_merge, withdraw,
+    BY_KEY, CANDIDATES, CURRENT, by_key, list, record_withdrawal, request_merge, undecodable,
+    withdraw,
 };
 use super::text::RequestText;
 use super::*;
@@ -418,6 +419,12 @@ async fn reuse_refuses_an_unreadable_column_and_leaves_out_an_undecodable_record
                 let listed = list(db, owner.as_ref())?;
                 assert!(listed.iter().all(|request| request.key != "broken"));
             }
+            // The unrelated history's records do not decode either.
+            let undecodable: Vec<String> = (undecodable(db)?.into_iter())
+                .map(|(key, _)| key)
+                .filter(|key| !key.starts_with("history-"))
+                .collect();
+            assert_eq!(undecodable, ["broken"]);
             assert!(list(db, Some(&SpaceId::from("missing")))?.is_empty());
             Ok(())
         })

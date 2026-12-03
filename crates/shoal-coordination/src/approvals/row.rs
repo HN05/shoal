@@ -12,8 +12,6 @@ use shoal_store::records::Json;
 use super::{ApprovalRequest, DecisionStatus, GateStep, Specification, Target};
 use crate::{forge::items::reference::ItemRef, item_numbers::ItemNumber, time::UnixTime};
 
-mod undecodable;
-
 /// The query of the stored requests that `$filter` keeps, which [`read`]
 /// reads: each request's columns, and whether the space of a request its
 /// repository owns is gone, which only a proposed issue outlives.
@@ -222,21 +220,34 @@ pub fn decode(row: Row) -> Result<ApprovalRequest> {
     })
 }
 
-/// The requests `rows` hold. A row whose record does not decode is left out
-/// and logged, so that one bad record fails no list of the others.
+/// The requests `rows` hold. A row whose record does not decode is left
+/// out, so that one bad record fails no list of the others; the daemon logs
+/// it as it starts.
 pub fn decode_each(
     rows: impl Iterator<Item = rusqlite::Result<Row>>,
 ) -> Result<Vec<ApprovalRequest>> {
     let mut requests = Vec::new();
     for row in rows {
-        let row = row?;
-        let key = row.key.clone();
-        match decode(row) {
-            Ok(request) => requests.push(request),
-            Err(error) => undecodable::left_out(&key, &error),
+        if let Ok(request) = decode(row?) {
+            requests.push(request);
         }
     }
     Ok(requests)
+}
+
+/// Why each of `rows` whose record does not decode fails, by its key.
+pub fn undecodable(
+    rows: impl Iterator<Item = rusqlite::Result<Row>>,
+) -> Result<Vec<(String, anyhow::Error)>> {
+    let mut failures = Vec::new();
+    for row in rows {
+        let row = row?;
+        let key = row.key.clone();
+        if let Err(error) = decode(row) {
+            failures.push((key, error));
+        }
+    }
+    Ok(failures)
 }
 
 /// The record of `request`: each field no column of its row holds.

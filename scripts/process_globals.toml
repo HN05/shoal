@@ -62,7 +62,6 @@
 ]
 # Move daemon memory and test switches out of statics.
 4249 = [
-    "crates/shoal-coordination/src/approvals/row/undecodable.rs LOGGED",
     "crates/shoal-core/src/fsutil/marked_dirs.rs CREATING_MARKED",
     "crates/shoal-daemon-base/src/slow_record.rs RECORD",
     "crates/shoal-daemon-base/src/slow_record/units.rs ACTING_FOR",

@@ -15,6 +15,7 @@ use crate::{
     events::{self, EventKind},
     follow_ups::{FollowUp, FollowUps},
     item_numbers::{self, ItemKind, ItemNumber},
+    log,
     model::Space,
     notifications::{self, AlertKind},
 };
@@ -39,6 +40,11 @@ fn lookup(db: &Connection, sql: &str, params: impl Params) -> Result<Option<Appr
         .optional()?
         .map(row::decode)
         .transpose()
+}
+
+/// Why each stored request whose record does not decode fails, by its key.
+pub(super) fn undecodable(db: &Connection) -> Result<Vec<(String, anyhow::Error)>> {
+    row::undecodable(db.prepare(COLUMNS)?.query_map([], row::read)?)
 }
 
 pub fn by_key(db: &Connection, key: &str) -> Result<Option<ApprovalRequest>> {
@@ -404,6 +410,15 @@ pub fn request_action(
 }
 
 impl Coordination {
+    /// Log each stored request that lists leave out because its record does
+    /// not decode. A record decodes again only once someone repairs it.
+    pub async fn report_undecodable_requests(&self) -> Result<()> {
+        for (key, error) in self.store.read(undecodable).await? {
+            log!("approvals: request {key} is left out of lists: {error:#}");
+        }
+        Ok(())
+    }
+
     /// [`check`] in its own transaction, for allocations that claim nothing else.
     pub async fn request_approval(
         &self,
