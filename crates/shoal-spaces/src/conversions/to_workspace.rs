@@ -115,7 +115,8 @@ impl Spaces {
         })
     }
 
-    /// Records the preparation the chat's agent waits for.
+    /// Records the preparation the chat's agent waits for. Call once the
+    /// hand-overs are held.
     async fn make_converted(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -131,7 +132,7 @@ impl Spaces {
             ..
         } = conversion;
         let workspace =
-            (self.create_converted_workspace(&**daemon, converting, branch, base, options)).await?;
+            (self.create_converted(&**daemon, converting, branch, base, options)).await?;
         let recorded = Recorded::from(OpenedWorkspace {
             workspace,
             reused: false,

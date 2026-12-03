@@ -85,3 +85,31 @@ async fn a_mode_no_config_defines_is_refused_before_anything_changes() {
             .is_some_and(|space| space.worktree().is_none())
     );
 }
+
+/// The conversion holds the hand-overs while it makes the worktree, which
+/// takes them no second time.
+#[tokio::test]
+async fn a_running_chat_converts_to_a_workspace() {
+    let manager = Fixture::new().await;
+    let repo = registered(manager.root.path(), &manager).await;
+    let talk = manager.chat("talk", "worker", Some(&repo), None).await;
+    manager.run_agent(&talk.id).await;
+    let (daemon, selector) = (manager.daemon(), SpaceSelector::id(&talk.id));
+
+    let converting =
+        manager
+            .spaces
+            .convert_to_workspace(&daemon, &selector, conversion(), None, Caller::root());
+    // A hang guard: a conversion that takes the hand-overs twice waits on
+    // itself for good.
+    let started = tokio::time::timeout(std::time::Duration::from_secs(120), converting)
+        .await
+        .expect("the conversion waits on itself")
+        .unwrap();
+
+    assert_eq!(started.workspace.id, talk.id);
+    assert_eq!(
+        started.workspace.branch().map(|branch| branch.as_str()),
+        Some("fix-login")
+    );
+}

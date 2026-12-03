@@ -40,27 +40,25 @@ impl Spaces {
         base: Option<String>,
         options: CreationOptions,
     ) -> Result<Workspace> {
-        let Some(repository) = converting.chat.repository_id.clone() else {
-            bail!("a chat without a repository cannot become a workspace");
-        };
         // Held until the worktree is checked or the chat given back, so no
         // relocation hands the chat's agent over to a workspace that goes.
         let handovers = &self.conversion_handovers;
-        (handovers
-            .hold(self.create_converted(daemon, converting, repository, branch, base, options)))
-        .await
+        (handovers.hold(self.create_converted(daemon, converting, branch, base, options))).await
     }
 
-    /// Call once the hand-overs are held.
-    async fn create_converted(
+    /// As [`Self::create_converted_workspace`] does, once the hand-overs
+    /// are held.
+    pub(super) async fn create_converted(
         &self,
         daemon: &dyn Daemon,
         converting: Converting,
-        repository: shoal_ids::repository_ids::RepositoryId,
         branch: String,
         base: Option<String>,
         options: CreationOptions,
     ) -> Result<Workspace> {
+        let Some(repository) = converting.chat.repository_id.clone() else {
+            bail!("a chat without a repository cannot become a workspace");
+        };
         let (repo, git) = daemon
             .repositories()
             .lock_repository(crate::repository::Selector::from(repository))
