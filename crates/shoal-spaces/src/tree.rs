@@ -18,6 +18,7 @@ pub use reads::{
     parent_id, parent_ids, receiving_paths, removal_depth, subtree_query, with_agents,
 };
 use reads::{taken, taken_first};
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::tree::space_ref;
 pub use shoal_store::tree::{
     OwnAgents, Receiver, TrackedAgents, first_absent_above, receiver_above, receiver_from, subtree,
@@ -117,6 +118,30 @@ impl Spaces {
 
     pub async fn tracked_agents(&self, daemon: &dyn Daemon) -> TrackedAgents {
         TrackedAgents::of(&daemon.executions().running_agent_workspaces().await)
+    }
+
+    /// Another machine keeps a parent only once the hub lists it, and a
+    /// space created here just before is listed only once this machine's
+    /// report of it settles.
+    pub(crate) async fn parent_listed(
+        &self,
+        daemon: &dyn Daemon,
+        parent: Option<&SpaceId>,
+    ) -> Result<()> {
+        let Some(id) = parent else {
+            return Ok(());
+        };
+        if self.holds_space(&SpaceSelector::id(id)).await? {
+            daemon.hub().listed(id).await;
+        }
+        Ok(())
+    }
+
+    /// [`Self::parent_listed`] for the parent the space `id` has now.
+    pub(crate) async fn own_parent_listed(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
+        let held = id.clone();
+        let parent = self.store.read(move |db| parent_id(db, &held)).await?;
+        self.parent_listed(daemon, parent.as_ref()).await
     }
 
     /// Adds the parent and children of `space` that other joined machines

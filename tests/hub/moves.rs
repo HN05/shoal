@@ -169,6 +169,35 @@ fn a_space_left_behind_keeps_the_moved_space_as_its_parent() {
 }
 
 #[test]
+fn a_space_moved_without_its_parent_stays_below_it() {
+    let (hub, laptop, desk, _laptop_id, desk_id) = machines("");
+    give_origin(&laptop);
+    let work = workspace(&laptop, "work");
+    let repo = laptop.repo.to_str().unwrap().to_owned();
+    laptop.ok(&["create", &repo, "--branch", "child", "--parent", &work]);
+    let child = laptop.id("child");
+
+    let moved = laptop.ok(&["move", &child, "--machine", "desk"]);
+
+    assert_eq!(moved["failed"], json!([]), "{moved}");
+    let listed = listed(&hub, &child, &desk_id);
+    assert_eq!(listed["parent"], work.as_str(), "{moved} {listed}");
+    // Each machine reads the link to the other one's space.
+    let status = desk.ok(&["status", &child]);
+    assert_eq!(
+        status["workspace"]["parent"]["id"],
+        work.as_str(),
+        "{status}"
+    );
+    let status = laptop.ok(&["status", &work]);
+    let children = (status["workspace"]["children"].as_array().cloned()).unwrap_or_default();
+    assert!(
+        children.iter().any(|below| below["id"] == child.as_str()),
+        "{status}"
+    );
+}
+
+#[test]
 fn a_move_on_a_terminal_offers_a_joined_machine_first_then_picks_it() {
     let (hub, laptop, _desk, _laptop_id, desk_id) = machines("");
     give_origin(&laptop);

@@ -155,23 +155,8 @@ impl Spaces {
             .parent_below(daemon.coordination_daemon(), caller, &mut launch.parent)
             .await?;
         self.select_launch_spaces(daemon, launch).await?;
-        self.parent_listed(daemon, launch.parent.as_ref()).await
-    }
-
-    /// A space created here just before is listed only once this machine's
-    /// report of it settles.
-    async fn parent_listed(
-        &self,
-        daemon: &dyn Daemon,
-        parent: Option<&SpaceSelector>,
-    ) -> Result<()> {
-        let Some(id) = parent.and_then(SpaceSelector::given_id) else {
-            return Ok(());
-        };
-        if self.holds_space(&SpaceSelector::id(id)).await? {
-            daemon.hub().listed(id).await;
-        }
-        Ok(())
+        let parent = (launch.parent.as_ref()).and_then(SpaceSelector::given_id);
+        self.parent_listed(daemon, parent).await
     }
 
     /// None when the launch names none, or this one.

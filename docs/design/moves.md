@@ -13,7 +13,8 @@ files. The import records the space as removed, then restores it as
 `--from` names.
 
 The restore keeps the space's ID. It opens the space below its parent where
-that parent is on the importing machine.
+that parent is on the importing machine, or where the hub lists it on another
+machine.
 
 Workspaces and chats move through one path. Export, copy, move and restore
 differ by kind only in a workspace's worktree step: its checkpoint and its
@@ -215,6 +216,10 @@ destination records the space as removed, then claims it. A refused claim
 forgets the record. Once the claim stands, the record stays there for
 `shoal restore` whatever fails after it. [One machine per
 space](hub.md#one-machine-per-space) says how the hub keeps that claim.
+
+The source sends the package only once the hub lists the space's parent, as a
+start there waits for it. The destination drops a parent it finds neither
+there nor at the hub, so a parent created just before would otherwise be lost.
 
 Each recorded move holds a ticket, which its destination's claims carry. A
 source may fail to learn whether the destination claimed the space. It then

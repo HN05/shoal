@@ -96,6 +96,7 @@ impl Spaces {
         (ticket, removed): (Option<&MoveTicket>, bool),
     ) -> Result<ImportedMove> {
         let machine = self.receiving_machine(daemon, &destination.machine).await?;
+        self.own_parent_listed(daemon, id).await?;
         let file = self.staged_package(id);
         let receive = RemovalMethod::ReceiveMove {
             ticket: ticket.cloned(),
