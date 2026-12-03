@@ -206,13 +206,21 @@ module packages {
     keptVersion' = keptVersion, keptState' = keptState,
   }
 
-  // `to` takes the space over from the package the hub keeps, while its
-  // machine stays away with its copy; the directory lists it under `to`.
-  action takesOver(dest: str): bool = all {
+  // `dest` takes the space over from the package the hub keeps, while its
+  // machine stays away with its copy; the directory lists it under `dest`.
+  // A takeover needs that machine offline (`record_takeover`), whose link
+  // dropped its uploads, and a hand-over's final package waited for the
+  // upload under way, so no upload of it runs.
+  def mayTakeOver(dest: str): bool = and {
     keptBy != NONE,
     keptBy == listed,
     dest != listed,
     not(copies.get(dest)),
+    uploads.forall(u => u.from != listed),
+  }
+
+  action takesOver(dest: str): bool = all {
+    mayTakeOver(dest),
     not(revoked.contains(dest)),
     copies' = copies.set(dest, true),
     gained' = gained.set(dest, gained.get(dest) + 1),
@@ -388,4 +396,24 @@ module packages {
       .then(arrives({ from: "desk", copy: 1, version: 1, handedOver: true }))
       .then(notAtRisk("desk", true))
       .expect(keptBy == "desk" and keptState == HandedOver and invariants)
+
+  // An upload under way keeps its machine's space from a takeover until
+  // the link drops it, so a retired copy's late package never reaches the
+  // copy that came back from the takeover.
+  run aTakeoverWaitsForItsMachinesUploadsToDropTest =
+    init
+      .then(change("laptop"))
+      .then(look("laptop"))
+      .then(begin("laptop", false))
+      .then(arrives({ from: "laptop", copy: 0, version: 1, handedOver: false }))
+      .then(replied({ machine: "laptop", version: 1, kept: true }))
+      .then(change("laptop"))
+      .then(look("laptop"))
+      .then(begin("laptop", false))
+      .expect(not(mayTakeOver("desk")))
+      .then(linkDrops({ from: "laptop", copy: 0, version: 2, handedOver: false }))
+      .then(takesOver("desk"))
+      .then(retires("laptop"))
+      .then(moves("laptop"))
+      .expect(uploads == Set() and invariants)
 }
