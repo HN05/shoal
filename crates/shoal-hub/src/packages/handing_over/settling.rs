@@ -37,12 +37,9 @@ impl Hub {
         daemon: &dyn Daemon,
         ask: impl AsyncFnOnce(Call) -> Result<Reply>,
     ) {
-        let unconfirmed = self.store.read(|tx| {
-            let unconfirmed = |state| state == HandingState::Unconfirmed;
-            records::spaces(tx, unconfirmed)
-        });
+        let unconfirmed = self.store.read(records::unconfirmed);
         let spaces: Vec<SpaceId> = match unconfirmed.await {
-            Ok(spaces) => spaces.into_iter().collect(),
+            Ok(spaces) => spaces,
             Err(error) => return log!("hub: could not read the unconfirmed releases: {error:#}"),
         };
         if spaces.is_empty() {

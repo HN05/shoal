@@ -76,3 +76,16 @@ async fn a_space_leaves_its_restores_before_its_release_is_recorded() {
         Some(records::HandingState::Stayed)
     );
 }
+
+#[tokio::test]
+async fn a_release_is_asked_about_only_once_no_claim_carries_its_hand_over_on() {
+    let root = tempfile::tempdir().unwrap();
+    let (hub, plan) = placing(&root).await;
+    let unconfirmed = || hub.store.read(records::unconfirmed);
+    let releasing = hub.record_releasing(&plan).await.unwrap();
+    // Its restores are not yet cancelled, which a resume must not precede.
+    assert!(unconfirmed().await.unwrap().is_empty());
+    releasing.release().await.unwrap();
+    // As after a crash between the record and the cancelling, too.
+    assert_eq!(unconfirmed().await.unwrap(), [plan]);
+}

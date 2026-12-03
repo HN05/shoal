@@ -7,6 +7,7 @@ use anyhow::{Result, ensure};
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_daemon_base::claims::ClaimId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use shoal_store::operations::{self, Operation, OperationId};
@@ -69,12 +70,15 @@ pub(crate) fn samples() -> Vec<HandingOver> {
 struct Recorded {
     id: OperationId,
     state: HandingState,
+    /// Whether a claim of this daemon run carries out its current step.
+    claimed: bool,
 }
 
 fn read(operation: Operation<MemberOperations>) -> Result<Recorded> {
     Ok(Recorded {
         id: operation.id,
         state: operation.state()?,
+        claimed: operation.claimed,
     })
 }
 
@@ -115,6 +119,26 @@ pub(crate) fn spaces(
         .filter(|(_, recorded)| which(recorded.state))
         .map(|(id, _)| id)
         .collect())
+}
+
+/// The spaces whose release this machine recorded as unconfirmed while no
+/// claim of this daemon run carries the hand-over on: none still forgets
+/// its restores, so the hub's answer about them may bring them back.
+pub(crate) fn unconfirmed(tx: &Connection) -> Result<Vec<SpaceId>> {
+    Ok((all(tx)?.into_iter())
+        .filter(|(_, recorded)| recorded.state == HandingState::Unconfirmed && !recorded.claimed)
+        .map(|(id, _)| id)
+        .collect())
+}
+
+/// Record that `claim`, a claim of this daemon run, carries out the step
+/// the hand-over of the space `id` stands at.
+pub(crate) fn claim(tx: &Write<'_>, id: &SpaceId, claim: ClaimId) -> Result<()> {
+    let recorded = of_space(tx, id)?;
+    let Some(recorded) = recorded else {
+        anyhow::bail!("no hand-over of space {id} is recorded");
+    };
+    operations::claim::<MemberOperations>(tx, recorded.id, &claim)
 }
 
 /// Decide what `event` does to the hand-over of the space `id`, record it,

@@ -1,6 +1,7 @@
 //! A machine's side of its hand-over as its user walks away or pauses it,
 //! or as it sleeps once they walked away.
 use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;
@@ -232,21 +233,26 @@ impl Hub {
         }
     }
 
-    /// Leave the space `id` before the word that it leaves goes: forget its
-    /// restores, so it does not come back at boot, then record the release
-    /// as unconfirmed, since the word may reach the hub whatever its answer.
-    /// The restores go first, so a resume of the unconfirmed release, which
-    /// may run as soon as it is recorded, finds none left to cancel.
+    /// Leave the space `id` before the word that it leaves goes: record the
+    /// release as unconfirmed, since the word may reach the hub whatever its
+    /// answer, then forget the space's restores, so it does not come back at
+    /// boot. A claim carries the step from the record to the cancelling, so
+    /// asking the hub about unconfirmed releases waits until the restores
+    /// went, while a crash between the two leaves the release unclaimed,
+    /// for that question to settle.
     async fn leave_space(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> std::result::Result<(), String> {
-        (daemon.agents().cancel_restores(id).await)
-            .map_err(|error| format!("its restores here stay: {error:#}"))?;
-        if let Err(why) = self.record_releasing(id).await {
-            self.resume_left(daemon, id).await;
-            return Err(why);
+        let releasing = self.record_releasing(id).await?;
+        let cancelled = daemon.agents().cancel_restores(id).await;
+        if let Err(error) = releasing.release().await {
+            log!("hub: could not end the release of space {id}: {error:#}");
+        }
+        if let Err(error) = cancelled {
+            self.record_handing(id, Event::Stays).await;
+            return Err(format!("its restores here stay: {error:#}"));
         }
         Ok(())
     }
@@ -274,15 +280,20 @@ impl Hub {
 
     /// Record that this machine tells the hub it leaves the space `id`
     /// where the hub sends it.
-    async fn record_releasing(&self, id: &SpaceId) -> std::result::Result<(), String> {
-        let id = id.clone();
-        let recorded = self
-            .store
-            .write(move |tx| records::change(tx, &id, Event::Releasing));
-        recorded
-            .await
-            .map(drop)
-            .map_err(|error| format!("this machine could not record its release: {error:#}"))
+    async fn record_releasing(&self, id: &SpaceId) -> std::result::Result<Claim, String> {
+        let space = id.clone();
+        let wanted = Wanted::exclusive(ClaimKind::OperationStep, [id.as_str()]);
+        let recorded = self.claims.try_take_recorded(wanted, move |tx, claim| {
+            records::change(tx, &space, Event::Releasing)?;
+            records::claim(tx, &space, claim).map(Some)
+        });
+        match recorded.await {
+            Ok(Some((claim, ()))) => Ok(claim),
+            Ok(None) => Err("another step of its hand-over runs".to_owned()),
+            Err(error) => Err(format!(
+                "this machine could not record its release: {error:#}"
+            )),
+        }
     }
 
     /// Record what `event` does to the hand-over of the space `id`, which
