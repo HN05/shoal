@@ -625,7 +625,6 @@ pub(super) const MIGRATIONS: &[Migration] = &[
     ),
     (
         425,
-        423,
         include_str!("migrations/0425_bulk_retention_owner.sql"),
         None,
     ),
