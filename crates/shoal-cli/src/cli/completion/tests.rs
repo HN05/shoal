@@ -5,7 +5,10 @@ use clap::CommandFactory;
 use clap_complete::engine::CompletionCandidate;
 
 use super::{
-    candidates::{STOPPED_CHAT, live, offered, stopped_chat_candidates},
+    candidates::{
+        live,
+        spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
+    },
     decorate::{Completion, Target, completion_of},
     settings::layered_settings,
     typed::{RestoreAction, Typed, typed_acting, up_to_cursor},
