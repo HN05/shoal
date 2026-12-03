@@ -526,11 +526,12 @@ impl Release {
     /// Release the claim `id` in a task of its own, queued before this
     /// returns where the store's queue has room, so whatever the caller
     /// writes next finds it released, and waking the waits for it once the
-    /// release is stored. A caller that stops waiting for the task leaves it
-    /// to finish. None without a runtime, whose wait nothing needs to wake.
+    /// release is stored. A release the store refuses fails the task, and
+    /// [`Self::retry`] then releases the claim. A caller that stops waiting
+    /// for the task leaves it to finish. None without a runtime, whose wait
+    /// nothing needs to wake.
     fn detach(self, id: ClaimId) -> Option<JoinHandle<Result<()>>> {
-        let Release { store, signals } = self;
-        let queued = store.try_queue_write(move |tx| records::release(tx, id));
+        let queued = (self.store).try_queue_write(move |tx| records::release(tx, id));
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             if queued.is_none() {
                 log!("claim {id:?} left for the next daemon run to release");
@@ -540,21 +541,48 @@ impl Release {
         Some(runtime.spawn(async move {
             let released = match queued {
                 Some(queued) => queued.await,
-                None => (store.write(move |tx| records::release(tx, id))).await,
+                None => self.release(id).await,
             };
             match released {
                 Ok(wakes) => {
-                    signals.wake(wakes);
+                    self.signals.wake(wakes);
                     Ok(())
                 }
                 Err(error) => {
-                    log!("claim {id:?} not released: {error:#}");
+                    log!("claim {id:?} not released, trying again: {error:#}");
+                    tokio::spawn(self.retry(id));
                     Err(error)
                 }
             }
         }))
     }
+
+    /// Release the claim `id` until the store stores it, as once a full disk
+    /// has room again, and wake the waits for it. A claim this run keeps
+    /// holds back what waits for it until the daemon exits. A store that
+    /// shuts down leaves it to the next daemon run.
+    async fn retry(self, id: ClaimId) {
+        let mut delay = RELEASE_RETRY_FIRST;
+        while !self.store.is_shut_down() {
+            tokio::time::sleep(delay).await;
+            if let Ok(wakes) = self.release(id).await {
+                log!("claim {id:?} released");
+                self.signals.wake(wakes);
+                return;
+            }
+            delay = (delay * 2).min(RELEASE_RETRY_MAX);
+        }
+    }
+
+    async fn release(&self, id: ClaimId) -> Result<crate::signals::Wakes> {
+        (self.store.write(move |tx| records::release(tx, id))).await
+    }
 }
+
+/// How long a release the store refused waits before it tries again, which
+/// doubles after each refusal up to [`RELEASE_RETRY_MAX`].
+const RELEASE_RETRY_FIRST: Duration = Duration::from_secs(1);
+const RELEASE_RETRY_MAX: Duration = Duration::from_secs(30);
 
 impl Claim {
     pub fn id(&self) -> ClaimId {

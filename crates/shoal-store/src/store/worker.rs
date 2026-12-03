@@ -138,6 +138,11 @@ impl Worker {
         (job, receive)
     }
 
+    /// Whether the worker accepts no more work.
+    pub(super) fn is_shut_down(&self) -> bool {
+        self.sender.lock().unwrap().is_none()
+    }
+
     /// Stop accepting work and wait for admitted operations and connection close.
     /// Cancellation of a caller does not cancel or retry its admitted operation.
     pub(super) async fn shutdown(&self) {

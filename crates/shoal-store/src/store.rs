@@ -202,6 +202,12 @@ impl Store {
         self.worker.changed.receiver_count()
     }
 
+    /// Whether [`Self::shutdown`] has begun, after which every operation
+    /// fails.
+    pub fn is_shut_down(&self) -> bool {
+        self.worker.is_shut_down()
+    }
+
     pub async fn shutdown(&self) {
         self.readers.close();
         self.worker.shutdown().await;

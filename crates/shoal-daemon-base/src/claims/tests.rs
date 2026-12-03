@@ -200,3 +200,36 @@ async fn a_recorded_take_claims_only_when_its_record_does() {
     assert_eq!(held.id(), id);
     assert!(claims.try_take(items(&["a"])).await.unwrap().is_none());
 }
+
+/// Refuse every release of a claim, as a full disk refuses the store's
+/// writes, or stop refusing them.
+async fn refuse_releases(claims: &Claims, refusing: bool) {
+    let sql = match refusing {
+        true => {
+            "CREATE TEMP TRIGGER full BEFORE DELETE ON claims
+                BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;"
+        }
+        false => "DROP TRIGGER temp.full",
+    };
+    (claims.store.write(move |tx| Ok(tx.execute_batch(sql)?)))
+        .await
+        .unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_release_the_store_refused_is_stored_once_it_writes_again() {
+    let (_dir, claims) = claims().await;
+    let held = claims.try_take(items(&["a"])).await.unwrap().unwrap();
+    refuse_releases(&claims, true).await;
+
+    assert!(held.release().await.is_err());
+    let waiting = claims.take(items(&["a"]));
+    tokio::pin!(waiting);
+    tokio::select! {
+        _ = &mut waiting => panic!("took a claim whose release the store refused"),
+        _ = claims.refused.notified() => {}
+    }
+    refuse_releases(&claims, false).await;
+
+    drop(waiting.await.unwrap());
+}

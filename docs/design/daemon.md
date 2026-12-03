@@ -355,6 +355,11 @@ earlier runs before it serves requests, so a crash never leaves anything
 claimed. A wait for a claim subscribes to `Signals` before each attempt, and
 each release wakes it. Nothing waits on an in-memory lock for a claim.
 
+A release the store refuses, as while the disk is full, fails only the
+operation that released it. The daemon then tries the release again, backing
+off up to half a minute, until the store records it. A claim the daemon kept
+would hold back every operation that waits for it until the daemon exits.
+
 The gates of `shoal-daemon-base` keep only what orders side effects outside
 the store, such as Git, simctl and file writes, and the daemon's exits.
 
