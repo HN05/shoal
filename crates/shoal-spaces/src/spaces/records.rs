@@ -188,14 +188,21 @@ fn ensure_worktree_has_repository(
     Ok(())
 }
 
-/// Removes its kind's row and what the tables of spaces hold for it too.
+/// Removes its kind's row and what the tables of spaces hold for it too,
+/// linking the spaces a move left below it to it again.
 /// Its threads, changes and handoffs stay while it has a removal record,
 /// though its threads lose its number. Returns whether it was recorded.
 pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
+    // Read first: the spaces a move or takeover left below it go with its
+    // row, and link to it again once it ends here.
+    let left = crate::spaces::export::staying::left_below(tx, id)?;
     if !delete(tx, id)? {
         return Ok(false);
     }
     crate::tree::unlink_children(tx, id)?;
+    for space in &left {
+        crate::tree::set_parent(tx, space, Some(id))?;
+    }
     threads::number_space(tx, id, SpaceNumber::default())?;
     if !restore::records::kept(tx, id)? {
         restore::records::forget_kept(tx, id)?;

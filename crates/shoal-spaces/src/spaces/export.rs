@@ -25,7 +25,7 @@ mod moving;
 pub use moving::{HELD_FOR_READER, MovePacking};
 pub mod records;
 mod retiring;
-mod staying;
+pub(crate) mod staying;
 mod worktree;
 
 /// A space prepared for its package, with the spaces it carries: their

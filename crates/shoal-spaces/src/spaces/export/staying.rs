@@ -52,8 +52,8 @@ impl Spaces {
             .await
     }
 
-    /// Links each below the space it was below, which runs on another joined
-    /// machine now, or still here where its removal failed. Runs once the
+    /// Links each below the space it was below where its removal failed:
+    /// the removal that ended it here linked them already. Runs once the
     /// removal ended.
     pub(super) async fn attach_behind(&self, space: &Space, carried: &[Space]) {
         let leaving = leaving(space, carried);
@@ -116,11 +116,7 @@ fn detach(tx: &Write<'_>, leaving: &[SpaceId], held: &[Removing; 2]) -> Result<(
 
 fn attach(tx: &Write<'_>, leaving: &[SpaceId]) -> Result<()> {
     for parent in leaving {
-        let detached: Vec<SpaceId> = tx
-            .prepare("SELECT space_id FROM moved_parents WHERE parent_id=?1")?
-            .query_map([parent], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        for space in detached {
+        for space in left_below(tx, parent)? {
             relink(tx, &space, parent)?;
         }
     }
@@ -140,6 +136,15 @@ fn attach_settled(tx: &Write<'_>) -> Result<()> {
         relink(tx, &space, &parent)?;
     }
     Ok(())
+}
+
+/// The spaces a move or takeover left below the space `parent`, which link
+/// to it again once it ends here.
+pub(crate) fn left_below(tx: &Connection, parent: &SpaceId) -> Result<Vec<SpaceId>> {
+    Ok(tx
+        .prepare("SELECT space_id FROM moved_parents WHERE parent_id=?1")?
+        .query_map([parent], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 fn relink(tx: &Write<'_>, space: &SpaceId, parent: &SpaceId) -> Result<()> {

@@ -73,3 +73,25 @@ fn a_space_recorded_without_a_number_takes_the_smallest_one_free() {
     let numbers = [record("kept", 2), record("first", 0), record("second", 0)];
     assert_eq!(numbers.map(SpaceNumber::get), [2, 1, 3]);
 }
+
+#[test]
+fn a_space_a_move_left_below_another_links_to_it_again_as_that_one_ends() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write(&mut db).unwrap();
+    for id in ["top", "below"] {
+        let chat = shoal_protocol::test_support::chat(id, None, "chat", Path::new("/root"));
+        seeds::chat(&tx, &chat).unwrap();
+    }
+    tx.execute(
+        "INSERT INTO moved_parents(space_id,parent_id) VALUES ('below','top')",
+        [],
+    )
+    .unwrap();
+
+    assert!(remove(&tx, &"top".into()).unwrap());
+
+    let parent = crate::tree::parent_id(&tx, &"below".into()).unwrap();
+    assert_eq!(parent, Some("top".into()));
+    let left = crate::spaces::export::staying::left_below(&tx, &"top".into()).unwrap();
+    assert_eq!(left, Vec::<SpaceId>::new());
+}
