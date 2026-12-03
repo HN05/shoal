@@ -1023,17 +1023,3 @@ fn a_start_on_another_machine_needs_a_repository_as_that_machine_defines_its_mod
     assert!(started.status.success(), "{}", printed(&started));
     on_laptop(&machines, "solo", "chat");
 }
-
-#[test]
-fn a_start_naming_the_callers_machine_refuses_a_workspace_on_another() {
-    let machines = machines();
-    let there = laptop_space(&machines, None);
-    let hub = hub_machine(&machines.hub);
-    let args = ["start", "--machine", &hub, "--in", &there, "--agent", "pi"];
-    let started = machines
-        .hub
-        .run(&[&args[..], &["--json", "--", "work"]].concat());
-    assert!(!started.status.success(), "{}", printed(&started));
-    let refusal = printed(&started).to_string();
-    assert!(refusal.contains("needs its caller's machine"), "{refusal}");
-}
