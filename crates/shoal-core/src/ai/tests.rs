@@ -621,3 +621,26 @@ fn a_resumed_review_names_its_session_and_stays_read_only_with_shoal() {
     let unnamed = "[agents.droid]\ncommand = ['droid']\nreview_resume = ['-p', '{prompt}']\n";
     assert!(parse(unnamed).is_err());
 }
+
+#[test]
+fn efforts_are_the_named_tools_else_every_tools() {
+    let claude = efforts(Some("claude"));
+    assert!(
+        claude.contains(&"max") && !claude.contains(&"minimal"),
+        "{claude:?}"
+    );
+    let codex = efforts(Some("codex"));
+    assert!(
+        codex.contains(&"minimal") && !codex.contains(&"max"),
+        "{codex:?}"
+    );
+    let every = efforts(Some("claude-fast"));
+    assert_eq!(every, efforts(None));
+    for effort in claude.iter().chain(&codex) {
+        assert_eq!(
+            every.iter().filter(|known| *known == effort).count(),
+            1,
+            "{every:?}"
+        );
+    }
+}

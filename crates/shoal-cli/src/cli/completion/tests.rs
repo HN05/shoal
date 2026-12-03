@@ -1,4 +1,4 @@
-use std::{ffi::OsString, time::Duration};
+use std::{ffi::OsString, sync::Arc, time::Duration};
 
 use anyhow::Result;
 use clap::CommandFactory;
@@ -8,7 +8,8 @@ use super::{
     candidates::{STOPPED_CHAT, live, offered, stopped_chat_candidates},
     decorate::{Completion, Target, completion_of},
     settings::layered_settings,
-    typed::{RestoreAction, typed_acting},
+    typed::{RestoreAction, Typed, typed_acting},
+    values::{Fixed, permission_assignments},
 };
 use crate::time::UnixTime;
 use crate::{
@@ -174,4 +175,103 @@ fn a_refused_space_completes_with_its_reason_and_a_lacking_one_not_at_all() {
     let refused = shown(Some(Offer::Refused { reason }));
     assert_eq!(refused, Some(Some("fix: workspace 3 is preparing".into())));
     assert_eq!(shown(Some(Offer::Lacking)), None);
+}
+
+/// The values `fixed` offers for `current`, with the settings `layers`
+/// give over a default global config.
+fn fixed_values(typed: Typed, fixed: Fixed, current: &str) -> Vec<String> {
+    let _ = typed.settings.set(layered_settings(
+        &Config::default(),
+        &ConfigLayers::default(),
+    ));
+    (typed.fixed(fixed, current.as_ref()).iter())
+        .map(|candidate| candidate.get_value().to_string_lossy().into_owned())
+        .collect()
+}
+
+#[test]
+fn priority_completes_its_names_and_not_its_numbers() {
+    let priorities = |current| fixed_values(Typed::default(), Fixed::Priorities, current);
+    assert_eq!(priorities(""), ["low", "normal", "urgent"]);
+    assert_eq!(priorities("u"), ["urgent"]);
+    assert_eq!(priorities("5"), Vec::<String>::new());
+}
+
+#[test]
+fn a_permission_completes_its_key_then_that_keys_values() {
+    let every = permission_assignments("");
+    assert!(every.iter().all(|key| key.ends_with('=')), "{every:?}");
+    assert!(every.contains(&"push=".to_owned()), "{every:?}");
+    // Two keys still match, so neither is named yet.
+    assert_eq!(
+        permission_assignments("issue_o"),
+        ["issue_open=", "issue_other_repositories="]
+    );
+    // One key matches, so its values complete at once rather than a lone
+    // `push=`, which the shell would follow with a space.
+    let push = [
+        "push=deny",
+        "push=propose",
+        "push=gate",
+        "push=direct",
+        "push=mode",
+    ];
+    assert_eq!(permission_assignments("pu"), push);
+    assert_eq!(permission_assignments("push="), push);
+    assert_eq!(
+        fixed_values(Typed::default(), Fixed::Permissions, "push=p"),
+        ["push=propose"]
+    );
+    assert_eq!(
+        permission_assignments("decide="),
+        ["decide=deny", "decide=direct", "decide=mode"]
+    );
+    assert_eq!(permission_assignments("unknown="), Vec::<String>::new());
+}
+
+#[test]
+fn config_keys_complete_each_option_and_each_configured_entry() {
+    let layers = ConfigLayers {
+        worktree_file: crate::config::repo::parse("[ports.web]\nport = 3000\n").unwrap(),
+        ..Default::default()
+    };
+    let keys = layered_settings(&Config::default(), &layers).config_keys;
+    for key in ["cleanup.grace_minutes", "ports.web"] {
+        assert!(keys.iter().any(|known| known == key), "{key}: {keys:?}");
+    }
+    let unset = fixed_values(Typed::default(), Fixed::ConfigKeys, "cleanup.grace");
+    assert_eq!(unset, ["cleanup.grace_minutes"]);
+}
+
+#[test]
+fn config_set_completes_keys_and_not_values() {
+    let set = |line: &str| {
+        let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+        let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
+        let typed = Arc::into_inner(typed).unwrap();
+        fixed_values(typed, Fixed::ConfigAssignments, "cleanup.grace")
+    };
+    let key = ["cleanup.grace_minutes"];
+    assert_eq!(set("shoal config set cleanup.grace"), key);
+    assert_eq!(set("shoal config set merge.push true cleanup.grace"), key);
+    assert_eq!(
+        set("shoal config set merge.push cleanup.grace"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn effort_completes_the_typed_agents_efforts() {
+    let words: Vec<OsString> = "shoal start --agent claude --effort m"
+        .split(' ')
+        .map(OsString::from)
+        .collect();
+    let typed = Arc::into_inner(Typed::of(
+        &crate::cli::Cli::command(),
+        &words,
+        Default::default(),
+    ))
+    .unwrap();
+    assert_eq!(typed.agent.as_deref(), Some("claude"));
+    assert_eq!(fixed_values(typed, Fixed::Efforts, "m"), ["medium", "max"]);
 }

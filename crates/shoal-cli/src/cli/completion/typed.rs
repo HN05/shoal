@@ -9,7 +9,7 @@ use std::{
 use clap::{Command, FromArgMatches};
 
 use super::{decorate::Target, settings::Settings};
-use crate::{cli::ui::Acting, env};
+use crate::{agent::Agent, cli::ui::Acting, env};
 use shoal_protocol::space_names::SpaceSelector;
 
 #[derive(Default)]
@@ -27,6 +27,11 @@ pub(super) struct Typed {
     /// What the typed command sends for the space it acts on. The daemon judges
     /// the offered spaces by it.
     pub(super) acting: Option<Acting>,
+    /// The agent `--agent` names, whose tool's efforts complete.
+    pub(super) agent: Option<String>,
+    /// How many of `config set`'s `KEY VALUE` words precede the one being
+    /// completed.
+    pub(super) assignments_before: usize,
     pub(super) settings: OnceLock<Settings>,
 }
 
@@ -95,6 +100,11 @@ impl Typed {
                 .map(|names| names.map(ToString::to_string).collect())
                 .unwrap_or_default();
             typed.pool = value(leaf, "pool");
+            typed.agent = (leaf.try_get_one::<Agent>("agent").ok().flatten())
+                .map(|agent| agent.name().to_owned());
+            // The word being completed is the last value.
+            typed.assignments_before = (leaf.try_get_many::<String>("assignments").ok().flatten())
+                .map_or(0, |words| words.count().saturating_sub(1));
             typed.all = leaf.try_get_one::<bool>("all").ok().flatten() == Some(&true);
             if path == ["restore"] {
                 typed.restore = RestoreAction::of(leaf);

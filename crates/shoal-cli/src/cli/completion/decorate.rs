@@ -106,6 +106,12 @@ pub(super) fn completion_of(id: &str, parent: &str, name: &str) -> Option<Comple
     let fixed = match (id, parent, name) {
         ("mode", _, "start") => Fixed::Modes,
         ("agent", _, "start") | ("agent", "review", "run") => Fixed::Agents,
+        ("priority", _, _) => Fixed::Priorities,
+        ("effort", _, _) => Fixed::Efforts,
+        ("permissions", _, _) => Fixed::Permissions,
+        ("assignments", "config", "set") => Fixed::ConfigAssignments,
+        ("keys", "config", "unset") => Fixed::ConfigKeys,
+        ("reaction", _, "react") => Fixed::Reactions,
         ("source", "repo", "add") => return Some(Completion::Hint(ValueHint::DirPath)),
         _ => return None,
     };

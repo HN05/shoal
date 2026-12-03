@@ -5,12 +5,28 @@ use std::{collections::BTreeSet, ffi::OsStr};
 use clap_complete::engine::CompletionCandidate;
 
 use super::typed::Typed;
+use crate::{
+    ai,
+    config::permissions::{PermissionChange, PermissionKey},
+    forge::items::reaction::allowed::AllowedReactions,
+};
+use shoal_schedule::priority::Priority;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Fixed {
     Modes,
     /// Agents whose programs are installed.
     Agents,
+    /// Priority's names, not the numbers it also takes.
+    Priorities,
+    /// The reasoning efforts of the typed agent's tool.
+    Efforts,
+    /// `KEY=VALUE` permission assignments.
+    Permissions,
+    ConfigKeys,
+    /// `config set`'s `KEY VALUE` pairs, which complete only their keys.
+    ConfigAssignments,
+    Reactions,
 }
 
 impl Typed {
@@ -18,18 +34,25 @@ impl Typed {
         let Some(current) = current.to_str() else {
             return vec![];
         };
-        (self.fixed_values(fixed).into_iter())
+        (self.fixed_values(fixed, current).into_iter())
             .filter(|value| value.starts_with(current))
             .map(CompletionCandidate::new)
             .collect()
     }
 
-    fn fixed_values(&self, fixed: Fixed) -> Vec<String> {
+    fn fixed_values(&self, fixed: Fixed, current: &str) -> Vec<String> {
+        let owned = |values: Vec<&str>| values.into_iter().map(str::to_owned).collect();
         match fixed {
             Fixed::Modes => (self.settings().modes.iter())
                 .map(|mode| mode.as_str().to_owned())
                 .collect(),
             Fixed::Agents => self.launchable_agents(),
+            Fixed::Priorities => Priority::names().map(str::to_owned).collect(),
+            Fixed::Efforts => owned(ai::efforts(self.agent.as_deref())),
+            Fixed::Permissions => permission_assignments(current),
+            Fixed::ConfigAssignments if !self.assignments_before.is_multiple_of(2) => vec![],
+            Fixed::ConfigKeys | Fixed::ConfigAssignments => self.settings().config_keys.clone(),
+            Fixed::Reactions => AllowedReactions::github(true).names,
         }
     }
 
@@ -43,5 +66,28 @@ impl Typed {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect()
+    }
+}
+
+/// The `--permission` assignments that continue `current`: `KEY=` for each
+/// key it may still name, and once it names one key, that key's `KEY=VALUE`
+/// pairs. No single candidate thus ends in `=`, which a shell would follow
+/// with a space.
+pub(super) fn permission_assignments(current: &str) -> Vec<String> {
+    let keys: Vec<PermissionKey> = (PermissionKey::ALL.iter().copied())
+        .filter(|key| key.as_str().starts_with(current))
+        .collect();
+    let named = match (current.split_once('='), keys.as_slice()) {
+        (Some((typed, _)), _) => {
+            (PermissionKey::ALL.iter().copied()).find(|key| key.as_str() == typed)
+        }
+        (None, [key]) => Some(*key),
+        (None, _) => None,
+    };
+    match named {
+        Some(key) => (PermissionChange::values(key).into_iter())
+            .map(|value| format!("{key}={value}"))
+            .collect(),
+        None => keys.iter().map(|key| format!("{key}=")).collect(),
     }
 }

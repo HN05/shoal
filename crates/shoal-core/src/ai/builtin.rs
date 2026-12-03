@@ -22,6 +22,9 @@ pub struct Provider {
     pub(super) add_dir: Option<&'static [&'static str]>,
     pub(super) model_args: Option<&'static [&'static str]>,
     pub(super) effort_args: Option<&'static [&'static str]>,
+    /// The reasoning efforts it accepts, which completion offers; the tool
+    /// checks the value it is given.
+    pub(super) efforts: &'static [&'static str],
     /// The variable that sets the reasoning effort over the effort
     /// arguments, which a launch with an effort sets to the same value.
     pub(super) effort_variable: Option<&'static str>,
@@ -107,6 +110,7 @@ pub const PROVIDERS: &[Provider] = &[
         add_dir: Some(&["--add-dir", "{directory}"]),
         model_args: Some(&["-m", "{model}"]),
         effort_args: Some(&["-c", "model_reasoning_effort=\"{effort}\""]),
+        efforts: &["minimal", "low", "medium", "high", "xhigh"],
         effort_variable: None,
         // Its permissions read every file and write none, and its network
         // reaches Unix sockets, the daemon's among them, which Linux cannot
@@ -210,6 +214,7 @@ pub const PROVIDERS: &[Provider] = &[
         add_dir: Some(&["--add-dir={directory}"]),
         model_args: Some(&["--model", "{model}"]),
         effort_args: Some(&["--effort", "{effort}"]),
+        efforts: &["low", "medium", "high", "xhigh", "max"],
         effort_variable: Some("CLAUDE_CODE_EFFORT_LEVEL"),
         // Tool lists take every following argument, so they use the joined
         // form and the prompt comes first.
@@ -289,6 +294,7 @@ pub const PROVIDERS: &[Provider] = &[
         add_dir: None,
         model_args: None,
         effort_args: None,
+        efforts: &[],
         effort_variable: None,
         review: None,
         review_resume: None,
@@ -309,6 +315,7 @@ pub const PROVIDERS: &[Provider] = &[
         add_dir: None,
         model_args: None,
         effort_args: None,
+        efforts: &[],
         effort_variable: None,
         review: None,
         review_resume: None,
@@ -332,6 +339,7 @@ pub const PROVIDERS: &[Provider] = &[
         add_dir: None,
         model_args: None,
         effort_args: None,
+        efforts: &[],
         effort_variable: None,
         review: None,
         review_resume: None,

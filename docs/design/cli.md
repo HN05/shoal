@@ -111,6 +111,14 @@ installed binary and reads the daemon without changing anything, under a short
 limit. It never starts a daemon or a picker, so Tab stays fast and has no side
 effects.
 
+Completion offers the values that Shoal's own types, its settings, Git and
+the filesystem define, without asking the daemon. A closed set of values,
+such as an item's kind, lists them through its own type: its value enum, or
+its value parser's possible values. Help lists them from the same place, and
+parsing refuses any other. Values that are not a plain list get a completer in
+the completion module instead, such as a priority's names, which leave out the
+numbers it also takes. Free text and numbers complete nothing.
+
 ## Prompts
 
 A prompt needs a person on stdin and stderr, and no JSON output. A flow that

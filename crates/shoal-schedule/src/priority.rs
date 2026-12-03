@@ -27,6 +27,11 @@ impl Priority {
     pub fn value(self) -> u8 {
         self.0
     }
+
+    /// The names a priority goes by, besides its number.
+    pub fn names() -> impl Iterator<Item = &'static str> {
+        Self::NAMES.iter().map(|(name, _)| *name)
+    }
 }
 
 impl Default for Priority {

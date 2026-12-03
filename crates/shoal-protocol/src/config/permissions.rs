@@ -12,7 +12,7 @@ states!(
     #[derive(PartialOrd, Ord)]
     /// Whether a scoped caller's action happens at once or waits for
     /// approval.
-    Opening {
+    Opening: Variants {
         Propose => "propose",
         Gate => "gate",
         Direct => "direct",
@@ -35,7 +35,7 @@ states!(
     #[derive(PartialOrd, Ord)]
     /// Whether a scoped caller may open an issue in another repository than
     /// its space's, at once or after approval.
-    OtherRepositories {
+    OtherRepositories: Variants {
         Deny => "deny",
         Propose => "propose",
         Gate => "gate",
@@ -58,7 +58,7 @@ states!(
     #[derive(PartialOrd, Ord)]
     /// Whether a scoped caller may take an action, which nothing asks
     /// approval for.
-    Allowed {
+    Allowed: Variants {
         Deny => "deny",
         Direct => "direct",
     }
@@ -129,6 +129,16 @@ macro_rules! permission_keys {
                     $(PermissionKey::$key => self.$field = None,)+
                 }
                 self
+            }
+        }
+
+        impl PermissionKey {
+            /// The values this permission takes, as config names them, from
+            /// the narrowest.
+            pub fn values(self) -> Vec<&'static str> {
+                match self {
+                    $(Self::$key => <$value>::ALL.iter().map(|value| value.as_str()).collect(),)+
+                }
             }
         }
 
@@ -368,6 +378,14 @@ impl PermissionChange {
                 dropped: Vec::new(),
             }),
         }
+    }
+
+    /// The values `--permission KEY=VALUE` takes for `key`: its permission's,
+    /// then `mode`.
+    pub fn values(key: PermissionKey) -> Vec<&'static str> {
+        let mut values = key.values();
+        values.push(MODE_VALUE);
+        values
     }
 
     /// The `--permission KEY=VALUE` assignments that make this change,

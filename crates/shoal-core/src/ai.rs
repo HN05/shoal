@@ -44,6 +44,22 @@ pub struct Agent {
     pub(crate) proxy: Option<String>,
 }
 
+/// The reasoning efforts the built-in tool named `tool` accepts, or every
+/// built-in tool's for any other name or none, such as a configured agent's.
+pub fn efforts(tool: Option<&str>) -> Vec<&'static str> {
+    let named = PROVIDERS
+        .iter()
+        .find(|provider| Some(provider.name) == tool);
+    let providers = named.map_or(PROVIDERS, std::slice::from_ref);
+    let mut efforts = Vec::new();
+    for effort in providers.iter().flat_map(|provider| provider.efforts) {
+        if !efforts.contains(effort) {
+            efforts.push(*effort);
+        }
+    }
+    efforts
+}
+
 /// The names of the tools that run as agents.
 pub fn agents(tools: &Tools) -> impl Iterator<Item = &str> {
     tools

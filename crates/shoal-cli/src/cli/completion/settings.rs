@@ -29,6 +29,9 @@ pub(super) struct Settings {
     /// Agents pickers offer, installed or not.
     pub(super) agents: Vec<Agent>,
     pub(super) modes: Vec<ModeName>,
+    /// The keys `config show` reports: every option, and each named entry
+    /// a layer sets.
+    pub(super) config_keys: Vec<String>,
 }
 
 impl Typed {
@@ -59,6 +62,7 @@ impl Typed {
                 modes: (crate::config::modes::built_in_modes().into_keys())
                     .map(ModeName::from)
                     .collect(),
+                config_keys: config_keys(&Config::default(), &ConfigLayers::default()),
             };
         };
         // Modes and rules may be defined only by the files beside it.
@@ -96,6 +100,7 @@ impl Typed {
 }
 
 pub(super) fn layered_settings(global: &Config, layers: &ConfigLayers) -> Settings {
+    let config_keys = config_keys(global, layers);
     let commands: Commands = Stack::new(global, layers)
         .map(|stack| stack.named(|config| &config.commands))
         .unwrap_or_default()
@@ -132,5 +137,14 @@ pub(super) fn layered_settings(global: &Config, layers: &ConfigLayers) -> Settin
         launchers,
         agents,
         modes,
+        config_keys,
     }
+}
+
+/// The keys of the options `layers` resolve over `global`, none while they
+/// do not resolve.
+fn config_keys(global: &Config, layers: &ConfigLayers) -> Vec<String> {
+    let report = Stack::new(global, layers).and_then(|stack| stack.report());
+    let entries = report.unwrap_or_default().into_iter();
+    entries.map(|entry| entry.key).collect()
 }
