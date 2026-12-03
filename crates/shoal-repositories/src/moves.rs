@@ -24,8 +24,11 @@ use crate::{
 
 pub mod chats;
 pub use shoal_daemon_base::root_moves::Running;
-mod intent;
+mod decide;
+pub(crate) mod intent;
+pub use intent::destinations;
 pub mod paths;
+mod steps;
 
 impl Repositories {
     /// The repositories [`Self::move_all`] would move into `root`, or the
@@ -39,14 +42,14 @@ impl Repositories {
         root: Option<&Path>,
         layout: Layout,
     ) -> Result<RepositoryMoves> {
-        let _registry = self.claims.registry().await?;
+        let registry = self.claims.registry().await?;
         let mut target = self.configured_root()?;
         target.layout = layout;
         if let Some(root) = root {
             target.path = root.to_owned();
         }
         let (plan, repositories) = self
-            .movable_repositories(daemon, &target, Running::StoppedFirst)
+            .movable_repositories(daemon, &target, Running::StoppedFirst, &registry)
             .await?;
         let directory = plan.destination()?;
         let mut executions = Vec::new();
@@ -80,10 +83,11 @@ impl Repositories {
         daemon: &dyn Daemon,
         layout: Layout,
     ) -> Result<Vec<MovedRepository>> {
-        let _registry = self.claims.registry().await?;
+        let registry = self.claims.registry().await?;
         let mut target = self.configured_root()?;
         target.layout = layout;
-        let (plan, moving) = (self.movable_repositories(daemon, &target, Running::Refused)).await?;
+        let movable = self.movable_repositories(daemon, &target, Running::Refused, &registry);
+        let (plan, moving) = movable.await?;
         let root = plan.destination()?;
         let chats =
             daemon
@@ -93,7 +97,10 @@ impl Repositories {
         plan.apply()?;
         let mut moved = Vec::with_capacity(moving.len());
         for repo in moving {
-            moved.push(self.move_repository(daemon, &repo, &root).await?);
+            moved.push(
+                self.move_repository(daemon, &repo, &root, &registry)
+                    .await?,
+            );
         }
         let _files = self.gates.lock_outside_message_files().await;
         (daemon
@@ -110,14 +117,15 @@ impl Repositories {
     /// destination, after finishing interrupted moves; refused unless every
     /// one of them can move and a root to link would be empty once they,
     /// and the files of the chats without a repository, have. Callers hold
-    /// the registry claim.
+    /// the `registry` claim.
     async fn movable_repositories(
         &self,
         daemon: &dyn Daemon,
         target: &ConfiguredRoot,
         running: Running,
+        registry: &Claim,
     ) -> Result<(spotlight::Plan, Vec<Repository>)> {
-        self.finish_moves(daemon).await?;
+        self.finish_pending_moves(daemon, registry).await?;
         let repositories = self.list().await?;
         let plan = self.root_plan(target, &repositories).await?;
         let root = plan.destination()?;
@@ -137,14 +145,21 @@ impl Repositories {
         Ok((plan, moving))
     }
 
-    /// Finish or roll back every move a stopped daemon or failed attempt left.
+    /// Finish or roll back every move a stopped daemon or failed attempt
+    /// left, from the state each recorded.
     pub async fn finish_moves(&self, daemon: &dyn Daemon) -> Result<()> {
+        let registry = self.claims.registry().await?;
+        self.finish_pending_moves(daemon, &registry).await
+    }
+
+    /// [`Self::finish_moves`], whose caller holds the `registry` claim.
+    async fn finish_pending_moves(&self, daemon: &dyn Daemon, registry: &Claim) -> Result<()> {
         for id in self.pending_moves().await? {
             let _fetch = self.gates.lock_fetch(&id).await;
             let _git = self.gates.lock_git(&id).await;
             let _files = self.gates.lock_message_files(&id).await;
             let _proposals = self.gates.lock_proposal_files().await;
-            self.finish_move(daemon, &id)
+            self.finish_move(daemon, &id, registry)
                 .await
                 .context("finish an interrupted repository move")?;
         }
@@ -256,6 +271,7 @@ impl Repositories {
         daemon: &dyn Daemon,
         repo: &Repository,
         root: &Path,
+        registry: &Claim,
     ) -> Result<MovedRepository> {
         let _seed = self.stop_seed_build(&repo.id).await;
         let _fetch = self.gates.lock_fetch(&repo.id).await;
@@ -268,13 +284,13 @@ impl Repositories {
         let workspaces = self.repository_workspaces(&repo.id).await?;
         let _resources = self.exclude_resource_hooks(&workspaces).await?;
         let source = repo.workspaces_dir.clone();
-        let destination = self.begin_move(&repo.id, root, &source).await?;
+        let destination = (self.begin_move(&repo.id, root, &source, registry)).await?;
         let moved = async {
             fsutil::copy::move_directory(&source, &destination).await?;
-            self.switch_move(&repo.id, &source, &destination).await
+            self.switch_move(&repo.id, registry).await
         }
         .await;
-        let finished = self.finish_move(daemon, &repo.id).await;
+        let finished = self.finish_move(daemon, &repo.id, registry).await;
         moved?;
         finished?;
         Ok(MovedRepository {
@@ -292,11 +308,18 @@ impl Repositories {
             .await
     }
 
-    /// Reserve the destination in `root` and record the move, giving up the
-    /// reservation when the move cannot be recorded.
-    async fn begin_move(&self, id: &RepositoryId, root: &Path, source: &Path) -> Result<PathBuf> {
+    /// Reserve the destination in `root` and record the move under
+    /// `registry`, giving up the reservation when the move cannot be
+    /// recorded.
+    async fn begin_move(
+        &self,
+        id: &RepositoryId,
+        root: &Path,
+        source: &Path,
+        registry: &Claim,
+    ) -> Result<PathBuf> {
         let destination = self.reserve_destination(root, source).await?;
-        if let Err(error) = self.record_move(id, source, &destination).await {
+        if let Err(error) = self.record_move(id, source, &destination, registry).await {
             // The reservation belongs exclusively to this attempt.
             let _ = fs::remove_dir(&destination);
             return Err(error);

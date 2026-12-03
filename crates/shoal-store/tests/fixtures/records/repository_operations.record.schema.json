@@ -1,0 +1,54 @@
+{
+  "$defs": {
+    "MoveRecord": {
+      "properties": {
+        "destination": {
+          "type": "string"
+        },
+        "destination_id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "source_id": {
+          "type": "string"
+        },
+        "states": {
+          "additionalProperties": {
+            "$ref": "#/$defs/WorkspaceState"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "source",
+        "destination",
+        "source_id",
+        "destination_id",
+        "states"
+      ],
+      "type": "object"
+    },
+    "WorkspaceState": {
+      "enum": [
+        "preparing",
+        "ready",
+        "stopping",
+        "removing",
+        "reconciling",
+        "restoring",
+        "updating",
+        "failed"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/MoveRecord"
+    }
+  ],
+  "title": "RepositoryOperation"
+}

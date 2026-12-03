@@ -3797,6 +3797,7 @@ dependencies = [
  "shoal-interface-derive",
  "shoal-protocol",
  "shoal-refs",
+ "shoal-states",
  "shoal-store",
  "tempfile",
  "tokio",

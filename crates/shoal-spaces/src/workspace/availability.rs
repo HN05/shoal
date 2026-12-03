@@ -1,6 +1,10 @@
 //! Whether what a new workspace takes is free: its branch, the name of its
 //! directory, and its path apart from where a repository directory moves.
-use std::{collections::HashSet, ffi::OsStr, path::Path};
+use std::{
+    collections::HashSet,
+    ffi::OsStr,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Result, ensure};
 use rusqlite::{Connection, OptionalExtension};
@@ -48,13 +52,9 @@ fn workspace_paths(db: &Connection) -> Result<Vec<String>> {
         .collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-/// A failed move deletes its destination.
-pub fn ensure_path_outside_moves(db: &Connection, path: &Path) -> Result<()> {
-    let destinations = db
-        .prepare("SELECT destination FROM repository_moves")?
-        .query_map([], |row| row.get::<_, String>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    for destination in destinations.iter().map(Path::new) {
+/// A failed move deletes its destination, one of `destinations`.
+pub fn ensure_path_outside_moves(destinations: &[PathBuf], path: &Path) -> Result<()> {
+    for destination in destinations {
         ensure!(
             !path.starts_with(destination) && !destination.starts_with(path),
             "workspace path overlaps {}, where a repository directory is moving",

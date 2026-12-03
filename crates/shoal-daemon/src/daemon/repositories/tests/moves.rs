@@ -225,10 +225,7 @@ async fn a_copied_move_reconnects_worktrees_before_deleting_the_original() -> Re
         .record_move_intent(&repo.id, &source, &destination)
         .await?;
     fsutil::copy::copy_directory(&source, &destination).await?;
-    manager
-        .repositories
-        .switch_move_records(&repo.id, &source, &destination)
-        .await?;
+    manager.repositories.switch_move_records(&repo.id).await?;
     // An unavailable copy keeps the original.
     let away = root.join("unmounted");
     fs::rename(&destination, &away)?;

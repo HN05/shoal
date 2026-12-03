@@ -1320,6 +1320,10 @@ pub trait RepositoryRecords: Send + Sync {
     fn all(&self, db: &Connection) -> Result<Vec<Repository>>;
 
     fn touch_repository(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;
+
+    /// The directories repository moves reserved, which a failed move
+    /// deletes.
+    fn move_destinations(&self, db: &Connection) -> Result<Vec<PathBuf>>;
 }
 
 /// The leases spaces hold.

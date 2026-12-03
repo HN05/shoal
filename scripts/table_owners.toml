@@ -141,7 +141,7 @@ shoal-links = [
 shoal-repositories = [
     "contribution_grace",
     "repositories",
-    "repository_moves",
+    "repository_operations",
     "repository_removals",
 ]
 shoal-reviews = [

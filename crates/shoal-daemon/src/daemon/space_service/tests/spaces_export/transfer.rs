@@ -279,7 +279,7 @@ async fn an_imported_child_opens_at_the_top_without_its_exporters_parent() {
 #[tokio::test]
 async fn import_writes_nothing_while_the_repository_moves() {
     let (_source, exporting, source_repo, origin) = exporter().await;
-    let (_target, importing, target_repo) = importer(&origin).await;
+    let (target, importing, target_repo) = importer(&origin).await;
     let workspace = exporting
         .create_workspace(&source_repo.id, "topic".into(), None, None, None)
         .await
@@ -289,18 +289,10 @@ async fn import_writes_nothing_while_the_repository_moves() {
     let file = export_removed(&exporting, &workspace.id).await;
 
     // A move that has not finished: its checkout may be half copied.
-    let id = target_repo.id.clone();
-    importing
-        .store
-        .write(move |db| {
-            db.execute(
-                "INSERT INTO repository_moves
-                    (repository_id,source,destination,source_id,destination_id,states)
-                    VALUES (?1,'/old','/new','old','new','{}')",
-                [id],
-            )?;
-            Ok(())
-        })
+    let destination = target.path().join("moved");
+    fs::create_dir(&destination).unwrap();
+    (importing.repositories)
+        .record_move_intent(&target_repo.id, &target_repo.workspaces_dir, &destination)
         .await
         .unwrap();
     let import = Import::read(&mut &file[..]).unwrap();

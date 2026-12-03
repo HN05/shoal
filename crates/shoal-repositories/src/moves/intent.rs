@@ -1,6 +1,7 @@
-//! The recorded intent of a repository directory move: recorded before the
-//! directory moves, switched once the records name its destination, and
-//! finished or rolled back from what is on disk.
+//! The recorded intent of a repository directory move: an operation of
+//! the repositories' operations table, recorded before the directory
+//! moves, switched once the records name its destination, and finished or
+//! rolled back from what is on disk.
 use std::{
     collections::BTreeMap,
     fs,
@@ -8,9 +9,12 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_core::{fsutil::off_runtime, git};
 use shoal_daemon_base::{
+    claims::{Claim, ClaimId},
     log,
     ownership::{
         directory_identity, has_directory_identity,
@@ -20,34 +24,75 @@ use shoal_daemon_base::{
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     model::{Repository, Workspace},
-    state::WorkspaceState,
+    state::{RepositoryOperationKind, WorkspaceState},
 };
-use shoal_store as store;
-use shoal_store::records::Json;
+use shoal_store::operations::{self, Operation, OperationId};
+use shoal_store::transitions::Transition;
+use shoal_store::{self as store, Write};
 
 use super::Running;
+use super::decide::{self, Change, Decision, Effect, Event, Found, Next};
+use super::steps::{MoveState, MoveSteps};
+use crate::operations::{RepositoryOperation, RepositoryOperations};
 use crate::{Repositories, daemon::Daemon, daemon::Records};
 
-shoal_store::stored_record! {
-    /// The state each workspace of a moving repository returns to.
-    MoveStates(BTreeMap<SpaceId, WorkspaceState>) in repository_moves.states;
-    samples = tests::states();
-}
-
-/// A recorded repository directory move.
-struct Intent {
-    repository_id: RepositoryId,
-    source: PathBuf,
-    destination: PathBuf,
+/// What a repository directory's move records before the directory moves.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MoveRecord {
+    pub source: PathBuf,
+    pub destination: PathBuf,
     /// The source directory's identity, which a rename carries to the
     /// destination.
-    source_id: String,
+    pub source_id: String,
     /// The identity of the reserved, empty destination.
-    destination_id: String,
+    pub destination_id: String,
     /// The state each workspace of the repository returns to.
-    states: BTreeMap<SpaceId, WorkspaceState>,
-    /// The records name the destination.
-    switched: bool,
+    pub states: BTreeMap<SpaceId, WorkspaceState>,
+}
+
+/// A repository's move as its operation records it.
+struct Move {
+    id: OperationId,
+    repository: RepositoryId,
+    state: MoveState,
+    record: MoveRecord,
+}
+
+impl Move {
+    /// Refuses a state the kind lacks, and a record of another kind.
+    fn read(operation: Operation<RepositoryOperations>) -> Result<Self> {
+        let state = operation.state()?;
+        let (id, kind) = (operation.id, operation.kind);
+        ensure!(
+            operation.record.kind() == kind,
+            "the record of the {kind} operation {id} is a {}'s",
+            operation.record.kind()
+        );
+        let RepositoryOperation::Move(record) = operation.record;
+        Ok(Self {
+            id: operation.id,
+            repository: operation.subject,
+            state,
+            record,
+        })
+    }
+}
+
+/// The repository's move, while it runs.
+fn recorded(db: &Connection, id: &RepositoryId) -> Result<Option<Move>> {
+    let operations = operations::of_subject::<RepositoryOperations>(db, id)?;
+    (operations.into_iter())
+        .find(|operation| operation.kind == RepositoryOperationKind::Move)
+        .map(Move::read)
+        .transpose()
+}
+
+/// The directories repository moves reserved, which a failed move deletes.
+pub fn destinations(db: &Connection) -> Result<Vec<PathBuf>> {
+    let moves = operations::of_kind::<RepositoryOperations>(db, RepositoryOperationKind::Move)?;
+    (moves.into_iter())
+        .map(|operation| Ok(Move::read(operation)?.record.destination))
+        .collect()
 }
 
 impl Repositories {
@@ -55,10 +100,12 @@ impl Repositories {
     pub(super) async fn pending_moves(&self) -> Result<Vec<RepositoryId>> {
         self.store
             .read(|db| {
-                Ok(db
-                    .prepare("SELECT repository_id FROM repository_moves")?
-                    .query_map([], |row| row.get(0))?
-                    .collect::<rusqlite::Result<_>>()?)
+                let kind = RepositoryOperationKind::Move;
+                let moves = operations::of_kind::<RepositoryOperations>(db, kind)?;
+                Ok(moves
+                    .into_iter()
+                    .map(|operation| operation.subject)
+                    .collect())
             })
             .await
     }
@@ -72,128 +119,151 @@ impl Repositories {
             .await
     }
 
-    /// Reserve every workspace of the repository and record the intent, unless
-    /// something started using the repository since it was checked.
+    /// Reserve every workspace of the repository and record the move under
+    /// `registry`, unless something started using the repository since it
+    /// was checked.
     pub(crate) async fn record_move(
         &self,
         id: &RepositoryId,
         source: &Path,
         destination: &Path,
+        registry: &Claim,
     ) -> Result<()> {
         let (id, records) = (id.to_owned(), self.records.clone());
         let source_id =
             real_directory_identity(source)?.context("repository directory is missing")?;
         let destination_id = directory_identity(destination)?;
-        let claimed = destination.to_owned();
-        let source = utf8(source)?;
-        let destination = utf8(destination)?;
+        // The records keep paths as text.
+        utf8(source)?;
+        utf8(destination)?;
+        let (source, destination) = (source.to_owned(), destination.to_owned());
+        let claim = registry.id();
         self.store
             .write(move |tx| {
                 let states = movable_records(tx, &*records, &id, Running::Refused)?;
                 // A workspace recorded there since the reservation would be
                 // deleted with the destination if the move failed.
-                store::ensure_path_unrecorded(tx, &claimed)
+                store::ensure_path_unrecorded(tx, &destination)
                     .context("a workspace was placed where the repository directory would move")?;
-                tx.execute(
-                    "INSERT INTO repository_moves
-                        (repository_id,source,destination,source_id,destination_id,states)
-                        VALUES (?1,?2,?3,?4,?5,?6)",
-                    params![
-                        id,
-                        source,
-                        destination,
-                        source_id,
-                        destination_id,
-                        Json::<MoveStates>::new(states)
-                    ],
+                let record = MoveRecord {
+                    source,
+                    destination,
+                    source_id,
+                    destination_id,
+                    states,
+                };
+                let kind = RepositoryOperationKind::Move;
+                let operation = operations::start::<RepositoryOperations>(
+                    tx,
+                    &id,
+                    kind,
+                    &MoveState::Moving,
+                    RepositoryOperation::Move(record),
                 )?;
+                operations::claim::<RepositoryOperations>(tx, operation, &claim)?;
                 records.spaces().reconcile_workspaces(tx, &id)
             })
             .await
     }
 
-    /// Point every record inside the moved directory at the destination.
-    pub(crate) async fn switch_move(
+    /// Record that the directory reached its destination, which points
+    /// every record inside it there.
+    pub(crate) async fn switch_move(&self, id: &RepositoryId, registry: &Claim) -> Result<()> {
+        self.advance(id, Event::Moved, registry).await.map(drop)
+    }
+
+    /// Roll back a move that did not complete, or finish one whose directory
+    /// reached its destination, from what its directories hold. Only
+    /// directories with their recorded identity are deleted. Callers hold
+    /// the repository's Git gate and `registry`.
+    pub(super) async fn finish_move(
+        &self,
+        daemon: &dyn Daemon,
+        id: &RepositoryId,
+        registry: &Claim,
+    ) -> Result<()> {
+        let key = id.to_owned();
+        let Some(moving) = self.store.read(move |db| recorded(db, &key)).await? else {
+            return Ok(());
+        };
+        let holding = off_runtime::run(move || found(&moving.record)).await?;
+        let Some((decision, moving)) = self.advance(id, Event::Found(holding), registry).await?
+        else {
+            return Ok(());
+        };
+        let Some(effect) = decision.effect else {
+            return Ok(());
+        };
+        self.carry_out(daemon, effect, &moving).await?;
+        self.advance(id, Event::StepEnded, registry).await.map(drop)
+    }
+
+    /// Carry out the step `effect` of `moving`, which its state records.
+    async fn carry_out(&self, daemon: &dyn Daemon, effect: Effect, moving: &Move) -> Result<()> {
+        match effect {
+            Effect::RemoveDestination => {
+                let record = moving.record.clone();
+                off_runtime::run(move || {
+                    remove_recorded(&record.destination, &record.destination_id)
+                })
+                .await
+            }
+            Effect::Settle => self.settle(daemon, moving).await,
+        }
+    }
+
+    /// Decides how `event` changes the repository's move and records what
+    /// the decision changed under `registry`, returning the decision with
+    /// the move it read, or none without a move.
+    async fn advance(
         &self,
         id: &RepositoryId,
-        source: &Path,
-        destination: &Path,
-    ) -> Result<()> {
-        let (id, records) = (id.to_owned(), self.records.clone());
-        let (source, destination) = (source.to_owned(), destination.to_owned());
-        // The records keep paths as text.
-        utf8(&source)?;
-        utf8(&destination)?;
+        event: Event,
+        registry: &Claim,
+    ) -> Result<Option<(Decision, Move)>> {
+        let (id, records, claim) = (id.to_owned(), self.records.clone(), registry.id());
         self.store
             .write(move |tx| {
-                let repository = crate::records::one(tx, &id)?;
-                crate::records::write(tx, &super::paths::moved(repository, &source, &destination))?;
-                rebase_recorded_paths(tx, &*records, &id, &source, &destination)?;
-                tx.execute(
-                    "UPDATE repository_moves SET switched=1 WHERE repository_id=?1",
-                    [&id],
-                )?;
-                Ok(())
+                let Some(moving) = recorded(tx, &id)? else {
+                    return Ok(None);
+                };
+                let decision = decide::decide(moving.state, &moving.record, &event)?;
+                apply(tx, &*records, &moving, &decision, claim)?;
+                Ok(Some((decision, moving)))
             })
             .await
     }
 
-    /// Roll back a move that did not complete, or finish one whose directory
-    /// reached its destination. Only directories with their recorded identity
-    /// are deleted. Callers hold the repository's Git gate.
-    pub(super) async fn finish_move(&self, daemon: &dyn Daemon, id: &RepositoryId) -> Result<()> {
-        let Some(intent) = self.move_intent(id).await? else {
-            return Ok(());
-        };
-        if !intent.switched && is_directory(&intent.source, &intent.source_id)? {
-            // The rename did not happen or the copy is incomplete.
-            remove_recorded(&intent.destination, &intent.destination_id)?;
-            return self.close_move(&intent).await;
-        }
-        if !intent.switched {
-            ensure!(
-                is_directory(&intent.destination, &intent.source_id)?,
-                "repository directory {} is neither in place nor at {}",
-                intent.source.display(),
-                intent.destination.display()
-            );
-            self.switch_move(id, &intent.source, &intent.destination)
-                .await?;
-        }
-        // A renamed directory carries the source's identity; a copy fills the
-        // reserved one. Without either, the original may be the only copy.
-        ensure!(
-            is_directory(&intent.destination, &intent.source_id)?
-                || is_directory(&intent.destination, &intent.destination_id)?,
-            "repository directory {} is unavailable; restore it, then run shoal repo move again",
-            intent.destination.display()
-        );
+    /// Delete the source, a copy's original first, then repair the
+    /// worktrees' links and carry the agents' trust over.
+    async fn settle(&self, daemon: &dyn Daemon, moving: &Move) -> Result<()> {
         // A copy's original goes first: copied worktrees' Git links still
         // resolve to it, and repair reconnects them only once it is gone.
-        remove_recorded(&intent.source, &intent.source_id)?;
-        self.reconnect_worktrees(daemon, id).await?;
-        // Before the intent goes, so a daemon that stops meanwhile carries
-        // the entries when it finishes the move again.
-        self.move_agent_trust(daemon, &intent).await;
-        self.close_move(&intent).await
+        let record = moving.record.clone();
+        off_runtime::run(move || remove_recorded(&record.source, &record.source_id)).await?;
+        self.reconnect_worktrees(daemon, &moving.repository).await?;
+        // Before the move finishes, so a daemon that stops meanwhile
+        // carries the entries when it finishes the move again.
+        self.move_agent_trust(daemon, moving).await;
+        Ok(())
     }
 
-    /// Carry the agents' trust entries for the paths the move of `intent`
-    /// took to the paths they have now; repeating it changes nothing.
-    async fn move_agent_trust(&self, daemon: &dyn Daemon, intent: &Intent) {
+    /// Carry the agents' trust entries for the paths `moving` took to the
+    /// paths they have now; repeating it changes nothing.
+    async fn move_agent_trust(&self, daemon: &dyn Daemon, moving: &Move) {
         let records = async {
-            let repo = self.repository(&intent.repository_id).await?;
+            let repo = self.repository(&moving.repository).await?;
             let workspaces = self.repository_workspaces(&repo.id).await?;
             anyhow::Ok((repo, workspaces))
         };
         match records.await {
             Ok((repo, workspaces)) => {
-                let moves = moved_paths(intent, &repo, &workspaces);
+                let moves = moved_paths(&moving.record, &repo, &workspaces);
                 daemon.agents().trust_moved(&repo, moves).await;
             }
             Err(error) => log!(
                 "agent trust not moved to {}: {error:#}",
-                intent.destination.display()
+                moving.record.destination.display()
             ),
         }
     }
@@ -220,70 +290,66 @@ impl Repositories {
         }
         Ok(())
     }
-
-    async fn move_intent(&self, id: &RepositoryId) -> Result<Option<Intent>> {
-        let id = id.to_owned();
-        self.store
-            .read(move |db| {
-                let row = db
-                    .query_row(
-                        "SELECT source,destination,source_id,destination_id,states,switched
-                            FROM repository_moves
-                            WHERE repository_id=?1",
-                        [&id],
-                        |row| {
-                            Ok((
-                                row.get::<_, String>(0)?,
-                                row.get::<_, String>(1)?,
-                                row.get(2)?,
-                                row.get(3)?,
-                                row.get::<_, Json<MoveStates>>(4)?,
-                                row.get(5)?,
-                            ))
-                        },
-                    )
-                    .optional()?;
-                row.map(
-                    |(source, destination, source_id, destination_id, states, switched)| {
-                        Ok(Intent {
-                            repository_id: id,
-                            source: source.into(),
-                            destination: destination.into(),
-                            source_id,
-                            destination_id,
-                            states: states.into_inner(),
-                            switched,
-                        })
-                    },
-                )
-                .transpose()
-            })
-            .await
-    }
-
-    /// Return each workspace to the state it had before the move, and forget
-    /// the intent.
-    async fn close_move(&self, intent: &Intent) -> Result<()> {
-        let (id, records) = (intent.repository_id.clone(), self.records.clone());
-        let states = intent.states.clone();
-        self.store
-            .write(move |tx| {
-                for (workspace, state) in states {
-                    records
-                        .spaces()
-                        .restore_workspace_state(tx, &workspace, state)?;
-                }
-                tx.execute("DELETE FROM repository_moves WHERE repository_id=?1", [id])?;
-                Ok(())
-            })
-            .await
-    }
 }
 
-/// The paths of `repo` and its `workspaces` that the move of `intent` took
+/// Records what `decision` changed of `moving`, the claim of this daemon
+/// run carrying out the step it starts.
+fn apply(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    moving: &Move,
+    decision: &Decision,
+    claim: ClaimId,
+) -> Result<()> {
+    match decision.change {
+        Some(Change::PointAtDestination) => point_at_destination(tx, records, moving)?,
+        Some(Change::RestoreStates) => {
+            for (workspace, state) in &moving.record.states {
+                (records.spaces()).restore_workspace_state(tx, workspace, *state)?;
+            }
+        }
+        None => {}
+    }
+    let id = moving.id;
+    match decision.next {
+        Next::Finish => return operations::finish::<RepositoryOperations>(tx, id),
+        Next::Stay => {}
+        Next::Move(to) => {
+            let moved = MoveSteps::transition(tx, &id, &[moving.state], to)?;
+            ensure!(
+                moved == Transition::Moved,
+                "repository move {id} changed while its decision was recorded"
+            );
+        }
+    }
+    operations::claim::<RepositoryOperations>(tx, id, &claim)
+}
+
+/// Point every record inside the moved directory at the destination.
+fn point_at_destination(tx: &Write<'_>, records: &dyn Records, moving: &Move) -> Result<()> {
+    let MoveRecord {
+        source,
+        destination,
+        ..
+    } = &moving.record;
+    let repository = crate::records::one(tx, &moving.repository)?;
+    crate::records::write(tx, &super::paths::moved(repository, source, destination))?;
+    rebase_recorded_paths(tx, records, &moving.repository, source, destination)
+}
+
+/// What the directories of the move of `record` hold now.
+fn found(record: &MoveRecord) -> Result<Found> {
+    Ok(Found {
+        source: is_directory(&record.source, &record.source_id)?,
+        renamed: is_directory(&record.destination, &record.source_id)?,
+        reserved: is_directory(&record.destination, &record.destination_id)?,
+    })
+}
+
+/// The paths of `repo` and its `workspaces` that the move of `record` took
 /// from its source, each as it was there with the one it has now.
 fn moved_paths(
-    intent: &Intent,
+    record: &MoveRecord,
     repo: &Repository,
     workspaces: &[Workspace],
 ) -> Vec<(PathBuf, PathBuf)> {
@@ -292,13 +358,13 @@ fn moved_paths(
         .chain(workspaces.iter().map(|workspace| &workspace.path));
     let mut moves = Vec::new();
     for path in paths {
-        let Ok(inside) = path.strip_prefix(&intent.destination) else {
+        let Ok(inside) = path.strip_prefix(&record.destination) else {
             continue;
         };
         // Joining nothing would add a trailing separator.
         let from = match inside.as_os_str().is_empty() {
-            true => intent.source.clone(),
-            false => intent.source.join(inside),
+            true => record.source.clone(),
+            false => record.source.join(inside),
         };
         let moved = (from, path.clone());
         if !moves.contains(&moved) {
@@ -308,17 +374,14 @@ fn moved_paths(
     moves
 }
 
-fn utf8(path: &Path) -> Result<String> {
-    Ok(path
-        .to_str()
-        .context("repository directory is not UTF-8")?
-        .to_owned())
+fn utf8(path: &Path) -> Result<&str> {
+    path.to_str().context("repository directory is not UTF-8")
 }
 
 /// Point what other subsystems record inside `source`, the directory of the
 /// repository `id` that moved, at `destination`.
 fn rebase_recorded_paths(
-    tx: &shoal_store::Write<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     id: &RepositoryId,
     source: &Path,
@@ -381,4 +444,4 @@ fn remove_recorded(path: &Path, identity: &str) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

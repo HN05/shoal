@@ -9,7 +9,7 @@ use shoal_ids::{
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_protocol::space_names::SpaceName;
-use shoal_protocol::state::WorkspaceState;
+use shoal_protocol::state::{RepositoryOperationKind, WorkspaceState};
 
 use crate::sql::exists;
 
@@ -49,9 +49,11 @@ pub fn ensure_no_pending_move(db: &Connection, workspace_id: &SpaceId) -> Result
     ensure!(
         !exists(
             db,
-            "SELECT 1 FROM repository_moves JOIN spaces USING (repository_id)
-                JOIN workspaces ON workspaces.id=spaces.id WHERE spaces.id=?1",
-            [workspace_id]
+            "SELECT 1 FROM repository_operations
+                JOIN spaces ON spaces.repository_id=repository_operations.subject
+                JOIN workspaces ON workspaces.id=spaces.id
+                WHERE spaces.id=?1 AND repository_operations.kind=?2",
+            rusqlite::params![workspace_id, RepositoryOperationKind::Move]
         )?,
         "repository move is incomplete; run shoal repo move again"
     );
@@ -71,8 +73,8 @@ pub fn ensure_repository_not_moving(db: &Connection, repository_id: &RepositoryI
 pub fn repository_moving(db: &Connection, repository_id: &RepositoryId) -> Result<bool> {
     exists(
         db,
-        "SELECT 1 FROM repository_moves WHERE repository_id=?1",
-        [repository_id],
+        "SELECT 1 FROM repository_operations WHERE subject=?1 AND kind=?2",
+        rusqlite::params![repository_id, RepositoryOperationKind::Move],
     )
 }
 

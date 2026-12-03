@@ -304,6 +304,10 @@ impl RepositoryRecords for SpaceRecords {
     fn touch_repository(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
         shoal_repositories::records::touch(tx, id)
     }
+
+    fn move_destinations(&self, db: &Connection) -> Result<Vec<PathBuf>> {
+        shoal_repositories::moves::destinations(db)
+    }
 }
 
 impl LeaseRecords for SpaceRecords {

@@ -45,16 +45,6 @@ CREATE TABLE "removed_spaces" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE "repository_moves" (
-    repository_id TEXT PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
-    source TEXT NOT NULL,
-    destination TEXT NOT NULL,
-    source_id TEXT NOT NULL,
-    destination_id TEXT NOT NULL,
-    states TEXT NOT NULL CHECK (json_valid(states)),
-    switched INTEGER NOT NULL DEFAULT 0 CHECK(switched IN (0, 1))
-);
-
 CREATE TABLE "repository_removals" (
             repository_id TEXT PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
             directory_id TEXT,
@@ -340,6 +330,16 @@ CREATE TABLE "repositories" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
+CREATE TABLE repository_operations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    kind TEXT NOT NULL,
+    state TEXT NOT NULL,
+    claim INTEGER REFERENCES claims(id) ON DELETE SET NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
 
 CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);
@@ -416,6 +416,10 @@ CREATE INDEX resource_lease_acquirers ON resource_leases(acquirer_id);
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
+CREATE INDEX repository_operations_subjects ON repository_operations(subject, kind);
+
+CREATE INDEX repository_operations_ages ON repository_operations(created_at);
+
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
     UNION ALL SELECT space_number FROM access_requests WHERE space_id IS NULL;
@@ -437,6 +441,8 @@ INSERT INTO "sqlite_sequence" VALUES ('threads', 0);
 INSERT INTO "sqlite_sequence" VALUES ('space_operations', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
+
+INSERT INTO "sqlite_sequence" VALUES ('repository_operations', 0);
 
 INSERT INTO "journal_pruned" VALUES (0);
 

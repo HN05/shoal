@@ -16,18 +16,15 @@ impl Repositories {
         source: &Path,
         destination: &Path,
     ) -> Result<()> {
-        self.record_move(id, source, destination).await
+        let registry = self.claims.registry().await?;
+        self.record_move(id, source, destination, &registry).await
     }
 
-    /// Point the records at `destination`, as a move does once its
-    /// directory got there.
-    pub async fn switch_move_records(
-        &self,
-        id: &RepositoryId,
-        source: &Path,
-        destination: &Path,
-    ) -> Result<()> {
-        self.switch_move(id, source, destination).await
+    /// Point the records at the move's destination, as a move does once
+    /// its directory got there.
+    pub async fn switch_move_records(&self, id: &RepositoryId) -> Result<()> {
+        let registry = self.claims.registry().await?;
+        self.switch_move(id, &registry).await
     }
 
     /// Tell the user about each sync that has failed long enough, as a

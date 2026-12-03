@@ -90,6 +90,10 @@ states!(SpaceOperationKind {
     /// Another agent tool takes the space's work over.
     ToAgent => "to_agent",
 });
+states!(RepositoryOperationKind {
+    /// The repository's directory moves into another root.
+    Move => "move",
+});
 states!(BlockerKind {
     /// A space, by ID.
     Space => "space",

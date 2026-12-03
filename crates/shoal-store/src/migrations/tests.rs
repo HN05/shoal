@@ -274,6 +274,7 @@ mod queue_narrowing;
 mod queue_space;
 mod queued_plans;
 mod removed_space_columns;
+mod repository_operations;
 mod request_branches;
 mod restart_askers;
 mod review_openers;

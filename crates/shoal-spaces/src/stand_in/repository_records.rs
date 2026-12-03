@@ -1,4 +1,6 @@
 //! The records of the repositories a test registers.
+use std::path::PathBuf;
+
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_daemon_base::Absent;
@@ -18,6 +20,11 @@ impl RepositoryRecords for Recorded {
     fn touch_repository(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
         RepositoryRecords::touch_repository(&Absent, tx, id)
     }
+
+    /// No test of the subsystem moves a repository.
+    fn move_destinations(&self, _: &Connection) -> Result<Vec<PathBuf>> {
+        Ok(Vec::new())
+    }
 }
 
 /// The repositories a test registers, which keep the time they were
@@ -31,5 +38,9 @@ impl RepositoryRecords for Untouched {
 
     fn touch_repository(&self, _: &Write<'_>, _: &RepositoryId) -> Result<()> {
         Ok(())
+    }
+
+    fn move_destinations(&self, db: &Connection) -> Result<Vec<PathBuf>> {
+        RepositoryRecords::move_destinations(&self.0, db)
     }
 }

@@ -32,6 +32,7 @@ mod post_files;
 mod post_surfaces;
 mod queued_plans;
 mod removed_space_columns;
+mod repository_operations;
 mod request_branches;
 mod review_targets;
 mod run_usage_families;
@@ -53,7 +54,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 427;
+pub const SCHEMA_VERSION: i64 = 428;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -637,6 +638,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         427,
         include_str!("migrations/0427_hidden_root_space.sql"),
         None,
+    ),
+    (
+        428,
+        include_str!("migrations/0428_repository_move_operations.sql"),
+        Some(Step::Before(repository_operations::create)),
     ),
 ];
 
