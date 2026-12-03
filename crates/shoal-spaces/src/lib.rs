@@ -115,6 +115,8 @@ pub struct Spaces {
     /// come one at a time, since one file that comes twice at once would
     /// come to one path.
     receiving: tokio::sync::Mutex<()>,
+    /// The steps move workers asked for, which their claims wait for.
+    move_steps: Arc<moves::WorkerSteps>,
     pub records: Arc<dyn daemon::Records>,
 }
 
@@ -165,6 +167,7 @@ impl Spaces {
             carried_holds: Default::default(),
             changed_files: Default::default(),
             receiving: Default::default(),
+            move_steps: Default::default(),
             records,
         }
     }

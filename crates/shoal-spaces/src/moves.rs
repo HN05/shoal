@@ -13,6 +13,9 @@ use crate::refusal::{Reason, Refusal};
 use crate::transfer::{DeferredMove, MoveDestination, MoveOrder, MoveReport};
 use shoal_protocol::{hub::Member, model::Located, space_names::SpaceSelector};
 
+mod steps;
+pub use steps::{MoveStep, WorkerSteps};
+
 const INTERRUPTED_MOVES_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Runs at startup and then every [`INTERRUPTED_MOVES_INTERVAL`].
@@ -122,67 +125,68 @@ impl Spaces {
         Ok(id)
     }
 
-    /// Refuses to pack a move for any but a worker this daemon run started
-    /// and still runs, under the claim of its move's spaces, as one that a
-    /// worker of an earlier run asks for after a restart: the daemon
-    /// finishes a move a restart cut off itself, and a later move's claim
-    /// is no other worker's.
-    pub async fn ensure_move_claimed(&self, selector: &SpaceSelector, worker: &str) -> Result<()> {
+    /// The step of a worker that packs a move, which this daemon run
+    /// started and still runs, under the claim of its move's spaces. Refuses
+    /// any other, as one that a worker of an earlier run asks for after a
+    /// restart: the daemon finishes a move a restart cut off itself, and a
+    /// later move's claim is no other worker's.
+    pub async fn packing_step(&self, selector: &SpaceSelector, worker: &str) -> Result<MoveStep> {
         let space = self.space(selector).await?;
+        let step = self.worker_step(worker).await?;
         let claimed = self
             .claims
             .is_claimed(ClaimKind::OperationStep, space.id.as_str());
-        if !self.operations.runs(worker) || !claimed.await? {
+        if !claimed.await? {
             let message = format!(
                 "no worker of this daemon carries the move of {}; Shoal finishes it",
                 space.name
             );
             return Err(Refusal::new(Reason::MoveInProgress, message).into());
         }
-        Ok(())
+        Ok(step)
     }
 
-    /// Refuses a step of a move for any but a worker this daemon run started
-    /// and still runs, as one that a worker of an earlier run asks for after
-    /// a restart: the daemon finished that move itself, and a later move of
-    /// the space may stand in its place.
-    pub fn ensure_own_worker(&self, worker: &str) -> Result<()> {
+    /// A step of a move that `worker`, which this daemon run started and
+    /// still runs, asks for. Its claim stays held until the step ends,
+    /// though the worker go first. Refuses any other worker, as one of an
+    /// earlier run after a restart: the daemon finished that move itself,
+    /// and a later move of the space may stand in its place.
+    pub async fn worker_step(&self, worker: &str) -> Result<MoveStep> {
+        let step = self.move_steps.enter(worker).await;
         if !self.operations.runs(worker) {
-            let message = "no worker of this daemon gives the move up; Shoal finishes it";
+            drop(step);
+            self.move_steps.forget(worker);
+            let message = "no worker of this daemon carries the move; Shoal finishes it";
             return Err(Refusal::new(Reason::MoveInProgress, message).into());
         }
-        Ok(())
+        Ok(MoveStep::Worker(step))
     }
 
-    /// What carries a step of the move of `selector`: the claim of the
+    /// What carries a step of the move of `selector`: the step of the
     /// `worker` this daemon run started, or else, for the command or machine
     /// that read its package, a claim of the move's step that the caller
-    /// holds until the step ends. Refuses while another step holds the
-    /// move.
+    /// holds until the step ends. That claim waits for the step that holds
+    /// the move, such as the read that just sent the package.
     pub async fn claim_step(
         &self,
         selector: &SpaceSelector,
         worker: Option<&str>,
-    ) -> Result<Option<Claim>> {
+    ) -> Result<MoveStep> {
         if let Some(worker) = worker {
-            self.ensure_own_worker(worker)?;
-            return Ok(None);
+            return self.worker_step(worker).await;
         }
         let space = self.space(selector).await?;
-        match self.claim_move(std::slice::from_ref(&space.id)).await? {
-            Some(claim) => Ok(Some(claim)),
-            None => {
-                let message = format!("another step of the move of {} runs", space.name);
-                Err(Refusal::new(Reason::MoveInProgress, message).into())
-            }
-        }
+        let wanted = Wanted::exclusive(ClaimKind::OperationStep, [space.id.as_str()]);
+        Ok(MoveStep::Claimed(self.claims.take(wanted).await?))
     }
 
-    /// Releases `claim` once the worker `worker`, which it carries, ends.
+    /// Releases `claim` once the worker `worker`, which it carries, ends,
+    /// and each step it asked for ends too.
     fn release_when_ended(&self, claim: Claim, worker: String) {
-        let operations = self.operations.clone();
+        let (operations, steps) = (self.operations.clone(), self.move_steps.clone());
         tokio::spawn(async move {
             operations.ended(&worker).await;
+            steps.drained(&worker).await;
             if let Err(error) = claim.release().await {
                 log!("the claim of the move that worker {worker} ran stays: {error:#}");
             }

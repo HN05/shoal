@@ -183,10 +183,11 @@ their agents stopped.
 
 A [claim](daemon.md#claims) of the daemon run carries out each step. The
 daemon takes one on the move's spaces when it starts the move's worker, and
-holds it until the worker ends, so it takes the steps of only a worker it
-started and still runs. A read of a package Shoal holds for its reader, and
-the end that the command or machine that read it asks for, run under a claim
-the daemon takes for the step. Startup releases the claims of earlier runs,
+holds it until the worker and each step it asked for end, so it takes the
+steps of only a worker it started and still runs. A read of a package Shoal
+holds for its reader, and the end that the command or machine that read it
+asks for, each wait for and run under a claim the daemon takes for the
+step. Startup releases the claims of earlier runs,
 and the daemon finishes each move that no claim carries from its state, in a
 worker of its own. It takes the move's claim before it reads that state:
 

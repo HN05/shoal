@@ -242,7 +242,7 @@ pub(super) async fn handle(
             ticket,
             worker,
         } => {
-            manager.spaces.ensure_move_claimed(&space, &worker).await?;
+            let _step = manager.spaces.packing_step(&space, &worker).await?;
             let packing = MovePacking {
                 unsaved,
                 destination,
@@ -275,7 +275,7 @@ pub(super) async fn handle(
             ticket,
             worker,
         } => {
-            manager.spaces.ensure_own_worker(&worker)?;
+            let _step = manager.spaces.worker_step(&worker).await?;
             Body::MoveAbandoned(
                 (manager.spaces)
                     .abandon_move(&**manager, &space, &reason, &ticket)
@@ -287,7 +287,7 @@ pub(super) async fn handle(
             ticket,
             worker,
         } => {
-            manager.spaces.ensure_own_worker(&worker)?;
+            let _step = manager.spaces.worker_step(&worker).await?;
             Body::ImportedMove(
                 (manager.spaces)
                     .deliver_move(&**manager, &space, &ticket)
@@ -305,7 +305,7 @@ pub(super) async fn handle(
             ticket,
             worker,
         } => {
-            manager.spaces.ensure_own_worker(&worker)?;
+            let _step = manager.spaces.worker_step(&worker).await?;
             Body::MoveSettled(
                 (manager.spaces)
                     .settle_move(&**manager, &space, &ticket)

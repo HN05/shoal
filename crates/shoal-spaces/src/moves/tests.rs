@@ -1,4 +1,6 @@
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
+use shoal_daemon_base::operations::fake;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::protocol::operations::OperationSpec;
@@ -12,17 +14,8 @@ async fn a_move_packs_only_for_a_worker_this_daemon_run_started_under_its_claim(
     let manager = Fixture::new().await;
     let chat = manager.chat("talk", "chat", None, None).await;
     let selector = SpaceSelector::id(&chat.id);
-    let order = MoveOrder {
-        spaces: vec![chat.id.clone()],
-        destination: MoveDestination::Held,
-        recursive: false,
-        keep: false,
-        checkpoint: None,
-        consent: None,
-        check_only: false,
-    };
     let spec = OperationSpec::Move {
-        order: Box::new(order),
+        order: Box::new(held_move(&chat.id)),
     };
     let spaces = [chat.id.clone()];
     let started = manager
@@ -31,18 +24,16 @@ async fn a_move_packs_only_for_a_worker_this_daemon_run_started_under_its_claim(
         .await;
     let worker = started.unwrap().unwrap();
 
-    manager
-        .spaces
-        .ensure_move_claimed(&selector, &worker)
-        .await
-        .unwrap();
+    let step = manager.spaces.packing_step(&selector, &worker).await;
+    assert!(step.is_ok());
     // As a worker of an earlier daemon run, which this one did not start,
     // while the claim of this one's worker holds the space.
     let refused = manager
         .spaces
-        .ensure_move_claimed(&selector, "earlier-worker")
+        .packing_step(&selector, "earlier-worker")
         .await
-        .unwrap_err();
+        .err()
+        .unwrap();
     assert_eq!(Reason::of(&refused), Some(Reason::MoveInProgress));
     let wanted = Wanted::exclusive(ClaimKind::OperationStep, [chat.id.as_str()]);
     assert!(
@@ -57,21 +48,62 @@ async fn a_move_packs_only_for_a_worker_this_daemon_run_started_under_its_claim(
 }
 
 #[tokio::test]
-async fn a_step_without_a_worker_runs_under_a_claim_no_other_step_holds() {
+async fn a_step_without_a_worker_waits_for_the_step_that_holds_the_move() {
     let manager = Fixture::new().await;
     let chat = manager.chat("talk", "chat", None, None).await;
     let selector = SpaceSelector::id(&chat.id);
-    let refused = |error: anyhow::Error| Reason::of(&error) == Some(Reason::MoveInProgress);
 
-    let step = manager.spaces.claim_step(&selector, None).await.unwrap();
-    assert!(step.is_some());
-    // Another step holds the move meanwhile.
-    let second = manager.spaces.claim_step(&selector, None).await;
-    assert!(refused(second.unwrap_err()));
+    let first = manager.spaces.claim_step(&selector, None).await.unwrap();
+    let mut second = Box::pin(manager.spaces.claim_step(&selector, None));
+    assert!(futures_util::poll!(second.as_mut()).is_pending());
+    drop(first);
+    assert!(second.await.is_ok());
     // A worker of an earlier daemon run carries no step of it.
-    let earlier = manager
-        .spaces
+    let earlier = (manager.spaces)
         .claim_step(&selector, Some("earlier-worker"))
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(Reason::of(&earlier), Some(Reason::MoveInProgress));
+}
+
+#[tokio::test]
+async fn a_worker_s_claim_stays_held_until_its_steps_end() {
+    let manager = Fixture::new().await;
+    let chat = manager.chat("talk", "chat", None, None).await;
+    let selector = SpaceSelector::id(&chat.id);
+    let spaces = [chat.id.clone()];
+    let spec = OperationSpec::Move {
+        order: Box::new(held_move(&chat.id)),
+    };
+    let started = manager
+        .spaces
+        .spawn_claiming(&spaces, spec, None, Caller::root())
         .await;
-    assert!(refused(earlier.unwrap_err()));
+    let worker = started.unwrap().unwrap();
+    let step = manager.spaces.packing_step(&selector, &worker).await;
+    let step = step.unwrap();
+
+    fake::take(&worker).exit(1);
+    manager.spaces.operations.ended(&worker).await;
+    let wanted = || Wanted::exclusive(ClaimKind::OperationStep, [chat.id.as_str()]);
+    let claims = &manager.spaces.claims;
+    // The step the worker asked for still runs.
+    assert!(claims.try_take(wanted()).await.unwrap().is_none());
+    drop(step);
+    assert!(claims.take(wanted()).await.is_ok());
+    let late = manager.spaces.worker_step(&worker).await.err().unwrap();
+    assert_eq!(Reason::of(&late), Some(Reason::MoveInProgress));
+}
+
+fn held_move(space: &SpaceId) -> MoveOrder {
+    MoveOrder {
+        spaces: vec![space.clone()],
+        destination: MoveDestination::Held,
+        recursive: false,
+        keep: false,
+        checkpoint: None,
+        consent: None,
+        check_only: false,
+    }
 }
