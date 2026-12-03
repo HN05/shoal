@@ -34,10 +34,41 @@ fn an_empty_variable_names_no_proxy() {
 }
 
 #[test]
-fn an_invalid_proxy_url_is_refused() {
-    let invalid = Proxies {
-        https: Some("http://[bad".into()),
+fn an_unreadable_proxy_breaks_only_the_requests_it_would_carry() {
+    let proxies = Proxies {
+        https: Some("http://proxy.lan:3128".into()),
+        all: Some("http://[bad".into()),
         ..Proxies::default()
     };
-    assert!(invalid.apply(reqwest::Client::builder()).is_err());
+    let routes = proxies.apply(reqwest::Client::builder());
+    assert_eq!(
+        routes.broken,
+        Broken {
+            https: None,
+            http: Some("all_proxy"),
+        }
+    );
+    assert_eq!(routes.hosts, ["proxy.lan"]);
+}
+
+#[test]
+fn a_scheme_s_own_proxy_wins_over_the_one_for_all() {
+    let proxies = Proxies {
+        https: Some("http://[bad".into()),
+        all: Some("socks5h://socks.lan:1080".into()),
+        ..Proxies::default()
+    };
+    let routes = proxies.apply(reqwest::Client::builder());
+    assert_eq!(routes.broken.of("https"), Some("https_proxy"));
+    assert_eq!(routes.broken.of("http"), None);
+    assert_eq!(routes.hosts, ["socks.lan"]);
+}
+
+#[test]
+fn a_proxy_without_a_scheme_names_its_host() {
+    assert_eq!(proxy_host("Proxy.lan:3128").as_deref(), Some("proxy.lan"));
+    assert_eq!(
+        proxy_host("http://user:pw@proxy.lan").as_deref(),
+        Some("proxy.lan")
+    );
 }

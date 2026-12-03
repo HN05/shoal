@@ -9,7 +9,7 @@ use tokio::time::Instant;
 
 use crate::{
     holds::{Admission, Holds, Unreachable},
-    proxies::Proxies,
+    proxies::{Broken, Proxies},
     resolver::{Lookup, LookupFailed, Resolver, Shared, SystemLookup},
 };
 
@@ -27,6 +27,9 @@ pub struct Client {
     http: reqwest::Client,
     resolver: Arc<Resolver>,
     holds: Holds,
+    /// The hosts of the proxies the client sends through.
+    proxies: Arc<[String]>,
+    broken: Broken,
 }
 
 /// Why a request got no response.
@@ -62,7 +65,7 @@ impl std::error::Error for Failure {}
 
 impl Client {
     /// A client that resolves through the system's resolver and sends
-    /// through `proxies`.
+    /// through `proxies`. A request an unreadable proxy would carry fails.
     pub fn new(proxies: &Proxies) -> Result<Self> {
         Self::resolving(proxies, Arc::new(SystemLookup))
     }
@@ -77,13 +80,14 @@ impl Client {
             .redirect(Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)
             .user_agent(concat!("shoal/", env!("CARGO_PKG_VERSION")));
-        let http = (proxies.apply(builder)?)
-            .build()
-            .context("build the HTTP client")?;
+        let routes = proxies.apply(builder);
+        let http = (routes.builder.build()).context("build the HTTP client")?;
         Ok(Self {
             http,
             resolver,
             holds: Holds::default(),
+            proxies: routes.hosts.into(),
+            broken: routes.broken,
         })
     }
 
@@ -93,12 +97,17 @@ impl Client {
     }
 
     /// The response to `request`, refused at once while its host is on
-    /// hold. A failure to reach the host puts it on hold and has the next
-    /// connection look it up again.
+    /// hold or its proxy cannot be read. A failure to reach the host puts
+    /// it on hold and has the next connection look it up again.
     pub async fn send(&self, request: Request) -> Result<Response, Failure> {
         let host = (request.url().host_str())
             .ok_or_else(|| Failure::Other(format!("{} names no host", request.url())))?
             .to_owned();
+        if let Some(variable) = self.broken.of(request.url().scheme()) {
+            return Err(Failure::Other(format!(
+                "{variable} is not a valid proxy URL"
+            )));
+        }
         let bound = request.timeout().copied().unwrap_or(DEFAULT_BOUND);
         let admission =
             (self.holds.admit(&host, Instant::now(), bound)).map_err(Failure::Unreachable)?;
@@ -122,7 +131,11 @@ impl Client {
                 Failure::Unsent(message)
             }
             Ending::ConnectFailed => {
-                self.resolver.expire(host);
+                // The connection may have gone to a proxy instead, which
+                // reqwest does not say.
+                for host in std::iter::once(host).chain(self.proxies.iter().map(String::as_str)) {
+                    self.resolver.expire(host);
+                }
                 admission.unreached(Instant::now());
                 Failure::Unsent(message)
             }

@@ -1,22 +1,29 @@
 use std::{
-    io,
+    io::{self, BufRead, Write},
     net::{IpAddr, Ipv4Addr},
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::Mutex,
 };
 
 use futures_util::future::BoxFuture;
 
 use super::*;
 
-/// A lookup that counts its calls and answers with loopback, or fails.
-struct Counted {
-    calls: AtomicUsize,
+/// A lookup that records each host it looks up and answers with loopback,
+/// or fails.
+struct Recorded {
+    hosts: Mutex<Vec<String>>,
     answers: bool,
 }
 
-impl Lookup for Arc<Counted> {
-    fn lookup(&self, _host: String) -> BoxFuture<'static, io::Result<Vec<IpAddr>>> {
-        self.calls.fetch_add(1, Ordering::SeqCst);
+impl Recorded {
+    fn hosts(&self) -> Vec<String> {
+        self.hosts.lock().unwrap().clone()
+    }
+}
+
+impl Lookup for Arc<Recorded> {
+    fn lookup(&self, host: String) -> BoxFuture<'static, io::Result<Vec<IpAddr>>> {
+        self.hosts.lock().unwrap().push(host);
         let answer = if self.answers {
             Ok(vec![IpAddr::V4(Ipv4Addr::LOCALHOST)])
         } else {
@@ -26,19 +33,44 @@ impl Lookup for Arc<Counted> {
     }
 }
 
-fn client(answers: bool) -> (Arc<Counted>, Client) {
-    let counted = Arc::new(Counted {
-        calls: AtomicUsize::new(0),
+fn client_through(proxies: &Proxies, answers: bool) -> (Arc<Recorded>, Client) {
+    let recorded = Arc::new(Recorded {
+        hosts: Mutex::default(),
         answers,
     });
-    let client = Client::resolving(&Proxies::default(), Arc::new(counted.clone())).unwrap();
-    (counted, client)
+    let client = Client::resolving(proxies, Arc::new(recorded.clone())).unwrap();
+    (recorded, client)
+}
+
+fn client(answers: bool) -> (Arc<Recorded>, Client) {
+    client_through(&Proxies::default(), answers)
 }
 
 /// A loopback port nothing listens on.
 fn closed_port() -> u16 {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.local_addr().unwrap().port()
+}
+
+/// A proxy on a loopback port that answers one request with an empty 200,
+/// and the port. Joining the thread gives the request line it received.
+fn proxy() -> (u16, std::thread::JoinHandle<String>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let received = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut reader = io::BufReader::new(stream.try_clone().unwrap());
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        let mut header = String::new();
+        while reader.read_line(&mut header).unwrap() > 2 {
+            header.clear();
+        }
+        let answer = b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+        stream.write_all(answer).unwrap();
+        line.trim_end().to_owned()
+    });
+    (port, received)
 }
 
 async fn get(client: &Client, url: &str) -> Result<Response, Failure> {
@@ -48,18 +80,18 @@ async fn get(client: &Client, url: &str) -> Result<Response, Failure> {
 
 #[tokio::test]
 async fn a_refused_connection_holds_the_host_without_looking_it_up_again() {
-    let (counted, client) = client(true);
+    let (recorded, client) = client(true);
     let url = format!("http://forge.test:{}/", closed_port());
     let first = get(&client, &url).await.unwrap_err();
     assert!(matches!(first, Failure::Unsent(_)), "{first:?}");
     let second = get(&client, &url).await.unwrap_err();
     assert!(matches!(second, Failure::Unreachable(_)), "{second:?}");
-    assert_eq!(counted.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(recorded.hosts(), ["forge.test"]);
 }
 
 #[tokio::test]
 async fn a_failed_lookup_holds_the_host() {
-    let (counted, client) = client(false);
+    let (recorded, client) = client(false);
     let first = get(&client, "http://forge.test/").await.unwrap_err();
     assert!(
         matches!(&first, Failure::Unsent(message) if message.contains("REFUSED")),
@@ -67,5 +99,53 @@ async fn a_failed_lookup_holds_the_host() {
     );
     let second = get(&client, "http://forge.test/").await.unwrap_err();
     assert!(matches!(second, Failure::Unreachable(_)), "{second:?}");
-    assert_eq!(counted.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(recorded.hosts(), ["forge.test"]);
+}
+
+#[tokio::test]
+async fn a_proxy_carries_the_request() {
+    let (port, received) = proxy();
+    let proxies = Proxies {
+        http: Some(format!("http://proxy.test:{port}")),
+        ..Proxies::default()
+    };
+    let (recorded, client) = client_through(&proxies, true);
+    let response = get(&client, "http://forge.test/api/v1/version")
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    assert_eq!(
+        received.join().unwrap(),
+        "GET http://forge.test/api/v1/version HTTP/1.1"
+    );
+    assert_eq!(recorded.hosts(), ["proxy.test"]);
+}
+
+#[tokio::test]
+async fn a_refused_proxy_is_looked_up_again() {
+    let proxies = Proxies {
+        http: Some(format!("http://proxy.test:{}", closed_port())),
+        ..Proxies::default()
+    };
+    let (recorded, client) = client_through(&proxies, true);
+    for host in ["one.test", "two.test"] {
+        let failed = get(&client, &format!("http://{host}/")).await.unwrap_err();
+        assert!(matches!(failed, Failure::Unsent(_)), "{failed:?}");
+    }
+    assert_eq!(recorded.hosts(), ["proxy.test", "proxy.test"]);
+}
+
+#[tokio::test]
+async fn a_request_an_unreadable_proxy_would_carry_fails_without_sending() {
+    let proxies = Proxies {
+        https: Some("http://[bad".into()),
+        ..Proxies::default()
+    };
+    let (recorded, client) = client_through(&proxies, true);
+    let failed = get(&client, "https://forge.test/").await.unwrap_err();
+    assert!(
+        matches!(&failed, Failure::Other(message) if message.contains("https_proxy")),
+        "{failed:?}"
+    );
+    assert!(recorded.hosts().is_empty());
 }
