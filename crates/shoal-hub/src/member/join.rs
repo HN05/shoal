@@ -1,6 +1,6 @@
 //! Joining the hub and leaving it.
 use anyhow::{Result, bail};
-use shoal_daemon_base::claims::ClaimKind;
+use shoal_daemon_base::claims::{Claim, ClaimKind};
 use shoal_protocol::{
     hub::{
         Left, MemberKind, Membership, Route,
@@ -149,6 +149,12 @@ impl Hub {
         // Another hub's machines may take the names the last one's had.
         self.config.values().forget_all();
         Ok(membership)
+    }
+
+    /// Keep this machine from joining or leaving a hub until the returned
+    /// claim drops, waiting for a join or leave under way to end first.
+    pub async fn hold_membership(&self) -> Result<Claim> {
+        self.claim(ClaimKind::Membership, MEMBERSHIP).await
     }
 
     /// Leave the hub: revoke this machine's credential there, when the hub

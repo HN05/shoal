@@ -33,3 +33,23 @@ async fn leaving_waits_until_a_join_under_way_ends() {
     let kept = machine.store.read(membership::load).await.unwrap();
     assert_eq!(kept, None);
 }
+
+#[tokio::test]
+async fn holding_the_membership_waits_until_a_join_under_way_ends() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = stand_in::hub(&root, Config::default()).await;
+    // As a join holds it while it waits for the hub's welcome.
+    let joining = (machine.claim(ClaimKind::Membership, MEMBERSHIP))
+        .await
+        .unwrap();
+
+    let mut holding = pin!(machine.hold_membership());
+    tokio::select! {
+        held = &mut holding => panic!("held while a join claimed the membership: {:?}", held.is_ok()),
+        () = machine.claims.refused.notified() => {}
+    }
+    joining.release().await.unwrap();
+    let held = tokio::time::timeout(HANG, holding).await.unwrap();
+
+    assert!(held.is_ok());
+}

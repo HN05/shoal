@@ -66,7 +66,8 @@ such as a repository's sync.
 
 A machine may join a hub while a release downloads. The daemon therefore
 decides again once the release is staged, and installs it only when it
-still would.
+still would. It holds off joining and leaving the hub from that decision
+until the release is in place, so a join under way ends first.
 
 ## Moving an installation
 

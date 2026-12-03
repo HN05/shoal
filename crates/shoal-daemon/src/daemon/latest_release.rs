@@ -112,7 +112,11 @@ impl Manager {
         };
         // The download takes a while, in which the machine may join a hub,
         // the setting may go off or another update may replace the
-        // executable: each leaves the release to the way it then takes.
+        // executable: each leaves the release to the way it then takes. A
+        // join holds the membership before it records it, so deciding again
+        // under that hold sees every join, and none starts until the
+        // release is in place.
+        let _membership = (self.hub.hold_membership().await).map_err(failed)?;
         if self.latest_release_target(executable).await.as_ref() != Some(installation) {
             log!(
                 "auto update: left Shoal {} uninstalled, since this machine no longer takes the latest release",
