@@ -4,6 +4,7 @@
 //! execution the new wrapper registers, which answers it once the agent runs.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_store::operations::OperationId;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, anyhow};
@@ -196,21 +197,30 @@ impl Agents {
                     return None;
                 };
                 agent.restarts = handover.restarts;
-                Some(from.clone())
+                let applied = (agent.restarts.current.as_ref())
+                    .map(|restart| restart.generations().to_vec())
+                    .unwrap_or_default();
+                Some((from.clone(), applied))
             })
             .await;
-        if let Some(from) = continued {
-            self.follow_recorded_restarts(&from, id).await;
+        if let Some((from, applied)) = continued {
+            self.follow_recorded_restarts(&from, id, applied).await;
         }
     }
 
     /// Have the restarts recorded for the agent that ran as `from` follow
     /// it to `to`, which a daemon after this one knows it as, forgetting
-    /// the one begun, whose options the new wrapper's registration applied.
-    async fn follow_recorded_restarts(&self, from: &ExecutionId, to: &ExecutionId) {
+    /// those of `applied`, whose options the new wrapper's registration
+    /// applied.
+    async fn follow_recorded_restarts(
+        &self,
+        from: &ExecutionId,
+        to: &ExecutionId,
+        applied: Vec<OperationId>,
+    ) {
         let (old, new) = (from.to_owned(), to.to_owned());
         let followed = (self.store)
-            .write(move |tx| crate::restarts::record::follow(tx, &old, &new))
+            .write(move |tx| crate::restarts::record::follow(tx, &old, &new, &applied))
             .await;
         match followed {
             Ok(follow_ups) => self.follow_up(follow_ups),

@@ -296,32 +296,38 @@ pub fn begin(db: &Write<'_>, generation: OperationId, claim: ClaimId) -> Result<
     Ok(follow_ups)
 }
 
-/// Let `recorded`, the restart of `generation` that the restart under way
-/// did not take, begin again. That restart's restore forgets each begun
-/// restart of its agent, so one it forgot meanwhile is kept anew.
-pub fn not_begun(
-    db: &Write<'_>,
-    generation: OperationId,
-    recorded: &Recorded,
-) -> Result<FollowUps> {
+/// Let the restart of `generation`, which the restart under way did not
+/// take, begin again.
+pub fn not_begun(db: &Write<'_>, generation: OperationId) -> Result<FollowUps> {
     match of_generation(db, generation)? {
         Some(restart) => change(db, &restart, &Event::Undelivered),
-        None => keep(db, recorded),
+        None => Ok(FollowUps::default()),
     }
 }
 
-/// The begun restart recorded for the agent that runs as `execution`,
-/// which its wrapper continues.
-pub fn begun(db: &Connection, execution: &ExecutionId) -> Result<Option<AgentRestart>> {
+/// The begun restart recorded for the agent that runs as `execution`, with
+/// its generation, which its wrapper continues.
+pub fn begun(
+    db: &Connection,
+    execution: &ExecutionId,
+) -> Result<Option<(AgentRestart, OperationId)>> {
     let begun = (restarts(db)?.into_iter())
         .find(|restart| restart.is_for(execution) && restart.state == RestartState::Begun);
-    Ok(begun.map(|restart| restart.record.restart.into()))
+    Ok(begun.map(|restart| (restart.record.restart.into(), restart.id)))
 }
 
-/// Forget the begun restart recorded for the agent that runs as
-/// `execution`, whose restore applied its options.
-pub fn applied(db: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
-    change_of_execution(db, execution, &Event::Applied)
+/// Forget the begun restarts of `generations`, whose options a restore
+/// applied.
+pub fn applied(db: &Write<'_>, generations: &[OperationId]) -> Result<FollowUps> {
+    generations
+        .iter()
+        .try_fold(FollowUps::default(), |follow_ups, &generation| {
+            let applied = match of_generation(db, generation)? {
+                Some(restart) => change(db, &restart, &Event::Applied)?,
+                None => FollowUps::default(),
+            };
+            Ok(follow_ups.and(applied))
+        })
 }
 
 /// Let the restart begun for the agent that runs as `execution` begin
@@ -332,9 +338,15 @@ pub fn undelivered(db: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps>
 
 /// Follow the agent that ran as `from` to `to`, the execution a new
 /// wrapper runs it as after a restart, whose registration applied the
-/// options of the restart begun for it.
-pub fn follow(db: &Write<'_>, from: &ExecutionId, to: &ExecutionId) -> Result<FollowUps> {
-    change_of_execution(db, from, &Event::Followed(to))
+/// options of the restarts of `applied`.
+pub fn follow(
+    db: &Write<'_>,
+    from: &ExecutionId,
+    to: &ExecutionId,
+    applied: &[OperationId],
+) -> Result<FollowUps> {
+    let forgotten = self::applied(db, applied)?;
+    Ok(forgotten.and(change_of_execution(db, from, &Event::Followed(to))?))
 }
 
 /// How the agent of the space `id` restarts once the daemon acts on the

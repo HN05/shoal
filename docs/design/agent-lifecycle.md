@@ -423,6 +423,10 @@ the stopped agent's processes too. Each wrapper that reattaches to a later
 daemon meanwhile continues the restart with them. One that reattaches still
 running the agent, without the stop, lets the restart begin again.
 
+The restart under way carries the records whose options it took, and its
+restore forgets only those. A restart recorded after it settled stays for
+the agent it starts.
+
 Lists, status and `shoal restart --cancel` take only a restart not begun yet.
 
 ### A newer restart

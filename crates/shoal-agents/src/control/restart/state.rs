@@ -6,6 +6,7 @@ use tokio::sync::oneshot;
 use super::RestartWaits;
 use crate::config::permissions::PermissionChange;
 use shoal_core::sessions::Origin;
+use shoal_store::operations::OperationId;
 
 /// How a restart ended: the place of the wrapper that runs the agent again,
 /// when it runs in a terminal host, or why it does not run again.
@@ -30,13 +31,21 @@ pub struct Restart {
     /// What keeps the stopped agent's processes from being proven ended,
     /// while the restart waits for them, which answers each request at once.
     pub waits: Option<String>,
+    /// The recorded restarts whose options it took, which its restore
+    /// forgets. A restart recorded after it settled is not among them.
+    generations: Vec<OperationId>,
 }
 
 impl Restart {
     /// A restart `in_place` or in a new wrapper, making `change` when given
-    /// to the permissions the agent was given, without requests to answer,
+    /// to the permissions the agent was given, which carries out the
+    /// recorded restart of `generation` if any, without requests to answer,
     /// such as one whose request ended with the daemon that took it.
-    pub fn new(in_place: bool, change: Option<PermissionChange>) -> Self {
+    pub fn new(
+        in_place: bool,
+        change: Option<PermissionChange>,
+        generation: Option<OperationId>,
+    ) -> Self {
         Self {
             answers: Vec::new(),
             in_place,
@@ -44,7 +53,13 @@ impl Restart {
             settled: false,
             resumed: false,
             waits: None,
+            generations: generation.into_iter().collect(),
         }
+    }
+
+    /// The recorded restarts whose options it took.
+    pub fn generations(&self) -> &[OperationId] {
+        &self.generations
     }
 
     /// What the restart changes in the permissions the agent was given, if
@@ -54,14 +69,21 @@ impl Restart {
     }
 
     /// Take a newer request for a restart `in_place` or not, making
-    /// `change`, which wins over this one's on a key both set, unless the
-    /// wrapper settled this one already; whether it did.
-    pub fn merge(&mut self, in_place: bool, change: Option<PermissionChange>) -> bool {
+    /// `change`, which wins over this one's on a key both set, and carrying
+    /// out the recorded restart of `generation` if any, unless the wrapper
+    /// settled this one already; whether it did.
+    pub fn merge(
+        &mut self,
+        in_place: bool,
+        change: Option<PermissionChange>,
+        generation: Option<OperationId>,
+    ) -> bool {
         if self.settled {
             return false;
         }
         self.in_place = in_place;
         self.change = PermissionChange::then(self.change.take(), change);
+        self.generations.extend(generation);
         true
     }
 

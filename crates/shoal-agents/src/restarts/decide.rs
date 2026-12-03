@@ -19,8 +19,8 @@ pub enum Event<'a> {
     Undelivered,
     /// The agent's restore applied its options.
     Applied,
-    /// The agent it is for runs as this execution now, whose wrapper's
-    /// registration applied the options of the restart begun for it.
+    /// The agent it is for runs as this execution now, after a restart
+    /// that did not take its options.
     Followed(&'a ExecutionId),
     /// Drop what the daemon keeps for later.
     Cancel,
@@ -63,7 +63,7 @@ impl Decision {
 
 /// How `event` changes the restart that stands at `state` and carries
 /// `record`. A begun restart goes on until its agent's restore applies it,
-/// so only that, a newer agent's registration or its end finishes it.
+/// so only that or its end finishes it.
 pub fn decide(state: RestartState, record: &RestartRecord, event: &Event<'_>) -> Decision {
     use RestartState::{Begun, Waiting};
     match (state, event) {
@@ -73,12 +73,8 @@ pub fn decide(state: RestartState, record: &RestartRecord, event: &Event<'_>) ->
             follow_ups: FollowUps::wake(Wake::Agents),
             ..Decision::next(Next::Move(Waiting))
         },
-        (Begun, Event::Applied | Event::Followed(_)) | (Waiting, Event::Cancel) => {
-            Decision::next(Next::Finish)
-        }
-        // One kept for later follows its agent to the execution it runs as
-        // now.
-        (Waiting, Event::Followed(to)) => Decision {
+        (Begun, Event::Applied) | (Waiting, Event::Cancel) => Decision::next(Next::Finish),
+        (_, Event::Followed(to)) => Decision {
             record: Some(record.following(to)),
             ..Decision::stay()
         },

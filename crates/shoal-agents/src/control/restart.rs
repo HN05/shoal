@@ -16,6 +16,7 @@ use crate::state::AgentState;
 use crate::turn_state;
 use shoal_core::sessions::Origin;
 use shoal_store;
+use shoal_store::operations::OperationId;
 
 pub mod renewal;
 pub mod state;
@@ -88,19 +89,21 @@ impl Agents {
         in_place: bool,
         change: Option<PermissionChange>,
     ) -> Result<Option<Origin>> {
-        let answer = (self.begin_restart(execution, in_place, change)).await?;
+        let answer = (self.begin_restart(execution, in_place, change, None)).await?;
         restarted(answer.answers()?).await
     }
 
     /// Ask the agent's wrapper to stop it for a restart, or join the restart
     /// under way, unless that settled how it starts the agent already. `id`
     /// may name an execution the agent ran as before a restart started it
-    /// in a new wrapper.
+    /// in a new wrapper. The restart carries out the recorded restart of
+    /// `generation` if any, whose record its restore forgets.
     pub async fn begin_restart(
         &self,
         id: &ExecutionId,
         in_place: bool,
         change: Option<PermissionChange>,
+        generation: Option<OperationId>,
     ) -> Result<Requested> {
         let current = (self.executions)
             .with_restarts(|_, renewals| renewal::current(renewals, id))
@@ -121,7 +124,7 @@ impl Agents {
                     false => (None, None),
                 };
                 let agent = agents.get_mut(&id).map(|agent| (agent, stopped, turn));
-                self.stop_for_restart(&id, agent, in_place, change)
+                self.stop_for_restart(&id, agent, in_place, change, generation)
             })
             .await;
         self.record_saved_of(&current).await;
@@ -131,19 +134,21 @@ impl Agents {
     /// Save the handoff of `agent`, the agent of `id` with the protection
     /// stop that stopped it if any and the turn state it reported, then stop
     /// it for a restart, `in_place` or in a new wrapper, starting it with
-    /// `change` made when given, or join the restart under way, which then
-    /// does so, unless it settled already.
+    /// `change` made when given and carrying out the recorded restart of
+    /// `generation`, or join the restart under way, which then does so,
+    /// unless it settled already.
     fn stop_for_restart(
         &self,
         id: &ExecutionId,
         agent: Option<(&mut Agent, Option<AgentStop>, Option<AgentState>)>,
         in_place: bool,
         change: Option<PermissionChange>,
+        generation: Option<OperationId>,
     ) -> Result<Requested> {
         let (agent, stopped, turn) =
             agent.with_context(|| format!("no connected agent runs execution {id}"))?;
         if let Some(restart) = &mut agent.restarts.current {
-            return Ok(match restart.merge(in_place, change) {
+            return Ok(match restart.merge(in_place, change, generation) {
                 true => Requested::Answers(restart.answer()),
                 false => Requested::Settled,
             });
@@ -165,7 +170,7 @@ impl Agents {
             turn,
         )
         .context("save the agent's recovery record")?;
-        let mut restart = Restart::new(in_place, change);
+        let mut restart = Restart::new(in_place, change, generation);
         let answer = restart.answer();
         agent.restarts.current = Some(restart);
         if agent.stop.send(true).is_err() {
@@ -201,12 +206,18 @@ impl Agents {
             .unwrap_or(false)
     }
 
-    /// Forget the restart the daemon recorded and began for the agent of
-    /// `id`, whose restore applies its options now.
+    /// Forget the restarts the daemon recorded and began for the agent of
+    /// `id` whose options its restore applies now.
     pub async fn forget_applied_restart(&self, id: &ExecutionId) -> Result<()> {
-        let execution = id.to_owned();
+        let applied = (self.executions)
+            .with_agent(id, |agent| {
+                (agent.restarts.current.as_ref()).map(|restart| restart.generations().to_vec())
+            })
+            .await
+            .flatten()
+            .unwrap_or_default();
         let follow_ups = (self.store)
-            .write(move |tx| crate::restarts::record::applied(tx, &execution))
+            .write(move |tx| crate::restarts::record::applied(tx, &applied))
             .await?;
         self.follow_up(follow_ups);
         Ok(())

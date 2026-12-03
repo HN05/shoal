@@ -379,7 +379,7 @@ async fn a_second_request_joins_the_restart_in_progress() {
     // Registered before the agent starts again, which answers it.
     let second = fixture
         .agents
-        .begin_restart(&id, true, None)
+        .begin_restart(&id, true, None, None)
         .await
         .unwrap()
         .answers()
@@ -417,7 +417,7 @@ async fn a_failed_restart_answers_with_why() {
     track(&fixture, &workspace, &id, "claude", true).await;
     let failed = fixture
         .agents
-        .begin_restart(&id, true, None)
+        .begin_restart(&id, true, None, None)
         .await
         .unwrap()
         .answers()
@@ -450,7 +450,7 @@ async fn a_cancelled_restart_answers_that_it_was() {
     track(&fixture, &workspace, &id, "claude", true).await;
     let cancelled = fixture
         .agents
-        .begin_restart(&id, true, None)
+        .begin_restart(&id, true, None, None)
         .await
         .unwrap()
         .answers()
@@ -532,13 +532,13 @@ async fn a_newer_request_joins_the_restart_until_it_settles_merging_its_change()
     let first = change(&["push=propose", "issue_open=propose"]);
     fixture
         .agents
-        .begin_restart(&id, false, first)
+        .begin_restart(&id, false, first, None)
         .await
         .unwrap();
     // The newer request wins on a key both set, and on how it restarts.
     let joined = fixture
         .agents
-        .begin_restart(&id, true, change(&["push=direct"]));
+        .begin_restart(&id, true, change(&["push=direct"]), None);
     assert!(matches!(joined.await.unwrap(), Requested::Answers(_)));
     assert_eq!(
         fixture.agents.restart_change(&id).await,
@@ -548,7 +548,7 @@ async fn a_newer_request_joins_the_restart_until_it_settles_merging_its_change()
     assert!(fixture.agents.settle_restart(&id).await);
     let later = fixture
         .agents
-        .begin_restart(&id, false, None)
+        .begin_restart(&id, false, None, None)
         .await
         .unwrap();
     assert!(matches!(later, Requested::Settled));

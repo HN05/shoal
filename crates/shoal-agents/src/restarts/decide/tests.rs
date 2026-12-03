@@ -33,15 +33,20 @@ fn a_begun_restart_goes_on_until_its_options_are_applied() {
     assert_eq!(next(Begun, Event::Cancel), Next::Stay);
     assert_eq!(next(Begun, Event::Applied), Next::Finish);
     assert_eq!(next(Waiting, Event::Applied), Next::Stay);
-    assert_eq!(next(Begun, Event::Followed(&"new".into())), Next::Finish);
 }
 
 #[test]
-fn a_kept_restart_is_cancelled_and_follows_its_agent() {
+fn a_kept_restart_is_cancelled() {
     assert_eq!(next(Waiting, Event::Cancel), Next::Finish);
-    let decision = decide(Waiting, &record(), &Event::Followed(&"new".into()));
-    assert_eq!(decision.next, Next::Stay);
-    assert_eq!(decision.record, Some(record().following(&"new".into())));
+}
+
+#[test]
+fn a_restart_follows_its_agent_whatever_its_state() {
+    for state in [Waiting, Begun] {
+        let decision = decide(state, &record(), &Event::Followed(&"new".into()));
+        assert_eq!(decision.next, Next::Stay);
+        assert_eq!(decision.record, Some(record().following(&"new".into())));
+    }
 }
 
 #[test]

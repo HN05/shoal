@@ -336,7 +336,13 @@ impl Agents {
     /// The restart the daemon recorded and began for the agent of `id`,
     /// which stays recorded until the agent's restore applies it, as the
     /// agent's wrapper continues it.
-    async fn begun_restart(&self, id: &ExecutionId) -> Option<crate::model::AgentRestart> {
+    async fn begun_restart(
+        &self,
+        id: &ExecutionId,
+    ) -> Option<(
+        crate::model::AgentRestart,
+        shoal_store::operations::OperationId,
+    )> {
         let execution = id.to_owned();
         let begun = (self.store)
             .read(move |tx| crate::restarts::record::begun(tx, &execution))
@@ -385,10 +391,14 @@ impl Agents {
     /// wrapper.
     pub async fn await_agent_restore(&self, id: &ExecutionId, protection: Protection) {
         if protection.is_restart() {
-            let restart = self.begun_restart(id).await.unwrap_or_default();
+            let (restart, generation) = match self.begun_restart(id).await {
+                Some((restart, generation)) => (restart, Some(generation)),
+                None => Default::default(),
+            };
             self.executions
                 .with_agent(id, |agent| {
-                    let restart = restart::Restart::new(restart.in_place, restart.change);
+                    let restart =
+                        restart::Restart::new(restart.in_place, restart.change, generation);
                     agent.restarts.current = Some(restart);
                 })
                 .await;

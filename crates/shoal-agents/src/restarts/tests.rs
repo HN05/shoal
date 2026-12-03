@@ -768,7 +768,7 @@ async fn a_recorded_restart_follows_its_agent_to_a_new_execution() {
         .write(move |tx| {
             shoal_store::test_support::seeds::bare_space(tx, &old.space_id)?;
             let kept = record::keep(tx, &old)?;
-            let followed = record::follow(tx, &"old".into(), &"new".into())?;
+            let followed = record::follow(tx, &"old".into(), &"new".into(), &[])?;
             Ok(kept.and(followed))
         })
         .await
@@ -792,8 +792,8 @@ async fn the_new_wrapper_of_a_begun_restart_applies_it() {
         .agents
         .store
         .write(move |tx| {
-            let (_, begun) = record::put_begun(tx, &old, claim)?;
-            let followed = record::follow(tx, &"old".into(), &"new".into())?;
+            let (generation, begun) = record::put_begun(tx, &old, claim)?;
+            let followed = record::follow(tx, &"old".into(), &"new".into(), &[generation])?;
             Ok(begun.and(followed))
         })
         .await
@@ -830,7 +830,7 @@ async fn a_begun_restart_records_the_claim_that_carries_it_out() {
 }
 
 #[tokio::test]
-async fn a_restart_the_one_under_way_did_not_take_outlasts_its_restore() {
+async fn a_restore_forgets_only_the_restarts_it_applied() {
     let fixture = Arc::new(Fixture::new().await);
     let newer = recorded_for("old");
     let deciding = shoal_daemon_base::claims::Wanted::exclusive(
@@ -839,23 +839,27 @@ async fn a_restart_the_one_under_way_did_not_take_outlasts_its_restore() {
     );
     let deciding = fixture.agents.claims.take(deciding).await.unwrap();
     let claim = deciding.id();
-    let kept = newer.clone();
+    let begun = newer.clone();
     let follow_ups = fixture
         .agents
         .store
         .write(move |tx| {
-            shoal_store::test_support::seeds::bare_space(tx, &kept.space_id)?;
-            let (generation, begun) = record::put_begun(tx, &kept, claim)?;
-            // The older restart's restore applies before its settled start
-            // refuses the newer one.
-            let applied = record::applied(tx, &"old".into())?;
-            let waits = record::not_begun(tx, generation, &kept)?;
-            Ok(begun.and(applied).and(waits))
+            shoal_store::test_support::seeds::bare_space(tx, &begun.space_id)?;
+            let (older, _) = record::put_begun(tx, &begun, claim)?;
+            // A newer restart begins before the older one's restore
+            // applies, and that restore took none of its options.
+            let (_, replaced) = record::put_begun(tx, &begun, claim)?;
+            let applied = record::applied(tx, &[older])?;
+            Ok(replaced.and(applied))
         })
         .await
         .unwrap();
-    assert_eq!(follow_ups, FollowUps::wake(Wake::Agents));
-    assert_eq!(recorded(&fixture).await, [newer]);
+    assert_eq!(follow_ups, FollowUps::default());
+    let begun = Recorded {
+        begun: true,
+        ..newer
+    };
+    assert_eq!(recorded(&fixture).await, [begun]);
 }
 
 #[tokio::test]

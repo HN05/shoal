@@ -214,7 +214,7 @@ async fn a_stop_recorded_beside_a_restart_leaves_the_restart_its_stop() {
     // record before its delivery finds the restart.
     (fixture.agents.executions())
         .with_agent(id, |agent| {
-            agent.restarts.current = Some(crate::control::restart::Restart::new(false, None));
+            agent.restarts.current = Some(crate::control::restart::Restart::new(false, None, None));
         })
         .await;
     let protection = Protection::load("critical memory pressure");

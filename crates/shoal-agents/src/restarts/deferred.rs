@@ -184,12 +184,17 @@ impl Agents {
                 self.record_begun(generation, &acting).await?;
                 let restart = recorded.restart.clone();
                 match self
-                    .begin_restart(&execution, restart.in_place, restart.change)
+                    .begin_restart(
+                        &execution,
+                        restart.in_place,
+                        restart.change,
+                        Some(generation),
+                    )
                     .await
                 {
                     Ok(Requested::Answers(answer)) => Begun::Restarting(agent, answer),
                     Ok(Requested::Settled) => {
-                        self.record_not_begun(generation, &recorded).await?;
+                        self.record_not_begun(generation).await?;
                         return Ok(None);
                     }
                     Err(error) => Begun::Ended(Err(error)),
@@ -211,12 +216,11 @@ impl Agents {
         Ok(())
     }
 
-    /// Record that `recorded`, the restart of `generation`, stopped no
-    /// agent, as the restart under way settled how the agent starts first.
-    async fn record_not_begun(&self, generation: OperationId, recorded: &Recorded) -> Result<()> {
-        let recorded = recorded.clone();
+    /// Record that the restart of `generation` stopped no agent, as the
+    /// restart under way settled how the agent starts first.
+    async fn record_not_begun(&self, generation: OperationId) -> Result<()> {
         let follow_ups = (self.store)
-            .write(move |tx| super::record::not_begun(tx, generation, &recorded))
+            .write(move |tx| super::record::not_begun(tx, generation))
             .await?;
         self.follow_up(follow_ups);
         Ok(())

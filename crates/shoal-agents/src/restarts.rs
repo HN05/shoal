@@ -264,7 +264,13 @@ impl Agents {
         }
         let generation = self.record_begun_restart(recorded, deciding).await?;
         let restart = recorded.restart.clone();
-        match (self.begin_restart(execution, restart.in_place, restart.change)).await {
+        let begun = self.begin_restart(
+            execution,
+            restart.in_place,
+            restart.change,
+            Some(generation),
+        );
+        match begun.await {
             Ok(requested) => Ok((requested, generation)),
             Err(error) => {
                 (self.forget_ended_restart(&recorded.space_id, generation)).await;
