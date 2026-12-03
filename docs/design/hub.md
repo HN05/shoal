@@ -824,6 +824,9 @@ answer was lost keeps the hand-over continuing, and the hub asks that machine
 again as the hand-overs next change, as once its link opens. A machine asked
 again for a space it already has answers once the space's worktree is made.
 
+A placement its machine never released holds no other machine back: once
+that machine is away, a takeover goes ahead as it would without one.
+
 A takeover without a hand-over, by `shoal restore` or
 [after going dark](#takeover-after-going-dark), starts in **claimed**. The
 operation ends once the machine the space left retires its copy, once that

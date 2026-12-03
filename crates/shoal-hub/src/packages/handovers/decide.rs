@@ -166,23 +166,24 @@ pub(crate) enum ClaimRefused {
 /// What `claimer`'s claim of `space` does to `standing`, the hand-over of
 /// that space from the machine the directory lists it under, none before
 /// one started: it takes the space over from the hub's package. Refused
-/// while the hub hands the space to another machine, and while the
-/// machine it leaves is `connected`, as the store records its link, unless
-/// that machine handed it to `claimer`.
+/// while the hub hands the space, released, to another machine, and while
+/// the machine it leaves is `connected`, as the store records its link,
+/// unless that machine handed it to `claimer`. A placement its machine
+/// never released blocks no takeover once that machine is away.
 pub(crate) fn decide_claim(
     space: &SpaceId,
     standing: Option<&Standing>,
     claimer: &MemberId,
     connected: bool,
 ) -> Result<Step, ClaimRefused> {
-    use HandoverState::{Claimed, Continuing, Placed, Released};
+    use HandoverState::{Claimed, Continuing, Released};
     let state = standing.map(|standing| standing.state);
     let to = standing.and_then(|standing| standing.handover.to.as_ref());
     match (state, to) {
         // The space stays continuing until the call that asked the claimer
         // to continue it ends, which the chats in its worktree wait for.
         (Some(Continuing), Some(to)) if to == claimer => return Ok(Step::Unchanged),
-        (Some(Placed | Released | Continuing), Some(to)) if to != claimer => {
+        (Some(Released | Continuing), Some(to)) if to != claimer => {
             return Err(ClaimRefused::HandedTo(to.clone()));
         }
         (Some(Claimed), Some(to)) if to == claimer => return Ok(Step::Unchanged),

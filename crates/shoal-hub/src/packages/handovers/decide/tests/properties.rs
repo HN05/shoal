@@ -112,7 +112,7 @@ proptest! {
         let handed = state == Some(HandoverState::Continuing) && to.as_ref() == Some(&claimer);
         let elsewhere = matches!(
             state,
-            Some(HandoverState::Placed | HandoverState::Released | HandoverState::Continuing)
+            Some(HandoverState::Released | HandoverState::Continuing)
         ) && to.as_ref().is_some_and(|to| to != &claimer);
         let repeated = state == Some(HandoverState::Claimed) && to.as_ref() == Some(&claimer);
         match decided {

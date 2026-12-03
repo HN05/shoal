@@ -131,6 +131,16 @@ fn a_claim_takes_a_space_over_only_while_its_machine_is_away_or_handed_it_to_the
         claim(continuing, "server", false),
         Err(ClaimRefused::HandedTo(member("desk")))
     );
+    // A restore once the machine that died before releasing it is away.
+    let unreleased = Some(standing(HandoverState::Placed, Some("desk")));
+    assert_eq!(
+        claimed(claim(unreleased.clone(), "server", false)),
+        (HandoverState::Claimed, Some(member("server")))
+    );
+    assert_eq!(
+        claim(unreleased, "server", true),
+        Err(ClaimRefused::Connected)
+    );
     // A restore while the hub keeps the space for want of a machine.
     let kept = Some(standing(HandoverState::Released, None));
     assert_eq!(

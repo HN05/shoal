@@ -67,7 +67,7 @@ module handovers {
   // is recorded.
   pure def claimTakes(h: Handover, claimer: str, connected: bool): bool =
     if (h.state == Continuing and h.to == claimer) true
-    else if ((h.state == Placed or h.state == Released or h.state == Continuing)
+    else if ((h.state == Released or h.state == Continuing)
       and h.to != NONE and h.to != claimer) false
     else not(connected)
 
@@ -453,6 +453,17 @@ module handovers {
       .expect(handover.get("laptop").state == Continuing)
       .then(continued("laptop", true))
       .expect(handover.get("laptop").state == Claimed and invariants)
+
+  // A machine that died after its placement and before its release keeps
+  // no other machine from taking the space over from the hub's package.
+  run anUnreleasedPlacementBlocksNoTakeoverTest =
+    init
+      .then(begins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(linkDrops("laptop"))
+      .then(linkDrops("desk"))
+      .then(takesOver("server"))
+      .expect(listed == "server" and invariants)
 
   // A restart of the hub resumes a released space from its record.
   run aHubRestartResumesAHandOverTest =
