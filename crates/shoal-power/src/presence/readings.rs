@@ -38,6 +38,13 @@ const TIMER_LIFETIME: Duration = Duration::from_secs(5 * 60);
 /// The idle sleep timer as read at `read_at`.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct TimerReading {
+    #[cfg_attr(
+        not(target_os = "macos"),
+        expect(
+            dead_code,
+            reason = "only macOS reads the timer; elsewhere only tests build this"
+        )
+    )]
     pub timer: Option<Duration>,
     pub read_at: Instant,
 }
