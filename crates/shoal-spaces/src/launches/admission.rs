@@ -8,6 +8,7 @@ use shoal_protocol::launches::Launch;
 use super::shape::Shape;
 use crate::{
     config::{MachineLimit, modes::Weight},
+    protocol::ConfigTarget,
     scope::Caller,
 };
 
@@ -27,7 +28,12 @@ impl Spaces {
         if limit != MachineLimit::Fixed(0) {
             return Ok(());
         }
-        let modes = self.launch_modes(daemon, launch, caller).await?;
+        // A space without a repository resolves its mode in the global
+        // config, as the queue weighs it, wherever it was started from.
+        let modes = match shape.repository {
+            true => self.launch_modes(daemon, launch, caller).await?,
+            false => self.target_modes(daemon, ConfigTarget::Global).await?,
+        };
         let weight = (modes.get(shape.mode.as_str())).map_or(Weight::Heavy, |mode| mode.weight);
         ensure_admits(launch, limit, weight)
     }

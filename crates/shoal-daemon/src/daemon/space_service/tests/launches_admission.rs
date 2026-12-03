@@ -51,3 +51,25 @@ async fn a_machine_without_heavy_agents_refuses_only_a_heavy_start() {
         .await
         .unwrap();
 }
+
+/// A mode that starts a chat without a repository is weighed in the global
+/// config, as the queue weighs it, even when it starts from a repository
+/// whose config makes it heavy.
+#[tokio::test]
+async fn a_chat_without_a_repository_is_weighed_by_the_global_config() {
+    let (temp, manager) = manager().await;
+    let repo = machine_without_heavy_agents(&manager, &temp).await;
+    let heavy = "[modes.orchestrate]\nweight = \"heavy\"\n";
+    (manager.write_local_config(&repo.id, Some(heavy.into())))
+        .await
+        .unwrap();
+    let from_repository = Launch {
+        mode: Some("orchestrate".into()),
+        name: Some("lead".into()),
+        agent: Some("claude".into()),
+        directory: Some(repo.path.clone()),
+        ..Launch::default()
+    };
+
+    launch(&manager, from_repository).await.unwrap();
+}

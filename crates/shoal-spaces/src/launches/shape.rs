@@ -173,7 +173,11 @@ impl Spaces {
         self.target_modes(daemon, target).await
     }
 
-    async fn target_modes(&self, daemon: &dyn Daemon, target: ConfigTarget) -> Result<ModeShapes> {
+    pub(super) async fn target_modes(
+        &self,
+        daemon: &dyn Daemon,
+        target: ConfigTarget,
+    ) -> Result<ModeShapes> {
         let settings = daemon
             .settings()
             .target_settings_with_templates(target)
