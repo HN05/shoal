@@ -42,7 +42,7 @@
 "crates/shoal-hub/src/compression.rs MESSAGE_CONTEXT" = "a thread's compressor over the message dictionary, which keeps no state between frames"
 "crates/shoal-hub/src/compression.rs CHUNK_CONTEXT" = "a thread's compressor over the chunk dictionary, which keeps no state between frames"
 "crates/shoal-hub/src/compression.rs DECOMPRESSOR" = "a thread's decompressor over the dictionary, which keeps no state between frames"
-"crates/shoal-hub/src/compression/samples.rs DIRECTORY" = "the directory the tests record samples in, read once"
+"crates/shoal-hub/src/compression/samples.rs DIRECTORY" = "the directory the tests record samples in, set once at startup"
 "crates/shoal-hub/src/member/connect.rs CONFIG" = "the TLS settings, built from the root certificates compiled in"
 "crates/shoal-protocol/src/env/inherited.rs SEARCH_PATH" = "the PATH the process inherited, read once, which its program lookups search as `Command::new` does"
 "crates/shoal-protocol/src/profile.rs ENABLED" = "whether the process prints its timings, set once at startup"
@@ -54,10 +54,6 @@
 
 # The offenders that #4238's sub-issues remove, under the number of each.
 [removes]
-# Read each process's environment once into its context.
-4246 = [
-    "crates/shoal-hub/src/compression/samples.rs env::var",
-]
 # Carry the request scope as a value of the client.
 4247 = [
     "crates/shoal-protocol/src/env/scope.rs GRANTED_SCOPE",

@@ -187,6 +187,8 @@ pub async fn run(
     // Read before an upgrade can replace it, as the update below is, since
     // wrappers continue only from the binary the daemon runs.
     crate::installed::remember_started();
+    #[cfg(debug_assertions)]
+    shoal_hub::link_samples::record_where_named(&inherited);
     let mut update = auto_update::Update::new(managed);
     paths.prepare()?;
     let descriptors = connections::raise_descriptor_limit();
