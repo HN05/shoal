@@ -115,7 +115,8 @@ fn kind_filter<L: LifecycleColumn>(at: usize) -> (Option<&'static str>, String) 
 /// is then the only writer that changes the column. A column whose rows
 /// hold the states of several kinds, such as an operations table's, takes
 /// one declaration per kind, each after its key as
-/// `where kind = Kind::Value`, whose `as_str` names the kind.
+/// `where kind = Kind::Value`, whose `as_str` names the kind. A kind whose
+/// state never changes once its row is recorded declares no moves, as `{}`.
 ///
 /// A column of a table outside core names the table's schema, as
 /// `schema = path;` after its moves.
@@ -128,7 +129,7 @@ macro_rules! lifecycle {
         $(#[$meta:meta])*
         $vis:vis $name:ident($state:ty) in $table:ident.$column:ident by $key:ident: $id:ty
         $(where $kind_column:ident = $kind:path)? {
-            $($from:ident => $($to:ident),+);+ $(;)?
+            $($from:ident => $($to:ident),+);* $(;)?
         }
         $(schema = $schema:path;)?
     ) => {
@@ -142,7 +143,7 @@ macro_rules! lifecycle {
             const COLUMN: &'static str = stringify!($column);
             const KEY: &'static str = stringify!($key);
             const MOVES: &'static [($state, $state)] =
-                &[$($((<$state>::$from, <$state>::$to)),+),+];
+                &[$($((<$state>::$from, <$state>::$to)),+),*];
             $(const KIND: Option<(&'static str, &'static str)> =
                 Some((stringify!($kind_column), $kind.as_str()));)?
         }
