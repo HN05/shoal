@@ -183,18 +183,24 @@ jobs:
           CARGO_BUILD_WARNINGS=deny cargo clippy --locked --all-targets
 
       # Nextest runs the tests of every binary in one pool; doc tests are
-      # libtest's alone. .config/nextest.toml has the ci profile.
+      # libtest's alone. .config/nextest.toml has the ci profile. A PR runs
+      # the affected packages' tests, of the root package's integration tests
+      # only the modules scripts/integration_tests.toml names for it.
       - name: cargo nextest run
         if: steps.affected.outputs.packages != ''
         env:
           PACKAGES: ${{ steps.affected.outputs.packages }}
         run: |
           set -eu
-          if [ "$PACKAGES" = all ]; then
+          filter=all
+          if [ "$PACKAGES" != all ]; then
+            filter=$(python3 scripts/affected_packages.py --nextest-filter "$PR_BASE")
+          fi
+          echo "tests: $filter"
+          if [ "$filter" = all ]; then
             cargo nextest run --locked --profile ci
           else
-            filter=$(printf 'package(=%s) | ' $PACKAGES)
-            cargo nextest run --locked --profile ci --no-tests=pass -E "${filter% | }"
+            cargo nextest run --locked --profile ci --no-tests=pass -E "$filter"
           fi
 
       - name: Packages build only from their own files

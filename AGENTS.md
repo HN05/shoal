@@ -373,7 +373,8 @@ live. Check a spec with `python3 scripts/check_specs.py`, as CI's
 `python3 scripts/affected_packages.py origin/main` names the packages a
 branch's commits can affect. `cargo nextest run -E 'package(=NAME) | …'` runs
 only their tests. Unlike `-p`, it builds with the workspace's features, so the
-build's dependencies do not rebuild.
+build's dependencies do not rebuild. With `--nextest-filter`, the script prints
+the filterset CI runs.
 
 Dev and test builds keep only line tables, which give backtraces file and
 line. A debugger session that needs local variables builds with

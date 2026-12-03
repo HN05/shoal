@@ -63,6 +63,51 @@ class AffectedPackagesTests(unittest.TestCase):
         self.assertEqual(WORKSPACE.affected(["crates/time/src/lib.rs"]), ALL)
 
 
+# The cli crate's code runs only in the integration tests' `hub` module, and
+# the proxy's in none.
+MODULES = {"cli": ["hub"], "proxy": []}
+
+
+class IntegrationModulesTests(unittest.TestCase):
+    def modules(self, *paths):
+        return WORKSPACE.integration_modules(list(paths), MODULES)
+
+    def test_a_listed_crate_runs_its_modules_and_a_changed_test_file_its_own(self):
+        self.assertEqual(self.modules("crates/cli/src/lib.rs"), ["hub"])
+        self.assertEqual(self.modules("tests/integration/workspaces/start.rs",
+                                      "tests/integration/forge.rs"), ["forge", "workspaces"])
+        self.assertEqual(self.modules("crates/proxy/src/lib.rs"), [])
+        self.assertEqual(self.modules("crates/cli/src/lib.rs", "tests/integration/hub/pool.rs"),
+                         ["hub"])
+
+    def test_any_other_change_to_what_the_tests_run_runs_every_module(self):
+        for path in ("crates/daemon/src/lib.rs", "crates/core/src/lib.rs", "src/main.rs",
+                     "tests/integration/main.rs", "tests/integration/support/wait.rs",
+                     "tests/fixtures/forge.py", "Cargo.lock"):
+            with self.subTest(path=path):
+                self.assertIsNone(self.modules("crates/cli/src/lib.rs", path))
+
+    def test_a_change_the_root_package_does_not_build_from_leaves_the_modules_alone(self):
+        self.assertEqual(self.modules("docs/design/overview.md"), [])
+
+
+class NextestFilterTests(unittest.TestCase):
+    def filter(self, *paths):
+        return WORKSPACE.nextest_filter(list(paths), MODULES)
+
+    def test_the_root_package_runs_only_the_selected_modules_of_its_integration_binary(self):
+        self.assertEqual(
+            self.filter("crates/cli/src/lib.rs"),
+            "package(=cli) | (package(=shoal) & (!binary(=integration) | test(/^(hub)::/)))")
+        self.assertEqual(self.filter("crates/proxy/src/lib.rs"), "package(=proxy)")
+
+    def test_every_module_runs_with_the_affected_packages_otherwise(self):
+        self.assertEqual(self.filter("crates/daemon/src/lib.rs"),
+                         "package(=daemon) | package(=shoal)")
+        self.assertEqual(self.filter("crates/time/src/lib.rs"), ALL)
+        self.assertEqual(self.filter("docs/design/overview.md"), "")
+
+
 class ChangedPathsTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

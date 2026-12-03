@@ -80,6 +80,11 @@ every package's build reads. They run the tests of the packages
 `scripts/affected_packages.py` names: those the PR changes and the packages
 that depend on them.
 
+The root package depends on every crate, so its integration tests would run on
+every PR. A PR that changes only crates `scripts/integration_tests.toml` lists
+runs only the modules it names for them, with those of the integration test
+files the PR changes.
+
 On `main`, `crates` checks every package, since it guards the shipped binary,
 and `rust` runs everything. `crates` compares a push with the previous `main`
 head only to choose its musl tests. A dispatch, a new or force-pushed branch,
