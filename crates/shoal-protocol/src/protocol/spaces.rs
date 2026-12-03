@@ -24,7 +24,8 @@ pub enum SpaceMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         acting: Option<Box<super::Operation>>,
     },
-    /// The spaces that link an item or the workspaces that hold a resource.
+    /// The spaces, on every machine the caller reaches, whose own work an
+    /// item is, or this machine's workspaces that hold a resource.
     FindSpaces {
         target: crate::model::SpaceTarget,
     },

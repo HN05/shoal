@@ -397,7 +397,7 @@ async fn workspace_processes_stop_and_resume_the_workspaces_below_theirs() {
 }
 
 #[tokio::test]
-async fn scoped_lookups_find_items_and_leases_in_the_subtree() {
+async fn scoped_lookups_find_opened_items_and_leases_in_the_subtree() {
     let (temp, manager) = manager().await;
     crate::daemon::test_support::configure(&manager, "[resources.lock]\ncapacity = 2\n").await;
     let checkout = repository(temp.path(), "repo");
@@ -443,8 +443,8 @@ async fn scoped_lookups_find_items_and_leases_in_the_subtree() {
             .write(move |db| {
                 let now = UnixTime::now();
                 for (kind, url) in [(LinkKind::Issue, issue), (LinkKind::Ci, run)] {
-                    let related = (Relation::Related, kind, url);
-                    shoal_links::records::items::record(db, &id, related, None, now)?;
+                    let opened = (Relation::Opened, kind, url);
+                    shoal_links::records::items::record(db, &id, opened, None, now)?;
                 }
                 Ok(())
             })
@@ -489,25 +489,28 @@ async fn scoped_lookups_find_items_and_leases_in_the_subtree() {
         },
     ];
     for target in &targets {
-        let subtree = manager
-            .spaces
-            .spaces_within(&*manager, Some(&parent.id))
+        let scoped = Caller::of_space(parent.id.clone());
+        let found = (manager.spaces.find_spaces(&*manager, &scoped, target))
             .await
             .unwrap();
-        let found = manager.spaces.find_spaces(target, subtree).await.unwrap();
-        let found: Vec<_> = found.iter().map(|space| &space.id).collect();
+        let found: Vec<_> = found.spaces.iter().map(|space| &space.id).collect();
         assert_eq!(found, [child.id.as_str()], "{target:?}");
-        // Unscoped, the chat links the items too, but holds no lease.
-        let every = manager.spaces.present_spaces(&*manager).await.unwrap();
-        let everywhere = manager.spaces.find_spaces(target, every).await.unwrap();
-        let (workspaces, chats): (Vec<_>, Vec<_>) = everywhere
-            .iter()
-            .partition(|space| space.worktree().is_some());
-        assert_eq!(workspaces.len(), 2, "{target:?}");
-        let chats: Vec<_> = chats.iter().map(|space| &space.id).collect();
-        let linked = matches!(target, crate::model::SpaceTarget::Item { .. });
-        let expected: Vec<_> = linked.then_some(chat.id.as_str()).into_iter().collect();
-        assert_eq!(chats, expected, "{target:?}");
+        // Unscoped, the chat opened the items too, but holds no lease.
+        let everywhere = (manager
+            .spaces
+            .find_spaces(&*manager, Caller::root(), target))
+        .await
+        .unwrap();
+        let mut found: Vec<_> = (everywhere.spaces.iter())
+            .map(|space| space.id.as_str())
+            .collect();
+        let mut expected = vec![child.id.as_str(), sibling.id.as_str()];
+        if matches!(target, crate::model::SpaceTarget::Item { .. }) {
+            expected.push(chat.id.as_str());
+        }
+        found.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(found, expected, "{target:?}");
     }
 }
 

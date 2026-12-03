@@ -5,7 +5,7 @@ use shoal_protocol::sessions::TerminalSession;
 
 use crate::output::{daemon::Status, one_of};
 use shoal_protocol::status::ReportedStatus;
-use shoal_protocol::{status::SpaceStatus, transcripts::Transcript};
+use shoal_protocol::{model::FoundSpace, status::SpaceStatus, transcripts::Transcript};
 
 /// The daemon's space status with the terminal sessions the CLI finds.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -26,12 +26,12 @@ pub struct StatusView {
 
 one_of! {
     /// What `shoal status` prints: a space's status, as its machine reports
-    /// it or as it last reported to the hub, the statuses of the spaces of an
-    /// item, or Shoal's own outside any space.
+    /// it or as it last reported to the hub, the spaces an item or a
+    /// resource finds, or Shoal's own outside any space.
     #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Statuses {
         Space(StatusView),
-        Spaces(Vec<StatusView>),
+        Found(Vec<FoundSpace>),
         Reported(ReportedStatus),
         Shoal(Status),
     }

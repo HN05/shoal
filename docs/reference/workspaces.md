@@ -12,7 +12,7 @@ shoal start --ci 2765                    # Start where a CI run ran
 shoal list                               # Spaces, children below their parent
 shoal inbox                              # What needs you
 shoal status 3                           # One space: state, changes, links, sessions
-shoal status pr 12                       # The spaces that link PR 12
+shoal status pr 12                       # The spaces assigned or that opened PR 12
 shoal status resource devices            # The workspaces that hold a devices lease
 shoal rename 3 "Login retries"           # Name the space in lists and tabs
 shoal rename --request 3                 # Ask its agent to choose the name
@@ -544,10 +544,28 @@ was recorded, which a conversion keeps.
 ### Find the spaces of an item
 
 `shoal status` with an issue, PR or CI run URL, or with `pr`, `issue` or `ci`
-and a number or URL, lists every space that links the item, as a JSON array. A
-number must be linked in only one repository. `resource` with a pool or member
-name lists every workspace that holds it. Scoped callers find only their own
-workspace and its child workspaces.
+and a number or URL, finds the spaces whose own work the item is: those it is
+assigned to, then those that opened it. A space that only relates to the item
+is not found. Done spaces are found until they are removed. A number must name
+an item of only one repository among the spaces found; otherwise pass its URL.
+
+The lookup searches every machine of the hub. While the hub cannot be reached,
+it searches this machine's spaces and warns that it did. Another machine's
+spaces are found by the issues and PRs their machine reports, so a CI run
+finds only this machine's spaces.
+
+`resource` with a pool or member name finds this machine's workspaces that
+hold it.
+
+Each space found prints one line: its number, name, machine, state and the
+relation (`assigned` or `opened`), which a resource's lines leave out:
+
+```
+52  Declare the follow-ups of shoal-spaces' writes  mini  working  assigned
+```
+
+`--json` prints the same fields as an array. `shoal status <space>` shows one
+space's whole status. Scoped callers find only the spaces their scope reaches.
 
 ## Rename a branch
 

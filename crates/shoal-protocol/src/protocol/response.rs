@@ -346,6 +346,7 @@ response_bodies! {
     FollowedSession(crate::transcripts::FollowedSession),
     SessionBytes(crate::transcripts::SessionBytes),
     Spaces(Vec<crate::model::Space>),
+    FoundSpaces(crate::model::FoundSpaces),
     SelectedItems(crate::model::Selected),
     MergedPull(crate::forge::items::revert::MergedPull),
     CheckLog(crate::forge::ci::checks::CheckLog),

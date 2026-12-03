@@ -23,8 +23,9 @@ pub enum SpaceCommand {
     /// Show a space's activity and issue and PR state, and a workspace's
     /// changes and resources, or Shoal's status outside a space.
     ///
-    /// Name a workspace or chat, find the spaces that link an issue, PR or
-    /// CI run, or the workspaces that hold a resource: `status pr 12`,
+    /// Name a workspace or chat, find on every machine the spaces assigned
+    /// an issue or PR or that opened one or a CI run, or the workspaces that
+    /// hold a resource, one line each: `status pr 12`,
     /// `status ci 2765`, `status <issue-PR-or-run-URL>`,
     /// `status resource <pool-or-member>`. Without a target, shows the space
     /// this runs in, else the daemon: its PID, version and unread

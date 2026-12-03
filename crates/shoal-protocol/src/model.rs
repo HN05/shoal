@@ -7,6 +7,7 @@ mod cleanup;
 mod completion;
 mod conflicts;
 mod executions;
+mod found;
 mod holds;
 mod links;
 mod merges;
@@ -34,6 +35,7 @@ pub use conflicts::{ChangedOnBothSides, ConfirmedWarning, ConflictCheck, DiffBas
 pub use executions::{
     CopyIgnored, Execution, ExecutionPlan, ExecutionSpace, OwnedPlace, SpacePlaces,
 };
+pub use found::{FoundSpace, FoundSpaces};
 pub use holds::{HoldPlacer, SpaceHold};
 pub use links::{
     IssueAssignee, ItemRole, LinkedItem, OwnedItem, Relation, Selected, SelectedItem, SpaceLinks,

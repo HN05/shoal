@@ -1,16 +1,17 @@
 //! `shoal status` of a space.
+mod found;
 mod render;
 mod reported;
 
 use crate::cli::{args::space::StatusArgs, context::CommandContext, leaf::LeafCommand};
 use crate::client::output::status::Statuses;
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::status::{SpaceDetail, SpaceStatus, StatusAnswer};
 
 use self::render::render_status;
 use crate::client::{output::status::StatusView, transcripts};
 use crate::{
-    cli::{commands::service, context::Context, ui},
+    cli::{commands::service, context::Context, output::Palette, ui},
     forge::IssueInput,
     model::SpaceTarget,
     protocol::ConfigTarget,
@@ -51,28 +52,22 @@ pub(in crate::cli::commands) async fn status(
         }
         return Ok(0);
     };
-    let spaces = crate::client::spaces::find_spaces(&ctx.paths, target).await?;
-    let mut statuses = Vec::new();
-    for space in spaces {
-        let selector = SpaceSelector::id(&space.id);
-        // The spaces it finds are this machine's, whose status is its own.
-        let StatusAnswer::Live(status) = crate::client::spaces::status(selector)
-            .send(&ctx.paths)
-            .await?
-        else {
-            bail!("space {} has no status of its own here", space.id);
-        };
-        statuses.push(status_view(ctx, *status).await);
-    }
-    ctx.show(statuses, |statuses| {
-        for (index, status) in statuses.iter().enumerate() {
-            if index > 0 {
-                outln!();
-            }
-            render_status(status, ctx.json);
-        }
-    })?;
+    show_found(ctx, target).await?;
     Ok(0)
+}
+
+/// The spaces `target` finds, one line each, warning when the other
+/// machines' are left out.
+async fn show_found(ctx: &CommandContext<StatusArgs>, target: SpaceTarget) -> Result<()> {
+    let found = crate::client::spaces::find_spaces(&ctx.paths, target).await?;
+    if let Some(error) = &found.unreachable {
+        eprintln!("warning: the other machines' spaces are left out: {error}");
+    }
+    ctx.show(found.spaces, |spaces| {
+        for line in found::lines(spaces, Palette::stdout(ctx.json)) {
+            outln!("{line}");
+        }
+    })
 }
 
 /// None outside every space, or without a daemon. A daemon whose request slots

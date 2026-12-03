@@ -9,7 +9,7 @@ use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
-use shoal_protocol::model::{Located, Space, SpaceTarget, Workspace};
+use shoal_protocol::model::{Located, Space, Workspace};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::tree::{OwnAgents, TrackedAgents};
 
@@ -36,14 +36,6 @@ impl shoal_coordination::daemon::Spaces for StandIn {
 
     fn spaces_within<'a>(&'a self, root: Option<&'a SpaceId>) -> BoxFuture<'a, Result<Vec<Space>>> {
         Box::pin(self.spaces.spaces_within(self, root))
-    }
-
-    fn find_spaces<'a>(
-        &'a self,
-        target: &'a SpaceTarget,
-        among: Vec<Space>,
-    ) -> BoxFuture<'a, Result<Vec<Space>>> {
-        Box::pin(self.spaces.find_spaces(target, among))
     }
 
     fn being_removed(&self, space: &Space) -> bool {

@@ -12,7 +12,7 @@ use super::{Caller, Requester};
 use crate::{
     config::permissions::PermissionKey,
     item_numbers::ItemNumber,
-    model::{QueueEntry, Repository, RunningAgent, Space, SpaceTarget},
+    model::{QueueEntry, Repository, RunningAgent, Space},
     protocol::operations::WorkspaceStart,
     repository::Selector,
 };
@@ -146,17 +146,6 @@ impl Coordination {
             })
             .await?;
         recorded.with_context(|| format!("no recorded space: {}", caller.space_id))
-    }
-
-    /// The spaces `target` finds among those `caller` sees.
-    pub async fn find_visible_spaces(
-        &self,
-        daemon: &dyn Daemon,
-        target: &SpaceTarget,
-        caller: &Caller,
-    ) -> Result<Vec<Space>> {
-        let visible = self.visible_spaces(daemon, caller).await?;
-        daemon.spaces().find_spaces(target, visible).await
     }
 
     /// `space`, which must be the caller's own; `refusal` says why

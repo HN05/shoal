@@ -72,10 +72,10 @@ pub(super) async fn handle(
                 .select_spaces(&**manager, caller, &spaces, &machines, below)
                 .await?,
         ),
-        SpaceMethod::FindSpaces { target } => Body::Spaces(
+        SpaceMethod::FindSpaces { target } => Body::FoundSpaces(
             manager
-                .coordination
-                .find_visible_spaces(&**manager, &target, caller)
+                .spaces
+                .find_spaces(&**manager, caller, &target)
                 .await?,
         ),
         SpaceMethod::RenameSpace { space, name } => {

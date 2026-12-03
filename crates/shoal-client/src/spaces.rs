@@ -5,7 +5,9 @@ use crate::connection::{Daemon, Prepared, pages, request};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::MachineSelector,
-    model::{Everywhere, Located, RenamedSpace, Space, SpaceOffer, SpaceTarget, Spaces},
+    model::{
+        Everywhere, FoundSpaces, Located, RenamedSpace, Space, SpaceOffer, SpaceTarget, Spaces,
+    },
     protocol::{Operation, SpaceMethod},
     scope_tokens::ScopeToken,
     space_names::{SpaceName, SpaceSelector},
@@ -120,7 +122,7 @@ pub async fn shown(daemon: &impl Daemon, id: &SpaceId) -> SpaceSelector {
     SpaceSelector::shown(id, located.ok().map(|space| space.number()))
 }
 
-pub async fn find_spaces(daemon: &impl Daemon, target: SpaceTarget) -> Result<Vec<Space>> {
+pub async fn find_spaces(daemon: &impl Daemon, target: SpaceTarget) -> Result<FoundSpaces> {
     request(daemon, SpaceMethod::FindSpaces { target }).await
 }
 

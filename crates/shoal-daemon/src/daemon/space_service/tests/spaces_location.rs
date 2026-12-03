@@ -82,3 +82,38 @@ async fn a_picker_is_offered_the_other_machines_spaces_a_request_reaches() {
     let file = shoal_protocol::files::NewFile::from(std::path::PathBuf::from("/tmp/report.md"));
     assert!(!offers_away(manager, send(vec![file])).await);
 }
+
+#[tokio::test]
+async fn an_item_finds_the_space_another_machine_runs_for_it() {
+    let daemon = TestDaemon::start().await;
+    let manager = &daemon.manager;
+    crate::daemon::test_support::configure(manager, "[machine.hub]\nenabled = true\n").await;
+    let away = serde_json::json!({
+        "name": "away", "kind": "chat", "status": "working",
+        "items": [{"url": "https://forge.example/team/app/pulls/4537", "role": "opened"}],
+    });
+    (manager.store)
+        .write(move |tx| {
+            let key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+            shoal_hub::test_support::record_machine(tx, "desk", key)?;
+            shoal_hub::test_support::record_listed_space(tx, "desk", ("away", 90), &away)
+        })
+        .await
+        .unwrap();
+    let target = shoal_protocol::model::SpaceTarget::Item {
+        kind: shoal_protocol::forge::items::link::LinkKind::Pr,
+        input: "4537".parse().unwrap(),
+    };
+
+    let found = (manager
+        .spaces
+        .find_spaces(&**manager, Caller::root(), &target))
+    .await
+    .unwrap();
+
+    let found: Vec<_> = (found.spaces.iter())
+        .map(|space| (space.id.as_str(), space.machine.as_str(), space.relation))
+        .collect();
+    let opened = Some(shoal_protocol::model::ItemRole::Opened);
+    assert_eq!(found, [("away", "desk", opened)]);
+}

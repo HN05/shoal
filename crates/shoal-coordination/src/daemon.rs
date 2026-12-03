@@ -25,7 +25,7 @@ use shoal_protocol::hub::Member;
 use shoal_protocol::hub::alerts::AlertMarks;
 use shoal_protocol::hub::directory::HubView;
 use shoal_protocol::hub::routing::ChainedMode;
-use shoal_protocol::model::{Located, QueueEntry, Repository, Space, SpaceTarget, Workspace};
+use shoal_protocol::model::{Located, QueueEntry, Repository, Space, Workspace};
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -76,13 +76,6 @@ pub trait Spaces: Send + Sync {
 
     /// The space `root` and those below it, or every space.
     fn spaces_within<'a>(&'a self, root: Option<&'a SpaceId>) -> BoxFuture<'a, Result<Vec<Space>>>;
-
-    /// The spaces among `among` that `target` selects.
-    fn find_spaces<'a>(
-        &'a self,
-        target: &'a SpaceTarget,
-        among: Vec<Space>,
-    ) -> BoxFuture<'a, Result<Vec<Space>>>;
 
     /// Whether a removal holds `space`.
     fn being_removed(&self, space: &Space) -> bool;

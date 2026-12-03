@@ -215,9 +215,11 @@ space, the restore [takes the space over](#taking-over-a-space) instead.
 
 ### Issues across machines
 
-A space's summary carries the issues it works, none once it is done, and its
-assigned PRs. A claim of an issue on a joined machine thus counts the other
-machines' workers from the directory, as
+A space's summary carries the issues and PRs it is assigned or opened, each
+with its relation, whether or not its work is done. `shoal status pr 12` thus
+finds the spaces of an item on every machine. A claim of an issue on a joined
+machine counts the other machines' workers from the directory: the spaces
+assigned the issue whose work is not done, as
 [Workers of an issue](links.md#workers-of-an-issue) says. Spaces on one
 ancestor line never count, whichever machines run them. While the hub cannot
 be reached, the claim counts this machine's spaces only and warns that it did,

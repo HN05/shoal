@@ -3,7 +3,7 @@ use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::{Located, Space, SpaceTarget, Workspace};
+use shoal_protocol::model::{Located, Space, Workspace};
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::Recorded;
@@ -62,14 +62,6 @@ impl Spaces for Recorded {
                 .filter(|space| below.contains(&space.id))
                 .collect())
         })
-    }
-
-    fn find_spaces<'a>(
-        &'a self,
-        target: &'a SpaceTarget,
-        among: Vec<Space>,
-    ) -> BoxFuture<'a, Result<Vec<Space>>> {
-        Absent.find_spaces(target, among)
     }
 
     fn being_removed(&self, space: &Space) -> bool {
