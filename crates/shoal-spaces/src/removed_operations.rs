@@ -205,6 +205,18 @@ pub fn finish(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
+/// Forget the import of the move `ticket`, whose claim of the space `id`
+/// stood, leaving any other operation on its record.
+pub fn finish_import(tx: &Write<'_>, id: &SpaceId, ticket: &MoveTicket) -> Result<()> {
+    for pending in of_record(tx, id)? {
+        let ours = matches!(&pending.operation, RemovedOperation::Import(import) if import.ticket == *ticket);
+        if ours {
+            operations::finish::<RemovedOperations>(tx, pending.id)?;
+        }
+    }
+    Ok(())
+}
+
 /// Whether the move `ticket` still moves the record of the space `id`.
 pub fn moves(db: &Connection, id: &SpaceId, ticket: &MoveTicket) -> Result<bool> {
     let mut pending = of_record(db, id)?.into_iter();

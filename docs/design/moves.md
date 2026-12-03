@@ -209,9 +209,10 @@ on a later move of the space.
 #### The destination
 
 The destination records, with the space's removal record, that its import
-claims the space with the move's ticket, before it claims it at the hub. The
-operation ends once the claim stands, and goes with the record when the hub
-refuses it. When the claim's answer never came, both stay. A restore of the
+claims the space with the move's ticket, before it claims it at the hub. It
+holds the record's claim until the hub answers, so no restore or move of the
+record runs meanwhile. The operation ends once the claim stands, and goes with
+the record when the hub refuses it. When the claim's answer never came, both stay. A restore of the
 record then claims the space again with the ticket first, so the hub's answer
 says what the first claim did.
 

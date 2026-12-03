@@ -92,6 +92,9 @@ impl Spaces {
     ) -> Result<(RemovedSpace, Vec<String>)> {
         let id = import.space.space_id.clone();
         let claim = import.claim.clone();
+        // Held until the hub answers, so no restore or move of the record
+        // runs before this import knows what its claim did.
+        let _record = self.claim_removal_records([&id]).await?;
         let recorded = (self.record_package(daemon, import).await)
             .map_err(|error| Refusal::wrap(Reason::NotImported, error))?;
         let claimed = match &claim {
@@ -106,7 +109,9 @@ impl Spaces {
         };
         match claimed {
             Ok(()) => {
-                self.record_stays_here(&id).await?;
+                if let Claim::Move(ticket) = &claim {
+                    self.import_claimed(&id, ticket).await?;
+                }
                 Ok(recorded)
             }
             Err(ClaimFailure::Refused(error) | ClaimFailure::Unreachable(error)) => {
@@ -120,12 +125,12 @@ impl Spaces {
         }
     }
 
-    /// The space whose record is here is this machine's, so the operations
-    /// a move left on the record end.
-    pub(crate) async fn record_stays_here(&self, id: &SpaceId) -> Result<()> {
-        let space = id.clone();
+    /// The import of the move `ticket` claimed the space `id`, so the
+    /// record no longer says that it claims it.
+    async fn import_claimed(&self, id: &SpaceId, ticket: &MoveTicket) -> Result<()> {
+        let (space, ticket) = (id.clone(), ticket.clone());
         (self.store)
-            .write(move |tx| crate::removed_operations::finish(tx, &space))
+            .write(move |tx| crate::removed_operations::finish_import(tx, &space, &ticket))
             .await
     }
 

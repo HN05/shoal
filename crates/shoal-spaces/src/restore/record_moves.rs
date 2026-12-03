@@ -6,9 +6,10 @@
 use crate::Spaces;
 use crate::daemon::{ClaimFailure, Daemon};
 use crate::refusal::{Reason, Refusal};
-use crate::removed_operations::{self, Pending, RemovedOperation};
+use crate::removed_operations::{self, Pending, RemovedOperation, RemovedOperations};
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::operations::OperationId;
 
 /// Which machine the hub says has the space a move took.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +74,7 @@ impl Spaces {
         for pending in pending {
             let holder = self.ask_holder(daemon, id, &pending).await;
             match settled(&pending.operation, holder) {
-                Settled::Opens => self.record_stays_here(id).await?,
+                Settled::Opens => self.settled_here(pending.id).await?,
                 Settled::Goes(reason) => {
                     self.forget_unclaimed(id).await;
                     return Err(Refusal::new(Reason::NotFound, reason).into());
@@ -84,6 +85,14 @@ impl Spaces {
             }
         }
         Ok(())
+    }
+
+    /// The operation `operation` on a record ends, since the hub says its
+    /// space is this machine's.
+    async fn settled_here(&self, operation: OperationId) -> Result<()> {
+        (self.store)
+            .write(move |tx| shoal_store::operations::finish::<RemovedOperations>(tx, operation))
+            .await
     }
 
     /// Asks the hub again: an import claims the space again with its

@@ -70,3 +70,18 @@ fn a_record_is_moved_by_its_pending_ticket_alone() {
     claiming(&tx, &id(), &later).unwrap();
     assert!(!moves(&tx, &id(), &earlier).unwrap());
 }
+
+#[test]
+fn a_claimed_import_ends_only_its_own_operation() {
+    let mut db = store();
+    let tx = write(&mut db).unwrap();
+    let (imported, onward) = ("imported".to_owned().into(), "onward".to_owned().into());
+    claiming(&tx, &id(), &imported).unwrap();
+    // As a move of the record onward that started meanwhile.
+    delivering(&tx, &id(), &onward, "desk").unwrap();
+
+    finish_import(&tx, &id(), &imported).unwrap();
+
+    let [pending] = of_record(&tx, &id()).unwrap().try_into().unwrap();
+    assert_eq!(pending.step, Step::Move(RecordMoveState::Delivering));
+}
