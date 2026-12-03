@@ -52,6 +52,7 @@ async fn a_runner_whose_job_another_runner_took_is_stopped_and_counts_no_run() {
     assert!(matches!(&control, Control::Stop { .. }), "{control:?}");
     let event = ExecutionEvent::Finished {
         exit_code: 143,
+        error: None,
         memory: None,
     };
     protocol::write(connection.get_mut(), &event).await.unwrap();

@@ -81,6 +81,11 @@ pub enum ExecutionEvent {
     },
     Finished {
         exit_code: i32,
+        /// The wrapper's own failure, which ended the execution with exit
+        /// code 1 before or after its command ran; none when the command's
+        /// exit ended it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
         /// What the scope the command ran in recorded of its memory, where
         /// it ran in one of its own.
         #[serde(default, skip_serializing_if = "Option::is_none")]

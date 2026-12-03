@@ -11,7 +11,7 @@ use anyhow::{Context, Result};
 
 use super::{
     Mode,
-    completion::report_completion,
+    completion::{End, report_completion},
     demo, input,
     link::Link,
     pause::{AfterPause, Halt, Restores, pause_agent, record_stopped_command, save_ending_agent},
@@ -392,16 +392,17 @@ impl TrackedLaunch {
         takeover::exec(paths, installed, &self.link, mode, handover)
     }
 
-    /// Report the result's exit code unless the daemon refused the
-    /// execution; setup fails when the report does.
+    /// Report the result, the command's exit code or the wrapper's failure,
+    /// unless the daemon refused the execution; setup fails when the report
+    /// does.
     async fn finish(mut self, mode: &Mode, result: Result<i32>) -> Result<i32> {
         if self.link.refusal().is_some() {
             return result;
         }
-        let code = result.as_ref().copied().unwrap_or(1);
         // Report only after child/process-group cleanup. A lost connection never
         // grants the daemon permission to assume processes stopped.
-        let report = report_completion(&mut self.link, code, self.memory, mode).await;
+        let end = End::of(&result);
+        let report = report_completion(&mut self.link, end, self.memory, mode).await;
         if let Some(admission) = mode.admission() {
             admission.completed(matches!(report, Ok(true)));
         }
@@ -563,7 +564,7 @@ async fn prepare_restore(
 /// Report the end of a registered execution whose launch failed with `error`,
 /// which lets the daemon forget it, and return the error.
 async fn fail_launch(link: &mut Link, mode: &Mode, error: anyhow::Error) -> anyhow::Error {
-    if let Err(report) = report_completion(link, 1, None, mode).await {
+    if let Err(report) = report_completion(link, End::failed(&error), None, mode).await {
         eprintln!("warning: unable to report execution completion: {report:#}");
     }
     error

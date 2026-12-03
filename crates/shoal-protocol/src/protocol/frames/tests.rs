@@ -35,6 +35,7 @@ async fn buffered_execution_reads_preserve_adjacent_frames() {
         &mut writer,
         &ExecutionEvent::Finished {
             exit_code: 7,
+            error: None,
             memory: None,
         },
     )
@@ -44,6 +45,7 @@ async fn buffered_execution_reads_preserve_adjacent_frames() {
         &mut writer,
         &ExecutionEvent::Finished {
             exit_code: 8,
+            error: None,
             memory: None,
         },
     )

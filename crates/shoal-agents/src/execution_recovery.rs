@@ -28,7 +28,7 @@ use crate::queue::RestoreLink;
 pub enum Action {
     Resume(Resumed),
     Stop(Cancel),
-    Finished(i32),
+    Finished(crate::execution_connection::Exit),
 }
 
 /// A resume of the waiting agent: the workspace's ports, the narrowing its
@@ -376,7 +376,10 @@ async fn interrupted(
         tokio::select! {
             biased;
             event = incoming.recv() => match event.context("execution disconnected")?? {
-                ExecutionEvent::Finished { exit_code, .. } => return Ok(Action::Finished(exit_code)),
+                ExecutionEvent::Finished { exit_code, error, .. } => {
+                    let exit = crate::execution_connection::Exit { code: exit_code, error };
+                    return Ok(Action::Finished(exit));
+                }
                 ExecutionEvent::Wake => {
                     // A key on the agent's sleep screen is the user's.
                     agents.record_agent_interaction(execution_id).await;

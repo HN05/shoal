@@ -208,6 +208,7 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
         legacy.get_mut(),
         &ExecutionEvent::Finished {
             exit_code: 0,
+            error: None,
             memory: None,
         },
     )
@@ -296,6 +297,7 @@ async fn running_executions_leave_daemon_operations_idle() {
         wrapper_side.get_mut(),
         &ExecutionEvent::Finished {
             exit_code: 0,
+            error: None,
             memory: None,
         },
     )
@@ -390,6 +392,7 @@ async fn a_wrapper_registers_again_from_where_it_runs() {
         wrapper_side.get_mut(),
         &ExecutionEvent::Finished {
             exit_code: 0,
+            error: None,
             memory: None,
         },
     )
@@ -731,6 +734,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
         wrapper_side.get_mut(),
         &ExecutionEvent::Finished {
             exit_code: 0,
+            error: None,
             memory: None,
         },
     )
@@ -852,6 +856,7 @@ impl RunningAgent {
     ) -> Vec<(String, Option<i64>, Option<serde_json::Value>)> {
         let finished = ExecutionEvent::Finished {
             exit_code: 143,
+            error: None,
             memory: None,
         };
         self.send(&finished).await;

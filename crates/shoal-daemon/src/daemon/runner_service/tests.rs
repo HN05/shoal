@@ -1143,6 +1143,7 @@ async fn the_machine_going_to_sleep_ends_a_job_alone_and_reruns_it() {
     assert!(matches!(&control, Control::Stop { .. }), "{control:?}");
     let event = ExecutionEvent::Finished {
         exit_code: 143,
+        error: None,
         memory: None,
     };
     protocol::write(connection.get_mut(), &event).await.unwrap();
@@ -1473,6 +1474,7 @@ async fn daemon_exit_with_runner(job: Value, cancelling: Cancelling) -> Fixture 
     }
     let event = ExecutionEvent::Finished {
         exit_code: 143,
+        error: None,
         memory: None,
     };
     protocol::write(connection.get_mut(), &event).await.unwrap();
@@ -1547,6 +1549,7 @@ async fn a_runner_that_outlives_its_run_is_stopped_after_what_its_steps_left() {
     assert!(!identity::alive(&left.0).unwrap());
     let event = ExecutionEvent::Finished {
         exit_code: 143,
+        error: None,
         memory: None,
     };
     protocol::write(connection.get_mut(), &event).await.unwrap();
@@ -1699,6 +1702,7 @@ async fn load_protection_ends_a_job_before_agents_and_reruns_it_once_its_run_fin
     assert_eq!(cancel.header("x-runner-uuid"), Some("runner-uuid"));
     let event = ExecutionEvent::Finished {
         exit_code: 143,
+        error: None,
         memory: None,
     };
     protocol::write(connection.get_mut(), &event).await.unwrap();

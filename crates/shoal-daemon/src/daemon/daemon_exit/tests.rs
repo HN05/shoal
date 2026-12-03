@@ -146,6 +146,7 @@ impl Running {
             .expect_err("an execution registered while the daemon stops work");
         let finished = ExecutionEvent::Finished {
             exit_code: 143,
+            error: None,
             memory: None,
         };
         protocol::write(self.connection.get_mut(), &finished)
@@ -242,6 +243,7 @@ async fn a_restart_and_a_signal_after_a_system_shutdown_stop_leave_work_alone() 
     // The connection still runs: the next control answers its exit.
     let finished = ExecutionEvent::Finished {
         exit_code: 0,
+        error: None,
         memory: None,
     };
     protocol::write(running.connection.get_mut(), &finished)

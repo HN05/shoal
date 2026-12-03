@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::*;
 use crate::test_support::printed;
 use crate::{
-    execution::completion::report_completion,
+    execution::completion::{End, report_completion},
     model::Workspace,
     process::identity::Identity,
     protocol::{self, Reattach},
@@ -121,9 +121,14 @@ async fn adjacent_controls_child() {
                 if reason == "the workspace is being removed"
         ));
         assert!(
-            report_completion(&mut link, 143, None, &Mode::Command { record: false })
-                .await
-                .unwrap()
+            report_completion(
+                &mut link,
+                End::exited(143),
+                None,
+                &Mode::Command { record: false }
+            )
+            .await
+            .unwrap()
         );
     };
     timeout(Duration::from_secs(60), async {
@@ -293,7 +298,7 @@ async fn reattachment_child() {
             Outcome::Stopped { code: 143, reason } if reason == "the workspace is being removed"
         ));
         assert!(
-            report_completion(&mut link, 143, None, &mode)
+            report_completion(&mut link, End::exited(143), None, &mode)
                 .await
                 .unwrap()
         );
@@ -331,7 +336,11 @@ async fn reattachment_child() {
         .await
         .unwrap();
         assert!(matches!(outcome, Outcome::Exited(7)));
-        assert!(report_completion(&mut link, 7, None, &mode).await.unwrap());
+        assert!(
+            report_completion(&mut link, End::exited(7), None, &mode)
+                .await
+                .unwrap()
+        );
     };
     tokio::join!(crashed, wrapper);
 

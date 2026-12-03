@@ -683,6 +683,7 @@ async fn exit_before_reporting(
     crate::execution::recovery::consume(&record).unwrap();
     let finished = ExecutionEvent::Finished {
         exit_code: 1,
+        error: None,
         memory: None,
     };
     protocol::write(wrapper_side.get_mut(), &finished)

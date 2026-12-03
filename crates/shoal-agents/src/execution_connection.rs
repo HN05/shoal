@@ -147,9 +147,16 @@ impl ReportedMemory {
     }
 }
 
+/// The end of an execution its wrapper reported: the exit code, and the
+/// wrapper's own failure when that ended it.
+pub struct Exit {
+    pub code: i32,
+    pub error: Option<String>,
+}
+
 /// How the wrapper's connection ended.
 enum Ended {
-    Finished(i32),
+    Finished(Exit),
     /// The daemon is shutting down and the wrapper will reattach.
     Detached,
 }
@@ -324,11 +331,11 @@ async fn serve(
             agents.detach_execution(&execution.id).await;
             return Ok(());
         }
-        Ok(Ended::Finished(exit_code)) => {
+        Ok(Ended::Finished(exit)) => {
             agents
                 .executions
                 .set_completing(&execution.id, Completing::Reported);
-            Ok(exit_code)
+            Ok(exit)
         }
         Err(error) => Err(error),
     };
@@ -530,11 +537,16 @@ async fn relay(
             }
             ExecutionEvent::Finished {
                 exit_code,
+                error,
                 memory: reported,
             } => {
                 *stopped = sent_stop;
                 memory.finished(reported);
-                return Ok(Ended::Finished(exit_code));
+                let exit = Exit {
+                    code: exit_code,
+                    error,
+                };
+                return Ok(Ended::Finished(exit));
             }
             ExecutionEvent::ChildExited => {
                 // A daemon update waits from the release until the next run
@@ -666,9 +678,9 @@ async fn relay(
                         *restore_cancelled = cancel.unrequested_reason().map(str::to_owned);
                         controls.send(&cancel.control()).await?;
                     }
-                    Action::Finished(exit_code) => {
+                    Action::Finished(exit) => {
                         *stopped = true;
-                        return Ok(Ended::Finished(exit_code));
+                        return Ok(Ended::Finished(exit));
                     }
                 }
             }
@@ -821,7 +833,7 @@ fn requested_stop(request: Option<StopRequest>, stopping: Stopping<'_>) -> Contr
 }
 
 /// Record completion, tell the user about agent exits, and acknowledge the
-/// wrapper. `result` is the reported exit code or the connection's failure.
+/// wrapper. `result` is the reported end or the connection's failure.
 /// An agent whose restart continues in a new wrapper did not exit: that
 /// wrapper starts once this one is acknowledged.
 async fn finish(
@@ -829,7 +841,7 @@ async fn finish(
     daemon: &dyn Daemon,
     execution: Connected,
     controls: Controls,
-    result: Result<i32>,
+    result: Result<Exit>,
     handoff_claimed: bool,
     _operation: OwnedRwLockReadGuard<()>,
 ) -> Result<()> {
@@ -846,6 +858,7 @@ async fn finish(
         memory,
         ..
     } = execution;
+    let code = result.as_ref().ok().map(|exit| exit.code);
     let memory = memory.last();
     if let Some(memory) = memory {
         daemon
@@ -874,10 +887,7 @@ async fn finish(
     // inventory, so its spawn waits, then finds the execution completing.
     let spawning = daemon.viewers().viewer_spawn_lock(&execution_id);
     let spawning = spawning.lock().await;
-    let reported = daemon
-        .demos()
-        .reported_end(&execution_id, result.as_ref().ok().copied())
-        .await;
+    let reported = daemon.demos().reported_end(&execution_id, code).await;
     // Setup instead fails on what it leaves running, and merge runs Git.
     let cleared = if kind == ExecutionKind::Command && result.is_ok() {
         agents
@@ -900,7 +910,7 @@ async fn finish(
     daemon.viewers().end_viewer(&execution_id);
     // A wrapper that finished before the agent it resumed started failed to
     // restore it, so its record stays the agent's.
-    let failed_restore = result.as_ref().ok().filter(|_| resuming).copied();
+    let failed_restore = result.as_ref().ok().filter(|_| resuming);
     if let Some(agent) = &agent
         && result.is_ok()
     {
@@ -915,16 +925,15 @@ async fn finish(
         overload_reason = None;
     }
     let requeued = if let Some(agent) = &agent
-        && let Some(code) = failed_restore
+        && let Some(exit) = failed_restore
     {
         agents
-            .queue_failed_restore(daemon, &space, &agent.name, &execution_id, code)
+            .queue_failed_restore(daemon, &space, &agent.name, &execution_id, exit.code)
             .await
     } else {
         false
     };
     if let Some(agent) = agent.as_ref().filter(|_| !requeued && !renewed) {
-        let code = result.as_ref().ok().copied();
         let (kind, code) = match stopped {
             true => (EventKind::AgentStopped, None),
             false => (EventKind::AgentExited, code),
@@ -940,7 +949,7 @@ async fn finish(
                 daemon,
                 &space,
                 &agent.name,
-                result.as_ref().ok().copied(),
+                code,
                 complete,
                 overload_reason
                     .as_deref()
@@ -967,13 +976,7 @@ async fn finish(
     // A bounded hook can outlast the wrapper's acknowledgement deadline.
     if let Some(agent) = agent.filter(|_| !renewed) {
         agents
-            .post_agent_exit(
-                daemon,
-                &space,
-                &agent.name,
-                result.as_ref().ok().copied(),
-                complete,
-            )
+            .post_agent_exit(daemon, &space, &agent.name, code, complete)
             .await;
     }
     acknowledged?;

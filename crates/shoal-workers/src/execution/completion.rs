@@ -31,21 +31,56 @@ impl std::fmt::Display for SetupVerificationFailure {
 
 impl std::error::Error for SetupVerificationFailure {}
 
-/// Report the exit code, with what the command's scope recorded of its
-/// `memory`, resending it to a reattached daemon when the previous one went
-/// away before acknowledging it.
+/// The most of a wrapper's failure its report carries: the start and end of
+/// the error chain, which name what failed and why.
+const ERROR_LIMIT: usize = 2 * 1024;
+
+/// How an execution ended: its command's exit code, or the wrapper's own
+/// failure, which ends it with exit code 1.
+pub(super) struct End {
+    code: i32,
+    error: Option<String>,
+}
+
+impl End {
+    pub(super) fn exited(code: i32) -> Self {
+        Self { code, error: None }
+    }
+
+    pub(super) fn failed(error: &anyhow::Error) -> Self {
+        let error = shoal_text::cut_middle(&format!("{error:#}"), ERROR_LIMIT).into_owned();
+        Self {
+            code: 1,
+            error: Some(error),
+        }
+    }
+
+    /// The end of a run that came to `result`.
+    pub(super) fn of(result: &Result<i32>) -> Self {
+        match result {
+            Ok(code) => Self::exited(*code),
+            Err(error) => Self::failed(error),
+        }
+    }
+}
+
+/// Report the execution's `end`, with what the command's scope recorded of
+/// its `memory`, resending it to a reattached daemon when the previous one
+/// went away before acknowledging it.
 pub(super) async fn report_completion(
     link: &mut Link,
-    code: i32,
+    end: End,
     memory: Option<ScopeMemory>,
     mode: &Mode,
 ) -> Result<bool> {
+    let End { code, error } = end;
     loop {
         if !link.is_attached() {
             await_reattachment(link).await?;
         }
         link.send(&ExecutionEvent::Finished {
             exit_code: code,
+            error: error.clone(),
             memory,
         })
         .await?;
@@ -98,3 +133,6 @@ pub(super) async fn await_reattachment(link: &mut Link) -> Result<()> {
         _ = quit.recv() => bail!("interrupted while waiting for the daemon"),
     }
 }
+
+#[cfg(test)]
+mod tests;
