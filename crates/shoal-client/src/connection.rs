@@ -136,11 +136,11 @@ pub trait Supervision: Send + Sync {
     /// Tell the user a daemon about to exit held a request back until the
     /// next one answers.
     fn waiting_for_restart(&self);
-    /// Ask that this process's command reach `space`, outside its scope,
-    /// as the daemon of `paths` refused it, and hold the scope token an
-    /// approval grants for the command's later requests. Its error, such as
-    /// the approval request that waits, is the refused request's.
-    fn reach<'a>(&'a self, paths: &'a Paths, space: &'a SpaceId) -> Reaching<'a>;
+    /// Ask that this process's command reach `spaces`, outside its scope,
+    /// as the daemon of `paths` refused them, and hold the scope token the
+    /// approvals grant for the command's later requests. Its error, such as
+    /// an approval request that waits, is the refused request's.
+    fn reach<'a>(&'a self, paths: &'a Paths, spaces: &'a [SpaceId]) -> Reaching<'a>;
 }
 
 /// What [`Supervision::reach`] does.
@@ -174,14 +174,14 @@ fn unresponsive(paths: &Paths) -> Option<Unresponsive> {
 }
 
 /// The scope `daemon`'s requests carry once this process's command asked to
-/// reach the space `outside` names, as its supervision does; unchanged
+/// reach the spaces `outside` names, as its supervision does; unchanged
 /// without one.
 async fn scope_reaching(
     daemon: &impl Daemon,
     outside: &OutsideReach,
 ) -> Result<Option<ScopeToken>> {
     if let Some(supervision) = SUPERVISION.get() {
-        supervision.reach(daemon.paths(), &outside.space).await?;
+        supervision.reach(daemon.paths(), &outside.spaces).await?;
     }
     Ok(daemon.scope())
 }
@@ -220,10 +220,12 @@ pub async fn open_buffered(
         };
         match sent.await {
             Ok((stream, body)) => match waiting.held_back(daemon.paths(), &request, body) {
-                Some(Body::OutsideReach(outside)) if !asked.contains(&outside.space) => {
+                Some(Body::OutsideReach(outside))
+                    if !outside.spaces.iter().all(|space| asked.contains(space)) =>
+                {
                     // Refused before it acted, it goes again once reaching
-                    // the space gave the command a new scope.
-                    asked.push(outside.space.clone());
+                    // the spaces gave the command a new scope.
+                    asked.extend(outside.spaces.iter().cloned());
                     let scope = scope_reaching(daemon, &outside).await?;
                     if scope == request.scope {
                         return Ok((stream, answered(&request, Body::OutsideReach(outside))));

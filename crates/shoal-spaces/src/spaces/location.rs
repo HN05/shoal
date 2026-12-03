@@ -21,6 +21,7 @@ use crate::{
     log,
     scope::{Caller, unreached},
 };
+use shoal_protocol::approvals::OutsideReach;
 
 impl Spaces {
     /// This machine's as a listing shows them, with space 0 where `here`
@@ -155,10 +156,23 @@ impl Spaces {
         selectors: &[SpaceSelector],
     ) -> Result<Vec<Located>> {
         let mut located = Vec::new();
+        // Every space outside the scope is refused together, so that the
+        // command asks to reach them all at once.
+        let mut outside: Option<OutsideReach> = None;
         for selector in selectors {
-            located.push(self.locate_space(daemon, caller, selector).await?);
+            match self.locate_space(daemon, caller, selector).await {
+                Ok(space) => located.push(space),
+                Err(error) => match (error.downcast::<OutsideReach>(), &mut outside) {
+                    (Ok(refused), Some(all)) => all.spaces.extend(refused.spaces),
+                    (Ok(refused), None) => outside = Some(refused),
+                    (Err(error), _) => return Err(error),
+                },
+            }
         }
-        Ok(located)
+        match outside {
+            Some(outside) => Err(outside.into()),
+            None => Ok(located),
+        }
     }
 
     /// This machine's leave out the caller's own; another's are as the hub

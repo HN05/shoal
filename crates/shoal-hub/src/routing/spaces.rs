@@ -6,6 +6,8 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
+    approvals::OutsideReach,
+    config::permissions::{Acting, PermissionKey},
     hub::{
         Member, MemberKind,
         directory::{Directory, Keeps, Listed},
@@ -235,7 +237,7 @@ fn to_owner(
     let request = forwardable(&operation, request, space, &machine)?;
     if forwarding == Forwarding::Reported && !machine.connected {
         let reported = reported(directory, &listed, &machine, space, &request.caller)?;
-        return Ok(Routed::Answered(Box::new(Body::ReportedStatus(reported))));
+        return Ok(Routed::Answered(Box::new(reported)));
     }
     let (mut method, pinned) = prepared(operation, &listed)?;
     // An item named by number alone goes only while its machine is there to
@@ -301,14 +303,16 @@ fn forwardable(
 
 /// What the offline `machine` last reported of the space `space` names, as
 /// `directory` lists it in `listed`. The scope of the space's process that
-/// `caller` vouches for must reach it, as the owning machine would check.
+/// `caller` vouches for must reach it, as the owning machine would check,
+/// which refuses it as one the command may ask to reach where its
+/// `any_space` permission is `propose`.
 fn reported(
     directory: &Directory,
     listed: &Listed,
     machine: &Member,
     space: &SpaceSelector,
     caller: &Vouched,
-) -> Result<Box<ReportedStatus>> {
+) -> Result<Body> {
     if let Vouched::Space(vouched) = caller
         && !vouched.everywhere
         && !reaches_in(directory, &vouched.space, &listed.space.id)
@@ -316,12 +320,18 @@ fn reported(
             .any(|granted| reaches_in(directory, granted, &listed.space.id))
     {
         let message = format!("space {space} is outside this space's scope");
+        if vouched.permissions.acting(PermissionKey::AnySpace) == Acting::Propose {
+            return Ok(Body::OutsideReach(OutsideReach {
+                spaces: vec![listed.space.id.clone()],
+                message: format!("{message}; its any_space permission asks approval to reach it"),
+            }));
+        }
         return Err(Refusal::new(Reason::NotFound, message).into());
     }
-    Ok(Box::new(ReportedStatus {
+    Ok(Body::ReportedStatus(Box::new(ReportedStatus {
         space: listed.clone(),
         machine: machine.clone(),
-    }))
+    })))
 }
 
 /// The request `operation` as it goes to the machine of `listed`, and

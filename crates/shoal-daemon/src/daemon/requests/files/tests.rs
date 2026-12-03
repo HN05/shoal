@@ -217,3 +217,55 @@ async fn a_caller_another_machine_vouches_for_attaches_as_the_agent_it_names() {
         Attacher::User
     );
 }
+
+/// A removed top-level space's files are read through space 0, which a
+/// command reaches once an approval granted it.
+#[tokio::test]
+async fn a_removed_top_level_space_s_files_take_a_grant_of_space_zero() {
+    use crate::removal::{InspectionPolicy, UnsavedWork};
+
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let removed = manager
+        .create_workspace(&repo.id, "removed".into(), None, None, None)
+        .await
+        .unwrap();
+    let lead = manager
+        .create_workspace(&repo.id, "lead".into(), None, None, None)
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&removed.id);
+    // Its files outlive it.
+    let file = temp.path().join("notes.md");
+    std::fs::write(&file, "plan").unwrap();
+    (manager.spaces)
+        .add_attached_files(&*manager, &selector, vec![file.into()], &Attacher::User)
+        .await
+        .unwrap();
+    (manager.spaces.remove_selected(
+        &*manager,
+        &selector,
+        UnsavedWork::All,
+        InspectionPolicy::GitOnly,
+    ))
+    .await
+    .unwrap();
+    let narrowed =
+        async |caller: &Caller| narrow_to_removed(&manager, caller, &mut selector.clone()).await;
+    let own = Caller::of_space(lead.id.clone());
+    let refused = narrowed(&own).await.unwrap_err();
+    assert!(format!("{refused:#}").contains("outside"), "{refused:#}");
+    let granted = Caller {
+        granted: Some(shoal_protocol::approvals::Grant {
+            key: None,
+            reach: vec![shoal_ids::space_ids::SpaceId::root()],
+        }),
+        ..own
+    };
+    narrowed(&granted).await.unwrap();
+}

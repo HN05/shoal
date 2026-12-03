@@ -22,13 +22,14 @@ impl Supervision for Command {
         eprintln!("The daemon is exiting; waiting for it to start again...");
     }
 
-    /// The command asks to reach the space as its own command line, which
-    /// the approval request shows, and runs under the grant from then on.
-    fn reach<'a>(&'a self, paths: &'a Paths, space: &'a SpaceId) -> Reaching<'a> {
+    /// The command asks to reach the spaces as its own command line, which
+    /// the approval requests show, and runs under the grant from then on.
+    fn reach<'a>(&'a self, paths: &'a Paths, spaces: &'a [SpaceId]) -> Reaching<'a> {
         Box::pin(async move {
             let paths = CommandPaths::from(paths.clone());
             let command = crate::cli::commands::authorization::command_line();
-            let granted = crate::client::approvals::authorize_reach(&paths, command, space.clone());
+            let granted =
+                crate::client::approvals::authorize_reach(&paths, command, spaces.to_vec());
             if let Some(token) = granted.await? {
                 shoal_protocol::env::act_under_grant(token);
             }

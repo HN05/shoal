@@ -15,7 +15,7 @@ impl Supervision for RecordedOwner {
 
     fn waiting_for_restart(&self) {}
 
-    fn reach<'a>(&'a self, _: &'a Paths, _: &'a SpaceId) -> Reaching<'a> {
+    fn reach<'a>(&'a self, _: &'a Paths, _: &'a [SpaceId]) -> Reaching<'a> {
         Box::pin(async { Ok(()) })
     }
 }
@@ -680,7 +680,7 @@ fn answering(
 
 fn outside() -> Body {
     Body::OutsideReach(OutsideReach {
-        space: SpaceId::from("top"),
+        spaces: vec![SpaceId::from("top")],
         message: "space 4 is outside this space's scope".into(),
     })
 }
@@ -716,10 +716,8 @@ async fn a_refusal_outside_the_scope_stands_where_the_scope_stays() -> Result<()
     let daemon = answering(&paths, vec![outside()])?;
     let error = call(&paths, DaemonMethod::Status).await.unwrap_err();
     let refused = error.downcast_ref::<OutsideReach>();
-    assert_eq!(
-        refused.map(|outside| &outside.space),
-        Some(&SpaceId::from("top"))
-    );
+    let spaces = refused.map(|outside| outside.spaces.as_slice());
+    assert_eq!(spaces, Some([SpaceId::from("top")].as_slice()));
     daemon.await??;
     Ok(())
 }

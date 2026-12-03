@@ -2,7 +2,7 @@
 //! scope.
 use shoal_daemon_base::permitted_actions::Action;
 
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     log::{LogEntry, LogFilter, LogTopic},
@@ -63,14 +63,19 @@ impl Manager {
                 .await;
         };
         let id = self.log_space(selector).await?;
-        let reached = match self.nearest_existing(&id).await? {
-            Some(space) => self.coordination.reaches(self, caller, &space).await?,
-            None => self.coordination.reach_root(self, caller).await?.is_none(),
-        };
-        ensure!(
-            reached,
-            "workspace processes can only read the logs of their own space and those below it"
-        );
+        // A removed space's log is read through the nearest space above it
+        // that remains, else space 0.
+        let reached = self
+            .nearest_existing(&id)
+            .await?
+            .unwrap_or_else(SpaceId::root);
+        if !self.coordination.reaches(self, caller, &reached).await? {
+            let refusal =
+                "workspace processes can only read the logs of their own space and those below it";
+            let refused =
+                (self.coordination).outside_scope(self, caller, &reached, refusal.to_owned());
+            return Err(refused.await?);
+        }
         *selector = SpaceSelector::id(&id);
         Ok(())
     }

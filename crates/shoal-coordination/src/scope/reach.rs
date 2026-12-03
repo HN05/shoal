@@ -105,7 +105,7 @@ impl Coordination {
     ) -> Result<anyhow::Error> {
         Ok(match self.any_space(daemon, caller).await? {
             Acting::Propose => OutsideReach {
-                space: id.clone(),
+                spaces: vec![id.clone()],
                 message: format!("{message}; its any_space permission asks approval to reach it"),
             }
             .into(),

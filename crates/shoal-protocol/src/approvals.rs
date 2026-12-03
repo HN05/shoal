@@ -870,12 +870,13 @@ impl fmt::Display for Undecided {
 
 impl std::error::Error for Undecided {}
 
-/// The refusal of a space outside the caller's subtree that its
-/// `any_space` permission of `propose` lets its command ask to reach.
+/// The refusal of the spaces outside the caller's subtree that a request
+/// names, which its `any_space` permission of `propose` lets its command
+/// ask to reach.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OutsideReach {
-    /// The space, by ID, which an approval binds.
-    pub space: SpaceId,
+    /// The spaces, by ID, each of which an approval binds.
+    pub spaces: Vec<SpaceId>,
     pub message: String,
 }
 

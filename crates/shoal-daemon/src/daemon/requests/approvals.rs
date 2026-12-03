@@ -91,12 +91,16 @@ pub(super) async fn handle(
                     .await?,
             )
         }
-        ApprovalMethod::AuthorizeReach { action, space } => {
-            let number = reached_number(manager, &space).await?;
+        ApprovalMethod::AuthorizeReach { action, spaces } => {
+            let mut numbered = Vec::new();
+            for space in spaces {
+                let number = reached_number(manager, &space).await?;
+                numbered.push((space, number));
+            }
             Body::Granted(
                 manager
                     .coordination
-                    .grant_reach(&**manager, caller, &action, (&space, number))
+                    .grant_reach(&**manager, caller, &action, &numbered)
                     .await?,
             )
         }

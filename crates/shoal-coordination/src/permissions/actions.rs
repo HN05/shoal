@@ -166,33 +166,51 @@ impl Coordination {
         )
     }
 
-    /// Let `caller`'s command `command` reach `space`, outside its subtree,
-    /// with the spaces below it, as its `any_space` permission allows: at
-    /// once, or with a scope token for the command's requests once a
-    /// decision approves the request it makes, which binds the space by
-    /// ID.
+    /// Let `caller`'s command `command` reach `spaces`, each named with its
+    /// number, outside its subtree, with the spaces below each, as its
+    /// `any_space` permission allows: at once, or with a scope token for the
+    /// command's requests once a decision approves the request it makes for
+    /// each, which binds the space by ID. Every one that waits asks before
+    /// any approval is used up, so a command that names several waits for
+    /// them all and asks for none of them again.
     pub async fn grant_reach(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         command: &str,
-        (space, number): (&SpaceId, SpaceNumber),
+        spaces: &[(SpaceId, SpaceNumber)],
     ) -> Result<Option<ScopeToken>> {
-        if self.reaches(daemon, caller, space).await? {
+        let mut actions = Vec::new();
+        for (space, number) in spaces {
+            if !self.reaches(daemon, caller, space).await? {
+                actions.push(Action {
+                    space: Some(space.clone()),
+                    ..Action::new(PermissionKey::AnySpace, reaching(command, space, *number))
+                });
+            }
+        }
+        if actions.is_empty() {
             return Ok(None);
         }
-        let action = Action {
-            space: Some(space.clone()),
-            ..Action::new(PermissionKey::AnySpace, reaching(command, space, number))
-        };
+        let mut undecided = None;
+        for action in actions.iter().cloned() {
+            match self.check_action(daemon, caller, action).await {
+                Ok(()) => {}
+                Err(error) if error.is::<Undecided>() => {
+                    undecided.get_or_insert(error);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        if let Some(undecided) = undecided {
+            return Err(undecided);
+        }
         let mut grant = caller.granted.clone().unwrap_or_default();
-        grant.reach.push(space.clone());
-        Ok(
-            match self.take_action(daemon, caller, action, Use::Take).await? {
-                Taken::Approved => Some(self.grants.issue(caller, grant)),
-                Taken::AtOnce => None,
-            },
-        )
+        for action in actions {
+            grant.reach.extend(action.space.clone());
+            self.take_action(daemon, caller, action, Use::Take).await?;
+        }
+        Ok(Some(self.grants.issue(caller, grant)))
     }
 
     /// Refuse `caller` the actions `key` governs in `repository` where its

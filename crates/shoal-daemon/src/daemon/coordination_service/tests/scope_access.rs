@@ -212,13 +212,11 @@ async fn proposing_any_space_grants_a_command_reach_to_the_approved_space() {
     let given = any_space(Acting::Propose);
     let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
     let lead = caller(&lead.id);
-    let target = (
-        &top.id,
-        manager.spaces.space_by_id(&top.id).await.unwrap().number,
-    );
+    let number = manager.spaces.space_by_id(&top.id).await.unwrap().number;
+    let target = [(top.id.clone(), number)];
     let grant = async || {
         (manager.coordination)
-            .grant_reach(&*manager, &lead, "shoal stop", target)
+            .grant_reach(&*manager, &lead, "shoal stop", &target)
             .await
     };
     let request = undecided(grant().await);
@@ -253,6 +251,67 @@ async fn proposing_any_space_grants_a_command_reach_to_the_approved_space() {
     undecided(grant().await);
 }
 
+/// A command that names several spaces outside its subtree waits for an
+/// approval of each before it uses any up, so it never asks for an approved
+/// one again.
+#[tokio::test]
+async fn a_command_reaching_several_spaces_uses_no_approval_until_all_are_approved() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let mut targets = Vec::new();
+    for name in ["four", "five"] {
+        let created = manager.create_workspace(&repo.id, name.into(), None, None, None);
+        let id = created.await.unwrap().id;
+        let number = manager.spaces.space_by_id(&id).await.unwrap().number;
+        targets.push((id, number));
+    }
+    let given = any_space(Acting::Propose);
+    let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
+    let lead = caller(&lead.id);
+    let grant = async || {
+        (manager.coordination)
+            .grant_reach(&*manager, &lead, "shoal stop", &targets)
+            .await
+    };
+    let decide = async |request: &crate::daemon::approvals::ApprovalRequest| {
+        (manager.coordination.decide_approval(
+            &*manager,
+            request.number,
+            true,
+            None,
+            Default::default(),
+            None,
+        ))
+        .await
+        .unwrap();
+    };
+    let first = undecided(grant().await);
+    decide(&first).await;
+    // The other still waits, and the approved one stays for the retry.
+    let second = undecided(grant().await);
+    assert_ne!(second.key, first.key);
+    let again = undecided(grant().await);
+    assert_eq!(again.key, second.key);
+    decide(&second).await;
+    let token = grant()
+        .await
+        .unwrap()
+        .expect("a scope token for the command");
+    let granted = scope::caller_of(&manager, &token).await.unwrap();
+    for (id, _) in &targets {
+        assert!(
+            (manager.coordination.reaches(&*manager, &granted, id))
+                .await
+                .unwrap()
+        );
+    }
+}
+
 /// Under `any_space = "propose"`, a request or a lookup that names a space
 /// outside the subtree is refused as one the command may ask to reach,
 /// naming it by ID; under `deny`, a lookup finds no such space.
@@ -284,7 +343,7 @@ async fn proposing_any_space_refuses_an_outside_space_as_one_to_reach() {
         limit: 50,
     };
     let refused = scope::authorize(&manager, Some(&"scope".into()), &mut list).await;
-    assert_eq!(outside(refused.map(drop)), Some(top.id.clone()));
+    assert_eq!(outside(refused.map(drop)), Some(vec![top.id.clone()]));
     let number = SpaceSelector::Number(top.number);
     let locate = async |space: &SpaceId| {
         (manager
@@ -293,7 +352,10 @@ async fn proposing_any_space_refuses_an_outside_space_as_one_to_reach() {
         .await
         .map(drop)
     };
-    assert_eq!(outside(locate(&proposing.id).await), Some(top.id.clone()));
+    assert_eq!(
+        outside(locate(&proposing.id).await),
+        Some(vec![top.id.clone()])
+    );
     let missing = locate(&denied.id).await.unwrap_err();
     assert!(
         missing.downcast_ref::<OutsideReach>().is_none(),
@@ -302,9 +364,9 @@ async fn proposing_any_space_refuses_an_outside_space_as_one_to_reach() {
 }
 
 /// The space `result`'s refusal names as one to ask to reach.
-fn outside(result: anyhow::Result<()>) -> Option<SpaceId> {
+fn outside(result: anyhow::Result<()>) -> Option<Vec<SpaceId>> {
     let error = result.err()?;
-    Some(error.downcast_ref::<OutsideReach>()?.space.clone())
+    Some(error.downcast_ref::<OutsideReach>()?.spaces.clone())
 }
 
 /// The request `result` waits for.

@@ -21,7 +21,7 @@ async fn a_command_asks_to_reach_space_zero() {
     let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
     let method = ApprovalMethod::AuthorizeReach {
         action: "shoal start --parent 0".into(),
-        space: SpaceId::root(),
+        spaces: vec![SpaceId::root()],
     };
     let asked = handle(&manager, method, &Caller::of_space(lead.id)).await;
     let Err(error) = asked else {

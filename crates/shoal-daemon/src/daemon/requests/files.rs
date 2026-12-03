@@ -220,11 +220,10 @@ async fn narrow_to_removed(
                 .reaches(manager, caller, parent)
                 .await?
         }
-        None => manager
-            .coordination
-            .reach_root(manager, caller)
-            .await?
-            .is_none(),
+        None => {
+            let root = SpaceId::root();
+            manager.coordination.reaches(manager, caller, &root).await?
+        }
     };
     if !below {
         // Reaching the space it was below reaches its results.

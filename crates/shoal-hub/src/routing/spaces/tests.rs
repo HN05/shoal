@@ -108,8 +108,9 @@ fn vouched(space: &str, everywhere: bool) -> Vouched {
 }
 
 /// The status the offline machine of the space numbered `number` reported,
-/// as `caller` reads it from the hub.
-fn reported_to(caller: &Vouched, number: u32) -> Result<Box<ReportedStatus>> {
+/// as `caller` reads it from the hub, or the refusal of a space its command
+/// may ask to reach.
+fn reported_to(caller: &Vouched, number: u32) -> Result<Body> {
     let directory = directory();
     let space = SpaceSelector::Number(number.into());
     let laptop = MemberId::from("laptop".to_owned());
@@ -119,7 +120,10 @@ fn reported_to(caller: &Vouched, number: u32) -> Result<Box<ReportedStatus>> {
 
 #[test]
 fn an_offline_machine_s_report_reaches_a_caller_whose_scope_reaches_the_space() {
-    let reported = reported_to(&vouched("coordinator", false), 2).unwrap();
+    let Body::ReportedStatus(reported) = reported_to(&vouched("coordinator", false), 2).unwrap()
+    else {
+        panic!("expected a reported status");
+    };
     assert_eq!(reported.space.space.id, SpaceId::from("child".to_owned()));
     assert!(reported_to(&Vouched::User, 3).is_ok());
     assert!(reported_to(&vouched("coordinator", true), 3).is_ok());
@@ -139,6 +143,25 @@ fn an_offline_machine_s_report_reaches_a_space_the_caller_s_command_was_granted(
     let granted = Vouched::Space(space);
     assert!(reported_to(&granted, 3).is_ok());
     assert!(reported_to(&granted, 9).is_err());
+}
+
+/// Under `any_space = "propose"`, a space outside the scope on an offline
+/// machine is refused as one the command may ask to reach, by its ID.
+#[test]
+fn an_offline_machine_s_report_outside_the_scope_is_one_to_ask_to_reach() {
+    let Vouched::Space(mut space) = vouched("coordinator", false) else {
+        unreachable!("a space's process")
+    };
+    space.permissions = shoal_protocol::config::permissions::Permissions::of_mode(
+        shoal_protocol::config::permissions::PermissionsConfig {
+            any_space: Some(Acting::Propose),
+            ..shoal_protocol::config::permissions::PermissionsConfig::KEY_DEFAULTS
+        },
+    );
+    let Body::OutsideReach(outside) = reported_to(&Vouched::Space(space), 3).unwrap() else {
+        panic!("expected a space to ask to reach");
+    };
+    assert_eq!(outside.spaces, [SpaceId::from("stranger".to_owned())]);
 }
 
 #[test]

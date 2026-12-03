@@ -241,13 +241,14 @@ reaches follows from its place and its permissions, never from its kind.
   it names, as every key's approval binds a command.
 - `"deny"`, the default, keeps it to its subtree.
 
-Under `"propose"`, the daemon refuses a request or a lookup that names such a
-space as one to ask to reach, naming the space by ID. The CLI then asks to
-reach it with its command line. The approval binds that command and the
-space's ID, never its number, which may name another space later. It grants a
-scope token whose requests reach that space and the spaces below it, on any
-machine, and the refused request goes again under it. Lists show only the
-subtree, since a list names no space to ask about.
+Under `"propose"`, the daemon refuses a request or a lookup that names such
+spaces as ones to ask to reach, naming each by ID. The CLI then asks to reach
+them with its command line. Each approval binds that command and one space's
+ID, never its number, which may name another space later. No approval is used
+up until each is approved, so a command never asks again for one it holds.
+Together they grant a scope token whose requests reach those spaces and the
+spaces below them, on any machine, and the refused request goes again under
+it. Lists show only the subtree, since a list names no space to ask about.
 
 A parent caps it as it caps every key, so a child of a space that reaches only
 its subtree never reaches further. Space 0's `root` mode holds it at
