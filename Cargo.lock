@@ -3242,7 +3242,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "shoal"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -3270,7 +3270,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-agents"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -3297,7 +3297,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-apps"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -3318,7 +3318,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-cli"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3378,7 +3378,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-coordination"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -3404,7 +3404,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-core"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -3446,7 +3446,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-daemon"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "fs2",
@@ -3484,7 +3484,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-daemon-base"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -3513,7 +3513,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-demos"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -3597,7 +3597,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-hub"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -3651,7 +3651,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-leases"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -3682,7 +3682,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-links"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -3707,7 +3707,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-power"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -3783,7 +3783,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-repositories"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -3810,7 +3810,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-reviews"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -3839,7 +3839,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-runner"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "form_urlencoded",
@@ -3882,7 +3882,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-skills"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "proptest",
@@ -3899,7 +3899,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-spaces"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "fs2",
@@ -3943,7 +3943,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-store"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -3994,7 +3994,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-workers"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "anyhow",
  "base64",
