@@ -6,8 +6,8 @@ use clap_complete::engine::CompletionCandidate;
 
 use super::{
     candidates::{
-        OwnFirst, acted_on, agents, coordination, current_space, launch_repository, leases, live,
-        machines, offers_own_issues, own_space,
+        OwnFirst, acted_on, agents, coordination, current_space, files_space, launch_repository,
+        leases, live, machines, offers_own_issues, own_space,
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
     decorate::{Completion, Target, completion_of},
@@ -1270,4 +1270,22 @@ fn a_scoped_conversion_acts_on_its_own_space_not_the_child_it_stands_in() {
     // A trigger command acts in the caller's chat too.
     assert_eq!(acting(OwnFirst::Chat), Some("chat".into()));
     assert_eq!(acting(OwnFirst::Never), Some("child".into()));
+}
+
+#[test]
+fn a_named_space_completes_its_files_though_no_listing_has_it() {
+    let workspace = shoal_protocol::test_support::workspace(
+        "here",
+        "repo",
+        "here",
+        std::path::Path::new("/work/here"),
+    );
+    let here = shoal_protocol::test_support::space(&workspace);
+    let removed = SpaceSelector::id(&SpaceId::from("removed"));
+    let space = |typed: Option<&SpaceSelector>, acting| {
+        files_space(typed, acting).map(|space| space.to_string())
+    };
+    assert_eq!(space(Some(&removed), None), Some("removed".into()));
+    assert_eq!(space(None, Some(&here)), Some("here".into()));
+    assert_eq!(space(None, None), None);
 }

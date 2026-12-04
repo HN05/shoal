@@ -129,7 +129,13 @@ impl Typed {
                     false => Ok(vec![]),
                 }
             }
-            Target::Holds | Target::AttachedFiles | Target::Blockers => {
+            Target::AttachedFiles => {
+                let acting = self.acting_space(self.workspace.as_ref(), &spaces);
+                let space =
+                    files_space(self.workspace.as_ref(), acting).context("no current space")?;
+                coordination::attached_files(paths, space).await
+            }
+            Target::Holds | Target::Blockers => {
                 let space = (self.acting_space(self.workspace.as_ref(), &spaces))
                     .context("no current space")?;
                 space_records(paths, space, target, self.step).await
@@ -294,6 +300,18 @@ pub(super) fn offers_own_issues(own: Option<&RepositoryId>, named: Option<&Repos
     named.is_none() || named == own
 }
 
+/// The space whose attached files a command reads: `typed` as given,
+/// since a removed space keeps its files though no listing has it, else
+/// the space it acts on.
+pub(super) fn files_space(
+    typed: Option<&SpaceSelector>,
+    acting: Option<&Space>,
+) -> Option<SpaceSelector> {
+    typed
+        .cloned()
+        .or_else(|| acting.map(|space| SpaceSelector::id(&space.id)))
+}
+
 /// The space a command acts on that falls back to the caller's own, as a
 /// bare edit number or a scoped caller's conversion does: `typed`, else
 /// the caller's own chat or workspace, else the workspace `context` finds
@@ -325,7 +343,6 @@ async fn space_records(
     let selector = SpaceSelector::id(&space.id);
     match target {
         Target::Holds => leases::holds(paths, &space.id).await,
-        Target::AttachedFiles => coordination::attached_files(paths, selector).await,
         _ => coordination::blockers(paths, selector, step).await,
     }
 }
