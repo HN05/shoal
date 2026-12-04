@@ -104,6 +104,10 @@ pub struct Connected {
     takes_narrowing: bool,
     /// The wrapper's terminal reads the space's status reports.
     reports_status: bool,
+    /// Its caller may restore the space's stopped agents, so its start takes
+    /// what it restores that no claim holds, as once a daemon restart
+    /// released its resume's claim.
+    restores_unclaimed: bool,
     /// The daemon stopped the command before it finished.
     stopped: bool,
     /// What the stop the daemon sent names as its cause.
@@ -264,6 +268,8 @@ pub async fn reattach(
         hears_restore_waits: version >= protocol::RESTORE_WAITS,
         takes_narrowing: version >= protocol::RESUME_NARROWING,
         reports_status: request.reports_status,
+        // Its start was recorded before the daemon restarted.
+        restores_unclaimed: false,
         stopped: false,
         stop_cause: None,
         restore_cancelled: None,
@@ -452,6 +458,7 @@ async fn relay(
         unqueued,
         hears_restore_waits,
         takes_narrowing,
+        restores_unclaimed,
         stopped,
         stop_cause,
         restore_cancelled,
@@ -543,6 +550,7 @@ async fn relay(
                         source: source.take(),
                     }),
                     restored_record: std::mem::take(&mut restored_record),
+                    restores_unclaimed: *restores_unclaimed,
                     update_hold: unattachable.take(),
                 };
                 let child = start::StartedChild {

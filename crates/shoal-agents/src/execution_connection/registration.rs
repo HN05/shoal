@@ -180,6 +180,7 @@ pub async fn register(
     if kind == ExecutionKind::Command && agent.as_ref().is_some_and(|agent| agent.new_session) {
         restart_watches(daemon, &space, stop.clone()).await;
     }
+    let restores_unclaimed = caller.restores_in(&space.id);
     let execution = Connected {
         id: plan.id.clone(),
         kind,
@@ -197,6 +198,7 @@ pub async fn register(
         takes_narrowing: true,
         // Its child's start says whether it does.
         reports_status: false,
+        restores_unclaimed,
         stopped: false,
         stop_cause: None,
         restore_cancelled: None,

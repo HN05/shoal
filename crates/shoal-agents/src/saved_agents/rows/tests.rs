@@ -340,7 +340,14 @@ fn a_start_takes_only_what_a_restore_holds() -> Result<()> {
     }
     let _ = claim(&tx, &DaemonRun::new(), &claimed)?;
 
-    let named = [claimed.clone(), unclaimed];
-    assert_eq!(restored_by_start(&tx, &space, &named)?, [claimed]);
+    let named = [claimed.clone(), unclaimed.clone()];
+    let held = restored_by_start(&tx, &space, &named, false)?;
+    assert_eq!(held, std::slice::from_ref(&claimed));
+    // A start whose caller may restore the space takes what no claim holds,
+    // as once a daemon restart released its resume's claim.
+    assert_eq!(
+        restored_by_start(&tx, &space, &named, true)?,
+        [claimed, unclaimed]
+    );
     Ok(())
 }

@@ -761,15 +761,16 @@ struct RunningAgent {
 }
 
 async fn running_agent(manager: &Arc<Manager>, root: &std::path::Path) -> RunningAgent {
-    running_agent_from(manager, root, None).await
+    running_agent_from(manager, root, None, true).await
 }
 
 /// A running agent that restored from the stop `record` of the execution
-/// `stopped`, when given.
+/// `stopped`, when given, which its resume's claim holds while `claimed`.
 async fn running_agent_from(
     manager: &Arc<Manager>,
     root: &std::path::Path,
     record: Option<&str>,
+    claimed: bool,
 ) -> RunningAgent {
     let path = repository(root, "repo");
     let repo = manager
@@ -819,7 +820,9 @@ async fn running_agent_from(
         .await
         .unwrap();
         // The restore that starts it claimed it first.
-        manager.agents.claim_saved_for_test(&stopped).await.unwrap();
+        if claimed {
+            manager.agents.claim_saved_for_test(&stopped).await.unwrap();
+        }
         restored_from.push(stopped);
     }
     let started = ExecutionEvent::Started {
@@ -1017,7 +1020,7 @@ async fn a_restore_from_an_uncounted_oom_kill_counts_it_as_it_starts() {
     let (root, manager) = manager().await;
     let record = r#"{"agent":"claude","mode":"worker","stage":"stopped",
         "cause":{"kind":"oom_kill"}}"#;
-    let run = running_agent_from(&manager, root.path(), Some(record)).await;
+    let run = running_agent_from(&manager, root.path(), Some(record), true).await;
 
     let kills = manager
         .agents
@@ -1025,4 +1028,22 @@ async fn a_restore_from_an_uncounted_oom_kill_counts_it_as_it_starts() {
         .await
         .unwrap();
     assert_eq!(kills.map(|kills| kills.kills), Some(1));
+}
+
+/// A daemon restart between a resume's claim and its restore's start
+/// releases the claim. The start, by a caller that may restore the space,
+/// still takes what it restores, so the saved agent does not stay
+/// resumable beside the running one.
+#[tokio::test]
+async fn a_restore_whose_claim_a_restart_released_takes_its_saved_agent() {
+    let (root, manager) = manager().await;
+    let record = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
+    let run = running_agent_from(&manager, root.path(), Some(record), false).await;
+
+    let saved = manager
+        .agents
+        .saved_entries(&run.workspace.id)
+        .await
+        .unwrap();
+    assert!(saved.is_empty(), "{saved:?}");
 }

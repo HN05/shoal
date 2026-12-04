@@ -99,6 +99,13 @@ impl Caller {
         &ROOT
     }
 
+    /// Whether it may restore the stopped agents of the space `id`, which
+    /// its scope reaches: those of the spaces below its own, as a resume
+    /// may, never those of its own.
+    pub fn restores_in(&self, id: &SpaceId) -> bool {
+        self.space_id != *id
+    }
+
     pub fn execution_id(&self) -> Option<&ExecutionId> {
         self.execution.as_ref().map(|execution| &execution.id)
     }

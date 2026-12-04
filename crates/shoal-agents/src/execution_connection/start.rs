@@ -1,7 +1,7 @@
 //! Recording the child a wrapper reports starting and acknowledging it, with
 //! keepalives meanwhile, so the wrapper waits for a busy daemon instead of
 //! stopping its child.
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use shoal_core::sessions::Origin;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -37,6 +37,9 @@ pub(super) struct Starting<'a> {
     /// The daemon claimed the record the child restores from until its
     /// start is recorded.
     pub(super) restored_record: bool,
+    /// Its caller may restore the space's stopped agents, so the start takes
+    /// what it restores that no claim holds.
+    pub(super) restores_unclaimed: bool,
     /// The daemon update hold the connection kept for the start, if any.
     pub(super) update_hold: Option<OwnedRwLockReadGuard<()>>,
 }
@@ -92,6 +95,7 @@ async fn record(
         space,
         agent,
         restored_record,
+        restores_unclaimed,
         update_hold,
     } = starting;
     let update_hold = match update_hold {
@@ -105,6 +109,7 @@ async fn record(
     };
     let takes = Takes {
         restored_record,
+        unclaimed: restores_unclaimed,
         sessions: agent.is_some().then_some(child.restored),
     };
     record_child(agents, execution_id, &space.id, &child, takes).await?;
@@ -118,6 +123,8 @@ async fn record(
 struct Takes {
     /// The record its waiting wrapper restored from.
     restored_record: bool,
+    /// What it restores that no claim holds, which its caller may restore.
+    unclaimed: bool,
     /// For an agent: whether it restores, carrying the saved agent's
     /// session, rather than starting anew over the space's last sessions.
     sessions: Option<bool>,
@@ -141,7 +148,15 @@ async fn record_child(
     let (killed, follow_ups) = (agents.store)
         .write(move |tx| {
             crate::executions::record_child(tx, &*records, &execution, identity, group_id)?;
-            let restored_from = rows::restored_by_start(tx, &space, &restored_from)?;
+            let named = restored_from.len();
+            let restored_from =
+                rows::restored_by_start(tx, &space, &restored_from, takes.unclaimed)?;
+            // Another restore's start took it first, as two resumes can once
+            // a daemon restart released the claim the first held.
+            ensure!(
+                named == 0 || !restored_from.is_empty(),
+                "another restore took what this one restores"
+            );
             let mut killed = false;
             for restored in &restored_from {
                 killed |= crate::oom_kills::count_saved_kill(tx, &space, restored)?;

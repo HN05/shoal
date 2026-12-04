@@ -187,12 +187,15 @@ fn executions_in(
 }
 
 /// Those of `executions` whose saved work in `space` an agent's start may
-/// take: what a restore claimed, or what a restore the agent queue holds
-/// restores. A start names no other's, as only a restore takes saved work.
+/// take: what a restore claimed, what a restore the agent queue holds
+/// restores, and, for a start whose caller may restore the space, what no
+/// claim holds. A start names no other's, as only a restore takes saved
+/// work.
 pub fn restored_by_start(
     db: &Connection,
     space: &SpaceId,
     executions: &[ExecutionId],
+    unclaimed: bool,
 ) -> Result<Vec<ExecutionId>> {
     let queued = crate::queue::store::restoring(db)?;
     let queues = |execution: &ExecutionId| {
@@ -204,7 +207,7 @@ pub fn restored_by_start(
         let Some(saved) = read(db, execution)?.filter(|saved| saved.space == *space) else {
             continue;
         };
-        if saved.claim.is_some() || queues(execution) {
+        if saved.claim.is_some() || queues(execution) || unclaimed {
             taken.push(execution.clone());
         }
     }
