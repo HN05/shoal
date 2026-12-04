@@ -49,14 +49,6 @@ impl Hub {
         self.record_handing(id, Event::Stays).await;
     }
 
-    /// Bring back what the space `id` saved, which this machine left and
-    /// keeps after all.
-    pub(super) async fn resume_left(&self, daemon: &dyn Daemon, id: &SpaceId) {
-        if let Err(error) = daemon.agents().resume_space(id).await {
-            log!("hub: space {id} stays here, but did not resume: {error:#}");
-        }
-    }
-
     /// Record that this machine tells the hub it leaves the space `id`
     /// where the hub sends it.
     pub(super) async fn record_releasing(

@@ -2,12 +2,9 @@
 //! hand-overs that ended, and asks the hub about each release the hub never
 //! confirmed. A space still its own gets back what it saved.
 use anyhow::Result;
-use shoal_daemon_base::{alerts::About, claims::Claim};
+use shoal_daemon_base::claims::Claim;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{
-    alerts::AlertKind,
-    hub::link::{Call, Reply},
-};
+use shoal_protocol::hub::link::{Call, Reply};
 
 use super::decide::Event;
 use super::leaving;
@@ -107,27 +104,6 @@ impl Hub {
         if let Err(error) = settled.await {
             log!("hub: could not record the hub's answer about its releases: {error:#}");
         }
-    }
-
-    /// Bring back what the space `id` saved, which this machine released
-    /// while the hub chose no other machine for it, and tell the user.
-    async fn resume_unchosen(&self, daemon: &dyn Daemon, id: &SpaceId) {
-        let (about, shown, selector) = match daemon.spaces().find_space(id).await {
-            Ok(Some(space)) => (
-                About::space(&space.name, &space.id),
-                format!("{} ({})", space.name, space.number),
-                space.number.to_string(),
-            ),
-            _ => (About::named(None), id.to_string(), id.to_string()),
-        };
-        let left = "which this machine handed over while the hub's answer never came, went to no other machine";
-        let message = match daemon.agents().resume_space(id).await {
-            Ok(()) => format!("{shown}, {left}, so it continues here"),
-            Err(error) => format!(
-                "{shown}, {left}, but did not resume here: {error:#}; shoal resume {selector} continues it"
-            ),
-        };
-        (self.notify(daemon, about, AlertKind::HandoverFailed, message)).await;
     }
 }
 

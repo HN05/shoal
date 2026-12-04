@@ -227,14 +227,20 @@ impl Agents for Manager {
         Box::pin(self.agents.own_agents())
     }
 
-    fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+    fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Vec<String>>>> {
+        use shoal_protocol::model::ResumeOutcome;
         Box::pin(async move {
             let space = shoal_protocol::space_names::SpaceSelector::id(id);
             let resume = shoal_protocol::model::AgentResume::default();
             let resumed = self
                 .agents
                 .resume_space(self, Caller::root(), &space, resume);
-            resumed.await.map(drop)
+            Ok(match resumed.await? {
+                ResumeOutcome::Queued { commands, .. } | ResumeOutcome::Commands { commands } => {
+                    commands
+                }
+                ResumeOutcome::Continued { .. } | ResumeOutcome::Nothing { .. } => Vec::new(),
+            })
         })
     }
 

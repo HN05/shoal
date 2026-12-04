@@ -37,7 +37,7 @@ impl Agents for NoAgents {
         Box::pin(async { Ok(OwnAgents::default()) })
     }
 
-    fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+    fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Vec<String>>>> {
         Absent.resume_space(id)
     }
 
@@ -67,9 +67,9 @@ impl Agents for Recorded {
         Absent.own_agents()
     }
 
-    fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+    fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Vec<String>>>> {
         self.resumed.lock().unwrap().push(id.clone());
-        Box::pin(async { Ok(()) })
+        Box::pin(async { Ok(Vec::new()) })
     }
 
     fn cancel_restores<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
