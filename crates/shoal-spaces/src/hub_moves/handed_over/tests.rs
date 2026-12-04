@@ -83,3 +83,16 @@ async fn a_repeated_ask_for_a_space_this_machine_claimed_answers_once_it_is_prep
     let answered = tokio::time::timeout(Duration::from_secs(60), asked).await;
     answered.unwrap().unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn a_repeated_ask_for_a_space_this_machine_claimed_and_removed_imports_nothing_again() {
+    let fixture = Fixture::new().await;
+    let id = shoal_ids::space_ids::SpaceId::from("plan".to_owned());
+    // The stand-in's relay keeps no package, so an import would fail.
+    let claimed = (shoal_protocol::hub::packages::Departure::HandedOver, true);
+    (fixture.spaces)
+        .continue_handed_over(&*fixture.daemon, &id, "laptop", claimed)
+        .await
+        .unwrap();
+    assert!(fixture.spaces.find_space(&id).await.unwrap().is_none());
+}

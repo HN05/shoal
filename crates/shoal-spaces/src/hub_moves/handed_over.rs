@@ -28,7 +28,10 @@ impl Spaces {
     /// for `departure`, from the package the hub keeps of it, and queue its
     /// agents' restores. Asked again for a space it `claimed` already, as
     /// once the hub lost its answer, it answers once the space is here and
-    /// prepared; it imports the space again only while it is not here.
+    /// prepared, and at once while it is not here: its import recorded the
+    /// space before it claimed it, so this machine removed it since, or the
+    /// import did not open it, which `shoal restore` does. It never imports
+    /// the package again, which would bring back a space removed here.
     pub async fn continue_handed_over(
         &self,
         daemon: &dyn Daemon,
@@ -36,17 +39,12 @@ impl Spaces {
         from: &str,
         (departure, claimed): (Departure, bool),
     ) -> Result<()> {
-        if claimed && let Some(here) = self.find_space(id).await? {
-            return self.wait_until_prepared(&here).await;
+        if !claimed {
+            return self.import_handed_over(daemon, id, (from, departure)).await;
         }
-        let imported = self.import_handed_over(daemon, id, (from, departure)).await;
-        // An import an earlier ask began may have brought it meanwhile.
-        match (imported, claimed) {
-            (Err(error), true) => match self.find_space(id).await? {
-                Some(here) => self.wait_until_prepared(&here).await,
-                None => Err(error),
-            },
-            (imported, _) => imported,
+        match self.find_space(id).await? {
+            Some(here) => self.wait_until_prepared(&here).await,
+            None => Ok(()),
         }
     }
 

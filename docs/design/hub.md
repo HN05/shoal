@@ -804,15 +804,18 @@ is the machine the space leaves:
 A pure decision moves the state on each placement, release, return, claim,
 answer and retirement, and each step is recorded before the effect it starts
 on another machine. The machine the hub asks to continue a space answers once
-its import ended. Its answer moves the hand-over from importing to claimed.
-So does its report that lists the space, in the write that drops the hub's
+its import ended. Its answer moves the hand-over from importing to claimed. So
+does its report that lists the space, in the write that drops the hub's
 package, since the machine may remove the space before a lost answer is asked
 again. When the answer is lost, an importing hand-over has the hub ask that
-machine again, saying it claimed the space already, and the machine answers
-once the space is there and prepared. A continuing one, which no claim
-reached, ends, and the space stays where it was. However it reached claimed,
-the hub then has the machine it left retire its copy. A restart of the hub
-resumes each released,
+machine again, saying it claimed the space already. The machine answers once
+the space is there and prepared. It answers at once when the space is not
+there, since its import recorded the space before it claimed it: the machine
+removed the space since, or the import did not open it, which `shoal restore`
+does. It never imports the package again, which would bring back a removed
+space. A continuing hand-over, which no claim reached, ends, and the space
+stays where it was. However it reached claimed, the hub then has the machine
+it left retire its copy. A restart of the hub resumes each released,
 continuing or importing space from its state, since no claim of the new daemon
 run carries its step.
 
