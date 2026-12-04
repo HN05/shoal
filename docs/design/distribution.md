@@ -17,12 +17,19 @@ Homebrew formula's platform selectors. A new target thus needs one entry.
 
 ## The Linux allocator
 
-The Linux binaries link musl statically and allocate through mimalloc. musl's
-own allocator grows without bound in a process that spawns children from a
-multi-threaded runtime, as a place watcher does twice a second. mimalloc runs
-on normal pages there, since huge pages give each idle process megabytes it
-never uses. A test of the binary polls a host the way a watcher does and holds
-its memory under a fixed bound, and CI's `crates` job runs it on musl.
+The Linux binaries link musl statically and allocate through mimalloc. The
+libc they link is Zig's, whose `malloc` never returns memory to the system.
+It keeps a freed block on the freelist of the thread that freed it, where
+other threads seldom reuse it, and rounds each block up to a power of two. A
+process that frees and allocates on many threads, as the daemon's SQLite does
+and as a place watcher's polls do, then keeps its peak and grows past it.
+
+mimalloc replaces that `malloc` too, so C code such as SQLite and zstd
+allocates where Rust code does. mimalloc runs on normal pages, since huge
+pages give each idle process megabytes it never uses. Tests of the binary,
+which CI's `crates` job runs on musl, check that C's `malloc` hands out
+mimalloc's memory, and that polling a host the way a watcher does holds memory
+under a fixed bound.
 
 ## Package managers
 

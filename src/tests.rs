@@ -81,3 +81,18 @@ fn anonymous_kib() -> u64 {
         })
         .sum()
 }
+
+/// SQLite and zstd allocate through libc's `malloc`. Zig's libc, which the
+/// release links, keeps every slot it frees, so `malloc` must be mimalloc's.
+#[cfg(target_env = "musl")]
+#[test]
+fn c_allocations_come_from_mimalloc() {
+    unsafe extern "C" {
+        fn mi_is_in_heap_region(pointer: *const libc::c_void) -> bool;
+    }
+    let pointer = unsafe { libc::malloc(4096) };
+    assert!(!pointer.is_null());
+    let owned = unsafe { mi_is_in_heap_region(pointer) };
+    unsafe { libc::free(pointer) };
+    assert!(owned, "libc's malloc returned memory that mimalloc does not own");
+}

@@ -96,8 +96,10 @@ shoal-cli.workspace = true
 shoal-daemon.workspace = true
 
 # Huge pages would give each idle process megabytes of arena it never uses.
+# `override` gives C code, such as SQLite, mimalloc's `malloc` in place of
+# libc's.
 [target.'cfg(target_env = "musl")'.dependencies]
-mimalloc = { version = "0.1", features = ["no_thp"] }
+mimalloc = { version = "0.1", features = ["no_thp", "override"] }
 
 [dev-dependencies]
 anyhow.workspace = true
