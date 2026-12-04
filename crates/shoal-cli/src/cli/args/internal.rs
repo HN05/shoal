@@ -43,10 +43,10 @@ pub enum InternalCommand {
     /// names after a plan tool call; Shoal's agent hooks call it.
     Plan(PlanArgs),
     /// Report what the tool call whose hook event of an agent with this
-    /// integration stdin carries changes, and print the changes Shoal could
+    /// integration stdin carries changes, and print the edits Shoal could
     /// not tell were the agent's as hook context; Shoal's agent hooks call
     /// it before and after tool calls.
-    Change(ChangeArgs),
+    Edit(EditHookArgs),
     /// Record a refused shell call of an agent with this integration that
     /// combines a `shoal` command with others, or print the note it needs
     /// after its batch, as the hook event on stdin says; Shoal's agent hooks
@@ -233,7 +233,7 @@ pub struct PlanArgs {
 }
 
 #[derive(Debug, Args)]
-pub struct ChangeArgs {
+pub struct EditHookArgs {
     /// The integration whose hook event stdin carries.
     #[arg(long)]
     pub integration: crate::ai::IntegrationKind,
@@ -620,8 +620,8 @@ impl LeafCommand for PlanArgs {
     type Output = Text;
 }
 
-impl LeafCommand for ChangeArgs {
-    const PATH: &'static [&'static str] = internal!("change");
+impl LeafCommand for EditHookArgs {
+    const PATH: &'static [&'static str] = internal!("edit");
     type Output = Text;
 }
 

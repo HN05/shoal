@@ -200,7 +200,7 @@ pub(crate) fn edits(
     let mut group = json!({ "hooks": [{
         "type": "command",
         "command": format!(
-            "{shoal} internal change --integration {} 2>/dev/null || true",
+            "{shoal} internal edit --integration {} 2>/dev/null || true",
             crate::shell::quote(&[integration.as_str()])
         ),
         "timeout": EDIT_TIMEOUT.as_secs(),

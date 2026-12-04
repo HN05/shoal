@@ -1,4 +1,4 @@
-//! `shoal changes` and `shoal diff --thread`.
+//! `shoal edits` and `shoal diff --thread`.
 mod diffs;
 mod listing;
 

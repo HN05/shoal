@@ -87,7 +87,7 @@ fn a_chat_agent_runs_a_workspace_agents_hooks_without_what_needs_a_worktree() {
     // A chat changes no files of its own.
     for event in ["PreToolUse", "PostToolUse", "PostToolUseFailure"] {
         let groups = shared[event].as_array_mut().unwrap();
-        let reports = |group: &Value| group.to_string().contains("internal change");
+        let reports = |group: &Value| group.to_string().contains("internal edit");
         assert!(groups.iter().any(reports), "{event}");
         groups.retain(|group| !reports(group));
     }
@@ -108,7 +108,7 @@ fn claude_codes_own_timer_tools_are_refused_with_shoals_timer() {
         let settings = settings_of(&Claude.hook_args(space, false).unwrap());
         let groups = settings["hooks"]["PreToolUse"].as_array().unwrap();
         let refusals: Vec<&Value> = (groups.iter())
-            .filter(|group| !group.to_string().contains("internal change"))
+            .filter(|group| !group.to_string().contains("internal edit"))
             .collect();
         let [group] = refusals.as_slice() else {
             panic!("{groups:?}");

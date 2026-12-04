@@ -1,5 +1,5 @@
-//! `shoal changes`, `claim` and `unclaim`.
-use crate::cli::args::coordination::{ChangesArgs, ChangesClaimArgs, ChangesUnclaimArgs};
+//! `shoal edits`, `claim` and `unclaim`.
+use crate::cli::args::coordination::{EditsArgs, EditsClaimArgs, EditsUnclaimArgs};
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceNumber;
@@ -19,23 +19,23 @@ use crate::{
     client::edits,
 };
 
-impl LeafCommand for ChangesArgs {
-    const PATH: &'static [&'static str] = &["changes"];
+impl LeafCommand for EditsArgs {
+    const PATH: &'static [&'static str] = &["edits"];
     type Output = Vec<Edit>;
 }
 
-impl LeafCommand for ChangesClaimArgs {
-    const PATH: &'static [&'static str] = &["changes", "claim"];
+impl LeafCommand for EditsClaimArgs {
+    const PATH: &'static [&'static str] = &["edits", "claim"];
     type Output = Vec<Edit>;
 }
 
-impl LeafCommand for ChangesUnclaimArgs {
-    const PATH: &'static [&'static str] = &["changes", "unclaim"];
+impl LeafCommand for EditsUnclaimArgs {
+    const PATH: &'static [&'static str] = &["edits", "unclaim"];
     type Output = Vec<Edit>;
 }
 
 pub(in crate::cli::commands) async fn list(
-    ctx: &CommandContext<ChangesArgs>,
+    ctx: &CommandContext<EditsArgs>,
     thread: Option<ThreadNumber>,
     space: Option<SpaceSelector>,
 ) -> Result<i32> {
@@ -61,7 +61,7 @@ pub(in crate::cli::commands) async fn list(
 }
 
 pub(in crate::cli::commands) async fn claim(
-    ctx: &CommandContext<ChangesClaimArgs>,
+    ctx: &CommandContext<EditsClaimArgs>,
     numbers: Vec<EditNumber>,
     thread: Option<ThreadNumber>,
     space: Option<SpaceSelector>,
@@ -77,7 +77,7 @@ pub(in crate::cli::commands) async fn claim(
 }
 
 pub(in crate::cli::commands) async fn unclaim(
-    ctx: &CommandContext<ChangesUnclaimArgs>,
+    ctx: &CommandContext<EditsUnclaimArgs>,
     numbers: Vec<EditNumber>,
     space: Option<SpaceSelector>,
 ) -> Result<i32> {

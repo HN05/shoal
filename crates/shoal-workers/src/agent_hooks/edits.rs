@@ -1,4 +1,4 @@
-//! `shoal internal change`: the hook an agent runs around its tool calls to
+//! `shoal internal edit`: the hook an agent runs around its tool calls to
 //! report what each edits.
 use anyhow::Result;
 use shoal_protocol::edits::Edit;
@@ -34,7 +34,7 @@ fn question(mixed: &[Edit]) -> String {
     }
     let numbers: Vec<String> = mixed.iter().map(|edit| edit.number.to_string()).collect();
     text.push_str(&format!(
-        "\nRun `shoal changes claim {}` with those you made and `shoal changes unclaim` with the others; unanswered ones stay uncertain.",
+        "\nRun `shoal edits claim {}` with those you made and `shoal edits unclaim` with the others; unanswered ones stay uncertain.",
         numbers.join(" ")
     ));
     text

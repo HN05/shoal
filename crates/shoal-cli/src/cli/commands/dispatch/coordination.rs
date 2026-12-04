@@ -3,7 +3,7 @@ use anyhow::{Context as _, Result};
 use crate::cli::{
     args::{
         coordination::{
-            AlertCommand, ChangeCommand, ChangesArgs, CoordinationCommand, DoneArgs, FilesArgs,
+            AlertCommand, CoordinationCommand, DoneArgs, EditCommand, EditsArgs, FilesArgs,
             FilesCommand, SendArgs,
         },
         threads::ThreadCommand,
@@ -20,7 +20,7 @@ pub(in crate::cli::commands) async fn run(
     match command {
         CoordinationCommand::Send(args) => send_args(ctx, args).await,
         CoordinationCommand::Thread { command } => thread(ctx, command).await,
-        CoordinationCommand::Changes(args) => changes_args(ctx, args).await,
+        CoordinationCommand::Edits(args) => edits_args(ctx, args).await,
         CoordinationCommand::Alert { command } => match command {
             AlertCommand::List(args) => alerts::list(&ctx.typed(&args), args).await,
             AlertCommand::Withdraw(args) => {
@@ -109,22 +109,22 @@ async fn send_args(ctx: Context, args: SendArgs) -> Result<i32> {
     }
 }
 
-async fn changes_args(ctx: Context, mut args: ChangesArgs) -> Result<i32> {
+async fn edits_args(ctx: Context, mut args: EditsArgs) -> Result<i32> {
     match args.command.take() {
         None => {
             let ctx = ctx.typed(&args);
             let space = ui::given_space(&ctx, args.space, args.by_item).await?;
             edits::list(&ctx, args.thread, space).await
         }
-        Some(ChangeCommand::Claim(claim)) => {
+        Some(EditCommand::Claim(claim)) => {
             let ctx = ctx.typed(&claim);
             let space = ui::given_space(&ctx, claim.space, claim.by_item).await?;
-            edits::claim(&ctx, claim.changes, claim.thread, space).await
+            edits::claim(&ctx, claim.edits, claim.thread, space).await
         }
-        Some(ChangeCommand::Unclaim(unclaim)) => {
+        Some(EditCommand::Unclaim(unclaim)) => {
             let ctx = ctx.typed(&unclaim);
             let space = ui::given_space(&ctx, unclaim.space, unclaim.by_item).await?;
-            edits::unclaim(&ctx, unclaim.changes, space).await
+            edits::unclaim(&ctx, unclaim.edits, space).await
         }
     }
 }
@@ -236,12 +236,12 @@ async fn thread(ctx: Context, command: ThreadCommand) -> Result<i32> {
         ThreadCommand::Add(args) => {
             let ctx = ctx.typed(&args);
             let space = ui::given_space(&ctx, args.space, args.by_item).await?;
-            threads::add(&ctx, args.thread, args.changes, space).await
+            threads::add(&ctx, args.thread, args.edits, space).await
         }
         ThreadCommand::Remove(args) => {
             let ctx = ctx.typed(&args);
             let space = ui::given_space(&ctx, args.space, args.by_item).await?;
-            threads::remove(&ctx, args.thread, args.changes, space).await
+            threads::remove(&ctx, args.thread, args.edits, space).await
         }
     }
 }

@@ -1,7 +1,7 @@
 use crate::cli::{
     args::{
         coordination::{
-            AlertCommand, ChangeCommand, ChangesArgs, CoordinationCommand, DoneArgs, FilesAddArgs,
+            AlertCommand, CoordinationCommand, DoneArgs, EditCommand, EditsArgs, FilesAddArgs,
             FilesArgs, FilesCommand, PriorityArgs, ProgressArgs, SendArgs,
         },
         threads::{ThreadCommand, ThreadOpenArgs},
@@ -48,9 +48,9 @@ pub(super) fn acting(command: &CoordinationCommand) -> Option<Acting> {
         }
         CoordinationCommand::Done(DoneArgs { undo: true, .. }) => spaces::undoing(),
         CoordinationCommand::Done(_) => spaces::marking(),
-        // Changes and alerts are the caller's own or picked by number.
-        CoordinationCommand::Changes(ChangesArgs {
-            command: None | Some(ChangeCommand::Claim(_) | ChangeCommand::Unclaim(_)),
+        // Edits and alerts are the caller's own or picked by number.
+        CoordinationCommand::Edits(EditsArgs {
+            command: None | Some(EditCommand::Claim(_) | EditCommand::Unclaim(_)),
             ..
         })
         | CoordinationCommand::Alert {

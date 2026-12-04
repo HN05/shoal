@@ -20,13 +20,13 @@ pub enum CoordinationCommand {
         #[command(subcommand)]
         command: crate::cli::args::threads::ThreadCommand,
     },
-    /// List your space's latest changes, numbered, each with who made it
-    /// and its thread, or say who made changes.
+    /// List your space's latest edits, numbered, each with who made it
+    /// and its thread, or say who made edits.
     ///
-    /// Shoal records what your agent's tools change; claim the changes it
-    /// could not tell were yours and unclaim those you did not make.
+    /// Shoal records what your agent's tools change as edits; claim the
+    /// edits it could not tell were yours and unclaim those you did not make.
     #[command(args_conflicts_with_subcommands = true)]
-    Changes(ChangesArgs),
+    Edits(EditsArgs),
     /// List, withdraw or clear alerts.
     Alert {
         #[command(subcommand)]
@@ -77,7 +77,7 @@ pub struct SendArgs {
     /// post in the thread named first, which a prompt in your
     /// conversation answers, or else as the alert. A prompt the user
     /// submits during the turn drops it.
-    #[arg(long, conflicts_with_all = ["body_file", "code", "changes", "ui", "choices", "action", "wait", "resume"])]
+    #[arg(long, conflicts_with_all = ["body_file", "code", "edits", "ui", "choices", "action", "wait", "resume"])]
     pub in_chat: bool,
     /// Attach a file, such as a screenshot or log, as PATH or
     /// PATH#TITLE, which Shoal copies where the recipient can read it;
@@ -112,13 +112,13 @@ pub struct SendArgs {
 }
 
 #[derive(Debug, Args)]
-pub struct ChangesArgs {
+pub struct EditsArgs {
     #[command(subcommand)]
-    pub command: Option<ChangeCommand>,
-    /// List this thread's changes instead, such as 3.4.
+    pub command: Option<EditCommand>,
+    /// List this thread's edits instead, such as 3.4.
     #[arg(long, conflicts_with = "ItemSpace")]
     pub thread: Option<shoal_protocol::threads::ThreadNumber>,
-    /// Space, a workspace, whose changes to list; defaults to your own.
+    /// Space, a workspace, whose edits to list; defaults to your own.
     #[arg(short = 's', long, conflicts_with = "thread")]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -394,25 +394,25 @@ pub struct SleepTimerArgs {
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
-pub enum ChangeCommand {
-    /// Say you made these changes, and with --thread which thread they are
+pub enum EditCommand {
+    /// Say you made these edits, and with --thread which thread they are
     /// for.
-    Claim(ChangesClaimArgs),
-    /// Say you did not make these changes, which takes them out of their
+    Claim(EditsClaimArgs),
+    /// Say you did not make these edits, which takes them out of their
     /// thread.
-    Unclaim(ChangesUnclaimArgs),
+    Unclaim(EditsUnclaimArgs),
 }
 
 #[derive(Debug, Args)]
-pub struct ChangesClaimArgs {
-    /// Change numbers, as shoal changes lists them, such as 12, or 3.12
-    /// for change 12 of space 3.
+pub struct EditsClaimArgs {
+    /// Edit numbers, as shoal edits lists them, such as 12, or 3.12
+    /// for edit 12 of space 3.
     #[arg(required = true)]
-    pub changes: Vec<shoal_protocol::edits::EditNumber>,
+    pub edits: Vec<shoal_protocol::edits::EditNumber>,
     /// Thread they are for, such as 3.4, out of any other.
     #[arg(long)]
     pub thread: Option<shoal_protocol::threads::ThreadNumber>,
-    /// Space whose changes bare numbers name; defaults to your own.
+    /// Space whose edits bare numbers name; defaults to your own.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -420,11 +420,11 @@ pub struct ChangesClaimArgs {
 }
 
 #[derive(Debug, Args)]
-pub struct ChangesUnclaimArgs {
-    /// Change numbers, as shoal changes lists them.
+pub struct EditsUnclaimArgs {
+    /// Edit numbers, as shoal edits lists them.
     #[arg(required = true)]
-    pub changes: Vec<shoal_protocol::edits::EditNumber>,
-    /// Space whose changes bare numbers name; defaults to your own.
+    pub edits: Vec<shoal_protocol::edits::EditNumber>,
+    /// Space whose edits bare numbers name; defaults to your own.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]

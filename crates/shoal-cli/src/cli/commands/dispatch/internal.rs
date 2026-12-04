@@ -38,7 +38,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             let report = (args.state, args.ends_turn);
             agent_hooks::turns::report_state(ctx.caller(), &ctx, args.space, report).await
         }
-        InternalCommand::Change(ChangeArgs { integration }) => {
+        InternalCommand::Edit(EditHookArgs { integration }) => {
             agent_hooks::edits::report(&ctx.paths, integration).await
         }
         InternalCommand::RefusedCall(RefusedCallArgs { integration }) => {

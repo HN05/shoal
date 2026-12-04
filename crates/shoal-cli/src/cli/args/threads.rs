@@ -31,13 +31,13 @@ pub enum ThreadCommand {
     /// opener resolves it, or its holder one Shoal opened, such as a
     /// review's finding.
     Resolve(ThreadResolveArgs),
-    /// Say which thread your changes from now on are for, until the next
+    /// Say which thread your edits from now on are for, until the next
     /// switch or the thread is resolved; without a thread, show the one
     /// they are for, or pick one on a terminal.
     Switch(ThreadSwitchArgs),
-    /// Put changes into a thread, out of any other.
+    /// Put edits into a thread, out of any other.
     Add(ThreadAddArgs),
-    /// Take changes out of a thread.
+    /// Take edits out of a thread.
     Remove(ThreadRemoveArgs),
     /// Choose a thread to read and reply to on a terminal, else list them.
     List(ThreadListArgs),
@@ -112,10 +112,10 @@ pub struct ThreadSwitchArgs {
     /// open thread your space takes part in.
     #[arg(conflicts_with = "none")]
     pub thread: Option<ThreadNumber>,
-    /// Your changes from now on are for no thread.
+    /// Your edits from now on are for no thread.
     #[arg(long)]
     pub none: bool,
-    /// Space, a workspace or chat, whose agent's changes to switch;
+    /// Space, a workspace or chat, whose agent's edits to switch;
     /// defaults to your own.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
@@ -127,11 +127,11 @@ pub struct ThreadSwitchArgs {
 pub struct ThreadAddArgs {
     /// Thread number, such as 3.4, or 4 for one of your own space.
     pub thread: ThreadNumber,
-    /// Change numbers, as shoal changes lists them, such as 12, or 3.12
-    /// for change 12 of space 3.
+    /// Edit numbers, as shoal edits lists them, such as 12, or 3.12
+    /// for edit 12 of space 3.
     #[arg(required = true)]
-    pub changes: Vec<EditNumber>,
-    /// Space whose changes bare numbers name; defaults to your own.
+    pub edits: Vec<EditNumber>,
+    /// Space whose edits bare numbers name; defaults to your own.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -142,10 +142,10 @@ pub struct ThreadAddArgs {
 pub struct ThreadRemoveArgs {
     /// Thread number, such as 3.4, or 4 for one of your own space.
     pub thread: ThreadNumber,
-    /// Change numbers, as shoal changes lists them.
+    /// Edit numbers, as shoal edits lists them.
     #[arg(required = true)]
-    pub changes: Vec<EditNumber>,
-    /// Space whose changes bare numbers name; defaults to your own.
+    pub edits: Vec<EditNumber>,
+    /// Space whose edits bare numbers name; defaults to your own.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -222,11 +222,11 @@ pub struct PostArgs {
     /// receives each at its lines then; --attach sends a copy instead.
     #[arg(long, value_name = "PATH[:FIRST-LAST]", value_hint = clap::ValueHint::FilePath)]
     pub code: Vec<CodeArg>,
-    /// Changes, as shoal changes numbers them, that the post points at,
-    /// such as 12,14, or 3.12 for change 12 of space 3; the other side
+    /// Edits, as shoal edits numbers them, that the post points at,
+    /// such as 12,14, or 3.12 for edit 12 of space 3; the other side
     /// receives their diff where their code is then.
-    #[arg(long, value_name = "CHANGES", value_delimiter = ',')]
-    pub changes: Vec<EditNumber>,
+    #[arg(long, value_name = "EDITS", value_delimiter = ',')]
+    pub edits: Vec<EditNumber>,
     /// Wait for the other side's next post and print it.
     #[arg(long)]
     pub wait: bool,
@@ -243,7 +243,7 @@ impl PostArgs {
             || !self.choices.is_empty()
             || self.action.is_some()
             || !self.code.is_empty()
-            || !self.changes.is_empty()
+            || !self.edits.is_empty()
             || self.wait
             || self.resume.is_some()
     }

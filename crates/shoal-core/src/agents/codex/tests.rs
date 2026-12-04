@@ -65,7 +65,7 @@ fn hook_groups(args: &[OsString]) -> BTreeMap<String, Vec<toml::Value>> {
 fn without_change_reports(
     groups: BTreeMap<String, Vec<toml::Value>>,
 ) -> BTreeMap<String, Vec<toml::Value>> {
-    let reports = |group: &toml::Value| group.to_string().contains("internal change");
+    let reports = |group: &toml::Value| group.to_string().contains("internal edit");
     (groups.into_iter())
         .map(|(event, groups)| {
             (
