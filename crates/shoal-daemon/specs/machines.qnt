@@ -377,15 +377,17 @@ module machines {
 
   // `shoal restore` reopens a record whose move, if any, settled as kept
   // (`settle_record_moves`), and lists it here again unless another
-  // machine has it, which would make the restore a takeover. The spec
-  // counts a claim the hub took, as the design does, where the code reads
-  // only the directory's owner (#4696).
+  // machine has it, which would make the restore a takeover, or the hub
+  // hands it over to another machine. The spec counts a claim the hub
+  // took and a hand-over under way, as the design does, where the code
+  // reads only the directory's owner (#4696).
   def mayRestore(m: str): bool = and {
     at(m).here == Record,
     at(m).move == NoMove,
     at(m).importing == NoImport,
     serving(at(m)),
     hub.listed == NONE or hub.listed == m,
+    not(handedElsewhere(m)),
   }
 
   action restores(m: str): bool = all {
@@ -1266,4 +1268,26 @@ module machines {
       .then(linkDrops("laptop"))
       .then(takesOver("desk"))
       .fail()
+
+  // The desk removes the space its hand-over imports, and the laptop
+  // removes its own copy: the laptop restores its record only once the
+  // hand-over's answer has it retire that copy.
+  run aRestoreWaitsForAHandOverElsewhereTest =
+    init
+      .then(begins("laptop"))
+      .then(uploadBegins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(leaves("laptop"))
+      .then(wordArrives("laptop", true))
+      .then(continues("laptop"))
+      .then(imports("laptop"))
+      .then(removes("desk"))
+      .then(stays("laptop"))
+      .then(retires("laptop"))
+      .then(removes("laptop"))
+      .expect(hub.listed == NONE and not(mayRestore("laptop")) and invariants)
+      .then(continued("laptop", true))
+      .then(retires("laptop"))
+      .then(restores("laptop"))
+      .expect(hub.listed == "laptop" and at("laptop").here == Live and invariants)
 }
