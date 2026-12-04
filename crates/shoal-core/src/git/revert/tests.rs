@@ -34,6 +34,7 @@ async fn revert_cases() {
     missing_pr_commits_are_fetched_from_the_head_ref().await;
     conflicting_reverts_report_their_paths_and_abort_cleanly().await;
     changes_to_tracked_files_refuse_the_revert().await;
+    the_commit_takes_the_profile_and_skips_hooks().await;
 }
 
 /// A repository whose `topic` branch adds `a` and then `b` to `main`, which
@@ -81,9 +82,8 @@ fn merged<'a>(merge_commit: &'a CommitId, commits: &'a [CommitId]) -> Merged<'a>
     }
 }
 
-/// Run each command in `repo`, as the workspace's tracked commands run.
 async fn reverted(repo: &Path, merge: &Merge, message: &str) -> Result<Reverted> {
-    revert(repo, merge, message).await
+    revert(repo, merge, message, &[]).await
 }
 
 async fn merge_commits_revert_against_their_first_parent() {
@@ -255,6 +255,30 @@ async fn changes_to_tracked_files_refuse_the_revert() {
     git(&repo, &["add", "tracked"]);
     assert!(reverted(&repo, &merge, "Revert").await.is_err());
     assert_eq!(git(&repo, &["log", "-1", "--format=%s"]), "Merge topic\n");
+}
+
+async fn the_commit_takes_the_profile_and_skips_hooks() {
+    let (_root, repo) = with_topic();
+    let commits = topic_commits(&repo);
+    git(&repo, &["merge", "--no-ff", "-m", "Merge topic", "topic"]);
+    let merge = Merge::of(&repo, &merged(&head(&repo), &commits))
+        .await
+        .unwrap();
+    // A hook that refuses every commit, which the revert never runs.
+    let hook = repo.join(".git/hooks/pre-commit");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let profile = [
+        ("user.name".to_owned(), "Profile".to_owned()),
+        ("user.email".to_owned(), "profile@example.com".to_owned()),
+    ];
+    let outcome = revert(&repo, &merge, "Revert", &profile).await.unwrap();
+    assert_eq!(outcome, Reverted::Committed);
+    assert_eq!(
+        git(&repo, &["log", "-1", "--format=%an <%ae>"]),
+        "Profile <profile@example.com>\n"
+    );
 }
 
 #[test]

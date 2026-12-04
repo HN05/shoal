@@ -84,11 +84,17 @@ pub enum Reverted {
 }
 
 /// Revert `merge` in the worktree at `repo` and commit the result with
-/// `message`, abandoning a revert that conflicts. Changes to tracked files,
-/// such as a setup's, would join the revert, so they refuse it, as does a
-/// revert that changes nothing.
-pub async fn revert(repo: &Path, merge: &Merge, message: &str) -> Result<Reverted> {
-    let run = |command| run_in(repo, command);
+/// `message`, abandoning a revert that conflicts. Each Git command takes the
+/// `profile` settings, such as the identity the commit records. Changes to
+/// tracked files, such as a setup's, would join the revert, so they refuse
+/// it, as does a revert that changes nothing.
+pub async fn revert(
+    repo: &Path,
+    merge: &Merge,
+    message: &str,
+    profile: &[(String, String)],
+) -> Result<Reverted> {
+    let run = |command| run_in(repo, profile, command);
     ensure!(
         !has_tracked_changes(repo).await?,
         "the worktree has changes to tracked files, which the revert would include"
@@ -114,9 +120,14 @@ pub async fn revert(repo: &Path, merge: &Merge, message: &str) -> Result<Reverte
 }
 
 /// The exit code of `command`, a Git command that changes the worktree at
-/// `repo`, whose failure a conflict may explain.
-async fn run_in(repo: &Path, command: Vec<OsString>) -> Result<i32> {
-    let mut git = git::command(repo);
+/// `repo` under the `profile` settings, whose failure a conflict may
+/// explain. It runs without hooks: one that calls Shoal would wait on the
+/// reservation the revert holds.
+async fn run_in(repo: &Path, profile: &[(String, String)], command: Vec<OsString>) -> Result<i32> {
+    let mut git = git::isolated_command(repo);
+    for (key, value) in profile {
+        git.arg("-c").arg(format!("{key}={value}"));
+    }
     // Each command begins with Git's program, which `command` names.
     git.args(command.iter().skip(1));
     let output = git::bounded(git).capture().await?;

@@ -4,7 +4,8 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::forge::items::revert::MergedPull;
 use crate::{git, model::Workspace, state::WorkspaceState};
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
+use shoal_core::config::git_profiles::Git as Profiles;
 use shoal_protocol::space_names::SpaceSelector;
 
 use git::revert::{Merge, Merged, Reverted};
@@ -52,7 +53,38 @@ impl Spaces {
             head_ref: merged.head_ref.as_deref(),
         };
         let merge = Merge::of(&workspace.path, &facts).await?;
-        outcome(git::revert::revert(&workspace.path, &merge, message).await?)
+        let profile = self.publish_profile(daemon, workspace).await?;
+        outcome(git::revert::revert(&workspace.path, &merge, message, &profile).await?)
+    }
+
+    /// The settings of the workspace's `agent.git_profile`, which every
+    /// publish's Git commands take, so the revert commits as a published
+    /// change would.
+    async fn publish_profile(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+    ) -> Result<Vec<(String, String)>> {
+        let config = self.config.current();
+        let settings = daemon
+            .settings()
+            .workspace_settings_from(&config, workspace)
+            .await?;
+        profile_settings(
+            &config.machine.git_profiles,
+            settings.agent.git_profile.as_deref(),
+        )
+    }
+}
+
+/// The settings of the Git profile `name` names among `profiles`; none
+/// without one.
+fn profile_settings(profiles: &Profiles, name: Option<&str>) -> Result<Vec<(String, String)>> {
+    match name {
+        Some(name) => (profiles.profile(name))
+            .and_then(|profile| profile.settings())
+            .with_context(|| format!("agent.git_profile {name}")),
+        None => Ok(Vec::new()),
     }
 }
 
