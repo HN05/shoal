@@ -1096,6 +1096,17 @@ module spaces {
     },
   }
 
+  // A same-boot agent whose wrapper ended without reporting its stop waits
+  // for `shoal resume` once its processes are proven stopped, whatever
+  // session it had: its user may have quit it (`save_for_resume`).
+  action wrapperEndsUnreported(s: str): bool = all {
+    agentOf(s) == Unknown,
+    st' = { ...st,
+      agent: setAgent(s, Stopped(UserStop)),
+      wrapperWaits: st.wrapperWaits.set(s, false),
+    },
+  }
+
   // ---- Work
 
   // A space's agent records blockers whatever its state; a coordinator
@@ -1270,6 +1281,7 @@ module spaces {
       daemonCrashes(m),
       wrapperReattaches(s, turn),
       earlierBoot(s, flag),
+      wrapperEndsUnreported(s),
       rebootEndsAWaitingWrapper(s),
       waitingWrapperReattaches(s),
       blockerAdded(s),
@@ -2026,6 +2038,14 @@ module spaces {
       .expect(hasExecution("solo"))
       .then(daemonCrashes("m1"))
       .expect(hasExecution("solo"))
+
+  // A wrapper that ended unreported in this boot leaves its agent to the
+  // user, where an earlier boot's agent with a session comes back.
+  run unreportedEndWaitsForResumeTest =
+    init.then(soloRuns)
+      .then(daemonCrashes("m1"))
+      .then(wrapperEndsUnreported("solo"))
+      .expect(agentOf("solo") == Stopped(UserStop) and not(hasExecution("solo")))
 
   run earlierBootLeavesNoWrapperTest =
     init.then(soloRuns)
