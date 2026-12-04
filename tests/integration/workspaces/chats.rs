@@ -317,7 +317,7 @@ fn a_chat_a_signal_saved_between_turns_waits_then_comes_back_in_its_place() {
 fn chat_kinds(fixture: &Fixture) -> Vec<String> {
     journal(fixture)
         .into_iter()
-        .filter(|event| event["space_kind"] == "chat")
+        .filter(|event| event.get("worktree").is_none())
         .map(|event| event["kind"].as_str().unwrap().to_owned())
         .filter(|kind| ["created", "renamed", "removed"].contains(&kind.as_str()))
         .collect()
@@ -327,7 +327,7 @@ fn chat_kinds(fixture: &Fixture) -> Vec<String> {
 fn chat_created(fixture: &Fixture) -> Value {
     journal(fixture)
         .into_iter()
-        .find(|event| event["kind"] == "created" && event["space_kind"] == "chat")
+        .find(|event| event["kind"] == "created" && event.get("worktree").is_none())
         .unwrap()
 }
 
@@ -752,7 +752,7 @@ pub(crate) fn after_temp_dirs<S: AsRef<str>>(args: &[S]) -> &[S] {
 fn a_waiting_chat_from_a_terminal_is_recorded_at_once() {
     let fixture = Fixture::with_config(Some(
         "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n\
-         [modes.pair]\nkind = 'chat'\n\
+         [modes.pair]\nworktree = false\n\
          [agents.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
     let repo = fixture.repo.to_str().unwrap();
@@ -785,7 +785,7 @@ fn a_waiting_chat_from_a_terminal_is_recorded_at_once() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|space| space["kind"] == "chat");
+        .find(|space| space.get("path").is_none());
     let chat = chat.unwrap_or_else(|| panic!("{chats}"));
     assert!(
         transcript.contains(&format!("Queued chat {},", chat["number"])),
@@ -915,13 +915,13 @@ fn chat_runs_the_agent_in_the_checkout_in_a_labelled_zmx_session() {
     );
     // Chats are not workspace executions: the list has the chat alone.
     let listed = fixture.ok(&["list"]);
-    let kinds: Vec<_> = listed
+    let owners: Vec<_> = listed
         .as_array()
         .unwrap()
         .iter()
-        .map(|space| &space["kind"])
+        .map(|space| space.get("path").is_some())
         .collect();
-    assert_eq!(kinds, ["chat"], "{listed}");
+    assert_eq!(owners, [false], "{listed}");
 
     // Inside a session the agent runs in place, labelling that session, and
     // a later chat starts another one instead of reusing it.
@@ -1042,7 +1042,7 @@ fn workspaces_belong_to_the_chat_that_opened_them() {
     let added: Value =
         serde_json::from_str(&fs::read_to_string(home.join("chat-add")).unwrap()).unwrap();
     assert_eq!(added["parent"]["id"], *chat, "{added}");
-    assert_eq!(added["parent"]["kind"], "chat", "{added}");
+    assert_eq!(added["parent"].get("worktree"), None, "{added}");
     // Its creation names the chat as its parent.
     let created = journal(&fixture)
         .into_iter()
@@ -1071,8 +1071,8 @@ fn workspaces_belong_to_the_chat_that_opened_them() {
     assert_eq!(
         listed["children"],
         serde_json::json!([{
-            "id": added["id"], "name": "chat-worker", "kind": "workspace",
-            "branch": added["branch"],
+            "id": added["id"], "name": "chat-worker",
+            "worktree": {"branch": added["branch"]},
         }])
     );
     // `list` shows the workspace under its chat.
@@ -1180,7 +1180,7 @@ fn a_workspace_a_chat_opens_is_below_it_and_in_its_repository() {
     // One parent link names the chat or the workspace above, of either kind.
     let opened = fixture.ok(&["status", &fixture.id("opened")]);
     assert_eq!(opened["workspace"]["parent"]["id"], chat.as_str());
-    assert_eq!(opened["workspace"]["parent"]["kind"], "chat");
+    assert_eq!(opened["workspace"]["parent"].get("worktree"), None);
     assert_eq!(opened["workspace"]["children"][0]["name"], "below");
     let chats = fixture.ok(&["list", "--chats"]);
     let listed = chats
@@ -1428,7 +1428,7 @@ run remove rm "$below" --yes --wait
     let chats = fixture.ok(&["list", "--chats"]);
     assert_eq!(chats[0]["name"], "renamed", "{chats}");
     let names: Vec<_> = (fixture.ok(&["list"]).as_array().unwrap().iter())
-        .filter(|space| space["kind"] == "workspace")
+        .filter(|space| space.get("path").is_some())
         .map(|workspace| workspace["name"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(names, ["outside"]);
@@ -1808,9 +1808,9 @@ fn control_any_space_opens_any_kind_of_child() {
         found.unwrap_or_else(|| panic!("{name}: {chats}")).clone()
     };
     assert_eq!(parent(&chat("sub")).as_deref(), Some("parent"), "{chats}");
-    assert_eq!(chat("sub")["parent"]["kind"], "workspace");
+    assert!(chat("sub")["parent"]["worktree"].is_object());
     assert_eq!(parent(&chat("nested")).as_deref(), Some("sub"), "{chats}");
-    assert_eq!(chat("nested")["parent"]["kind"], "chat");
+    assert_eq!(chat("nested")["parent"].get("worktree"), None);
     // Removing the workspace takes every space below it, deepest first.
     let removed = fixture.ok(&["rm", "--wait", &fixture.id("parent"), "--yes"]);
     let children: Vec<_> = (removed["children"].as_array().unwrap().iter())
@@ -2062,12 +2062,15 @@ fn a_chat_runs_in_a_workspaces_worktree_and_goes_with_it() {
     assert_eq!(chat["workdir"]["workspace"]["name"], "worker", "{chats}");
     let id = chat["id"].as_str().unwrap();
     assert_eq!(fs::read_to_string(home.join("chat-id")).unwrap().trim(), id);
-    // The whole list names each space's kind and where it works: the
-    // chat in the worktree it does not own.
+    // The whole list says which space owns a worktree and where each
+    // works: the chat in the worktree it does not own.
     let listed = fixture.ok(&["list"]);
     let spaces = listed.as_array().unwrap();
-    let kinds: Vec<_> = spaces.iter().map(|space| &space["kind"]).collect();
-    assert_eq!(kinds, ["workspace", "chat"], "{listed}");
+    let owners: Vec<_> = spaces
+        .iter()
+        .map(|space| space.get("path").is_some())
+        .collect();
+    assert_eq!(owners, [true, false], "{listed}");
     for space in spaces {
         assert_eq!(space["workdir"]["path"], spaces[0]["path"], "{listed}");
     }
@@ -2697,7 +2700,7 @@ fn a_removed_chat_restores_under_its_id_from_the_removed_chats() {
 
     let restored = fixture.ok(&["restore", &chat, "--no-resume"]);
     let reopened = &restored["reopened"][0];
-    assert_eq!(reopened["space"]["kind"], "chat", "{restored}");
+    assert_eq!(reopened["space"].get("path"), None, "{restored}");
     assert_eq!(reopened["space"]["id"], chat.as_str(), "{restored}");
     let chats = fixture.ok(&["list", "--chats"]);
     assert_eq!(chats[0]["id"], chat.as_str(), "{chats}");

@@ -103,7 +103,7 @@ fn a_restored_agent_whose_mode_is_gone_gets_the_default_rules() {
 fn workspace() -> crate::model::Workspace {
     serde_json::from_value(serde_json::json!({
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "started_at": 0, "kind": "workspace", "workdir": {"kind": "worktree", "path": "/work/topic", "workspace": {"id": "id", "name": "topic", "branch": "topic"}},
+        "started_at": 0, "workdir": {"kind": "worktree", "path": "/work/topic", "workspace": {"id": "id", "name": "topic", "branch": "topic"}},
         "id": "id", "repository_id": "repo", "name": "topic", "branch": "topic",
         "path": "/work/topic", "state": "ready", "created_at": 0, "updated_at": 0,
         "checkout": {"state": "created", "base": {"commit": "abc"}, "git_dir": "/admin"},
@@ -121,7 +121,8 @@ fn chat(
         mode: Some(mode.into()),
         number: 1.into(),
         id: "chat-id".into(),
-        repository_id: repository_id.map(Into::into),
+        repository: repository_id
+            .map(|id| crate::model::SpaceRepository::without_worktree(id.into())),
         name: "talk".into(),
         links: Default::default(),
         review: Vec::new(),
@@ -146,7 +147,6 @@ fn chat(
         disposable: false,
         hidden: false,
         instead: Default::default(),
-        worktree: None,
     }
 }
 

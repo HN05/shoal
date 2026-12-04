@@ -360,6 +360,7 @@ impl Leases {
                 .spaces()
                 .workspace_by_id(workspace)
                 .await?
+                .repository
                 .worktree
                 .path;
             self.compose(&recorded.project, Some(&worktree))

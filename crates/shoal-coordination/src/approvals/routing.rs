@@ -488,7 +488,8 @@ impl Coordination {
         Ok(match named {
             Some(repository) => Some(repository.clone()),
             None => (daemon.spaces().space_by_id(&request.space_id).await?)
-                .repository_id
+                .repository_id()
+                .cloned()
                 .as_ref()
                 .cloned(),
         })

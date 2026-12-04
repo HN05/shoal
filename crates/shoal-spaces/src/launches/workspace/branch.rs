@@ -126,7 +126,7 @@ async fn issue_creation(
     let mut associated = None;
     for workspace in workspaces
         .iter()
-        .filter(|workspace| workspace.repository() == &repo.id)
+        .filter(|workspace| workspace.repository_id() == &repo.id)
     {
         if (workspace.links.issues.iter()).any(|issue| issue.url == *issue_url) {
             ensure!(
@@ -146,10 +146,9 @@ async fn issue_creation(
         return Ok(creation);
     }
     let local = BranchName::from(name.as_str());
-    if let Some(workspace) = workspaces
-        .iter()
-        .find(|workspace| workspace.repository() == &repo.id && workspace.branch() == Some(&local))
-    {
+    if let Some(workspace) = workspaces.iter().find(|workspace| {
+        workspace.repository_id() == &repo.id && workspace.branch() == Some(&local)
+    }) {
         ensure_reopens(workspace)?;
     } else if git::ref_exists(&repo.path, &git::local_ref(&local)).await? {
         git::existing_branch::ensure_not_checked_out(&repo.path, &local).await?;

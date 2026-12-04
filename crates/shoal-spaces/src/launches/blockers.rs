@@ -41,7 +41,7 @@ impl<'a> AgentWork<'a> {
     /// Of the existing `workspace`'s worker, on its assigned issue.
     pub fn of(workspace: &'a Workspace) -> Self {
         Self {
-            repository: Some(workspace.repository()),
+            repository: Some(workspace.repository_id()),
             issue: (workspace.links.issue()).map(|issue| &issue.url),
         }
     }
@@ -167,7 +167,7 @@ impl Spaces {
         // Another machine's space, and space 0, read through the checkout
         // here.
         let own = self.find_space(&caller.space_id).await?;
-        Ok(match own.and_then(|space| space.repository_id) {
+        Ok(match own.and_then(|space| space.repository_id().cloned()) {
             Some(own_repository) if own_repository == *repository => {
                 ItemContext::space(SpaceSelector::id(&caller.space_id))
             }

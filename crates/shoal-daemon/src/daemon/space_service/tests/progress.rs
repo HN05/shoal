@@ -9,7 +9,7 @@ use crate::{
         scope::{self, Caller},
         test_support::{manager, repository},
     },
-    model::{SpaceKind, Workspace},
+    model::Workspace,
     protocol::AgentMethod,
 };
 
@@ -146,10 +146,8 @@ async fn a_chats_progress_is_its_own_and_goes_with_it() {
         })
         .collect();
     assert_eq!(events.len(), 1);
-    assert_eq!(
-        (&events[0].space_id, events[0].space_kind()),
-        (&chat.id, SpaceKind::Chat)
-    );
+    assert_eq!(events[0].space_id, chat.id);
+    assert_eq!(events[0].worktree, None);
     assert_eq!(events[0].repository_id.as_ref(), Some(&repo.id));
 
     let id = chat.id.clone();

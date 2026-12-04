@@ -285,7 +285,7 @@ async fn a_chat_without_a_repository_splits_a_copy_in_the_copied_repository() {
         checkpoint: None,
     };
     // Its agent's mode resolves in the copied repository, which defines it.
-    let config = "[modes.local]\nkind = 'workspace'\n";
+    let config = "[modes.local]\nworktree = true\n";
     (manager.write_local_config(&repository.id, Some(config.into())))
         .await
         .unwrap();
@@ -306,7 +306,7 @@ async fn a_chat_without_a_repository_splits_a_copy_in_the_copied_repository() {
     .await
     .unwrap();
     let _worker = fake::take(started.operation.as_deref().unwrap());
-    assert_eq!(started.workspace.repository(), &repository.id);
+    assert_eq!(started.workspace.repository_id(), &repository.id);
     let parent = started.workspace.parent.as_ref().map(|parent| &parent.id);
     assert_eq!(parent, Some(&chat.id));
 }

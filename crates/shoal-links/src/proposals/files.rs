@@ -101,7 +101,7 @@ impl Links {
                 .workspace_by_id(&request.space_id)
                 .await
                 .ok())
-            .and_then(|workspace| workspace.repository_id),
+            .map(|workspace| workspace.repository_id().clone()),
         }
     }
 

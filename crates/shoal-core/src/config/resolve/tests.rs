@@ -9,10 +9,10 @@ use serde_json::Value;
 const FULL: &str = "\
 git_profile = 'work'\n\
 [agent]\ndefault = 'claude'\nmodel = 'sonnet'\neffort = 'low'\nmax_heavy_running = 2\ndirs = ['/tmp', '~/cache']\ngit_profile = 'agent'\n\
-[modes.worker]\nkind = 'workspace'\nrepository = true\nrules = ['chat']\ninstructions = 'work'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'worker-next'\n[modes.worker.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nlimits = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\ncontrol_any_space = 'deny'\n[modes.chat]\nkind = 'workspace'\nrepository = true\nrules = ['worker']\ninstructions = 'talk'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'chat-next'\n[modes.chat.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nlimits = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\ncontrol_any_space = 'deny'\n\
-[modes.plan]\nkind = 'workspace'\nrepository = true\nrules = ['review']\ninstructions = 'plan'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'plan-next'\n[modes.plan.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nlimits = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\ncontrol_any_space = 'deny'\n\
-[modes.coordinate]\nkind = 'workspace'\nrepository = true\nrules = ['review']\ninstructions = 'coordinate'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'coordinate-next'\n[modes.coordinate.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nlimits = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\ncontrol_any_space = 'deny'\n\
-[modes.orchestrate]\nkind = 'chat'\nrepository = false\nrules = ['orchestrate']\ninstructions = 'manage'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'orchestrate-next'\n[modes.orchestrate.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nlimits = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\ncontrol_any_space = 'deny'\n\
+[modes.worker]\nworktree = true\nrepository = true\nrules = ['chat']\ninstructions = 'work'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'worker-next'\n[modes.worker.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nlimits = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\ncontrol_any_space = 'deny'\n[modes.chat]\nworktree = true\nrepository = true\nrules = ['worker']\ninstructions = 'talk'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'chat-next'\n[modes.chat.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nlimits = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\ncontrol_any_space = 'deny'\n\
+[modes.plan]\nworktree = true\nrepository = true\nrules = ['review']\ninstructions = 'plan'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'plan-next'\n[modes.plan.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nlimits = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\ncontrol_any_space = 'deny'\n\
+[modes.coordinate]\nworktree = true\nrepository = true\nrules = ['review']\ninstructions = 'coordinate'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'coordinate-next'\n[modes.coordinate.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nlimits = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\ncontrol_any_space = 'deny'\n\
+[modes.orchestrate]\nworktree = false\nrepository = false\nrules = ['orchestrate']\ninstructions = 'manage'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'orchestrate-next'\n[modes.orchestrate.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nlimits = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\ncontrol_any_space = 'deny'\n\
 [rules.work]\ntext = 'work'\n[rules.worker]\ntext = 'agent'\n[rules.chat]\ntext = 'chat'\n[rules.review]\ntext = 'review'\n[rules.orchestrate]\ntext = 'orchestrate'\n\
 [terminal]\nfocus = false\nclose_when_done = false\nnested_zmx = true\ndefault_host = 'rex'\n\
 [terminal.herdr]\nenabled = false\ntab_name = '{branch}'\nnew_tab = false\nworkspace_name = 'work'\nclose_when_done = false\nnested_zmx = true\n\
@@ -91,16 +91,13 @@ fn a_mode_naming_an_undefined_rule_is_refused() {
     .resolve()
     .unwrap();
     let mode = &settings.modes["triage"];
-    assert_eq!(mode.kind, crate::model::SpaceKind::Workspace);
+    assert!(mode.worktree);
     assert_eq!(mode.instructions, "");
     // A repository changes a built-in mode option by option.
-    let settings = stack("", "[modes.plan]\nkind = 'workspace'\n", "")
+    let settings = stack("", "[modes.plan]\nworktree = true\n", "")
         .resolve()
         .unwrap();
-    assert_eq!(
-        settings.modes["plan"].kind,
-        crate::model::SpaceKind::Workspace
-    );
+    assert!(settings.modes["plan"].worktree);
     assert_eq!(settings.modes["plan"].rules, ["work", "chat"]);
 }
 
@@ -134,15 +131,15 @@ fn only_a_chat_mode_may_have_no_repository() {
     let settings = stack("", "", "").resolve().unwrap();
     let orchestrate = &settings.modes[modes::ModeName::ORCHESTRATE.as_str()];
     assert!(!orchestrate.repository);
-    assert_eq!(orchestrate.kind, crate::model::SpaceKind::Chat);
+    assert!(!orchestrate.worktree);
     modes::check(&settings.modes, &settings.rules).unwrap();
     for (config, refused) in [
-        ("[modes.setup]\nkind = 'chat'\nrepository = false\n", false),
         (
-            "[modes.setup]\nkind = 'workspace'\nrepository = false\n",
-            true,
+            "[modes.setup]\nworktree = false\nrepository = false\n",
+            false,
         ),
-        ("[modes.orchestrate]\nkind = 'workspace'\n", true),
+        ("[modes.setup]\nworktree = true\nrepository = false\n", true),
+        ("[modes.orchestrate]\nworktree = true\n", true),
     ] {
         let settings = stack(config, "", "").resolve();
         let checked = settings.and_then(|settings| modes::check(&settings.modes, &settings.rules));

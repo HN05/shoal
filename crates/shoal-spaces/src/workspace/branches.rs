@@ -120,8 +120,8 @@ impl Spaces {
             self.list_workspaces()
                 .await?
                 .into_iter()
-                .filter(|workspace| workspace.repository() == &repo.id)
-                .filter_map(|workspace| workspace.worktree.branch().cloned()),
+                .filter(|workspace| workspace.repository_id() == &repo.id)
+                .filter_map(|workspace| workspace.repository.worktree.branch().cloned()),
         );
         Ok(taken)
     }
@@ -200,11 +200,11 @@ impl Spaces {
     ) -> Result<bool> {
         daemon
             .syncs()
-            .fetch_default_branch(workspace.repository())
+            .fetch_default_branch(workspace.repository_id())
             .await?;
         let repo = daemon
             .repositories()
-            .repository(crate::repository::Selector::from(workspace.repository()))
+            .repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         let default = git::default_branch::locate(&repo.path, DefaultBranchLookup::Cached).await?;
         git::status::default_branch_retains_head(&workspace.path, &default).await
@@ -481,7 +481,7 @@ impl Spaces {
         let local = git::strip_local(selector).unwrap_or(selector);
         let pending = (workspaces.iter()).find(|w| {
             w.checkout.is_pending()
-                && w.repository() == &repo.id
+                && w.repository_id() == &repo.id
                 && w.branch().is_some_and(|branch| branch.as_str() == local)
         });
         if let Some(workspace) = pending {
@@ -491,7 +491,7 @@ impl Spaces {
         let branch = self.select_existing_branch(daemon, repo, selector).await?;
         let Some(workspace) = workspaces
             .into_iter()
-            .find(|w| w.repository() == &repo.id && w.branch() == Some(&branch.name))
+            .find(|w| w.repository_id() == &repo.id && w.branch() == Some(&branch.name))
         else {
             ensure_not_checked_out(&repo.path, &branch.name).await?;
             return Ok(OpenTarget::Create(branch));

@@ -91,8 +91,7 @@ impl Agents {
         }
         ensure!(
             !saved.is_empty(),
-            "no stopped agents or commands for this {}",
-            space.kind()
+            "no stopped agents or commands for this space"
         );
         let executions = self.forget_saved(&space, &saved, None).await?;
         Ok(DiscardedAgent {
@@ -244,7 +243,7 @@ impl Agents {
         giver: &Caller,
     ) -> Result<crate::model::QueueEntry> {
         let space = daemon.spaces().space(selector).await?;
-        let repository = space.repository_id.clone();
+        let repository = space.repository_id().cloned();
         (daemon
             .permissions()
             .ensure_change_held(giver, &space, change, repository.as_ref()))
@@ -276,7 +275,7 @@ impl Agents {
             daemon.spaces().space(&agent.workspace).await?,
             &agent.execution,
         );
-        let repository = space.repository_id.as_ref().cloned();
+        let repository = space.repository_id().cloned();
         (daemon
             .permissions()
             .ensure_change_held(giver, &space, change, repository.as_ref()))

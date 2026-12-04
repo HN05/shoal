@@ -501,7 +501,7 @@ async fn a_bare_in_takes_the_workspace_made_in_and_its_modes() {
     let workspace = workspace.await.unwrap();
     std::fs::write(
         workspace.path.join(".shoal.toml"),
-        "[modes.triage]\nkind = 'chat'\n",
+        "[modes.triage]\nworktree = false\n",
     )
     .unwrap();
     let start = Start {
@@ -544,7 +544,7 @@ async fn a_fork_made_in_no_space_is_picked_or_refused() {
     let repo = local_machine(&manager, &temp).await;
     std::fs::write(
         repo.path.join(".shoal.toml"),
-        "[modes.custom]\nkind = 'chat'\n",
+        "[modes.custom]\nworktree = false\n",
     )
     .unwrap();
     let mut start = Start {
@@ -633,7 +633,7 @@ async fn a_copy_takes_the_modes_of_the_copied_repository() {
     let repo = local_machine(&manager, &temp).await;
     std::fs::write(
         repo.path.join(".shoal.toml"),
-        "[modes.custom]\nkind = 'workspace'\n",
+        "[modes.custom]\nworktree = true\n",
     )
     .unwrap();
     let workspace =

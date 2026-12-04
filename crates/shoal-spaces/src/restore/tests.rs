@@ -150,7 +150,7 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
                 rusqlite::params![id, soon],
             )?;
             db.execute(
-                "INSERT INTO removed_space_files(space_id,chat,expires_at) VALUES (?1,0,?2)",
+                "INSERT INTO removed_space_files(space_id,expires_at) VALUES (?1,?2)",
                 rusqlite::params![id, soon],
             )?;
             Ok(())
@@ -454,6 +454,7 @@ async fn restore_keeps_the_recorded_base_and_its_stack() {
     assert_eq!(restored.checkout.base_ref(), Some("refs/heads/lower"));
     assert_eq!(
         restored
+            .repository
             .worktree
             .base_workspace
             .map(|base| base.name)

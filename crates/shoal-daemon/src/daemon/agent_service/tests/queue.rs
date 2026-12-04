@@ -674,10 +674,7 @@ async fn a_message_to_every_agent_restores_an_idle_stopped_agent() {
         .await
         .unwrap();
     assert_eq!(
-        crate::daemon::test_support::names(
-            &reached.reached.on_start,
-            crate::model::SpaceKind::Workspace
-        ),
+        crate::daemon::test_support::names(&reached.reached.on_start),
         ["idle"]
     );
     manager.agents.dispatch_queue(&*manager).await.unwrap();

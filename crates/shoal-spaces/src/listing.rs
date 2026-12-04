@@ -107,5 +107,7 @@ impl Spaces {
 pub fn worktrees_mut(spaces: &mut [Space]) -> impl Iterator<Item = (&SpaceId, &mut Worktree)> {
     spaces
         .iter_mut()
-        .filter_map(|Space { id, worktree, .. }| Some((&*id, worktree.as_mut()?)))
+        .filter_map(|Space { id, repository, .. }| {
+            Some((&*id, repository.as_mut()?.worktree.as_mut()?))
+        })
 }

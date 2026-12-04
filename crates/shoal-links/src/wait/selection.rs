@@ -53,7 +53,7 @@ impl Links {
         selection: &Selection,
         named: Option<&RepositoryId>,
     ) -> Result<Option<RepositoryId>> {
-        if space.repository_id.as_ref().is_some() {
+        if space.repository_id().is_some() {
             ensure!(
                 named.is_none(),
                 "only a chat without a repository names the repository of an item it watches"

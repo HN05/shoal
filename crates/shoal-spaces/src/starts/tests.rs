@@ -158,7 +158,14 @@ async fn a_copy_start_leaves_its_worktree_to_its_preparation() {
         .unwrap();
     assert!(created.path.join("untracked").exists());
     assert_eq!(
-        created.worktree.copied_from.unwrap().workspace.unwrap().id,
+        created
+            .repository
+            .worktree
+            .copied_from
+            .unwrap()
+            .workspace
+            .unwrap()
+            .id,
         source.id
     );
 }
@@ -264,7 +271,7 @@ async fn a_chat_splits_a_child_workspace_below_itself() {
     .await
     .unwrap();
     let _worker = fake::take(started.operation.as_deref().unwrap());
-    assert_eq!(started.workspace.repository(), &repository.id);
+    assert_eq!(started.workspace.repository_id(), &repository.id);
     let parent = started.workspace.parent.as_ref().map(|parent| &parent.id);
     assert_eq!(parent, Some(&chat.id));
     assert!(started.entry.is_none(), "a split queues no agent");

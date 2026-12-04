@@ -275,7 +275,6 @@ async fn a_working_chat_takes_the_workspace_whose_worktree_it_runs_in() {
             "workspace": {"id": idle.id, "name": "idle", "branch": "idle"},
             "path": "/work",
         },
-        "kind": "chat",
         "started_at": 1,
     }))
     .unwrap();

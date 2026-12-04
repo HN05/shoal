@@ -180,7 +180,7 @@ impl Spaces {
         }
         let workspace = self.workspace(&source.workspace).await?;
         Ok(CopyOrigin {
-            repository: workspace.repository().clone(),
+            repository: workspace.repository_id().clone(),
             workspace: workspace.id,
         })
     }
@@ -307,7 +307,7 @@ impl Spaces {
     /// Reads it as [`Self::copy_source`] does.
     pub async fn copied_repository(&self, request: &CopySource) -> Result<RepositoryId> {
         match self.workspace(&request.workspace).await {
-            Ok(workspace) => Ok(workspace.repository().clone()),
+            Ok(workspace) => Ok(workspace.repository_id().clone()),
             Err(error) => match request.checkpoint {
                 Some(_) => {
                     let removed = self.removed_space(&request.workspace).await?;
@@ -719,12 +719,13 @@ async fn ensure_copyable(workspace: &Workspace, git_dir: &Path) -> Result<()> {
 
 fn live_source(workspace: Workspace, head: CommitId, files: SourceFiles) -> Source {
     Source {
-        repository_id: workspace.repository().clone(),
+        repository_id: workspace.repository_id().clone(),
         workspace_id: workspace.id,
         name: workspace.name.into(),
-        branch: workspace.worktree.branch().cloned(),
-        base: workspace.worktree.checkout.base().cloned(),
+        branch: workspace.repository.worktree.branch().cloned(),
+        base: workspace.repository.worktree.checkout.base().cloned(),
         base_branch: (workspace
+            .repository
             .worktree
             .base_workspace
             .and_then(|base| base.branch)),

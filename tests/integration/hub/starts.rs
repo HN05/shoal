@@ -414,7 +414,7 @@ fn a_space_starts_a_child_chat_on_another_machine() {
 
 #[test]
 fn a_start_on_another_machine_takes_a_mode_only_that_machine_defines() {
-    let machines = machines_with(("", &[]), "[modes.remote]\nkind = \"chat\"\n");
+    let machines = machines_with(("", &[]), "[modes.remote]\nworktree = false\n");
     let repo = machines.hub.repo.to_str().unwrap().to_owned();
     let started = start_in_coordinator(&machines, &[&repo, "--mode", "remote", "--name", "talk"]);
     assert!(started.status.success(), "{}", printed(&started));
@@ -427,7 +427,7 @@ fn a_start_on_another_machine_takes_a_mode_only_that_machine_defines() {
 fn a_first_start_on_another_machine_takes_a_mode_its_repository_defines() {
     // A mode only the hub's repository defines, which the laptop has not
     // cloned yet.
-    let tracked = [(".shoal.toml", "[modes.remote]\nkind = \"chat\"\n")];
+    let tracked = [(".shoal.toml", "[modes.remote]\nworktree = false\n")];
     let machines = machines_with(("", &tracked), "");
     let repo = machines.hub.repo.to_str().unwrap().to_owned();
     let started = start_in_coordinator(&machines, &[&repo, "--mode", "remote", "--name", "talk"]);
@@ -1033,7 +1033,7 @@ fn a_terminal_start_on_another_machine_from_a_checkout_takes_its_repository_ther
 #[test]
 fn a_start_on_another_machine_needs_a_repository_as_that_machine_defines_its_mode() {
     // The hub defines the mode with a repository, the laptop without one.
-    let laptop_mode = "[modes.custom]\nkind = 'chat'\nrepository = false\n";
+    let laptop_mode = "[modes.custom]\nworktree = false\nrepository = false\n";
     let machines = machines_with(("[modes.custom]\n", &[]), laptop_mode);
     let args = [
         "start",

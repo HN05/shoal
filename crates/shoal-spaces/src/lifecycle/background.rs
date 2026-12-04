@@ -89,8 +89,7 @@ impl Spaces {
     ) {
         let kind = AlertKind::RemovalFailed;
         let message = format!(
-            "removal failed: {error:#}; the {} stays, and shoal rm {} tries again",
-            space.kind(),
+            "removal failed: {error:#}; the space stays, and shoal rm {} tries again",
             space.number
         );
         if let Some(requester) = requester {

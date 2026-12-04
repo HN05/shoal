@@ -40,7 +40,7 @@ impl Settings for Recorded {
         repository: Option<&'a RepositoryId>,
     ) -> BoxFuture<'a, Result<Effective>> {
         // A space's own repository, unless the action is in another.
-        let repository = repository.or(space.repository_id.as_ref());
+        let repository = repository.or(space.repository_id());
         let settings = config.resolve(&self.layers(repository));
         Box::pin(async { settings })
     }

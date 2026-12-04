@@ -22,7 +22,7 @@ impl Links {
         let space = daemon.spaces().space(selector).await?;
         let workspace = space.worktree().is_some();
         let name = space.name.to_string();
-        let open = match space.repository_id.is_some() {
+        let open = match space.repository_id().is_some() {
             true => {
                 let space = self.own_link_space(daemon, space).await?;
                 self.open_own_pulls(space).await?

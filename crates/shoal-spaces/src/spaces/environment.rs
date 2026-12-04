@@ -33,7 +33,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: Workspace,
     ) -> Result<BTreeMap<String, OsString>> {
-        let _guard = self.gates.lock_git(workspace.repository()).await;
+        let _guard = self.gates.lock_git(workspace.repository_id()).await;
         let workspace = self.workspace_by_id(&workspace.id).await?;
         self.verify_worktree(daemon, &workspace).await?;
         let settings = daemon
@@ -43,7 +43,7 @@ impl Spaces {
             .into_settings();
         let repository = daemon
             .repositories()
-            .repository(crate::repository::Selector::from(workspace.repository()))
+            .repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         let caches = crate::caches::directories(&repository, &settings.caches)?;
         let tmp_dir = shoal_core::tmp_dirs::directory(&repository, &workspace.id)?;

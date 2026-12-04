@@ -208,9 +208,9 @@ impl Spaces {
         let mut workspace = Cow::Borrowed(workspace);
         let _created = if manual && !holds_git && workspace.state == WorkspaceState::Preparing {
             (self.claims)
-                .wait_for_creation(&self.gates, workspace.repository(), &workspace.id)
+                .wait_for_creation(&self.gates, workspace.repository_id(), &workspace.id)
                 .await?;
-            let created = self.gates.lock_git(workspace.repository()).await;
+            let created = self.gates.lock_git(workspace.repository_id()).await;
             workspace = Cow::Owned(self.workspace_by_id(&workspace.id).await?);
             Some(created)
         } else {
@@ -279,7 +279,7 @@ impl Spaces {
             crate::log!("follow-ups of removed {}: {error:#}", space.id);
         }
         (self.release_removed_assignees(daemon, space, deleted.assignees, &deleted.issues)).await;
-        if let (Some(_), Some(repository)) = (space.worktree(), &space.repository_id) {
+        if let (Some(_), Some(repository)) = (space.worktree(), space.repository_id()) {
             self.release_carried(daemon, repository).await;
         }
         Ok(())

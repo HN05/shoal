@@ -144,7 +144,7 @@ impl Spaces {
             ItemInput::Url(issue) => return Ok(issue.clone()),
             ItemInput::Number(number) => *number,
         };
-        let repository = (space.repository_id.as_ref())
+        let repository = (space.repository_id())
             .context("a space without a repository names an issue by its URL")?;
         let repository = daemon
             .repositories()

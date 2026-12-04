@@ -59,7 +59,7 @@ impl ListFilter {
     /// `shown` are the statuses the workspace's row shows, one of which
     /// the status filter must keep.
     pub(super) fn keeps_workspace(&self, workspace: &Workspace, shown: &[ListStatus]) -> bool {
-        self.keeps_repository(workspace.repository())
+        self.keeps_repository(workspace.repository_id())
             && shown.iter().any(|status| self.keeps_status(*status))
     }
 
@@ -109,7 +109,7 @@ impl ListFilter {
     /// `shown` are the statuses the chat's row shows, one of which the
     /// status filter must keep.
     pub(super) fn keeps_chat(&self, chat: &Space, shown: &[ListStatus]) -> bool {
-        self.keeps_space_repository(chat.repository_id.as_ref())
+        self.keeps_space_repository(chat.repository_id())
             && shown.iter().any(|status| self.keeps_status(*status))
     }
 

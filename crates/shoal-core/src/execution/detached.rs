@@ -138,7 +138,7 @@ impl DetachedCommand {
         wrapper: &Wrapper<'_>,
         agent: Option<&TrackedAgent>,
     ) -> Result<Self> {
-        ensure!(space.path.is_dir(), "{} directory is missing", space.kind());
+        ensure!(space.path.is_dir(), "the space's directory is missing");
         let file = prepare_detached_log(&log, space, &command)?;
         let command = internal_command(
             paths,

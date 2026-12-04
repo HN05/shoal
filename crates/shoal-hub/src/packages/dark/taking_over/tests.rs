@@ -14,8 +14,12 @@ fn id(id: &str) -> SpaceId {
 
 fn listed(machine: &str, id: &str, fields: serde_json::Value) -> Listed {
     let mut space = json!({
-        "machine": machine, "id": id, "number": 1, "name": id, "kind": "chat",
-        "status": "inactive", "reported_at": 0,
+        "machine": machine,
+        "id": id,
+        "number": 1,
+        "name": id,
+        "status": "inactive",
+        "reported_at": 0,
     });
     space
         .as_object_mut()
@@ -151,11 +155,11 @@ fn a_package_that_lags_too_far_or_by_an_unknown_time_keeps_its_space() {
 fn a_chat_in_a_worktree_goes_after_its_workspace_and_only_with_it() {
     let directory = Directory {
         spaces: vec![
-            listed("laptop", "fix", json!({"kind": "workspace"})),
+            listed("laptop", "fix", json!({"worktree": {}})),
             listed("laptop", "fix-chat", turn("working")),
             listed("laptop", "plan", {
                 let mut fields = turn("working");
-                fields["kind"] = "workspace".into();
+                fields["worktree"] = json!({});
                 fields
             }),
             listed("laptop", "plan-chat", json!({})),

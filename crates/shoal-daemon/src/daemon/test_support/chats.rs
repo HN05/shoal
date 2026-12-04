@@ -57,7 +57,7 @@ impl Manager {
             origin: origin.clone(),
             parent: None,
         };
-        let repository = workspace.repository_id.clone();
+        let repository = Some(workspace.repository_id().clone());
         let chat = (self
             .spaces
             .record_new_chat(&**self, repository, Some(&workspace), new))

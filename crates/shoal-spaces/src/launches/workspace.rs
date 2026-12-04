@@ -15,7 +15,7 @@ use super::{
     space::{Placed, PlacedHome, Placement},
 };
 use crate::{
-    model::{Repository, SpaceKind, Workspace},
+    model::{Repository, Workspace},
     start_plan::Creation,
     {scope::Caller, starts::StartIssue},
 };
@@ -260,7 +260,7 @@ fn as_chat(launch: &Launch, shape: &Shape, repo: &Repository) -> Result<Placed> 
         ..launch.clone()
     };
     let shape = Shape {
-        kind: SpaceKind::Chat,
+        worktree: false,
         mode: shape.mode.clone(),
         repository: true,
     };

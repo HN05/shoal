@@ -713,7 +713,7 @@ impl Agents {
         match kind {
             ExecutionKind::Command => Ok(PreparedExecution::default()),
             ExecutionKind::Merge => {
-                let guard = self.gates.lock_git(workspace.repository()).await;
+                let guard = self.gates.lock_git(workspace.repository_id()).await;
                 let merge = daemon
                     .merges()
                     .prepare_merge(
@@ -739,7 +739,7 @@ impl Agents {
                 })
             }
             ExecutionKind::Unmerge => {
-                let guard = self.gates.lock_git(workspace.repository()).await;
+                let guard = self.gates.lock_git(workspace.repository_id()).await;
                 let unmerge = daemon
                     .merges()
                     .prepare_unmerge(&SpaceSelector::id(&workspace.id))
@@ -754,9 +754,9 @@ impl Agents {
             ExecutionKind::Setup => {
                 // Not before the seed build, which creation applies last.
                 (self.claims)
-                    .wait_for_creation(&self.gates, workspace.repository(), &workspace.id)
+                    .wait_for_creation(&self.gates, workspace.repository_id(), &workspace.id)
                     .await?;
-                let git_guard = self.gates.lock_git(workspace.repository()).await;
+                let git_guard = self.gates.lock_git(workspace.repository_id()).await;
                 daemon
                     .lifecycles()
                     .ensure_no_pending_rename(&workspace.id)

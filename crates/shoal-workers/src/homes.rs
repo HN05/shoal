@@ -31,7 +31,7 @@ pub async fn records(paths: &CommandPaths, selector: &SpaceSelector) -> Result<H
                 .workspace()
                 .and_then(|workspace| spaces.find(&SpaceSelector::id(&workspace.id)))
                 .and_then(|space| space.to_workspace());
-            let repository = match &chat.repository_id {
+            let repository = match chat.repository_id() {
                 Some(id) => Some(
                     (crate::client::repositories::list(paths).await?.into_iter())
                         .find(|repository| repository.id == *id)

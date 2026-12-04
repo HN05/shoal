@@ -131,7 +131,7 @@ async fn pick(ctx: &Context, selector: &SpaceSelector) -> Result<String> {
     let workspace = find(ctx, &workspaces, selector).await?;
     let candidates: Vec<_> = workspaces
         .iter()
-        .filter(|w| w.repository_id == workspace.repository_id && w.id != workspace.id)
+        .filter(|w| w.repository_id() == workspace.repository_id() && w.id != workspace.id)
         // A stack builds on its base's branch.
         .filter(|w| w.branch().is_some())
         .cloned()

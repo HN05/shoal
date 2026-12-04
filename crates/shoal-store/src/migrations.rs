@@ -25,6 +25,7 @@ mod json_rows;
 mod known_machines;
 mod move_destination_kind;
 mod moving_spaces;
+mod nested_worktrees;
 mod pending_plan_columns;
 mod place_origins;
 mod post_alerts;
@@ -56,7 +57,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 433;
+pub const SCHEMA_VERSION: i64 = 435;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -670,6 +671,20 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         433,
         include_str!("migrations/0433_control_any_space.sql"),
         Some(Step::Fields(CONTROL_ANY_SPACE_FIELDS)),
+    ),
+    (
+        434,
+        include_str!("migrations/0434_attached_space_kind.sql"),
+        Some(Step::Fields(&[FieldEdit::drop(
+            "space_events",
+            "record",
+            &["file", "space", "kind"],
+        )])),
+    ),
+    (
+        435,
+        include_str!("migrations/0435_nested_worktrees.sql"),
+        Some(Step::Before(nested_worktrees::nest)),
     ),
 ];
 

@@ -149,7 +149,7 @@ pub(super) fn chat_dirs(
 /// up, as a setup chat without a repository does.
 fn global_config_dir(chat: &Space, config_home: &Path) -> Option<PathBuf> {
     let sets_up_global =
-        chat.mode.as_ref() == Some(&modes::ModeName::SETUP) && chat.repository_id.is_none();
+        chat.mode.as_ref() == Some(&modes::ModeName::SETUP) && chat.repository_id().is_none();
     sets_up_global
         .then(|| launch_config_dir(&Config::path_in(config_home)))
         .flatten()

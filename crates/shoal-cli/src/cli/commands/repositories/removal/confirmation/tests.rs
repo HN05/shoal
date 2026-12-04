@@ -16,11 +16,11 @@ fn preview(spaces: serde_json::Value) -> RepositoryRemovalPreview {
 #[test]
 fn each_space_shows_the_work_its_removal_loses_on_its_machine() {
     let preview = preview(json!([
-        {"id": "a", "name": "fix", "kind": "workspace", "number": 3,
+        {"id": "a", "name": "fix", "worktree": {}, "number": 3,
          "work": {"dirty": true, "unpushed_commits": 2}},
-        {"id": "b", "name": "clean", "kind": "workspace", "number": 4, "work": {}},
-        {"id": "c", "name": "lost", "kind": "workspace", "number": 5},
-        {"id": "d", "name": "notes", "kind": "chat", "number": 6},
+        {"id": "b", "name": "clean", "worktree": {}, "number": 4, "work": {}},
+        {"id": "c", "name": "lost", "worktree": {}, "number": 5},
+        {"id": "d", "name": "notes", "number": 6},
     ]));
     let block = block(&preview, Some("desk"));
     let lines: Vec<&str> = block.lines().collect();

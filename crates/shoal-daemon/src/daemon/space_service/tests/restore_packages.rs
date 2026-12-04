@@ -93,7 +93,7 @@ async fn an_import_clones_the_repository_it_lacks_from_its_origin() {
     assert_eq!(cloned.source, url);
     let selector = SpaceSelector::id(imported.restored.id());
     let opened = importing.spaces.space(&selector).await.unwrap();
-    assert_eq!(opened.repository_id, Some(cloned.id));
+    assert_eq!(opened.repository_id().cloned(), Some(cloned.id));
 }
 
 #[tokio::test]

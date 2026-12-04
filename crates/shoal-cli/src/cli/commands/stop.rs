@@ -127,10 +127,7 @@ async fn stop_one(ctx: &CommandContext<StopArgs>, space: &Space, yes: bool) -> R
         saved,
         ..
     } = stopped;
-    let mut message = match space.kind() {
-        crate::model::SpaceKind::Workspace => "Workspace processes stopped".to_owned(),
-        crate::model::SpaceKind::Chat => "Chat processes stopped".to_owned(),
-    };
+    let mut message = "Space processes stopped".to_owned();
     if processes > 0 {
         message = format!("{message}. Stopped {}", other_processes(processes));
     }

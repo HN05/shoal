@@ -104,7 +104,7 @@ async fn a_branch_merge_warns_only_at_the_checked_head() {
 #[tokio::test]
 async fn a_branch_merge_ignores_a_check_against_a_base_workspaces_branch() {
     let (_root, manager, workspace) = changed_on_both_sides().await;
-    let repo_id = workspace.repository().clone();
+    let repo_id = workspace.repository_id().clone();
     let base = manager
         .create_workspace(&repo_id, "base".into(), None, None, None)
         .await
@@ -189,7 +189,7 @@ async fn a_merge_is_refused_once_its_warning_is_not_the_one_confirmed() {
     let (_root, manager, workspace) = changed_on_both_sides().await;
     let checkout = manager
         .repositories
-        .repository(workspace.repository())
+        .repository(workspace.repository_id())
         .await
         .unwrap();
     crate::daemon::test_support::git(
@@ -300,7 +300,7 @@ async fn a_confirmed_merge_keeps_the_pr_whose_warning_it_read() {
     .await;
     let checkout = manager
         .repositories
-        .repository(workspace.repository())
+        .repository(workspace.repository_id())
         .await
         .unwrap();
     let origin = format!("http://{host}/team/repo");

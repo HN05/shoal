@@ -186,7 +186,7 @@ async fn gate_settings(
         Gate::Merge => {
             daemon
                 .settings()
-                .repository_settings(workspace.repository())
+                .repository_settings(workspace.repository_id())
                 .await
         }
         Gate::Pr | Gate::Ready => daemon.settings().settings(workspace).await,

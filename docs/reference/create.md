@@ -206,8 +206,8 @@ A coordinator answers a thread opened below it with
 parent and the children. `list --json` and `status --json` give, for workspaces
 and chats alike:
 
-- `parent`: its `id`, `name`, `kind` (`workspace` or `chat`) and a workspace's
-  `branch`, or null;
+- `parent`: its `id`, `name` and, for a space with a worktree, `worktree` with
+  its `branch`, or null;
 - `children`: the spaces below it.
 
 ## Cleanup and removal

@@ -85,7 +85,7 @@ pub async fn record(store: &Store, workspace: &Workspace) {
     let recorded = workspace.clone();
     store
         .write(move |tx| {
-            let id = recorded.repository_id.as_ref().unwrap().as_str();
+            let id = recorded.repository_id().as_str();
             let repository = shoal_protocol::test_support::repository(id, &recorded.path);
             seeds::repository(tx, &repository)?;
             seeds::workspace(tx, &recorded)?;

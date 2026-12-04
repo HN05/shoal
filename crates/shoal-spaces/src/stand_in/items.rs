@@ -28,13 +28,13 @@ use crate::stand_in::Recorded;
 /// repository's checkout.
 impl Items for Recorded {
     fn acting_repository<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<RepositoryId>> {
-        let repository = space.repository_id.clone();
+        let repository = space.repository_id().cloned();
         Box::pin(async { repository.context("a chat without a repository acts in none here") })
     }
 
     fn origin_path<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<PathBuf>> {
         Box::pin(async move {
-            match (space.worktree(), &space.repository_id) {
+            match (space.worktree(), space.repository_id()) {
                 (Some(worktree), _) => Ok(worktree.path.clone()),
                 (None, Some(id)) => Ok(self.find_repository(Selector::from(id)).await?.path),
                 (None, None) => bail!("a chat without a repository reads no forge here"),

@@ -17,7 +17,7 @@ use crate::{
         events::{EventItem, EventKind},
         test_support::{chat_process, ended, manager, repository},
     },
-    model::{RefWorktree, SpaceKind, SpaceRef},
+    model::{RefWorktree, SpaceRef},
 };
 use shoal_agents::queue::store::seeds;
 use shoal_protocol::space_names::SpaceSelector;
@@ -33,7 +33,7 @@ async fn chat_events(manager: &Manager) -> Vec<String> {
         .into_iter()
         .filter_map(|item| match item {
             EventItem::Event(event)
-                if event.details.space_kind() == SpaceKind::Chat
+                if event.details.worktree.is_none()
                     && matches!(
                         event.details.kind(),
                         EventKind::Created | EventKind::Renamed
@@ -862,8 +862,8 @@ async fn a_chat_in_a_workspace_names_it_and_runs_only_while_its_worktree_is_ther
         branch: workspace.branch().cloned(),
     });
     assert_eq!(
-        (&chat.repository_id, chat.workdir.workspace()),
-        (&Some(repo.id.clone()), named.as_ref())
+        (chat.repository_id(), chat.workdir.workspace()),
+        (Some(&repo.id), named.as_ref())
     );
     // The chat is no child of the workspace, whose agent it is not.
     let recorded = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();

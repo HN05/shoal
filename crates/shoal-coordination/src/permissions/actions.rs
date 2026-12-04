@@ -96,7 +96,7 @@ impl Coordination {
     ) -> Result<()> {
         let space = daemon.spaces().space(selector).await?;
         let start = format!("{starting} the agent of {} ({}) now", space.name, space.id);
-        let repository = space.repository_id.as_ref().cloned();
+        let repository = space.repository_id().cloned();
         self.authorize_beyond_limits(daemon, caller, start, repository)
             .await
     }
@@ -126,7 +126,8 @@ impl Coordination {
             .spaces()
             .space(selector)
             .await?
-            .repository_id
+            .repository_id()
+            .cloned()
             .as_ref()
             .cloned())
     }

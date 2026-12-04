@@ -12,8 +12,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use super::{
     AttachedFile, AttachedTo, Attacher, FileSource, HomeKey, KeptCopy, Space, layout::Copy,
 };
+use shoal_protocol::files::SentFile;
 use shoal_protocol::space_names::SpaceName;
-use shoal_protocol::{files::SentFile, model::SpaceKind};
 use shoal_store::records::Json;
 use shoal_store::space_files::{SpaceFileRecord, StoredSpaceFile};
 
@@ -36,14 +36,11 @@ shoal_store::stored_record! {
 const COLUMNS: &str = "id,record,path,attached_by,
     (SELECT expires_at FROM removed_space_files r WHERE r.space_id=space_files.space_id)
         AS expires_at,
-    space_id IN (SELECT id FROM spaces WHERE id NOT IN (SELECT id FROM workspaces))
-        OR space_id IN (SELECT space_id FROM removed_space_files WHERE chat) AS chat,
     space_id,session";
 
 const GONE: &str = "space_id NOT IN (SELECT id FROM spaces)";
 
 fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AttachedFile> {
-    let kind = SpaceKind::of(!row.get::<_, bool>("chat")?);
     let StoredSpaceFile {
         space,
         source,
@@ -57,7 +54,6 @@ fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AttachedFile> {
         space: AttachedTo {
             id: row.get("space_id")?,
             name: space,
-            kind,
         },
         source,
         name,
@@ -458,8 +454,8 @@ pub fn keep_removed(
     }
     reparent(tx, space_id)?;
     tx.execute(
-        "INSERT OR REPLACE INTO removed_space_files(space_id,chat,expires_at)
-            SELECT id,id NOT IN (SELECT id FROM workspaces),?2 FROM spaces WHERE id=?1
+        "INSERT OR REPLACE INTO removed_space_files(space_id,expires_at)
+            SELECT id,?2 FROM spaces WHERE id=?1
                 AND EXISTS(SELECT 1 FROM space_files WHERE space_id=?1)",
         params![space_id, expires_at],
     )?;

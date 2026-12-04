@@ -5,7 +5,7 @@ use crate::{
         items::{change::ItemChange, link::LinkKind},
         updates::UpdateKind,
     },
-    model::{SpaceKind, SpaceRef, WorkspaceRef},
+    model::{SpaceRef, WorkspaceRef},
 };
 use shoal_protocol::{
     events::{
@@ -443,10 +443,7 @@ fn alert(alert: &AlertEvent) -> String {
 }
 
 fn child(child: &SpaceRef) -> String {
-    match child.kind() {
-        SpaceKind::Chat => format!("{} (chat)", child.name),
-        _ => child.name.to_string(),
-    }
+    child.name.to_string()
 }
 
 fn job(job: &JobEndedEvent) -> String {

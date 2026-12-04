@@ -160,7 +160,10 @@ pub(super) fn release_lease(
         }
     }
     let mut released = false;
-    for scope in [Scope::Global, Scope::Repo(workspace.repository().clone())] {
+    for scope in [
+        Scope::Global,
+        Scope::Repo(workspace.repository_id().clone()),
+    ] {
         let target = Target::Resource {
             scope,
             pool: pool.to_owned(),

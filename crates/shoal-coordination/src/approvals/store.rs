@@ -296,13 +296,7 @@ pub(super) fn close(
 fn own_request(db: &Connection, space: &Space, number: ItemNumber) -> Result<ApprovalRequest> {
     by_number(db, number)?
         .filter(|request| request.space_id == space.id)
-        .with_context(|| {
-            format!(
-                "{} {} has no approval request {number}",
-                space.kind(),
-                space.name
-            )
-        })
+        .with_context(|| format!("space {} has no approval request {number}", space.name))
 }
 
 /// [`withdraw`] the request `selected`, taking back its unread notification;

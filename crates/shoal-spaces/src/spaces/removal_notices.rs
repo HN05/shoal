@@ -5,7 +5,7 @@ use crate::model::EventCause;
 use anyhow::Result;
 
 use crate::{
-    model::{Space, SpaceKind, SpaceRef, Workspace},
+    model::{Space, SpaceRef, Workspace},
     {
         log,
         notifications::{About, AlertKind},
@@ -53,17 +53,12 @@ impl<'a> From<&'a SpaceRef> for Announced<'a> {
 }
 
 impl Announced<'_> {
-    /// The kind its notices name.
-    fn kind(&self) -> SpaceKind {
-        SpaceKind::of(self.worktree)
-    }
-
     /// Says how to restore the space, unless the cleanup forgot it without a
     /// removal record.
     pub fn removal_notice(self, cleanup: Cleanup<'_>) -> String {
         let removal = match self.worktree {
             true => cleanup.removal(),
-            false => format!("{} {}", self.kind(), cleanup.removal()),
+            false => format!("space {}", cleanup.removal()),
         };
         match cleanup {
             Cleanup::DeletedWorktree => removal,
@@ -156,7 +151,7 @@ impl Spaces {
         let space = space.into();
         let about = About::space(space.name, space.id);
         let Err(error) = removal else {
-            log!("{} removed {} {}", cleanup.name(), space.kind(), space.name);
+            log!("{} removed space {}", cleanup.name(), space.name);
             // A parent's removal, which may be the user's, names the spaces
             // below it.
             if !matches!(cleanup, Cleanup::Parent(_)) {
@@ -173,17 +168,12 @@ impl Spaces {
             return Ok(());
         };
         log!(
-            "{} retained {} {}: {error:#}",
+            "{} retained space {}: {error:#}",
             cleanup.name(),
-            space.kind(),
             space.name
         );
         let recorded = self.record_retention(daemon, space, cleanup, error).await;
-        let notice = format!(
-            "{} retained the {}: {error:#}",
-            cleanup.name(),
-            space.kind()
-        );
+        let notice = format!("{} retained the space: {error:#}", cleanup.name());
         (daemon.coordination().notify_about(
             daemon.coordination_daemon(),
             about,

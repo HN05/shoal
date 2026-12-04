@@ -2,7 +2,7 @@
 //! agents queued to start in it.
 use super::{Cell, status_cell, waiting_reasons};
 use crate::cli::list_status::{self, ListStatus};
-use crate::model::{QueueEntry, Space, Workspace, WorktreePart};
+use crate::model::{QueueEntry, RepositoryPart, Space, Workspace};
 
 #[derive(Default)]
 pub struct Statuses {
@@ -10,13 +10,13 @@ pub struct Statuses {
 }
 
 impl Statuses {
-    pub fn of<W: WorktreePart>(&self, space: &Space<W>) -> ListStatus {
+    pub fn of<W: RepositoryPart>(&self, space: &Space<W>) -> ListStatus {
         ListStatus::of_queued(space, &self.queued)
     }
 
     /// Every status the row of `space` shows: its own, and those of the
     /// agents queued in it.
-    pub fn shown<W: WorktreePart>(&self, space: &Space<W>) -> Vec<ListStatus> {
+    pub fn shown<W: RepositoryPart>(&self, space: &Space<W>) -> Vec<ListStatus> {
         let mut shown = vec![self.of(space)];
         for status in self.entries(space).into_iter().map(ListStatus::of_entry) {
             if !shown.contains(&status) {
@@ -26,7 +26,7 @@ impl Statuses {
         shown
     }
 
-    pub(super) fn entries<W: WorktreePart>(&self, space: &Space<W>) -> Vec<&QueueEntry> {
+    pub(super) fn entries<W: RepositoryPart>(&self, space: &Space<W>) -> Vec<&QueueEntry> {
         list_status::queued_in(space, &self.queued)
     }
 

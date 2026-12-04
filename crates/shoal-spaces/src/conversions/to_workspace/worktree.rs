@@ -56,7 +56,7 @@ impl Spaces {
         base: Option<String>,
         options: CreationOptions,
     ) -> Result<Workspace> {
-        let Some(repository) = converting.chat.repository_id.clone() else {
+        let Some(repository) = converting.chat.repository_id().cloned() else {
             bail!("a chat without a repository cannot become a workspace");
         };
         let (repo, git) = daemon
@@ -315,7 +315,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<()> {
-        let selector = crate::repository::Selector::from(workspace.repository().clone());
+        let selector = crate::repository::Selector::from(workspace.repository_id().clone());
         let (repo, _git) = daemon.repositories().lock_repository(selector).await?;
         let registration = self.converted_registration(daemon, &repo, workspace);
         let registration = registration.await?;

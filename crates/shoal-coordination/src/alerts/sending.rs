@@ -13,7 +13,7 @@ use crate::{
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
 use shoal_protocol::{
-    alerts::{AlertKind, Reached, ReachedSpace, Recipient, RefusedSpace, ShownAlert},
+    alerts::{AlertKind, Reached, Recipient, RefusedSpace, ShownAlert},
     hub::Member,
     model::Located,
     protocol::{AlertMethod, AlertTarget, Operation},
@@ -506,17 +506,14 @@ fn outcome(reached: &mut Reached, reader: Reader, sent: Result<()>) -> Outcome<'
 
 /// The list of a [`Reached`] that a space joins.
 enum Outcome<'a> {
-    Reached(&'a mut Vec<ReachedSpace>),
+    Reached(&'a mut Vec<Recipient>),
     Refused(&'a mut Vec<RefusedSpace>, String),
 }
 
 impl Outcome<'_> {
-    /// Add `space` to the list, with its kind.
+    /// Add `space` to the list.
     fn space(self, space: &Space) {
-        let reached = ReachedSpace {
-            space: recipient(space),
-            kind: space.kind(),
-        };
+        let reached = recipient(space);
         match self {
             Self::Reached(spaces) => spaces.push(reached),
             Self::Refused(refused, error) => refused.push(refusal(reached, error)),
@@ -534,11 +531,8 @@ pub fn recipient(space: &Space) -> Recipient {
 }
 
 /// `space` refusing an alert for `error`, which the daemon logs.
-fn refusal(space: ReachedSpace, error: String) -> RefusedSpace {
-    crate::log!(
-        "alert to every agent refused by {}: {error}",
-        space.space.id
-    );
+fn refusal(space: Recipient, error: String) -> RefusedSpace {
+    crate::log!("alert to every agent refused by {}: {error}", space.id);
     RefusedSpace { space, error }
 }
 

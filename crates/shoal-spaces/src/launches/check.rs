@@ -9,11 +9,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
 
 use super::{blockers::AgentWork, shape::Shape};
-use crate::{
-    model::{SpaceKind, Workspace},
-    scope::Caller,
-    starts::StartIssue,
-};
+use crate::{model::Workspace, scope::Caller, starts::StartIssue};
 use shoal_core::launches;
 
 impl Spaces {
@@ -70,7 +66,7 @@ impl Spaces {
             repository.as_ref(),
         ))
         .await?;
-        let shape = match launches::decides_kind(&launch) {
+        let shape = match launches::decides_space(&launch) {
             true => self.checked_shape(daemon, &launch, caller).await?,
             false => None,
         };
@@ -95,24 +91,20 @@ impl Spaces {
         (shape, starts): (&Shape, Starts),
         caller: &Caller,
     ) -> Result<Option<Workspace>> {
-        launches::ensure_fits(launch, shape.kind, Some(&shape.mode))?;
+        launches::ensure_fits(launch, shape.worktree, Some(&shape.mode))?;
         if shape.starts_worker(launch) {
             return self
                 .check_worker(daemon, launch, shape, caller)
                 .await
                 .map(Some);
         }
-        match (shape.kind, starts) {
-            (SpaceKind::Chat, _) => {
+        match (shape.worktree, starts) {
+            (false, _) => {
                 self.check_chat_placement(daemon, launch, shape, caller)
                     .await
             }
-            (SpaceKind::Workspace, Starts::Agent) => {
-                self.check_workspace_placement(daemon, launch, caller).await
-            }
-            (SpaceKind::Workspace, Starts::Nothing) => {
-                self.check_workspace_creation(daemon, launch, caller).await
-            }
+            (true, Starts::Agent) => self.check_workspace_placement(daemon, launch, caller).await,
+            (true, Starts::Nothing) => self.check_workspace_creation(daemon, launch, caller).await,
         }
     }
 
@@ -195,7 +187,9 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Option<RepositoryId>> {
         if let Some(workspace) = named_workspace(launch) {
-            return Ok(Some(self.workspace(workspace).await?.repository().clone()));
+            return Ok(Some(
+                self.workspace(workspace).await?.repository_id().clone(),
+            ));
         }
         let positional = match launches::decided_target(launch)? {
             Some(StartTarget::Repository(named)) => Some(named),

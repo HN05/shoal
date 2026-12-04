@@ -189,7 +189,7 @@ impl Spaces {
         let workspace = self.workspace(workspace).await?;
         let (repo, git) = daemon
             .repositories()
-            .lock_repository(crate::repository::Selector::from(workspace.repository()))
+            .lock_repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         // Read again under the Git gate, which a removal takes first.
         let workspace = self.workspace_by_id(&workspace.id).await?;

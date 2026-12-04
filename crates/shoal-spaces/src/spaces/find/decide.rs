@@ -93,7 +93,7 @@ pub(super) struct Here<'a> {
 impl Here<'_> {
     /// `space`, found as `relation` has it, with the status a list shows.
     pub(super) fn found(&self, space: &Space, relation: Option<ItemRole>) -> FoundSpace {
-        let state = match space.worktree.is_some() {
+        let state = match space.worktree().is_some() {
             true => ListStatus::of_queued(space, self.queued),
             false => ListStatus::of(space),
         };

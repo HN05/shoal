@@ -138,7 +138,7 @@ impl Creation {
 /// leaves to a caller that runs it `here`, linking `pr` as it starts. A
 /// launch from no terminal carries the output setting of `inherited`, the
 /// environment of the process that queues it.
-pub fn queued_agent_request<P: crate::model::WorktreePart>(
+pub fn queued_agent_request<P: crate::model::RepositoryPart>(
     space: &crate::model::Space<P>,
     mut launch: QueuedLaunch,
     pr: Option<crate::forge::items::reference::ItemInput>,

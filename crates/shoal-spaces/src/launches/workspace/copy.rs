@@ -45,7 +45,7 @@ impl Spaces {
         let (workspace, repository, named) = match live {
             Some(workspace) => (
                 workspace.id.clone(),
-                workspace.repository().clone(),
+                workspace.repository_id().clone(),
                 workspace.branch_or_name().to_owned(),
             ),
             // A live workspace outside the scope is one to ask to reach,

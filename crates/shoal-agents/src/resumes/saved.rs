@@ -28,7 +28,7 @@ impl Agents {
             saved.retain_restoring(&resume.executions);
         }
         if saved.is_empty() {
-            let reason = format!("no stopped agents or commands for this {}", space.kind());
+            let reason = "no stopped agents or commands for this space".to_owned();
             return Ok(ResumeOutcome::Nothing { reason });
         }
         if saved.agents.is_empty() && saved.sessions.is_empty() {

@@ -19,7 +19,6 @@ use super::{blockers::AgentWork, shape::Shape};
 use crate::{
     config::modes::ModeName,
     forge::items::reference::ItemInput,
-    model::SpaceKind,
     protocol::operations::{LaunchRequest, WorkspaceStart},
     {
         scope::{Caller, ScopeRefusal},
@@ -93,12 +92,12 @@ impl Spaces {
         source: LaunchSource,
         caller: &Caller,
     ) -> Result<Launched> {
-        let placed = match shape.kind {
-            SpaceKind::Chat => Placed::New(
+        let placed = match shape.worktree {
+            false => Placed::New(
                 self.chat_placement(&**daemon, &launch, &shape, caller)
                     .await?,
             ),
-            SpaceKind::Workspace => {
+            true => {
                 self.workspace_placement(&**daemon, &launch, &shape, caller)
                     .await?
             }

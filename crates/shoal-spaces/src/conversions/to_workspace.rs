@@ -48,7 +48,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<StartedWorkspace> {
         let chat = self.convertible_chat(selector).await?;
-        let repository = (chat.repository_id.clone()).context("the chat has no repository")?;
+        let repository = (chat.repository_id().cloned()).context("the chat has no repository")?;
         let settings = daemon
             .settings()
             .repository_settings_with_templates(&repository)
@@ -180,7 +180,7 @@ impl Spaces {
             );
         }
         ensure!(
-            chat.repository_id.is_some(),
+            chat.repository_id().is_some(),
             "chat {} has no repository to make a workspace in",
             chat.name
         );

@@ -32,7 +32,7 @@ async fn completion_without_cleanup_blocks_idle_and_pr_cleanup_until_requested()
     let (_root, manager, workspace) = fixture().await;
     manager
         .write_local_config(
-            workspace.repository(),
+            workspace.repository_id(),
             Some("[cleanup.done]\nenabled = false\n".into()),
         )
         .await

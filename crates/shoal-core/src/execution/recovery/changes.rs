@@ -143,8 +143,7 @@ fn moved_prompt(space: &Space, mid_turn: bool) -> String {
         None => "its linked issue",
     };
     format!(
-        "Shoal moved this {}, and your earlier session is not available here. {}",
-        space.kind(),
+        "Shoal moved this space, and your earlier session is not available here. {}",
         where_it_stands(read, mid_turn)
     )
 }

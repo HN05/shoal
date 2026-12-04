@@ -308,7 +308,6 @@
           "url": "https://git.example.com/team/repo/issues/8"
         }
       ],
-      "kind": "workspace",
       "machine": "fix-login",
       "mode": "mode 0",
       "name": "fix-login",
@@ -967,7 +966,8 @@
         ],
         "started_at": 1795900000
       },
-      "unsent_since": 3
+      "unsent_since": 3,
+      "worktree": {}
     },
     {
       "agent": "agent 1",
@@ -1002,20 +1002,20 @@
       },
       "children": [
         {
-          "branch": "main",
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-          "kind": "workspace",
-          "name": "laptop"
+          "name": "laptop",
+          "worktree": {
+            "branch": "main"
+          }
         },
         {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
-          "kind": "chat",
           "name": "Plan"
         },
         {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-          "kind": "workspace",
-          "name": "fix-login"
+          "name": "fix-login",
+          "worktree": {}
         }
       ],
       "completion": {
@@ -1044,7 +1044,6 @@
         }
       ],
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-      "kind": "chat",
       "links": {
         "assignees": [
           {
@@ -1082,7 +1081,6 @@
       "number": 4,
       "parent": {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-        "kind": "chat",
         "name": "laptop"
       },
       "progress": {
@@ -1152,7 +1150,6 @@
       "agent": true,
       "awaits_activity": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
-      "kind": "chat",
       "machine": "Plan",
       "name": "Plan",
       "number": 5,
@@ -1242,7 +1239,6 @@
           "url": "https://git.example.com/owner/repo/actions/runs/2768"
         }
       },
-      "kind": "workspace",
       "latest_review": {
         "id": 6,
         "state": "queued",
@@ -1266,7 +1262,7 @@
         "blocked_by": [],
         "for": "blockers"
       },
-      "repository_id": null,
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": false,
       "space_state": {
         "agent": {
@@ -1538,7 +1534,6 @@
         }
       ],
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -1656,7 +1651,8 @@
       "unfinished": {
         "branch": "fix-login",
         "started_at": 1795900060
-      }
+      },
+      "worktree": {}
     },
     {
       "agent_state": {
@@ -1675,7 +1671,6 @@
       },
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -1889,7 +1884,6 @@
         }
       ],
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-      "kind": "workspace",
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
@@ -1912,7 +1906,8 @@
           "blocked": false
         }
       },
-      "status": "needs-input"
+      "status": "needs-input",
+      "worktree": {}
     },
     {
       "agent": "agent 1",
@@ -1941,7 +1936,6 @@
       "coordinator_state": "working",
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -2278,7 +2272,6 @@
         }
       ],
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-      "kind": "workspace",
       "machine": "fix-login",
       "mode": "mode 0",
       "name": "fix-login",
@@ -2848,7 +2841,8 @@
           "space_number": 10
         }
       ],
-      "unsent_since": 3
+      "unsent_since": 3,
+      "worktree": {}
     },
     {
       "agent": "agent 1",
@@ -2887,20 +2881,20 @@
       },
       "children": [
         {
-          "branch": "main",
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-          "kind": "workspace",
-          "name": "laptop"
+          "name": "laptop",
+          "worktree": {
+            "branch": "main"
+          }
         },
         {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
-          "kind": "chat",
           "name": "Plan"
         },
         {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-          "kind": "workspace",
-          "name": "fix-login"
+          "name": "fix-login",
+          "worktree": {}
         }
       ],
       "completion": {
@@ -2927,7 +2921,6 @@
         }
       ],
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-      "kind": "chat",
       "links": {
         "assignees": [
           {
@@ -2965,7 +2958,6 @@
       "number": 4,
       "parent": {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-        "kind": "chat",
         "name": "laptop"
       },
       "progress": {
@@ -3030,7 +3022,6 @@
     {
       "agent": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
-      "kind": "chat",
       "machine": "Plan",
       "name": "Plan",
       "number": 5,
@@ -3108,7 +3099,6 @@
           "url": "https://git.example.com/owner/repo/actions/runs/2768"
         }
       },
-      "kind": "workspace",
       "latest_review": {
         "id": 6,
         "state": "queued",
@@ -3132,7 +3122,7 @@
         "blocked_by": [],
         "for": "blockers"
       },
-      "repository_id": null,
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": false,
       "space_state": {
         "agent": {
@@ -3404,7 +3394,6 @@
         }
       ],
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -3513,7 +3502,8 @@
           "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
           "space_number": 10
         }
-      ]
+      ],
+      "worktree": {}
     },
     {
       "agent": "agent 1",
@@ -3542,7 +3532,6 @@
       "coordinator_state": "working",
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -3749,7 +3738,6 @@
         }
       ],
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-      "kind": "workspace",
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
@@ -3771,7 +3759,8 @@
           "blocked": false
         }
       },
-      "status": "needs-input"
+      "status": "needs-input",
+      "worktree": {}
     },
     {
       "asleep": {
@@ -3803,7 +3792,6 @@
       },
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -3870,7 +3858,6 @@
       "disposable": false,
       "error": "error 1",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-      "kind": "workspace",
       "links": {
         "issues": [],
         "opened": [],
@@ -3881,7 +3868,7 @@
       "number": 4,
       "parent": null,
       "path": "/home/user/src/repo-1/path",
-      "repository_id": null,
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "restart": {
         "change": {
           "dropped": [
@@ -3929,7 +3916,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
-      "kind": "workspace",
       "machine": "Plan",
       "name": "Plan",
       "number": 5,
@@ -3950,7 +3936,8 @@
           "blocked": false
         }
       },
-      "status": "ready"
+      "status": "ready",
+      "worktree": {}
     },
     {
       "agent": "agent 1",
@@ -4024,7 +4011,6 @@
           "space_ids 3"
         ]
       },
-      "kind": "workspace",
       "latest_review": {
         "id": 6,
         "state": "running",
@@ -4044,7 +4030,7 @@
       "preparation_waits": {
         "for": "disk"
       },
-      "repository_id": null,
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": false,
       "space_state": {
         "agent": {
@@ -4084,7 +4070,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -4106,7 +4091,8 @@
           "blocked": false
         }
       },
-      "status": "stopped"
+      "status": "stopped",
+      "worktree": {}
     },
     {
       "asleep": {
@@ -4154,7 +4140,6 @@
           "url": "https://git.example.com/owner/repo/actions/runs/2770"
         }
       },
-      "kind": "workspace",
       "latest_review": {
         "id": 8,
         "state": "pending",
@@ -4174,7 +4159,7 @@
       "preparation_waits": {
         "for": "stopped"
       },
-      "repository_id": null,
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": false,
       "space_state": {
         "agent": {
@@ -4209,7 +4194,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-      "kind": "workspace",
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
@@ -4234,7 +4218,8 @@
           "blocked": false
         }
       },
-      "status": "failed"
+      "status": "failed",
+      "worktree": {}
     },
     {
       "asleep": {
@@ -4265,7 +4250,6 @@
       "disposable": false,
       "error": "error 7",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-      "kind": "workspace",
       "latest_review": {
         "id": 10,
         "state": "finished",
@@ -4282,7 +4266,7 @@
       "number": 10,
       "parent": null,
       "path": "/home/user/src/repo-7/path",
-      "repository_id": null,
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": false,
       "space_state": {
         "agent": {
@@ -4374,7 +4358,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
-      "kind": "workspace",
       "machine": "Plan",
       "name": "Plan",
       "number": 11,
@@ -4457,13 +4440,13 @@
           }
         }
       },
-      "status": "starting"
+      "status": "starting",
+      "worktree": {}
     }
   ],
   [
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
-      "kind": "workspace",
       "machine": "Plan",
       "name": "Plan",
       "number": 5,
@@ -4480,7 +4463,8 @@
           "blocked": false
         }
       },
-      "status": "preparing"
+      "status": "preparing",
+      "worktree": {}
     },
     {
       "agent": "agent 1",
@@ -4520,7 +4504,6 @@
       "disposable": false,
       "error": "error 3",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-      "kind": "workspace",
       "latest_review": {
         "id": 6,
         "state": "failed",
@@ -4537,7 +4520,7 @@
       "number": 6,
       "parent": null,
       "path": "/home/user/src/repo-3/path",
-      "repository_id": null,
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": false,
       "space_state": {
         "agent": {
@@ -4566,7 +4549,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -4588,7 +4570,8 @@
           "blocked": false
         }
       },
-      "status": "restoring"
+      "status": "restoring",
+      "worktree": {}
     },
     {
       "asleep": {
@@ -4623,7 +4606,6 @@
       "disposable": false,
       "error": "error 5",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-      "kind": "workspace",
       "latest_review": {
         "id": 8,
         "state": "cancelled",
@@ -4640,7 +4622,7 @@
       "number": 8,
       "parent": null,
       "path": "/home/user/src/repo-5/path",
-      "repository_id": null,
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": false,
       "space_state": {
         "agent": {
@@ -4668,7 +4650,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-      "kind": "workspace",
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
@@ -4690,7 +4671,8 @@
           "blocked": true
         }
       },
-      "status": "updating"
+      "status": "updating",
+      "worktree": {}
     },
     {
       "asleep": {
@@ -4718,7 +4700,6 @@
       "disposable": false,
       "error": "error 7",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-      "kind": "workspace",
       "links": {
         "issues": [],
         "opened": [],
@@ -4729,7 +4710,7 @@
       "number": 10,
       "parent": null,
       "path": "/home/user/src/repo-7/path",
-      "repository_id": null,
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": false,
       "space_state": {
         "agent": {
@@ -4757,7 +4738,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
-      "kind": "workspace",
       "machine": "Plan",
       "name": "Plan",
       "number": 11,
@@ -4779,7 +4759,8 @@
           "blocked": false
         }
       },
-      "status": "reconciling"
+      "status": "reconciling",
+      "worktree": {}
     },
     {
       "agent": "agent 1",
@@ -4814,7 +4795,6 @@
       "coordinator_state": "working",
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -4873,7 +4853,6 @@
       },
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -4914,7 +4893,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -4936,7 +4914,8 @@
           "blocked": false
         }
       },
-      "status": "stopping"
+      "status": "stopping",
+      "worktree": {}
     },
     {
       "asleep": {
@@ -4956,7 +4935,6 @@
       },
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -4992,7 +4970,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-      "kind": "workspace",
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
@@ -5014,11 +4991,11 @@
           "blocked": false
         }
       },
-      "status": "removing"
+      "status": "removing",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-      "kind": "chat",
       "machine": "laptop",
       "name": "laptop",
       "number": 10,
@@ -5039,7 +5016,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
-      "kind": "workspace",
       "machine": "Plan",
       "name": "Plan",
       "number": 11,
@@ -5060,11 +5036,11 @@
           "blocked": false
         }
       },
-      "status": "blocked"
+      "status": "blocked",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
-      "kind": "chat",
       "machine": "fix-login",
       "name": "fix-login",
       "number": 12,
@@ -5089,7 +5065,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 13,
@@ -5111,13 +5086,13 @@
           "blocked": false
         }
       },
-      "status": "asleep"
+      "status": "asleep",
+      "worktree": {}
     }
   ],
   [
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5142,11 +5117,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5171,11 +5146,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5200,11 +5175,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5229,11 +5204,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5258,11 +5233,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5287,11 +5262,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5318,11 +5293,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5349,11 +5324,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5380,11 +5355,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5409,11 +5384,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5439,11 +5414,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5468,11 +5443,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5498,11 +5473,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5527,11 +5502,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5556,11 +5531,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5585,11 +5560,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5615,11 +5590,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5644,11 +5619,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5673,11 +5648,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5705,11 +5680,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5734,11 +5709,11 @@
           "blocked": false
         }
       },
-      "status": "inactive"
+      "status": "inactive",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-      "kind": "chat",
       "machine": "Plan",
       "name": "Plan",
       "number": 8,
@@ -5825,7 +5800,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-      "kind": "chat",
       "machine": "Plan",
       "name": "Plan",
       "number": 108,
@@ -5929,7 +5903,6 @@
       },
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -5970,7 +5943,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -5992,7 +5964,8 @@
           "blocked": false
         }
       },
-      "status": "stopping"
+      "status": "stopping",
+      "worktree": {}
     },
     {
       "asleep": {
@@ -6012,7 +5985,6 @@
       },
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -6048,7 +6020,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-      "kind": "workspace",
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
@@ -6070,11 +6041,11 @@
           "blocked": false
         }
       },
-      "status": "removing"
+      "status": "removing",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-      "kind": "chat",
       "machine": "laptop",
       "name": "laptop",
       "number": 10,
@@ -6095,7 +6066,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
-      "kind": "workspace",
       "machine": "Plan",
       "name": "Plan",
       "number": 11,
@@ -6116,11 +6086,11 @@
           "blocked": false
         }
       },
-      "status": "blocked"
+      "status": "blocked",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
-      "kind": "chat",
       "machine": "fix-login",
       "name": "fix-login",
       "number": 12,
@@ -6145,7 +6115,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 13,
@@ -6167,7 +6136,8 @@
           "blocked": false
         }
       },
-      "status": "asleep"
+      "status": "asleep",
+      "worktree": {}
     }
   ],
   [
@@ -6188,7 +6158,6 @@
       },
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -6229,7 +6198,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -6251,7 +6219,8 @@
           "blocked": false
         }
       },
-      "status": "stopping"
+      "status": "stopping",
+      "worktree": {}
     },
     {
       "asleep": {
@@ -6271,7 +6240,6 @@
       },
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -6307,7 +6275,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-      "kind": "workspace",
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
@@ -6329,11 +6296,11 @@
           "blocked": false
         }
       },
-      "status": "removing"
+      "status": "removing",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-      "kind": "chat",
       "machine": "laptop",
       "name": "laptop",
       "number": 10,
@@ -6354,7 +6321,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
-      "kind": "workspace",
       "machine": "Plan",
       "name": "Plan",
       "number": 11,
@@ -6375,11 +6341,11 @@
           "blocked": false
         }
       },
-      "status": "blocked"
+      "status": "blocked",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
-      "kind": "chat",
       "machine": "fix-login",
       "name": "fix-login",
       "number": 12,
@@ -6404,7 +6370,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 13,
@@ -6426,7 +6391,8 @@
           "blocked": false
         }
       },
-      "status": "asleep"
+      "status": "asleep",
+      "worktree": {}
     }
   ],
   [
@@ -6447,7 +6413,6 @@
       },
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -6488,7 +6453,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
@@ -6510,7 +6474,8 @@
           "blocked": false
         }
       },
-      "status": "stopping"
+      "status": "stopping",
+      "worktree": {}
     },
     {
       "asleep": {
@@ -6530,7 +6495,6 @@
       },
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -6566,7 +6530,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-      "kind": "workspace",
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
@@ -6588,11 +6551,11 @@
           "blocked": false
         }
       },
-      "status": "removing"
+      "status": "removing",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-      "kind": "chat",
       "machine": "laptop",
       "name": "laptop",
       "number": 10,
@@ -6613,7 +6576,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
-      "kind": "workspace",
       "machine": "Plan",
       "name": "Plan",
       "number": 11,
@@ -6634,11 +6596,11 @@
           "blocked": false
         }
       },
-      "status": "blocked"
+      "status": "blocked",
+      "worktree": {}
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
-      "kind": "chat",
       "machine": "fix-login",
       "name": "fix-login",
       "number": 12,
@@ -6663,7 +6625,6 @@
     },
     {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-      "kind": "workspace",
       "machine": "laptop",
       "name": "laptop",
       "number": 13,
@@ -6685,7 +6646,8 @@
           "blocked": false
         }
       },
-      "status": "asleep"
+      "status": "asleep",
+      "worktree": {}
     }
   ]
 ]

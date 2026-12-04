@@ -1,5 +1,5 @@
-//! The shape of a launch: its mode, the kind of space it starts in, and
-//! whether that space has a repository.
+//! The shape of a launch: its mode, and whether the space it starts has a
+//! worktree and a repository.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -8,14 +8,15 @@ use shoal_protocol::launches::{LabelledMode, Launch, SeveralModes};
 
 use crate::{
     config::modes::{self, ModeName, ModeShapes},
-    model::SpaceKind,
+    model::ModeSpace,
     protocol::ConfigTarget,
     scope::Caller,
 };
-use shoal_core::launches::{self, shape::KindSource};
+use shoal_core::launches::{self, shape::SpaceSource};
 
 pub struct Shape {
-    pub kind: SpaceKind,
+    /// Whether it opens a worktree for its space.
+    pub worktree: bool,
     pub mode: ModeName,
     pub repository: bool,
 }
@@ -23,7 +24,7 @@ pub struct Shape {
 impl Shape {
     /// Rather than a new space.
     pub(super) fn starts_worker(&self, launch: &Launch) -> bool {
-        self.kind == SpaceKind::Workspace && launch.in_workspace.is_some()
+        self.worktree && launch.in_workspace.is_some()
     }
 }
 
@@ -83,34 +84,39 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Shape> {
         launches::ensure_mode_fits(launch, &mode)?;
-        let (kind, repository) = self.launch_kind(daemon, launch, &mode, caller).await?;
+        let space = self
+            .launch_mode_space(daemon, launch, &mode, caller)
+            .await?;
         Ok(Shape {
-            kind,
+            worktree: space.worktree,
             mode,
-            repository,
+            repository: space.repository,
         })
     }
 
-    /// `mode` must exist. In the existing workspace the launch names, the
-    /// mode's kind there decides whether the agent is the workspace's worker
-    /// or a chat in its worktree.
-    pub(super) async fn launch_kind(
+    /// `mode` must exist. In the existing workspace the launch names,
+    /// whether the mode opens a worktree there decides whether the agent is
+    /// the workspace's worker or a chat in its worktree.
+    pub(super) async fn launch_mode_space(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
         mode: &ModeName,
         caller: &Caller,
-    ) -> Result<(SpaceKind, bool)> {
-        match launches::shape::kind_source(launch, mode) {
-            KindSource::Decided(kind, repository) => Ok((kind, repository)),
-            KindSource::Workspace(workspace) => {
+    ) -> Result<ModeSpace> {
+        match launches::shape::space_source(launch, mode) {
+            SpaceSource::Decided(space) => Ok(space),
+            SpaceSource::Workspace(workspace) => {
                 let modes =
                     (self.target_modes(daemon, ConfigTarget::Space(workspace.clone()))).await?;
-                Ok((launches::shape::kind_in_workspace(&modes, mode)?, true))
+                Ok(ModeSpace {
+                    worktree: launches::shape::worktree_in_workspace(&modes, mode)?,
+                    repository: true,
+                })
             }
-            KindSource::Modes => {
+            SpaceSource::Modes => {
                 let modes = self.launch_modes(daemon, launch, caller).await?;
-                launches::shape::mode_kind(&modes, mode)
+                launches::shape::mode_space(&modes, mode)
             }
         }
     }

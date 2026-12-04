@@ -56,11 +56,11 @@ impl From<Space> for Target {
     fn from(space: Space) -> Self {
         Self {
             may_keep_restart: space.restart.is_some(),
+            repository: space.repository_id().cloned(),
             id: space.id,
             number: space.number,
             name: space.name,
             machine: None,
-            repository: space.repository_id,
         }
     }
 }

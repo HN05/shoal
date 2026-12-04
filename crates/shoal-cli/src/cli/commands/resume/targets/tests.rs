@@ -8,7 +8,7 @@ use shoal_protocol::space_state::SpaceState;
 fn spaces() -> Spaces {
     let workspace: Workspace = serde_json::from_value(serde_json::json!({
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "started_at": 0, "kind": "workspace", "workdir": {"kind": "worktree", "path": "/worker", "workspace": {"id": "w1", "name": "worker", "branch": "worker"}},
+        "started_at": 0, "workdir": {"kind": "worktree", "path": "/worker", "workspace": {"id": "w1", "name": "worker", "branch": "worker"}},
         "id": "w1",
         "number": 3,
         "repository_id": "repo",
@@ -24,7 +24,9 @@ fn spaces() -> Spaces {
         mode: Some("chat".into()),
         number: number.into(),
         id: id.into(),
-        repository_id: Some("repo".into()),
+        repository: Some(crate::model::SpaceRepository::without_worktree(
+            "repo".into(),
+        )),
         name: name.into(),
         links: Default::default(),
         review: Vec::new(),
@@ -49,7 +51,6 @@ fn spaces() -> Spaces {
         hidden: false,
         space_state: SpaceState::of(&shoal_protocol::test_support::states::chat(running)),
         instead: Default::default(),
-        worktree: None,
     };
     Spaces(vec![
         workspace.into(),
@@ -85,8 +86,14 @@ fn a_space_named_twice_is_selected_once() {
 fn view() -> HubView {
     let space = |id: &str, number: u32, resumable: &str| {
         serde_json::json!({
-            "machine": "m-desk", "id": id, "number": number, "name": id, "kind": "workspace",
-            "status": "stopped", "resumable": resumable, "reported_at": 0,
+            "machine": "m-desk",
+            "id": id,
+            "number": number,
+            "name": id,
+            "status": "stopped",
+            "resumable": resumable,
+            "reported_at": 0,
+            "worktree": {},
         })
     };
     serde_json::from_value(serde_json::json!({

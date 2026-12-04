@@ -76,7 +76,7 @@ pub(super) fn remote_row(
             number_cell(space.number),
             (indented(&space.name, depth), Some(Style::Heading)),
             repository,
-            space_mode_cell(space.kind(), space.mode.as_ref()),
+            space_mode_cell(space.worktree.is_some(), space.mode.as_ref()),
             status_cell(space.status),
             (String::new(), None),
             progress_cell(space.progress.as_ref()),

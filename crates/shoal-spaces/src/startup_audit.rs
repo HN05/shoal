@@ -77,7 +77,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<()> {
-        let Some(_git) = self.gates.try_lock_git(workspace.repository()) else {
+        let Some(_git) = self.gates.try_lock_git(workspace.repository_id()) else {
             return Ok(());
         };
         // Check without reserving first, so a workspace that still fails
@@ -113,7 +113,7 @@ impl Spaces {
             (self.finish_lifecycle(reserved, WorkspaceState::Ready, None)).await?;
             log!("ownership of {} verified again; ready", workspace.name);
         } else {
-            (self.release_lifecycle(reserved, current.worktree.error)).await?;
+            (self.release_lifecycle(reserved, current.repository.worktree.error)).await?;
         }
         Ok(())
     }

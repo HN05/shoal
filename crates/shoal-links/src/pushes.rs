@@ -80,7 +80,7 @@ impl Links {
     ) -> Result<Permission<Pushes>> {
         let permissions = daemon
             .permissions()
-            .caller_permissions(caller, Some(workspace.repository()))
+            .caller_permissions(caller, Some(workspace.repository_id()))
             .await?;
         Ok(permissions.push)
     }

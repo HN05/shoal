@@ -6,7 +6,6 @@ CREATE TABLE journal_pruned (id INTEGER NOT NULL);
 
 CREATE TABLE removed_space_files (
     space_id TEXT PRIMARY KEY,
-    chat INTEGER NOT NULL CHECK(chat IN (0,1)),
     expires_at INTEGER NOT NULL
 );
 

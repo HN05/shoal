@@ -212,10 +212,11 @@
     },
     "name": "space-0",
     "parent": {
-      "branch": "main",
       "id": "parent",
-      "kind": "workspace",
-      "name": "parent"
+      "name": "parent",
+      "worktree": {
+        "branch": "main"
+      }
     },
     "pending_review": {
       "agent": "claude",
@@ -270,7 +271,6 @@
     "name": "space-1",
     "parent": {
       "id": "chat",
-      "kind": "chat",
       "name": "talk"
     },
     "pending_review": {
@@ -349,8 +349,8 @@
     "name": "space-3",
     "parent": {
       "id": "parent",
-      "kind": "workspace",
-      "name": "parent"
+      "name": "parent",
+      "worktree": {}
     },
     "removed_at": 43
   },

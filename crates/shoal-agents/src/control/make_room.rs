@@ -165,7 +165,7 @@ impl Agents {
             let space = daemon.spaces().space_by_id(&candidate.workspace_id).await?;
             sleepers.push(Sleeper {
                 candidate,
-                repository: space.repository_id.as_ref().cloned(),
+                repository: space.repository_id().cloned(),
                 holds_slot: !space.done(),
                 priority: (priorities.get(&candidate.workspace_id).copied()).unwrap_or_default(),
             });

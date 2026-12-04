@@ -28,7 +28,7 @@ async fn cleanup_skips_a_busy_repository_and_recorded_worktrees() {
             .create_workspace(&repo.id, name.into(), None, None, None)
             .await
             .unwrap();
-        worktrees.push(workspace.worktree.path);
+        worktrees.push(workspace.repository.worktree.path);
     }
     // A worktree moved outside Shoal keeps its record and DerivedData.
     fs::rename(&worktrees[1], root.path().join("moved")).unwrap();

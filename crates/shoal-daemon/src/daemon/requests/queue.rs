@@ -220,7 +220,7 @@ impl Scoped for QueueMethod {
                 ..
             } => {
                 if *now {
-                    let repository = manager.spaces.space(space).await?.repository_id;
+                    let repository = manager.spaces.space(space).await?.repository_id().cloned();
                     let start = format!("run {command} now");
                     (manager
                         .coordination

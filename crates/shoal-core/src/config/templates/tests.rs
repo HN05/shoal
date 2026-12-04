@@ -210,7 +210,7 @@ fn built_in_modes_carry_the_work_rule_until_a_mode_leaves_it_out() {
 fn a_chat_mode_without_the_chat_rule_still_gets_the_facts_and_space_rules() {
     let settings = settings(
         "[rules.triage]\ntext = 'Label it.'\n\
-         [modes.triage]\nkind = 'chat'\nrules = ['triage']\n",
+         [modes.triage]\nworktree = false\nrules = ['triage']\n",
     );
     let repo = repository();
     let place = chat(ChatHome::Checkout(&repo), Delivery::Pushed);
@@ -309,7 +309,7 @@ fn a_copy_of_the_guidance_opening_repeats_it() {
 fn workspace() -> crate::model::Workspace {
     serde_json::from_value(serde_json::json!({
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "started_at": 0, "kind": "workspace", "workdir": {"kind": "worktree", "path": "/work/topic", "workspace": {"id": "id", "name": "topic", "branch": "topic"}},
+        "started_at": 0, "workdir": {"kind": "worktree", "path": "/work/topic", "workspace": {"id": "id", "name": "topic", "branch": "topic"}},
         "id": "id", "repository_id": "repo", "name": "topic", "branch": "topic",
         "path": "/work/topic", "state": "ready", "created_at": 0, "updated_at": 0,
         "checkout": {"state": "created", "base": {"commit": "abc"}, "git_dir": "/admin"},

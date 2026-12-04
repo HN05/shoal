@@ -101,7 +101,7 @@ fn content(model: &Model, tab: PanelTab) -> Content {
         return Content::Unavailable("Select a thread".to_owned());
     };
     let has_worktree =
-        (model.replica.space(space)).is_some_and(|record| record.space.worktree.is_some());
+        (model.replica.space(space)).is_some_and(|record| record.space.worktree().is_some());
     let loads = &model.ui.loads;
     match tab {
         PanelTab::Diff | PanelTab::Preview if !has_worktree => {

@@ -158,7 +158,7 @@ impl Spaces {
         if include_changes && check.dirty {
             let repo = daemon
                 .repositories()
-                .repository(crate::repository::Selector::from(workspace.repository()))
+                .repository(crate::repository::Selector::from(workspace.repository_id()))
                 .await?;
             removal::load_changed_files(&mut check, &repo.path).await?;
             check.unsaved_files_archived = self
@@ -404,7 +404,7 @@ impl Spaces {
         let workspace = &worktree.workspace;
         let repo = daemon
             .repositories()
-            .repository(crate::repository::Selector::from(workspace.repository()))
+            .repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         let removed = match check {
             Some(check) => {
@@ -497,7 +497,7 @@ impl Spaces {
                 command,
                 checkout: daemon
                     .repositories()
-                    .repository(crate::repository::Selector::from(workspace.repository()))
+                    .repository(crate::repository::Selector::from(workspace.repository_id()))
                     .await?
                     .path,
                 env: self
@@ -541,7 +541,7 @@ impl Spaces {
             return Ok(());
         };
         let settings = daemon.settings().workspace_settings(workspace).await?;
-        let repository = workspace.repository();
+        let repository = workspace.repository_id();
         let configured_env =
             (self.hook_environment(daemon, workspace, Some(repository), &settings)).await?;
         hooks::run_detached(

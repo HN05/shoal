@@ -23,8 +23,7 @@ pub(in crate::cli::commands) async fn ensure_batch_removable(
     let space = &check.space;
     ensure!(
         !shoal_workers::hosting::closes_with(ctx.caller(), &space.id).await?,
-        "this terminal closes with the {}, ending the {noun} of the others; {verb} from another terminal",
-        space.kind()
+        "this terminal closes with the space, ending the {noun} of the others; {verb} from another terminal"
     );
     Ok(())
 }
@@ -63,7 +62,7 @@ pub(in crate::cli::commands) async fn escape_destination(
     let repository = crate::client::repositories::list(&ctx.paths)
         .await?
         .into_iter()
-        .find(|r| r.id == *workspace.repository())
+        .find(|r| r.id == *workspace.repository_id())
         .map(|r| r.workspaces_dir)
         .filter(|p| p.is_dir());
     Ok(Some(repository.unwrap_or_else(|| ctx.paths.home.clone())))

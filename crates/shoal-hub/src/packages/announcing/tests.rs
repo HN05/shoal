@@ -32,7 +32,7 @@ fn a_machine_that_keeps_none_current_names_every_space_by_an_unknown_lag() {
 fn a_space_has_work_while_its_agent_works_is_queued_or_worked_before_a_stop() {
     let space = |id: &str, state: &str| -> Space {
         serde_json::from_value(serde_json::json!({
-            "id": id, "name": id, "repository_id": "repo", "kind": "chat",
+            "id": id, "name": id, "repository_id": "repo", 
             "space_state": {"presence": {"state": "ready"}, "agent": {"state": "running", "turn": state}, "work": {"blocked": false}, "retention": []},
             "workdir": {
                 "kind": "worktree",
@@ -54,7 +54,7 @@ fn a_space_has_work_while_its_agent_works_is_queued_or_worked_before_a_stop() {
 /// A chat named `id` in the worktree of the workspace `within`.
 fn chat_in(id: &str, within: &str) -> Space {
     serde_json::from_value(serde_json::json!({
-        "id": id, "name": id, "repository_id": "repo", "kind": "chat",
+        "id": id, "name": id, "repository_id": "repo", 
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "workdir": {
             "kind": "worktree",

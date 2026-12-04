@@ -69,12 +69,13 @@ pub struct AgentStart {
     pub fit: Fit,
 }
 
-/// The spaces a start's mode must start: of `kind`, and in a repository or
-/// not as `repository` says; either where none.
+/// The spaces a start's mode must start: with a worktree or without, as
+/// `worktree` says, and in a repository or not as `repository` says; either
+/// where none.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Fit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kind: Option<Kind>,
+    pub worktree: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<bool>,
 }
@@ -87,16 +88,9 @@ impl Fit {
 
     /// Whether `mode` starts a space it admits.
     pub fn admits(&self, mode: &Mode) -> bool {
-        self.kind.is_none_or(|kind| kind == mode.kind)
+        self.worktree
+            .is_none_or(|worktree| worktree == mode.worktree)
             && (self.repository).is_none_or(|repository| repository == mode.repository)
-    }
-}
-
-states! {
-    /// The kind of space a mode starts.
-    Kind {
-        Workspace => "workspace",
-        Chat => "chat",
     }
 }
 
@@ -217,8 +211,8 @@ pub struct Launches {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Mode {
     pub name: String,
-    /// The kind of space it starts.
-    pub kind: Kind,
+    /// Whether it opens a worktree for the space it starts.
+    pub worktree: bool,
     /// Whether it starts its space in a repository.
     pub repository: bool,
     /// The forge label of the issues and PRs a start that names no mode

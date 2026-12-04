@@ -155,7 +155,9 @@ async fn a_creation_check_passes_a_workspace_with_a_stopped_agent() {
     let (workspace, _stopped) = stopped_workspace(&manager, &temp).await;
     let branch = workspace.branch().map(ToString::to_string);
     let launch = Launch {
-        target: Some(StartTarget::Repository(workspace.repository().to_string())),
+        target: Some(StartTarget::Repository(
+            workspace.repository_id().to_string(),
+        )),
         branch,
         mode: Some(crate::config::modes::ModeName::DEFAULT),
         ..Launch::default()

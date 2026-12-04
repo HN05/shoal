@@ -53,7 +53,7 @@ impl Spaces {
         Ok(SpaceSessions {
             sessions,
             integrations,
-            environments: match space.repository_id.as_ref() {
+            environments: match space.repository_id() {
                 Some(repository) => daemon.agents().agent_environments(repository).await?,
                 None => Vec::new(),
             },

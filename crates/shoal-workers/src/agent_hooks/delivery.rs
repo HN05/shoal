@@ -139,7 +139,10 @@ impl Inbox {
     async fn named(paths: &CommandPaths, space: &SpaceSelector) -> Result<Self> {
         match crate::client::spaces::present_space(paths, space).await? {
             Some(space) => Ok(Self {
-                kind: space.kind().as_str(),
+                kind: match space.worktree() {
+                    Some(_) => "workspace",
+                    None => "chat",
+                },
                 space: SpaceSelector::id(&space.id),
             }),
             None => bail!("no workspace or running chat {space}"),

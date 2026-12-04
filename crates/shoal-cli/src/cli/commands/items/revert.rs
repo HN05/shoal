@@ -149,11 +149,11 @@ async fn revert_workspace(
     let base = Some(format!("origin/{}", pr.base));
     let preparing = match from {
         Reverting::Workspace(workspace) => {
-            let repository = workspace.repository().clone();
+            let repository = workspace.repository_id().clone();
             start_workspace(ctx, repository, name, base, None).await?
         }
         Reverting::Chat(chat) => {
-            let repository = (chat.repository_id.clone())
+            let repository = (chat.repository_id().cloned())
                 .with_context(|| format!("chat {} has no repository to revert in", chat.name))?;
             start_workspace(ctx, repository, name, base, Some(chat.id.clone())).await?
         }

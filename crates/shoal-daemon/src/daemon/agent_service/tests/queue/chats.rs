@@ -27,7 +27,7 @@ fn started_launch(id: &QueueEntryId) -> bool {
 async fn full_machine(manager: &Manager, repo: &Repository) {
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n\
-         [modes.pair]\nkind = 'chat'\n[modes.solo]\nkind = 'chat'\nrepository = false\n\
+         [modes.pair]\nworktree = false\n[modes.solo]\nworktree = false\nrepository = false\n\
          [agents.claude]\ncommand = ['sh']\n",
     ));
     assert!(admitted(&add(manager, repo, "busy").await));

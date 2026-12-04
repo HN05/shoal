@@ -56,13 +56,11 @@ impl Log {
     fn event_as(&mut self, space: Value, details: Value) {
         let base = json!({
             "space_id": SPACE,
-            "space_kind": "workspace",
-            "path": "/src/shoal/fix-login",
-            "branch": "fix-login",
             "repository_id": REPOSITORY,
             "name": "Fix login",
             "cause": null,
             "error": null,
+            "worktree": {"path": "/src/shoal/fix-login", "branch": "fix-login"},
         });
         self.entry("event", with(with(base, space), details));
     }
@@ -77,11 +75,11 @@ fn workspace_ref() -> Value {
 }
 
 fn child_workspace() -> Value {
-    json!({"id": OTHER_SPACE, "name": "Child", "kind": "workspace", "branch": "child"})
+    json!({"id": OTHER_SPACE, "name": "Child", "worktree": {"branch": "child"}})
 }
 
 fn child_chat() -> Value {
-    json!({"id": OTHER_SPACE, "name": "Plan", "kind": "chat"})
+    json!({"id": OTHER_SPACE, "name": "Plan"})
 }
 
 /// A space's lifecycle and links, with one cause each.
@@ -99,7 +97,6 @@ fn lifecycle(log: &mut Log) {
         "event",
         json!({
             "space_id": SPACE,
-            "space_kind": "chat",
             "repository_id": null,
             "name": "Plan",
             "cause": "idle",
@@ -391,6 +388,9 @@ fn progress(log: &mut Log) {
     }));
     log.event(json!({"kind": "child_created", "child": child_workspace()}));
     log.event(json!({"kind": "child_removed", "child": child_chat()}));
+    // A workspace at a commit has a worktree without a branch.
+    let at_commit = json!({"id": OTHER_SPACE, "name": "Pinned", "worktree": {}});
+    log.event(json!({"kind": "child_removed", "child": at_commit}));
 }
 
 /// Absorbs, conversions, jobs, commands and merges.
@@ -471,7 +471,7 @@ fn work(log: &mut Log) {
 fn files(log: &mut Log) {
     let attached = json!({
         "id": 9,
-        "space": {"id": SPACE, "kind": "workspace", "name": "Fix login"},
+        "space": {"id": SPACE, "name": "Fix login"},
         "name": "report.md",
         "bytes": 2048,
         "created_at": 1795900000,
@@ -514,7 +514,7 @@ fn files(log: &mut Log) {
             "source": "result",
             "attached_by": {"kind": "agent", "agent": "codex", "execution": EXECUTION},
             "path": "/files/a.txt",
-            "space": {"id": SPACE, "kind": "chat", "name": "Plan"},
+            "space": {"id": SPACE, "name": "Plan"},
         }),
         json!({
             "source": "alert",

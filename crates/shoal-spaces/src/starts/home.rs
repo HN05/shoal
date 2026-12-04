@@ -9,7 +9,7 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use super::NewSpace;
 use crate::{
     config::{Effective, modes::ModeName},
-    model::{ChatHome, OpenedWorkspace, Space, SpaceKind, Workspace},
+    model::{ChatHome, OpenedWorkspace, Space, Workspace},
     protocol::{
         CopySource, CreationOptions,
         operations::{QueuedLaunch, WorkspaceStart},
@@ -66,11 +66,6 @@ impl Home<'_> {
             Self::Opening(..) | Self::Child(..) => true,
         }
     }
-
-    /// The kind people read of the space the start opens.
-    pub(super) fn kind(&self) -> SpaceKind {
-        SpaceKind::of(self.opens_worktree())
-    }
 }
 
 impl Spaces {
@@ -108,7 +103,7 @@ impl Spaces {
         Ok(match home {
             Home::Checkout(repository) | Home::Child(repository, _) => Some(repository.clone()),
             Home::Worktree(workspace) => {
-                self.chat_workspace(daemon, workspace).await?.repository_id
+                Some(self.chat_workspace(daemon, workspace).await?.repository.id)
             }
             Home::Root => None,
             Home::Opening(repository, _) => Some(
@@ -382,7 +377,7 @@ impl Spaces {
                 let repository = daemon.repositories().repository(repository).await?;
                 let workspace = self.workspace(&workspace).await?;
                 ensure!(
-                    workspace.repository() == &repository.id,
+                    workspace.repository_id() == &repository.id,
                     "workspace {} is not in the requested repository",
                     workspace.name
                 );

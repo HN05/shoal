@@ -664,7 +664,7 @@ fn an_answer_for_another_machine_names_the_machine_that_keeps_its_files() {
         "type": "file", "id": 4, "created_at": 0, "kind": "file_added", "space_id": "w",
         "repository_id": null,
         "file": {
-            "id": 3, "space": {"id": "w", "name": "charts", "kind": "workspace"},
+            "id": 3, "space": {"id": "w", "name": "charts"},
             "source": "added", "name": "chart.png", "path": "/repo/.attachments/chart.png",
             "bytes": 3, "created_at": 0, "attached_by": {"kind": "user"},
         },

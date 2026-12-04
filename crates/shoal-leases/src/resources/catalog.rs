@@ -39,7 +39,7 @@ impl Leases {
             } else {
                 result.insert(
                     name,
-                    (Scope::Repo(workspace.repository().clone()), definition),
+                    (Scope::Repo(workspace.repository_id().clone()), definition),
                 );
             }
         }

@@ -94,8 +94,13 @@ fn another_machine_s_task_space_is_refused_where_its_spaces_are_found() {
     .unwrap();
     let listed = |task: Option<&str>| -> shoal_protocol::hub::directory::Listed {
         serde_json::from_value(serde_json::json!({
-            "machine": "m2", "id": "s", "number": 9, "name": "seed build", "kind": "chat",
-            "status": "working", "reported_at": 0, "task": task,
+            "machine": "m2",
+            "id": "s",
+            "number": 9,
+            "name": "seed build",
+            "status": "working",
+            "reported_at": 0,
+            "task": task,
         }))
         .unwrap()
     };

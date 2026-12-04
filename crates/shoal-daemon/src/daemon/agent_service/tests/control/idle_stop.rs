@@ -597,7 +597,7 @@ async fn idle_chat(
         .await
         .unwrap();
     manager
-        .write_local_config(&repo.id, Some("[modes.pair]\nkind = 'chat'\n".into()))
+        .write_local_config(&repo.id, Some("[modes.pair]\nworktree = false\n".into()))
         .await
         .unwrap();
     let chat = manager

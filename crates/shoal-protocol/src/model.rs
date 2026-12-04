@@ -63,8 +63,8 @@ pub use restarts::{AgentRestart, RestartOutcome, RestartWait};
 pub use resumes::{AgentResume, ResumeOutcome};
 pub use spaces::{
     Everywhere, EverywherePart, HiddenSpaces, Instead, Located, ModeSpace, Nothing, Offer,
-    RefWorktree, RenamedSpace, Space, SpaceKind, SpaceMode, SpaceOffer, SpaceRef, SpaceTarget,
-    SpaceTask, Spaces, Workdir, WorktreePart, ref_worktree,
+    RefWorktree, RenamedSpace, RepositoryPart, Space, SpaceMode, SpaceOffer, SpaceRef,
+    SpaceRepository, SpaceTarget, SpaceTask, Spaces, Workdir,
 };
 pub use sync::{CheckoutSync, SyncedRepository};
 pub use workspaces::{

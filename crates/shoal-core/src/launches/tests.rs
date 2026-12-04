@@ -25,7 +25,7 @@ fn issue(number: &str) -> Option<ItemChoice> {
 
 #[test]
 fn a_start_refuses_flags_its_kind_of_space_cannot_use() {
-    let chat = |launch: Launch| ensure_fits(&launch, SpaceKind::Chat, Some(&"plan".into()));
+    let chat = |launch: Launch| ensure_fits(&launch, false, Some(&"plan".into()));
     let talk = launch(Some("repo"), |launch| {
         launch.issue = issue("7");
         launch.name = Some("talk".into());
@@ -61,15 +61,14 @@ fn a_start_refuses_flags_its_kind_of_space_cannot_use() {
         (launch(Some("repo"), |l| l.replace = true), "--replace"),
     ];
     for (launch, flag) in unfit {
-        // The refusal names the flag and the kind of space.
+        // The refusal names the flag and what the space lacks.
         let error = chat(launch).unwrap_err().to_string();
         assert!(
-            error.starts_with(&format!("{flag} ")) && error.contains("chat"),
+            error.starts_with(&format!("{flag} ")) && error.contains("without a worktree"),
             "{error}"
         );
     }
-    let workspace =
-        |launch: Launch| ensure_fits(&launch, SpaceKind::Workspace, Some(&"worker".into()));
+    let workspace = |launch: Launch| ensure_fits(&launch, true, Some(&"worker".into()));
     workspace(launch(Some("repo"), |launch| {
         launch.branch = Some("topic".into());
         launch.base = Some("main".into());
@@ -83,8 +82,7 @@ fn a_start_refuses_flags_its_kind_of_space_cannot_use() {
 
 #[test]
 fn a_workspaces_worker_refuses_what_only_a_new_space_takes() {
-    let worker =
-        |launch: Launch| ensure_fits(&launch, SpaceKind::Workspace, Some(&"worker".into()));
+    let worker = |launch: Launch| ensure_fits(&launch, true, Some(&"worker".into()));
     worker(in_workspace(|launch| {
         launch.blockers = vec!["12".into()];
         launch.fork = Some("session".into());
@@ -124,7 +122,7 @@ fn a_workspaces_worker_refuses_what_only_a_new_space_takes() {
         launch.name = Some("Review".into());
         launch.priority = Some("low".parse().unwrap());
     });
-    ensure_fits(&reader, SpaceKind::Chat, Some(&"chat".into())).unwrap();
+    ensure_fits(&reader, false, Some(&"chat".into())).unwrap();
 }
 
 #[test]
@@ -253,18 +251,19 @@ fn a_copy_refuses_a_pr_or_branch_link_but_takes_an_issue() {
 }
 
 #[test]
-fn the_arguments_other_than_the_mode_decide_the_kind_they_fit() {
-    let fits = |target: &str, change: fn(&mut Launch)| fitting_kind(&launch(Some(target), change));
+fn the_arguments_other_than_the_mode_decide_whether_they_need_a_worktree() {
+    let fits =
+        |target: &str, change: fn(&mut Launch)| fitting_worktree(&launch(Some(target), change));
     assert_eq!(fits("repo", |_| ()), None);
     assert_eq!(fits("https://forge.example/o/r/issues/7", |_| ()), None);
-    let workspace = Some(SpaceKind::Workspace);
+    let workspace = Some(true);
     assert_eq!(fits("repo", |l| l.branch = Some("topic".into())), workspace);
     assert_eq!(fits("repo", |l| l.base = Some("main".into())), workspace);
     assert_eq!(fits("https://forge.example/o/r/pulls/8", |_| ()), workspace);
     assert_eq!(fits("repo", |l| l.pr = issue("8")), workspace);
     // Only a workspace's worker replaces an agent.
     assert_eq!(fits("repo", |l| l.replace = true), workspace);
-    // A name, --now and blockers fit either kind.
+    // A name, --now and blockers fit either space.
     assert_eq!(fits("repo", |l| l.name = Some("talk".into())), None);
     assert_eq!(fits("repo", |l| l.now = true), None);
     assert_eq!(fits("repo", |l| l.blockers = vec!["12".into()]), None);

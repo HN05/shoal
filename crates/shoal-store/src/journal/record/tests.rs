@@ -15,8 +15,12 @@ pub(super) fn samples() -> Vec<JournalRecord> {
 fn workspace(event: Value) -> Value {
     with(
         json!({
-            "space_id": "work", "space_kind": "workspace", "path": "/work/fix", "branch": "fix",
-            "repository_id": "repo", "name": "fix", "cause": "manual", "error": null,
+            "space_id": "work",
+            "repository_id": "repo",
+            "name": "fix",
+            "cause": "manual",
+            "error": null,
+            "worktree": {"path": "/work/fix", "branch": "fix"},
         }),
         event,
     )
@@ -26,8 +30,11 @@ fn workspace(event: Value) -> Value {
 fn chat(event: Value) -> Value {
     with(
         json!({
-            "space_id": "chat", "space_kind": "chat", "repository_id": null, "name": "talk",
-            "cause": null, "error": "it failed",
+            "space_id": "chat",
+            "repository_id": null,
+            "name": "talk",
+            "cause": null,
+            "error": "it failed",
         }),
         event,
     )
@@ -44,9 +51,12 @@ fn with(mut base: Value, event: Value) -> Value {
 
 fn space_events() -> Vec<Value> {
     let workspace_ref = json!({"id": "base", "name": "base", "branch": "main"});
-    let workspace_child = json!({"id": "child", "name": "child", "kind": "workspace",
-        "branch": "child"});
-    let chat_child = json!({"id": "chat", "name": "talk", "kind": "chat"});
+    let workspace_child = json!({
+        "id": "child",
+        "name": "child",
+        "worktree": {"branch": "child"},
+    });
+    let chat_child = json!({"id": "chat", "name": "talk"});
     let mut events = vec![
         workspace(json!({"kind": "created", "base_ref": "refs/heads/main",
             "base_workspace": workspace_ref, "parent": workspace_child})),
@@ -64,10 +74,11 @@ fn space_events() -> Vec<Value> {
             "to": {"agent": "codex", "integration": "codex"}}})),
         workspace(json!({"kind": "converted", "handoff": null})),
         workspace(json!({"kind": "child_created", "child": workspace_child})),
-        workspace(
-            json!({"kind": "child_removed", "child": {"id": "other", "name": "other",
-            "kind": "workspace"}}),
-        ),
+        workspace(json!({"kind": "child_removed", "child": {
+            "id": "other",
+            "name": "other",
+            "worktree": {},
+        }})),
         workspace(json!({"kind": "absorbed", "absorb": {"space": chat_child}})),
         workspace(
             json!({"kind": "absorbed_space", "absorb": {"space": workspace_child,
@@ -348,7 +359,7 @@ fn space_events() -> Vec<Value> {
 
 fn file_events() -> Vec<Value> {
     let file = json!({
-        "id": 1, "space": {"id": "work", "kind": "workspace", "name": "fix"},
+        "id": 1, "space": {"id": "work", "name": "fix"},
         "source": "handoff", "name": "session.jsonl", "title": "The session",
         "path": "/state/files/1", "bytes": 120, "created_at": 1795912801,
         "expires_at": 1796912801,
@@ -361,18 +372,18 @@ fn file_events() -> Vec<Value> {
         json!({"kind": "file_added", "space_id": "work", "repository_id": "repo",
             "file": file}),
         json!({"kind": "file_removed", "space_id": "chat", "repository_id": null, "file": {
-            "id": 2, "space": {"id": "chat", "kind": "chat", "name": "talk"},
+            "id": 2, "space": {"id": "chat", "name": "talk"},
             "source": "message", "name": "notes.md", "machine": "laptop", "bytes": 3,
             "created_at": 1795912801, "attached_by": {"kind": "user"}}}),
         json!({"kind": "file_added", "space_id": "work", "repository_id": "repo", "file": {
-            "id": 3, "space": {"id": "work", "kind": "workspace", "name": "fix"},
+            "id": 3, "space": {"id": "work", "name": "fix"},
             "source": "result", "name": "out.txt", "path": "/state/files/3", "bytes": 3,
             "created_at": 1795912801, "expires_at": null, "title": null, "session": null,
             "attached_by": {"kind": "agent", "agent": "codex", "execution": "run-2"}}}),
     ];
     events.extend(["added", "alert", "thread"].map(|source| {
         json!({"kind": "file_added", "space_id": "work", "repository_id": "repo", "file": {
-            "id": 4, "space": {"id": "work", "kind": "workspace", "name": "fix"},
+            "id": 4, "space": {"id": "work", "name": "fix"},
             "source": source, "name": "it.txt", "path": "/state/files/4", "bytes": 1,
             "created_at": 1795912801, "attached_by": {"kind": "user"},
             "session": {"agent": "pi", "file": "pi.jsonl", "integration": "none",

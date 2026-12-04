@@ -264,7 +264,7 @@ fn each_writer_s_events_decode_and_round_trip() -> Result<()> {
         "kind": "issue", "target": url, "name": url, "reason": "waits", "step": "Build",
     }))?;
     let absorb = serde_json::from_value(json!({
-        "space": {"id": "c", "name": "child", "kind": "chat"}, "links": [url],
+        "space": {"id": "c", "name": "child"}, "links": [url],
     }))?;
     let progress = serde_json::from_value(json!({
         "status": "Reproduced", "steps": [{"name": "Build", "done": true}],

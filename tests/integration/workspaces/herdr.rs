@@ -1486,7 +1486,7 @@ fn a_focused_worker_start_keeps_its_task_in_the_tab_it_opens() {
 #[test]
 fn an_agent_started_in_a_background_mode_opens_its_tab_unfocused() {
     let fixture = Fixture::with_config(Some(
-        "terminal.focus = true\n[modes.quiet]\nkind = 'workspace'\nfocus = false\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+        "terminal.focus = true\n[modes.quiet]\nworktree = true\nfocus = false\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
     ));
     install_fake_herdr(&fixture);
     let repo = fixture.repo.to_str().unwrap();

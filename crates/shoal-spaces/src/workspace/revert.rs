@@ -43,7 +43,7 @@ impl Spaces {
     ) -> Result<()> {
         crate::target_checks::ready(workspace, state).require()?;
         let branch = workspace.require_branch("reverting a merge")?;
-        let _git = self.gates.lock_git(workspace.repository()).await;
+        let _git = self.gates.lock_git(workspace.repository_id()).await;
         self.verify_checkout(daemon, workspace, Some(branch.as_str()))
             .await?;
         let facts = Merged {
@@ -66,7 +66,7 @@ impl Spaces {
             .settings()
             .workspace_settings_from(&config, workspace)
             .await?;
-        let repository = Some(workspace.repository());
+        let repository = Some(workspace.repository_id());
         let environment = (self.hook_environment(daemon, workspace, repository, &settings)).await?;
         let profile = profile_settings(
             &config.machine.git_profiles,

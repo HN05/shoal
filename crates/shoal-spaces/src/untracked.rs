@@ -87,7 +87,7 @@ impl Spaces {
             .list_workspaces()
             .await?
             .into_iter()
-            .map(|w| w.worktree.path)
+            .map(|w| w.repository.worktree.path)
             .collect();
         let seed = daemon.seeds().verified_seed_worktree(repo, root).await;
         let review_runs = ShoalDir::new(root, &repo.id, Contents::ReviewRuns);

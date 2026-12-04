@@ -361,7 +361,7 @@ async fn refusals_fire_before_anything_changes() {
 
     let repo = manager
         .repositories
-        .repository(worker.repository())
+        .repository(worker.repository_id())
         .await
         .unwrap();
     let chat = chat(&manager, "coordinator", "chat", Some(&repo), None).await;
@@ -507,7 +507,7 @@ async fn a_forced_absorb_leaves_a_detached_workspaces_commits_to_its_removal() {
         .spaces
         .create_commit_workspace(
             &*manager,
-            parent.repository().into(),
+            parent.repository_id().into(),
             (Some(parent.id.clone()), Caller::root()),
             shoal_protocol::protocol::CommitStart::Revision(None),
             Default::default(),
@@ -518,7 +518,7 @@ async fn a_forced_absorb_leaves_a_detached_workspaces_commits_to_its_removal() {
     commit(&detached.path, "probe");
     let repo = manager
         .repositories
-        .repository(parent.repository())
+        .repository(parent.repository_id())
         .await
         .unwrap();
     let chat = chat(&manager, "coordinator", "chat", Some(&repo), None).await;
@@ -558,7 +558,7 @@ async fn the_chats_in_the_absorbed_worktree_go_with_the_spaces_below_them() {
         .unwrap();
     let repo = manager
         .repositories
-        .repository(worker.repository())
+        .repository(worker.repository_id())
         .await
         .unwrap();
     let below = chat(
@@ -606,7 +606,7 @@ async fn a_space_below_a_chat_in_the_absorbed_worktree_cannot_take_the_work() {
         .unwrap();
     let repo = manager
         .repositories
-        .repository(worker.repository())
+        .repository(worker.repository_id())
         .await
         .unwrap();
     let below = chat(

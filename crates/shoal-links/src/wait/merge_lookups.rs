@@ -158,7 +158,7 @@ impl Links {
         id: &SpaceId,
     ) -> Result<Option<MergeTarget>> {
         let space = daemon.spaces().space(&SpaceSelector::id(id)).await?;
-        let Some(repository) = space.repository_id.clone() else {
+        let Some(repository) = space.repository_id().cloned() else {
             return Ok(None);
         };
         let settings = daemon.settings().space_settings(&space).await?;

@@ -277,12 +277,12 @@ fn unreachable_queues_name_their_machine_and_why() {
 fn a_waiting_preparation_shows_what_its_agent_does_not() {
     let mut waiting = workspace("repo", "ui", "ui", WorkspaceState::Preparing);
     let status = ListStatus::of(&waiting);
-    waiting.worktree.preparation_waits = Some(crate::model::PreparationWait::Disk);
+    waiting.repository.worktree.preparation_waits = Some(crate::model::PreparationWait::Disk);
     let (label, _) = workspace_status_cell(&waiting, status, &[]);
     assert_eq!(label, "preparing, waiting for disk space");
     // The agent's entry names the blockers.
     let blocked_by = vec!["api".into()];
-    waiting.worktree.preparation_waits =
+    waiting.repository.worktree.preparation_waits =
         Some(crate::model::PreparationWait::Blockers { blocked_by });
     let (label, _) = workspace_status_cell(&waiting, status, &[]);
     assert_eq!(label, "preparing");
@@ -651,7 +651,7 @@ fn a_chat_in_a_workspace_shows_the_workspace() {
         "id": "c", "number": 4, "repository_id": "a", "name": "worker-chat", "agent": "claude",
         "running": true, "started_at": 0,
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "running"}, "work": {"blocked": false}, "retention": []},
-        "kind": "chat", "workdir": {"kind": "worktree", "path": "/worker",
+        "workdir": {"kind": "worktree", "path": "/worker",
                     "workspace": {"id": "w", "name": "worker", "branch": "worker"}},
     }))
     .unwrap();
@@ -672,7 +672,7 @@ fn a_chat_shows_its_agents_turn_state_with_its_marker() {
         };
         serde_json::from_value(serde_json::json!({
             "space_state": {"presence": {"state": "ready"}, "agent": agent, "work": {"blocked": false}, "retention": []},
-            "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
+            "workdir": {"kind": "checkout", "path": "/repo"},
             "id": "c", "number": 4, "repository_id": "a", "name": "talk", "agent": "claude",
             "running": running, "started_at": 0, "agent_state": agent_state,
         }))
@@ -707,7 +707,7 @@ fn spaces_show_a_mode_other_than_their_kinds_usual_one() {
         "id": "c", "number": 4, "repository_id": "a", "name": "repo-plan-7", "agent": "claude",
         "mode": "plan", "running": true, "started_at": 0,
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "running"}, "work": {"blocked": false}, "retention": []},
-        "kind": "chat", "workdir": {"kind": "worktree", "path": "/worker",
+        "workdir": {"kind": "worktree", "path": "/worker",
                     "workspace": {"id": "w", "name": "worker", "branch": "worker"}},
     }))
     .unwrap();

@@ -28,7 +28,7 @@ pub(super) async fn prepare_checkout(
 ) -> Result<()> {
     let repository = daemon
         .repositories()
-        .repository(workspace.repository())
+        .repository(workspace.repository_id())
         .await?;
     review_runs(&repository).create()?;
     std::fs::create_dir_all(&files.directory)

@@ -51,7 +51,7 @@ pub async fn configured_environment(
 
 /// The registered repository of `space`; none for a chat without one.
 async fn repository(paths: &CommandPaths, space: &Space) -> Result<Option<Repository>> {
-    let Some(id) = &space.repository_id else {
+    let Some(id) = space.repository_id() else {
         return Ok(None);
     };
     let repositories = crate::client::repositories::list(paths).await?;

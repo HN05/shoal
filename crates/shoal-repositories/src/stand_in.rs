@@ -216,9 +216,8 @@ impl Fixture {
             },
             "number": 2,
             "name": "chat",
-            "repository_id": workspace.repository_id,
+            "repository_id": workspace.repository_id(),
             "mode": "chat",
-            "kind": "chat",
             "started_at": 0,
         }))
         .unwrap();

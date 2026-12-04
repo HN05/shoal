@@ -5,8 +5,13 @@ use super::*;
 
 fn listed(id: &str, parent: Option<&str>) -> Listed {
     serde_json::from_value(json!({
-        "machine": "laptop", "id": id, "number": 1, "name": id, "kind": "chat",
-        "status": "working", "parent": parent, "reported_at": 0,
+        "machine": "laptop",
+        "id": id,
+        "number": 1,
+        "name": id,
+        "status": "working",
+        "parent": parent,
+        "reported_at": 0,
     }))
     .unwrap()
 }
@@ -47,8 +52,13 @@ fn the_spaces_above_end_on_a_cycle() {
 /// A space `id` below `parent` on `machine`, whose fields `fields` sets.
 fn on(machine: &str, id: &str, parent: Option<&str>, fields: serde_json::Value) -> Listed {
     let mut listed = json!({
-        "machine": machine, "id": id, "number": 1, "name": id, "kind": "chat",
-        "status": "working", "parent": parent, "reported_at": 0,
+        "machine": machine,
+        "id": id,
+        "number": 1,
+        "name": id,
+        "status": "working",
+        "parent": parent,
+        "reported_at": 0,
     });
     (listed.as_object_mut().unwrap()).extend(fields.as_object().unwrap().clone());
     serde_json::from_value(listed).unwrap()

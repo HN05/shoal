@@ -146,7 +146,7 @@ fn chat(repository_id: Option<&str>) -> crate::model::Space {
     serde_json::from_value(serde_json::json!({
         "id": "chat", "number": 1, "repository_id": repository_id, "name": "talk",
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "running": true, "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
+        "running": true, "workdir": {"kind": "checkout", "path": "/repo"},
         "started_at": 0,
     }))
     .unwrap()

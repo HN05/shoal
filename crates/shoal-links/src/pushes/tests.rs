@@ -123,7 +123,7 @@ async fn a_push_of_the_branch_is_outdated_once_the_workspace_takes_another() -> 
     assert!(push_current(&workspace, &request).await?);
     // shoal branch create fix, then a commit there.
     git(&workspace.path, &["switch", "-q", "-c", "fix"]);
-    workspace.worktree.head = Head::Branch("fix".into());
+    workspace.repository.worktree.head = Head::Branch("fix".into());
     std::fs::write(workspace.path.join("more"), "more\n")?;
     commit(&workspace.path, "more");
     assert!(!push_current(&workspace, &request).await?);

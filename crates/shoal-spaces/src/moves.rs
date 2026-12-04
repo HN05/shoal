@@ -350,7 +350,9 @@ impl Spaces {
         let spaces = self
             .reached_move_spaces(daemon, caller, &order.spaces)
             .await?;
-        let repository = spaces.into_iter().find_map(|space| space.repository_id);
+        let repository = spaces
+            .into_iter()
+            .find_map(|space| space.repository_id().cloned());
         daemon
             .coordination()
             .administer(daemon.coordination_daemon(), caller, order, repository)

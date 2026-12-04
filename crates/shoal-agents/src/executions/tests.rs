@@ -93,7 +93,7 @@ async fn setup_executions_cannot_reattach() {
     let workspace = fixture.workspace("execution").await;
     // Copying ignored files is a setup of its own.
     let configured = "setup.copy_ignored = true\n";
-    fixture.configure_repository(workspace.repository(), configured);
+    fixture.configure_repository(workspace.repository_id(), configured);
     let wrapper = process::capture(std::process::id()).unwrap().unwrap();
     let started = (fixture.agents)
         .begin_execution(
@@ -172,7 +172,7 @@ async fn setup_releases_git_gate_after_registration_and_on_preparation_failure()
     let fixture = Fixture::new().await;
     let daemon = &*fixture.daemon;
     let workspace = fixture.workspace("worker").await;
-    let gate = fixture.agents.gates.git_gate(workspace.repository());
+    let gate = fixture.agents.gates.git_gate(workspace.repository_id());
     let begin = || {
         (fixture.agents).begin_execution(
             daemon,
@@ -187,7 +187,7 @@ async fn setup_releases_git_gate_after_registration_and_on_preparation_failure()
     assert!(gate.try_lock().is_ok());
     // Copying ignored files is a setup of its own.
     let configured = "setup.copy_ignored = true\n";
-    fixture.configure_repository(workspace.repository(), configured);
+    fixture.configure_repository(workspace.repository_id(), configured);
     let started = begin().await.unwrap();
     assert!(gate.try_lock().is_ok(), "setup only locks registration");
     (fixture.agents)

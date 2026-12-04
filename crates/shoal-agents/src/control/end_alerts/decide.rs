@@ -8,7 +8,7 @@ use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::agent::Agent;
-use crate::model::{Protection, SpaceKind};
+use crate::model::Protection;
 
 /// What the space of an agent that stopped or exited records then.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -86,7 +86,8 @@ pub struct Stop<'a> {
 pub struct Exit<'a> {
     pub agent: &'a Agent,
     pub space: SpaceNumber,
-    pub kind: SpaceKind,
+    /// Whether its space has a worktree.
+    pub worktree: bool,
     /// `None` when the agent disconnected without reporting one.
     pub exit_code: Option<i32>,
     /// Whether its processes are proven stopped.
@@ -179,10 +180,11 @@ fn stop_text(stop: &Stop<'_>) -> String {
     )
 }
 
-/// An exit alerts, but a chat's clean one, which the user saw end.
+/// An exit alerts, but a clean one in a space without a worktree, whose
+/// agent the user talks to and saw end.
 fn exit_alert(exit: &Exit<'_>) -> Option<Alert> {
     let clean = exit.stop.is_none() && exit.complete && exit.exit_code.is_some();
-    if clean && exit.oom_kills == 0 && exit.kind == SpaceKind::Chat {
+    if clean && exit.oom_kills == 0 && !exit.worktree {
         return None;
     }
     Some(Alert {
@@ -215,9 +217,7 @@ fn exit_text(exit: &Exit<'_>) -> String {
 
 /// What an exit after the protection `stop` says.
 fn stopped_text(exit: &Exit<'_>, stop: &StopEnd<'_>) -> String {
-    let Exit {
-        agent, space, kind, ..
-    } = exit;
+    let Exit { agent, space, .. } = exit;
     let status = exit.exit_code.map_or_else(
         || "without an exit code".into(),
         |code| format!("with code {code}"),
@@ -236,7 +236,7 @@ fn stopped_text(exit: &Exit<'_>, stop: &StopEnd<'_>) -> String {
         .map(|why| format!("; its automatic restore was cancelled: {why}"))
         .unwrap_or_default();
     format!(
-        "{agent} stopped after {} ({status}){cancelled}; {recovery}{reconcile}; {kind} and resource leases retained",
+        "{agent} stopped after {} ({status}){cancelled}; {recovery}{reconcile}; space and resource leases retained",
         stop.cause
     )
 }

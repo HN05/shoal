@@ -721,29 +721,6 @@
       ],
       "type": "object"
     },
-    "ReachedSpace": {
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/SpaceId"
-        },
-        "kind": {
-          "$ref": "#/$defs/SpaceKind"
-        },
-        "name": {
-          "$ref": "#/$defs/SpaceName"
-        },
-        "number": {
-          "$ref": "#/$defs/SpaceNumber"
-        }
-      },
-      "required": [
-        "number",
-        "id",
-        "name",
-        "kind"
-      ],
-      "type": "object"
-    },
     "Recipient": {
       "properties": {
         "id": {
@@ -771,9 +748,6 @@
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
-        "kind": {
-          "$ref": "#/$defs/SpaceKind"
-        },
         "name": {
           "$ref": "#/$defs/SpaceName"
         },
@@ -785,7 +759,6 @@
         "number",
         "id",
         "name",
-        "kind",
         "error"
       ],
       "type": "object"
@@ -974,13 +947,13 @@
         },
         "now": {
           "items": {
-            "$ref": "#/$defs/ReachedSpace"
+            "$ref": "#/$defs/Recipient"
           },
           "type": "array"
         },
         "on_start": {
           "items": {
-            "$ref": "#/$defs/ReachedSpace"
+            "$ref": "#/$defs/Recipient"
           },
           "type": "array"
         },
@@ -998,7 +971,7 @@
         },
         "without_agent": {
           "items": {
-            "$ref": "#/$defs/ReachedSpace"
+            "$ref": "#/$defs/Recipient"
           },
           "type": "array"
         }
@@ -1075,13 +1048,6 @@
       "type": "string"
     },
     "SpaceId": {
-      "type": "string"
-    },
-    "SpaceKind": {
-      "enum": [
-        "workspace",
-        "chat"
-      ],
       "type": "string"
     },
     "SpaceName": {

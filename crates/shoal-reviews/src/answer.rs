@@ -113,7 +113,7 @@ impl Reviews {
         let cancel = Arc::new(cancel);
         let run = AnswerRun {
             workspace: workspace.id.clone(),
-            repository: workspace.repository().clone(),
+            repository: workspace.repository_id().clone(),
             cancel: cancel.clone(),
         };
         self.answering.lock().unwrap().insert(awaited, run);
@@ -142,7 +142,7 @@ impl Reviews {
         let commits = run::review_commits(daemon, &workspace, &review.target).await?;
         let repository = daemon
             .repositories()
-            .repository(workspace.repository())
+            .repository(workspace.repository_id())
             .await?;
         let place = run::run_files(&repository, &review)?;
         let held = self.hold_run(review.id, &repository.id, place).await?;

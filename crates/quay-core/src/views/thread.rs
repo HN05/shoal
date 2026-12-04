@@ -116,7 +116,7 @@ fn header(model: &Model, record: &SpaceRecord) -> Header {
         space: space.id.clone(),
     };
     let mut actions = vec![Action::new("Open terminal", Msg::OpenTerminal(terminal))];
-    if space.worktree.is_some() {
+    if space.worktree().is_some() {
         actions.push(Action::new("Diff", Msg::OpenPanel(PanelTab::Diff)));
     }
     actions.push(Action::new("Pull request", Msg::OpenPanel(PanelTab::Pr)));
@@ -133,7 +133,7 @@ fn header(model: &Model, record: &SpaceRecord) -> Header {
 }
 
 fn toolbar(record: &SpaceRecord) -> Toolbar {
-    let worktree = record.space.worktree.as_ref();
+    let worktree = record.space.worktree();
     let state = worktree
         .filter(|tree| tree.state != shoal_protocol::state::WorkspaceState::Ready)
         .map(|tree| match &tree.error {

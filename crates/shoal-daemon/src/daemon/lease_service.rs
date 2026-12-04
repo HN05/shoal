@@ -154,7 +154,7 @@ impl Hooks for Manager {
                 .repositories
                 .workspace_settings(self, workspace)
                 .await?;
-            let repository = workspace.repository();
+            let repository = workspace.repository_id();
             let environment =
                 (self
                     .spaces

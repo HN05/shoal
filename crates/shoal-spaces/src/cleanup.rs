@@ -496,7 +496,7 @@ impl Targets {
         };
         let within = |id: &RepositoryId| repository.as_ref().is_none_or(|only| only == id);
         // A chat without a repository is in none of them.
-        let space_within = |space: &Space| match space.repository_id.as_ref() {
+        let space_within = |space: &Space| match space.repository_id() {
             Some(id) => within(id),
             None => repository.is_none(),
         };
@@ -630,7 +630,7 @@ async fn requested_candidacy(
         Ok(snapshot) => return Ok(Ok(snapshot)),
         Err(reason) => reason,
     };
-    if let Some(repository) = space.worktree().and(space.repository_id.as_ref())
+    if let Some(repository) = space.worktree().and(space.repository_id())
         && !daemon.syncs().default_branch_fresh(repository).await
     {
         return Ok(Err(reason));

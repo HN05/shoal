@@ -41,7 +41,7 @@ impl Spaces {
         } else {
             daemon
                 .settings()
-                .repository_settings(workspace.repository())
+                .repository_settings(workspace.repository_id())
                 .await
         };
         match settings {
@@ -74,7 +74,7 @@ impl Spaces {
         }
         match daemon
             .repositories()
-            .repository(crate::repository::Selector::from(workspace.repository()))
+            .repository(crate::repository::Selector::from(workspace.repository_id()))
             .await
         {
             Ok(repo) => {
@@ -155,8 +155,8 @@ impl Spaces {
             .list_workspaces()
             .await?
             .into_iter()
-            .filter(|workspace| workspace.repository() == &repo.id)
-            .map(|workspace| workspace.worktree.path)
+            .filter(|workspace| workspace.repository_id() == &repo.id)
+            .map(|workspace| workspace.repository.worktree.path)
             .collect())
     }
 
@@ -214,12 +214,12 @@ impl Spaces {
     async fn repository_worktrees(&self, repo: &Repository) -> Result<Vec<PathBuf>> {
         let mut worktrees = vec![repo.path.clone()];
         for workspace in self.list_workspaces().await? {
-            if workspace.repository() == &repo.id
+            if workspace.repository_id() == &repo.id
                 && off_runtime::try_exists(&workspace.path)
                     .await
                     .with_context(|| format!("inspect {}", workspace.path.display()))?
             {
-                worktrees.push(workspace.worktree.path);
+                worktrees.push(workspace.repository.worktree.path);
             }
         }
         Ok(worktrees)

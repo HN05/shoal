@@ -12,7 +12,7 @@ use shoal_schedule::placement::snapshot as placement;
 
 use crate::{
     config::{options::Options, permissions::PermissionsConfig, repo::RepoConfig},
-    model::{ModeSpace, SpaceKind, SpaceMode},
+    model::{ModeSpace, SpaceMode},
 };
 
 pub use shoal_protocol::config::modes::{ModeName, ModeShape, ModeShapes};
@@ -37,9 +37,9 @@ pub(super) const RULES_DIR: &str = "rules";
 #[serde(default, deny_unknown_fields)]
 #[options(resolved = Mode)]
 pub struct ModeConfig {
-    #[option(default = SpaceKind::Workspace)]
-    pub(crate) kind: Option<SpaceKind>,
-    /// Only a chat may have none.
+    #[option(default = true)]
+    pub(crate) worktree: Option<bool>,
+    /// Only a mode without a worktree may have none.
     #[option(default = true)]
     pub(crate) repository: Option<bool>,
     #[option(list)]
@@ -68,8 +68,8 @@ pub struct RuleConfig {
 /// chats that wait for the user's input take the terminal, and only the
 /// worker is woken while it stays idle.
 pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
-    let mode = |kind, rule: &str, instructions: &str| ModeConfig {
-        kind: Some(kind),
+    let mode = |worktree, rule: &str, instructions: &str| ModeConfig {
+        worktree: Some(worktree),
         repository: None,
         rules: vec![WORK_RULE.to_owned(), rule.to_owned()],
         instructions: Some(instructions.to_owned()),
@@ -77,10 +77,10 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
         idle_wake_minutes: None,
         permissions: PermissionsConfig::default(),
         // The chats wait for the user, not for the machine, also when a
-        // layer sets them to start in a workspace.
-        weight: Some(match kind {
-            SpaceKind::Chat => Weight::Light,
-            SpaceKind::Workspace => Weight::Heavy,
+        // layer has them open a worktree.
+        weight: Some(match worktree {
+            false => Weight::Light,
+            true => Weight::Heavy,
         }),
         label: None,
     };
@@ -93,24 +93,17 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
             ModeName::DEFAULT.into(),
             ModeConfig {
                 idle_wake_minutes: Some(WORKER_IDLE_WAKE_MINUTES),
-                ..mode(
-                    SpaceKind::Workspace,
-                    "worker",
-                    include_str!("modes/worker.md"),
-                )
+                ..mode(true, "worker", include_str!("modes/worker.md"))
             },
         ),
-        (
-            ModeName::CHAT.into(),
-            focused(mode(SpaceKind::Chat, "chat", "")),
-        ),
+        (ModeName::CHAT.into(), focused(mode(false, "chat", ""))),
         (
             ModeName::PLAN.into(),
-            focused(mode(SpaceKind::Chat, "chat", include_str!("modes/plan.md"))),
+            focused(mode(false, "chat", include_str!("modes/plan.md"))),
         ),
         (
             ModeName::COORDINATE.into(),
-            mode(SpaceKind::Chat, "chat", include_str!("modes/coordinate.md")),
+            mode(false, "chat", include_str!("modes/coordinate.md")),
         ),
         (
             ModeName::ORCHESTRATE.into(),
@@ -121,7 +114,7 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
                     "chat".to_owned(),
                     "orchestrate".to_owned(),
                 ],
-                ..focused(mode(SpaceKind::Chat, "chat", ""))
+                ..focused(mode(false, "chat", ""))
             },
         ),
     ])
@@ -149,7 +142,7 @@ pub(crate) fn built_in_rules() -> BTreeMap<String, RuleConfig> {
 }
 
 /// The mode and rule names one layer writes, which name their files, and
-/// the kind of the default mode, which always starts in a workspace.
+/// the default mode's worktree, which it always opens.
 pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
     for (name, mode) in &config.modes {
         crate::validate::name("mode", name)?;
@@ -161,14 +154,14 @@ pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
         );
     }
     let default = ModeName::DEFAULT;
-    let default_kind = config
+    let default_worktree = config
         .modes
         .get(default.as_str())
-        .and_then(|mode| mode.kind);
+        .and_then(|mode| mode.worktree);
     ensure!(
-        default_kind.is_none_or(|kind| kind == SpaceKind::Workspace),
-        "modes.{default}.kind must be workspace: shoal start without --mode starts a \
-         workspace; define another mode for chats"
+        default_worktree.is_none_or(|worktree| worktree),
+        "modes.{default}.worktree must be true: shoal start without --mode opens a \
+         worktree; define another mode for chats"
     );
     for name in config.rules.keys() {
         crate::validate::name("rule", name)?;
@@ -217,7 +210,7 @@ pub fn get<'a, M>(modes: &'a BTreeMap<String, M>, name: &ModeName) -> Result<&'a
 
 pub fn shapes(modes: &BTreeMap<String, Mode>) -> ModeShapes {
     let shape = |mode: &Mode| ModeShape {
-        kind: mode.kind,
+        worktree: mode.worktree,
         repository: mode.repository,
         weight: mode.weight,
         label: mode.label.clone(),
@@ -231,7 +224,7 @@ pub fn shapes(modes: &BTreeMap<String, Mode>) -> ModeShapes {
 pub fn placed(modes: &BTreeMap<String, Mode>) -> Vec<placement::Mode> {
     let placed = |(name, mode): (&String, &Mode)| placement::Mode {
         name: name.clone(),
-        kind: mode.kind.into(),
+        worktree: mode.worktree,
         repository: mode.repository,
         label: mode.label.clone(),
         weight: mode.weight,
@@ -267,7 +260,7 @@ pub fn defining(name: &ModeName, space: ModeSpace) -> Result<ModeName> {
     }
 }
 
-/// The mode whose kind, reach, rules and permissions a setup space takes,
+/// The mode whose worktree, reach, rules and permissions a setup space takes,
 /// by what `space` has: the worker's for one with a worktree, the
 /// orchestrator's for one without a repository, which sets up the global
 /// config.
@@ -314,8 +307,8 @@ fn built_in_permissions(name: &ModeName) -> PermissionsConfig {
     }
 }
 
-/// Refuse a mode that names a rule no layer defines, a workspace without
-/// a repository, or a label another mode has, once they combine.
+/// Refuse a mode that names a rule no layer defines, a worktree without a
+/// repository, or a label another mode has, once they combine.
 pub(crate) fn check(modes: &BTreeMap<String, Mode>, rules: &BTreeMap<String, Rule>) -> Result<()> {
     let mut labelled = BTreeMap::new();
     for (name, mode) in modes {
@@ -325,8 +318,8 @@ pub(crate) fn check(modes: &BTreeMap<String, Mode>, rules: &BTreeMap<String, Rul
             bail!("modes.{first} and modes.{name} both have label {label:?}; give each its own");
         }
         ensure!(
-            mode.repository || mode.kind == SpaceKind::Chat,
-            "modes.{name}.repository = false needs kind = \"chat\": a workspace belongs to a \
+            mode.repository || !mode.worktree,
+            "modes.{name}.repository = false needs worktree = false: a worktree belongs to a \
              repository"
         );
         if let Some(rule) = mode.rules.iter().find(|rule| !rules.contains_key(*rule)) {

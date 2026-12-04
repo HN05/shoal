@@ -71,7 +71,7 @@ impl Spaces {
             .caller_permissions(
                 daemon.coordination_daemon(),
                 caller,
-                Some(workspace.repository()),
+                Some(workspace.repository_id()),
             )
             .await?;
         Ok(permissions.merge.value == Opening::Direct && permissions.push.value == Pushes::Direct)

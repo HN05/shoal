@@ -49,7 +49,7 @@ impl Spaces {
 fn settings_target(workspace: &Workspace, reused: bool) -> ConfigTarget {
     match reused {
         true => ConfigTarget::Space(SpaceSelector::id(&workspace.id)),
-        false => ConfigTarget::Repository(workspace.repository().into()),
+        false => ConfigTarget::Repository(workspace.repository_id().into()),
     }
 }
 

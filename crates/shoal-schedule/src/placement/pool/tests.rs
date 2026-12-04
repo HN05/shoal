@@ -4,8 +4,8 @@ use super::{CLAIM_STEP, claim_delay, waits_unplaced};
 use crate::placement::{
     Placed, Placement, Reason,
     snapshot::{
-        AgentStart, Capacity, Kind, Launches, Lifetime, Machine, Mode, Registered, Request,
-        Snapshot, Weight,
+        AgentStart, Capacity, Launches, Lifetime, Machine, Mode, Registered, Request, Snapshot,
+        Weight,
     },
 };
 
@@ -34,9 +34,9 @@ fn snapshot(heavy: bool, lifetime: Lifetime, machines: Vec<Machine>) -> Snapshot
 
 /// Settings that launch claude, with the modes `heavy` and `light`.
 fn launches() -> Launches {
-    let mode = |name: &str, kind, weight| Mode {
+    let mode = |name: &str, worktree, weight| Mode {
         name: name.into(),
-        kind,
+        worktree,
         repository: true,
         label: None,
         weight,
@@ -45,8 +45,8 @@ fn launches() -> Launches {
         agents: vec!["claude".into()],
         default_agent: None,
         modes: vec![
-            mode("heavy", Kind::Workspace, Weight::Heavy),
-            mode("light", Kind::Chat, Weight::Light),
+            mode("heavy", true, Weight::Heavy),
+            mode("light", false, Weight::Light),
         ],
     }
 }

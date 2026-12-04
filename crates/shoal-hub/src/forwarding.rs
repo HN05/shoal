@@ -459,7 +459,7 @@ impl Hub {
         }
         let everywhere = daemon.scopes().reach_root(caller).await?.is_none();
         let space = daemon.spaces().space(&caller.space_id).await?;
-        let repository = space.repository_id.as_ref();
+        let repository = space.repository_id();
         let permissions = daemon
             .permissions()
             .caller_permissions(caller, repository)

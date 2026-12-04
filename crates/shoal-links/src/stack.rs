@@ -82,6 +82,7 @@ impl Links {
             .spaces()
             .workspace_by_id(&base.id)
             .await?
+            .repository
             .worktree
             .stacked_workspaces;
         let held = |id: &SpaceId| base.stacked_workspaces.iter().any(|held| held.id == *id);

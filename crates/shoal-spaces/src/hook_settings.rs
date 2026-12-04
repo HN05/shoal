@@ -11,7 +11,7 @@ use crate::config::hooks::HookCommand;
 use crate::{
     config::Effective,
     hooks::{HookDirectory, HookKind},
-    model::{Repository, Space, Workspace, WorktreePart},
+    model::{Repository, RepositoryPart, Space, Workspace},
 };
 
 impl Spaces {
@@ -40,7 +40,7 @@ impl Spaces {
         };
         let repository = daemon
             .repositories()
-            .repository(crate::repository::Selector::from(workspace.repository()))
+            .repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         // The caller renders the hook's [env] with the temporary directory,
         // which is gone after removal. Only the daemon creates its caches.
@@ -62,7 +62,7 @@ impl Spaces {
     /// Creates the temporary directory when it is missing. `repository` is
     /// the space's own, the registered one a chat without one acts in, or
     /// none.
-    pub async fn hook_environment<P: WorktreePart>(
+    pub async fn hook_environment<P: RepositoryPart>(
         &self,
         daemon: &dyn Daemon,
         space: &Space<P>,
@@ -80,11 +80,11 @@ impl Spaces {
         workspace: &Workspace,
     ) -> Result<BTreeMap<String, std::ffi::OsString>> {
         let settings = daemon.settings().workspace_settings(workspace).await?;
-        let repository = Some(workspace.repository());
+        let repository = Some(workspace.repository_id());
         (self.environment_from_settings(daemon, workspace, repository, &settings, false)).await
     }
 
-    async fn environment_from_settings<P: WorktreePart>(
+    async fn environment_from_settings<P: RepositoryPart>(
         &self,
         daemon: &dyn Daemon,
         space: &Space<P>,
@@ -111,7 +111,8 @@ impl Spaces {
         };
         let tmp_dir = match with_tmp_dir {
             true => {
-                let own = (repository.as_ref()).filter(|_| space.repository_id.is_some());
+                let own =
+                    (repository.as_ref()).filter(|_| space.repository.repository_id().is_some());
                 (self.tmp_layout(own, space.workdir.root_dir()))
                     .map(|layout| layout.prepare(&space.id))
                     .transpose()?

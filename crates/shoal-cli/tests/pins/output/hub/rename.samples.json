@@ -26,17 +26,17 @@
         "memory_free": 3,
         "modes": [
           {
-            "kind": "workspace",
             "label": "planned",
             "name": "worker",
             "repository": true,
-            "weight": "heavy"
+            "weight": "heavy",
+            "worktree": true
           },
           {
-            "kind": "chat",
             "name": "chat",
             "repository": false,
-            "weight": "light"
+            "weight": "light",
+            "worktree": false
           }
         ],
         "paused": 3,
@@ -52,17 +52,17 @@
             },
             "modes": [
               {
-                "kind": "workspace",
                 "label": "planned",
                 "name": "worker",
                 "repository": true,
-                "weight": "heavy"
+                "weight": "heavy",
+                "worktree": true
               },
               {
-                "kind": "chat",
                 "name": "chat",
                 "repository": false,
-                "weight": "light"
+                "weight": "light",
+                "worktree": false
               }
             ],
             "origin": "git.example.com/owner/repo"

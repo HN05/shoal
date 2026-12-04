@@ -106,7 +106,7 @@ impl Agents {
     ) -> Result<RestartOutcome> {
         let space = daemon.spaces().space(space).await?;
         if let Some(change) = &restart.change {
-            let repository = space.repository_id.as_ref();
+            let repository = space.repository_id();
             (daemon
                 .permissions()
                 .ensure_change_held(caller, &space, change, repository))

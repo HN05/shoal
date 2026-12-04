@@ -165,7 +165,7 @@ impl Recorded {
             Some(state) => {
                 let path = Path::new("/work").join(&id);
                 let mut workspace = super::workspace(&id, "repo", &id, &path);
-                workspace.worktree.state = state;
+                workspace.repository.worktree.state = state;
                 Space::from(workspace)
             }
             None => super::chat(&id, Some("repo"), "chat", Path::new("/repo")),

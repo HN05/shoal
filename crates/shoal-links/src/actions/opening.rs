@@ -250,7 +250,7 @@ impl Links {
     ) -> Result<bool> {
         let permissions = daemon
             .permissions()
-            .caller_permissions(caller, Some(workspace.repository()))
+            .caller_permissions(caller, Some(workspace.repository_id()))
             .await?;
         Ok(permissions.pr_open.value != Opening::Direct)
     }

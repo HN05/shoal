@@ -136,7 +136,7 @@ impl Base {
     pub fn chats(&self) -> Value {
         let spaces = self.request(json!("list_spaces"));
         (spaces["data"].as_array().unwrap().iter())
-            .filter(|space| space["kind"] == "chat")
+            .filter(|space| space.get("path").is_none())
             .cloned()
             .collect()
     }

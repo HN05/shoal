@@ -110,8 +110,8 @@ impl<'a> AgentHome<'a> {
     /// repository.
     fn repository_id(self) -> Option<&'a RepositoryId> {
         match self {
-            Self::Workspace(workspace) => Some(workspace.repository()),
-            Self::Chat { chat, .. } => chat.repository_id.as_ref(),
+            Self::Workspace(workspace) => Some(workspace.repository_id()),
+            Self::Chat { chat, .. } => chat.repository_id(),
         }
     }
 

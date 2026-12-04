@@ -6,7 +6,6 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::{FileEventDetails, FileEventKind};
 use shoal_protocol::files::{AttachedFile, AttachedTo, Attacher, KeptCopy, SessionCopy};
-use shoal_protocol::model::SpaceKind;
 
 use crate::space_files::StoredSpaceFile;
 
@@ -15,7 +14,7 @@ use crate::space_files::StoredSpaceFile;
 pub(super) fn append(db: &Connection, kind: FileEventKind, source: &str) -> Result<()> {
     let file: FileRow =
         serde_json::from_str(source).with_context(|| format!("invalid file record {source}"))?;
-    let details = file.details(db, kind)?;
+    let details = file.details(kind)?;
     super::insert(db, &super::Row::file_event(&details))
 }
 
@@ -33,7 +32,7 @@ struct FileRow {
 }
 
 impl FileRow {
-    fn details(self, db: &Connection, kind: FileEventKind) -> Result<FileEventDetails> {
+    fn details(self, kind: FileEventKind) -> Result<FileEventDetails> {
         let StoredSpaceFile {
             space,
             source,
@@ -45,7 +44,6 @@ impl FileRow {
         let space = AttachedTo {
             id: self.space_id.clone(),
             name: space,
-            kind: space_kind(db, &self.space_id)?,
         };
         Ok(FileEventDetails {
             kind,
@@ -66,15 +64,4 @@ impl FileRow {
             },
         })
     }
-}
-
-/// The kind of the space `id`, or of the removed space whose files stay.
-fn space_kind(db: &Connection, id: &SpaceId) -> Result<SpaceKind> {
-    let chat: bool = db.query_row(
-        "SELECT ?1 IN (SELECT id FROM spaces WHERE id NOT IN (SELECT id FROM workspaces))
-            OR ?1 IN (SELECT space_id FROM removed_space_files WHERE chat)",
-        [id],
-        |row| row.get(0),
-    )?;
-    Ok(SpaceKind::of(!chat))
 }

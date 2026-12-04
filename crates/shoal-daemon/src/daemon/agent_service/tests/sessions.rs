@@ -194,7 +194,7 @@ async fn removal_closes_every_owned_session_and_orphan_sweep_preserves_live_owne
     for missing in [false, true] {
         let (_root, manager, workspace, host) = fixture().await?;
         let other = manager
-            .create_workspace(workspace.repository(), "kept".into(), None, None, None)
+            .create_workspace(workspace.repository_id(), "kept".into(), None, None, None)
             .await?;
         host.add("agent", workspace.id.as_str())?;
         host.add("shell", workspace.id.as_str())?;
@@ -651,7 +651,7 @@ async fn chat_in(
         crate::test_support::ProcessGroup::spawn(std::process::Command::new("sleep").arg("600"));
     let chat = manager
         .start_chat(
-            workspace.repository().clone().into(),
+            workspace.repository_id().clone().into(),
             name.into(),
             "claude".into(),
             Some(place),
@@ -710,7 +710,7 @@ async fn a_chat_that_fails_to_start_leaves_its_place_as_it_found_it() -> Result<
     // A temporary directory Shoal does not own keeps chats from starting.
     let directory = (manager
         .repositories
-        .repository(workspace.repository())
+        .repository(workspace.repository_id())
         .await?)
         .workspaces_dir
         .join(".tmp");

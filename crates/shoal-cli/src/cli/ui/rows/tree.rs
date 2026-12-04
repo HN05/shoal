@@ -81,8 +81,8 @@ impl<'a> Listed<'a> {
     /// machine's.
     fn repository(&self, repositories: &'a [(String, String)]) -> Option<&'a str> {
         let id = match self {
-            Self::Workspace(workspace) => workspace.repository_id.as_ref(),
-            Self::Chat(chat) => chat.repository_id.as_ref(),
+            Self::Workspace(workspace) => Some(workspace.repository_id()),
+            Self::Chat(chat) => chat.repository_id(),
             Self::Queued(entry) => entry.repository_id.as_ref(),
             Self::Elsewhere(remote) => {
                 return (remote.space.repository.as_ref()).map(|origin| origin.name.as_str());

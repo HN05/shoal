@@ -21,7 +21,6 @@ pub fn workspace(id: &str, repository: &str, branch: &str, path: &Path) -> Works
             "workspace": {"id": id, "name": branch, "branch": branch},
             "path": path,
         },
-        "kind": "workspace",
         "started_at": 0,
         "path": path,
         "branch": branch,
@@ -48,7 +47,7 @@ pub fn completion() -> Completion {
 }
 
 /// `space` with what [`completion`] records, in its record and its state.
-pub fn finish<W: crate::model::WorktreePart>(space: &mut crate::model::Space<W>) {
+pub fn finish<W: crate::model::RepositoryPart>(space: &mut crate::model::Space<W>) {
     let completion = completion();
     space.space_state.work.done = Some(crate::space_state::Done {
         head: completion.head.clone(),
@@ -78,7 +77,6 @@ pub fn chat(id: &str, repository: Option<&str>, mode: &str, path: &Path) -> crat
         "name": id,
         "repository_id": repository,
         "mode": mode,
-        "kind": "chat",
         "started_at": 0,
     }))
     .unwrap()

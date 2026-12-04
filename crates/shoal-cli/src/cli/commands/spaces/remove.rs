@@ -206,7 +206,7 @@ fn confirm_removals(ctx: &Context, checks: &[SpaceRemovalCheck]) -> Result<()> {
         return Ok(());
     }
     let action = match checks {
-        [check] => format!("Remove {}: {}", check.space.kind(), check.space.name),
+        [check] => format!("Remove space: {}", check.space.name),
         _ => format!(
             "Remove {} spaces: {}",
             losses.len(),

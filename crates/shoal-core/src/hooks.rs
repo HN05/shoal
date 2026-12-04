@@ -8,7 +8,7 @@ use tokio::process::Command;
 pub use crate::config::hooks::{HookDirectory, HookKind};
 use crate::{
     env::{self, Environment},
-    model::{Space, WorktreePart},
+    model::{RepositoryPart, Space},
     paths::Paths,
     protocol::timing,
 };
@@ -16,7 +16,7 @@ use shoal_protocol::resources::ResourceLease;
 
 /// Give `command` the identity of `space`, whose hook it runs: its own,
 /// and the path of the worktree it owns, which a chat has none of.
-fn apply_identity<P: WorktreePart>(
+fn apply_identity<P: RepositoryPart>(
     command: &mut Command,
     space: &Space<P>,
     (paths, env): (&Paths, &Environment),
@@ -66,7 +66,7 @@ impl Hook<'_> {
 
 /// The command that runs `hook` of `space` from this process, which
 /// inherited `env`, without the secrets an enclosing agent launch gave it.
-fn command<P: WorktreePart>(
+fn command<P: RepositoryPart>(
     hook: Hook<'_>,
     space: &Space<P>,
     executable: &Path,
@@ -195,7 +195,7 @@ async fn stop_group(child: &mut tokio::process::Child, group: i32) -> Result<()>
 
 /// Run a hook from the daemon, which inherited the environment `process`
 /// gives with its paths, without a terminal and with a time limit.
-pub async fn run_detached<P: WorktreePart>(
+pub async fn run_detached<P: RepositoryPart>(
     hook: Hook<'_>,
     space: &Space<P>,
     executable: &Path,

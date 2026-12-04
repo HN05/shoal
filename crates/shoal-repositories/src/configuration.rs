@@ -94,7 +94,7 @@ impl Repositories {
                 (file, None)
             }
         };
-        let layers = self.config_layers(workspace.repository(), file).await?;
+        let layers = self.config_layers(workspace.repository_id(), file).await?;
         let signing_secrets =
             (self.withheld_signing_secrets(workspace, &layers.local_config)).await;
         Ok(ConfigLayers {
@@ -115,7 +115,10 @@ impl Repositories {
         workspace: &Workspace,
         local: &RepoConfig,
     ) -> BTreeSet<String> {
-        match self.checkout_signing_secrets(workspace.repository()).await {
+        match self
+            .checkout_signing_secrets(workspace.repository_id())
+            .await
+        {
             Ok(signing) => signing,
             Err(error) => {
                 log!(
@@ -171,7 +174,7 @@ impl Repositories {
         match space.to_workspace() {
             Some(workspace) => self.workspace_layers(daemon, &workspace).await,
             None => {
-                self.repository_layers_in(space.repository_id.as_ref().or(repository))
+                self.repository_layers_in(space.repository_id().or(repository))
                     .await
             }
         }
@@ -260,8 +263,8 @@ impl Repositories {
         selector: &SpaceSelector,
     ) -> Result<String> {
         let space = daemon.spaces().space(selector).await?;
-        let id =
-            (space.repository_id).with_context(|| format!("{} has no repository", space.name))?;
+        let id = (space.repository_id().cloned())
+            .with_context(|| format!("{} has no repository", space.name))?;
         self.tracked_config(&self.repository(&id).await?).await
     }
 

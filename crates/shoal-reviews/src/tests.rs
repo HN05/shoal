@@ -494,7 +494,7 @@ async fn startup_removes_interrupted_checkouts_and_queues_their_reviews_again() 
 async fn a_review_checkout_holds_its_repository_until_it_is_removed() {
     let fixture = fixture(&[], "").await;
     let (reviews, daemon) = (&fixture.reviews, &*fixture.daemon);
-    let repository = fixture.workspace.repository().clone();
+    let repository = fixture.workspace.repository_id().clone();
     let id = fixture.workspace.id.clone();
     let queued = (reviews.store)
         .write(move |db| queue_absent(db, &id))
@@ -533,7 +533,7 @@ async fn a_review_checkout_holds_its_repository_until_it_is_removed() {
 async fn a_run_left_in_the_repository_directory_holds_back_its_repository() {
     let fixture = fixture(&[], "").await;
     let (reviews, daemon) = (&fixture.reviews, &*fixture.daemon);
-    let repository = fixture.workspace.repository().clone();
+    let repository = fixture.workspace.repository_id().clone();
     fixture.runs.create().unwrap();
     reviews.ensure_none_in(daemon, &repository).await.unwrap();
     let run = fixture.left_run(ReviewId(7));
@@ -985,7 +985,7 @@ async fn a_review_runs_beside_a_run_that_could_not_be_removed_in_a_new_session()
     // restart.
     let kept = ReviewId(999);
     let run = fixture.left_run(kept);
-    let repository = fixture.workspace.repository().clone();
+    let repository = fixture.workspace.repository_id().clone();
     (fixture.reviews)
         .hold_checkout(kept, &repository, &run)
         .keep();
@@ -1027,7 +1027,7 @@ async fn a_review_queued_while_a_cancelled_one_ends_waits_for_its_run() {
     // It holds the workspace's place, which it takes before it starts, not
     // one beside the cancelled run.
     let held = reviews.checkouts.lock().unwrap()[&second.id].clone();
-    let place = HeldCheckout::new(fixture.workspace.repository(), &fixture.run());
+    let place = HeldCheckout::new(fixture.workspace.repository_id(), &fixture.run());
     assert_eq!(held, place);
 }
 
@@ -1041,7 +1041,7 @@ async fn a_run_that_cannot_be_removed_fails_its_review_instead_of_starting_over(
     }
     let fixture = fixture(&[], "").await;
     let (reviews, daemon) = (&fixture.reviews, &*fixture.daemon);
-    let repository = fixture.workspace.repository().clone();
+    let repository = fixture.workspace.repository_id().clone();
     let stuck = fixture.started().await;
     let run = fixture.left_run(stuck);
     std::fs::create_dir_all(run.join("checkout").join("file")).unwrap();
@@ -1068,7 +1068,7 @@ async fn a_run_that_cannot_be_removed_fails_its_review_instead_of_starting_over(
 async fn a_run_recovery_cannot_stop_keeps_its_checkout_and_admission() {
     let fixture = fixture(&[], "").await;
     let (reviews, daemon) = (&fixture.reviews, &*fixture.daemon);
-    let repository = fixture.workspace.repository().clone();
+    let repository = fixture.workspace.repository_id().clone();
     let stuck = fixture.started().await;
     // The second run's review went with its workspace.
     let gone = ReviewId(stuck.0 + 1);

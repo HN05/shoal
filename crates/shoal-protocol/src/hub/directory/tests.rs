@@ -17,9 +17,13 @@ fn a_view_larger_than_a_frame_arrives_in_pages_whole() {
     let spaces: Vec<Listed> = (0..2_000)
         .map(|index| {
             serde_json::from_value(json!({
-                "machine": "laptop", "id": format!("space-{index}"), "number": index,
-                "name": format!("space {index}"), "kind": "workspace", "status": "working",
+                "machine": "laptop",
+                "id": format!("space-{index}"),
+                "number": index,
+                "name": format!("space {index}"),
+                "status": "working",
                 "reported_at": 0,
+                "worktree": {},
             }))
             .unwrap()
         })
@@ -74,8 +78,13 @@ fn a_space_whose_threads_fill_more_than_a_frame_arrives_whole() {
         })
         .collect();
     let listed: Listed = serde_json::from_value(json!({
-        "machine": "laptop", "id": "remote", "number": 4, "name": "big", "kind": "chat",
-        "status": "needs-input", "reported_at": 0, "threads": threads,
+        "machine": "laptop",
+        "id": "remote",
+        "number": 4,
+        "name": "big",
+        "status": "needs-input",
+        "reported_at": 0,
+        "threads": threads,
     }))
     .unwrap();
     let view = HubView {
@@ -177,8 +186,13 @@ fn a_selector_of_digits_names_a_machine_by_its_number_only() {
 fn lists_and_pickers_show_a_hidden_space_only_when_asked() {
     let listed = |id: &str, hidden: bool| -> Listed {
         serde_json::from_value(json!({
-            "machine": "laptop", "id": id, "number": 1, "name": id, "kind": "chat",
-            "status": "working", "reported_at": 0, "hidden": hidden,
+            "machine": "laptop",
+            "id": id,
+            "number": 1,
+            "name": id,
+            "status": "working",
+            "reported_at": 0,
+            "hidden": hidden,
         }))
         .unwrap()
     };

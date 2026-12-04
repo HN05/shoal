@@ -6,7 +6,10 @@ use super::*;
 #[test]
 fn a_summary_round_trips_with_its_id_and_number_out_of_its_json() {
     let summary = json!({
-        "id": "work", "number": 7, "name": "work", "kind": "chat", "status": "working",
+        "id": "work",
+        "number": 7,
+        "name": "work",
+        "status": "working",
         "agent": true,
     });
     let space: SpaceSummary = serde_json::from_value(summary.clone()).unwrap();

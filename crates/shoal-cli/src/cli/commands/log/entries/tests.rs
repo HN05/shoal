@@ -2,14 +2,23 @@ use super::*;
 
 fn event(record: serde_json::Value) -> LogEntry {
     let mut base = serde_json::json!({
-        "type": "event", "id": 1, "created_at": 1, "space_id": "w", "space_kind": "workspace",
-        "repository_id": "r", "name": "fix", "path": "/fix", "branch": "fix",
-        "cause": null, "error": null,
+        "type": "event",
+        "id": 1,
+        "created_at": 1,
+        "space_id": "w",
+        "repository_id": "r",
+        "name": "fix",
+        "cause": null,
+        "error": null,
+        "worktree": {"path": "/fix", "branch": "fix"},
     });
     let fields = base.as_object_mut().unwrap();
     fields.extend(record.as_object().unwrap().clone());
-    if fields["space_kind"] == "chat" {
-        fields.retain(|key, _| key != "path" && key != "branch");
+    if fields
+        .get("worktree")
+        .is_some_and(serde_json::Value::is_null)
+    {
+        fields.remove("worktree");
     }
     serde_json::from_value(base).unwrap()
 }
@@ -23,7 +32,7 @@ fn details_name_what_each_entry_is_about() {
     assert_eq!(
         details(
             serde_json::json!({"kind": "created", "base_ref": "refs/heads/main",
-            "parent": {"id": "p", "name": "plan-auth", "kind": "workspace"}})
+            "parent": {"id": "p", "name": "plan-auth", "worktree": {}}})
         ),
         "from main, parent plan-auth"
     );
@@ -149,13 +158,10 @@ fn a_conversion_names_what_the_space_became() {
         "to workspace on fix at /fix"
     );
     assert_eq!(
-        converted(serde_json::json!({"branch": null})),
+        converted(serde_json::json!({"worktree": {"path": "/fix", "branch": null}})),
         "to workspace at /fix"
     );
-    assert_eq!(
-        converted(serde_json::json!({"space_kind": "chat"})),
-        "to chat"
-    );
+    assert_eq!(converted(serde_json::json!({"worktree": null})), "to chat");
     assert_eq!(
         converted(serde_json::json!({"handoff": {
             "from": {"agent": "claude", "session": "c1", "integration": "claude"},

@@ -124,8 +124,13 @@ fn machine(name: &str, availability: Availability) -> Member {
 
 fn listed(machine: &str, id: &str, unsent_since: Option<UnixTime>) -> Listed {
     serde_json::from_value(json!({
-        "machine": machine, "id": id, "number": 1, "name": id, "kind": "chat",
-        "status": "inactive", "reported_at": 0, "unsent_since": unsent_since,
+        "machine": machine,
+        "id": id,
+        "number": 1,
+        "name": id,
+        "status": "inactive",
+        "reported_at": 0,
+        "unsent_since": unsent_since,
     }))
     .unwrap()
 }

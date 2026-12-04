@@ -92,13 +92,17 @@ fn legacy_creations_and_conversions_take_their_kind_s_shape() -> Result<()> {
 }
 
 #[test]
-fn records_of_other_kinds_keep_their_shape() -> Result<()> {
+fn records_of_other_kinds_keep_their_shape_but_their_worktree() -> Result<()> {
     let renamed = json!({
         "kind": "renamed", "space_id": "work", "space_kind": "workspace",
         "repository_id": "repo", "name": "fix", "path": "/fix", "branch": "fix",
         "cause": null, "error": null,
     });
-    assert_eq!(migrated_records(std::slice::from_ref(&renamed))?, [renamed]);
+    let nested = json!({
+        "kind": "renamed", "space_id": "work", "repository_id": "repo", "name": "fix",
+        "worktree": {"path": "/fix", "branch": "fix"}, "cause": null, "error": null,
+    });
+    assert_eq!(migrated_records(&[renamed])?, [nested]);
     Ok(())
 }
 

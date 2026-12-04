@@ -206,7 +206,7 @@ async fn space_repository(ctx: &Context, selector: &SpaceSelector) -> Result<Spa
     }
     let space = match crate::client::spaces::locate(&ctx.paths, selector.clone()).await? {
         Located::Here(space) => {
-            return Ok(match &space.repository_id {
+            return Ok(match space.repository_id() {
                 Some(id) => SpaceRepository::Registered(id.clone()),
                 None => SpaceRepository::Without,
             });

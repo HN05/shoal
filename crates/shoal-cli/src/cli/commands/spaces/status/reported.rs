@@ -29,7 +29,6 @@ fn text(reported: &ReportedStatus, palette: Palette) -> String {
     );
     writeln!(out, "Machine:       {}", reported.machine.label());
     writeln!(out, "Number:        {}", space.number);
-    writeln!(out, "Kind:          {}", space.kind());
     if let Some(repository) = &space.repository {
         writeln!(out, "Repository:    {}", repository.name);
     }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::space_names::SpaceSelector;
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 
 /// A ready workspace `id` on the branch `id`.
@@ -10,7 +11,6 @@ fn workspace(id: &str) -> Workspace {
         "name": id,
         "path": format!("/{id}"),
         "branch": id,
-        "kind": "workspace",
         "state": "ready",
         "started_at": 1,
         "checkout": {"state": "created", "base": {"commit": "abc"}, "git_dir": format!("/admin/{id}")},
@@ -27,7 +27,7 @@ fn chat(id: &str) -> Space {
         "id": id, "repository_id": "repo", "name": id, "agent": "claude",
         "mode": "chat", "started_at": 1,
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "workdir": {"kind": "checkout", "path": "/repo"}, "kind": "chat",
+        "workdir": {"kind": "checkout", "path": "/repo"}, 
     }))
     .unwrap()
 }
@@ -42,32 +42,50 @@ fn a_task_space_is_no_chat() {
     assert_eq!(ids(spaces.into_chats()), [SpaceId::from("notes")]);
 }
 
+/// A space's JSON gives its repository and the worktree's fields beside its
+/// own, and no kind; a workspace reads only a space with both.
 #[test]
-fn a_workspace_and_a_chat_read_back_as_spaces_of_their_kind() {
+fn a_workspace_and_a_space_without_a_worktree_read_back_as_they_were() {
     let workspace = serde_json::to_value(workspace("w1")).unwrap();
-    assert_eq!(workspace["kind"], "workspace");
-    assert_eq!(workspace["workdir"]["kind"], "worktree");
-    assert_eq!(workspace["workdir"]["path"], "/w1");
+    assert_eq!(
+        (&workspace["repository_id"], &workspace["path"]),
+        (&"repo".into(), &"/w1".into())
+    );
+    assert_eq!(workspace.get("kind"), None, "{workspace}");
     let chat = serde_json::to_value(chat("c1")).unwrap();
-    assert_eq!(chat["kind"], "chat");
-    assert_eq!(chat["workdir"]["kind"], "checkout");
+    assert_eq!(chat["repository_id"], "repo");
+    assert_eq!((chat.get("kind"), chat.get("path")), (None, None), "{chat}");
 
     let workspace: Space = serde_json::from_value(workspace).unwrap();
-    assert_eq!(workspace.kind(), SpaceKind::Workspace);
-    // A space's own JSON names its kind once and reads back the same.
-    let space = serde_json::to_string(&workspace).unwrap();
-    assert_eq!(
-        space.matches("\"kind\":\"workspace\"").count(),
-        1,
-        "{space}"
-    );
-    let workspace: Space = serde_json::from_str(&space).unwrap();
     let workspace = workspace.into_workspace().unwrap();
     assert_eq!(workspace.path, std::path::Path::new("/w1"));
+    assert_eq!(workspace.repository_id(), &RepositoryId::from("repo"));
     assert!(serde_json::from_value::<Workspace>(chat.clone()).is_err());
     let chat: Space = serde_json::from_value(chat).unwrap();
     assert!(chat.worktree().is_none());
+    assert_eq!(chat.repository_id(), Some(&RepositoryId::from("repo")));
     assert_eq!(chat.agent, Some("claude".into()));
+}
+
+/// A space without a repository reads back without one, and a worktree
+/// without a repository is refused.
+#[test]
+fn a_worktree_needs_a_repository() {
+    let mut space = chat("root");
+    space.repository = None;
+    let json = serde_json::to_value(&space).unwrap();
+    let read: Space = serde_json::from_value(json).unwrap();
+    assert_eq!(read.repository_id(), None);
+    assert!(read.into_workspace().is_err());
+    let mut orphan = serde_json::to_value(workspace("w1")).unwrap();
+    orphan["repository_id"] = serde_json::Value::Null;
+    let refused = serde_json::from_value::<Space>(orphan).unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .contains("a worktree belongs to a repository"),
+        "{refused}"
+    );
 }
 
 #[test]
@@ -100,15 +118,12 @@ fn spaces_find_a_workspace_or_a_running_or_stopped_chat_by_number_or_id() {
 
 #[test]
 fn the_spaces_below_a_space_include_those_below_them() {
-    let space = |id: &str, kind: SpaceKind| SpaceRef {
+    let space = |id: &str, worktree: bool| SpaceRef {
         id: id.into(),
         name: id.into(),
-        worktree: match kind {
-            SpaceKind::Workspace => Some(RefWorktree {
-                branch: Some(id.into()),
-            }),
-            SpaceKind::Chat => None,
-        },
+        worktree: worktree.then(|| RefWorktree {
+            branch: Some(id.into()),
+        }),
     };
     let workspace = |id: &str, children: Vec<SpaceRef>| -> Workspace {
         Workspace {
@@ -123,11 +138,11 @@ fn the_spaces_below_a_space_include_those_below_them() {
         }
     };
     let spaces = Spaces(vec![
-        workspace("opened", vec![space("planning", SpaceKind::Chat)]).into(),
+        workspace("opened", vec![space("planning", false)]).into(),
         workspace("grandchild", Vec::new()).into(),
         workspace("other", Vec::new()).into(),
-        chat("talk", vec![space("opened", SpaceKind::Workspace)]),
-        chat("planning", vec![space("grandchild", SpaceKind::Workspace)]),
+        chat("talk", vec![space("opened", true)]),
+        chat("planning", vec![space("grandchild", true)]),
     ]);
     let below: Vec<SpaceId> = (spaces.below(&SpaceId::from("talk")).into_iter())
         .map(|space| space.id)
@@ -136,14 +151,14 @@ fn the_spaces_below_a_space_include_those_below_them() {
     assert!(spaces.below(&SpaceId::from("other")).is_empty());
 }
 
-/// A reference names its space's kind beside its ID and name, with a
-/// workspace's branch when it has one.
+/// A reference names the worktree its space owns beside its ID and name,
+/// with the worktree's branch when it has one.
 #[test]
 fn a_space_reference_keeps_its_json() {
     for wire in [
-        r#"{"id":"w","name":"fix","kind":"workspace","branch":"fix-x"}"#,
-        r#"{"id":"d","name":"pinned","kind":"workspace"}"#,
-        r#"{"id":"c","name":"plan","kind":"chat"}"#,
+        r#"{"id":"w","name":"fix","worktree":{"branch":"fix-x"}}"#,
+        r#"{"id":"d","name":"pinned","worktree":{}}"#,
+        r#"{"id":"c","name":"plan"}"#,
     ] {
         let reference: SpaceRef = serde_json::from_str(wire).unwrap();
         assert_eq!(serde_json::to_string(&reference).unwrap(), wire);

@@ -274,7 +274,7 @@ impl Spaces {
     ) -> Result<Option<Workspace>> {
         let made_for = Some(MadeFor::Pr(number));
         for workspace in self.list_workspaces().await? {
-            if workspace.repository() != repository_id {
+            if workspace.repository_id() != repository_id {
                 continue;
             }
             let linked = workspace.links.prs.iter().any(|pr| pr.url == *url);
@@ -364,7 +364,7 @@ impl Spaces {
         let workspace = self.workspace_by_id(id).await?;
         let (repo, _guard) = daemon
             .repositories()
-            .lock_repository(crate::repository::Selector::from(workspace.repository()))
+            .lock_repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         let reserved = self
             .reserve_lifecycle(&workspace.id, WorkspaceState::Updating)

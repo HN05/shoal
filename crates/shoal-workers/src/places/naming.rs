@@ -67,7 +67,7 @@ pub async fn place_name(paths: &CommandPaths, workspace: &Workspace) -> Result<P
     let repositories = crate::client::repositories::list(paths).await?;
     let repo = repositories
         .iter()
-        .find(|repo| repo.id == *workspace.repository())
+        .find(|repo| repo.id == *workspace.repository_id())
         .context("repository is no longer registered")?;
     // A name reads only the issue's number and title, so a workspace whose
     // issue has closed keeps them.

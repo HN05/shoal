@@ -93,8 +93,7 @@ impl Coordination {
         Ok(NewCode {
             space_id: workspace.id.clone(),
             space_name: workspace.name.clone(),
-            repository_id: (workspace.repository_id.clone())
-                .context("a workspace belongs to a repository")?,
+            repository_id: workspace.repository_id().clone(),
             commit,
             at: CodeAt {
                 path: relative,

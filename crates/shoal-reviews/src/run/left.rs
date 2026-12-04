@@ -60,7 +60,7 @@ impl Reviews {
             .ok()?;
         let repository = daemon
             .repositories()
-            .repository(workspace.repository())
+            .repository(workspace.repository_id())
             .await
             .ok()?;
         let place = run_files(&repository, &review).ok()?;

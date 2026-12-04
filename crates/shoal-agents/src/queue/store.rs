@@ -720,7 +720,7 @@ pub fn record_waiting_restore(db: &Write<'_>, restore: &WaitingRestore) -> Resul
                 params![
                     id,
                     QueueKind::Restore,
-                    space.repository_id.as_ref(),
+                    space.repository_id(),
                     QueueState::Queued,
                     &space.id,
                     restore.execution,

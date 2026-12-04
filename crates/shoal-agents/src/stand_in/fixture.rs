@@ -313,7 +313,7 @@ impl Fixture {
             .await
             .unwrap();
         self.update_space(id, |space| {
-            if let Some(workspace) = &mut space.worktree {
+            if let Some(workspace) = (space.repository.as_mut()).and_then(|r| r.worktree.as_mut()) {
                 workspace.state = state;
                 workspace.error = error;
             }

@@ -2,18 +2,17 @@ use super::DEFAULT_MODE;
 use crate::placement::{
     SkippedBy,
     snapshot::{
-        AgentStart, Capacity, Fit, Kind, Launches, Lifetime, Machine, Mode, Registered, Request,
-        Weight,
+        AgentStart, Capacity, Fit, Launches, Lifetime, Machine, Mode, Registered, Request, Weight,
     },
 };
 
 const ORIGIN: &str = "example.com/owner/repo";
 
-/// A mode of `kind` in a repository, of `weight`, which `label` selects.
-fn mode(name: &str, kind: Kind, weight: Weight, label: Option<&str>) -> Mode {
+/// A mode in a repository, with a worktree as `worktree` says, of `weight`, which `label` selects.
+fn mode(name: &str, worktree: bool, weight: Weight, label: Option<&str>) -> Mode {
     Mode {
         name: name.into(),
-        kind,
+        worktree,
         repository: true,
         label: label.map(Into::into),
         weight,
@@ -21,7 +20,7 @@ fn mode(name: &str, kind: Kind, weight: Weight, label: Option<&str>) -> Mode {
 }
 
 fn worker() -> Mode {
-    mode(DEFAULT_MODE, Kind::Workspace, Weight::Heavy, None)
+    mode(DEFAULT_MODE, true, Weight::Heavy, None)
 }
 
 /// A machine that has the repository, whose settings there launch claude
@@ -77,14 +76,8 @@ fn a_named_mode_weighs_the_start_by_each_machines_definition() {
         mode: Some("review".into()),
         ..AgentStart::default()
     });
-    let light = machine(
-        "light",
-        vec![mode("review", Kind::Chat, Weight::Light, None)],
-    );
-    let heavy = machine(
-        "heavy",
-        vec![mode("review", Kind::Chat, Weight::Heavy, None)],
-    );
+    let light = machine("light", vec![mode("review", false, Weight::Light, None)]);
+    let heavy = machine("heavy", vec![mode("review", false, Weight::Heavy, None)]);
     let without = machine("without", vec![worker()]);
     assert_eq!(start.weight_on(&light), Ok(Weight::Light));
     assert_eq!(start.weight_on(&heavy), Ok(Weight::Heavy));
@@ -94,7 +87,7 @@ fn a_named_mode_weighs_the_start_by_each_machines_definition() {
 #[test]
 fn labels_select_the_mode_each_machine_labels() {
     let start = request(labelled(&["needs-plan", "area/cli"]));
-    let plan = mode("plan", Kind::Chat, Weight::Light, Some("needs-plan"));
+    let plan = mode("plan", false, Weight::Light, Some("needs-plan"));
     let planning = machine("planning", vec![worker(), plan.clone()]);
     assert_eq!(start.weight_on(&planning), Ok(Weight::Light));
     // Where no label selects a mode, the start takes the default.
@@ -118,12 +111,12 @@ fn labels_select_the_mode_each_machine_labels() {
 fn labels_select_only_the_modes_the_start_fits() {
     let start = request(AgentStart {
         fit: Fit {
-            kind: Some(Kind::Workspace),
+            worktree: Some(true),
             repository: Some(true),
         },
         ..labelled(&["needs-plan"])
     });
-    let plan = mode("plan", Kind::Chat, Weight::Light, Some("needs-plan"));
+    let plan = mode("plan", false, Weight::Light, Some("needs-plan"));
     let machine = machine("server", vec![worker(), plan]);
     assert_eq!(start.weight_on(&machine), Ok(Weight::Heavy));
 }
@@ -135,8 +128,8 @@ fn a_start_whose_labels_select_several_modes_is_heavy() {
         "server",
         vec![
             worker(),
-            mode("plan", Kind::Chat, Weight::Light, Some("needs-plan")),
-            mode("review", Kind::Chat, Weight::Light, Some("review")),
+            mode("plan", false, Weight::Light, Some("needs-plan")),
+            mode("review", false, Weight::Light, Some("review")),
         ],
     );
     assert_eq!(start.weight_on(&machine), Ok(Weight::Heavy));
@@ -165,7 +158,7 @@ fn a_start_in_a_repository_goes_only_where_the_repository_is() {
         capacity.repositories.clear();
         let notes = Mode {
             repository: false,
-            ..mode("notes", Kind::Chat, Weight::Light, None)
+            ..mode("notes", false, Weight::Light, None)
         };
         capacity.launches.modes.push(notes);
     }
@@ -207,7 +200,7 @@ fn the_callers_machine_takes_only_a_repository_it_registers() {
 fn a_mode_without_a_repository_goes_by_the_global_config_inside_one() {
     let notes = |weight| Mode {
         repository: false,
-        ..mode("notes", Kind::Chat, weight, None)
+        ..mode("notes", false, weight, None)
     };
     // The repository's settings make the mode heavy and launch no codex;
     // the global config, which the start launches under, makes it light.
@@ -234,14 +227,14 @@ fn a_named_mode_fits_only_where_it_starts_the_space_the_start_calls_for() {
     let start = request(AgentStart {
         mode: Some("review".into()),
         fit: Fit {
-            kind: None,
+            worktree: None,
             repository: Some(true),
         },
         ..AgentStart::default()
     });
     let review = |repository| Mode {
         repository,
-        ..mode("review", Kind::Chat, Weight::Light, None)
+        ..mode("review", false, Weight::Light, None)
     };
     let mut elsewhere = machine("elsewhere", vec![worker()]);
     for capacity in elsewhere.capacity.iter_mut() {
@@ -259,7 +252,7 @@ fn a_named_mode_fits_only_where_it_starts_the_space_the_start_calls_for() {
 fn the_repositorys_definition_decides_the_space_before_the_global_one_its_weight() {
     let review = |repository, weight| Mode {
         repository,
-        ..mode("review", Kind::Chat, weight, None)
+        ..mode("review", false, weight, None)
     };
     // The repository's review starts without one; the global one in one.
     let mut server = machine("server", vec![worker(), review(false, Weight::Heavy)]);
@@ -270,7 +263,7 @@ fn the_repositorys_definition_decides_the_space_before_the_global_one_its_weight
         request(AgentStart {
             mode: Some("review".into()),
             fit: Fit {
-                kind: None,
+                worktree: None,
                 repository: Some(repository),
             },
             ..AgentStart::default()

@@ -18,7 +18,7 @@ pub(super) async fn check(
     );
     for selector in spaces {
         let space = super::space::present_space(ctx, selector).await?;
-        let repository = space.repository_id.as_ref().map(|id| id.as_str().into());
+        let repository = space.repository_id().map(|id| id.as_str().into());
         crate::cli::commands::permissions::ensure_held(ctx, repository, &change.set).await?;
     }
     Ok(())

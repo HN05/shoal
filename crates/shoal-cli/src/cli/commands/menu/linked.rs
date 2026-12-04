@@ -44,14 +44,18 @@ async fn linked_items(
         .await?)
         .map(crate::model::Space::into_workspace)
     {
-        Some(Ok(workspace)) => (workspace.links, workspace.worktree.path, "workspace"),
-        Some(Err(chat)) if chat.repository_id.is_none() => {
+        Some(Ok(workspace)) => (
+            workspace.links,
+            workspace.repository.worktree.path,
+            "workspace",
+        ),
+        Some(Err(chat)) if chat.repository_id().is_none() => {
             return Ok((Vec::new(), "chat"));
         }
         Some(Err(chat)) => {
             let repos = crate::client::repositories::list(&ctx.paths).await?;
             let checkout = (repos.into_iter())
-                .find(|repo| Some(&repo.id) == chat.repository_id.as_ref())
+                .find(|repo| Some(&repo.id) == chat.repository_id())
                 .ok_or_else(unknown)?;
             (chat.links, checkout.path, "chat")
         }

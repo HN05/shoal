@@ -49,20 +49,20 @@
     },
     "children": [
       {
-        "branch": "fix-login",
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-        "kind": "workspace",
-        "name": "fix-login"
+        "name": "fix-login",
+        "worktree": {
+          "branch": "fix-login"
+        }
       },
       {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-        "kind": "chat",
         "name": "laptop"
       },
       {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
-        "kind": "workspace",
-        "name": "Plan"
+        "name": "Plan",
+        "worktree": {}
       }
     ],
     "completion": {
@@ -129,7 +129,6 @@
         "url": "https://git.example.com/owner/repo/actions/runs/2765"
       }
     },
-    "kind": "workspace",
     "latest_review": {
       "id": 3,
       "state": "queued",
@@ -191,8 +190,8 @@
     "number": 3,
     "parent": {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-      "kind": "workspace",
-      "name": "fix-login"
+      "name": "fix-login",
+      "worktree": {}
     },
     "path": "/home/user/src/repo-0/path",
     "preparation_waits": {
@@ -475,20 +474,20 @@
     },
     "children": [
       {
-        "branch": "fix-login",
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-        "kind": "workspace",
-        "name": "fix-login"
+        "name": "fix-login",
+        "worktree": {
+          "branch": "fix-login"
+        }
       },
       {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-        "kind": "chat",
         "name": "laptop"
       },
       {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
-        "kind": "workspace",
-        "name": "Plan"
+        "name": "Plan",
+        "worktree": {}
       }
     ],
     "completion": {
@@ -547,7 +546,6 @@
         "url": "https://git.example.com/owner/repo/actions/runs/2765"
       }
     },
-    "kind": "workspace",
     "latest_review": {
       "id": 3,
       "state": "queued",
@@ -609,8 +607,8 @@
     "number": 3,
     "parent": {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-      "kind": "workspace",
-      "name": "fix-login"
+      "name": "fix-login",
+      "worktree": {}
     },
     "path": "/home/user/src/repo-0/path",
     "preparation_waits": {
@@ -768,7 +766,6 @@
     "disposable": true,
     "error": "error 2",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -779,7 +776,7 @@
     "number": 5,
     "parent": null,
     "path": "/home/user/src/repo-2/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -833,7 +830,6 @@
     "disposable": false,
     "hidden": true,
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-    "kind": "chat",
     "links": {
       "issues": [],
       "opened": [],
@@ -849,7 +845,6 @@
     "number": 6,
     "parent": {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-      "kind": "chat",
       "name": "fix-login"
     },
     "progress": {
@@ -955,7 +950,6 @@
         "space_ids 4"
       ]
     },
-    "kind": "workspace",
     "latest_review": {
       "id": 7,
       "state": "running",
@@ -979,7 +973,7 @@
     "preparation_waits": {
       "for": "disk"
     },
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "restart": {
       "change": {
         "dropped": [
@@ -1096,7 +1090,6 @@
         "url": "https://git.example.com/owner/repo/actions/runs/2771"
       }
     },
-    "kind": "workspace",
     "latest_review": {
       "id": 9,
       "state": "pending",
@@ -1120,7 +1113,7 @@
     "preparation_waits": {
       "for": "stopped"
     },
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1236,7 +1229,6 @@
     "disposable": true,
     "error": "error 8",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
-    "kind": "workspace",
     "latest_review": {
       "id": 11,
       "state": "finished",
@@ -1253,7 +1245,7 @@
     "number": 11,
     "parent": null,
     "path": "/home/user/src/repo-8/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1342,7 +1334,6 @@
         "url": "https://git.example.com/owner/repo/actions/runs/2774"
       }
     },
-    "kind": "workspace",
     "latest_review": {
       "id": 12,
       "state": "failed",
@@ -1360,7 +1351,6 @@
     "number": 12,
     "parent": {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
-      "kind": "chat",
       "name": "fix-login"
     },
     "path": "/home/user/src/repo-9/path",
@@ -1444,7 +1434,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -1461,7 +1450,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1505,7 +1494,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -1522,7 +1510,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1576,7 +1564,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -1593,7 +1580,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1637,7 +1624,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -1654,7 +1640,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1702,7 +1688,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -1719,7 +1704,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1764,7 +1749,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -1781,7 +1765,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1830,7 +1814,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -1847,7 +1830,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1891,7 +1874,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -1908,7 +1890,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1957,7 +1939,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -1974,7 +1955,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2018,7 +1999,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2035,7 +2015,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2084,7 +2064,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2101,7 +2080,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2146,7 +2125,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2163,7 +2141,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2211,7 +2189,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2228,7 +2205,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2272,7 +2249,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2289,7 +2265,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2339,7 +2315,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2356,7 +2331,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2400,7 +2375,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2417,7 +2391,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2465,7 +2439,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2482,7 +2455,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2529,7 +2502,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2546,7 +2518,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2597,7 +2569,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2614,7 +2585,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2660,7 +2631,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2677,7 +2647,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2726,7 +2696,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2743,7 +2712,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2788,7 +2757,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2805,7 +2773,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2854,7 +2822,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2871,7 +2838,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2917,7 +2884,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2934,7 +2900,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2982,7 +2948,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -2999,7 +2964,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -3043,7 +3008,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -3060,7 +3024,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -3134,7 +3098,6 @@
       "children": [
         {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa1",
-          "kind": "chat",
           "name": "Plan"
         }
       ],
@@ -3185,7 +3148,6 @@
           "url": "https://git.example.com/owner/repo/actions/runs/2776"
         }
       },
-      "kind": "workspace",
       "latest_review": {
         "id": 14,
         "state": "cancelled",
@@ -3205,7 +3167,7 @@
       "preparation_waits": {
         "for": "stopped"
       },
-      "repository_id": null,
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "review": [
         {
           "created_at": 1795900660,
@@ -3281,7 +3243,6 @@
     "disposable": true,
     "error": "error 12",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3292,7 +3253,7 @@
     "number": 15,
     "parent": null,
     "path": "/home/user/src/repo-12/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -3347,7 +3308,6 @@
     "disposable": true,
     "error": "error 14",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3358,7 +3318,7 @@
     "number": 17,
     "parent": null,
     "path": "/home/user/src/repo-14/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -3465,7 +3425,6 @@
     "disposable": true,
     "error": "error 14",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3476,7 +3435,7 @@
     "number": 17,
     "parent": null,
     "path": "/home/user/src/repo-14/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -3593,7 +3552,6 @@
     "coordinator_state": "working",
     "disposable": false,
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa5",
-    "kind": "chat",
     "links": {
       "issues": [],
       "opened": [],
@@ -3655,7 +3613,6 @@
     "disposable": true,
     "error": "error 16",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa6",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3666,7 +3623,7 @@
     "number": 19,
     "parent": null,
     "path": "/home/user/src/repo-16/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -3724,7 +3681,6 @@
     "disposable": true,
     "error": "error 18",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa8",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3735,7 +3691,7 @@
     "number": 21,
     "parent": null,
     "path": "/home/user/src/repo-18/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -3830,7 +3786,6 @@
     "coordinator_state": "working",
     "disposable": false,
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fab",
-    "kind": "chat",
     "links": {
       "issues": [],
       "opened": [],
@@ -3879,8 +3834,8 @@
     "children": [
       {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fac",
-        "kind": "workspace",
-        "name": "laptop"
+        "name": "laptop",
+        "worktree": {}
       }
     ],
     "completion": {
@@ -3901,7 +3856,6 @@
       }
     ],
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fac",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3915,7 +3869,7 @@
     "number": 25,
     "parent": null,
     "path": "/home/user/src/repo-22/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "review": [
       {
         "created_at": 1795901320,
@@ -3974,7 +3928,6 @@
       "disposable": true,
       "error": "error 24",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fae",
-      "kind": "workspace",
       "links": {
         "issues": [],
         "opened": [],
@@ -3985,7 +3938,7 @@
       "number": 27,
       "parent": null,
       "path": "/home/user/src/repo-24/path",
-      "repository_id": null,
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": true,
       "space_state": {
         "agent": {
@@ -4111,7 +4064,6 @@
       "disposable": true,
       "error": "error 30",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb4",
-      "kind": "workspace",
       "links": {
         "issues": [],
         "opened": [],
@@ -4122,7 +4074,7 @@
       "number": 33,
       "parent": null,
       "path": "/home/user/src/repo-30/path",
-      "repository_id": null,
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": true,
       "space_state": {
         "agent": {
@@ -4192,7 +4144,6 @@
       },
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb9",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -4239,7 +4190,6 @@
       "disposable": true,
       "error": "error 36",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fba",
-      "kind": "workspace",
       "links": {
         "issues": [],
         "opened": [],
@@ -4250,7 +4200,7 @@
       "number": 39,
       "parent": null,
       "path": "/home/user/src/repo-36/path",
-      "repository_id": null,
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": true,
       "space_state": {
         "agent": {
@@ -4305,7 +4255,6 @@
       "coordinator_state": "working",
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fbb",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -4374,7 +4323,6 @@
       "coordinator_state": "working",
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fbb",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -4437,7 +4385,6 @@
       "coordinator_state": "working",
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fbb",
-      "kind": "chat",
       "links": {
         "issues": [],
         "opened": [],
@@ -4500,7 +4447,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "latest_review": {
       "id": 13,
       "state": "cancelled",
@@ -4517,7 +4463,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {

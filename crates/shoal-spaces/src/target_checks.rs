@@ -7,7 +7,7 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{
-    model::{Space, Worktree, WorktreePart},
+    model::{RepositoryPart, Space, Worktree},
     refusal::{Reason, Refusal},
     state::WorkspaceState,
 };
@@ -151,14 +151,14 @@ impl TargetCheck {
 /// A space without a worktree lacks it and is refused as
 /// [`crate::Spaces::workspace`] refuses it.
 fn workspace(space: &Space, judged: impl FnOnce(&Worktree) -> Verdict) -> Verdict {
-    match &space.worktree {
+    match &space.worktree() {
         Some(worktree) => judged(worktree),
         None => Verdict::Lacking(Some(no_worktree(space))),
     }
 }
 
 /// A handler that read the state again under a lock asks this too.
-pub fn ready<P: WorktreePart>(workspace: &Space<P>, state: WorkspaceState) -> Verdict {
+pub fn ready<P: RepositoryPart>(workspace: &Space<P>, state: WorkspaceState) -> Verdict {
     match state {
         WorkspaceState::Ready => Verdict::Accepted,
         state => Verdict::Refused(not_ready(workspace, state)),
@@ -167,7 +167,7 @@ pub fn ready<P: WorktreePart>(workspace: &Space<P>, state: WorkspaceState) -> Ve
 
 /// Also accepts a failed workspace whose interrupted operation the request
 /// finishes. A handler that read the state again under a lock asks this too.
-pub fn settled<P: WorktreePart>(workspace: &Space<P>, state: WorkspaceState) -> Verdict {
+pub fn settled<P: RepositoryPart>(workspace: &Space<P>, state: WorkspaceState) -> Verdict {
     match state {
         WorkspaceState::Ready | WorkspaceState::Failed => Verdict::Accepted,
         state => Verdict::Refused(not_ready(workspace, state)),
@@ -175,12 +175,12 @@ pub fn settled<P: WorktreePart>(workspace: &Space<P>, state: WorkspaceState) -> 
 }
 
 /// Worded as the store's recheck in a transaction words it.
-fn not_ready<P: WorktreePart>(workspace: &Space<P>, state: WorkspaceState) -> anyhow::Error {
+fn not_ready<P: RepositoryPart>(workspace: &Space<P>, state: WorkspaceState) -> anyhow::Error {
     shoal_store::not_ready(workspace.number, &workspace.id, &workspace.name, state)
 }
 
 fn settled_space(space: &Space) -> Verdict {
-    match &space.worktree {
+    match &space.worktree() {
         Some(worktree) if worktree.preparation_waits.is_some() => Verdict::Accepted,
         Some(worktree) => settled(space, worktree.state),
         None => Verdict::Accepted,
@@ -188,14 +188,14 @@ fn settled_space(space: &Space) -> Verdict {
 }
 
 fn ready_space(space: &Space) -> Verdict {
-    match &space.worktree {
+    match &space.worktree() {
         Some(worktree) => ready(space, worktree.state),
         None => Verdict::Accepted,
     }
 }
 
 fn awaited_ready(space: &Space) -> Verdict {
-    match &space.worktree {
+    match &space.worktree() {
         Some(worktree) if worktree.state.passes() => Verdict::Accepted,
         Some(worktree) => ready(space, worktree.state),
         None => Verdict::Accepted,
@@ -218,7 +218,7 @@ fn setup(space: &Space, busy: bool) -> Verdict {
 }
 
 fn linking_space(space: &Space) -> Verdict {
-    match &space.worktree {
+    match &space.worktree() {
         Some(worktree) => linking(worktree.state),
         None => Verdict::Accepted,
     }

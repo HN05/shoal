@@ -260,7 +260,7 @@ async fn a_mode_the_branch_does_not_define_gives_the_chat_back() {
     git(&checkout, &["branch", "bare"]);
     std::fs::write(
         checkout.join(".shoal.toml"),
-        "[modes.extra]\nkind = \"workspace\"\n",
+        "[modes.extra]\nworktree = true\n",
     )
     .unwrap();
     git(&checkout, &["add", ".shoal.toml"]);

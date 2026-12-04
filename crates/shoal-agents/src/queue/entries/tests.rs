@@ -11,7 +11,7 @@ async fn a_waiting_seed_build_is_listed_under_its_task_space() {
         kind: MeasuredKind::SeedBuild(space.id.clone()),
         expected: 0,
     };
-    let repository = space.repository_id.clone().unwrap();
+    let repository = space.repository_id().clone();
     let queue = fixture.agents.agent_queue();
     let _admission = queue.request_measured(&repository, None, measured, false, |_| {});
     let daemon = &*fixture.daemon;

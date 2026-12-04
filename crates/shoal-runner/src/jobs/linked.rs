@@ -82,7 +82,7 @@ fn run_spaces(
 ) -> Vec<SpaceId> {
     (spaces.iter())
         .filter(|space| {
-            (space.repository_id.as_ref()).is_none_or(|id| id == repository_id)
+            (space.repository_id()).is_none_or(|id| id == repository_id)
                 && runs_for(space, forge, run)
         })
         .map(|space| space.id.clone())

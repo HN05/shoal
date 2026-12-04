@@ -3130,7 +3130,7 @@ fn a_start_off_a_terminal_takes_the_mode_an_issues_labels_name() {
 /// the branch `fix` carrying both labels, and the recording agent `pi`.
 fn labelled_pull() -> Fixture {
     let fixture = Fixture::with_config(Some(
-        "[modes.fixer]\nkind = 'workspace'\nlabel = 'fix-review'\n\
+        "[modes.fixer]\nworktree = true\nlabel = 'fix-review'\n\
          [modes.plan]\nlabel = 'needs-plan'\n",
     ));
     let author = forge_origin(&fixture);
@@ -3331,7 +3331,7 @@ fn plan_mode_opens_a_chat_on_an_issue_that_needs_a_plan() {
     // stopped chat that planned it before is.
     let started = journal(&fixture)
         .into_iter()
-        .rfind(|event| event["kind"] == "created" && event["space_kind"] == "chat")
+        .rfind(|event| event["kind"] == "created" && event.get("worktree").is_none())
         .unwrap();
     assert_eq!(started["name"], "Clarify retries");
 }

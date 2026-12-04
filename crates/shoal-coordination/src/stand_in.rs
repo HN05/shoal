@@ -206,7 +206,6 @@ impl Fixture {
             "mode": mode,
             "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
             "workdir": {"kind": "checkout", "path": path},
-            "kind": "chat",
             "started_at": 0,
         }))
         .unwrap();

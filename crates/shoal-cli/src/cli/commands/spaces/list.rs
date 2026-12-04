@@ -10,7 +10,7 @@ use crate::cli::{
     ui,
 };
 use crate::client::output::spaces::ListedSpace;
-use crate::model::{HiddenSpaces, QueueEntry, Space, SpaceKind, Spaces, Workspace};
+use crate::model::{HiddenSpaces, QueueEntry, Space, Spaces, Workspace};
 use shoal_ids::space_ids::SpaceId;
 use std::collections::HashSet;
 
@@ -106,7 +106,7 @@ fn kept_elsewhere<'a>(
         .into_iter()
         .flat_map(|view| view.directory.shown_spaces(hidden));
     spaces
-        .filter(|remote| !chats || remote.space.kind() == SpaceKind::Chat)
+        .filter(|remote| !chats || remote.space.worktree.is_none())
         .filter(|remote| filter.keeps_remote(remote))
         .collect()
 }

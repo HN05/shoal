@@ -110,12 +110,12 @@ impl Agents {
     /// Refuse a launch in `space` while an agent of its own runs there or
     /// waits in the agent queue, which a replacing launch refuses too.
     async fn ensure_no_live_worker(&self, space: &Space) -> Result<()> {
-        let (number, kind) = (space.number, space.kind());
+        let number = space.number;
         if self.running_agent_workspaces().await.contains(&space.id)
             || self.recorded_agent_spaces().await?.contains(&space.id)
         {
             bail!(HasAgent(format!(
-                "{kind} {number} already has a running agent; attach to it with `shoal attach {number}`, restart it with `shoal restart {number}`, stop it with `shoal stop {number}` to replace it, or start a chat beside it with `-m chat`"
+                "space {number} already has a running agent; attach to it with `shoal attach {number}`, restart it with `shoal restart {number}`, stop it with `shoal stop {number}` to replace it, or start a chat beside it with `-m chat`"
             )));
         }
         let id = space.id.clone();
@@ -125,7 +125,7 @@ impl Agents {
             .await?
         {
             bail!(HasAgent(format!(
-                "{kind} {number} already has an agent in the agent queue; `shoal queue` lists it"
+                "space {number} already has an agent in the agent queue; `shoal queue` lists it"
             )));
         }
         Ok(())
@@ -226,9 +226,9 @@ impl std::error::Error for HasAgent {}
 /// The refusal of a launch in `space`, whose stopped or asleep agent it
 /// does not replace, naming how to resume or replace that agent.
 fn stopped_agent(space: &Space) -> Refusal {
-    let (number, kind) = (space.number, space.kind());
+    let number = space.number;
     let message = format!(
-        "{kind} {number} has a stopped agent; resume it with `shoal resume {number}`, or pass `--replace` to discard it and start a new one"
+        "space {number} has a stopped agent; resume it with `shoal resume {number}`, or pass `--replace` to discard it and start a new one"
     );
     Refusal::new(Reason::StoppedAgent, message)
 }

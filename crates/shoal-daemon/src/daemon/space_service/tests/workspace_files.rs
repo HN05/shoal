@@ -100,7 +100,7 @@ async fn chat(
 ) -> crate::model::Space {
     manager
         .start_chat(
-            workspace.repository().clone().into(),
+            workspace.repository_id().clone().into(),
             name.into(),
             "claude".into(),
             None,
@@ -347,7 +347,7 @@ async fn results_outlive_removal_as_long_as_its_record() {
 
     // The parent's processes reach the removed child's results; others do not.
     let sibling = manager
-        .create_workspace(parent.repository(), "sibling".into(), None, None, None)
+        .create_workspace(parent.repository_id(), "sibling".into(), None, None, None)
         .await
         .unwrap();
     for (token, workspace, allowed) in [("parent", &parent, true), ("sibling", &sibling, false)] {
@@ -500,12 +500,8 @@ async fn a_chats_files_outlive_it_for_the_retention_period() {
         .unwrap();
     assert_eq!(files, added);
     assert_eq!(
-        (
-            files[0].space.name.as_str(),
-            files[0].space.kind,
-            files[0].expires_at
-        ),
-        ("planning", crate::model::SpaceKind::Chat, None)
+        (files[0].space.name.as_str(), files[0].expires_at),
+        ("planning", None)
     );
     // Deleting the files of every idle workspace spares a running chat's.
     assert!(

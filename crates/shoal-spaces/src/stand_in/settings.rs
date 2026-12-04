@@ -90,7 +90,7 @@ impl Settings for Recorded {
         workspace: &'a Workspace,
     ) -> BoxFuture<'a, Result<ConfigLayers>> {
         Box::pin(async move {
-            self.layers(Some(workspace.repository()), Some(&workspace.path))
+            self.layers(Some(workspace.repository_id()), Some(&workspace.path))
                 .await
         })
     }
@@ -101,7 +101,7 @@ impl Settings for Recorded {
     ) -> BoxFuture<'a, Result<Effective>> {
         Box::pin(async move {
             let layers = self
-                .layers(Some(workspace.repository()), Some(&workspace.path))
+                .layers(Some(workspace.repository_id()), Some(&workspace.path))
                 .await?;
             self.config.current().resolve(&layers)
         })
@@ -115,7 +115,7 @@ impl Settings for Recorded {
         Box::pin(async move {
             config.resolve(
                 &self
-                    .layers(Some(workspace.repository()), Some(&workspace.path))
+                    .layers(Some(workspace.repository_id()), Some(&workspace.path))
                     .await?,
             )
         })
@@ -127,7 +127,7 @@ impl Settings for Recorded {
     ) -> BoxFuture<'a, Result<Effective>> {
         Box::pin(async move {
             let layers = self
-                .layers(Some(workspace.repository()), Some(&workspace.path))
+                .layers(Some(workspace.repository_id()), Some(&workspace.path))
                 .await?;
             self.config
                 .current()

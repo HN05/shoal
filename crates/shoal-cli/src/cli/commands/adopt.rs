@@ -89,7 +89,7 @@ async fn ensure_recorded_repository(
     let selected =
         repository::select(&repositories, ui::repository_selector(selector.to_owned())?).await?;
     ensure!(
-        selected.id == *workspace.repository(),
+        selected.id == *workspace.repository_id(),
         "{} is recorded in another repository than {selector}",
         workspace.name
     );

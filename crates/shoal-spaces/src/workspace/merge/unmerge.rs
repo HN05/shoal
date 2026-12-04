@@ -55,7 +55,7 @@ impl Spaces {
         let workspace = self.workspace(selector).await?;
         let repo = daemon
             .repositories()
-            .repository(crate::repository::Selector::from(workspace.repository()))
+            .repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         let default =
             git::default_branch::resolve(&repo.path, DefaultBranchLookup::Discover).await?;

@@ -21,7 +21,7 @@ impl Model {
             return Vec::new();
         };
         let has_worktree =
-            (self.replica.space(&space)).is_some_and(|record| record.space.worktree.is_some());
+            (self.replica.space(&space)).is_some_and(|record| record.space.worktree().is_some());
         let effect = match tab {
             PanelTab::Diff if has_worktree => {
                 let load = self.ui.loads.next_id();

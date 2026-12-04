@@ -150,7 +150,7 @@ async fn a_workspace_being_removed_opens_nothing_and_keeps_late_items_unlinked()
         ItemContext::space(SpaceSelector::id(&workspace.id)),
         ItemContext::Space {
             space: SpaceSelector::id(&workspace.id),
-            repository: Some(workspace.repository().clone()),
+            repository: Some(workspace.repository_id().clone()),
         },
     ];
     for context in contexts {

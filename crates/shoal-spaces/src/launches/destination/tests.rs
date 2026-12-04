@@ -54,8 +54,6 @@ fn listed(origin: &str, branch: &str, issues: &[&str]) -> Listed {
         "id": "s9",
         "number": 9,
         "name": "work",
-        "kind": "workspace",
-        "branch": branch,
         "repository": RepositoryOrigin {
             origin: Some(origin.to_owned()),
             url: None,
@@ -63,6 +61,7 @@ fn listed(origin: &str, branch: &str, issues: &[&str]) -> Listed {
         },
         "status": "inactive",
         "items": assigned,
+        "worktree": {"branch": branch},
     }))
     .expect("listed")
 }

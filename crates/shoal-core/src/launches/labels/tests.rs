@@ -1,8 +1,5 @@
 use super::*;
-use crate::{
-    config::modes::{ModeShape, Weight},
-    model::SpaceKind,
-};
+use crate::config::modes::{ModeShape, Weight};
 
 #[test]
 fn an_items_labels_name_its_mode() {
@@ -34,15 +31,15 @@ fn an_items_labels_name_its_mode() {
 /// count: a PR starts in a workspace, so a chat mode's label is no call.
 #[test]
 fn only_modes_that_fit_the_arguments_count_their_labels() {
-    let shape = |kind, label: &str| ModeShape {
-        kind,
+    let shape = |worktree, label: &str| ModeShape {
+        worktree,
         repository: true,
         weight: Weight::Heavy,
         label: Some(label.into()),
     };
     let modes = ModeShapes::from([
-        ("plan".into(), shape(SpaceKind::Chat, "needs-plan")),
-        ("worker".into(), shape(SpaceKind::Workspace, "planned")),
+        ("plan".into(), shape(false, "needs-plan")),
+        ("worker".into(), shape(true, "planned")),
     ]);
     let on_pr = Launch {
         target: Some("https://forge.example/o/r/pulls/8".parse().unwrap()),

@@ -58,7 +58,7 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
     assert_eq!(kinds, ["created", "setup_failed", "ready", "undone"]);
     assert_eq!(records[1]["error"], "setup error");
     assert!(records.iter().all(|r| r["space_id"] == "w"
-        && r["space_kind"] == "workspace"
+        && r["worktree"].is_object()
         && r["repository_id"] == "repo"));
     Ok(())
 }

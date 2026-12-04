@@ -39,7 +39,7 @@ impl Spaces for Manager {
         Box::pin(async {
             let workspaces = self.spaces.list_workspaces().await?;
             Ok((workspaces.into_iter())
-                .map(|workspace| workspace.worktree.path)
+                .map(|workspace| workspace.repository.worktree.path)
                 .collect())
         })
     }

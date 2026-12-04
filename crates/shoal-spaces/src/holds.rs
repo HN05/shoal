@@ -207,7 +207,7 @@ impl Spaces {
             space.name, space.id
         );
         let action = Action {
-            repository: space.repository_id.as_ref().cloned(),
+            repository: space.repository_id().cloned(),
             ..Action::new(PermissionKey::UserHolds, release)
         };
         daemon

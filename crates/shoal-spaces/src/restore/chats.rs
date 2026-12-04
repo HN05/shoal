@@ -4,7 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context, Result, bail, ensure};
 
-use crate::model::{KeptChat, RemovedSpace, Space, Workdir};
+use crate::model::{KeptChat, RemovedSpace, Space, SpaceRepository, Workdir};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
@@ -56,7 +56,7 @@ impl Spaces {
                 (self.chat_workspace(daemon, &SpaceSelector::id(&workspace.id))).await?;
             return Ok(Workdir::Worktree {
                 workspace: workspace.reference(),
-                path: workspace.worktree.path,
+                path: workspace.repository.worktree.path,
             });
         }
         if let Some(repository) = &removed.repository_id {
@@ -84,7 +84,7 @@ fn restored_record(removed: &RemovedSpace, kept: &KeptChat, workdir: Workdir) ->
     Space {
         id: removed.space_id.clone(),
         number: Default::default(),
-        repository_id: removed.repository_id.clone(),
+        repository: (removed.repository_id.clone()).map(SpaceRepository::without_worktree),
         name: removed.name.clone(),
         mode: Some(kept.mode.clone()),
         narrowing: kept.narrowing,
@@ -112,6 +112,5 @@ fn restored_record(removed: &RemovedSpace, kept: &KeptChat, workdir: Workdir) ->
         instead: Default::default(),
         coordinator_state: None,
         space_state: SpaceState::of(&SpaceSnapshot::chat()),
-        worktree: None,
     }
 }

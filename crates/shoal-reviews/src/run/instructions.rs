@@ -40,7 +40,7 @@ impl Reviews {
             },
         );
         let (id, workspace_id) = (review.id, workspace.id.clone());
-        let false_positives = findings::listed(daemon, workspace.repository()).await?;
+        let false_positives = findings::listed(daemon, workspace.repository_id()).await?;
         let records = self.records.clone();
         let earlier = self
             .store

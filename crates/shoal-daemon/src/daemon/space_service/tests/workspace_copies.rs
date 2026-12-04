@@ -76,7 +76,7 @@ async fn a_copy_takes_a_ready_workspace_s_files_or_any_one_s_checkpoint_even_rem
         .number;
     let live = f.manager.spaces.copy_origin(&source(None)).await.unwrap();
     assert_eq!(live.workspace, f.source.id);
-    assert_eq!(&live.repository, f.source.repository());
+    assert_eq!(&live.repository, f.source.repository_id());
     f.manager
         .spaces
         .set_state(&f.source.id, WorkspaceState::Failed, None)

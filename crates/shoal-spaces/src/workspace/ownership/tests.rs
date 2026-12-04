@@ -201,7 +201,7 @@ async fn removal_takes_the_worktree_a_cut_short_creation_left() -> Result<()> {
 async fn a_retried_creation_adds_again_what_a_cut_short_add_left() -> Result<()> {
     let (manager, workspace) = cut_short("topic").await?;
     // Git keeps an add's admin directory locked until its checkout ends.
-    let repo = manager.find_repository(workspace.repository()).await?;
+    let repo = manager.find_repository(workspace.repository_id()).await?;
     crate::stand_in::git(
         &repo.path,
         &["worktree", "lock", workspace.path.to_str().unwrap()],

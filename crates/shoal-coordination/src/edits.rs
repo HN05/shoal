@@ -35,9 +35,8 @@ impl Coordination {
             ToolEdit::Ends { call } => self.command_ends(&workspace, call).await?,
             ToolEdit::Edited { path, hunks } => self.record_edit(&workspace, &path, hunks).await?,
         };
-        if recorded.iter().any(|edit| edit.original.blob.is_some())
-            && let Some(repository) = &workspace.repository_id
-        {
+        if recorded.iter().any(|edit| edit.original.blob.is_some()) {
+            let repository = workspace.repository_id();
             (self.keep_code_versions(daemon, repository, [workspace.id.clone()])).await;
         }
         Ok((recorded.into_iter())
@@ -57,9 +56,7 @@ impl Coordination {
             .find_space(&caller.space_id)
             .await?
             .and_then(|space| space.into_workspace().ok());
-        Ok(workspace.filter(|workspace| {
-            workspace.state == WorkspaceState::Ready && workspace.repository_id.is_some()
-        }))
+        Ok(workspace.filter(|workspace| workspace.state == WorkspaceState::Ready))
     }
 
     /// The snapshot `workspace`'s next edit is diffed against, unless a
@@ -85,8 +82,7 @@ impl Coordination {
         Ok(Made {
             space_id: workspace.id.clone(),
             space_name: workspace.name.clone(),
-            repository_id: (workspace.repository_id.clone())
-                .ok_or_else(|| anyhow::anyhow!("a workspace belongs to a repository"))?,
+            repository_id: workspace.repository_id().clone(),
             commit,
             at: UnixTime::now(),
         })

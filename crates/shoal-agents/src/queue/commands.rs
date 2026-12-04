@@ -213,7 +213,7 @@ impl Agents {
             self.ensure_running_wrapper(execution, &space.id, peer)
                 .await?;
         }
-        let repository = (space.repository_id)
+        let repository = (space.repository_id().cloned())
             .with_context(|| format!("{} belongs to no repository", space.name))?;
         let (estimated, command) = (repository.clone(), request.command.clone());
         let estimate = (self.store)

@@ -51,7 +51,7 @@ pub async fn branch_in_reach(
         }
     }
     let reached = workspaces.iter().any(|workspace| {
-        workspace.repository() == repository
+        workspace.repository_id() == repository
             && workspace.branch().is_some_and(|own| own.as_str() == branch)
     });
     if reached {

@@ -220,7 +220,7 @@ async fn remove_kept_leftover(manager: &Fixture, workspace: &Workspace) {
     let removed = manager.spaces.removed_space(&selector).await.unwrap();
     let commit = &removed.workspace().unwrap().checkpoint.commit;
     let repo = manager
-        .find_repository(workspace.repository())
+        .find_repository(workspace.repository_id())
         .await
         .unwrap();
     let kept = git(&repo.path, &["show", &format!("{commit}:notes.md")]);
@@ -331,7 +331,7 @@ async fn removal_check_counts_only_its_executions_without_inspection_details() {
     for missing in [false, true] {
         let (manager, workspace) = fixture().await;
         let other = manager
-            .create_workspace(workspace.repository(), "other".into(), None, None, None)
+            .create_workspace(workspace.repository_id(), "other".into(), None, None, None)
             .await
             .unwrap();
         corrupt_completion(&manager, &workspace).await;
@@ -532,8 +532,8 @@ async fn removal_waiting_for_creation_keeps_what_creation_recorded() {
     let base = workspace.checkout.base().cloned();
     assert!(base.as_ref().is_some_and(|base| base.reference.is_some()));
     // Creation holds the Git gate and has yet to record the base.
-    let creating = manager.gates.lock_git(workspace.repository()).await;
-    let gate = manager.gates.git_gate(workspace.repository());
+    let creating = manager.gates.lock_git(workspace.repository_id()).await;
+    let gate = manager.gates.git_gate(workspace.repository_id());
     let id = workspace.id.clone();
     manager
         .store
@@ -885,7 +885,7 @@ async fn removal_keeps_files_it_promised_to_restore_when_the_checkpoint_cannot()
 async fn removal_of_a_detached_head_without_unpushed_commits_keeps_the_branch() {
     let (manager, workspace) = fixture().await;
     let repo = manager
-        .find_repository(workspace.repository())
+        .find_repository(workspace.repository_id())
         .await
         .unwrap();
     let head = git(&workspace.path, &["rev-parse", "HEAD"]);
@@ -1058,7 +1058,7 @@ async fn removal_deletes_a_branch_a_remote_has_and_keeps_unpushed_work() {
     let (manager, unpushed) = fixture().await;
     let root = &manager.root;
     let repo = manager
-        .find_repository(unpushed.repository())
+        .find_repository(unpushed.repository_id())
         .await
         .unwrap();
     let pushed = manager
@@ -1112,7 +1112,7 @@ async fn removal_deletes_a_branch_a_remote_has_and_keeps_unpushed_work() {
 async fn branch_removal_uses_the_inspected_default_branch() {
     let (manager, workspace) = fixture().await;
     let repo = manager
-        .find_repository(workspace.repository())
+        .find_repository(workspace.repository_id())
         .await
         .unwrap();
     for (inspected_default, later_default, delete) in [
@@ -1708,7 +1708,7 @@ async fn a_failed_retry_keeps_the_stopped_removal_pending() {
     .unwrap_err();
     let retained = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert_eq!(retained.state, WorkspaceState::Failed);
-    let error = retained.worktree.error.unwrap_or_default();
+    let error = retained.repository.worktree.error.unwrap_or_default();
     assert!(error.starts_with(STOPPED_REMOVAL), "{error}");
     assert!(admin_dir.join("shoal-removal").exists());
 }

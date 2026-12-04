@@ -16,7 +16,7 @@ fn later() -> UnixTime {
 /// with a heavy chat mode `pair`, and its agent's execution.
 async fn idle_chat(fixture: &Fixture, mode: &str) -> StartedExecution {
     let repo = fixture.repository().await;
-    fixture.configure_repository(&repo.id, "[modes.pair]\nkind = 'chat'\n");
+    fixture.configure_repository(&repo.id, "[modes.pair]\nworktree = false\n");
     let (chat, execution) = fixture.chat_agent("talk", mode, &repo).await;
     let selector = SpaceSelector::id(&chat);
     let id = Some(execution.plan.id.clone());

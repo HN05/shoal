@@ -52,7 +52,7 @@ impl Reviews {
         let finding = self.finding_of(thread).await?;
         let registry = self.claims.registry().await?;
         let entry = false_positives::kept(&finding, thread, outcome);
-        let repository_id = workspace.repository();
+        let repository_id = workspace.repository_id();
         let path = match entry {
             Some(_) => Some(
                 daemon

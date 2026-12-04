@@ -357,7 +357,6 @@ async fn the_user_sees_the_threads_of_a_chat() {
 
 #[tokio::test]
 async fn a_chat_reaches_a_subscription_with_its_agent_links_and_messages() {
-    use shoal_protocol::model::SpaceKind;
     let daemon = TestDaemon::start().await;
     let manager = &daemon.manager;
     let chat = manager
@@ -402,10 +401,8 @@ async fn a_chat_reaches_a_subscription_with_its_agent_links_and_messages() {
     else {
         panic!("expected the chat, its link and its message: {records:?}");
     };
-    assert_eq!(
-        (&space.space.id, space.space.kind()),
-        (&chat.id, SpaceKind::Chat)
-    );
+    assert_eq!(space.space.id, chat.id);
+    assert!(space.space.worktree().is_none());
     let agent = space.agent.as_ref().and_then(|agent| agent.agent.as_ref());
     assert_eq!(agent.map(AsRef::<str>::as_ref), Some("claude"));
     assert_eq!(link.space_id, chat.id);

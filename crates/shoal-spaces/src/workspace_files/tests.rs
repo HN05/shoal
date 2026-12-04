@@ -67,7 +67,7 @@ async fn deleting_every_workspaces_files_spares_active_ones() {
     let temp = &manager.root;
     let idle = workspace(temp, &manager).await;
     let create =
-        |name: &str| manager.create_workspace(idle.repository(), name.into(), None, None, None);
+        |name: &str| manager.create_workspace(idle.repository_id(), name.into(), None, None, None);
     let active = create("active").await.unwrap();
     // An execution whose end the daemon could not confirm may still run.
     let unresolved = create("unresolved").await.unwrap();
@@ -455,7 +455,7 @@ async fn files_that_fail_to_go_with_their_repository_stay_recorded() {
     let directory = added[0].path().unwrap().parent().unwrap().to_owned();
     std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o500)).unwrap();
     let repo = manager
-        .find_repository(workspace.repository())
+        .find_repository(workspace.repository_id())
         .await
         .unwrap();
     let deleted = manager.spaces.delete_repository_files(&repo).await;
@@ -482,7 +482,7 @@ async fn a_disposable_workspaces_files_outlive_it_for_the_retention_period() {
         .spaces
         .create_workspace_with(
             &*manager,
-            receiver.repository(),
+            receiver.repository_id(),
             "scratch".into(),
             None,
             crate::workspace::NewWorkspace {

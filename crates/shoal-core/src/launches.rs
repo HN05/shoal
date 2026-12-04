@@ -1,8 +1,8 @@
-//! What a [`Launch`] decides without reading Shoal's state: the kind of
-//! space its arguments fit, the mode its issue's labels call for, and the
-//! arguments a kind of space or another argument refuses, which a start
+//! What a [`Launch`] decides without reading Shoal's state: the space its
+//! arguments fit, the mode its issue's labels call for, and the arguments a
+//! space without a worktree or another argument refuses, which a start
 //! checks before it asks or creates anything. Only what opens or shapes a
-//! worktree needs a workspace.
+//! worktree needs one.
 use anyhow::{Result, ensure};
 use shoal_protocol::launches::{ItemChoice, Launch, StartTarget};
 use shoal_protocol::progress::Blocker;
@@ -11,29 +11,29 @@ use shoal_refs::BranchName;
 use crate::{
     config::{self, modes::ModeName},
     forge::items::reference::{ItemInput, ItemRef},
-    model::{SpaceKind, Workspace},
+    model::Workspace,
 };
 
-/// Refuse the arguments the kind of space `mode`, or the other arguments,
-/// start in cannot use, before anything is asked or created: for a chat,
-/// what opens a worktree, and `--replace`, since a new chat replaces no
-/// agent.
-pub fn ensure_fits(launch: &Launch, kind: SpaceKind, mode: Option<&ModeName>) -> Result<()> {
-    // A workspace takes every argument a chat does, but an existing one
-    // none that names what a new space starts as.
-    if kind == SpaceKind::Workspace {
+/// Refuse the arguments the space `mode`, or the other arguments, start
+/// cannot use, before anything is asked or created: for a space without a
+/// worktree, as `worktree` says, what opens one, and `--replace`, since its
+/// new agent replaces no other.
+pub fn ensure_fits(launch: &Launch, worktree: bool, mode: Option<&ModeName>) -> Result<()> {
+    // A space with a worktree takes every argument one without does, but an
+    // existing one none that names what a new space starts as.
+    if worktree {
         return ensure_worker_fits(launch);
     }
     let replaces = launch.replace.then_some("--replace");
-    let hint = "start it in a mode that starts in a workspace, such as -m worker";
+    let hint = "start it in a mode that opens a worktree, such as -m worker";
     let Some(flag) = worktree_flags(launch).first().copied().or(replaces) else {
         return Ok(());
     };
     match mode {
-        Some(mode) => {
-            anyhow::bail!("{flag} does not apply to a {kind}, which mode {mode} starts in; {hint}")
-        }
-        None => anyhow::bail!("{flag} does not apply to a {kind}; {hint}"),
+        Some(mode) => anyhow::bail!(
+            "{flag} does not apply to a space without a worktree, which mode {mode} starts; {hint}"
+        ),
+        None => anyhow::bail!("{flag} does not apply to a space without a worktree; {hint}"),
     }
 }
 
@@ -129,12 +129,13 @@ pub fn ensure_begins_as_chat(launch: &Launch) -> Result<()> {
     Ok(())
 }
 
-/// The kind of space the arguments other than the mode fit: a workspace
-/// for a flag that opens or shapes a worktree, a PR or branch link, or
-/// `--replace`, which only a workspace's worker takes.
-pub(crate) fn fitting_kind(launch: &Launch) -> Option<SpaceKind> {
-    let workspace = links_branch(launch) || launch.replace || !worktree_flags(launch).is_empty();
-    workspace.then_some(SpaceKind::Workspace)
+/// Whether the arguments other than the mode fit only a space with a
+/// worktree: a flag that opens or shapes one, a PR or branch link, or
+/// `--replace`, which only a workspace's worker takes; none when they fit
+/// either.
+pub(crate) fn fitting_worktree(launch: &Launch) -> Option<bool> {
+    let worktree = links_branch(launch) || launch.replace || !worktree_flags(launch).is_empty();
+    worktree.then_some(true)
 }
 
 /// Whether `launch` names an issue blocker by number, which only a
@@ -144,12 +145,11 @@ pub(crate) fn numbers_issue_blocker(launch: &Launch) -> bool {
         .any(|named| matches!(named.parse(), Ok(Blocker::Issue(ItemInput::Number(_)))))
 }
 
-/// Whether `launch` decides the kind of space it starts in: it names its
-/// mode, starts a setup, or names what opens or shapes a worktree, which
-/// the default mode starts. One whose mode a terminal has yet to pick decides
-/// none.
-pub fn decides_kind(launch: &Launch) -> bool {
-    launch.mode.is_some() || launch.setup.is_some() || fitting_kind(launch).is_some()
+/// Whether `launch` decides the space it starts: it names its mode, starts
+/// a setup, or names what opens or shapes a worktree, which the default
+/// mode opens. One whose mode a terminal has yet to pick decides none.
+pub fn decides_space(launch: &Launch) -> bool {
+    launch.mode.is_some() || launch.setup.is_some() || fitting_worktree(launch).is_some()
 }
 
 /// Whether the arguments name a PR, positionally or with `--pr`, or link

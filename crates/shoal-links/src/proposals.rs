@@ -115,7 +115,7 @@ impl Links {
         push: Option<PushSpecification>,
         proposer: Proposer,
     ) -> Result<Proposed> {
-        let repository = workspace.repository();
+        let repository = workspace.repository_id();
         let files = self.gates.lock_proposal_files().await;
         self.keep_attachments(
             daemon,

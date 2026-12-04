@@ -14,7 +14,8 @@ impl Runner {
     pub async fn attach_jobs(&self, daemon: &dyn Daemon, spaces: &mut [Space]) -> Result<()> {
         let claimed = self.linked_claimed_jobs(daemon).await?;
         for space in spaces {
-            let Some(worktree) = &mut space.worktree else {
+            let worktree = (space.repository.as_mut()).and_then(|r| r.worktree.as_mut());
+            let Some(worktree) = worktree else {
                 continue;
             };
             worktree.job = (claimed.iter())

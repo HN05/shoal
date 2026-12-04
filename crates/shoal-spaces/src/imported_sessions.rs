@@ -150,12 +150,7 @@ impl Spaces {
     }
 
     async fn present_home(&self, daemon: &dyn Daemon, space: &Space) -> Result<HomeKey> {
-        (self.home_of(
-            daemon,
-            space.repository_id.as_ref(),
-            space.workdir.root_dir(),
-        ))
-        .await
+        (self.home_of(daemon, space.repository_id(), space.workdir.root_dir())).await
     }
 
     fn sessions_layout(&self, home: &HomeKey) -> Layout {

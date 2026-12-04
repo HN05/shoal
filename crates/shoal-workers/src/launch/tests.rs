@@ -18,7 +18,9 @@ fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
         mode: Some(modes::ModeName::CHAT),
         number: 1.into(),
         id: "chat-id".into(),
-        repository_id: Some("repo".into()),
+        repository: Some(crate::model::SpaceRepository::without_worktree(
+            "repo".into(),
+        )),
         name: "talk".into(),
         links: Default::default(),
         review: Vec::new(),
@@ -43,7 +45,6 @@ fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
         hidden: false,
         space_state: SpaceState::of(&shoal_protocol::test_support::states::chat(true)),
         instead: Default::default(),
-        worktree: None,
     };
     (chat, repository)
 }

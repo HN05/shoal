@@ -10,10 +10,11 @@ What a space gets follows from what it has: a worktree, a branch, a
 repository or an agent of its own. Code asks the space's record for what it
 needs, and a mode resolves by what its space has. A command that needs a
 worktree refuses a space without one and names what it lacks, not a kind.
-Code reads a space's kind only to show it to a user, as a label, a filter
-such as `shoal list --chats`, or a message. The one decision it makes by the
-kind is the agent's clean exit, which turns on what the user sees, as
-[The chat's agent](#the-chats-agent) says. A mode's `kind` says whether a
+A space's record names no kind. Code reads whether a space has a worktree
+to show it to a user, as a label, a filter such as
+`shoal list --chats`, or a message. The one decision it makes by that is the
+agent's clean exit, which turns on what the user sees, as
+[The chat's agent](#the-chats-agent) says. A mode's `worktree` says whether a
 start opens a worktree.
 
 A chat gets every feature that coordinates or communicates, such as alerts,
@@ -29,11 +30,13 @@ own, such as PRs.
 A chat is a space whose record has no worktree. Every space has one record,
 `Space`, which holds what any space can have, such as its agent, its start
 time, its temporary directory, its completion and its coordinator's turn
-state. Only a workspace's record holds a worktree, with its head, checkout,
-state, base and setup. Code finds a space by its ID in one lookup and asks the
-record for its worktree where it needs one. `Workspace` names a record that
-has one, for code that needs a worktree. The `kind` a space's JSON and lists
-show, `workspace` or `chat`, says whether it has a worktree.
+state. Its `repository` names the repository it belongs to, none for the chat
+without one, and within it the worktree the space owns, with its head,
+checkout, state, base and setup. A worktree thus exists only inside a
+repository. Code finds a space by its ID in one lookup and asks the record for
+its repository or worktree where it needs one. `Workspace` names a record
+whose repository has a worktree, for code that needs one. A space's JSON
+gives `repository_id` and the worktree's fields beside its own.
 
 ## A conversation, not an assignment
 

@@ -40,7 +40,7 @@ impl Placed {
     fn settings_target(&self) -> ConfigTarget {
         match self.space.to_workspace() {
             Some(workspace) if self.new_workspace => {
-                ConfigTarget::Repository(workspace.repository().into())
+                ConfigTarget::Repository(workspace.repository_id().into())
             }
             _ => ConfigTarget::space(&self.space),
         }

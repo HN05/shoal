@@ -6,21 +6,23 @@
       "id": "base",
       "name": "base"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "created",
     "name": "fix",
     "parent": {
-      "branch": "child",
       "id": "child",
-      "kind": "workspace",
-      "name": "child"
+      "name": "child",
+      "worktree": {
+        "branch": "child"
+      }
     },
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "base_ref": null,
@@ -31,8 +33,7 @@
     "name": "talk",
     "parent": null,
     "repository_id": null,
-    "space_id": "chat",
-    "space_kind": "chat"
+    "space_id": "chat"
   },
   {
     "base_workspace": {
@@ -40,31 +41,32 @@
       "id": "base",
       "name": "base"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "base_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "parent_changed",
     "name": "fix",
     "parent": {
       "id": "chat",
-      "kind": "chat",
       "name": "talk"
     },
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "cause": null,
@@ -76,8 +78,7 @@
       "kind": "pr",
       "url": "https://forge.example/team/repo/pulls/12"
     },
-    "space_id": "chat",
-    "space_kind": "chat"
+    "space_id": "chat"
   },
   {
     "cause": null,
@@ -89,11 +90,9 @@
       "kind": "issue",
       "url": null
     },
-    "space_id": "chat",
-    "space_kind": "chat"
+    "space_id": "chat"
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "handoff": {
@@ -109,73 +108,79 @@
     },
     "kind": "converted",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "handoff": null,
     "kind": "converted",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "child": {
-      "branch": "child",
       "id": "child",
-      "kind": "workspace",
-      "name": "child"
+      "name": "child",
+      "worktree": {
+        "branch": "child"
+      }
     },
     "error": null,
     "kind": "child_created",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "child": {
       "id": "other",
-      "kind": "workspace",
-      "name": "other"
+      "name": "other",
+      "worktree": {}
     },
     "error": null,
     "kind": "child_removed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "absorb": {
       "space": {
         "id": "chat",
-        "kind": "chat",
         "name": "talk"
       }
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "absorbed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "absorb": {
@@ -185,7 +190,6 @@
       "children": [
         {
           "id": "chat",
-          "kind": "chat",
           "name": "talk"
         }
       ],
@@ -197,10 +201,11 @@
       ],
       "method": "squash",
       "space": {
-        "branch": "child",
         "id": "child",
-        "kind": "workspace",
-        "name": "child"
+        "name": "child",
+        "worktree": {
+          "branch": "child"
+        }
       },
       "threads": [
         {
@@ -210,18 +215,18 @@
         }
       ]
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "absorbed_space",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "job": {
@@ -238,13 +243,14 @@
     },
     "kind": "job_ended",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "job": {
@@ -255,13 +261,14 @@
     },
     "kind": "job_ended",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "command": {
       "command": {
@@ -279,13 +286,14 @@
     "error": null,
     "kind": "command_ran",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "command": {
       "command": {
@@ -301,13 +309,14 @@
     "error": null,
     "kind": "command_ran",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "no_merge_runs",
@@ -316,13 +325,14 @@
       "pr": "https://forge.example/team/repo/pulls/12"
     },
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "no_merge_runs",
@@ -330,13 +340,14 @@
       "commit": "def"
     },
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cancel": {
       "commit": "abc",
       "pr": "https://forge.example/team/repo/pulls/12",
@@ -348,18 +359,18 @@
     "error": null,
     "kind": "ci_cancelled",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "progress_changed",
     "name": "fix",
-    "path": "/work/fix",
     "progress": {
       "blockers": [
         {
@@ -394,7 +405,10 @@
     },
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "cause": null,
@@ -408,8 +422,7 @@
       "updated_at": 1795912801
     },
     "repository_id": null,
-    "space_id": "chat",
-    "space_kind": "chat"
+    "space_id": "chat"
   },
   {
     "alert": {
@@ -418,15 +431,16 @@
       ],
       "message": "done"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "alert_sent",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "alert": {
@@ -437,25 +451,24 @@
     "kind": "alert_sent",
     "name": "talk",
     "repository_id": null,
-    "space_id": "chat",
-    "space_kind": "chat"
+    "space_id": "chat"
   },
   {
     "agent_state": {
       "state": null
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_state",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "demo": {
       "name": "web",
@@ -465,13 +478,14 @@
     "error": null,
     "kind": "demo_started",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "demo": {
       "name": "tui",
@@ -481,18 +495,18 @@
     "error": null,
     "kind": "demo_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "simulator_acquired",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "simulator": {
       "device": "iPhone 17",
@@ -501,15 +515,16 @@
       "udid": "D1"
     },
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "simulator_released",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "simulator": {
       "device": "iPhone 17",
@@ -518,7 +533,10 @@
       "udid": null
     },
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -531,15 +549,16 @@
         "name": "nightly"
       }
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_started",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -554,8 +573,7 @@
     "kind": "agent_exited",
     "name": "talk",
     "repository_id": null,
-    "space_id": "chat",
-    "space_kind": "chat"
+    "space_id": "chat"
   },
   {
     "agent": {
@@ -569,8 +587,7 @@
     "kind": "restore_failed",
     "name": "talk",
     "repository_id": null,
-    "space_id": "chat",
-    "space_kind": "chat"
+    "space_id": "chat"
   },
   {
     "agent": {
@@ -582,26 +599,24 @@
         "kind": "manual"
       }
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_started",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "thread_opened",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace",
     "thread": {
       "item": 1,
       "name": "Question",
@@ -611,44 +626,49 @@
       "space_number": 4,
       "text": "Why?",
       "to": "user"
+    },
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
     }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "thread_posted",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace",
     "thread": {
       "item": 1,
       "name": "Question",
       "number": "4.1",
       "space_number": 4
+    },
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
     }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "thread_forwarded",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace",
     "thread": {
       "item": 1,
       "name": "Question",
       "number": "4.1",
       "space_number": 4
+    },
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
     }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "gate": {
@@ -664,13 +684,14 @@
     },
     "kind": "gate_decided",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "gate": {
@@ -683,10 +704,12 @@
     },
     "kind": "gate_decided",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "blocker": {
@@ -698,15 +721,16 @@
       "step": "Fix",
       "target": "https://forge.example/team/repo/actions/runs/3"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "blocker_added",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "blocker": {
@@ -715,15 +739,16 @@
       "reason": "waits",
       "target": "https://forge.example/team/repo/pulls/12"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "blocker_removed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "blocker": {
@@ -738,23 +763,22 @@
       },
       "target": "https://forge.example/team/repo/issues/9"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "blocker_removed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "progress_changed",
     "name": "fix",
-    "path": "/work/fix",
     "progress": {
       "blockers": [
         {
@@ -858,15 +882,16 @@
     },
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "progress_changed",
     "name": "fix",
-    "path": "/work/fix",
     "progress": {
       "blockers": [
         {
@@ -883,274 +908,300 @@
     },
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "ready",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "setup_failed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "completed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "undone",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "removal_started",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "removed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "branch_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "renamed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "restored",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "idle",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "issue",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "pr",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "completion",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "missing_directory",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "disk_space",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "merged",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "removed",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "parent",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "repository",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "parent_completion",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "start_failed",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "blocker",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "absorbed",
     "error": null,
     "kind": "retained",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "linked",
@@ -1160,13 +1211,14 @@
       "url": "#3"
     },
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "linked",
@@ -1176,13 +1228,14 @@
       "url": "#12"
     },
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "unlinked",
@@ -1192,55 +1245,59 @@
       "url": "run 3"
     },
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent_state": {
       "state": "working"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_state",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent_state": {
       "state": "waiting"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_state",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent_state": {
       "state": "idle"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_state",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1250,13 +1307,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1266,13 +1324,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1282,13 +1341,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1298,13 +1358,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1314,13 +1375,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1330,13 +1392,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1346,13 +1409,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1362,13 +1426,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1378,13 +1443,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1394,13 +1460,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1410,13 +1477,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1426,13 +1494,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1442,13 +1511,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1458,13 +1528,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1474,13 +1545,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1490,13 +1562,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1506,13 +1579,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1522,13 +1596,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1538,13 +1613,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item": {
@@ -1554,13 +1630,14 @@
     },
     "kind": "item_changed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item_activity": {
@@ -1573,13 +1650,14 @@
     },
     "kind": "item_activity",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item_activity": {
@@ -1592,13 +1670,14 @@
     },
     "kind": "item_activity",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item_activity": {
@@ -1611,13 +1690,14 @@
     },
     "kind": "item_activity",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item_activity": {
@@ -1630,13 +1710,14 @@
     },
     "kind": "item_activity",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item_activity": {
@@ -1649,13 +1730,14 @@
     },
     "kind": "item_activity",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item_activity": {
@@ -1668,13 +1750,14 @@
     },
     "kind": "item_activity",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item_activity": {
@@ -1687,13 +1770,14 @@
     },
     "kind": "item_activity",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item_activity": {
@@ -1706,13 +1790,14 @@
     },
     "kind": "item_activity",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "item_activity": {
@@ -1725,13 +1810,14 @@
     },
     "kind": "item_activity",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "command": {
       "command": {
@@ -1748,13 +1834,14 @@
     "error": null,
     "kind": "command_ran",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "command": {
       "command": {
@@ -1771,13 +1858,14 @@
     "error": null,
     "kind": "command_ran",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "demo": {
       "name": "demo",
@@ -1787,13 +1875,14 @@
     "error": null,
     "kind": "demo_started",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "demo": {
       "name": "demo",
@@ -1803,10 +1892,12 @@
     "error": null,
     "kind": "demo_started",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -1818,15 +1909,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -1838,15 +1930,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -1858,15 +1951,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -1878,15 +1972,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -1898,15 +1993,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -1919,15 +2015,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -1940,15 +2037,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -1964,15 +2062,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -1984,15 +2083,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2008,15 +2108,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2028,15 +2129,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2048,15 +2150,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2068,15 +2171,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2088,15 +2192,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2108,15 +2213,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2128,15 +2234,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2148,15 +2255,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2168,15 +2276,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2188,15 +2297,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2208,15 +2318,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2228,15 +2339,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2248,15 +2360,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2268,15 +2381,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2288,15 +2402,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2308,15 +2423,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2330,15 +2446,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2352,15 +2469,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2374,15 +2492,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2394,15 +2513,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2415,15 +2535,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2435,15 +2556,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2456,15 +2578,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2476,15 +2599,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2496,15 +2620,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2516,15 +2641,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2537,15 +2663,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2557,15 +2684,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2577,15 +2705,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2600,15 +2729,16 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "agent": {
@@ -2620,158 +2750,167 @@
       "mode": "worker",
       "name": "claude"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "agent_stopped",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "thread_resolved",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace",
     "thread": {
       "item": 1,
       "name": "Question",
       "number": "4.1",
       "outcome": "done",
       "space_number": 4
+    },
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
     }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "thread_resolved",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace",
     "thread": {
       "item": 1,
       "name": "Question",
       "number": "4.1",
       "outcome": "fixed",
       "space_number": 4
+    },
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
     }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "thread_resolved",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace",
     "thread": {
       "item": 1,
       "name": "Question",
       "number": "4.1",
       "outcome": "false-positive",
       "space_number": 4
+    },
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
     }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "thread_resolved",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace",
     "thread": {
       "item": 1,
       "name": "Question",
       "number": "4.1",
       "outcome": "wont-fix",
       "space_number": 4
+    },
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
     }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "thread_resolved",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace",
     "thread": {
       "item": 1,
       "name": "Question",
       "number": "4.1",
       "outcome": "deferred",
       "space_number": 4
+    },
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
     }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "thread_resolved",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace",
     "thread": {
       "item": 1,
       "name": "Question",
       "number": "4.1",
       "outcome": "duplicate",
       "space_number": 4
+    },
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
     }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "thread_resolved",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace",
     "thread": {
       "item": 1,
       "name": "Question",
       "number": "4.1",
       "outcome": "withdrawn",
       "space_number": 4
+    },
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
     }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "thread_resolved",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace",
     "thread": {
       "item": 1,
       "name": "Question",
       "number": "4.1",
       "outcome": "closed",
       "space_number": 4
+    },
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
     }
   },
   {
@@ -2783,15 +2922,16 @@
       "subject": "push",
       "target": "fix"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "approval_requested",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "approval": {
@@ -2802,15 +2942,16 @@
       "subject": "push",
       "target": "fix"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "approval_decided",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "approval": {
@@ -2821,15 +2962,16 @@
       "subject": "push",
       "target": "fix"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "approval_decided",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "approval": {
@@ -2840,15 +2982,16 @@
       "subject": "push",
       "target": "fix"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "approval_decided",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "approval": {
@@ -2859,18 +3002,18 @@
       "subject": "push",
       "target": "fix"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "approval_decided",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "gate": {
@@ -2883,13 +3026,14 @@
     },
     "kind": "gate_decided",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "gate": {
@@ -2902,10 +3046,12 @@
     },
     "kind": "gate_decided",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "blocker": {
@@ -2914,15 +3060,16 @@
       "reason": "waits",
       "target": "it"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "blocker_cleared",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "blocker": {
@@ -2931,15 +3078,16 @@
       "reason": "waits",
       "target": "it"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "blocker_cleared",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "blocker": {
@@ -2948,15 +3096,16 @@
       "reason": "waits",
       "target": "it"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "blocker_cleared",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "blocker": {
@@ -2965,53 +3114,54 @@
       "reason": "waits",
       "target": "it"
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "blocker_cleared",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "absorb": {
       "method": "merge",
       "space": {
         "id": "chat",
-        "kind": "chat",
         "name": "talk"
       }
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "absorbed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "absorb": {
       "method": "rebase",
       "space": {
         "id": "chat",
-        "kind": "chat",
         "name": "talk"
       }
     },
-    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "absorbed",
     "name": "fix",
-    "path": "/work/fix",
     "repository_id": "repo",
     "space_id": "work",
-    "space_kind": "workspace"
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
   },
   {
     "file": {
@@ -3037,7 +3187,6 @@
       "source": "handoff",
       "space": {
         "id": "work",
-        "kind": "workspace",
         "name": "fix"
       },
       "title": "The session"
@@ -3059,7 +3208,6 @@
       "source": "message",
       "space": {
         "id": "chat",
-        "kind": "chat",
         "name": "talk"
       }
     },
@@ -3082,7 +3230,6 @@
       "source": "result",
       "space": {
         "id": "work",
-        "kind": "workspace",
         "name": "fix"
       }
     },
@@ -3109,7 +3256,6 @@
       "source": "added",
       "space": {
         "id": "work",
-        "kind": "workspace",
         "name": "fix"
       }
     },
@@ -3136,7 +3282,6 @@
       "source": "alert",
       "space": {
         "id": "work",
-        "kind": "workspace",
         "name": "fix"
       }
     },
@@ -3163,7 +3308,6 @@
       "source": "thread",
       "space": {
         "id": "work",
-        "kind": "workspace",
         "name": "fix"
       }
     },

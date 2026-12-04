@@ -139,7 +139,7 @@ impl Recorded {
         space: &Space,
         repository: Option<&RepositoryId>,
     ) -> Result<ConfigLayers> {
-        let repository = repository.or(space.repository_id.as_ref());
+        let repository = repository.or(space.repository_id());
         let worktree = match space.worktree() {
             Some(worktree) => Some(worktree.path.clone()),
             None => match repository {

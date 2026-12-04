@@ -18,9 +18,9 @@ fn creating() -> Dialogue {
     }
 }
 
-fn shape(kind: SpaceKind, repository: bool) -> ModeShape {
+fn shape(worktree: bool, repository: bool) -> ModeShape {
     ModeShape {
-        kind,
+        worktree,
         repository,
         weight: Weight::Heavy,
         label: None,
@@ -31,11 +31,11 @@ fn shape(kind: SpaceKind, repository: bool) -> ModeShape {
 /// master a chat without a repository.
 fn modes() -> ModeShapes {
     [
-        ("chat", shape(SpaceKind::Chat, true)),
-        ("hotfix", shape(SpaceKind::Workspace, true)),
-        ("master", shape(SpaceKind::Chat, false)),
-        ("plan", shape(SpaceKind::Chat, true)),
-        ("worker", shape(SpaceKind::Workspace, true)),
+        ("chat", shape(false, true)),
+        ("hotfix", shape(true, true)),
+        ("master", shape(false, false)),
+        ("plan", shape(false, true)),
+        ("worker", shape(true, true)),
     ]
     .into_iter()
     .map(|(name, shape)| (name.to_owned(), shape))
@@ -354,7 +354,7 @@ fn a_mode_pick_offers_the_fitting_modes_with_the_usual_one_first() {
         ["worker", "chat", "hotfix", "master", "plan"]
     );
     let chats = ModeFit {
-        kind: Some(SpaceKind::Chat),
+        worktree: Some(false),
         repository: Some(true),
     };
     let chats = picked_mode(&modes, chats, None).unwrap();
@@ -376,7 +376,7 @@ fn a_mode_pick_among_labelled_modes_offers_those() {
     let picked = picked_mode(&modes, ModeFit::default(), Some(&labelled)).unwrap();
     assert_eq!(offered(picked), ["worker", "plan"]);
     let workspaces = ModeFit {
-        kind: Some(SpaceKind::Workspace),
+        worktree: Some(true),
         repository: None,
     };
     let only = picked_mode(&modes, workspaces, Some(&labelled)).unwrap();

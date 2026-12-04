@@ -276,7 +276,7 @@ fn worktree_rules_and_modes_come_from_the_root_or_the_shoal_directory() {
         // A file names a mode no table declares.
         let docs = &config.modes["review-docs"];
         assert_eq!(docs.instructions.as_deref(), Some("Docs"));
-        assert_eq!(docs.kind, None);
+        assert_eq!(docs.worktree, None);
         assert_eq!(
             files,
             [
@@ -339,15 +339,15 @@ fn cache_names_are_lowercase_identifiers() {
 }
 
 #[test]
-fn the_default_mode_starts_only_in_a_workspace() {
-    let error = parse("[modes.worker]\nkind = 'chat'\n")
+fn the_default_mode_always_opens_a_worktree() {
+    let error = parse("[modes.worker]\nworktree = false\n")
         .unwrap_err()
         .to_string();
     assert!(
-        error.starts_with("modes.worker.kind must be workspace"),
+        error.starts_with("modes.worker.worktree must be true"),
         "{error}"
     );
-    parse("[modes.worker]\nkind = 'workspace'\n[modes.talk]\nkind = 'chat'\n").unwrap();
+    parse("[modes.worker]\nworktree = true\n[modes.talk]\nworktree = false\n").unwrap();
 }
 
 #[test]

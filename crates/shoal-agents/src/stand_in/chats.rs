@@ -12,7 +12,7 @@ use crate::daemon::{Chats, Repositories};
 impl Chats for Recorded {
     fn chat_repository<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<Option<Repository>>> {
         Box::pin(async move {
-            match &chat.repository_id {
+            match chat.repository_id() {
                 Some(id) => self.repository(id).await.map(Some),
                 None => Ok(None),
             }

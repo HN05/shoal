@@ -27,7 +27,7 @@ pub async fn start_demo(
     launch: &str,
     worker: &DemoWorker<'_>,
 ) -> Result<Origin> {
-    let repo = groups::Repo::Id(workspace.repository().as_str());
+    let repo = groups::Repo::Id(workspace.repository_id().as_str());
     let env = place_env(caller.paths, caller.env)?;
     groups::first_queued(
         caller,

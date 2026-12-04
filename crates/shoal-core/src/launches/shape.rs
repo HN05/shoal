@@ -1,4 +1,4 @@
-//! The kind of space a launch starts in, and whether it has a repository,
+//! Whether the space a launch starts in has a worktree and a repository,
 //! from what the launch names and the modes the settings that apply to it
 //! define.
 use anyhow::Result;
@@ -11,72 +11,76 @@ use super::{
 };
 use crate::{
     config::modes::{self, ModeName, ModeShapes},
-    model::{Repository, SpaceKind, Workspace},
+    model::{ModeSpace, Repository, Workspace},
     protocol::ConfigTarget,
 };
 
-/// What decides the kind of space a launch creates in a mode, and whether
-/// the mode starts it in a repository.
+/// What decides whether the space a launch creates in a mode has a
+/// worktree and a repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum KindSource<'a> {
-    /// The launch alone: a setup starts where [`setup_kind`] says, and the
-    /// default mode always exists and always starts in a workspace, so
-    /// neither reads settings.
-    Decided(SpaceKind, bool),
+pub enum SpaceSource<'a> {
+    /// The launch alone: a setup starts where [`setup_space`] says, and the
+    /// default mode always exists and always opens a worktree, so neither
+    /// reads settings.
+    Decided(ModeSpace),
     /// The modes of the existing workspace the launch names, which
-    /// [`kind_in_workspace`] reads.
+    /// [`worktree_in_workspace`] reads.
     Workspace(&'a SpaceSelector),
     /// The modes the launch may start in, as the machine it starts on
-    /// defines them, which [`mode_kind`] reads.
+    /// defines them, which [`mode_space`] reads.
     Modes,
 }
 
-/// What decides the kind of space `launch` creates in `mode`.
-pub fn kind_source<'a>(launch: &'a Launch, mode: &ModeName) -> KindSource<'a> {
+/// What decides the space `launch` creates in `mode`.
+pub fn space_source<'a>(launch: &'a Launch, mode: &ModeName) -> SpaceSource<'a> {
     if let Some(setup) = launch.setup {
-        let (kind, repository) = setup_kind(setup);
-        return KindSource::Decided(kind, repository);
+        return SpaceSource::Decided(setup_space(setup));
     }
     if let Some(workspace) = launch_workspace(launch) {
-        return KindSource::Workspace(workspace);
+        return SpaceSource::Workspace(workspace);
     }
     match *mode == ModeName::DEFAULT {
-        true => KindSource::Decided(SpaceKind::Workspace, true),
-        false => KindSource::Modes,
+        true => SpaceSource::Decided(ModeSpace::WORKSPACE),
+        false => SpaceSource::Modes,
     }
 }
 
-/// The kind of space `mode`, which `modes` must define, starts, and
-/// whether it starts it in a repository.
-pub fn mode_kind(modes: &ModeShapes, mode: &ModeName) -> Result<(SpaceKind, bool)> {
+/// Whether the space `mode`, which `modes` must define, starts has a
+/// worktree and a repository.
+pub fn mode_space(modes: &ModeShapes, mode: &ModeName) -> Result<ModeSpace> {
     let found = modes::get(modes, mode)?;
-    Ok((found.kind, found.repository))
+    Ok(ModeSpace {
+        worktree: found.worktree,
+        repository: found.repository,
+    })
 }
 
-/// The kind of space `setup` starts in, and whether it has a repository: a
-/// repository's setup works in a workspace on its setup branch, and the
-/// global config's in a chat without a repository.
-pub fn setup_kind(setup: Setup) -> (SpaceKind, bool) {
+/// The space `setup` starts in: a repository's setup works in a worktree
+/// on its setup branch, and the global config's without a repository.
+pub fn setup_space(setup: Setup) -> ModeSpace {
     match setup {
-        Setup::Repository => (SpaceKind::Workspace, true),
-        Setup::Config => (SpaceKind::Chat, false),
+        Setup::Repository => ModeSpace::WORKSPACE,
+        Setup::Config => ModeSpace {
+            worktree: false,
+            repository: false,
+        },
     }
 }
 
 /// The role of the agent a launch starts in `mode` in the existing
 /// workspace it names, whose settings define `modes`: its worker for a
-/// mode that starts in a workspace, else a chat in its worktree. A mode
-/// without a repository is refused.
-pub fn kind_in_workspace(modes: &ModeShapes, mode: &ModeName) -> Result<SpaceKind> {
+/// mode that opens a worktree, else a chat in its worktree, as `false`
+/// says. A mode without a repository is refused.
+pub fn worktree_in_workspace(modes: &ModeShapes, mode: &ModeName) -> Result<bool> {
     let found = modes::get(modes, mode)?;
     anyhow::ensure!(
         found.repository,
-        "mode {mode} starts a chat without a repository, which --in cannot"
+        "mode {mode} starts a space without a repository, which --in cannot"
     );
-    Ok(found.kind)
+    Ok(found.worktree)
 }
 
-/// The target whose settings' modes decide the kind of `launch`, from
+/// The target whose settings' modes decide the space of `launch`, from
 /// what `state` holds: that of [`workspace_target`], else of
 /// [`repository_target`] in the repository [`launch_repository`] finds.
 pub async fn settings_target(state: &LaunchState, launch: &Launch) -> Result<ConfigTarget> {
@@ -88,12 +92,12 @@ pub async fn settings_target(state: &LaunchState, launch: &Launch) -> Result<Con
 }
 
 /// The target of the existing workspace `launch` starts in, whose
-/// settings' modes decide its kind, if it names one.
+/// settings' modes decide its space, if it names one.
 pub fn workspace_target(launch: &Launch) -> Option<ConfigTarget> {
     launch_workspace(launch).map(|workspace| ConfigTarget::Space(workspace.clone()))
 }
 
-/// The target whose settings' modes decide the kind of `launch`, which
+/// The target whose settings' modes decide the space of `launch`, which
 /// names no existing workspace, in `repository`: the one of `workspaces`
 /// that already has the branch it names, which it goes into as `--in`
 /// does, else `repository`, else the global config. Only a launch that

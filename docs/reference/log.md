@@ -125,9 +125,9 @@ Each line has a `type`:
 
 Every line but a gap has an increasing `id` and a Unix-seconds `created_at`.
 
-A space event names its space by `space_id` and `name`. Its `space_kind` is
-`workspace` or `chat`, as the space was then. A workspace's events add its
-`path` and `branch`. `kind` names the event. `cause` says why Shoal made the
+A space event names its space by `space_id` and `name`. Its `worktree` holds
+the `path` and `branch` of the worktree the space had then, and is left out
+for a space without one. `kind` names the event. `cause` says why Shoal made the
 change, such as `merged` for [merged cleanup](removal.md#merged-workspaces),
 and `error` says what failed. Each is null where it does not apply. An object
 named for the event's subject, such as `thread`, `approval` or `job`, gives

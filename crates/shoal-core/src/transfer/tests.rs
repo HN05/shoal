@@ -81,7 +81,7 @@ fn a_chat_package_holds_its_removal_record_and_continues_its_session() {
         "workspace_id": "c1",
         "repository_id": "r1",
         "name": "plan-cache",
-        "parent": {"id": "lead", "name": "lead", "kind": "chat"},
+        "parent": {"id": "lead", "name": "lead"},
         "links": {
             "issues": [{"kind": "issue", "url": "https://forge.example/team/repo/issues/12", "title": "Plan the cache"}],
             "prs": [{"kind": "pr", "url": "https://forge.example/team/repo/pulls/14", "title": "Fix it"}],

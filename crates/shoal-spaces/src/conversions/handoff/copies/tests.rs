@@ -15,7 +15,6 @@ fn copy(id: i64, session: &str, file: &str, bytes: u64) -> AttachedFile {
         space: AttachedTo {
             id: "space".into(),
             name: "space".into(),
-            kind: crate::model::SpaceKind::Chat,
         },
         source: FileSource::Handoff,
         name: file.into(),

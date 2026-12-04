@@ -48,7 +48,7 @@ async fn below_elsewhere(manager: &Manager, root: &std::path::Path) -> (Workspac
     .await
     .unwrap();
     let away = json!({
-        "name": "away", "kind": "chat",
+        "name": "away",
         "status": "working", "agent": true,
     });
     let id = child.id.clone();

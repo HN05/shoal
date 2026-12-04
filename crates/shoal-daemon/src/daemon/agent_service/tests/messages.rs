@@ -145,7 +145,7 @@ async fn workspace_processes_read_their_own_messages_but_cannot_send() {
     let (temp, manager) = manager().await;
     let workspace = workspace(&temp, &manager, "receiver").await;
     let other = manager
-        .create_workspace(workspace.repository(), "other".into(), None, None, None)
+        .create_workspace(workspace.repository_id(), "other".into(), None, None, None)
         .await
         .unwrap();
     manager
@@ -230,8 +230,9 @@ async fn a_message_to_one_space_says_when_its_agent_reads_it() {
     let (temp, manager) = manager().await;
     let running = workspace(&temp, &manager, "running").await;
     let _execution = run_agent(&manager, &running).await;
-    let create =
-        |name: &str| manager.create_workspace(running.repository(), name.into(), None, None, None);
+    let create = |name: &str| {
+        manager.create_workspace(running.repository_id(), name.into(), None, None, None)
+    };
     let queued = create("queued").await.unwrap();
     // Queued without the check that claude is on PATH, which CI lacks.
     let launch = crate::protocol::operations::QueuedLaunch::new("claude".into());
@@ -241,7 +242,7 @@ async fn a_message_to_one_space_says_when_its_agent_reads_it() {
     let without = create("without").await.unwrap();
     let repo = manager
         .repositories
-        .repository(running.repository())
+        .repository(running.repository_id())
         .await
         .unwrap();
     let chat =
@@ -263,11 +264,11 @@ async fn a_message_to_one_space_says_when_its_agent_reads_it() {
                 .unwrap()
         }
     };
-    fn ids(spaces: &[shoal_protocol::alerts::ReachedSpace]) -> Vec<&SpaceId> {
-        spaces.iter().map(|reached| &reached.space.id).collect()
+    fn ids(spaces: &[shoal_protocol::alerts::Recipient]) -> Vec<&SpaceId> {
+        spaces.iter().map(|reached| &reached.id).collect()
     }
     let reached = send(&running.id).await;
-    assert_eq!(reached.reached.now[0].space.number, running.number);
+    assert_eq!(reached.reached.now[0].number, running.number);
     assert_eq!(ids(&reached.reached.now), [&running.id]);
     let reached = send(&queued.id).await;
     assert_eq!(ids(&reached.reached.on_start), [&queued.id]);
@@ -278,10 +279,7 @@ async fn a_message_to_one_space_says_when_its_agent_reads_it() {
         (vec![], vec![])
     );
     let reached = send(&chat.id).await;
-    assert_eq!(
-        names(&reached.reached.now, crate::model::SpaceKind::Chat),
-        ["planning"]
-    );
+    assert_eq!(names(&reached.reached.now), ["planning"]);
     // The space without an agent holds the message for one that starts.
     let messages = manager
         .agents
@@ -307,11 +305,11 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
         .await
         .unwrap();
     let sibling = manager
-        .create_workspace(parent.repository(), "sibling".into(), None, None, None)
+        .create_workspace(parent.repository_id(), "sibling".into(), None, None, None)
         .await
         .unwrap();
     let idle = manager
-        .create_workspace(parent.repository(), "idle".into(), None, None, None)
+        .create_workspace(parent.repository_id(), "idle".into(), None, None, None)
         .await
         .unwrap();
     let elsewhere = repository(temp.path(), "elsewhere");
@@ -331,8 +329,8 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
     // Chats run with this process as their agent.
     let mut chats = Vec::new();
     for (repository, name) in [
-        (parent.repository(), "planning"),
-        (parent.repository(), "sender"),
+        (parent.repository_id(), "planning"),
+        (parent.repository_id(), "sender"),
         (&elsewhere.id, "other"),
     ] {
         let chat = manager
@@ -368,23 +366,15 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
     };
     let reached = send(None, None).await.reached.now;
     assert_eq!(
-        (
-            names(&reached, crate::model::SpaceKind::Workspace),
-            names(&reached, crate::model::SpaceKind::Chat)
-        ),
-        (
-            vec!["child", "outside", "parent", "sibling"],
-            vec!["other", "planning", "sender"]
-        )
+        names(&reached),
+        [
+            "child", "other", "outside", "parent", "planning", "sender", "sibling"
+        ]
     );
-    let reached = send(parent.repository_id.as_ref(), None).await.reached.now;
+    let reached = send(Some(parent.repository_id()), None).await.reached.now;
     assert_eq!(
-        names(&reached, crate::model::SpaceKind::Workspace),
-        ["child", "parent", "sibling"]
-    );
-    assert_eq!(
-        names(&reached, crate::model::SpaceKind::Chat),
-        ["planning", "sender"]
+        names(&reached),
+        ["child", "parent", "planning", "sender", "sibling"]
     );
     // The repeat collapses into the unread message.
     for workspace in [&parent, &child, &sibling, &outside] {
@@ -404,13 +394,7 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
             .is_empty()
     );
     let reached = send(None, Some(parent.id.clone())).await;
-    assert_eq!(
-        (
-            names(&reached.reached.now, crate::model::SpaceKind::Workspace),
-            names(&reached.reached.now, crate::model::SpaceKind::Chat)
-        ),
-        (vec!["child"], vec![])
-    );
+    assert_eq!(names(&reached.reached.now), ["child"]);
     assert!(send(None, Some(child.id.clone())).await.reached.is_empty());
     // A workspace process names only its own repository, or none.
     manager
@@ -428,7 +412,7 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
         )
         .await;
     for (repository, allowed) in [
-        (Some(parent.repository()), true),
+        (Some(parent.repository_id()), true),
         (Some(&elsewhere.id), false),
         (None, true),
     ] {
@@ -466,7 +450,7 @@ async fn a_message_to_all_from_a_coordinator_reaches_the_chats_below_it_not_bein
             origin: None,
             parent: below.then(|| parent.id.clone()),
         };
-        let repository = Some(parent.repository().clone().into());
+        let repository = Some(parent.repository_id().clone().into());
         let chat = manager
             .spaces
             .start_new_chat(&*manager, repository, None, new)
@@ -486,11 +470,7 @@ async fn a_message_to_all_from_a_coordinator_reaches_the_chats_below_it_not_bein
         )
         .await
         .unwrap();
-    assert_eq!(
-        names(&reached.reached.now, crate::model::SpaceKind::Chat),
-        ["below"]
-    );
-    assert!(names(&reached.reached.now, crate::model::SpaceKind::Workspace).is_empty());
+    assert_eq!(names(&reached.reached.now), ["below"]);
     assert!(reached.reached.on_start.is_empty() && reached.reached.refused.is_empty());
 }
 
@@ -499,8 +479,9 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
     let (temp, manager) = manager().await;
     let running = workspace(&temp, &manager, "running").await;
     let _execution = run_agent(&manager, &running).await;
-    let create =
-        |name: &str| manager.create_workspace(running.repository(), name.into(), None, None, None);
+    let create = |name: &str| {
+        manager.create_workspace(running.repository_id(), name.into(), None, None, None)
+    };
     let stopped = create("stopped").await.unwrap();
     let queued = create("queued").await.unwrap();
     let without = create("without").await.unwrap();
@@ -554,7 +535,7 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
     for name in ["planning", "paused", "discarded"] {
         manager
             .start_chat(
-                running.repository().clone().into(),
+                running.repository_id().clone().into(),
                 name.into(),
                 "claude".into(),
                 None,
@@ -584,32 +565,20 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
     let [refused] = reached.reached.refused.as_slice() else {
         panic!("{:?}", reached.reached.refused);
     };
-    assert_eq!(refused.space.space.id, full.id);
+    assert_eq!(refused.space.id, full.id);
     assert!(refused.error.contains("unread"), "{}", refused.error);
-    let workspace = crate::model::SpaceKind::Workspace;
-    let running_spaces = (reached.reached.now.iter()).filter(|reached| reached.kind == workspace);
+    let running_spaces = (reached.reached.now.iter()).filter(|reached| reached.id == running.id);
     let [running_space] = running_spaces.collect::<Vec<_>>()[..] else {
         panic!("{:?}", reached.reached.now);
     };
-    let running_space = &running_space.space;
+    assert_eq!(running_space.number, running.number);
     assert_eq!(
-        (running_space.number, &running_space.id),
-        (running.number, &running.id)
+        names(&reached.reached.now),
+        ["planning", running.name.as_str()]
     );
     assert_eq!(
-        names(&reached.reached.now, crate::model::SpaceKind::Chat),
-        ["planning"]
-    );
-    assert_eq!(
-        names(
-            &reached.reached.on_start,
-            crate::model::SpaceKind::Workspace
-        ),
-        ["queued", "reattaching", "stopped"]
-    );
-    assert_eq!(
-        names(&reached.reached.on_start, crate::model::SpaceKind::Chat),
-        ["paused"]
+        names(&reached.reached.on_start),
+        ["paused", "queued", "reattaching", "stopped"]
     );
     for (workspace, unread) in [(&stopped, 1), (&queued, 1), (&without, 0)] {
         let messages = manager
@@ -674,7 +643,7 @@ async fn attached_files_are_copied_beside_the_workspaces_until_removal() {
     assert_eq!(copy.file_name(), file.file_name());
     let repo = manager
         .repositories
-        .repository(workspace.repository())
+        .repository(workspace.repository_id())
         .await
         .unwrap();
     let workspaces_dir = repo.workspaces_dir.as_path();
@@ -747,7 +716,7 @@ async fn a_refused_message_leaves_no_copies() {
     );
     let repo = manager
         .repositories
-        .repository(workspace.repository())
+        .repository(workspace.repository_id())
         .await
         .unwrap();
     let attachments = repo.workspaces_dir.join(".attachments");
@@ -763,9 +732,9 @@ async fn an_attached_send_waits_for_the_files_gate() {
     // Another send, a removal or a move holds the gate.
     let held = manager
         .gates
-        .lock_message_files(workspace.repository())
+        .lock_message_files(workspace.repository_id())
         .await;
-    let gate = manager.gates.message_files_gate(workspace.repository());
+    let gate = manager.gates.message_files_gate(workspace.repository_id());
     let send = tokio::spawn({
         let (manager, id) = (manager.clone(), workspace.id.clone());
         async move {
@@ -799,7 +768,7 @@ async fn an_attached_send_waits_for_the_files_gate() {
     );
     let repo = manager
         .repositories
-        .repository(workspace.repository())
+        .repository(workspace.repository_id())
         .await
         .unwrap();
     let attachments = repo.workspaces_dir.join(".attachments");
@@ -822,9 +791,9 @@ async fn a_send_waiting_through_removal_leaves_no_files() {
     std::fs::write(&file, "panic").unwrap();
     let held = manager
         .gates
-        .lock_message_files(workspace.repository())
+        .lock_message_files(workspace.repository_id())
         .await;
-    let gate = manager.gates.message_files_gate(workspace.repository());
+    let gate = manager.gates.message_files_gate(workspace.repository_id());
     let send = tokio::spawn({
         let (manager, id) = (manager.clone(), workspace.id.clone());
         async move {
@@ -867,7 +836,7 @@ async fn a_send_waiting_through_removal_leaves_no_files() {
     assert!(send.await.unwrap().is_err());
     let repo = manager
         .repositories
-        .repository(workspace.repository())
+        .repository(workspace.repository_id())
         .await
         .unwrap();
     let attachments = repo.workspaces_dir.join(".attachments");

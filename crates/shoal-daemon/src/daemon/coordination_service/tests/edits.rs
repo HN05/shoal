@@ -396,7 +396,7 @@ async fn an_edit_s_lines_follow_its_code_and_its_version_stays_kept() {
         .await
         .unwrap();
     assert_eq!(lines(edits), "lib.rs:4");
-    let repository = fixture.workspace.repository_id.clone().unwrap();
+    let repository = fixture.workspace.repository_id().clone();
     let repo = fixture
         .manager
         .repositories

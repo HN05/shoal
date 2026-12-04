@@ -29,7 +29,7 @@ impl Spaces {
             return Ok(false);
         };
         let reference = git::local_ref(branch);
-        let (id, repository) = (workspace.id.clone(), workspace.repository().clone());
+        let (id, repository) = (workspace.id.clone(), workspace.repository_id().clone());
         self.store
             .read(move |tx| {
                 store::exists(
@@ -43,7 +43,7 @@ impl Spaces {
     }
 
     pub async fn branch_owner(&self, id: &SpaceId, branch: &BranchName) -> Result<Option<SpaceId>> {
-        let repository_id = self.workspace_by_id(id).await?.repository().clone();
+        let repository_id = self.workspace_by_id(id).await?.repository_id().clone();
         self.branch_owner_in(&repository_id, branch).await
     }
 
@@ -68,7 +68,7 @@ impl Spaces {
         if base.is_some() {
             workspace.require_branch("stacking on a base workspace")?;
         }
-        let repository_id = workspace.repository().clone();
+        let repository_id = workspace.repository_id().clone();
         let base = match base {
             Some(base) => Some(
                 self.store
@@ -82,7 +82,7 @@ impl Spaces {
         // retarget and its recorded move, nor stack a workspace on a base it
         // is removing.
         let wanted = Wanted::exclusive(ClaimKind::SpaceItems, base.iter().chain([&workspace.id]));
-        let (id, repository_id) = (workspace.id.clone(), workspace.repository().clone());
+        let (id, repository_id) = (workspace.id.clone(), workspace.repository_id().clone());
         (self.claims)
             .write_unclaimed(wanted, move |tx| {
                 change_base(tx, &repository_id, &id, base.as_ref())

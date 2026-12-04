@@ -430,9 +430,9 @@ impl Agents {
         let Ok(space) = daemon.spaces().space(&SpaceSelector::id(space)).await else {
             return;
         };
-        let (name, number, kind) = (&space.name, space.number, space.kind());
+        let (name, number) = (&space.name, space.number);
         let message = format!(
-            "{name} did not start: {error}; `shoal resume {number}` starts its agent again, and `shoal rm {number}` removes the {kind}"
+            "{name} did not start: {error}; `shoal resume {number}` starts its agent again, and `shoal rm {number}` removes the space"
         );
         (daemon
             .alerts()

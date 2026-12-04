@@ -101,7 +101,7 @@ async fn a_restart_resumes_only_in_a_ready_recorded_workspace() {
 /// A launch in a new workspace of the fixture's repository, which waits for
 /// a slot.
 async fn waiting_launch(manager: &Manager, workspace: &crate::model::Workspace) -> QueueRequest {
-    let repository = workspace.repository().clone();
+    let repository = workspace.repository_id().clone();
     let waiting = (manager.create_workspace(repository, "waiting".into(), None, None, None))
         .await
         .unwrap();

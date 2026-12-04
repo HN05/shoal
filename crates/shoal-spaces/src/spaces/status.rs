@@ -11,7 +11,7 @@ use anyhow::Result;
 use crate::{
     config::permissions::Permissions,
     forge::activity::status::PrStatus,
-    model::{Completion, Space, WorktreePart},
+    model::{Completion, RepositoryPart, Space},
     repository, {approvals, store, workspace_files},
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -74,7 +74,7 @@ impl Spaces {
         (daemon.coordination().space_permissions(
             daemon.coordination_daemon(),
             &space.id,
-            space.repository_id.as_ref(),
+            space.repository_id(),
         ))
         .await
     }
@@ -174,7 +174,7 @@ impl Spaces {
 /// While its state shows its agent asleep, add the leases that agent keeps
 /// and what holds back its woken restore. A status that cannot read either
 /// shows none.
-async fn add_asleep_details<W: WorktreePart>(daemon: &dyn Daemon, space: &mut Space<W>) {
+async fn add_asleep_details<W: RepositoryPart>(daemon: &dyn Daemon, space: &mut Space<W>) {
     if !space.space_state.agent.asleep() {
         return;
     }

@@ -3,6 +3,7 @@
 //! of the hub so that two changes that each add a migration conflict here.
 use shoal_store::schema::{Floor, Migration, Schema, Step};
 
+mod known_tree;
 mod operations;
 
 /// The hub's schema, whose version 1 holds what core's migrations made of
@@ -10,7 +11,7 @@ mod operations;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 22,
+    version: 23,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: REBUILDS,
@@ -113,6 +114,11 @@ const MIGRATIONS: &[Migration] = &[
         22,
         include_str!("migrations/0022_handover_operations.sql"),
         None,
+    ),
+    (
+        23,
+        include_str!("migrations/0023_known_tree_worktrees.sql"),
+        Some(Step::Before(known_tree::nest_worktrees)),
     ),
 ];
 

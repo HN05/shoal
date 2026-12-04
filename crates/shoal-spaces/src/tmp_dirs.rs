@@ -33,7 +33,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         space: &Space,
     ) -> Result<Option<Layout>> {
-        let repository = match space.repository_id.as_ref() {
+        let repository = match space.repository_id() {
             Some(id) => Some(
                 daemon
                     .repositories()

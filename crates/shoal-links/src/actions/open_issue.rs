@@ -115,7 +115,7 @@ impl Links {
             return Ok(None);
         };
         let space = daemon.spaces().space(space).await.ok();
-        Ok(space.filter(|space| space.repository_id.is_none()))
+        Ok(space.filter(|space| space.repository_id().is_none()))
     }
 
     /// Open the issue in the unregistered repository the URL `repository`

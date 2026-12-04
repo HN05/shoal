@@ -166,7 +166,7 @@ impl Spaces {
         self.ensure_merges_locally(daemon, &workspace).await?;
         let repo = daemon
             .repositories()
-            .repository(crate::repository::Selector::from(workspace.repository()))
+            .repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         ensure!(
             off_runtime::is_dir(&workspace.path).await?,

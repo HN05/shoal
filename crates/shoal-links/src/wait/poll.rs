@@ -41,7 +41,7 @@ impl Links {
         selection: &Selection,
         repository: Option<&RepositoryId>,
     ) -> Result<Vec<Update>> {
-        match (space.repository_id.as_ref(), &selection.input) {
+        match (space.repository_id(), &selection.input) {
             (None, None) => (self.queued_kind_activity(daemon, space, selection.kind)).await,
             _ => {
                 self.poll_item_activity(daemon, &space.id, selection, repository)

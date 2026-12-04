@@ -274,7 +274,7 @@ async fn a_replaced_checkout_is_not_reviewed() {
     let repository = fixture
         .manager
         .repositories
-        .repository(fixture.workspace.repository())
+        .repository(fixture.workspace.repository_id())
         .await
         .unwrap();
     // Another worktree on the same branch at the workspace's path.
@@ -552,7 +552,7 @@ async fn a_finding_is_a_thread_its_workspace_resolves_keeping_its_false_positive
     .unwrap();
     let path = (manager
         .repositories
-        .false_positives_path(workspace.repository()))
+        .false_positives_path(workspace.repository_id()))
     .await
     .unwrap()
     .unwrap();
@@ -906,7 +906,7 @@ async fn removing_the_repository_stops_its_reviews_first() {
     }
     manager
         .repositories
-        .remove(&**manager, fixture.workspace.repository())
+        .remove(&**manager, fixture.workspace.repository_id())
         .await
         .unwrap();
     assert!(!fixture.runs.root().exists());
@@ -916,7 +916,7 @@ async fn removing_the_repository_stops_its_reviews_first() {
 async fn a_run_left_in_the_repository_directory_holds_back_its_removal() {
     let fixture = fixture(&[], "").await;
     let manager = &fixture.manager;
-    let repository = fixture.workspace.repository().clone();
+    let repository = fixture.workspace.repository_id().clone();
     let run = fixture.left_run(ReviewId(7));
     std::fs::create_dir_all(run.join("checkout")).unwrap();
     assert!(

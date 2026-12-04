@@ -21,7 +21,7 @@ fn workspace() -> Space {
     Space::from(
         serde_json::from_value::<crate::model::Workspace>(json!({
             "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-            "started_at": 0, "kind": "workspace", "workdir": {"kind": "worktree", "path": "/work/fix", "workspace": {"id": "w1", "name": "fix", "branch": "fix"}},
+            "started_at": 0, "workdir": {"kind": "worktree", "path": "/work/fix", "workspace": {"id": "w1", "name": "fix", "branch": "fix"}},
             "id": "w1",
             "repository_id": "r1",
             "name": "fix",

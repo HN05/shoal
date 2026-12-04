@@ -185,7 +185,7 @@ impl Spaces {
     ) -> Result<bool> {
         let head = checkpoint.head.as_str();
         if let Some(workspace) = self.list_workspaces().await?.into_iter().find(|workspace| {
-            workspace.repository() == &repo.id && workspace.branch() == Some(branch)
+            workspace.repository_id() == &repo.id && workspace.branch() == Some(branch)
         }) {
             bail!("workspace {} already uses branch {branch}", workspace.name);
         }

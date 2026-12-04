@@ -105,8 +105,8 @@ async fn registration_rolls_back_setup_reservation_when_insertion_fails() {
 async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup() {
     let (_root, manager, workspace) =
         fixture(": > hook-started\nwhile [ ! -f hook-release ]; do sleep 0.01; done").await;
-    let guard = manager.gates.lock_git(workspace.repository()).await;
-    let git_gate = manager.gates.git_gate(workspace.repository());
+    let guard = manager.gates.lock_git(workspace.repository_id()).await;
+    let git_gate = manager.gates.git_gate(workspace.repository_id());
     drop(guard);
     // Pause publication after persistence, with registration still in flight.
     let scopes = manager.agents.executions().scopes().await;
@@ -467,6 +467,7 @@ async fn recorded_child_and_unverified_group_block_completion_without_markers() 
             .workspace_by_id(&workspace.id)
             .await
             .unwrap()
+            .repository
             .worktree
             .error
             .unwrap();
@@ -527,7 +528,7 @@ async fn setup_preserves_inventory_failure_in_its_retained_diagnostic() {
     );
     let workspace = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert_eq!(workspace.state, WorkspaceState::Failed);
-    let error = workspace.worktree.error.unwrap();
+    let error = workspace.repository.worktree.error.unwrap();
     assert!(error.contains("inventory fixture refused"), "{error}");
 }
 

@@ -15,7 +15,6 @@ fn chat_in(within: &str) -> Space {
             "workspace": {"id": within, "name": within, "branch": within},
             "path": "/work",
         },
-        "kind": "chat",
         "started_at": 1,
     }))
     .unwrap()

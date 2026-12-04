@@ -17,8 +17,8 @@ pub(super) async fn removed(
 ) -> Result<Option<Vec<RemovedSpace>>> {
     let spaces = crate::client::spaces::list(&ctx.paths).await?;
     if let Some(space) = names.iter().find_map(|name| spaces.find(name)) {
-        let (kind, number) = (space.kind(), space.number);
-        bail!("{kind} {number} is not removed; resume its agent with `shoal resume {number}`");
+        let number = space.number;
+        bail!("space {number} is not removed; resume its agent with `shoal resume {number}`");
     }
     let removed = crate::client::removal::removed(&ctx.paths).await?;
     let mut selected = match names.is_empty() {

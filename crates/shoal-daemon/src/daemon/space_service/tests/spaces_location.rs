@@ -8,8 +8,13 @@ use shoal_protocol::model::Located;
 /// A space another machine, the laptop, lists below `parent`.
 fn listed(id: &str, parent: Option<&str>) -> serde_json::Value {
     serde_json::json!({
-        "machine": "laptop", "id": id, "number": 1, "name": id, "kind": "chat",
-        "status": "working", "parent": parent, "reported_at": 0,
+        "machine": "laptop",
+        "id": id,
+        "number": 1,
+        "name": id,
+        "status": "working",
+        "parent": parent,
+        "reported_at": 0,
     })
 }
 
@@ -88,7 +93,7 @@ async fn an_item_finds_the_space_another_machine_runs_for_it() {
     let manager = &daemon.manager;
     crate::daemon::test_support::configure(manager, "[machine.hub]\nenabled = true\n").await;
     let away = serde_json::json!({
-        "name": "away", "kind": "chat", "status": "working",
+        "name": "away", "status": "working",
         "items": [{"url": "https://forge.example/team/app/pulls/4537", "role": "opened"}],
     });
     (manager.store)

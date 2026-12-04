@@ -62,7 +62,7 @@ impl Fixture {
             workspace: SpaceSelector::id(&self.source.id),
             checkpoint,
         };
-        let repository = (self.source.repository()).into();
+        let repository = (self.source.repository_id()).into();
         (self.manager)
             .spaces
             .create_copy(
@@ -89,7 +89,7 @@ impl Fixture {
             pending: true,
             ..Default::default()
         };
-        let repository = (self.source.repository()).into();
+        let repository = (self.source.repository_id()).into();
         let place = CopyPlace::Branch(None);
         let copy =
             (self
@@ -170,7 +170,7 @@ async fn a_copy_takes_the_files_and_diff_base_of_its_source() {
         "ignored\n"
     );
     assert_eq!(copy.checkout.base(), f.source.checkout.base());
-    let copied = copy.worktree.copied_from.unwrap();
+    let copied = copy.repository.worktree.copied_from.unwrap();
     assert_eq!(copied.workspace.unwrap().id, f.source.id);
     assert_eq!(
         (copied.checkpoint, copied.starting_checkpoint),
@@ -209,7 +209,10 @@ async fn a_retried_copy_takes_its_sources_files_as_they_are_then() {
     assert_eq!(email.trim(), "work@example.invalid");
     assert!(!copy.path.join("mine").exists());
     assert_eq!(f.kept_before_retry(&copy).await, "mine\n");
-    assert_eq!(copy.worktree.copied_from.unwrap().head, head.trim());
+    assert_eq!(
+        copy.repository.worktree.copied_from.unwrap().head,
+        head.trim()
+    );
 }
 
 #[tokio::test]
@@ -303,7 +306,7 @@ async fn a_retried_copy_of_a_checkpoint_writes_its_files_again() {
     let email = git(&copy.path, &["config", "user.email"]);
     assert_eq!(email.trim(), "work@example.invalid");
     assert_eq!(f.kept_before_retry(&copy).await, "mine\n");
-    let copied = copy.worktree.copied_from.unwrap();
+    let copied = copy.repository.worktree.copied_from.unwrap();
     assert_eq!(copied.checkpoint, Some(checkpoint.number));
 }
 
@@ -345,7 +348,7 @@ async fn a_copy_on_a_typed_branch_is_refused_rather_than_suffixed() {
             ..NewWorkspace::default()
         };
         let place = CopyPlace::Branch(Some(branch.into()));
-        let repository = (f.source.repository()).into();
+        let repository = (f.source.repository_id()).into();
         f.manager
             .spaces
             .create_copy(&*f.manager, repository, &source, place, new)
@@ -358,7 +361,7 @@ async fn a_copy_on_a_typed_branch_is_refused_rather_than_suffixed() {
 #[tokio::test]
 async fn a_copy_takes_the_suffix_its_branch_takes_on_a_parent_component() {
     let f = Fixture::new().await;
-    let repository = f.source.repository().clone();
+    let repository = f.source.repository_id().clone();
     let source = (f.manager)
         .create_workspace(&repository, "fix/thing".into(), None, None, None)
         .await
@@ -423,7 +426,7 @@ async fn a_pending_copy_refuses_a_source_in_a_git_operation_when_it_copies_it() 
         pending: true,
         ..Default::default()
     };
-    let repository = (f.source.repository()).into();
+    let repository = (f.source.repository_id()).into();
     let place = CopyPlace::Branch(None);
     let copy = (f
         .manager
@@ -467,7 +470,7 @@ async fn a_copy_starts_from_a_checkpoint_of_a_live_or_removed_workspace() {
         "untracked\n"
     );
     assert_eq!(
-        live.worktree.copied_from.unwrap().checkpoint,
+        live.repository.worktree.copied_from.unwrap().checkpoint,
         Some(checkpoint.number)
     );
 
@@ -591,7 +594,7 @@ async fn agents_copy_only_live_workspaces_of_their_own_tree() {
     let f = Fixture::new().await;
     let manager = &f.manager;
     let other = manager
-        .create_workspace(f.source.repository(), "other".into(), None, None, None)
+        .create_workspace(f.source.repository_id(), "other".into(), None, None, None)
         .await
         .unwrap();
     let child = manager
@@ -747,7 +750,7 @@ async fn a_copy_of_a_renamed_workspace_at_a_commit_branches_from_its_commit() {
         .spaces
         .create_commit_workspace(
             &*f.manager,
-            (f.source.repository()).into(),
+            (f.source.repository_id()).into(),
             (None, Caller::root()),
             crate::protocol::CommitStart::Revision(None),
             Default::default(),
@@ -767,7 +770,7 @@ async fn a_copy_of_a_renamed_workspace_at_a_commit_branches_from_its_commit() {
 
     let copy = (f.manager.spaces.create_copy(
         &*f.manager,
-        (f.source.repository()).into(),
+        (f.source.repository_id()).into(),
         &source,
         CopyPlace::Branch(None),
         NewWorkspace::default(),

@@ -45,7 +45,7 @@ impl Spaces {
             "workspace {} is recorded on {recorded}, not {branch}",
             workspace.name,
         );
-        let _git = self.gates.lock_git(workspace.repository()).await;
+        let _git = self.gates.lock_git(workspace.repository_id()).await;
         let target = git::remote_ref("origin", branch.as_str());
         self.fast_forward_to(daemon, workspace, &target).await
     }

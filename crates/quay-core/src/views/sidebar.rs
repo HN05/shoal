@@ -164,7 +164,7 @@ fn thread_rows(model: &Model, filter: &str) -> BTreeMap<ProjectKey, Vec<ThreadRo
 }
 
 fn project_of(record: &SpaceRecord) -> ProjectKey {
-    match &record.space.repository_id {
+    match record.space.repository_id() {
         Some(id) => ProjectKey::Repository(id.clone()),
         None => ProjectKey::NoRepository,
     }
@@ -276,7 +276,7 @@ pub(crate) fn title(model: &Model, record: &SpaceRecord) -> String {
 }
 
 pub(crate) fn branch(record: &SpaceRecord) -> Option<String> {
-    let worktree = record.space.worktree.as_ref()?;
+    let worktree = record.space.worktree()?;
     worktree.head.branch().map(ToString::to_string)
 }
 

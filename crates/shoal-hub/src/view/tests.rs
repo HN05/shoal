@@ -4,8 +4,13 @@ use super::*;
 
 fn listed(id: &str, parent: Option<&str>) -> Listed {
     serde_json::from_value(json!({
-        "machine": "laptop", "id": id, "number": 1, "name": id, "kind": "chat",
-        "status": "working", "parent": parent, "reported_at": 0,
+        "machine": "laptop",
+        "id": id,
+        "number": 1,
+        "name": id,
+        "status": "working",
+        "parent": parent,
+        "reported_at": 0,
     }))
     .unwrap()
 }

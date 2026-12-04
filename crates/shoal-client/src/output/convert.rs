@@ -8,9 +8,9 @@ use shoal_protocol::model::Workspace;
 /// workspace that becomes a chat once its agent's turn ends.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Converted {
-    /// What the space is, or becomes: a workspace or a chat. The workspace
-    /// beside it keeps its own `kind`, which names what it is until then.
-    pub becomes: shoal_protocol::model::SpaceKind,
+    /// Whether the space has a worktree once converted. The workspace beside
+    /// it keeps its own until then.
+    pub worktree: bool,
     #[serde(flatten)]
     pub workspace: Workspace,
 }

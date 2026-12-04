@@ -63,7 +63,7 @@ impl Agents {
             "a launch that starts now cannot be blocked"
         );
         let space = daemon.spaces().space(&request.space).await?;
-        let repository = space.repository_id.clone();
+        let repository = space.repository_id().cloned();
         let priority = match &repository {
             Some(repository) => {
                 daemon

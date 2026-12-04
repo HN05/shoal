@@ -99,17 +99,13 @@
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
-        "kind": {
-          "$ref": "#/$defs/SpaceKind"
-        },
         "name": {
           "$ref": "#/$defs/SpaceName"
         }
       },
       "required": [
         "id",
-        "name",
-        "kind"
+        "name"
       ],
       "type": "object"
     },
@@ -208,13 +204,6 @@
       "type": "object"
     },
     "SpaceId": {
-      "type": "string"
-    },
-    "SpaceKind": {
-      "enum": [
-        "workspace",
-        "chat"
-      ],
       "type": "string"
     },
     "SpaceName": {

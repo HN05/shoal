@@ -77,7 +77,12 @@ async fn a_setup_its_wrapper_never_received_fails_as_not_started() {
         inspection.executions
     );
     assert_eq!(inspection.workspace.state, WorkspaceState::Failed);
-    let error = inspection.workspace.worktree.error.unwrap_or_default();
+    let error = inspection
+        .workspace
+        .repository
+        .worktree
+        .error
+        .unwrap_or_default();
     assert!(error.contains("did not start"), "{error}");
     assert!(!manager.agents.executions().has_connections().await);
 }
@@ -170,7 +175,7 @@ const CHAT_ENV: &str = "[env]\nPROJECT = '{repo}'\nPROFILE = '{path}/profile'\n\
 #[tokio::test]
 async fn a_chats_agent_runs_with_its_repositorys_env_without_a_worktrees() {
     let (_root, manager, chat) = chat_fixture().await;
-    let repository = chat.repository_id.clone().unwrap();
+    let repository = chat.repository_id().cloned().unwrap();
     (manager.write_local_config(&repository, Some(CHAT_ENV.into())))
         .await
         .unwrap();

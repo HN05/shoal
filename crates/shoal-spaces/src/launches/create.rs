@@ -15,7 +15,6 @@ use super::{
 };
 use crate::{
     config::modes::ModeName,
-    model::SpaceKind,
     protocol::operations::{StartedWorkspace, WorkspaceStart},
     scope::Caller,
 };
@@ -44,7 +43,7 @@ impl Spaces {
         self.default_repository(&**daemon, &mut launch, below.as_ref())
             .await?;
         let shape = Shape {
-            kind: SpaceKind::Workspace,
+            worktree: true,
             mode: ModeName::DEFAULT,
             repository: true,
         };
@@ -153,7 +152,7 @@ impl Spaces {
             files: None,
         };
         Ok(Placement {
-            home: PlacedHome::Workspace(workspace.repository().clone(), opening),
+            home: PlacedHome::Workspace(workspace.repository_id().clone(), opening),
             issue: None,
         })
     }

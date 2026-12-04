@@ -107,7 +107,7 @@ pub fn pull_head_settled(
     creation: &mut Creation,
 ) -> bool {
     let owned = workspaces.iter().any(|workspace| {
-        workspace.repository() == &repo.id
+        workspace.repository_id() == &repo.id
             && workspace.branch().map(BranchName::as_str) == Some(pull.head.as_str())
     });
     creation.existing = Some(match owned {
@@ -179,7 +179,7 @@ pub(crate) async fn owning_workspace(
 
 pub fn repository_workspaces(workspaces: &[Workspace], repo: &Repository) -> Vec<Workspace> {
     (workspaces.iter())
-        .filter(|workspace| workspace.repository() == &repo.id)
+        .filter(|workspace| workspace.repository_id() == &repo.id)
         .cloned()
         .collect()
 }

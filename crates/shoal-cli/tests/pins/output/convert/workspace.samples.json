@@ -41,7 +41,6 @@
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
       "name": "fix-login"
     },
-    "becomes": "workspace",
     "checkout": {
       "base": {
         "commit": "4083579493ce993013b9bfcee66789b25d020efb"
@@ -50,20 +49,20 @@
     },
     "children": [
       {
-        "branch": "fix-login",
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-        "kind": "workspace",
-        "name": "fix-login"
+        "name": "fix-login",
+        "worktree": {
+          "branch": "fix-login"
+        }
       },
       {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-        "kind": "chat",
         "name": "laptop"
       },
       {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
-        "kind": "workspace",
-        "name": "Plan"
+        "name": "Plan",
+        "worktree": {}
       }
     ],
     "completion": {
@@ -132,7 +131,6 @@
         "url": "https://git.example.com/owner/repo/actions/runs/2765"
       }
     },
-    "kind": "workspace",
     "latest_review": {
       "id": 3,
       "state": "queued",
@@ -194,8 +192,8 @@
     "number": 3,
     "parent": {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-      "kind": "workspace",
-      "name": "fix-login"
+      "name": "fix-login",
+      "worktree": {}
     },
     "path": "/home/user/src/repo-0/path",
     "preparation_waits": {
@@ -425,7 +423,8 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
         "name": "fix-login"
       }
-    }
+    },
+    "worktree": true
   },
   {
     "agent_state": {
@@ -470,7 +469,6 @@
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
       "name": "fix-login"
     },
-    "becomes": "workspace",
     "checkout": {
       "base": {
         "commit": "4083579493ce993013b9bfcee66789b25d020efb"
@@ -479,20 +477,20 @@
     },
     "children": [
       {
-        "branch": "fix-login",
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-        "kind": "workspace",
-        "name": "fix-login"
+        "name": "fix-login",
+        "worktree": {
+          "branch": "fix-login"
+        }
       },
       {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-        "kind": "chat",
         "name": "laptop"
       },
       {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
-        "kind": "workspace",
-        "name": "Plan"
+        "name": "Plan",
+        "worktree": {}
       }
     ],
     "completion": {
@@ -553,7 +551,6 @@
         "url": "https://git.example.com/owner/repo/actions/runs/2765"
       }
     },
-    "kind": "workspace",
     "latest_review": {
       "id": 3,
       "state": "queued",
@@ -615,8 +612,8 @@
     "number": 3,
     "parent": {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-      "kind": "workspace",
-      "name": "fix-login"
+      "name": "fix-login",
+      "worktree": {}
     },
     "path": "/home/user/src/repo-0/path",
     "preparation_waits": {
@@ -753,11 +750,11 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
         "name": "fix-login"
       }
-    }
+    },
+    "worktree": true
   },
   {
     "base_workspace": null,
-    "becomes": "chat",
     "branch": "main",
     "builds_on": 7,
     "checkout": {
@@ -771,7 +768,6 @@
     "disposable": false,
     "error": "error 1",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -782,7 +778,7 @@
     "number": 4,
     "parent": null,
     "path": "/home/user/src/repo-1/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -813,7 +809,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-1/path"
-    }
+    },
+    "worktree": false
   },
   {
     "agent": "claude",
@@ -830,7 +827,6 @@
       "commit": "4083579493ce993013b9bfcee66789b25d020efb"
     },
     "base_workspace": null,
-    "becomes": "workspace",
     "checkout": {
       "git_dir": "/home/user/src/repo-2/git_dir",
       "state": "pending"
@@ -885,7 +881,6 @@
         "space_ids 2"
       ]
     },
-    "kind": "workspace",
     "latest_review": {
       "id": 5,
       "state": "running",
@@ -920,7 +915,7 @@
       ],
       "updated_at": 1795900120
     },
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "restart": {
       "in_place": true,
       "sequential": true,
@@ -957,7 +952,8 @@
     "workdir": {
       "kind": "root_dir",
       "path": "/home/user/src/repo-2/path"
-    }
+    },
+    "worktree": true
   },
   {
     "asleep": {
@@ -980,7 +976,6 @@
       }
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1015,7 +1010,6 @@
         "url": "https://git.example.com/owner/repo/actions/runs/2768"
       }
     },
-    "kind": "workspace",
     "latest_review": {
       "id": 6,
       "state": "pending",
@@ -1039,7 +1033,7 @@
     "preparation_waits": {
       "for": "disk"
     },
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "restart": {
       "change": {
         "dropped": [
@@ -1082,7 +1076,8 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
         "name": "fix-login"
       }
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -1094,7 +1089,6 @@
       }
     },
     "base_workspace": null,
-    "becomes": "workspace",
     "branch": "fix-login",
     "checkout": {
       "state": "pending"
@@ -1102,7 +1096,6 @@
     "disposable": true,
     "error": "error 4",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-    "kind": "workspace",
     "latest_review": {
       "id": 7,
       "state": "finished",
@@ -1123,7 +1116,7 @@
     "number": 7,
     "parent": null,
     "path": "/home/user/src/repo-4/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1147,7 +1140,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-4/path"
-    }
+    },
+    "worktree": true
   },
   {
     "agent": "claude",
@@ -1169,7 +1163,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1194,7 +1187,6 @@
     "disposable": false,
     "error": "error 5",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-    "kind": "workspace",
     "latest_review": {
       "id": 8,
       "state": "failed",
@@ -1211,7 +1203,7 @@
     "number": 8,
     "parent": null,
     "path": "/home/user/src/repo-5/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1231,7 +1223,8 @@
     "workdir": {
       "kind": "root_dir",
       "path": "/home/user/src/repo-5/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -1245,7 +1238,6 @@
       "readings": true
     },
     "base_workspace": null,
-    "becomes": "workspace",
     "branch": "fix-login",
     "checkout": {
       "state": "pending"
@@ -1259,7 +1251,6 @@
     "disposable": true,
     "error": "error 6",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-    "kind": "workspace",
     "latest_review": {
       "id": 9,
       "state": "cancelled",
@@ -1276,7 +1267,7 @@
     "number": 9,
     "parent": null,
     "path": "/home/user/src/repo-6/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1304,7 +1295,8 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
         "name": "fix-login"
       }
-    }
+    },
+    "worktree": true
   },
   {
     "asleep": {
@@ -1328,7 +1320,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1339,7 +1330,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -1350,7 +1340,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1373,7 +1363,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -1389,7 +1380,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1400,7 +1390,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -1411,7 +1400,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1434,7 +1423,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -1460,7 +1450,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1471,7 +1460,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -1482,7 +1470,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1505,7 +1493,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -1521,7 +1510,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1532,7 +1520,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -1543,7 +1530,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1566,7 +1553,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -1586,7 +1574,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1597,7 +1584,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -1608,7 +1594,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1631,7 +1617,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -1648,7 +1635,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1659,7 +1645,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -1670,7 +1655,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1693,7 +1678,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -1714,7 +1700,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1725,7 +1710,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -1736,7 +1720,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1759,7 +1743,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -1775,7 +1760,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1786,7 +1770,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -1797,7 +1780,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1820,7 +1803,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -1841,7 +1825,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1852,7 +1835,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -1863,7 +1845,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1886,7 +1868,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -1902,7 +1885,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1913,7 +1895,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -1924,7 +1905,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1947,7 +1928,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -1968,7 +1950,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -1979,7 +1960,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -1990,7 +1970,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2013,7 +1993,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -2030,7 +2011,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2041,7 +2021,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2052,7 +2031,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2075,7 +2054,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -2095,7 +2075,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2106,7 +2085,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2117,7 +2095,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2140,7 +2118,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -2156,7 +2135,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2167,7 +2145,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2178,7 +2155,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2201,7 +2178,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -2223,7 +2201,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2234,7 +2211,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2245,7 +2221,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2268,7 +2244,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -2284,7 +2261,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2295,7 +2271,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2306,7 +2281,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2329,7 +2304,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -2349,7 +2325,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2360,7 +2335,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2371,7 +2345,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2394,7 +2368,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -2413,7 +2388,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2424,7 +2398,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2435,7 +2408,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2458,7 +2431,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -2481,7 +2455,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2492,7 +2465,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2503,7 +2475,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2526,7 +2498,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -2544,7 +2517,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2555,7 +2527,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2566,7 +2537,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2589,7 +2560,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -2610,7 +2582,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2621,7 +2592,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2632,7 +2602,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2655,7 +2625,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -2672,7 +2643,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2683,7 +2653,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2694,7 +2663,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2717,7 +2686,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -2738,7 +2708,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2749,7 +2718,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2760,7 +2728,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2783,7 +2751,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -2801,7 +2770,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2812,7 +2780,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2823,7 +2790,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2846,7 +2813,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -2866,7 +2834,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -2877,7 +2844,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2888,7 +2854,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -2911,7 +2877,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   },
   {
     "agent": "claude",
@@ -2924,7 +2891,6 @@
       }
     },
     "base_workspace": null,
-    "becomes": "workspace",
     "branch": "fix-login",
     "checkout": {
       "state": "pending"
@@ -2946,7 +2912,6 @@
     "disposable": true,
     "error": "error 8",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -2957,7 +2922,7 @@
     "number": 11,
     "parent": null,
     "path": "/home/user/src/repo-8/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -2982,7 +2947,8 @@
     "workdir": {
       "kind": "root_dir",
       "path": "/home/user/src/repo-8/path"
-    }
+    },
+    "worktree": true
   },
   {
     "asleep": {
@@ -3005,7 +2971,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -3022,7 +2987,6 @@
     "disposable": false,
     "error": "error 9",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3033,7 +2997,7 @@
     "number": 12,
     "parent": null,
     "path": "/home/user/src/repo-9/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -3066,7 +3030,8 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
         "name": "fix-login"
       }
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -3080,7 +3045,6 @@
       }
     },
     "base_workspace": null,
-    "becomes": "workspace",
     "branch": "fix-login",
     "checkout": {
       "state": "pending"
@@ -3088,7 +3052,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3099,7 +3062,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -3187,7 +3150,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-10/path"
-    }
+    },
+    "worktree": true
   },
   {
     "asleep": {
@@ -3201,7 +3165,6 @@
       }
     },
     "base_workspace": null,
-    "becomes": "workspace",
     "branch": "fix-login",
     "checkout": {
       "state": "pending"
@@ -3209,7 +3172,6 @@
     "disposable": true,
     "error": "error 10",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3220,7 +3182,7 @@
     "number": 13,
     "parent": null,
     "path": "/home/user/src/repo-10/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -3305,7 +3267,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-10/path"
-    }
+    },
+    "worktree": true
   },
   {
     "agent": "claude",
@@ -3326,7 +3289,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -3351,7 +3313,6 @@
     "disposable": false,
     "error": "error 11",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa1",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3362,7 +3323,7 @@
     "number": 14,
     "parent": null,
     "path": "/home/user/src/repo-11/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -3382,7 +3343,8 @@
     "workdir": {
       "kind": "root_dir",
       "path": "/home/user/src/repo-11/path"
-    }
+    },
+    "worktree": false
   },
   {
     "asleep": {
@@ -3398,7 +3360,6 @@
       "readings": true
     },
     "base_workspace": null,
-    "becomes": "workspace",
     "branch": "fix-login",
     "checkout": {
       "state": "pending"
@@ -3412,7 +3373,6 @@
     "disposable": true,
     "error": "error 12",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3423,7 +3383,7 @@
     "number": 15,
     "parent": null,
     "path": "/home/user/src/repo-12/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -3452,7 +3412,8 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
         "name": "fix-login"
       }
-    }
+    },
+    "worktree": true
   },
   {
     "asleep": {
@@ -3474,7 +3435,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -3485,7 +3445,6 @@
     "disposable": false,
     "error": "error 13",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa3",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3496,7 +3455,7 @@
     "number": 16,
     "parent": null,
     "path": "/home/user/src/repo-13/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -3520,7 +3479,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-13/path"
-    }
+    },
+    "worktree": false
   },
   {
     "agent": "claude",
@@ -3533,7 +3493,6 @@
       }
     },
     "base_workspace": null,
-    "becomes": "workspace",
     "branch": "fix-login",
     "checkout": {
       "state": "pending"
@@ -3555,7 +3514,6 @@
     "disposable": true,
     "error": "error 8",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3566,7 +3524,7 @@
     "number": 11,
     "parent": null,
     "path": "/home/user/src/repo-8/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -3591,7 +3549,8 @@
     "workdir": {
       "kind": "root_dir",
       "path": "/home/user/src/repo-8/path"
-    }
+    },
+    "worktree": true
   },
   {
     "agent": "claude",
@@ -3604,7 +3563,6 @@
       }
     },
     "base_workspace": null,
-    "becomes": "workspace",
     "branch": "fix-login",
     "checkout": {
       "state": "pending"
@@ -3626,7 +3584,6 @@
     "disposable": true,
     "error": "error 8",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3637,7 +3594,7 @@
     "number": 11,
     "parent": null,
     "path": "/home/user/src/repo-8/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -3662,7 +3619,8 @@
     "workdir": {
       "kind": "root_dir",
       "path": "/home/user/src/repo-8/path"
-    }
+    },
+    "worktree": true
   },
   {
     "asleep": {
@@ -3678,7 +3636,6 @@
       "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
     },
     "base_workspace": null,
-    "becomes": "chat",
     "checkout": {
       "base": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -3689,7 +3646,6 @@
     "disposable": false,
     "error": "error 7",
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "kind": "workspace",
     "links": {
       "issues": [],
       "opened": [],
@@ -3700,7 +3656,7 @@
     "number": 10,
     "parent": null,
     "path": "/home/user/src/repo-7/path",
-    "repository_id": null,
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -3723,6 +3679,7 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
-    }
+    },
+    "worktree": false
   }
 ]

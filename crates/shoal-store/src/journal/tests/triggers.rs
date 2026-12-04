@@ -192,7 +192,7 @@ const RUN_DEMO: &str = r#"INSERT INTO executions(id,space_id,state) VALUES ('e',
     VALUES ('e','work','app','{"preset":"simulator","environment":{"SHOAL_SIM_UDID":"U"}}',1);"#;
 
 fn cases() -> Vec<Case> {
-    let file = json!({"id": 7, "space": {"id": "work", "name": "fix", "kind": "workspace"},
+    let file = json!({"id": 7, "space": {"id": "work", "name": "fix"},
         "source": "added", "name": "notes.md", "path": "/files/notes.md", "bytes": 3,
         "created_at": 1, "attached_by": {"kind": "user"}});
     let demo = json!({"name": "app", "preset": "simulator", "udid": "U"});
@@ -209,21 +209,21 @@ fn cases() -> Vec<Case> {
             "",
             "DELETE FROM spaces WHERE id='work'",
             vec![json!({"space_id": "chat", "kind": "child_removed",
-                "child": {"id": "work", "name": "fix", "kind": "workspace", "branch": "fix"}})],
+                "child": {"id": "work", "name": "fix", "worktree": {"branch": "fix"}}})],
         ),
         case(
             "space_parent_set",
             "",
             "INSERT INTO space_parents(space_id,parent_id) VALUES ('base','chat')",
             vec![json!({"space_id": "base", "kind": "parent_changed",
-                "parent": {"id": "chat", "name": "planner", "kind": "chat"}})],
+                "parent": {"id": "chat", "name": "planner"}})],
         ),
         case(
             "space_parent_changed",
             "",
             "UPDATE space_parents SET parent_id='base' WHERE space_id='work'",
             vec![json!({"space_id": "work", "kind": "parent_changed",
-                "parent": {"id": "base", "name": "api", "kind": "workspace", "branch": "api"}})],
+                "parent": {"id": "base", "name": "api", "worktree": {"branch": "api"}}})],
         ),
         case(
             "space_parent_cleared",
@@ -313,12 +313,10 @@ fn cases() -> Vec<Case> {
             vec![
                 json!({"space_id": "next", "kind": "created", "base_ref": "refs/heads/fix",
                     "base_workspace": {"id": "work", "name": "fix", "branch": "fix"},
-                    "parent": {"id": "work", "name": "fix", "kind": "workspace",
-                        "branch": "fix"}}),
+                    "parent": {"id": "work", "name": "fix", "worktree": {"branch": "fix"}}}),
                 json!({"space_id": "next", "kind": "ready"}),
                 json!({"space_id": "work", "kind": "child_created",
-                    "child": {"id": "next", "name": "next", "kind": "workspace",
-                        "branch": "next"}}),
+                    "child": {"id": "next", "name": "next", "worktree": {"branch": "next"}}}),
             ],
         ),
         case(
@@ -331,7 +329,9 @@ fn cases() -> Vec<Case> {
             "workspace_branch_renamed",
             "",
             "UPDATE workspaces SET branch='fix-2' WHERE id='work'",
-            vec![json!({"space_id": "work", "kind": "renamed", "branch": "fix-2"})],
+            vec![
+                json!({"space_id": "work", "kind": "renamed", "worktree": {"path": "/work", "branch": "fix-2"}}),
+            ],
         ),
         case(
             "agent_handoff_started",

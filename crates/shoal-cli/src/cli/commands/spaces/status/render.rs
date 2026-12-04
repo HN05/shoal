@@ -9,7 +9,7 @@ use crate::{
         ui,
     },
     forge::activity::status::PrStatus,
-    model::{Completion, Head, Space, SpaceTask, WorktreePart},
+    model::{Completion, Head, RepositoryPart, Space, SpaceTask},
     time::UnixTime,
 };
 use shoal_protocol::links::pr::RegistrationKind;
@@ -357,7 +357,7 @@ fn render_retries(out: &mut Text, status: &SpaceStatus, now: UnixTime) {
 }
 
 /// The turn its state shows, with the prompt cache its record adds.
-fn render_agent_state<W: WorktreePart>(out: &mut Text, space: &Space<W>, now: UnixTime) {
+fn render_agent_state<W: RepositoryPart>(out: &mut Text, space: &Space<W>, now: UnixTime) {
     let turn = space.space_state.agent.turn();
     writeln!(
         out,
@@ -395,7 +395,7 @@ fn render_sleep(out: &mut Text, sleep: Option<crate::state::Sleep>, wake_at: Opt
 
 /// While its state shows its agent asleep, with the leases and the hold its
 /// record adds.
-fn render_asleep<W: WorktreePart>(out: &mut Text, space: &Space<W>) {
+fn render_asleep<W: RepositoryPart>(out: &mut Text, space: &Space<W>) {
     let asleep = (space.asleep.as_ref()).filter(|_| space.space_state.agent.asleep());
     if let Some(asleep) = asleep {
         let (label, wake) = (ui::asleep_label(asleep), ui::wake_now(space.number));
@@ -590,7 +590,7 @@ fn render_attention(out: &mut Text, status: &SpaceStatus) {
         writeln!(out, "Review:        none");
     } else {
         writeln!(out, "Review:        ready for review");
-        writeln!(out, "{}", links::review_lines(review, status.space.kind()));
+        writeln!(out, "{}", links::review_lines(review));
     }
     let attention = &status.attention;
     writeln!(out, "Threads:       {} waiting", attention.waiting_threads);

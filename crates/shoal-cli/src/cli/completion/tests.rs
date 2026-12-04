@@ -70,7 +70,9 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
         mode: Some("chat".into()),
         number: 1.into(),
         id: name.into(),
-        repository_id: Some("repo".into()),
+        repository: Some(crate::model::SpaceRepository::without_worktree(
+            "repo".into(),
+        )),
         name: name.into(),
         links: Default::default(),
         review: Vec::new(),
@@ -95,7 +97,6 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
         hidden: false,
         space_state: SpaceState::of(&shoal_protocol::test_support::states::chat(running)),
         instead: Default::default(),
-        worktree: None,
     };
     let candidates = stopped_chat_candidates(vec![chat("talk", false), chat("running", true)]);
     let offered: Vec<_> = candidates

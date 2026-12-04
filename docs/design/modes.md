@@ -13,20 +13,21 @@ how to configure them.
 
 Every agent starts with `shoal start`, in a mode. A mode is a named entry. It
 lists the rules the agent's system text carries and holds the instructions its
-first message ends with. It says which kind of space the agent starts in, and
-whether that space belongs to a repository. Only a chat ever belongs to none.
-One command thus replaces a command per kind of start.
+first message ends with. It says whether a start opens a worktree for the
+agent's space, and whether that space belongs to a repository. Only a space
+without a worktree ever belongs to none. One command thus replaces a command
+per kind of start.
 
-### The mode decides the kind of space
+### The mode decides what the space has
 
-The mode alone decides the kind of space, and no flag overrides it. A mode's
-rules and instructions thus always describe the space its agent is in.
+The mode alone decides whether a start opens a worktree, and no flag
+overrides it. A mode's rules and instructions thus always describe the space
+its agent is in.
 
-With `--in`, the mode's kind gives the agent its role in an existing
-workspace. A mode that starts in a workspace starts the workspace's own agent
-and creates no space. A workspace thus keeps its place, name and links across
-agents. A mode that starts in a chat starts a reader beside it in the
-worktree. No other command starts a new agent in an existing workspace.
+With `--in`, the mode's `worktree` gives the agent its role in an existing
+workspace. A mode that opens a worktree starts the workspace's own agent and
+creates no space. A workspace thus keeps its place, name and links across
+agents. A mode that opens none starts a reader beside it in the worktree. No other command starts a new agent in an existing workspace.
 
 ### The recorded mode
 
@@ -48,11 +49,11 @@ refuse, finds the repository and settings, and checks the agent, before it asks
 for the mode.
 
 Once the mode is decided, or the arguments name what opens or shapes a
-worktree, the daemon checks the whole placement of the mode's kind. Otherwise
-it checks what every kind shares, such as the repository, the parent and the
-given permissions.
+worktree, the daemon checks the whole placement of the mode's space.
+Otherwise it checks what every space shares, such as the repository, the
+parent and the given permissions.
 
-It then asks for what the launch leaves open, whatever the kind, such as the
+It then asks for what the launch leaves open, whatever the space, such as the
 repository or a new workspace's source. A start that creates a workspace thus
 asks for its mode before its source.
 
@@ -91,7 +92,7 @@ The facts of the space and the space rules make up Shoal's guidance. It is
 built in and precedes every agent's rules, in any space and any mode. Adding
 rules thus never freezes or replaces it.
 
-The guidance depends on the kind of space, never on the rules a mode lists.
+The guidance depends on what the space has, never on the rules a mode lists.
 A custom chat mode is thus told what a built-in one is.
 
 The facts state only what is true of the space. They hold no practices.

@@ -66,7 +66,7 @@ fn a_chat_in_a_workspace_names_the_workspace() {
         "id": "c", "repository_id": "r1", "name": "worker-chat", "agent": "claude",
         "running": true, "started_at": 0,
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "kind": "chat", "workdir": {"kind": "worktree", "path": "/worker",
+        "workdir": {"kind": "worktree", "path": "/worker",
                     "workspace": {"id": "w", "name": "worker", "branch": "worker"}},
     }))
     .unwrap();
@@ -87,7 +87,7 @@ fn a_chat_in_a_workspace_names_the_workspace() {
 fn a_chat_item_shows_its_mode_in_its_own_column() {
     let chat: crate::model::Space = serde_json::from_value(serde_json::json!({
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
+        "workdir": {"kind": "checkout", "path": "/repo"},
         "id": "c", "repository_id": "r1", "name": "repo-plan-7", "agent": "claude",
         "mode": "plan", "running": true, "started_at": 0,
     }))
@@ -112,7 +112,7 @@ fn a_running_chat_whose_agent_needs_input_is_listed() {
         };
         serde_json::from_value(serde_json::json!({
             "space_state": {"presence": {"state": "ready"}, "agent": agent, "work": {"blocked": false}, "retention": []},
-            "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
+            "workdir": {"kind": "checkout", "path": "/repo"},
             "id": id, "repository_id": "r1", "name": id, "agent": "claude",
             "running": running, "started_at": 0,
             "agent_state": {"state": state, "since": 0},
@@ -145,7 +145,7 @@ fn a_chat_shoal_brings_back_is_listed_asleep_with_what_wakes_it() {
         };
         serde_json::from_value(serde_json::json!({
             "space_state": {"presence": {"state": "ready"}, "agent": agent, "work": {"blocked": false}, "retention": []},
-            "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
+            "workdir": {"kind": "checkout", "path": "/repo"},
             "id": id, "number": 4, "repository_id": "r1", "name": id, "agent": "claude",
             "running": true, "started_at": 0, "asleep": asleep,
         }))
@@ -182,7 +182,7 @@ fn marks_wait_in_the_inbox_only_while_their_agent_is_not_working() {
     let workspace = |id: &str, state: &str| -> crate::model::Workspace {
         let mut workspace: crate::model::Workspace = serde_json::from_value(serde_json::json!({
             "space_state": {"presence": {"state": "ready"}, "agent": {"state": "running", "turn": state}, "work": {"blocked": false}, "retention": []},
-            "started_at": 0, "kind": "workspace", "workdir": {"kind": "worktree", "path": "/w", "workspace": {"id": id, "name": id, "branch": id}},
+            "started_at": 0, "workdir": {"kind": "worktree", "path": "/w", "workspace": {"id": id, "name": id, "branch": id}},
             "id": id, "repository_id": "r1", "name": id, "path": "/w", "branch": id,
             "state": "ready", "agent_state": agent(state),
             "checkout": {"state": "created", "base": {"commit": "abc"}, "git_dir": "/admin"},
@@ -194,7 +194,7 @@ fn marks_wait_in_the_inbox_only_while_their_agent_is_not_working() {
     let chat = |id: &str, state: &str| -> crate::model::Space {
         let mut chat: crate::model::Space = serde_json::from_value(serde_json::json!({
             "space_state": {"presence": {"state": "ready"}, "agent": {"state": "running", "turn": state}, "work": {"blocked": false}, "retention": []},
-            "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
+            "workdir": {"kind": "checkout", "path": "/repo"},
             "id": id, "repository_id": "r1", "name": id, "agent": "claude",
             "running": true, "started_at": 0, "agent_state": agent(state),
         }))
@@ -228,8 +228,12 @@ fn another_machines_thread_names_its_machine() {
              "connected": true, "hub": false},
         ],
         "spaces": [{
-            "machine": "laptop", "id": "remote", "number": 4, "name": "port", "kind": "chat",
-            "status": "needs-input", "reported_at": 0,
+            "machine": "laptop",
+            "id": "remote",
+            "number": 4,
+            "name": "port",
+            "status": "needs-input",
+            "reported_at": 0,
             "threads": [{
                 "id": 1, "space_number": 4, "item": 1, "space_id": "remote", "space": "port",
                 "kind": "question", "name": "Which database?", "opener": "space",

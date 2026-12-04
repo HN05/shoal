@@ -12,7 +12,7 @@ use crate::daemon::Settings;
 
 impl Settings for Recorded {
     fn space_settings<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<Effective>> {
-        let settings = self.settings(space.repository_id.as_ref());
+        let settings = self.settings(space.repository_id());
         Box::pin(async { settings })
     }
 
@@ -20,7 +20,7 @@ impl Settings for Recorded {
         &'a self,
         workspace: &'a Workspace,
     ) -> BoxFuture<'a, Result<Effective>> {
-        let settings = self.settings(Some(workspace.repository()));
+        let settings = self.settings(Some(workspace.repository_id()));
         Box::pin(async { settings })
     }
 

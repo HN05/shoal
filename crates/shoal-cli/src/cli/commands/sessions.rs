@@ -319,7 +319,7 @@ pub(in crate::cli::commands) async fn checkout_chat(
     let Some(repo) = super::issues::current_checkout(&repos).await? else {
         return Ok(None);
     };
-    let mut running = (chats.iter()).filter(|chat| chat.repository_id.as_ref() == Some(&repo.id));
+    let mut running = (chats.iter()).filter(|chat| chat.repository_id() == Some(&repo.id));
     Ok(match (running.next(), running.next()) {
         (Some(only), None) => Some(only.clone()),
         _ => None,

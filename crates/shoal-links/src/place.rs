@@ -168,7 +168,7 @@ impl Links {
         let Some(space) = daemon.spaces().find_space(id).await? else {
             return Ok(None);
         };
-        let outside = space.repository_id.is_none();
+        let outside = space.repository_id().is_none();
         let found = match repository.filter(|_| outside) {
             Some(repository) => self.space_acting_in(daemon, space, repository).await,
             None => self.own_link_space(daemon, space).await,
@@ -185,7 +185,7 @@ impl Links {
         space: Space,
         repository: &RepositoryId,
     ) -> Result<LinkSpace> {
-        match &space.repository_id {
+        match space.repository_id() {
             Some(own) => {
                 anyhow::ensure!(
                     own == repository,

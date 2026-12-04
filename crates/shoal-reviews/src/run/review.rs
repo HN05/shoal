@@ -122,7 +122,7 @@ impl Reviews {
         let commits = review_commits(daemon, &workspace, &review.target).await?;
         let repository = daemon
             .repositories()
-            .repository(workspace.repository())
+            .repository(workspace.repository_id())
             .await?;
         let place = run_files(&repository, &review)?;
         let held = self.hold_run(id, &repository.id, place).await?;
@@ -168,7 +168,7 @@ impl Reviews {
         let stop = Box::new(move || {
             stop.send_replace(true);
         });
-        let repository = workspace.repository();
+        let repository = workspace.repository_id();
         let mut admission = (daemon
             .queue()
             .admit(repository, &workspace.id, after_stop, stop))

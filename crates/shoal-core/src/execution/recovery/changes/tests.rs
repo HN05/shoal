@@ -31,7 +31,9 @@ fn chat() -> Space {
         completion: None,
         coordinator_state: None,
         disposable: false,
-        worktree: None,
+        repository: Some(crate::model::SpaceRepository::without_worktree(
+            "repo".into(),
+        )),
         ..workspace()
     }
 }
@@ -72,11 +74,11 @@ fn a_session_names_how_its_space_changed() {
 #[test]
 fn a_moved_chat_is_told_it_moved() {
     let told = Change::Moved.told(&chat(), false, true, None).text;
-    assert!(told.contains("moved this chat"), "{told}");
+    assert!(told.contains("moved this space"), "{told}");
     let told = Change::Moved
         .told(&workspace(), false, true, Some("handoff"))
         .text;
-    assert!(told.contains("moved this workspace"), "{told}");
+    assert!(told.contains("moved this space"), "{told}");
     assert!(told.contains("Continue working"), "{told}");
     assert!(told.ends_with("\n\nhandoff"), "{told}");
 }

@@ -299,6 +299,24 @@
       ],
       "type": "object"
     },
+    "Bare": {
+      "properties": {
+        "repository_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "repository_id"
+      ],
+      "type": "object"
+    },
     "Base": {
       "properties": {
         "commit": {
@@ -3992,31 +4010,12 @@
       "type": "string"
     },
     "Space": {
-      "oneOf": [
+      "anyOf": [
         {
-          "$ref": "#/$defs/Worktree",
-          "properties": {
-            "kind": {
-              "const": "workspace",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "type": "object"
+          "$ref": "#/$defs/WithWorktree"
         },
         {
-          "properties": {
-            "kind": {
-              "const": "chat",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "type": "object"
+          "$ref": "#/$defs/Bare"
         }
       ],
       "properties": {
@@ -4142,16 +4141,6 @@
             }
           ]
         },
-        "repository_id": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/RepositoryId"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "restart": {
           "anyOf": [
             {
@@ -4218,7 +4207,6 @@
         "id",
         "number",
         "name",
-        "repository_id",
         "links",
         "disposable",
         "started_at",
@@ -4312,39 +4300,22 @@
       "type": "integer"
     },
     "SpaceRef": {
-      "oneOf": [
-        {
-          "$ref": "#/$defs/RefWorktree",
-          "properties": {
-            "kind": {
-              "const": "workspace",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "kind": {
-              "const": "chat",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "type": "object"
-        }
-      ],
       "properties": {
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
         "name": {
           "$ref": "#/$defs/SpaceName"
+        },
+        "worktree": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RefWorktree"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -4730,6 +4701,143 @@
       ],
       "type": "object"
     },
+    "WithWorktree": {
+      "oneOf": [
+        {
+          "properties": {
+            "branch": {
+              "$ref": "#/$defs/BranchName"
+            }
+          },
+          "required": [
+            "branch"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/StartingCommit"
+            }
+          },
+          "required": [
+            "at"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "base_workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "builds_on": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PullNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "checkout": {
+          "$ref": "#/$defs/Checkout"
+        },
+        "copied_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CopiedFrom"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "job": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueuedJob"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "latest_review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "preparation_waits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PreparationWait"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "setup_skipped": {
+          "default": false,
+          "type": "boolean"
+        },
+        "stacked_workspaces": {
+          "items": {
+            "$ref": "#/$defs/WorkspaceRef"
+          },
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/WorkspaceState"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceUsage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "repository_id",
+        "path",
+        "state",
+        "error",
+        "checkout",
+        "setup_skipped",
+        "base_workspace"
+      ],
+      "type": "object"
+    },
     "Work": {
       "properties": {
         "blocked": {
@@ -4874,139 +4982,6 @@
       "required": [
         "memory_bytes",
         "processes"
-      ],
-      "type": "object"
-    },
-    "Worktree": {
-      "oneOf": [
-        {
-          "properties": {
-            "branch": {
-              "$ref": "#/$defs/BranchName"
-            }
-          },
-          "required": [
-            "branch"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "at": {
-              "$ref": "#/$defs/StartingCommit"
-            }
-          },
-          "required": [
-            "at"
-          ],
-          "type": "object"
-        }
-      ],
-      "properties": {
-        "base_workspace": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WorkspaceRef"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "builds_on": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PullNumber"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "checkout": {
-          "$ref": "#/$defs/Checkout"
-        },
-        "copied_from": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CopiedFrom"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "error": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "job": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/QueuedJob"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "latest_review": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ReviewStatus"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "path": {
-          "type": "string"
-        },
-        "preparation_waits": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PreparationWait"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "setup_skipped": {
-          "default": false,
-          "type": "boolean"
-        },
-        "stacked_workspaces": {
-          "items": {
-            "$ref": "#/$defs/WorkspaceRef"
-          },
-          "type": "array"
-        },
-        "state": {
-          "$ref": "#/$defs/WorkspaceState"
-        },
-        "usage": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WorkspaceUsage"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "required": [
-        "path",
-        "state",
-        "error",
-        "checkout",
-        "setup_skipped",
-        "base_workspace"
       ],
       "type": "object"
     }

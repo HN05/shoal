@@ -100,7 +100,7 @@ fn ended_for_each_cause() -> Value {
 pub(super) fn samples() -> Vec<StoredRemoval> {
     let mut samples = vec![
         json!({
-            "parent": {"id": "parent", "name": "parent", "kind": "workspace", "branch": "main"},
+            "parent": {"id": "parent", "name": "parent", "worktree": {"branch": "main"}},
             "links": {
                 "issues": [{"kind": "issue", "url": "https://forge.example/team/repo/issues/3",
                     "title": "Fix it"}],
@@ -127,7 +127,7 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
                 "model": {"model": "opus"}},
         }),
         json!({
-            "parent": {"id": "chat", "name": "talk", "kind": "chat"},
+            "parent": {"id": "chat", "name": "talk"},
             "links": links(), "cause": "idle", "removed_at": 41,
             "checkpoint": {"workspace_id": "work", "repository_id": "repo", "number": 2,
                 "expires_at": 201, "name": "before", "cause": "manual", "branch": null, "head": "a".repeat(40),
@@ -145,7 +145,7 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
             "at": {"commit": "d".repeat(40), "made_for": {"ref": "v1.0"}},
         }),
         json!({
-            "parent": {"id": "parent", "name": "parent", "kind": "workspace"},
+            "parent": {"id": "parent", "name": "parent", "worktree": {}},
             "links": links(), "cause": "parent", "removed_at": 43,
             "checkpoint": checkpoint(4, "restore", 203), "at": {"commit": "d".repeat(40)},
         }),

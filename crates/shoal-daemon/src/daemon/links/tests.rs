@@ -314,6 +314,7 @@ async fn a_moved_worktree_takes_no_recorded_relations() {
         .workspace_by_id(&id)
         .await
         .unwrap()
+        .repository
         .worktree
         .path;
     std::fs::remove_dir_all(&path).unwrap();

@@ -129,7 +129,7 @@ async fn a_command_runs_once_admitted_and_its_run_estimates_the_next() {
     assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
     wrapper.end(whole_run(3 * GIB)).await;
     let key = RunKey::Command(CommandKey::Named("test".into()));
-    let repository = workspace.repository().clone();
+    let repository = workspace.repository_id().clone();
     let expected = (fixture.agents.store)
         .read(move |tx| expected_memory(tx, &repository, &key))
         .await

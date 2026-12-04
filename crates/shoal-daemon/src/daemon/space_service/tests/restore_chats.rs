@@ -40,7 +40,7 @@ async fn a_removed_chat_comes_back_under_its_id_below_its_parent() {
     let (_root, manager, parent) = with_workspace().await;
     let repo = manager
         .repositories
-        .repository(parent.repository())
+        .repository(parent.repository_id())
         .await
         .unwrap();
     let removed = chat(&manager, "notes", "plan", Some(&repo), Some(&parent.id)).await;
@@ -84,7 +84,7 @@ async fn a_removed_chat_keeps_its_running_agent_with_its_session() {
     let (_root, manager, parent) = with_workspace().await;
     let repo = manager
         .repositories
-        .repository(parent.repository())
+        .repository(parent.repository_id())
         .await
         .unwrap();
     let removed = chat(&manager, "notes", "plan", Some(&repo), None).await;

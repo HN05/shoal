@@ -10,7 +10,7 @@ use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::{
-    model::{Space, SpaceRef, SpaceTask, WorktreePart},
+    model::{RepositoryPart, Space, SpaceRef, SpaceTask},
     state::WorkspaceState,
 };
 pub use reads::{
@@ -152,7 +152,7 @@ impl Spaces {
     /// run, which this machine's records name by ID only, as the hub lists
     /// them. A failed read leaves `space` as this machine reads it, since
     /// the operation that shows it has already happened.
-    pub async fn add_tree_elsewhere<P: WorktreePart>(
+    pub async fn add_tree_elsewhere<P: RepositoryPart>(
         &self,
         daemon: &dyn Daemon,
         space: &mut Space<P>,

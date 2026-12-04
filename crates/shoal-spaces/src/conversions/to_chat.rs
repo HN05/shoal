@@ -32,7 +32,7 @@ impl Spaces {
         // worktree's.
         let settings = (daemon
             .settings()
-            .repository_settings_with_templates(workspace.repository()))
+            .repository_settings_with_templates(workspace.repository_id()))
         .await?;
         crate::config::modes::ensure_startable_in(&settings.modes, &mode)?;
         let current = self.agent_of(&workspace.id).await?;
@@ -116,7 +116,7 @@ impl Spaces {
         let space = self.space(selector).await?;
         let id = space.id.clone();
         let pending = self.store.read(move |db| super::pending(db, &id)).await?;
-        let (kind, name) = (space.kind(), &space.name);
+        let name = &space.name;
         match pending {
             Some(super::Pending::Chat(_)) => bail!(
                 "workspace {name} becomes a chat once its agent's turn ends; restore the agent in the chat then"
@@ -125,7 +125,7 @@ impl Spaces {
                 "the agent of the chat that became workspace {name} moves there once its turn ends; start another agent there then"
             ),
             Some(super::Pending::Agent(super::pending::ToAgent { taking, .. })) => bail!(
-                "the work of {kind} {name} goes over to {}; start another agent there once it has",
+                "the work of space {name} goes over to {}; start another agent there once it has",
                 taking.agent
             ),
             None => Ok(()),

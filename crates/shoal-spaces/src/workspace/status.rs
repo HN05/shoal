@@ -52,7 +52,7 @@ impl Spaces {
         simulators.retain(|simulator| simulator.workspace_id.as_ref() == Some(&workspace.id));
         let containers = daemon.leases().container_project(&workspace.id).await?;
         let (leftover_count, leftovers) = self.leftovers.of(&workspace.id);
-        let sync = daemon.syncs().checkout_sync(workspace.repository());
+        let sync = daemon.syncs().checkout_sync(workspace.repository_id());
         // A worktree Git cannot read shows none, as `diff_error` says why.
         let changed = self.current_changed_on_both_sides(&workspace);
         let changed_on_both_sides = self

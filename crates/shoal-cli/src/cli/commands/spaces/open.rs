@@ -57,7 +57,7 @@ pub(in crate::cli::commands) async fn open(
 }
 
 async fn repository(ctx: &Context, space: &Space) -> Result<Option<Repository>> {
-    let Some(id) = &space.repository_id else {
+    let Some(id) = space.repository_id() else {
         return Ok(None);
     };
     let repositories = crate::client::repositories::list(&ctx.paths).await?;

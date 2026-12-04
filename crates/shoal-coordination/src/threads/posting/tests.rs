@@ -112,7 +112,7 @@ async fn a_post_keeps_its_code_s_versions_and_wakes_the_reviewer_it_waits_for() 
     let tree = tree().await;
     let fixture = &tree.fixture;
     let thread = finding(fixture, &tree.child).await;
-    let repository = tree.child.repository_id.clone().unwrap();
+    let repository = tree.child.repository_id().clone();
     let code = NewCode {
         space_id: tree.child.id.clone(),
         space_name: tree.child.name.clone(),

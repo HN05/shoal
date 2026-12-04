@@ -123,8 +123,7 @@ impl Spaces {
         preparing.work_on(issue.as_ref());
         let named = new.name.take();
         new.name = (self.start_name(&**daemon, &home, named, issue.as_ref(), &preparing)).await?;
-        let kind = home.kind();
-        (self.check_start(&**daemon, (kind, repository.as_ref()), &preparing, caller)).await?;
+        (self.check_start(&**daemon, repository.as_ref(), &preparing, caller)).await?;
         // A pooled start settled its issue's claim where it was first
         // recorded, under the ID every machine records it with again.
         if new.pooled.is_none() {
@@ -150,7 +149,7 @@ impl Spaces {
     async fn check_start(
         &self,
         daemon: &dyn Daemon,
-        (kind, repository): (crate::model::SpaceKind, Option<&RepositoryId>),
+        repository: Option<&RepositoryId>,
         preparing: &Preparing,
         caller: &Caller,
     ) -> Result<()> {
@@ -158,7 +157,7 @@ impl Spaces {
             preparing.blockers.is_empty() || preparing.agent.is_some(),
             "--add-blocker queues an agent; name one with --agent"
         );
-        (self.authorize_start_agent(daemon, caller, preparing, (kind, repository))).await?;
+        (self.authorize_start_agent(daemon, caller, preparing, repository)).await?;
         match preparing.blockers.is_empty() {
             true => Ok(()),
             false => {

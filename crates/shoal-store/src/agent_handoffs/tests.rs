@@ -75,7 +75,7 @@ fn the_new_tools_first_session_completes_the_handoff_and_journals_it() -> Result
             "to": {"agent": "codex", "session": "after", "integration": "codex"},
         })
     );
-    assert_eq!(event["space_kind"], "chat");
+    assert_eq!(event.get("worktree"), None);
     let details: shoal_protocol::events::EventDetails = serde_json::from_value(event)?;
     let shoal_protocol::events::SpaceEvent::Converted { handoff } = details.event else {
         anyhow::bail!("not a conversion: {:?}", details.event);

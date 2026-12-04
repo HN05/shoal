@@ -293,17 +293,13 @@
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
-        "kind": {
-          "$ref": "#/$defs/SpaceKind"
-        },
         "name": {
           "$ref": "#/$defs/SpaceName"
         }
       },
       "required": [
         "id",
-        "name",
-        "kind"
+        "name"
       ],
       "type": "object"
     },
@@ -1119,829 +1115,796 @@
       "type": "string"
     },
     "EventDetails": {
-      "allOf": [
+      "oneOf": [
         {
-          "oneOf": [
-            {
-              "$ref": "#/$defs/EventWorktree",
-              "properties": {
-                "space_kind": {
-                  "const": "workspace",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "space_kind"
-              ],
-              "type": "object"
+          "properties": {
+            "base_ref": {
+              "type": [
+                "string",
+                "null"
+              ]
             },
-            {
-              "properties": {
-                "space_kind": {
-                  "const": "chat",
-                  "type": "string"
+            "base_workspace": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WorkspaceRef"
+                },
+                {
+                  "type": "null"
                 }
-              },
-              "required": [
-                "space_kind"
-              ],
-              "type": "object"
+              ]
+            },
+            "kind": {
+              "const": "created",
+              "type": "string"
+            },
+            "parent": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SpaceRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
-          ]
+          },
+          "required": [
+            "kind",
+            "base_ref",
+            "base_workspace",
+            "parent"
+          ],
+          "type": "object"
         },
         {
-          "oneOf": [
-            {
-              "properties": {
-                "base_ref": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "base_workspace": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/WorkspaceRef"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "kind": {
-                  "const": "created",
-                  "type": "string"
-                },
-                "parent": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/SpaceRef"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "kind",
-                "base_ref",
-                "base_workspace",
-                "parent"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "ready",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "setup_failed",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "completed",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "undone",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "removal_started",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "removed",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "retained",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "branch_changed",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "review_ready",
-                  "type": "string"
-                },
-                "review": {
-                  "$ref": "#/$defs/ReviewEvent"
-                }
-              },
-              "required": [
-                "kind",
-                "review"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "review_cleared",
-                  "type": "string"
-                },
-                "review": {
-                  "$ref": "#/$defs/ReviewEvent"
-                }
-              },
-              "required": [
-                "kind",
-                "review"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "base_workspace": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/WorkspaceRef"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "kind": {
-                  "const": "base_changed",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "base_workspace"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "parent_changed",
-                  "type": "string"
-                },
-                "parent": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/SpaceRef"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "kind",
-                "parent"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "linked",
-                  "type": "string"
-                },
-                "link": {
-                  "$ref": "#/$defs/LinkEvent"
-                }
-              },
-              "required": [
-                "kind",
-                "link"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "unlinked",
-                  "type": "string"
-                },
-                "link": {
-                  "$ref": "#/$defs/LinkEvent"
-                }
-              },
-              "required": [
-                "kind",
-                "link"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "agent_state": {
-                  "$ref": "#/$defs/AgentStateEvent"
-                },
-                "kind": {
-                  "const": "agent_state",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "agent_state"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "item": {
-                  "$ref": "#/$defs/ItemEvent"
-                },
-                "kind": {
-                  "const": "item_changed",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "item"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "item_activity": {
-                  "$ref": "#/$defs/ItemActivityEvent"
-                },
-                "kind": {
-                  "const": "item_activity",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "item_activity"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "demo": {
-                  "$ref": "#/$defs/DemoEvent"
-                },
-                "kind": {
-                  "const": "demo_started",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "demo"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "demo": {
-                  "$ref": "#/$defs/DemoEvent"
-                },
-                "kind": {
-                  "const": "demo_stopped",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "demo"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "simulator_acquired",
-                  "type": "string"
-                },
-                "simulator": {
-                  "$ref": "#/$defs/SimulatorEvent"
-                }
-              },
-              "required": [
-                "kind",
-                "simulator"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "simulator_released",
-                  "type": "string"
-                },
-                "simulator": {
-                  "$ref": "#/$defs/SimulatorEvent"
-                }
-              },
-              "required": [
-                "kind",
-                "simulator"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "renamed",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "restored",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "agent": {
-                  "$ref": "#/$defs/AgentEvent"
-                },
-                "kind": {
-                  "const": "agent_started",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "agent"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "agent": {
-                  "$ref": "#/$defs/AgentEvent"
-                },
-                "kind": {
-                  "const": "agent_stopped",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "agent"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "agent": {
-                  "$ref": "#/$defs/AgentEvent"
-                },
-                "kind": {
-                  "const": "agent_exited",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "agent"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "agent": {
-                  "$ref": "#/$defs/AgentEvent"
-                },
-                "kind": {
-                  "const": "restore_failed",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "agent"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "thread_opened",
-                  "type": "string"
-                },
-                "thread": {
-                  "$ref": "#/$defs/ThreadEvent"
-                }
-              },
-              "required": [
-                "kind",
-                "thread"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "thread_posted",
-                  "type": "string"
-                },
-                "thread": {
-                  "$ref": "#/$defs/ThreadEvent"
-                }
-              },
-              "required": [
-                "kind",
-                "thread"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "thread_forwarded",
-                  "type": "string"
-                },
-                "thread": {
-                  "$ref": "#/$defs/ThreadEvent"
-                }
-              },
-              "required": [
-                "kind",
-                "thread"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "thread_resolved",
-                  "type": "string"
-                },
-                "thread": {
-                  "$ref": "#/$defs/ThreadEvent"
-                }
-              },
-              "required": [
-                "kind",
-                "thread"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "approval": {
-                  "$ref": "#/$defs/ApprovalEvent"
-                },
-                "kind": {
-                  "const": "approval_requested",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "approval"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "approval": {
-                  "$ref": "#/$defs/ApprovalEvent"
-                },
-                "kind": {
-                  "const": "approval_decided",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "approval"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "gate": {
-                  "$ref": "#/$defs/GateEvent"
-                },
-                "kind": {
-                  "const": "gate_decided",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "gate"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "alert": {
-                  "$ref": "#/$defs/AlertEvent"
-                },
-                "kind": {
-                  "const": "alert_sent",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "alert"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "progress_changed",
-                  "type": "string"
-                },
-                "progress": {
-                  "$ref": "#/$defs/Progress"
-                }
-              },
-              "required": [
-                "kind",
-                "progress"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "blocker": {
-                  "$ref": "#/$defs/BlockerEvent"
-                },
-                "kind": {
-                  "const": "blocker_added",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "blocker"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "blocker": {
-                  "$ref": "#/$defs/BlockerEvent"
-                },
-                "kind": {
-                  "const": "blocker_removed",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "blocker"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "blocker": {
-                  "$ref": "#/$defs/BlockerEvent"
-                },
-                "kind": {
-                  "const": "blocker_cleared",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "blocker"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "child": {
-                  "$ref": "#/$defs/SpaceRef"
-                },
-                "kind": {
-                  "const": "child_created",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "child"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "child": {
-                  "$ref": "#/$defs/SpaceRef"
-                },
-                "kind": {
-                  "const": "child_removed",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "child"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "absorb": {
-                  "$ref": "#/$defs/AbsorbEvent"
-                },
-                "kind": {
-                  "const": "absorbed",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "absorb"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "absorb": {
-                  "$ref": "#/$defs/AbsorbEvent"
-                },
-                "kind": {
-                  "const": "absorbed_space",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "absorb"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "handoff": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/HandoffEvent"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "kind": {
-                  "const": "converted",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "handoff"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "job": {
-                  "$ref": "#/$defs/JobEndedEvent"
-                },
-                "kind": {
-                  "const": "job_ended",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "job"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "command": {
-                  "$ref": "#/$defs/CommandRanEvent"
-                },
-                "kind": {
-                  "const": "command_ran",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "command"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "kind": {
-                  "const": "no_merge_runs",
-                  "type": "string"
-                },
-                "merge": {
-                  "$ref": "#/$defs/MergeEvent"
-                }
-              },
-              "required": [
-                "kind",
-                "merge"
-              ],
-              "type": "object"
-            },
-            {
-              "properties": {
-                "cancel": {
-                  "$ref": "#/$defs/CiCancelEvent"
-                },
-                "kind": {
-                  "const": "ci_cancelled",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "cancel"
-              ],
-              "type": "object"
+          "properties": {
+            "kind": {
+              "const": "ready",
+              "type": "string"
             }
-          ]
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "setup_failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "completed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "undone",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "removal_started",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "removed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "retained",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "branch_changed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "review_ready",
+              "type": "string"
+            },
+            "review": {
+              "$ref": "#/$defs/ReviewEvent"
+            }
+          },
+          "required": [
+            "kind",
+            "review"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "review_cleared",
+              "type": "string"
+            },
+            "review": {
+              "$ref": "#/$defs/ReviewEvent"
+            }
+          },
+          "required": [
+            "kind",
+            "review"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "base_workspace": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WorkspaceRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "const": "base_changed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "base_workspace"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "parent_changed",
+              "type": "string"
+            },
+            "parent": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SpaceRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "parent"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "linked",
+              "type": "string"
+            },
+            "link": {
+              "$ref": "#/$defs/LinkEvent"
+            }
+          },
+          "required": [
+            "kind",
+            "link"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "unlinked",
+              "type": "string"
+            },
+            "link": {
+              "$ref": "#/$defs/LinkEvent"
+            }
+          },
+          "required": [
+            "kind",
+            "link"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "agent_state": {
+              "$ref": "#/$defs/AgentStateEvent"
+            },
+            "kind": {
+              "const": "agent_state",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "agent_state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "item": {
+              "$ref": "#/$defs/ItemEvent"
+            },
+            "kind": {
+              "const": "item_changed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "item"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "item_activity": {
+              "$ref": "#/$defs/ItemActivityEvent"
+            },
+            "kind": {
+              "const": "item_activity",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "item_activity"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "demo": {
+              "$ref": "#/$defs/DemoEvent"
+            },
+            "kind": {
+              "const": "demo_started",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "demo"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "demo": {
+              "$ref": "#/$defs/DemoEvent"
+            },
+            "kind": {
+              "const": "demo_stopped",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "demo"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "simulator_acquired",
+              "type": "string"
+            },
+            "simulator": {
+              "$ref": "#/$defs/SimulatorEvent"
+            }
+          },
+          "required": [
+            "kind",
+            "simulator"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "simulator_released",
+              "type": "string"
+            },
+            "simulator": {
+              "$ref": "#/$defs/SimulatorEvent"
+            }
+          },
+          "required": [
+            "kind",
+            "simulator"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "renamed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "restored",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "agent": {
+              "$ref": "#/$defs/AgentEvent"
+            },
+            "kind": {
+              "const": "agent_started",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "agent"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "agent": {
+              "$ref": "#/$defs/AgentEvent"
+            },
+            "kind": {
+              "const": "agent_stopped",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "agent"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "agent": {
+              "$ref": "#/$defs/AgentEvent"
+            },
+            "kind": {
+              "const": "agent_exited",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "agent"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "agent": {
+              "$ref": "#/$defs/AgentEvent"
+            },
+            "kind": {
+              "const": "restore_failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "agent"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "thread_opened",
+              "type": "string"
+            },
+            "thread": {
+              "$ref": "#/$defs/ThreadEvent"
+            }
+          },
+          "required": [
+            "kind",
+            "thread"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "thread_posted",
+              "type": "string"
+            },
+            "thread": {
+              "$ref": "#/$defs/ThreadEvent"
+            }
+          },
+          "required": [
+            "kind",
+            "thread"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "thread_forwarded",
+              "type": "string"
+            },
+            "thread": {
+              "$ref": "#/$defs/ThreadEvent"
+            }
+          },
+          "required": [
+            "kind",
+            "thread"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "thread_resolved",
+              "type": "string"
+            },
+            "thread": {
+              "$ref": "#/$defs/ThreadEvent"
+            }
+          },
+          "required": [
+            "kind",
+            "thread"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "approval": {
+              "$ref": "#/$defs/ApprovalEvent"
+            },
+            "kind": {
+              "const": "approval_requested",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "approval"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "approval": {
+              "$ref": "#/$defs/ApprovalEvent"
+            },
+            "kind": {
+              "const": "approval_decided",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "approval"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "gate": {
+              "$ref": "#/$defs/GateEvent"
+            },
+            "kind": {
+              "const": "gate_decided",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "gate"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "alert": {
+              "$ref": "#/$defs/AlertEvent"
+            },
+            "kind": {
+              "const": "alert_sent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "alert"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "progress_changed",
+              "type": "string"
+            },
+            "progress": {
+              "$ref": "#/$defs/Progress"
+            }
+          },
+          "required": [
+            "kind",
+            "progress"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "blocker": {
+              "$ref": "#/$defs/BlockerEvent"
+            },
+            "kind": {
+              "const": "blocker_added",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "blocker"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "blocker": {
+              "$ref": "#/$defs/BlockerEvent"
+            },
+            "kind": {
+              "const": "blocker_removed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "blocker"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "blocker": {
+              "$ref": "#/$defs/BlockerEvent"
+            },
+            "kind": {
+              "const": "blocker_cleared",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "blocker"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "child": {
+              "$ref": "#/$defs/SpaceRef"
+            },
+            "kind": {
+              "const": "child_created",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "child"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "child": {
+              "$ref": "#/$defs/SpaceRef"
+            },
+            "kind": {
+              "const": "child_removed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "child"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "absorb": {
+              "$ref": "#/$defs/AbsorbEvent"
+            },
+            "kind": {
+              "const": "absorbed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "absorb"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "absorb": {
+              "$ref": "#/$defs/AbsorbEvent"
+            },
+            "kind": {
+              "const": "absorbed_space",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "absorb"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "handoff": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/HandoffEvent"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "const": "converted",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "handoff"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "job": {
+              "$ref": "#/$defs/JobEndedEvent"
+            },
+            "kind": {
+              "const": "job_ended",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "job"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "command": {
+              "$ref": "#/$defs/CommandRanEvent"
+            },
+            "kind": {
+              "const": "command_ran",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "command"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "no_merge_runs",
+              "type": "string"
+            },
+            "merge": {
+              "$ref": "#/$defs/MergeEvent"
+            }
+          },
+          "required": [
+            "kind",
+            "merge"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "cancel": {
+              "$ref": "#/$defs/CiCancelEvent"
+            },
+            "kind": {
+              "const": "ci_cancelled",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "cancel"
+          ],
+          "type": "object"
         }
       ],
       "properties": {
@@ -1976,6 +1939,16 @@
         },
         "space_id": {
           "$ref": "#/$defs/SpaceId"
+        },
+        "worktree": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventWorktree"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2765,13 +2738,6 @@
     "SpaceId": {
       "type": "string"
     },
-    "SpaceKind": {
-      "enum": [
-        "workspace",
-        "chat"
-      ],
-      "type": "string"
-    },
     "SpaceName": {
       "type": "string"
     },
@@ -2781,39 +2747,22 @@
       "type": "integer"
     },
     "SpaceRef": {
-      "oneOf": [
-        {
-          "$ref": "#/$defs/RefWorktree",
-          "properties": {
-            "kind": {
-              "const": "workspace",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "kind": {
-              "const": "chat",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "type": "object"
-        }
-      ],
       "properties": {
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
         "name": {
           "$ref": "#/$defs/SpaceName"
+        },
+        "worktree": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RefWorktree"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

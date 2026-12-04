@@ -361,7 +361,7 @@ async fn an_import_under_the_id_of_a_space_here_is_refused_before_recording_it()
         .await
         .unwrap();
     let import = Import::read(&mut &fs::read(&file).unwrap()[..]).unwrap();
-    let repository = (chat.repository_id.as_ref()).map(|id| id.clone().into());
+    let repository = (chat.repository_id()).map(|id| id.clone().into());
     let space = SpaceImport {
         repository,
         ..chat_import(None, import.manifest.space.record)

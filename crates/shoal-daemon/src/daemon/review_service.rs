@@ -205,7 +205,7 @@ impl Environments for Manager {
         Box::pin(self.spaces.hook_environment(
             self,
             workspace,
-            Some(workspace.repository()),
+            Some(workspace.repository_id()),
             settings,
         ))
     }

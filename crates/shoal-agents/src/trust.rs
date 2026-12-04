@@ -180,7 +180,7 @@ impl Agents {
         environment: BTreeMap<String, String>,
     ) -> Result<()> {
         let workspace = daemon.spaces().workspace(selector).await?;
-        self.keep_environment(workspace.repository(), environment)
+        self.keep_environment(workspace.repository_id(), environment)
             .await
     }
 

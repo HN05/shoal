@@ -1,0 +1,2 @@
+-- The known tree names the worktree each space has as a worktree object
+-- instead of its kind. The preparation rewrites it.

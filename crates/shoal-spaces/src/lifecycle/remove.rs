@@ -610,12 +610,12 @@ impl Spaces {
         if removal.unattended()
             && let Some(retention) = self.keep_reason(daemon, id).await?
         {
-            bail!("{retention}; retaining the {}", space.kind());
+            bail!("{retention}; retaining the space");
         }
         // Automatic cleanup takes only spaces whose agent stopped, so one
         // restored since its snapshot goes on running.
         if matches!(removal, Removal::Automatic { .. }) && self.agent_runs(id, cancelled).await? {
-            bail!("its agent runs again; retaining the {}", space.kind());
+            bail!("its agent runs again; retaining the space");
         }
         if matches!(stage, Stage::Initial) {
             let below = self.taken_with(id, removal).await?;
@@ -627,7 +627,7 @@ impl Spaces {
             (Stage::Final, None) => "while the spaces below it went",
             _ => stage.change(),
         };
-        let changed = || format!("{} changed {when}", space.kind());
+        let changed = || format!("space changed {when}");
         match (removal, stage) {
             // Later stages compare against the sweep's snapshot, so they
             // also cover changes made before removal started.
@@ -651,8 +651,7 @@ impl Spaces {
             (Removal::Completed { head, .. }, _) => ensure!(
                 (self.completion(id).await?)
                     .is_some_and(|completion| completion.cleanup && completion.head == head),
-                "the completion was withdrawn or changed since; retaining the {}",
-                space.kind()
+                "the completion was withdrawn or changed since; retaining the space"
             ),
             (Removal::UnderCompleted { ancestor }, _) => {
                 ensure!(
@@ -664,9 +663,8 @@ impl Spaces {
                 let nearest = self.completed_ancestor(id).await?;
                 ensure!(
                     nearest.is_some_and(|nearest| nearest.id == ancestor.id),
-                    "{} withdrew its completion, changed or no longer has the {} below it; retaining it",
-                    ancestor.name,
-                    space.kind()
+                    "{} withdrew its completion, changed or no longer has the space below it; retaining it",
+                    ancestor.name
                 );
             }
             (

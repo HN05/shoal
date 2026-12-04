@@ -540,7 +540,7 @@ fn a_message_to_all_reaches_running_chats_but_not_workspaces_without_an_agent() 
     let chats = fixture.ok(&["list", "--chats"]);
     let reached = serde_json::json!({
         "now": [
-            {"number": chats[0]["number"], "id": chat, "name": "planning", "kind": "chat"}
+            {"number": chats[0]["number"], "id": chat, "name": "planning"}
         ],
         "on_start": []
     });
@@ -568,7 +568,6 @@ fn a_message_to_all_reaches_running_chats_but_not_workspaces_without_an_agent() 
     let idle = fixture.id("idle");
     let sent = fixture.ok(&["send", "--space", &idle, "Rebase"]);
     assert_eq!(sent["without_agent"][0]["id"], idle, "{sent}");
-    assert_eq!(sent["without_agent"][0]["kind"], "workspace", "{sent}");
     agent.kill().unwrap();
     agent.wait().unwrap();
     for conflicting in [["--all", "--space"], ["--all", "--repo"]] {
@@ -934,7 +933,6 @@ fn a_chats_agent_attaches_files_the_user_lists_after_the_chat_ends() {
     // The chat's agent attaches, lists and deletes its chat's files.
     let added = in_chat(&["files", "add", "report.md#Plan"]);
     assert_eq!(added[0]["space"]["name"], "planning", "{added}");
-    assert_eq!(added[0]["space"]["kind"], "chat", "{added}");
     assert_eq!(added[0]["title"], "Plan", "{added}");
     // As any agent, by the execution its chat runs it as.
     let attacher = &added[0]["attached_by"];

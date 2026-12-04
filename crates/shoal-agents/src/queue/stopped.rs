@@ -45,7 +45,7 @@ impl Target {
         Self {
             id: space.id.clone(),
             number: space.number,
-            repository: space.repository_id.as_ref().cloned(),
+            repository: space.repository_id().cloned(),
             name: space.name.to_string(),
         }
     }

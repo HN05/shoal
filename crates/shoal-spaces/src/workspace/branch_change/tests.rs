@@ -344,7 +344,7 @@ async fn opening_the_pr_again_records_its_head_where_the_branch_pushes() {
         .spaces
         .open_pull_head(
             &*manager,
-            branched.repository().into(),
+            branched.repository_id().into(),
             "https://forge.example/team/repo/pulls/9".parse().unwrap(),
             PullHead {
                 number: PullNumber::new(9),

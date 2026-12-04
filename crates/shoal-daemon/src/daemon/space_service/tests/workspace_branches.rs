@@ -185,7 +185,7 @@ impl Manager {
     ) -> anyhow::Result<crate::model::MergedBranch> {
         let selector = self.named(selector).await;
         let workspace = self.spaces.workspace(&selector).await?;
-        let _guard = self.gates.lock_git(workspace.repository()).await;
+        let _guard = self.gates.lock_git(workspace.repository_id()).await;
         let options = crate::model::MergeOptions {
             push: Some(push),
             method: None,
@@ -653,8 +653,8 @@ async fn incomplete_removal_allows_refresh_recovery_and_diagnosis() {
 async fn merge_execution_holds_git_gate_through_completion_and_releases_on_failure() {
     let f = Fixture::new().await;
     let workspace = f.add("worker").await;
-    let guard = f.manager.gates.lock_git(workspace.repository()).await;
-    let gate = f.manager.gates.git_gate(workspace.repository());
+    let guard = f.manager.gates.lock_git(workspace.repository_id()).await;
+    let gate = f.manager.gates.git_gate(workspace.repository_id());
     drop(guard);
     for exit in [Some(0), None] {
         let started = f

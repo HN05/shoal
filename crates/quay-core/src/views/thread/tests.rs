@@ -122,7 +122,9 @@ fn the_composer_sends_only_text() {
 #[test]
 fn the_header_offers_a_diff_only_for_a_workspace() {
     let mut chat = crate::fixtures::chat("w1", 1, 0);
-    chat.space.repository_id = Some(REPOSITORY.into());
+    chat.space.repository = Some(shoal_protocol::model::SpaceRepository::without_worktree(
+        REPOSITORY.into(),
+    ));
     let labels = |model: &Model| -> Vec<String> {
         (thread_view(model).header.actions.iter())
             .map(|action| action.label.clone())

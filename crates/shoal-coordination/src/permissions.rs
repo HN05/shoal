@@ -137,7 +137,7 @@ impl Coordination {
     /// the top down, which another machine resolves in the repository of
     /// each action; none for any other space.
     pub async fn chat_modes(&self, daemon: &dyn Daemon, space: &Space) -> Result<Vec<ChainedMode>> {
-        if space.repository_id.is_some() || space.worktree().is_some() {
+        if space.repository_id().is_some() || space.worktree().is_some() {
             return Ok(Vec::new());
         }
         // Above the top here, the chain goes on on another machine.
@@ -215,7 +215,7 @@ impl Coordination {
         let mut space = daemon.spaces().space(space).await?;
         space.mode = Some(mode.clone());
         let change = PermissionChange::between(&space.narrowing, given);
-        let repository = space.repository_id.clone();
+        let repository = space.repository_id().cloned();
         (self.ensure_change_held(daemon, giver, &space, &change, repository.as_ref())).await
     }
 
@@ -229,7 +229,7 @@ impl Coordination {
         mode: &crate::config::modes::ModeName,
         narrowing: PermissionsConfig,
     ) -> Result<Permissions> {
-        let repository = workspace.repository().clone();
+        let repository = workspace.repository_id().clone();
         let mode = SpaceMode {
             name: mode,
             space: ModeSpace::WORKSPACE,

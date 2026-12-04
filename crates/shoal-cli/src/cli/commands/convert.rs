@@ -17,7 +17,7 @@ use crate::{
     },
     config::modes::ModeName,
     forge::items::reference::ItemInput,
-    model::{SpaceKind, Workspace},
+    model::Workspace,
     protocol::{AgentChange, CreationOptions, ItemContext},
 };
 use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
@@ -91,7 +91,7 @@ pub(super) async fn to_workspace(
         Palette::stdout(ctx.json).paint(Style::Heading, &workspace.name),
         super::preparation::location_phrase(&workspace),
     );
-    report(ctx, &text, SpaceKind::Workspace, workspace)
+    report(ctx, &text, true, workspace)
 }
 
 pub(super) async fn to_chat(
@@ -110,7 +110,7 @@ pub(super) async fn to_chat(
         Palette::stdout(ctx.json).paint(Style::Heading, &workspace.name),
         workspace.branch().map(BranchName::as_str).unwrap_or("-"),
     );
-    report(ctx, &text, SpaceKind::Chat, workspace)
+    report(ctx, &text, false, workspace)
 }
 
 pub(super) async fn to_agent(
@@ -167,10 +167,16 @@ async fn linked_issue_branch(ctx: &Context, chat: &SpaceSelector) -> Result<Stri
 fn report<C: Prints<Converted>>(
     ctx: &CommandContext<C>,
     text: &str,
-    becomes: SpaceKind,
+    worktree: bool,
     workspace: Workspace,
 ) -> Result<i32> {
-    ctx.emit(text, Converted { becomes, workspace })?;
+    ctx.emit(
+        text,
+        Converted {
+            worktree,
+            workspace,
+        },
+    )?;
     Ok(0)
 }
 

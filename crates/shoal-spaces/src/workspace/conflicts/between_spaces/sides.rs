@@ -59,7 +59,7 @@ impl Spaces {
     pub(super) async fn unfinished_workspaces(&self) -> Result<Vec<Own>> {
         Ok((self.unfinished_records().await?.into_iter())
             .map(|(workspace, branch)| Own {
-                repository: workspace.repository().clone(),
+                repository: workspace.repository_id().clone(),
                 workspace: Unfinished {
                     id: workspace.id,
                     number: workspace.number,

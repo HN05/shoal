@@ -407,7 +407,7 @@ impl Spaces {
                 };
                 availability::ensure_branch_available(
                     tx,
-                    record.repository(),
+                    record.repository_id(),
                     record.branch().map(BranchName::as_str),
                     replaced,
                 )?;
@@ -428,7 +428,7 @@ impl Spaces {
                         "Git worktree is already owned by {}; restore its recorded path", workspace.name);
                 }
                 let base_workspace = match &base_branch {
-                    Some(branch) => stack::owner(tx, record.repository(), branch)?,
+                    Some(branch) => stack::owner(tx, record.repository_id(), branch)?,
                     None => None,
                 };
                 // Recorded first, so the workspace's creation names it.
@@ -437,7 +437,7 @@ impl Spaces {
                         !removing.reserved(parent),
                         "the space the workspace would go below is being removed"
                     );
-                    tree::place_below(tx, record.repository_id.as_ref(), &record.id, parent)?;
+                    tree::place_below(tx, Some(record.repository_id()), &record.id, parent)?;
                 }
                 let (branch, start_commit, made_for) = columns::head_columns(&record.head);
                 let (base_commit, base_ref, git_dir) = columns::checkout_columns(&record.checkout);
@@ -473,7 +473,7 @@ impl Spaces {
                     }
                     Placement::Below(_) => spaces::records::record(tx, &*records, &spaces::records::NewSpace {
                         id: &record.id,
-                        repository_id: record.repository_id.as_ref(),
+                        repository_id: Some(record.repository_id()),
                         name: &record.name,
                         number: record.number,
                         mode: record.mode.as_ref(),
@@ -485,9 +485,9 @@ impl Spaces {
                         hidden: false,
                     })?,
                 };
-                if let Some(repository) = &record.repository_id {
-                    records.repositories().touch_repository(tx, repository)?;
-                }
+                records
+                    .repositories()
+                    .touch_repository(tx, record.repository_id())?;
                 Ok(Workspace { number, ..record })
             })
             .await

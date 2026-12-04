@@ -278,7 +278,6 @@ pub(super) async fn watch(
 
 pub(super) async fn ready(ctx: &CommandContext<ReadyArgs>, items: ItemArgs) -> Result<i32> {
     let (space, selection) = select(ctx, items, &marking()).await?;
-    let itself = space_kind(ctx, &space).await?;
     let outcomes = (assignments::mark_ready(space.clone(), selection))
         .send(&ctx.paths)
         .await?;
@@ -290,7 +289,7 @@ pub(super) async fn ready(ctx: &CommandContext<ReadyArgs>, items: ItemArgs) -> R
         eprintln!("{warning}");
     }
     ctx.emit(
-        &format!("Ready for review:\n{}", review_lines(&marks, itself)),
+        &format!("Ready for review:\n{}", review_lines(&marks)),
         marks,
     )?;
     Ok(0)
@@ -303,33 +302,22 @@ pub(super) async fn unready(
     draft: Option<bool>,
 ) -> Result<i32> {
     let (space, selection) = select(ctx, items, &clearing()).await?;
-    let itself = space_kind(ctx, &space).await?;
     let marks = (assignments::clear_ready(space.clone(), selection, draft))
         .send(&ctx.paths)
         .await?;
-    let message = format!(
-        "Ready-for-review marks cleared:\n{}",
-        review_lines(&marks, itself)
-    );
+    let message = format!("Ready-for-review marks cleared:\n{}", review_lines(&marks));
     ctx.emit(&message, marks)?;
     Ok(0)
 }
 
-async fn space_kind(ctx: &Context, space: &SpaceSelector) -> Result<&'static str> {
-    Ok(
-        (crate::client::spaces::present_space(&ctx.paths, space).await?)
-            .map_or("workspace", |space| space.kind().as_str()),
-    )
-}
-
 /// One indented line per mark: its item, or the space itself, called
 /// `itself`.
-pub(super) fn review_lines(marks: &[ReviewMark], itself: &str) -> String {
+pub(super) fn review_lines(marks: &[ReviewMark]) -> String {
     marks
         .iter()
         .map(|mark| match (mark.kind, &mark.url) {
             (Some(kind), Some(url)) => format!("  {kind} {url}"),
-            _ => format!("  {itself}"),
+            _ => "  space".to_owned(),
         })
         .collect::<Vec<_>>()
         .join("\n")

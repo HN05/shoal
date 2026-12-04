@@ -340,11 +340,7 @@ impl Repositories {
                 .remove_for_repository(&id)
                 .await
                 .with_context(|| {
-                    format!(
-                        "remove {} {}; repository retained for retry",
-                        space.kind(),
-                        space.name
-                    )
+                    format!("remove space {}; repository retained for retry", space.name)
                 })?;
         }
         verify_directory(&repo.path, identity, false)?;

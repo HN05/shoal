@@ -322,7 +322,7 @@ fn only_other_always_on_machines_share_a_machine_s_repositories() {
 
 #[tokio::test(start_paused = true)]
 async fn a_start_goes_to_the_one_machine_where_its_label_selects_a_mode() {
-    use shoal_schedule::placement::snapshot::{Kind, Mode, Weight};
+    use shoal_schedule::placement::snapshot::{Mode, Weight};
 
     use crate::stand_in::{self, StandIn};
 
@@ -331,7 +331,7 @@ async fn a_start_goes_to_the_one_machine_where_its_label_selects_a_mode() {
     // Neither machine has a heavy slot free, so only a light start has room.
     let review = Mode {
         name: "review".into(),
-        kind: Kind::Chat,
+        worktree: false,
         repository: true,
         label: Some("review".into()),
         weight: Weight::Light,

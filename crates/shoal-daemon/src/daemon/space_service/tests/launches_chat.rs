@@ -4,7 +4,6 @@ use shoal_protocol::launches::ItemChoice;
 use shoal_protocol::launches::Launch;
 
 use crate::daemon::test_support::{global_config, manager, repository};
-use crate::model::SpaceKind;
 use shoal_protocol::launches::{LaunchSource, StartTarget};
 
 /// A launch that starts a chat records it and queues its agent with the
@@ -37,7 +36,7 @@ async fn a_chat_launch_queues_its_agent_with_its_prompt() {
     .await
     .unwrap();
 
-    assert_eq!(launched.space.kind(), SpaceKind::Chat);
+    assert!(launched.space.worktree().is_none());
     let entry = launched.entry.unwrap();
     assert_eq!(entry.space(), Some(&launched.space.id));
     let start = manager.agents.queued_plan(&entry.id).await.unwrap().start;
@@ -83,7 +82,7 @@ async fn a_chat_run_here_leaves_its_starting_agent_to_its_caller() {
     .await
     .unwrap();
 
-    assert_eq!(launched.space.kind(), SpaceKind::Chat);
+    assert!(launched.space.worktree().is_none());
     let entry = launched.entry.unwrap();
     assert_eq!(entry.space(), Some(&launched.space.id));
     assert_eq!(entry.state, crate::state::QueueState::Starting);
@@ -102,7 +101,7 @@ pub(super) async fn offline_machine(
 ) -> crate::model::Repository {
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
-         [modes.solo]\nkind = 'chat'\nrepository = false\n\
+         [modes.solo]\nworktree = false\nrepository = false\n\
          [agents.claude]\ncommand = ['sh']\n",
     ));
     let path = repository(temp.path(), "repo");
@@ -189,7 +188,7 @@ async fn a_chat_without_a_repository_links_nothing_and_warns_of_nothing() {
         .unwrap();
 
     assert!(launched.warnings.is_empty(), "{:?}", launched.warnings);
-    assert_eq!(launched.space.repository_id, None);
+    assert_eq!(launched.space.repository_id().cloned(), None);
     let chats = manager.spaces.chats().await.unwrap();
     let chat = (chats.iter())
         .find(|chat| chat.name == "orchestrating")

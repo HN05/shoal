@@ -1705,7 +1705,7 @@ async fn a_chat_decides_its_workspaces_requests_until_it_ends() {
     assert!(!told.is_empty());
     // A malformed record of another space's history, its own or one its
     // repository owns, leaves the chat's requests readable.
-    let (other, repository) = (child.id.clone(), child.repository_id.clone());
+    let (other, repository) = (child.id.clone(), Some(child.repository_id().clone()));
     let repository = repository.expect("the child is in a repository");
     manager
         .store

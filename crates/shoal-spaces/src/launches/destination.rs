@@ -10,7 +10,6 @@ use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
 
-use crate::model::SpaceKind;
 use crate::scope::{Caller, Requester};
 use shoal_core::launches;
 
@@ -239,7 +238,7 @@ impl Spaces {
             return false;
         }
         let shape = self.checked_shape(daemon, &here, caller).await;
-        matches!(shape, Ok(Some(shape)) if shape.kind != SpaceKind::Workspace)
+        matches!(shape, Ok(Some(shape)) if !shape.worktree)
     }
 
     /// The one this machine opens, unless its modes start the launch as a
@@ -269,7 +268,7 @@ impl Spaces {
         self.select_launch_spaces(daemon, &mut here).await?;
         self.settle_launch_run(daemon, &mut here, caller).await?;
         let shape = self.checked_shape(daemon, &here, caller).await;
-        if matches!(shape, Ok(Some(shape)) if shape.kind != SpaceKind::Workspace) {
+        if matches!(shape, Ok(Some(shape)) if !shape.worktree) {
             return Ok(None);
         }
         let Some(workspace) = self.opened_workspace(daemon, &here, caller).await? else {

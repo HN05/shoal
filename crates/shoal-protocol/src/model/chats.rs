@@ -39,7 +39,7 @@ impl<'a> ChatHome<'a> {
     pub fn repository_id(self) -> Option<&'a RepositoryId> {
         match self {
             Self::Checkout(repository) => Some(&repository.id),
-            Self::Workspace(workspace) => Some(workspace.repository()),
+            Self::Workspace(workspace) => Some(workspace.repository_id()),
             Self::Root(_) => None,
         }
     }

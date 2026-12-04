@@ -326,6 +326,7 @@ async fn a_pass_that_read_the_wait_before_a_stop_keeps_the_stop() {
     let ui = *start(&manager, &repo, "ui", vec![blocker]).await.workspace;
     let read_before = read(&manager, &ui)
         .await
+        .repository
         .worktree
         .preparation_waits
         .unwrap();
@@ -340,7 +341,11 @@ async fn a_pass_that_read_the_wait_before_a_stop_keeps_the_stop() {
         .note_preparation_wait(&ui.id, pass)
         .await
         .unwrap();
-    let waits = read(&manager, &ui).await.worktree.preparation_waits;
+    let waits = read(&manager, &ui)
+        .await
+        .repository
+        .worktree
+        .preparation_waits;
     assert_eq!(waits, Some(PreparationWait::Stopped));
 }
 
@@ -369,7 +374,10 @@ async fn a_released_preparation_never_stacks_its_blocker_on_itself() {
         .unwrap();
     assert!(manager.operations.runs_in(&ui.id));
     // It holds the blocker's work without stacking on it.
-    assert_eq!(read(&manager, &ui).await.worktree.base_workspace, None);
+    assert_eq!(
+        read(&manager, &ui).await.repository.worktree.base_workspace,
+        None
+    );
     let selector = SpaceSelector::id(&ui.id);
     let created = manager
         .spaces
@@ -394,6 +402,7 @@ async fn a_cancelled_queue_entry_leaves_its_preparation_to_a_restore() {
         .unwrap();
     let waits = read(&manager, &started.workspace)
         .await
+        .repository
         .worktree
         .preparation_waits;
     assert_eq!(waits, Some(PreparationWait::Stopped));
@@ -453,7 +462,11 @@ async fn a_stopped_start_without_an_agent_stays_stopped_once_disk_allows() {
         .await
         .unwrap();
     assert!(!manager.operations.runs_in(&ui.id));
-    let waits = read(&manager, &ui).await.worktree.preparation_waits;
+    let waits = read(&manager, &ui)
+        .await
+        .repository
+        .worktree
+        .preparation_waits;
     assert_eq!(waits, Some(PreparationWait::Stopped));
 }
 

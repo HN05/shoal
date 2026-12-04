@@ -142,7 +142,7 @@ async fn idle_candidate(
     if state.changed_after(&space.id, deadline) {
         return Ok(None);
     }
-    if let Some(repository) = space.worktree().and(space.repository_id.as_ref())
+    if let Some(repository) = space.worktree().and(space.repository_id())
         && !daemon.syncs().default_branch_fresh(repository).await
     {
         return Ok(None);

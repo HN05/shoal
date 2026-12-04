@@ -106,7 +106,7 @@ async fn chat(ctx: &Context, space: Option<&SpaceSelector>) -> Result<Option<Spa
 /// The reviews of a chat's linked PRs run in the workspaces that own their head
 /// branches.
 async fn chat_reviews(ctx: &Context, chat: &Space) -> Result<Vec<Review>> {
-    let repository = chat.repository_id.clone().map(Into::into);
+    let repository = chat.repository_id().cloned().map(Into::into);
     let reviews = crate::client::reviews::list(None, repository)
         .send(&ctx.paths)
         .await?;

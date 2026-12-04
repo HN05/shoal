@@ -120,7 +120,7 @@ impl Fixture {
     /// The workspace at a commit linked to PR 1 that `shoal review run`
     /// reviews a fork's PR in, at the PR's head.
     async fn at_pull_head(&self) -> Workspace {
-        let repository = self.workspace.repository().into();
+        let repository = self.workspace.repository_id().into();
         let start = crate::protocol::CommitStart::Revision(Some(self.head.to_string()));
         let created = (self.manager).spaces.create_commit_workspace(
             &*self.manager,
@@ -295,7 +295,7 @@ async fn a_review_of_another_head_is_left_to_shoal_review_run() {
 #[tokio::test]
 async fn a_caller_outside_the_owners_tree_queues_no_review_there() {
     let f = Fixture::new("agents", "topic").await;
-    let repository = f.workspace.repository().clone();
+    let repository = f.workspace.repository_id().clone();
     let sibling =
         f.manager
             .create_workspace(&repository, "other".into(), Some("main".into()), None, None);

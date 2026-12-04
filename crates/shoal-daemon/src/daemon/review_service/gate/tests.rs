@@ -398,7 +398,7 @@ async fn an_escalation_quoting_a_case_reaches_the_user_with_the_gates_reason() {
 async fn a_gate_run_in_the_repository_directory_holds_back_its_removal() {
     let fixture = fixture().await;
     let manager = &fixture.manager;
-    let repository = fixture.workspace.repository().clone();
+    let repository = fixture.workspace.repository_id().clone();
     let registered = manager.repositories.repository(&repository).await.unwrap();
     let runs = crate::shoal_dirs::ShoalDir::of(&registered, crate::shoal_dirs::Contents::GateRuns);
     runs.create().unwrap();

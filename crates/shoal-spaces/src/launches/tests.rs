@@ -32,7 +32,7 @@ async fn offline_machine(manager: &Fixture) -> crate::model::Repository {
     crate::stand_in::configure(
         manager,
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
-         [modes.solo]\nkind = 'chat'\nrepository = false\n\
+         [modes.solo]\nworktree = false\nrepository = false\n\
          [modes.solo.permissions]\ncontrol_any_space = 'direct'\n\
          [agents.claude]\ncommand = ['sh']\n",
     )

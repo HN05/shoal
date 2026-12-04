@@ -81,7 +81,7 @@ impl Fixture {
     async fn merge_workspace(&self, selector: &str) -> anyhow::Result<crate::model::MergedBranch> {
         let selector = self.manager.named(selector).await;
         let workspace = self.manager.spaces.workspace(&selector).await?;
-        let _guard = self.manager.gates.lock_git(workspace.repository()).await;
+        let _guard = self.manager.gates.lock_git(workspace.repository_id()).await;
         let options = crate::model::MergeOptions {
             push: Some(false),
             method: None,

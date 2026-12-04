@@ -40,8 +40,8 @@ impl Spaces {
                 agent: agent.map(|agent| agent.name().to_owned()),
                 mode: Some(mode.to_string()),
                 fit: Fit {
-                    kind: None,
-                    repository: Some(space.repository_id.is_some()),
+                    worktree: None,
+                    repository: Some(space.repository_id().is_some()),
                 },
                 ..AgentStart::default()
             }),
@@ -55,7 +55,7 @@ impl Spaces {
     /// By the key machines match repositories by: none for a chat without
     /// one.
     async fn handover_origin(&self, daemon: &dyn Daemon, space: &Space) -> Result<Option<String>> {
-        let Some(id) = &space.repository_id else {
+        let Some(id) = space.repository_id() else {
             return Ok(None);
         };
         let repository = daemon

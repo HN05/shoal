@@ -553,11 +553,11 @@ fn no_config_layer_or_file_defines_the_setup_or_root_mode() {
 #[test]
 fn only_the_global_config_starts_a_mode_without_a_repository() {
     let paths = Paths::for_test("/home/test");
-    let mode = "[modes.manage]\nkind = 'chat'\nrepository = false\n";
+    let mode = "[modes.manage]\nworktree = false\nrepository = false\n";
     assert!(Config::parse(mode, &paths).is_ok());
     let error = crate::config::repo::parse(mode).unwrap_err().to_string();
     assert!(error.contains("modes.manage.repository"), "{error}");
-    assert!(crate::config::repo::parse("[modes.manage]\nkind = 'chat'\n").is_ok());
+    assert!(crate::config::repo::parse("[modes.manage]\nworktree = false\n").is_ok());
 }
 
 #[test]

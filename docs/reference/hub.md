@@ -595,7 +595,7 @@ its spaces, which `hub ls --json` shows as `capacity`:
 
 - the origins of its repositories, each with the agents it can launch
   there, its `default_agent` and its `modes`, each with its `label`, `weight`
-  and `kind`, and the same outside a repository;
+  and `worktree`, and the same outside a repository;
 - for each repository with any, its `demand`: how long its heavy agents ran
   and its CI jobs and commands took over the last week, in `busy_seconds`,
   and its heavy agents waiting in the queue, in `heavy_waiting`;

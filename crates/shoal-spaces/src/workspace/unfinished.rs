@@ -28,7 +28,7 @@ impl Spaces {
         let bases = Bases::of(&workspaces);
         Ok((workspaces.into_iter())
             .filter(|workspace| {
-                !workspace.done() && workspace.worktree.state == WorkspaceState::Ready
+                !workspace.done() && workspace.repository.worktree.state == WorkspaceState::Ready
             })
             .filter_map(|workspace| {
                 let branch = unfinished_branch(&workspace, &started, &bases)?;
@@ -55,7 +55,7 @@ struct Bases(HashMap<SpaceId, SpaceId>);
 impl Bases {
     fn of(workspaces: &[Workspace]) -> Self {
         let based = workspaces.iter().filter_map(|workspace| {
-            let base = workspace.worktree.base_workspace.as_ref()?;
+            let base = workspace.repository.worktree.base_workspace.as_ref()?;
             Some((workspace.id.clone(), base.id.clone()))
         });
         Self(based.collect())

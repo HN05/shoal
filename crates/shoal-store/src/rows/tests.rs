@@ -46,7 +46,7 @@ fn repository_and_workspace_mappers_use_named_columns() -> Result<()> {
         WORKSPACE_COLUMNS,
         workspace,
         serde_json::json!({
-            "id": "workspace", "kind": "workspace", "number": 1, "repository_id": "repo",
+            "id": "workspace", "number": 1, "repository_id": "repo",
             "name": "worker", "path": "/work",
             "space_state": {"presence": {"state": "failed"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
             "started_at": 0, "workdir": {"kind": "worktree", "path": "/work",

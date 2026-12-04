@@ -247,7 +247,7 @@ struct Superseding {
 /// checkout's settings, never the space's, so this reads them too.
 async fn superseding(daemon: &dyn Daemon, id: &SpaceId) -> Result<Option<Superseding>> {
     let space = daemon.spaces().space(&SpaceSelector::id(id)).await?;
-    let Some(repository) = space.repository_id.clone() else {
+    let Some(repository) = space.repository_id().cloned() else {
         return Ok(None);
     };
     let settings = daemon.settings().repository_settings(&repository).await?;

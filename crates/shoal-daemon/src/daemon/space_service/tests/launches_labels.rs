@@ -5,7 +5,6 @@ use shoal_protocol::launches::LabelledMode;
 use shoal_protocol::launches::Launch;
 
 use crate::daemon::test_support::{configure, git, manager, repository};
-use crate::model::SpaceKind;
 use serde_json::json;
 use shoal_forge::test_support::Server;
 use shoal_protocol::config::modes::ModeName;
@@ -14,7 +13,7 @@ use shoal_protocol::launches::SeveralModes;
 /// The modes whose labels call for them, two of them in a workspace.
 const LABELLED: &str = "[modes.plan]\nlabel = \"needs-plan\"\n\
      [modes.worker]\nlabel = \"planned\"\n\
-     [modes.hotfix]\nkind = \"workspace\"\nlabel = \"hotfix\"\n";
+     [modes.hotfix]\nworktree = true\nlabel = \"hotfix\"\n";
 
 /// A manager under [`LABELLED`] with a repository whose origin is a
 /// Forgejo `team/repo` whose open issue 7 carries plan's label, 8 those
@@ -77,15 +76,9 @@ async fn a_launch_without_a_mode_takes_the_one_its_issues_labels_call_for() {
         }
     };
     let labelled = shape("7").await;
-    assert_eq!(
-        (labelled.mode, labelled.kind),
-        (ModeName::PLAN, SpaceKind::Chat)
-    );
+    assert_eq!((labelled.mode, labelled.worktree), (ModeName::PLAN, false));
     let shape = shape("9").await;
-    assert_eq!(
-        (shape.mode, shape.kind),
-        (ModeName::DEFAULT, SpaceKind::Workspace)
-    );
+    assert_eq!((shape.mode, shape.worktree), (ModeName::DEFAULT, true));
 }
 
 /// An issue carrying the labels of several modes refuses a launch that
@@ -135,7 +128,7 @@ async fn a_check_leaves_several_labelled_modes_to_a_picker() {
         branch: Some("fix".into()),
         ..on_issue(&repository, "10")
     };
-    assert!(launches::decides_kind(&launch));
+    assert!(launches::decides_space(&launch));
     let labelled = manager
         .spaces
         .labelled_launch_mode(&*manager, &launch, Caller::root())

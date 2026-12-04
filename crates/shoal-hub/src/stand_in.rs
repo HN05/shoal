@@ -18,7 +18,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{files::SentFile, hub::reruns::CutOffRerun, model::Repository, paths::Paths};
-use shoal_schedule::placement::snapshot::{Capacity, Kind, Launches, Mode, Weight};
+use shoal_schedule::placement::snapshot::{Capacity, Launches, Mode, Weight};
 
 use crate::{
     Hub,
@@ -97,9 +97,9 @@ pub(crate) fn describe(hub: &Hub, member: &MemberId, agents: &[&str]) {
 /// Settings that launch `agents`, in the heavy `worker` and the light
 /// `plan` in a repository, and the light `chat` without one.
 pub(crate) fn launching(agents: &[&str]) -> Launches {
-    let mode = |name: &str, kind, repository, weight| Mode {
+    let mode = |name: &str, worktree, repository, weight| Mode {
         name: name.into(),
-        kind,
+        worktree,
         repository,
         label: None,
         weight,
@@ -108,9 +108,9 @@ pub(crate) fn launching(agents: &[&str]) -> Launches {
         agents: agents.iter().map(|agent| (*agent).to_owned()).collect(),
         default_agent: None,
         modes: vec![
-            mode("worker", Kind::Workspace, true, Weight::Heavy),
-            mode("plan", Kind::Chat, true, Weight::Light),
-            mode("chat", Kind::Chat, false, Weight::Light),
+            mode("worker", true, true, Weight::Heavy),
+            mode("plan", false, true, Weight::Light),
+            mode("chat", false, false, Weight::Light),
         ],
     }
 }

@@ -674,7 +674,7 @@ async fn a_chat_without_a_repository_keeps_its_temporary_directory_in_root_dir()
     let manager = Fixture::new().await;
     let temp = &manager.root;
     let (master, _agent) = outside(&manager, "master", None).await;
-    assert_eq!(master.repository_id, None);
+    assert_eq!(master.repository_id().cloned(), None);
     let tmp_dir = master.tmp_dir.clone().unwrap();
     assert!(tmp_dir.is_dir(), "{}", tmp_dir.display());
     let root_dir = manager.config.current().root_dir(&manager.paths).unwrap();

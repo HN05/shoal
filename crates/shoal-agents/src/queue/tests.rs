@@ -1111,7 +1111,7 @@ async fn a_chats_restore_waits_for_a_slot_by_its_modes_weight() {
     let fixture = Fixture::new().await;
     fixture.configure(
         "[machine]\nmax_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n\
-         [modes.solo]\nkind = 'chat'\nrepository = false\n",
+         [modes.solo]\nworktree = false\nrepository = false\n",
     );
     assert!(admitted(&add(&fixture, "busy").await));
     let chat = fixture.chat("master").await;
@@ -1140,8 +1140,8 @@ async fn a_heavy_chats_agent_holds_a_slot() {
     let repo = fixture.repository().await;
     fixture.configure(
         "[machine]\nmax_heavy_agents = 2\n[machine.overload.disk]\nenabled = false\n\
-         [modes.solo]\nkind = 'chat'\nrepository = false\n\
-         [modes.pair]\nkind = 'chat'\n",
+         [modes.solo]\nworktree = false\nrepository = false\n\
+         [modes.pair]\nworktree = false\n",
     );
     fixture.chat_in("light", "chat", Some(&repo)).await;
     fixture.chat_in("solo", "solo", None).await;

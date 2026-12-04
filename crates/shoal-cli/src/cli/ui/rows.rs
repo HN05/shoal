@@ -35,7 +35,7 @@ use crate::{
     config::modes::ModeName,
     model::{
         AgentRestart, Asleep, MachineEntry, PreparationWait, QueueEntry, Queues, Repository,
-        ReviewMark, Space, SpaceKind, Workspace, WorkspaceUsage,
+        ReviewMark, Space, Workspace, WorkspaceUsage,
     },
     state::{AgentState, QueueKind, QueueState},
 };
@@ -319,11 +319,12 @@ pub fn workspace_mode_cell(workspace: &Workspace) -> Cell {
     mode_cell(workspace.mode.as_ref(), &ModeName::DEFAULT)
 }
 
-/// The mode of a space of `kind`, left out when it is the kind's usual one.
-pub fn space_mode_cell(kind: SpaceKind, mode: Option<&ModeName>) -> Cell {
-    let usual = match kind {
-        SpaceKind::Workspace => ModeName::DEFAULT,
-        SpaceKind::Chat => crate::model::chat_mode(),
+/// The mode of a space with a worktree or without, as `worktree` says, left
+/// out when it is the usual one there.
+pub fn space_mode_cell(worktree: bool, mode: Option<&ModeName>) -> Cell {
+    let usual = match worktree {
+        true => ModeName::DEFAULT,
+        false => crate::model::chat_mode(),
     };
     mode_cell(mode, &usual)
 }
@@ -574,7 +575,7 @@ pub fn mark_label(mark: &ReviewMark) -> String {
 /// Repositories are `(id, name)` pairs.
 fn repository_column(workspaces: &[Workspace], repositories: &[(String, String)]) -> Vec<String> {
     repository_cells(
-        workspaces.iter().map(|w| w.repository_id.as_ref()),
+        workspaces.iter().map(|w| Some(w.repository_id())),
         repositories,
     )
 }

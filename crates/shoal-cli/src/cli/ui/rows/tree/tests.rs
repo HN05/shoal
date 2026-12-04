@@ -200,9 +200,16 @@ fn another_machines_space_lists_below_its_parent_naming_its_machine() {
              "last_seen": 0, "connected": false, "hub": false},
         ],
         "spaces": [
-            {"machine": "laptop", "id": "remote", "number": 7, "name": "remote child",
-             "kind": "chat", "status": "needs-input", "parent": parent.id,
-             "running": "codex", "reported_at": 0},
+            {
+                "machine": "laptop",
+                "id": "remote",
+                "number": 7,
+                "name": "remote child",
+                "status": "needs-input",
+                "parent": parent.id,
+                "running": "codex",
+                "reported_at": 0,
+            },
         ],
     }))
     .unwrap();

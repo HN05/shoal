@@ -88,7 +88,7 @@ impl Agents {
                 let settings = daemon.settings().workspace_settings(&workspace).await?;
                 let repository = daemon
                     .repositories()
-                    .repository(workspace.repository())
+                    .repository(workspace.repository_id())
                     .await?;
                 Home::Workspace {
                     workspace,
@@ -147,6 +147,7 @@ impl Agents {
                     .chats()
                     .chat_workspace(&selector)
                     .await?
+                    .repository
                     .worktree
                     .path)
             }

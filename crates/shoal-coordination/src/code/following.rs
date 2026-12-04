@@ -204,9 +204,8 @@ impl Coordination {
 
     /// Keep the versions the references in `workspace`'s worktree reach.
     async fn keep_versions_of_workspace(&self, daemon: &dyn Daemon, workspace: &Workspace) {
-        if let Some(repository) = &workspace.repository_id {
-            (self.keep_code_versions(daemon, repository, [workspace.id.clone()])).await;
-        }
+        let repository = workspace.repository_id();
+        (self.keep_code_versions(daemon, repository, [workspace.id.clone()])).await;
     }
 }
 

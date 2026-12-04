@@ -68,7 +68,7 @@ impl Links {
     /// without a repository records no links to read.
     pub async fn polled_spaces(&self, daemon: &dyn Daemon) -> Result<Vec<LinkSpace>> {
         let spaces = daemon.spaces().present_spaces().await?.into_iter();
-        (spaces.filter(|space| space.repository_id.is_some() && is_ready(space)))
+        (spaces.filter(|space| space.repository_id().is_some() && is_ready(space)))
             .map(LinkSpace::own)
             .collect()
     }

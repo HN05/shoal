@@ -31,8 +31,12 @@ fn machine(name: &str, availability: Availability, last_seen: UnixTime) -> Membe
 
 fn listed(machine: &str, id: &str, number: u32, fields: serde_json::Value) -> Listed {
     let mut space = json!({
-        "machine": machine, "id": id, "number": number, "name": id, "kind": "chat",
-        "status": "inactive", "reported_at": 0,
+        "machine": machine,
+        "id": id,
+        "number": number,
+        "name": id,
+        "status": "inactive",
+        "reported_at": 0,
     });
     space
         .as_object_mut()

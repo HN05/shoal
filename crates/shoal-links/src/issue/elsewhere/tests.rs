@@ -24,9 +24,14 @@ fn directory(spaces: &[(&str, Option<&str>, bool)]) -> Directory {
                 false => Vec::new(),
             };
             json!({
-                "machine": "desktop", "reported_at": 0,
-                "id": id, "number": 9, "name": id, "kind": "chat", "status": "working",
-                "parent": parent, "items": items,
+                "machine": "desktop",
+                "reported_at": 0,
+                "id": id,
+                "number": 9,
+                "name": id,
+                "status": "working",
+                "parent": parent,
+                "items": items,
             })
         })
         .collect();

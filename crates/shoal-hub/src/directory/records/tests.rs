@@ -8,10 +8,8 @@ fn database() -> Connection {
 }
 
 fn space(id: &str, name: &str) -> SpaceSummary {
-    serde_json::from_value(json!({
-        "id": id, "number": 1, "name": name, "kind": "chat", "status": "working",
-    }))
-    .unwrap()
+    serde_json::from_value(json!({"id": id, "number": 1, "name": name, "status": "working"}))
+        .unwrap()
 }
 
 fn report(db: &mut Connection, member: &str, report: Report) -> Vec<Conflict> {

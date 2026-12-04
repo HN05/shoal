@@ -49,7 +49,7 @@ async fn stacked_fixture() -> (Fixture, Workspace, Workspace) {
     let (manager, base) = fixture().await;
     let workspace = manager
         .create_workspace(
-            base.repository(),
+            base.repository_id(),
             "part".into(),
             base.branch().map(ToString::to_string),
             None,
@@ -155,7 +155,7 @@ async fn completion_retains_dirty_unpushed_and_newer_work() {
     assert!(!workspace.path.exists());
     // A branch whose commits a remote has goes with the workspace.
     let repo = reopened
-        .find_repository(workspace.repository())
+        .find_repository(workspace.repository_id())
         .await
         .unwrap();
     assert_eq!(git(&repo.path, &["branch", "--list", "finished"]), "");
@@ -170,7 +170,7 @@ async fn completion_rechecks_work_after_removal_hooks() {
     install_test_script(&hook, "#!/bin/sh\nprintf 'preserve me' > new-work\n");
     manager
         .write_local_config(
-            workspace.repository(),
+            workspace.repository_id(),
             Some(format!("hooks.pre_remove = '{}'\n", hook.display())),
         )
         .await
@@ -198,7 +198,7 @@ async fn a_removal_holds_only_its_own_workspaces_gate() {
     let (manager, workspace) = fixture().await;
     let root = &manager.root;
     let other = manager
-        .create_workspace(workspace.repository(), "other".into(), None, None, None)
+        .create_workspace(workspace.repository_id(), "other".into(), None, None, None)
         .await
         .unwrap();
     let (started, release) = (root.path().join("started"), root.path().join("release"));
@@ -213,7 +213,7 @@ async fn a_removal_holds_only_its_own_workspaces_gate() {
     );
     manager
         .write_local_config(
-            workspace.repository(),
+            workspace.repository_id(),
             Some(format!("hooks.pre_remove = '{}'\n", hook.display())),
         )
         .await
@@ -347,7 +347,7 @@ async fn completion_cleans_up_commits_the_start_branch_took_unchanged() {
     assert!(!workspace.path.exists());
     // Neither a remote nor the default branch has its commits.
     let repo = manager
-        .find_repository(workspace.repository())
+        .find_repository(workspace.repository_id())
         .await
         .unwrap();
     assert_ne!(git(&repo.path, &["branch", "--list", "part"]), "");
@@ -404,7 +404,7 @@ async fn completion_retains_commits_the_start_branch_took_adapted() {
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     assert!(!workspace.path.exists());
     let repo = manager
-        .find_repository(workspace.repository())
+        .find_repository(workspace.repository_id())
         .await
         .unwrap();
     assert_ne!(git(&repo.path, &["branch", "--list", "part"]), "");
@@ -564,7 +564,10 @@ async fn a_parents_completion_takes_its_unheld_children_whatever_their_work() {
         assert!(!gone.path.exists(), "{}", gone.name);
     }
     // Its commit stays on the kept branch, its unsaved file in a checkpoint.
-    let repo = manager.find_repository(parent.repository()).await.unwrap();
+    let repo = manager
+        .find_repository(parent.repository_id())
+        .await
+        .unwrap();
     assert_eq!(
         git(&repo.path, &["branch", "--list", "dirty"]).trim(),
         "dirty"
@@ -594,7 +597,7 @@ async fn children_stay_while_their_parents_completion_does_not_stand() {
     // Without cleanup the completion leaves them.
     manager
         .write_local_config(
-            parent.repository(),
+            parent.repository_id(),
             Some("[cleanup.done]\nenabled = false\n".into()),
         )
         .await
@@ -673,7 +676,7 @@ async fn an_unreadable_ancestor_completion_leaves_other_completions_to_their_cle
         .await
         .unwrap();
     let other = manager
-        .create_workspace(parent.repository(), "other".into(), None, None, None)
+        .create_workspace(parent.repository_id(), "other".into(), None, None, None)
         .await
         .unwrap();
     manager
@@ -750,7 +753,7 @@ async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
             .spaces
             .start_new_chat(
                 &*manager,
-                Some(parent.repository().clone().into()),
+                Some(parent.repository_id().clone().into()),
                 None,
                 start,
             )

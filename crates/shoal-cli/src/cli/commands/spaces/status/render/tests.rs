@@ -310,14 +310,14 @@ fn a_workspace_names_the_spaces_around_it() {
         Some(from(json!({"id": "b", "name": "api", "branch": "api"})));
     status.workspace.stacked_workspaces =
         from(json!([{"id": "s", "name": "ui", "branch": "ui-part"}]));
-    status.workspace.parent = Some(from(json!({"id": "p", "name": "Plan", "kind": "chat"})));
+    status.workspace.parent = Some(from(json!({"id": "p", "name": "Plan"})));
     status.workspace.children = from(json!([
-        {"id": "c1", "name": "docs", "kind": "workspace", "branch": "docs"},
-        {"id": "c2", "name": "Review", "kind": "chat"},
+        {"id": "c1", "name": "docs", "worktree": {"branch": "docs"}},
+        {"id": "c2", "name": "Review"},
     ]));
     status.chats = from(json!([
-        {"id": "h1", "name": "Ask", "kind": "chat"},
-        {"id": "h2", "name": "Read", "kind": "chat"},
+        {"id": "h1", "name": "Ask"},
+        {"id": "h2", "name": "Read"},
     ]));
     let text = shown(&view);
     assert_eq!(field(&text, "Base workspace:"), Some("api"));

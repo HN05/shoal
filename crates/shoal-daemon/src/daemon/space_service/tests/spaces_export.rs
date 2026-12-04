@@ -586,7 +586,7 @@ async fn a_chat_without_a_repository_below_one_moves_with_it_into_root_dir() {
     let root_dir = importing.config().root_dir(&importing.paths).unwrap();
     assert_eq!(
         (
-            restored.repository_id,
+            restored.repository_id().cloned(),
             restored.workdir.root_dir().map(Into::into)
         ),
         (None, Some(root_dir))

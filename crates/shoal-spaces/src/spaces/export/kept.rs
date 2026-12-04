@@ -56,7 +56,7 @@ impl Spaces {
             agents: self.agents_now(&space.id).await?,
             last_sessions: Vec::new(),
         };
-        let repos = match &space.repository_id {
+        let repos = match space.repository_id() {
             Some(id) => vec![
                 daemon
                     .repositories()

@@ -53,7 +53,7 @@ impl Spaces {
     ) -> Result<Found> {
         if let Some(workspace) = (launch.in_workspace.as_ref()).and_then(SpaceChoice::named) {
             let workspace = self.workspace(workspace).await?;
-            return Ok(Found::Repository(Some(workspace.repository().clone())));
+            return Ok(Found::Repository(Some(workspace.repository_id().clone())));
         }
         let repos = daemon.repositories().all().await?;
         if let Some(named) = named(launch) {
@@ -128,7 +128,7 @@ fn branch_option(
 ) -> BranchOption {
     let workspace = (workspaces.iter())
         .find(|workspace| {
-            workspace.repository() == repository && workspace.branch() == Some(&branch.name)
+            workspace.repository_id() == repository && workspace.branch() == Some(&branch.name)
         })
         .map(|workspace| workspace.name.to_string());
     let named = match &branch.remote {

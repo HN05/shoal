@@ -78,7 +78,7 @@ impl Spaces {
         };
         let (_repo, _git) = daemon
             .repositories()
-            .lock_repository(crate::repository::Selector::from(target.repository()))
+            .lock_repository(crate::repository::Selector::from(target.repository_id()))
             .await?;
         let sides = self.sides(daemon, target, into, request).await?;
         fold::check(sides.fold()).await
@@ -98,7 +98,7 @@ impl Spaces {
         };
         let (_repo, _git) = daemon
             .repositories()
-            .lock_repository(crate::repository::Selector::from(target.repository()))
+            .lock_repository(crate::repository::Selector::from(target.repository_id()))
             .await?;
         let reserved = self.reserve_lifecycle(&into.id, WorkspaceState::Updating);
         let reserved = reserved.await?;
@@ -158,7 +158,7 @@ impl Spaces {
         Ok(Sides {
             repo: daemon
                 .repositories()
-                .repository(crate::repository::Selector::from(target.repository()))
+                .repository(crate::repository::Selector::from(target.repository_id()))
                 .await?
                 .path,
             head: current_head(target).await?,

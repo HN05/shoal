@@ -152,7 +152,7 @@ pub(in crate::cli) async fn read_context(ctx: &Context, repo: &Repository) -> Re
     };
     if let Some(space) = own
         && let Some(space) = crate::client::spaces::present_space(&ctx.paths, &space).await?
-        && space.repository_id.as_ref() == Some(&repo.id)
+        && space.repository_id() == Some(&repo.id)
     {
         return Ok(ItemContext::space(SpaceSelector::id(&space.id)));
     }

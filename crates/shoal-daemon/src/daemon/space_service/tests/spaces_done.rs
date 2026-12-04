@@ -30,7 +30,7 @@ async fn completion_persists_and_cleanup_overrides_the_repository_default() {
     let (_root, manager, workspace) = fixture().await;
     let repo = manager
         .repositories
-        .repository(workspace.repository())
+        .repository(workspace.repository_id())
         .await
         .unwrap();
     assert!(
@@ -123,7 +123,7 @@ async fn repeating_an_unchanged_completion_is_refused() {
     let (_root, manager, workspace) = fixture().await;
     manager
         .write_local_config(
-            workspace.repository(),
+            workspace.repository_id(),
             Some("[cleanup.done]\nenabled = false\n".into()),
         )
         .await

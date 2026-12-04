@@ -23,33 +23,6 @@
       "type": "object"
     },
     "KnownSpace": {
-      "oneOf": [
-        {
-          "$ref": "#/$defs/RefWorktree",
-          "properties": {
-            "kind": {
-              "const": "workspace",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "kind": {
-              "const": "chat",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "type": "object"
-        }
-      ],
       "properties": {
         "id": {
           "$ref": "#/$defs/SpaceId"
@@ -87,6 +60,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ListStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "worktree": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RefWorktree"
             },
             {
               "type": "null"

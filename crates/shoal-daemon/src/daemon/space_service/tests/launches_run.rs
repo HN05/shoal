@@ -12,7 +12,7 @@ use crate::daemon::{
     scope::{Access, Caller},
     test_support::{chat, configure, git, manager, repository},
 };
-use crate::model::{Repository, SpaceKind};
+use crate::model::Repository;
 
 /// A registered clone of a repository with the branch `fix` and the tag
 /// `v1.4.0`, whose origin is a Forgejo forge that reports the runs
@@ -190,9 +190,9 @@ async fn a_run_on_the_default_branch_starts_a_chat_named_after_it() {
     let launched = forge.start(1, |_| {}, Caller::root()).await.unwrap();
 
     let space = &launched.space;
-    assert_eq!(space.kind(), SpaceKind::Chat);
+    assert!(space.worktree().is_none());
     assert_eq!(space.name, "release.yml run 1 on main");
-    assert_eq!(space.repository_id.as_ref(), Some(&forge.repo.id));
+    assert_eq!(space.repository_id(), Some(&forge.repo.id));
     assert_eq!(space.mode, Some("worker".into()));
     assert_eq!(forge.related(&launched).await, [forge.run(1)]);
     assert_eq!(forge.started_run(&launched).await, Some(forge.run(1)));
@@ -205,7 +205,7 @@ async fn a_run_on_a_tag_starts_a_chat_in_the_mode_named() {
     let launched = forge.start(2, |l| l.mode = Some("plan".into()), Caller::root());
     let launched = launched.await.unwrap();
 
-    assert_eq!(launched.space.kind(), SpaceKind::Chat);
+    assert!(launched.space.worktree().is_none());
     assert_eq!(launched.space.name, "release.yml run 2 on v1.4.0");
     assert_eq!(launched.space.mode, Some("plan".into()));
 }
@@ -232,7 +232,7 @@ async fn a_chat_mode_starts_a_chat_on_a_branch_run() {
     let launched = forge.start(3, |l| l.mode = Some("chat".into()), Caller::root());
     let launched = launched.await.unwrap();
 
-    assert_eq!(launched.space.kind(), SpaceKind::Chat);
+    assert!(launched.space.worktree().is_none());
     assert_eq!(forge.related(&launched).await, [forge.run(3)]);
 }
 
@@ -312,7 +312,7 @@ async fn ci_names_the_run_as_a_positional_link_does() {
 
     let launched = forge.start(1, flagged, Caller::root()).await.unwrap();
 
-    assert_eq!(launched.space.kind(), SpaceKind::Chat);
+    assert!(launched.space.worktree().is_none());
     assert_eq!(forge.related(&launched).await, [forge.run(1)]);
 }
 
@@ -376,7 +376,7 @@ async fn a_chat_without_a_repository_starts_on_a_run_by_its_number_with_repo() {
 
     let launched = forge.start(1, numbered, &caller).await.unwrap();
 
-    assert_eq!(launched.space.repository_id.as_ref(), Some(&forge.repo.id));
+    assert_eq!(launched.space.repository_id(), Some(&forge.repo.id));
     assert_eq!(forge.related(&launched).await, [forge.run(1)]);
 }
 

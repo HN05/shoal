@@ -171,14 +171,14 @@ fn no_stop_of_a_done_space_alerts() {
     assert_eq!(sent, None);
 }
 
-/// An exit with `exit_code` from a space of `kind`, its processes proven
-/// stopped as `complete` says.
-fn exit(kind: SpaceKind, exit_code: Option<i32>, complete: bool) -> Exit<'static> {
+/// An exit with `exit_code` from a space with a worktree or without, as
+/// `worktree` says, its processes proven stopped as `complete` says.
+fn exit(worktree: bool, exit_code: Option<i32>, complete: bool) -> Exit<'static> {
     static AGENT: std::sync::LazyLock<Agent> = std::sync::LazyLock::new(agent);
     Exit {
         agent: &AGENT,
         space: 7.into(),
-        kind,
+        worktree,
         exit_code,
         complete,
         oom_kills: 0,
@@ -195,19 +195,19 @@ fn exit_message(exit: Exit<'_>, state: SpaceState) -> String {
 
 #[test]
 fn an_exit_of_a_space_that_is_not_done_alerts_with_its_code() {
-    let message = exit_message(exit(SpaceKind::Workspace, Some(1), true), waiting());
+    let message = exit_message(exit(true, Some(1), true), waiting());
     assert_eq!(message, "claude exited with code 1");
 }
 
 #[test]
 fn an_exit_that_leaves_processes_behind_names_the_stop() {
-    let message = exit_message(exit(SpaceKind::Workspace, Some(0), false), idle());
+    let message = exit_message(exit(true, Some(0), false), idle());
     assert!(message.contains("shoal stop 7"), "{message}");
 }
 
 #[test]
 fn a_disconnect_alerts() {
-    let message = exit_message(exit(SpaceKind::Workspace, None, true), idle());
+    let message = exit_message(exit(true, None, true), idle());
     assert!(message.contains("disconnected"), "{message}");
 }
 
@@ -215,7 +215,7 @@ fn a_disconnect_alerts() {
 fn an_exit_counts_the_oom_kills() {
     let killed = Exit {
         oom_kills: 2,
-        ..exit(SpaceKind::Chat, Some(0), true)
+        ..exit(false, Some(0), true)
     };
     let message = exit_message(killed, idle());
     assert!(message.contains("killed 2 of its processes"), "{message}");
@@ -223,7 +223,7 @@ fn an_exit_counts_the_oom_kills() {
 
 #[test]
 fn a_chats_clean_exit_alerts_no_one() {
-    let clean = exit(SpaceKind::Chat, Some(0), true);
+    let clean = exit(false, Some(0), true);
     assert_eq!(alert(&End::Exit(clean), idle()), None);
 }
 
@@ -231,7 +231,7 @@ fn a_chats_clean_exit_alerts_no_one() {
 fn no_exit_of_a_done_space_alerts() {
     let failed = Exit {
         oom_kills: 1,
-        ..exit(SpaceKind::Workspace, Some(143), false)
+        ..exit(true, Some(143), false)
     };
     assert_eq!(alert(&End::Exit(failed), done()), None);
 }
@@ -249,7 +249,7 @@ fn an_exit_after_a_stop_names_its_restore() {
     };
     let stopped = |recovery_record| Exit {
         stop: Some(stop(recovery_record)),
-        ..exit(SpaceKind::Workspace, Some(143), true)
+        ..exit(true, Some(143), true)
     };
     let message = exit_message(stopped(true), idle());
     assert!(

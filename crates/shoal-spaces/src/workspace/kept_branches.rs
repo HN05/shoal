@@ -63,7 +63,7 @@ impl Spaces {
     ) -> Result<()> {
         let repo = daemon
             .repositories()
-            .repository(crate::repository::Selector::from(workspace.repository()))
+            .repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         let default = git::default_branch::resolve(&repo.path, DefaultBranchLookup::Cached)
             .await
@@ -277,10 +277,12 @@ impl Spaces {
     async fn workspace_branches(&self, repository_id: &RepositoryId) -> Result<WorkspaceBranches> {
         let workspaces = self.list_workspaces().await?;
         let workspaces =
-            (workspaces.iter()).filter(|workspace| workspace.repository() == repository_id);
+            (workspaces.iter()).filter(|workspace| workspace.repository_id() == repository_id);
         let mut branches = WorkspaceBranches::default();
         for workspace in workspaces {
-            branches.own.extend(workspace.worktree.branch().cloned());
+            branches
+                .own
+                .extend(workspace.repository.worktree.branch().cloned());
             let base = (workspace.checkout.base_ref()).and_then(git::strip_local);
             branches.bases.extend(base.map(BranchName::from));
         }

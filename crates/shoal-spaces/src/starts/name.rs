@@ -22,12 +22,17 @@ impl Spaces {
         if named.is_some() {
             return Ok(named);
         }
-        let fallback = home.kind().to_string();
+        // The name a title without a word that names gives, which says
+        // what the start opens.
+        let fallback = match home.opens_worktree() {
+            true => "workspace",
+            false => "chat",
+        };
         if let Some(title) = issue.and_then(|issue| issue.title.as_ref()) {
-            return Ok(Some(SpaceName::derive(title, &fallback)));
+            return Ok(Some(SpaceName::derive(title, fallback)));
         }
         if let Some(title) = self.opened_pull_title(daemon, home, preparing).await {
-            return Ok(Some(SpaceName::derive(&title, &fallback)));
+            return Ok(Some(SpaceName::derive(&title, fallback)));
         }
         let mode = preparing.mode().unwrap_or(ModeName::DEFAULT);
         self.home_name(daemon, home, &mode).await

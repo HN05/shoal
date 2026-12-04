@@ -1,6 +1,6 @@
 //! The status lists show for a space or a queued agent.
 use crate::{
-    model::{QueueEntry, Space, WorktreePart},
+    model::{QueueEntry, RepositoryPart, Space},
     space_state::{AgentStage, Presence},
     state::{AgentState, QueueKind, QueueState, Sleep},
 };
@@ -46,7 +46,7 @@ shoal_states::states! {
 impl ListStatus {
     /// What `space`'s state shows, with what its record adds: its ready
     /// marks, its sleep, and the turn of the coordinator that does its work.
-    pub fn of<W: WorktreePart>(space: &Space<W>) -> Self {
+    pub fn of<W: RepositoryPart>(space: &Space<W>) -> Self {
         match space.space_state.presence {
             Presence::Ready => Self::of_ready(space),
             Presence::Preparing => Self::Preparing,
@@ -60,7 +60,7 @@ impl ListStatus {
         }
     }
 
-    fn of_ready<W: WorktreePart>(space: &Space<W>) -> Self {
+    fn of_ready<W: RepositoryPart>(space: &Space<W>) -> Self {
         let state = &space.space_state;
         let work = &state.work;
         match &state.agent {
@@ -78,7 +78,7 @@ impl ListStatus {
     }
 
     /// A space whose agent runs and last reported `turn`.
-    fn of_turn<W: WorktreePart>(space: &Space<W>, turn: Option<AgentState>) -> Self {
+    fn of_turn<W: RepositoryPart>(space: &Space<W>, turn: Option<AgentState>) -> Self {
         let work = &space.space_state.work;
         match turn {
             Some(AgentState::Waiting) => Self::NeedsInput,
@@ -91,7 +91,7 @@ impl ListStatus {
     }
 
     /// A space without an agent of its own.
-    fn of_unattended<W: WorktreePart>(space: &Space<W>) -> Self {
+    fn of_unattended<W: RepositoryPart>(space: &Space<W>) -> Self {
         let state = &space.space_state;
         match () {
             _ if state.work.blocked => Self::Blocked,
@@ -105,7 +105,7 @@ impl ListStatus {
 
     /// [`Self::of`], or while nothing Shoal started runs in the ready
     /// space, the status of `entry`, an agent queued to start there.
-    pub fn of_listed<W: WorktreePart>(space: &Space<W>, entry: Option<&QueueEntry>) -> Self {
+    pub fn of_listed<W: RepositoryPart>(space: &Space<W>, entry: Option<&QueueEntry>) -> Self {
         let state = &space.space_state;
         match entry {
             Some(entry) if state.presence == Presence::Ready && !state.runs() => {
@@ -117,7 +117,7 @@ impl ListStatus {
 
     /// [`Self::of_listed`] with the first agent of `queued` that
     /// [`queued_in`] finds in `space`.
-    pub fn of_queued<W: WorktreePart>(space: &Space<W>, queued: &[QueueEntry]) -> Self {
+    pub fn of_queued<W: RepositoryPart>(space: &Space<W>, queued: &[QueueEntry]) -> Self {
         let entry = queued_in(space, queued).into_iter().next();
         Self::of_listed(space, entry)
     }
@@ -202,7 +202,7 @@ impl ListStatus {
 /// The agents of `queued` waiting to start in `space`, in queue order,
 /// except the restore that brings back its asleep agent, which its own
 /// status shows.
-pub fn queued_in<'a, W: WorktreePart>(
+pub fn queued_in<'a, W: RepositoryPart>(
     space: &Space<W>,
     queued: &'a [QueueEntry],
 ) -> Vec<&'a QueueEntry> {

@@ -64,7 +64,7 @@ impl Manager {
         }
         let repository = self.repositories.repository(selector).await?;
         let of_repository = (self.spaces.present_spaces(self).await?.into_iter())
-            .filter(|space| space.repository_id.as_ref() == Some(&repository.id));
+            .filter(|space| space.repository_id() == Some(&repository.id));
         let spaces = (stream::iter(of_repository))
             .map(|space| self.space_work(space))
             .buffered(PREVIEW_CONCURRENCY)

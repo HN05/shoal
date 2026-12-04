@@ -62,7 +62,7 @@ async fn memory_pressure_stops_asleep_agents_running_leases_one_at_a_time() {
 /// `pair`, and the execution of its agent, which runs in `mode`.
 async fn chat_agent(fixture: &Fixture, mode: &str) -> StartedExecution {
     let repo = fixture.repository().await;
-    fixture.configure_repository(&repo.id, "[modes.pair]\nkind = 'chat'\n");
+    fixture.configure_repository(&repo.id, "[modes.pair]\nworktree = false\n");
     fixture.chat_agent("talk", mode, &repo).await.1
 }
 

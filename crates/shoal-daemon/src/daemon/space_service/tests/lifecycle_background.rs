@@ -12,7 +12,13 @@ use shoal_protocol::space_names::SpaceSelector;
 async fn a_failure_reaches_the_requesting_agent() {
     let (_root, manager, workspace) = fixture_with_removal_hook("exit 1").await;
     let requester = manager
-        .create_workspace(workspace.repository(), "requester".into(), None, None, None)
+        .create_workspace(
+            workspace.repository_id(),
+            "requester".into(),
+            None,
+            None,
+            None,
+        )
         .await
         .unwrap();
     manager
@@ -55,7 +61,7 @@ async fn a_failure_outlives_the_requesting_chat() {
     );
     let chat = manager
         .start_chat(
-            workspace.repository().clone().into(),
+            workspace.repository_id().clone().into(),
             "requester".into(),
             "claude".into(),
             None,

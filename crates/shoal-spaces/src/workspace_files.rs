@@ -98,12 +98,12 @@ impl FilesHome {
     }
 }
 
-impl<W: crate::model::WorktreePart> From<crate::model::Space<W>> for Space {
+impl<W: crate::model::RepositoryPart> From<crate::model::Space<W>> for Space {
     fn from(space: crate::model::Space<W>) -> Self {
         Self {
             id: space.id,
             name: space.name.into(),
-            repository_id: space.repository_id,
+            repository_id: space.repository.repository_id().cloned(),
             root_dir: space.workdir.root_dir().map(Into::into),
             parent_id: space.parent.map(|parent| parent.id),
         }

@@ -16,7 +16,7 @@ use shoal_protocol::space_state::SpaceState;
 fn workspace(state: WorkspaceState) -> Space {
     let path = std::path::Path::new("/work");
     let mut workspace = shoal_protocol::test_support::workspace("w1", "r1", "fix", path);
-    workspace.worktree.state = state;
+    workspace.repository.worktree.state = state;
     Space::from(workspace)
 }
 
@@ -28,7 +28,6 @@ fn chat() -> Space {
         "repository_id": null,
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "workdir": {"kind": "root_dir", "path": "/root"},
-        "kind": "chat",
         "started_at": 0,
     }))
     .unwrap()

@@ -650,7 +650,7 @@ default = "codex"   # "claude" (macOS), "codex" or "t3"; no default
 
 ```toml
 [modes.review-fixer]
-kind = "workspace"       # "workspace" or "chat"
+worktree = true          # false: a chat, without a worktree of its own
 repository = true        # false: a chat without a repository
 rules = ["work", "worker"]
 instructions = "Fix the findings of the latest review."
@@ -666,14 +666,15 @@ push = "propose"
 text = "Follow repository instructions in {workspace} at {path}."
 ```
 
-A mode decides what an agent is told and the kind of space it starts in.
+A mode decides what an agent is told and what the space it starts has.
 [Modes](../../../../../../docs/reference/modes.md#modes) lists the modes
-and rules Shoal ships. `worker` always starts in a workspace, and the built-in
+and rules Shoal ships. `worker` always opens a worktree, and the built-in
 `setup` and `root` modes cannot be configured.
 
-- `kind` is `workspace` or `chat`.
+- `worktree` decides whether a start opens a worktree for the space, which
+  makes it a workspace.
 - `repository = false` starts a chat without a repository. Only the global
-  config sets it, with `kind = "chat"`.
+  config sets it, with `worktree = false`.
 - `rules` names the rules the agent's system text carries, in order. A mode
   that names a rule no layer defines is refused.
 - `instructions` follow the agent's subject in its first message.
@@ -687,7 +688,7 @@ and rules Shoal ships. `worker` always starts in a workspace, and the built-in
   workspace or a chat. A `light` agent starts at once, holds no
   [heavy slot](../../../../../../docs/reference/queue.md#heavy-slots), and is never
   stopped for load or on idle. A `heavy` agent waits for a heavy slot. The
-  built-in chat modes are light, also when set to `kind = "workspace"`. A chat
+  built-in chat modes are light, also when set to `worktree = true`. A chat
   without a repository takes its mode's weight from the global config.
 - `label` is a forge label. An issue or PR that carries it starts in this mode
   when its launch names none. No two modes may have the same label, and the

@@ -35,10 +35,7 @@ pub(crate) async fn hub(root: &tempfile::TempDir, config: &str, members: &[&str]
 }
 
 fn summary(id: &str) -> SpaceSummary {
-    serde_json::from_value(json!({
-        "id": id, "number": 1, "name": id, "kind": "chat", "status": "working",
-    }))
-    .unwrap()
+    serde_json::from_value(json!({"id": id, "number": 1, "name": id, "status": "working"})).unwrap()
 }
 
 /// Record `member`'s report that it has the spaces `ids`.

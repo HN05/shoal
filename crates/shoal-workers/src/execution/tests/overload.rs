@@ -106,7 +106,7 @@ async fn chat_restore_child() {
     let paths = CommandPaths::new(manager.paths.clone(), None);
     let checkout = manager
         .repositories
-        .repository(workspace.repository())
+        .repository(workspace.repository_id())
         .await
         .unwrap()
         .path;
@@ -117,7 +117,7 @@ async fn chat_restore_child() {
     .unwrap();
     let chat = manager
         .start_chat(
-            workspace.repository().clone().into(),
+            workspace.repository_id().clone().into(),
             "talk".into(),
             "claude".into(),
             None,
@@ -204,7 +204,7 @@ async fn chat_restore_trust_child() {
     let paths = CommandPaths::new(manager.paths.clone(), None);
     let chat = manager
         .start_chat(
-            workspace.repository().clone().into(),
+            workspace.repository_id().clone().into(),
             "talk".into(),
             "claude".into(),
             None,

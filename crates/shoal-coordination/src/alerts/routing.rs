@@ -267,7 +267,7 @@ impl Coordination {
         sender: Option<&SpaceId>,
     ) -> bool {
         Some(&space.id) != sender
-            && repository.is_none_or(|repository| Some(repository) == space.repository_id.as_ref())
+            && repository.is_none_or(|repository| Some(repository) == space.repository_id())
             && !daemon.spaces().being_removed(space)
     }
 

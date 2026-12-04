@@ -16,7 +16,7 @@ use crate::{
     agents::{check_queued_launch, resolve_launch},
     config::{Effective, modes::ModeName},
     forge::items::reference::ItemInput,
-    model::{ModeSpace, Space, SpaceKind, Workspace},
+    model::{ModeSpace, Space, Workspace},
     protocol::operations::{LaunchIssue, LaunchRequest, QueuedLaunch},
     scope::Caller,
 };
@@ -140,7 +140,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         caller: &Caller,
         preparing: &Preparing,
-        (kind, repository): (SpaceKind, Option<&RepositoryId>),
+        repository: Option<&RepositoryId>,
     ) -> Result<()> {
         let Some(agent) = &preparing.agent else {
             return Ok(());
@@ -156,7 +156,7 @@ impl Spaces {
         if !agent.now {
             return Ok(());
         }
-        let start = format!("start the agent of a new {kind} now");
+        let start = "start the agent of a new space now".to_owned();
         (daemon.coordination().authorize_beyond_limits(
             daemon.coordination_daemon(),
             caller,

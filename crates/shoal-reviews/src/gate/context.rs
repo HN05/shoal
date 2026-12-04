@@ -66,7 +66,7 @@ pub(super) async fn case(
 ) -> Result<Case> {
     let space = daemon.spaces().space(&request.space_id).await?;
     let repository_id = (request.repository_id.as_ref())
-        .or(space.repository_id.as_ref())
+        .or(space.repository_id())
         .context("the request names no registered repository")?
         .clone();
     let repository = daemon.repositories().repository(&repository_id).await?;

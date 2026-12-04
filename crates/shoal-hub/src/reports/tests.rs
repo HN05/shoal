@@ -5,7 +5,10 @@ use super::*;
 fn summaries(spaces: &[(&str, &str)]) -> Sent {
     let summaries = (spaces.iter()).map(|(id, status)| {
         let summary: SpaceSummary = serde_json::from_value(json!({
-            "id": id, "number": 1, "name": id, "kind": "chat", "status": status,
+            "id": id,
+            "number": 1,
+            "name": id,
+            "status": status,
         }))
         .unwrap();
         (summary.id.clone(), summary)

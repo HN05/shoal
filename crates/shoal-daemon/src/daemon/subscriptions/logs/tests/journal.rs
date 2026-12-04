@@ -47,12 +47,12 @@ async fn connect(
 }
 
 async fn seed(manager: &Manager, count: usize) {
-    journal(manager, count, r#"{"kind":"ready","space_id":"w","space_kind":"workspace","repository_id":"r","name":"worker","path":"/work","branch":"worker","cause":null,"error":null}"#).await;
+    journal(manager, count, r#"{"kind":"ready","space_id":"w","worktree":{"path":"/work","branch":"worker"},"repository_id":"r","name":"worker","cause":null,"error":null}"#).await;
 }
 
 /// Journal `count` turn states of one workspace, which keeps its newest 500.
 async fn seed_turns(manager: &Manager, count: usize) {
-    journal(manager, count, r#"{"kind":"agent_state","space_id":"w","space_kind":"workspace","repository_id":"r","name":"worker","path":"/work","branch":"worker","cause":null,"error":null,"agent_state":{"state":"idle"}}"#).await;
+    journal(manager, count, r#"{"kind":"agent_state","space_id":"w","worktree":{"path":"/work","branch":"worker"},"repository_id":"r","name":"worker","cause":null,"error":null,"agent_state":{"state":"idle"}}"#).await;
 }
 
 /// Journal `record`, an event's details, `count` times through the

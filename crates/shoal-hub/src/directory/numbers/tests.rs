@@ -9,10 +9,8 @@ fn database() -> Connection {
 }
 
 fn space(id: &str, number: u32) -> SpaceSummary {
-    serde_json::from_value(json!({
-        "id": id, "number": number, "name": id, "kind": "chat", "status": "working",
-    }))
-    .unwrap()
+    serde_json::from_value(json!({"id": id, "number": number, "name": id, "status": "working"}))
+        .unwrap()
 }
 
 /// `member`'s report of `spaces` as they changed, and the numbering the

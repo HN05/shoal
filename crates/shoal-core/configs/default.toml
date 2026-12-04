@@ -179,7 +179,7 @@
 # [rules.worker]
 # text = "Follow repository instructions in {workspace} at {path}."
 # [modes.plan]
-# kind = "chat"
+# worktree = false
 # rules = ["chat"]
 # Whether its launches take the terminal, over [terminal] focus; set it for
 # a mode whose agent needs your input to start, such as one without instructions.

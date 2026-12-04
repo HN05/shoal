@@ -12,7 +12,7 @@ use std::{
 use tokio::process::Command;
 
 use crate::{
-    model::{ExecutionSpace, PortReservation, Space, WorktreePart},
+    model::{ExecutionSpace, PortReservation, RepositoryPart, Space},
     paths::Paths,
     placeholders,
 };
@@ -47,7 +47,7 @@ const REPOSITORY_FIELDS: [&str; 2] = ["{repo}", "{cache."];
 /// placeholder the space lacks stays unset, so no value keeps one, such as
 /// a session every chat would share. Inserted values are never scanned
 /// again, matching the prompt template substitution rules.
-pub fn render_configured_environment<P: WorktreePart>(
+pub fn render_configured_environment<P: RepositoryPart>(
     values: &BTreeMap<String, String>,
     space: &Space<P>,
     repository_name: Option<&str>,
@@ -70,7 +70,7 @@ pub fn render_configured_environment<P: WorktreePart>(
 
 /// The placeholders `space` fills, and those it lacks: a worktree's, or
 /// `{path}`, with `{repo}` when it has a repository.
-fn space_fields<'a, P: WorktreePart>(
+fn space_fields<'a, P: RepositoryPart>(
     space: &'a Space<P>,
     repository_name: Option<&'a str>,
 ) -> (Vec<(&'a str, &'a OsStr)>, Vec<&'static str>) {

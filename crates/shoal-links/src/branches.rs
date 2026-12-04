@@ -150,8 +150,8 @@ async fn describe(branch: ForgeBranch, context: &Context<'_>) -> Result<ListedBr
         .filter(|pull| !pull.fork && pull.head == branch.name)
         .map(|pull| pull.number)
         .collect();
-    let owner = (context.workspaces.iter())
-        .find(|workspace| workspace.worktree.branch() == Some(&branch.name));
+    let owner =
+        (context.workspaces.iter()).find(|workspace| workspace.branch() == Some(&branch.name));
     let space = match owner {
         Some(workspace) => Some(branch_space(workspace, &branch.name, context).await?),
         None => None,

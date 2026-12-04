@@ -6,7 +6,7 @@ mod hidden;
 mod record;
 use crate::space_names::{SpaceName, SpaceSelector};
 pub use hidden::HiddenSpaces;
-pub use record::{Instead, Nothing, Space, Workdir, WorktreePart};
+pub use record::{Instead, Nothing, RepositoryPart, Space, SpaceRepository, Workdir};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -124,13 +124,13 @@ impl Everywhere {
 }
 
 /// Another space a record refers to, with its current name, and its
-/// worktree's branch when it has one. Its JSON names its kind in `kind`.
+/// worktree's branch when it has one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceRef {
     pub id: SpaceId,
     pub name: SpaceName,
-    #[serde(flatten, with = "ref_worktree")]
-    #[schemars(with = "ref_worktree::Tagged<RefWorktree>")]
+    /// The worktree its space owns; none for a space without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<RefWorktree>,
 }
 
@@ -142,75 +142,10 @@ pub struct RefWorktree {
     pub branch: Option<BranchName>,
 }
 
-/// A reference's worktree in its JSON: `kind`, with the worktree's branch
-/// for a workspace.
-pub mod ref_worktree {
-    use super::RefWorktree;
-    use schemars::JsonSchema;
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    /// The schema of a reference's worktree beside its other fields.
-    #[derive(Serialize, Deserialize, JsonSchema)]
-    #[serde(tag = "kind", rename_all = "snake_case")]
-    pub enum Tagged<T> {
-        Workspace(T),
-        Chat,
-    }
-
-    pub fn serialize<S: Serializer>(
-        worktree: &Option<RefWorktree>,
-        s: S,
-    ) -> Result<S::Ok, S::Error> {
-        match worktree {
-            Some(worktree) => Tagged::Workspace(worktree).serialize(s),
-            None => Tagged::<&RefWorktree>::Chat.serialize(s),
-        }
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<RefWorktree>, D::Error> {
-        Ok(match Tagged::<RefWorktree>::deserialize(d)? {
-            Tagged::Workspace(worktree) => Some(worktree),
-            Tagged::Chat => None,
-        })
-    }
-}
-
 impl SpaceRef {
-    pub fn kind(&self) -> SpaceKind {
-        SpaceKind::of(self.worktree.is_some())
-    }
-
     /// The branch of a workspace on one.
     pub fn branch(&self) -> Option<&BranchName> {
         self.worktree.as_ref()?.branch.as_ref()
-    }
-}
-
-shoal_states::states!(
-    /// The kind people read of a space: a workspace, with a worktree, or a
-    /// chat. Code asks the space what it has instead of its kind.
-    SpaceKind {
-        Workspace => "workspace",
-        Chat => "chat",
-    }
-);
-
-impl SpaceKind {
-    /// The kind people read of a space that has a worktree or not.
-    pub fn of(worktree: bool) -> Self {
-        match worktree {
-            true => Self::Workspace,
-            false => Self::Chat,
-        }
-    }
-}
-
-impl From<SpaceKind> for shoal_schedule::placement::snapshot::Kind {
-    fn from(kind: SpaceKind) -> Self {
-        match kind {
-            SpaceKind::Workspace => Self::Workspace,
-            SpaceKind::Chat => Self::Chat,
-        }
     }
 }
 

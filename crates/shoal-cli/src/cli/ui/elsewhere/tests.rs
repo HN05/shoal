@@ -7,8 +7,14 @@ use shoal_protocol::model::Offer;
 fn view() -> HubView {
     let space = |machine: &str, id: &str, agent: bool| {
         serde_json::json!({
-            "machine": machine, "id": id, "number": 1, "name": id, "kind": "workspace",
-            "status": "working", "agent": agent, "reported_at": 0,
+            "machine": machine,
+            "id": id,
+            "number": 1,
+            "name": id,
+            "status": "working",
+            "agent": agent,
+            "reported_at": 0,
+            "worktree": {},
         })
     };
     serde_json::from_value(serde_json::json!({

@@ -31,7 +31,7 @@ async fn completion_without_a_hook_allows_concurrent_resource_hooks() {
     let (manager, workspace) = fixture().await;
     manager
         .write_local_config(
-            workspace.repository(),
+            workspace.repository_id(),
             Some("[cleanup.done]\nenabled = false\n".into()),
         )
         .await
@@ -52,7 +52,7 @@ async fn completion_without_a_hook_allows_concurrent_resource_hooks() {
         .unwrap();
     manager
         .write_local_config(
-            workspace.repository(),
+            workspace.repository_id(),
             Some("hooks.post_done = '/usr/bin/true'\n[cleanup.done]\nenabled = false\n".into()),
         )
         .await
@@ -110,7 +110,7 @@ async fn repeating_a_completion_reruns_a_configured_hook() {
     );
     manager
         .write_local_config(
-            workspace.repository(),
+            workspace.repository_id(),
             Some(format!(
                 "hooks.post_done = '{}'\n[cleanup.done]\nenabled = false\n",
                 hook.display()
@@ -234,7 +234,7 @@ async fn a_summary_ends_the_notice_and_each_done_replaces_it() {
     let (manager, workspace) = fixture().await;
     manager
         .write_local_config(
-            workspace.repository(),
+            workspace.repository_id(),
             Some("[cleanup.done]\nenabled = false\n".into()),
         )
         .await
@@ -482,7 +482,7 @@ async fn a_chats_post_done_hook_runs_where_it_works() {
         "hooks.post_done = '{}'\n[cleanup.done]\nenabled = false\n",
         hook.display()
     );
-    let repository = chat.repository_id.clone().unwrap();
+    let repository = chat.repository_id().cloned().unwrap();
     (manager.write_local_config(&repository, Some(config)))
         .await
         .unwrap();

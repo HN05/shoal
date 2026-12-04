@@ -1,5 +1,4 @@
 use super::*;
-use crate::model::SpaceKind;
 
 /// Each entry's mode and the space its label names.
 fn listed(options: &[ModeOption]) -> Vec<(String, String)> {
@@ -14,15 +13,15 @@ fn listed(options: &[ModeOption]) -> Vec<(String, String)> {
 
 #[test]
 fn the_mode_picker_names_the_space_each_mode_starts() {
-    let option = |name: &str, kind, repository| ModeOption {
+    let option = |name: &str, worktree, repository| ModeOption {
         name: name.into(),
-        kind,
+        worktree,
         repository,
     };
     let options = [
-        option("worker", SpaceKind::Workspace, true),
-        option("plan", SpaceKind::Chat, true),
-        option("orchestrate", SpaceKind::Chat, false),
+        option("worker", true, true),
+        option("plan", false, true),
+        option("orchestrate", false, false),
     ];
     let pair = |mode: &str, space: &str| (mode.to_owned(), space.to_owned());
     assert_eq!(

@@ -76,7 +76,7 @@ impl Spaces {
         }
         let repo = daemon
             .repositories()
-            .repository(crate::repository::Selector::from(workspace.repository()))
+            .repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         match &workspace.head {
             Head::Branch(branch) => match git::fork_head::pull_pushed_to(workspace).await? {

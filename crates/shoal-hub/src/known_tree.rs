@@ -18,7 +18,7 @@ use shoal_protocol::{
         directory::{Directory, Listed, RepositoryOrigin, SpaceSummary},
     },
     list_status::ListStatus,
-    model::{HiddenSpaces, RefWorktree, ref_worktree},
+    model::{HiddenSpaces, RefWorktree},
     space_names::SpaceName,
 };
 use shoal_store::Write;
@@ -57,8 +57,7 @@ struct KnownSpace {
     id: SpaceId,
     number: SpaceNumber,
     name: SpaceName,
-    #[serde(flatten, with = "ref_worktree")]
-    #[schemars(with = "ref_worktree::Tagged<RefWorktree>")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     worktree: Option<RefWorktree>,
     repository: Option<RepositoryOrigin>,
     parent: Option<SpaceId>,

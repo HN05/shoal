@@ -175,7 +175,7 @@ async fn chat_pull(
     let repo = (crate::client::repositories::list(&ctx.paths)
         .await?
         .into_iter())
-    .find(|repo| Some(&repo.id) == chat.repository_id.as_ref())
+    .find(|repo| Some(&repo.id) == chat.repository_id())
     .with_context(|| format!("{}'s repository is not registered", chat.name))?;
     Ok((repo, url.into()))
 }
@@ -280,7 +280,7 @@ async fn pull_request(
         .into_workspaces()
         .into_iter()
         .find(|workspace| {
-            workspace.repository() == &repo.id
+            workspace.repository_id() == &repo.id
                 && workspace.branch().map(BranchName::as_str) == Some(pull.head.as_str())
         });
     let workspace = match owner {
@@ -323,7 +323,7 @@ async fn pull_request(
                 .into_workspaces()
                 .into_iter()
                 .find(|workspace| {
-                    workspace.repository() == &repo.id
+                    workspace.repository_id() == &repo.id
                         && workspace.branch().map(BranchName::as_str) == Some(pull.head.as_str())
                 })
                 .context("the opened PR workspace is missing")?

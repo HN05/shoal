@@ -100,7 +100,7 @@ impl Spaces {
         // Serializes with branch creation and main updates. The state
         // reservation below keeps out new executions, removal, stop and
         // resource claims during the repair.
-        let _guard = self.gates.lock_git(queued.repository()).await;
+        let _guard = self.gates.lock_git(queued.repository_id()).await;
         // Read again: a repair that held the gate meanwhile may have changed
         // it.
         let workspace = self.workspace_by_id(&queued.id).await?;

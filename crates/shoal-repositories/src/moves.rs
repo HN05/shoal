@@ -257,7 +257,7 @@ impl Repositories {
         }
         for workspace in self.workspaces().await? {
             ensure!(
-                workspace.repository() == &repo.id || !workspace.path.starts_with(directory),
+                workspace.repository_id() == &repo.id || !workspace.path.starts_with(directory),
                 "{} contains the workspace {} of another repository",
                 directory.display(),
                 workspace.name
@@ -296,7 +296,10 @@ impl Repositories {
         Ok(MovedRepository {
             repository: self.repository(&repo.id).await?,
             from: source,
-            workspace_paths: workspaces.into_iter().map(|w| w.worktree.path).collect(),
+            workspace_paths: workspaces
+                .into_iter()
+                .map(|w| w.repository.worktree.path)
+                .collect(),
         })
     }
 
@@ -336,7 +339,7 @@ impl Repositories {
             .to_str()
             .context("repository directory is not UTF-8")?;
         let workspaces: Vec<_> = (self.workspaces().await?.into_iter())
-            .map(|workspace| workspace.worktree.path)
+            .map(|workspace| workspace.repository.worktree.path)
             .collect();
         reserve_directory(root, name, &self.list().await?, &workspaces)
     }

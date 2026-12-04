@@ -5,10 +5,11 @@ use super::*;
 /// A view of a laptop's workspace, running, sleeping and stopped chats, and
 /// of a server's workspace that shares the workspace's number.
 fn view() -> HubView {
-    let space = |machine: &str, id: &str, number: u32, kind: &str, running: Option<&str>| {
+    let space = |machine: &str, id: &str, number: u32, worktree: bool, running: Option<&str>| {
         let status = if id == "nap" { "asleep" } else { "working" };
         json!({
-            "machine": machine, "id": id, "number": number, "name": id, "kind": kind,
+            "machine": machine, "id": id, "number": number, "name": id,
+            "worktree": worktree.then(|| json!({})),
             "status": status, "running": running, "reported_at": 0,
         })
     };
@@ -19,11 +20,11 @@ fn view() -> HubView {
              "connected": true, "hub": false},
         ],
         "spaces": [
-            space("m-laptop", "work", 1, "workspace", None),
-            space("m-laptop", "talk", 2, "chat", Some("claude")),
-            space("m-laptop", "quiet", 3, "chat", None),
-            space("m-laptop", "nap", 4, "chat", None),
-            space("m-server", "build", 1, "workspace", None),
+            space("m-laptop", "work", 1, true, None),
+            space("m-laptop", "talk", 2, false, Some("claude")),
+            space("m-laptop", "quiet", 3, false, None),
+            space("m-laptop", "nap", 4, false, None),
+            space("m-server", "build", 1, true, None),
         ],
     }))
     .unwrap()

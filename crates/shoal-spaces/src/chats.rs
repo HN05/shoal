@@ -18,7 +18,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     fsutil::off_runtime,
-    model::{Repository, Space, SpaceLinks, SpaceRef, Workdir, Workspace, WorkspaceRef},
+    model::{
+        Repository, Space, SpaceLinks, SpaceRef, SpaceRepository, Workdir, Workspace, WorkspaceRef,
+    },
     {events, spaces, store},
 };
 use shoal_core::tmp_dirs;
@@ -42,7 +44,7 @@ impl Spaces {
             None => None,
         };
         let repository = match (&workspace, repository) {
-            (Some(workspace), _) => workspace.repository_id.clone(),
+            (Some(workspace), _) => Some(workspace.repository_id().clone()),
             (None, Some(repository)) => {
                 Some(daemon.repositories().repository(repository).await?.id)
             }
@@ -135,7 +137,8 @@ impl Spaces {
         let chat = Space {
             id,
             number,
-            repository_id: (home.repository.as_ref()).map(|repository| repository.id.clone()),
+            repository: (home.repository.as_ref())
+                .map(|repository| SpaceRepository::without_worktree(repository.id.clone())),
             name,
             mode: Some(mode),
             narrowing,
@@ -160,7 +163,6 @@ impl Spaces {
             instead: Default::default(),
             coordinator_state: None,
             space_state: SpaceState::of(&SpaceSnapshot::chat()),
-            worktree: None,
         };
         self.record_chat(daemon, chat, home, parent, priority, origin)
             .await
@@ -173,7 +175,7 @@ impl Spaces {
         chat: Space,
         parent: Option<SpaceId>,
     ) -> Result<Space> {
-        let home = match &chat.repository_id {
+        let home = match chat.repository_id() {
             Some(id) => ChatHome {
                 repository: Some(
                     daemon
@@ -328,7 +330,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         chat: &Space,
     ) -> Result<Option<Repository>> {
-        match &chat.repository_id {
+        match chat.repository_id() {
             Some(id) => Ok(Some(
                 daemon
                     .repositories()
@@ -445,20 +447,20 @@ fn insert(
     parent: Option<(SpaceId, super::removing::Removing)>,
 ) -> Result<Space> {
     let workspace = chat.workdir.workspace().map(|workspace| &workspace.id);
-    ensure_place_free(tx, chat.repository_id.as_ref(), workspace)?;
+    ensure_place_free(tx, chat.repository_id(), workspace)?;
     // Check the parent with the record, so a removal that began while the
     // start waited either finds the chat below the parent or refuses it.
     // Record the chat first, so that its start names it.
     if let Some((parent, removing)) = &parent {
         ensure!(!removing.reserved(parent), "{parent} is being removed");
-        super::tree::place_below(tx, chat.repository_id.as_ref(), &chat.id, parent)?;
+        super::tree::place_below(tx, chat.repository_id(), &chat.id, parent)?;
     }
     chat.number = spaces::records::record(
         tx,
         records,
         &spaces::records::NewSpace {
             id: &chat.id,
-            repository_id: chat.repository_id.as_ref(),
+            repository_id: chat.repository_id(),
             name: &chat.name,
             number: SpaceNumber::default(),
             mode: chat.mode.as_ref(),
@@ -627,7 +629,7 @@ fn recorded_rows(
                 hidden: stored.hidden,
                 id,
                 number: row.get("number")?,
-                repository_id,
+                repository: repository_id.map(SpaceRepository::without_worktree),
                 name: stored.name,
                 mode: stored.mode,
                 narrowing: shoal_store::narrowing(row, "narrowing")?,
@@ -658,7 +660,6 @@ fn recorded_rows(
                 },
                 coordinator_state: None,
                 space_state: SpaceState::of(&SpaceSnapshot::chat()),
-                worktree: None,
             };
             Ok((row.get::<_, i64>("position")?, chat))
         },

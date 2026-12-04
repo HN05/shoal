@@ -139,7 +139,7 @@ async fn a_space_below_keeps_a_merged_workspace_until_it_goes() {
         .spaces
         .create_workspace_below(
             &*f.manager,
-            f.workspace.repository().clone().into(),
+            f.workspace.repository_id().clone().into(),
             "child".into(),
             None,
             Default::default(),
@@ -240,7 +240,7 @@ async fn merged_cleanup_waits_for_grace_and_keeps_saved_agents_for_restore() {
     f.squash_merge();
     f.manager
         .write_local_config(
-            f.workspace.repository(),
+            f.workspace.repository_id(),
             Some(format!("{ENABLED}[cleanup]\ngrace_minutes = 600\n")),
         )
         .await
@@ -346,7 +346,7 @@ async fn unsaved_files_of_a_merged_workspace_go_into_its_checkpoint() {
     fs::write(f.workspace.path.join("two"), "edited\n").unwrap();
     fs::write(f.workspace.path.join("scratch"), "notes\n").unwrap();
     // The archive limit caps only an agent's checkpoint.
-    let repo = f.workspace.repository().clone();
+    let repo = f.workspace.repository_id().clone();
     (f.manager)
         .write_local_config(
             &repo,

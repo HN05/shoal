@@ -45,7 +45,7 @@ impl Spaces {
         let (initial, pr) = self.claim_workspace_items(selector).await?;
         let (repo, git) = daemon
             .repositories()
-            .lock_repository(crate::repository::Selector::from(initial.repository()))
+            .lock_repository(crate::repository::Selector::from(initial.repository_id()))
             .await?;
         let workspace = self.workspace_by_id(&initial.id).await?;
         let mode = match caller_execution {
@@ -117,7 +117,7 @@ impl Spaces {
                 );
                 super::availability::ensure_branch_available(
                     tx,
-                    workspace.repository(),
+                    workspace.repository_id(),
                     Some(intent.branch.as_str()),
                     Some(&workspace.id),
                 )?;

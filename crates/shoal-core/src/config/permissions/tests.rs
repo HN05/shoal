@@ -51,7 +51,7 @@ fn permissions_win_over_a_built_in_mode_default() {
 
 #[test]
 fn a_mode_of_the_user_and_a_space_without_one_have_the_key_defaults() {
-    let settings = settings("[modes.triage]\nkind = 'chat'\n", "");
+    let settings = settings("[modes.triage]\nworktree = false\n", "");
     let triage = resolve(&settings, mode(&"triage".into())).unwrap();
     let worker = resolve(&settings, mode(&"worker".into())).unwrap();
     assert_eq!(triage, worker);

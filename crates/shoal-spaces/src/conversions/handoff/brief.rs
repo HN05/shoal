@@ -16,7 +16,6 @@ pub fn told(space: &Space, leaving: Option<&Leaving>, taking: &Agent, listed: &[
 }
 
 fn taken_over(space: &Space, leaving: Option<&Leaving>, taking: &Agent) -> String {
-    let kind = space.kind();
     let from = match leaving {
         Some(leaving) => format!(" that {} started", leaving.agent),
         None => String::new(),
@@ -37,7 +36,7 @@ fn taken_over(space: &Space, leaving: Option<&Leaving>, taking: &Agent) -> Strin
         None => String::new(),
     };
     format!(
-        "Shoal handed the work of this {kind}, {}, over to you, {taking}: you continue work{from} in another agent tool. {place}{work}",
+        "Shoal handed the work of this space, {}, over to you, {taking}: you continue work{from} in another agent tool. {place}{work}",
         space.name
     )
 }
@@ -50,8 +49,7 @@ fn sessions(space: &Space, leaving: Option<&Leaving>, listed: &[Listed]) -> Stri
         None => "the files",
     };
     let mut text = format!(
-        "The earlier sessions are copied into this {}'s attached files as each tool wrote them, oldest first; what the tools printed in them may be stale against {stale} now.",
-        space.kind()
+        "The earlier sessions are copied into this space's attached files as each tool wrote them, oldest first; what the tools printed in them may be stale against {stale} now."
     );
     let first = leaving.and_then(|leaving| leaving.session.as_ref());
     for session in listed {

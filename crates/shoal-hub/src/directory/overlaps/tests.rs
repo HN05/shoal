@@ -16,9 +16,14 @@ const ISSUE: &str = "https://git.example.com/team/repo/issues/7";
 /// Space `id` of `machine`, below `parent` when given, working `issues`.
 fn listed(machine: &str, id: &str, parent: Option<&str>, issues: &[&str]) -> Listed {
     serde_json::from_value(json!({
-        "machine": machine, "reported_at": 0,
-        "id": id, "number": 1, "name": id, "kind": "chat", "status": "working",
-        "parent": parent, "items": assigned(issues),
+        "machine": machine,
+        "reported_at": 0,
+        "id": id,
+        "number": 1,
+        "name": id,
+        "status": "working",
+        "parent": parent,
+        "items": assigned(issues),
     }))
     .unwrap()
 }

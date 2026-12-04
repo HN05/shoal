@@ -206,10 +206,10 @@ fn repository_of<'a>(
     workspaces
         .iter()
         .find(|w| Some(&w.id) == space)
-        .and_then(|w| w.repository_id.as_ref())
+        .map(|w| w.repository_id())
         .or_else(|| {
             let chat = chats.iter().find(|chat| Some(&chat.id) == space);
-            chat.and_then(|chat| chat.repository_id.as_ref())
+            chat.and_then(|chat| chat.repository_id())
         })
         .or_else(|| item.repository_id())
 }
@@ -500,7 +500,7 @@ impl ItemExt for Item {
             | Self::ChatReady { chat, .. }
             | Self::ChatDone { chat } => ui::chat_mode_cell(chat),
             Self::Elsewhere { space, .. } => {
-                ui::space_mode_cell(space.space.kind(), space.space.mode.as_ref())
+                ui::space_mode_cell(space.space.worktree.is_some(), space.space.mode.as_ref())
             }
             _ => (String::new(), None),
         }

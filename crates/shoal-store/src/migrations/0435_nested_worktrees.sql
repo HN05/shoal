@@ -1,0 +1,2 @@
+-- An event and a reference to a space name the worktree the space has as a
+-- worktree object instead of its kind. The preparation rewrites them.

@@ -34,7 +34,7 @@ impl std::ops::Deref for LinkSpace {
 
 impl From<Workspace> for LinkSpace {
     fn from(workspace: Workspace) -> Self {
-        let repository = workspace.repository().clone();
+        let repository = workspace.repository_id().clone();
         Self {
             space: workspace.into(),
             repository,
@@ -49,7 +49,7 @@ impl LinkSpace {
     /// meanwhile; a chat without one is refused.
     pub fn own(space: Space) -> Result<Self> {
         let repository =
-            (space.repository_id.clone()).with_context(|| no_own_repository(&space.name))?;
+            (space.repository_id().cloned()).with_context(|| no_own_repository(&space.name))?;
         Ok(Self {
             space,
             repository,
@@ -85,7 +85,7 @@ impl LinkSpace {
     /// Whether the space records the items it opens and links: a chat
     /// without a repository acts in many and records none.
     pub fn keeps_links(&self) -> bool {
-        self.space.repository_id.is_some()
+        self.space.repository_id().is_some()
     }
 
     /// The branch whose merge conflicts a workspace's watch reports; a chat

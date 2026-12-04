@@ -71,7 +71,7 @@ impl Spaces {
     ) -> Result<Refreshed> {
         let (repo, _git) = daemon
             .repositories()
-            .lock_repository(crate::repository::Selector::from(workspace.repository()))
+            .lock_repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         let reserved = self
             .reserve_lifecycle(&workspace.id, WorkspaceState::Updating)
@@ -96,7 +96,7 @@ impl Spaces {
     /// for status to show. The refresh then goes on with the local default
     /// branch as the checkout has it.
     async fn sync_default_branch(&self, daemon: &dyn Daemon, workspace: &Workspace) {
-        let repository = (workspace.repository()).into();
+        let repository = (workspace.repository_id()).into();
         if let Err(error) = daemon.syncs().sync_repository(&repository).await {
             log!(
                 "refresh of {} goes on with the local default branch: {error:#}",

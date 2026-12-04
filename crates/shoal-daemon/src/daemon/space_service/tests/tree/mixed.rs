@@ -8,7 +8,7 @@ use crate::{
         Manager,
         test_support::{ProcessGroup, agent_process, manager, repository},
     },
-    model::{Space, SpaceKind, Workspace},
+    model::{Space, Workspace},
     removal::{InspectionPolicy, UnsavedWork},
     state::AgentState,
 };
@@ -127,10 +127,8 @@ async fn a_chat_below_a_workspace_decides_and_coordinates_for_the_spaces_below_i
     let (root, chat, worker, process) = mixed_tree(&manager, &repo.id).await;
     let listed = manager.spaces.workspace_by_id(&worker.id).await.unwrap();
     let parent = listed.parent.unwrap();
-    assert_eq!(
-        (parent.id.clone(), parent.kind()),
-        (chat.id.clone(), SpaceKind::Chat)
-    );
+    assert_eq!(parent.id, chat.id);
+    assert_eq!(parent.worktree, None);
     let children = manager
         .spaces
         .workspace_by_id(&root.id)
@@ -138,7 +136,7 @@ async fn a_chat_below_a_workspace_decides_and_coordinates_for_the_spaces_below_i
         .unwrap()
         .children;
     assert_eq!(children.len(), 1);
-    assert_eq!(children[0].kind(), SpaceKind::Chat);
+    assert_eq!(children[0].worktree, None);
     assert_eq!(
         manager.spaces.subtree(&root.id).await.unwrap(),
         [root.id.clone(), chat.id.clone(), worker.id.clone()]

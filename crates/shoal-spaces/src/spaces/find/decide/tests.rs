@@ -51,8 +51,13 @@ fn elsewhere(spaces: &[Listing<'_>]) -> HubView {
                 .map(|(role, url)| json!({"url": url, "role": role}))
                 .collect();
             json!({
-                "machine": "desktop", "reported_at": 0, "id": id, "number": number,
-                "name": id, "kind": "chat", "status": "waiting", "items": items,
+                "machine": "desktop",
+                "reported_at": 0,
+                "id": id,
+                "number": number,
+                "name": id,
+                "status": "waiting",
+                "items": items,
             })
         })
         .collect();

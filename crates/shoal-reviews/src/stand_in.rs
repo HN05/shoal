@@ -224,7 +224,6 @@ fn workspace(path: PathBuf) -> Workspace {
             "workspace": {"id": "workspace", "name": "fix-login", "branch": "fix-login"},
             "path": path,
         },
-        "kind": "workspace",
         "path": path,
         "branch": "fix-login",
         "state": "ready",

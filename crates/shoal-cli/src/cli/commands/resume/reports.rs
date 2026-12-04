@@ -175,16 +175,11 @@ pub(super) fn continuing(agent: impl Display) {
 }
 
 /// The user converted a converted space, so its agent's start needs no notice.
-pub(super) fn starting_changed(
-    agent: impl Display,
-    kind: crate::model::SpaceKind,
-    change: &Change,
-    forked: bool,
-) {
+pub(super) fn starting_changed(agent: impl Display, change: &Change, forked: bool) {
     match (change, forked) {
         (Change::Converted, _) => {}
         (Change::HandedOver(_), _) => {
-            eprintln!("shoal: starting a new {agent} session to take the {kind}'s work over")
+            eprintln!("shoal: starting a new {agent} session to take the space's work over")
         }
         (Change::Copied(_), true) => {
             eprintln!("shoal: starting {agent} from a fork of its session in the copy")
@@ -193,7 +188,7 @@ pub(super) fn starting_changed(
             eprintln!("shoal: starting a new {agent} session in the copy")
         }
         (Change::Moved, _) => {
-            eprintln!("shoal: starting a new {agent} session in the moved {kind}")
+            eprintln!("shoal: starting a new {agent} session in the moved space")
         }
     }
 }

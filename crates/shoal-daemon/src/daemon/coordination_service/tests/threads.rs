@@ -17,7 +17,7 @@ use crate::{
         notifications::AlertKind,
         scope::{Caller, ScopedExecution},
         test_support::{
-            away_of_kind_on_offline_machine, away_on_offline_machine, caller_in, manager,
+            away_on_offline_machine, away_with_worktree_on_offline_machine, caller_in, manager,
             repository, track_agent,
         },
         workspace_files::Attacher,
@@ -624,10 +624,11 @@ async fn a_thread_names_a_space_on_another_machine_as_the_hub_lists_it() {
 }
 
 /// Open a thread named "Unclear name" without a kind from `tree`'s
-/// parent towards the space `away` lists on its offline machine, as `kind`.
-async fn open_towards_offline(tree: &Tree, kind: &str) -> anyhow::Result<Thread> {
+/// parent towards the space `away` lists on its offline machine, which owns a
+/// worktree as `worktree` says.
+async fn open_towards_offline(tree: &Tree, worktree: bool) -> anyhow::Result<Thread> {
     let manager = &tree.manager;
-    away_of_kind_on_offline_machine(manager, Some(&tree.parent.id), kind).await;
+    away_with_worktree_on_offline_machine(manager, Some(&tree.parent.id), worktree).await;
     let away = SpaceSelector::Number(90.into());
     (manager.coordination.open_thread(
         &**manager,
@@ -642,10 +643,7 @@ async fn open_towards_offline(tree: &Tree, kind: &str) -> anyhow::Result<Thread>
 #[tokio::test]
 async fn a_thread_without_a_kind_is_refused_while_the_reviewing_machine_is_offline() {
     let tree = tree().await;
-    let error = format!(
-        "{:#}",
-        open_towards_offline(&tree, "workspace").await.unwrap_err()
-    );
+    let error = format!("{:#}", open_towards_offline(&tree, true).await.unwrap_err());
     assert!(error.contains("--kind question"), "{error}");
     let open = tree.manager.coordination.open_threads().await.unwrap();
     assert!(open.is_empty(), "{open:?}");
@@ -654,7 +652,7 @@ async fn a_thread_without_a_kind_is_refused_while_the_reviewing_machine_is_offli
 #[tokio::test]
 async fn a_thread_without_a_kind_to_a_chat_on_an_offline_machine_is_a_question() {
     let tree = tree().await;
-    let opened = open_towards_offline(&tree, "chat").await.unwrap();
+    let opened = open_towards_offline(&tree, false).await.unwrap();
     assert_eq!(opened.kind, ThreadKind::Question);
 }
 

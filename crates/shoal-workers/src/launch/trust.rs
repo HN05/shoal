@@ -194,7 +194,7 @@ async fn workspace_trust_paths(
         .and_then(|repos| {
             repos
                 .into_iter()
-                .find(|repo| repo.id == *workspace.repository())
+                .find(|repo| repo.id == *workspace.repository_id())
                 .context("workspace repository is missing")
         }) {
         Ok(repo) => file.launch_paths(Some(&repo), &workspace.path, added),

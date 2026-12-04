@@ -60,7 +60,7 @@ impl Spaces {
 /// repository, or a checkout without an origin on another machine.
 fn repository_of(located: &Located) -> Result<Option<Selector>> {
     match located {
-        Located::Here(space) => Ok(space.repository_id.clone().map(Selector::from)),
+        Located::Here(space) => Ok(space.repository_id().cloned().map(Selector::from)),
         Located::Elsewhere { space, .. } => (space.space.repository.as_ref())
             .and_then(|repository| repository.origin.clone())
             .map(crate::repository::named)

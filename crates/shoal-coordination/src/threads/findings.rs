@@ -31,7 +31,7 @@ use crate::{
 /// kept.
 pub fn changed(workspace: &Workspace) -> FollowUps {
     let spaces = BTreeSet::from([workspace.id.clone()]);
-    let kept = FollowUp::KeepCodeVersions(workspace.repository().clone(), spaces);
+    let kept = FollowUp::KeepCodeVersions(workspace.repository_id().clone(), spaces);
     FollowUps::wake(Wake::Threads).then(kept)
 }
 

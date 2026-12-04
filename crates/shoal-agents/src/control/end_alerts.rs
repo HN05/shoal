@@ -38,7 +38,7 @@ impl Agents {
         let exit = Exit {
             agent,
             space: space.number,
-            kind: space.kind(),
+            worktree: space.worktree().is_some(),
             exit_code,
             complete,
             oom_kills,

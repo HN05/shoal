@@ -227,7 +227,7 @@ async fn pr_cleanup_waits_for_a_poll_to_see_the_merge() {
 async fn completion_cleanup_waits_for_a_poll_to_see_a_done_chats_merge() {
     let following = following(true, json!([])).await;
     let manager = &following.manager;
-    let repository = following.workspace.repository().clone();
+    let repository = following.workspace.repository_id().clone();
     let chat = manager
         .start_chat(repository.into(), "merging".into(), "claude".into(), None)
         .await

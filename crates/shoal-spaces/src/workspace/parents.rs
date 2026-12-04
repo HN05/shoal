@@ -61,7 +61,7 @@ impl Spaces {
         copy: Option<&CopySource>,
     ) -> Result<(Space, Repository)> {
         let parent = self.space(selector).await?;
-        let repository = match (&parent.repository_id, copy) {
+        let repository = match (parent.repository_id(), copy) {
             (Some(own), _) => own.clone(),
             (None, Some(copy)) => self.copied_repository(copy).await?,
             (None, None) => bail!(

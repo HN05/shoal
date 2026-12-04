@@ -100,9 +100,13 @@ fn described(space: &Space) -> String {
         Err(chat) => chat.agent.as_ref().map(ToString::to_string),
         Ok(_) => (space.space_state.agent.runs()).then(|| "agent running".to_owned()),
     };
+    let label = match space.worktree() {
+        Some(_) => "workspace",
+        None => "chat",
+    };
     match agent {
-        Some(agent) => format!("{}, {agent}", space.kind()),
-        None => space.kind().to_string(),
+        Some(agent) => format!("{label}, {agent}"),
+        None => label.to_owned(),
     }
 }
 

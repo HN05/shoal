@@ -68,7 +68,7 @@ impl Spaces {
             .find(|w| w.path == path)
         {
             ensure!(
-                workspace.repository() == &repo.id
+                workspace.repository_id() == &repo.id
                     && workspace.branch().map(BranchName::as_str) == Some(branch.as_str()),
                 "worktree no longer matches its recorded repository or branch"
             );

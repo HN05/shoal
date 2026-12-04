@@ -1,6 +1,6 @@
 use super::{Local, Placer, Reason, SkippedBy};
 use crate::placement::snapshot::{
-    AgentStart, Capacity, Kind, Launches, Lifetime, Machine, Mode, Request, Snapshot, Weight,
+    AgentStart, Capacity, Launches, Lifetime, Machine, Mode, Request, Snapshot, Weight,
 };
 
 /// A chat start on the hub that launches `agents`.
@@ -30,7 +30,7 @@ fn snapshot(agents: &[&str]) -> Snapshot {
                     default_agent: None,
                     modes: vec![Mode {
                         name: "chat".into(),
-                        kind: Kind::Chat,
+                        worktree: false,
                         repository: false,
                         label: None,
                         weight: Weight::Light,

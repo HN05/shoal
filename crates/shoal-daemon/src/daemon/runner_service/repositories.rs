@@ -92,7 +92,10 @@ impl Manager {
                 repository: None,
             }) => {
                 let space = self.spaces.space(&space).await;
-                space.context("find the space to act in")?.repository_id
+                space
+                    .context("find the space to act in")?
+                    .repository_id()
+                    .cloned()
             }
         })
     }

@@ -57,7 +57,7 @@ async fn a_workspace_has_its_own_tmpdir_until_it_is_removed() {
     let hooks = (manager.spaces.hook_environment(
         &*manager,
         &workspace,
-        Some(workspace.repository()),
+        Some(workspace.repository_id()),
         &settings,
     ))
     .await

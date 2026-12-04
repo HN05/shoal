@@ -17,7 +17,7 @@ use crate::daemon::{
     workspace_files::Attacher,
 };
 use crate::forge::items::{link::LinkKind, reference::ItemInput};
-use crate::model::{Relation, Repository, SpaceKind};
+use crate::model::{Relation, Repository};
 use crate::state::BlockerKind;
 
 /// A registered repository whose origin is a Forgejo forge where open issue
@@ -83,7 +83,7 @@ impl Forge {
     /// The queue entry of the chat `launched` started, as the queue reads it
     /// now.
     async fn entry(&self, launched: &Launched) -> QueueEntry {
-        assert_eq!(launched.space.kind(), SpaceKind::Chat);
+        assert!(launched.space.worktree().is_none());
         let id = &launched.entry.as_ref().unwrap().id;
         let entries = self.manager.agents.queue_entries(&*self.manager).await;
         (entries.unwrap().into_iter())
@@ -191,7 +191,7 @@ async fn a_chat_without_a_repository_names_an_issue_blocker_by_its_url() {
     assert!(format!("{error:#}").contains("issue URL"), "{error:#}");
     let master = master(forge.issue(41)).await.unwrap();
 
-    assert_eq!(master.space.repository_id, None);
+    assert_eq!(master.space.repository_id().cloned(), None);
     assert_eq!(forge.entry(&master).await.blockers, [forge.issue(41)]);
 }
 

@@ -256,7 +256,7 @@ impl Coordination {
         // A name may repeat, so the space's ID binds the approval.
         let removal = format!("remove {} ({}), which the user holds", space.name, space.id);
         let action = Action {
-            repository: space.repository_id.as_ref().cloned(),
+            repository: space.repository_id().cloned(),
             ..Action::new(PermissionKey::UserHolds, removal)
         };
         match takes {

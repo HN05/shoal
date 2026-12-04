@@ -90,7 +90,7 @@ async fn busy_request(priority: u8, from_space: bool) -> (Fixture, bool) {
         Ok(())
     });
     prioritized.await.unwrap();
-    let repository = fixture.workspace.repository().clone();
+    let repository = fixture.workspace.repository_id().clone();
     let other = manager.create_workspace(&repository, "other".into(), None, None, None);
     let other = other.await.unwrap();
     let request = shoal_protocol::resources::ResourceRequest {

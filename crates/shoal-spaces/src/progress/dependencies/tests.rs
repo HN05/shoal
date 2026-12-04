@@ -384,8 +384,12 @@ fn hub_view(works: &[(&str, &str)]) -> shoal_protocol::hub::directory::HubView {
     let spaces: Vec<_> = (works.iter())
         .map(|(machine, issue)| {
             serde_json::json!({
-                "machine": machine, "reported_at": 0, "id": format!("{machine}-space"),
-                "number": 9, "name": "work", "kind": "chat", "status": "working",
+                "machine": machine,
+                "reported_at": 0,
+                "id": format!("{machine}-space"),
+                "number": 9,
+                "name": "work",
+                "status": "working",
                 "items": [{"url": issue, "role": "assigned"}],
             })
         })

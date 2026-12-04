@@ -196,7 +196,7 @@ impl Spaces {
         }
         let repo = daemon
             .repositories()
-            .repository(crate::repository::Selector::from(workspace.repository()))
+            .repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         git::default_branch::resolve(&repo.path, DefaultBranchLookup::Cached)
             .await

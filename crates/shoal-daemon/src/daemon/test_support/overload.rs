@@ -166,7 +166,7 @@ pub async fn chat_fixture(
     manager: &Manager,
     workspace: &crate::model::Workspace,
 ) -> (crate::model::Space, PathBuf) {
-    let repository = workspace.repository().clone();
+    let repository = workspace.repository_id().clone();
     let checkout = (manager.repositories.repository(repository.clone()))
         .await
         .unwrap()

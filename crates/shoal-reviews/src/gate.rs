@@ -310,7 +310,7 @@ async fn is_gated(daemon: &dyn Daemon, request: &ApprovalRequest) -> Result<bool
         return Ok(false);
     }
     let space = daemon.spaces().space(&request.space_id).await?;
-    let repository = (request.repository_id.as_ref()).or(space.repository_id.as_ref());
+    let repository = (request.repository_id.as_ref()).or(space.repository_id());
     let permissions = daemon
         .permissions()
         .permissions(&request.space_id, repository)

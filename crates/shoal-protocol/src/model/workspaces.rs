@@ -1,5 +1,5 @@
 //! Workspace records and the commit, copy or branch they start from.
-use super::{QueuedJob, Space, SpaceLinks, Workdir};
+use super::{QueuedJob, Space, SpaceLinks, SpaceRepository, Workdir};
 use crate::space_names::SpaceName;
 use crate::space_state::{SpaceSnapshot, SpaceState};
 use crate::state::WorkspaceState;
@@ -11,8 +11,8 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_refs::{BranchName, CommitId};
 use std::path::{Path, PathBuf};
 
-/// A workspace: a space with a worktree of its own.
-pub type Workspace = Space<Worktree>;
+/// A workspace: a space with a worktree of its own in its repository.
+pub type Workspace = Space<SpaceRepository<Worktree>>;
 
 /// What only a workspace has: the worktree it owns, with its branch and how
 /// it was made and set up.
@@ -325,6 +325,11 @@ impl Workspace {
         assigned.then_some(number)
     }
 
+    /// Its repository, which every workspace has.
+    pub fn repository_id(&self) -> &RepositoryId {
+        &self.repository.id
+    }
+
     /// A new workspace's record, with an ID of its own.
     pub fn new_record(
         repository_id: RepositoryId,
@@ -358,7 +363,6 @@ impl Workspace {
             id,
             number: SpaceNumber::default(),
             name,
-            repository_id: Some(repository_id),
             mode: None,
             narrowing: Default::default(),
             links: SpaceLinks::default(),
@@ -382,28 +386,26 @@ impl Workspace {
             children: Vec::new(),
             workdir,
             space_state: SpaceState::of(&SpaceSnapshot::workspace(state)),
-            worktree: Worktree {
-                path,
-                head,
-                copied_from: None,
-                state,
-                error: None,
-                checkout: Checkout::UNRECORDED,
-                latest_review: None,
-                setup_skipped: false,
-                preparation_waits: None,
-                base_workspace: None,
-                builds_on: None,
-                stacked_workspaces: Vec::new(),
-                usage: None,
-                job: None,
+            repository: SpaceRepository {
+                id: repository_id,
+                worktree: Worktree {
+                    path,
+                    head,
+                    copied_from: None,
+                    state,
+                    error: None,
+                    checkout: Checkout::UNRECORDED,
+                    latest_review: None,
+                    setup_skipped: false,
+                    preparation_waits: None,
+                    base_workspace: None,
+                    builds_on: None,
+                    stacked_workspaces: Vec::new(),
+                    usage: None,
+                    job: None,
+                },
             },
         }
-    }
-
-    /// Its repository, which every workspace has.
-    pub fn repository(&self) -> &RepositoryId {
-        (self.repository_id.as_ref()).expect("a workspace belongs to a repository")
     }
 
     /// The reference other records give to it.

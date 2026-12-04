@@ -158,7 +158,7 @@ fn in_savepoint<T>(db: &Connection, record: impl FnOnce() -> Result<T>) -> Resul
 
 /// The row in `spaces`, with the workspace whose worktree a space without
 /// one runs in, or its `root_dir`.
-fn space<P: shoal_protocol::model::WorktreePart>(
+fn space<P: shoal_protocol::model::RepositoryPart>(
     db: &Connection,
     space: &Space<P>,
     (within, root_dir): (Option<&SpaceId>, Option<&str>),
@@ -170,7 +170,7 @@ fn space<P: shoal_protocol::model::WorktreePart>(
             RETURNING number",
         params![
             space.id,
-            space.repository_id,
+            space.repository.repository_id(),
             Json::<crate::space_records::SpaceRecord>::new(crate::space_records::StoredSpace {
                 name: space.name.clone(),
                 mode: space.mode.clone(),

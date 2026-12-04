@@ -80,7 +80,7 @@ async fn blockers_name_existing_work_other_than_the_launch() {
     }
     assert!(live(&fixture).await.is_empty());
     // The CLI checks them before any prompt.
-    let repository = Some(own.repository());
+    let repository = Some(own.repository_id());
     let check = async |name| {
         let blockers = vec![space(&fixture, name).await];
         fixture.agents.check_blockers(repository, blockers).await

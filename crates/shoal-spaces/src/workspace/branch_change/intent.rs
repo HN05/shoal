@@ -93,7 +93,7 @@ impl Spaces {
         intent: BranchIntent,
     ) -> Result<()> {
         let id = workspace.id.clone();
-        let repository_id = workspace.repository_id.clone();
+        let repository_id = Some(workspace.repository_id().clone());
         let old_base = git::local_ref(workspace.require_branch("renaming a branch")?);
         self.store
             .write(move |tx| {

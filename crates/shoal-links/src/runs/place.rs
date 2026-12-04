@@ -155,7 +155,8 @@ impl Links {
             .spaces()
             .space(selector)
             .await?
-            .repository_id
+            .repository_id()
+            .cloned()
             .as_ref()
             .is_none()
         {

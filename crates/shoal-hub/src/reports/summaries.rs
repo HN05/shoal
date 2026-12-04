@@ -100,7 +100,7 @@ impl Hub {
         let mut unfinished = daemon.spaces().unfinished_branches().await?;
         let mut summaries = HashMap::new();
         for space in spaces {
-            let repository = (space.repository_id.as_ref())
+            let repository = (space.repository_id())
                 .and_then(|id| repositories.iter().find(|repository| &repository.id == id));
             let repository = match repository {
                 Some(repository) => Some(origins.of(repository).await),
@@ -148,7 +148,7 @@ impl Hub {
         daemon: &dyn Daemon,
         space: &Space,
     ) -> Option<Permissions> {
-        let repository = space.repository_id.as_ref();
+        let repository = space.repository_id();
         match daemon
             .permissions()
             .space_permissions(&space.id, repository)

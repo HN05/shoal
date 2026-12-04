@@ -272,6 +272,6 @@ fn tmp_dir(
     workspace: &Workspace,
 ) -> Option<std::path::PathBuf> {
     (repositories.iter())
-        .find(|repository| Some(&repository.id) == workspace.repository_id.as_ref())
+        .find(|repository| Some(&repository.id) == Some(workspace.repository_id()))
         .map(|repository| shoal_core::tmp_dirs::locate(repository, &workspace.id))
 }

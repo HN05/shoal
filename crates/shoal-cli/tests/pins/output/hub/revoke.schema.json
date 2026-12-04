@@ -213,13 +213,6 @@
       ],
       "type": "object"
     },
-    "Kind": {
-      "enum": [
-        "workspace",
-        "chat"
-      ],
-      "type": "string"
-    },
     "Member": {
       "properties": {
         "availability": {
@@ -338,9 +331,6 @@
     },
     "Mode": {
       "properties": {
-        "kind": {
-          "$ref": "#/$defs/Kind"
-        },
         "label": {
           "type": [
             "string",
@@ -355,11 +345,14 @@
         },
         "weight": {
           "$ref": "#/$defs/Weight"
+        },
+        "worktree": {
+          "type": "boolean"
         }
       },
       "required": [
         "name",
-        "kind",
+        "worktree",
         "repository",
         "weight"
       ],

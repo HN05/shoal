@@ -2,8 +2,8 @@ use super::Balanced;
 use crate::placement::{
     Placer, Reason, Skipped, SkippedBy,
     snapshot::{
-        AgentStart, Capacity, DEMAND_WINDOW, Demand, Exclusive, Kind, Launches, Lifetime, Machine,
-        Mode, Registered, Request, Snapshot, Weight,
+        AgentStart, Capacity, DEMAND_WINDOW, Demand, Exclusive, Launches, Lifetime, Machine, Mode,
+        Registered, Request, Snapshot, Weight,
     },
 };
 
@@ -56,9 +56,9 @@ fn registered(agents: &[&str]) -> Registered {
 /// Settings that launch `agents`, with the modes `heavy` and `light` in a
 /// repository, and `chat`, a light one without.
 fn launches(agents: &[&str]) -> Launches {
-    let mode = |name: &str, kind, repository, weight| Mode {
+    let mode = |name: &str, worktree, repository, weight| Mode {
         name: name.into(),
-        kind,
+        worktree,
         repository,
         label: None,
         weight,
@@ -67,9 +67,9 @@ fn launches(agents: &[&str]) -> Launches {
         agents: agents.iter().map(|agent| (*agent).into()).collect(),
         default_agent: None,
         modes: vec![
-            mode("heavy", Kind::Workspace, true, Weight::Heavy),
-            mode("light", Kind::Chat, true, Weight::Light),
-            mode("chat", Kind::Chat, false, Weight::Light),
+            mode("heavy", true, true, Weight::Heavy),
+            mode("light", false, true, Weight::Light),
+            mode("chat", false, false, Weight::Light),
         ],
     }
 }
@@ -647,7 +647,7 @@ fn a_start_takes_the_weight_of_the_mode_each_machine_resolves() {
                 let modes = &mut capacity.repositories[0].launches.modes;
                 modes.push(Mode {
                     name: "review".into(),
-                    kind: Kind::Chat,
+                    worktree: false,
                     repository: true,
                     label: None,
                     weight,

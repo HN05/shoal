@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Space, WorktreePart};
+use super::{RepositoryPart, Space};
 
 /// Whether a list, the inbox or a picker shows the hidden spaces.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -37,7 +37,7 @@ impl HiddenSpaces {
     }
 
     /// Keep only the `spaces` a list showing this shows.
-    pub fn retain<W: WorktreePart>(self, spaces: &mut Vec<Space<W>>) {
+    pub fn retain<W: RepositoryPart>(self, spaces: &mut Vec<Space<W>>) {
         spaces.retain(|space| self.shows(space.hidden));
     }
 }

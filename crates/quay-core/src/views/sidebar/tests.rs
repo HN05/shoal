@@ -40,7 +40,9 @@ fn titles(sidebar: &Sidebar) -> Vec<String> {
 #[test]
 fn projects_come_by_their_latest_use() {
     let mut other = workspace("w2", 2, "b", 0);
-    other.space.repository_id = Some("r2".into());
+    other.space.repository = Some(shoal_protocol::model::SpaceRepository::without_worktree(
+        "r2".into(),
+    ));
     let model = model_with(vec![
         Record::Repository(repository("r2", "older", 0)),
         space(workspace("w1", 1, "a", 0)),

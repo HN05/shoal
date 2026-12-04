@@ -44,8 +44,14 @@ fn machine(name: &str, connected: bool) -> Member {
 /// The space `name` of `machine`, which reports `running` running there.
 fn listed(name: &str, running: Option<&str>, machine: &Member) -> (Listed, Member) {
     let listed = serde_json::from_value(serde_json::json!({
-        "machine": machine.id, "id": name, "number": 7, "name": name, "kind": "workspace",
-        "status": "working", "running": running, "reported_at": 0,
+        "machine": machine.id,
+        "id": name,
+        "number": 7,
+        "name": name,
+        "status": "working",
+        "running": running,
+        "reported_at": 0,
+        "worktree": {},
     }));
     (listed.unwrap(), machine.clone())
 }

@@ -89,6 +89,7 @@ impl Spaces {
             let stacked = self
                 .workspace_by_id(target)
                 .await?
+                .repository
                 .worktree
                 .stacked_workspaces;
             ids.extend(stacked.into_iter().map(|stacked| stacked.id));
@@ -162,7 +163,7 @@ impl Spaces {
             None => {
                 let repo = daemon
                     .repositories()
-                    .repository(crate::repository::Selector::from(base.repository()))
+                    .repository(crate::repository::Selector::from(base.repository_id()))
                     .await?;
                 let default = default_branch::resolve(&repo.path, DefaultBranchLookup::Cached);
                 RestackParts {
@@ -188,7 +189,7 @@ impl Spaces {
                 .await?
                 .and_then(|space| space.into_workspace().ok())
             {
-                Some(workspace) => workspace.worktree.base_workspace,
+                Some(workspace) => workspace.repository.worktree.base_workspace,
                 None => None,
             };
             bases.push(base.id);

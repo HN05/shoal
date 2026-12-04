@@ -85,7 +85,7 @@ impl Spaces {
         };
         let removed = RemovedSpace {
             space_id: workspace.id.clone(),
-            repository_id: workspace.repository_id.clone(),
+            repository_id: Some(workspace.repository_id().clone()),
             name: workspace.name.clone(),
             expires_at: checkpoint.expires_at,
             parent,
@@ -95,7 +95,7 @@ impl Spaces {
             session_files,
             cause,
             removed_at: UnixTime::now(),
-            kind: kept_workspace(&workspace.worktree, checkpoint),
+            kind: kept_workspace(&workspace.repository.worktree, checkpoint),
         };
         let record = removed.clone();
         self.store
@@ -152,9 +152,10 @@ impl Spaces {
             Some(parent) => Some(parent),
             None => daemon.hub().parent_elsewhere(&space.id).await?,
         };
+        let repository_id = space.repository_id().cloned();
         Ok(RemovedSpace {
             space_id: space.id,
-            repository_id: space.repository_id,
+            repository_id,
             name: space.name,
             parent,
             links: space.links,

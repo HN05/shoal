@@ -26,7 +26,7 @@ use crate::{
             reference::{ItemInput, ItemRef},
         },
     },
-    model::{Repository, SpaceKind},
+    model::Repository,
 };
 
 /// What a start that settles its launch goes on to start.
@@ -220,7 +220,8 @@ pub enum SpacePurpose {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ModeOption {
     pub name: ModeName,
-    pub kind: SpaceKind,
+    /// Whether it opens a worktree for the space.
+    pub worktree: bool,
     /// Whether the space has a repository; only a master session has none.
     pub repository: bool,
 }

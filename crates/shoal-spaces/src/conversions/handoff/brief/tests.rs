@@ -34,7 +34,9 @@ fn chat() -> Space {
         completion: None,
         coordinator_state: None,
         disposable: false,
-        worktree: None,
+        repository: Some(crate::model::SpaceRepository::without_worktree(
+            "repo".into(),
+        )),
         ..workspace()
     };
     chat.links = Default::default();
@@ -81,14 +83,7 @@ fn the_new_tool_learns_the_space_and_where_each_session_is_copied() {
     let [space, sessions] = told.split("\n\n").collect::<Vec<_>>()[..] else {
         panic!("two paragraphs: {told}");
     };
-    for fact in [
-        "workspace",
-        "login",
-        "claude",
-        "/work/fix-login",
-        "fix-login",
-        ISSUE,
-    ] {
+    for fact in ["login", "claude", "/work/fix-login", "fix-login", ISSUE] {
         assert!(space.contains(fact), "{fact}: {space}");
     }
     let lines: Vec<_> = sessions.lines().skip(1).collect();
@@ -121,7 +116,7 @@ fn a_space_without_sessions_or_an_agent_is_told_only_what_it_is() {
     let told = told(&chat(), None, &"codex".into(), &[]);
     assert!(!told.contains("\n\n"), "{told}");
     assert!(
-        told.contains("/repos/repo") && told.contains("chat"),
+        told.contains("/repos/repo") && told.contains("this space"),
         "{told}"
     );
     assert!(!told.contains("started"), "{told}");

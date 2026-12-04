@@ -1,18 +1,15 @@
 use super::super::checks::carried_spaces;
 use super::*;
-use crate::model::{RefWorktree, Space, SpaceKind, SpaceRef, Spaces};
+use crate::model::{RefWorktree, Space, SpaceRef, Spaces};
 use shoal_core::transfer::Carrying;
 use shoal_protocol::removal::SpaceRemovalCheck;
 
 /// A reference to the workspace or chat `id`.
-fn reference(id: &str, kind: SpaceKind) -> SpaceRef {
+fn reference(id: &str, worktree: bool) -> SpaceRef {
     SpaceRef {
         id: id.into(),
         name: id.into(),
-        worktree: match kind {
-            SpaceKind::Workspace => Some(RefWorktree { branch: None }),
-            SpaceKind::Chat => None,
-        },
+        worktree: worktree.then_some(RefWorktree { branch: None }),
     }
 }
 
@@ -22,9 +19,9 @@ fn chat(id: &str, parent: Option<&str>) -> Space {
     let chat: Space = serde_json::from_value(serde_json::json!({
         "id": id, "repository_id": "repo", "name": id, "agent": "claude",
         "started_at": 0, "session": "session",
-        "parent": parent.map(|parent| reference(parent, SpaceKind::Workspace)),
+        "parent": parent.map(|parent| reference(parent, true)),
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
+        "workdir": {"kind": "checkout", "path": "/repo"},
     }))
     .unwrap();
     chat
@@ -40,7 +37,7 @@ fn workspace(id: &str, parent: Option<&str>) -> Space {
         crate::state::WorkspaceState::Ready,
     );
     workspace.id = id.into();
-    workspace.parent = parent.map(|parent| reference(parent, SpaceKind::Workspace));
+    workspace.parent = parent.map(|parent| reference(parent, true));
     workspace.into()
 }
 

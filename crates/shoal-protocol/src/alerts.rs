@@ -469,14 +469,14 @@ pub struct Cleared {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Reached {
     /// The spaces whose agent runs.
-    pub now: Vec<ReachedSpace>,
+    pub now: Vec<Recipient>,
     /// The spaces whose agent is stopped, queued, waits for its restore or
     /// has a wrapper waiting to reattach.
-    pub on_start: Vec<ReachedSpace>,
+    pub on_start: Vec<Recipient>,
     /// The space without an agent, where the message waits for one to
     /// start; never one a message to every agent reaches.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub without_agent: Vec<ReachedSpace>,
+    pub without_agent: Vec<Recipient>,
     /// The spaces that refused the message, such as one whose unread
     /// messages are full, which the others still received.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -492,19 +492,11 @@ impl Reached {
     }
 }
 
-/// A space a message reached, with the kind people read.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct ReachedSpace {
-    #[serde(flatten)]
-    pub space: Recipient,
-    pub kind: crate::model::SpaceKind,
-}
-
 /// A space that refused a message, with why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RefusedSpace {
     #[serde(flatten)]
-    pub space: ReachedSpace,
+    pub space: Recipient,
     pub error: String,
 }
 

@@ -10,12 +10,22 @@ fn a_kept_tree_reads_back_with_its_machines_and_parents() {
             "joined_at": 1, "last_seen": 2, "connected": true, "hub": false,
         }],
         "spaces": [{
-            "machine": "laptop", "id": "child", "number": 4, "name": "child",
-            "kind": "workspace", "parent": "coordinator", "status": "working",
+            "machine": "laptop",
+            "id": "child",
+            "number": 4,
+            "name": "child",
+            "parent": "coordinator",
+            "status": "working",
             "reported_at": 3,
+            "worktree": {},
         }, {
-            "machine": "laptop", "id": "going", "number": 5, "name": "going",
-            "kind": "workspace", "status": "removing", "reported_at": 3,
+            "machine": "laptop",
+            "id": "going",
+            "number": 5,
+            "name": "going",
+            "status": "removing",
+            "reported_at": 3,
+            "worktree": {},
         }],
     }))
     .unwrap();
@@ -40,21 +50,35 @@ fn a_kept_tree_reads_back_with_its_machines_and_parents() {
 pub(super) fn trees() -> Vec<Known> {
     let unready = (ListStatus::ALL.iter()).enumerate().map(|(index, status)| {
         json!({
-            "id": format!("space-{index}"), "number": index + 10, "name": "going",
-            "kind": "chat", "repository": null, "parent": null, "machine": "laptop",
+            "id": format!("space-{index}"),
+            "number": index + 10,
+            "name": "going",
+            "repository": null,
+            "parent": null,
+            "machine": "laptop",
             "unready": status,
         })
     });
     let ready = json!({
-        "id": "child", "number": 4, "name": "child", "kind": "workspace", "branch": "child",
+        "id": "child",
+        "number": 4,
+        "name": "child",
         "repository": {"origin": "git@forge.example:team/repo.git",
             "url": "https://forge.example/team/repo.git", "name": "repo"},
-        "parent": "coordinator", "machine": "laptop", "unready": null,
+        "parent": "coordinator",
+        "machine": "laptop",
+        "unready": null,
+        "worktree": {"branch": "child"},
     });
     let bare_repository = json!({
-        "id": "other", "number": 5, "name": "other", "kind": "workspace",
-        "repository": {"name": "local"}, "parent": null, "machine": "desk",
+        "id": "other",
+        "number": 5,
+        "name": "other",
+        "repository": {"name": "local"},
+        "parent": null,
+        "machine": "desk",
         "unready": null,
+        "worktree": {},
     });
     let spaces: Vec<_> = [ready, bare_repository]
         .into_iter()

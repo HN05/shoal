@@ -19,7 +19,7 @@ use crate::{
         },
     },
     git::{self, default_branch::DefaultBranchLookup},
-    model::{Repository, SpaceKind},
+    model::Repository,
     scope::Caller,
 };
 use shoal_core::launches::{
@@ -96,7 +96,7 @@ impl Spaces {
             return Ok(ItemContext::Checkout(repo.id.clone()));
         };
         let own = self.find_space(&id).await?;
-        let without = own.is_none_or(|space| space.repository_id.is_none());
+        let without = own.is_none_or(|space| space.repository_id().is_none());
         Ok(ItemContext::Space {
             space: SpaceSelector::id(&id),
             repository: without.then(|| repo.id.clone()),
@@ -113,8 +113,8 @@ impl Spaces {
         let Some(mode) = &launch.mode else {
             return Ok(false);
         };
-        let (kind, _) = self.launch_kind(daemon, launch, mode, caller).await?;
-        Ok(kind == SpaceKind::Chat)
+        let space = self.launch_mode_space(daemon, launch, mode, caller).await?;
+        Ok(!space.worktree)
     }
 
     /// Links it as related. The space started whatever happens here, so a

@@ -40,7 +40,7 @@ pub(super) async fn start_changed<C: Prints<Started>>(
     let forks = shoal_workers::resume::launch::forks(&ctx.paths, space, &change, &session.agent);
     let forks = forks.await?;
     let fork = session.session.clone().filter(|_| forks);
-    reports::starting_changed(&session.agent, space.kind(), &change, fork.is_some());
+    reports::starting_changed(&session.agent, &change, fork.is_some());
     let start = ChangedStart {
         told: change.told(space, fork.is_some(), session.ending().mid_turn(), handoff),
         session,

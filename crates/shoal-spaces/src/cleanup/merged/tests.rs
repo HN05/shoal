@@ -237,7 +237,7 @@ async fn holds_waiting_threads_running_work_and_unsaved_state_retain_a_merged_wo
     );
     fs::remove_dir_all(nested).unwrap();
 
-    let repo = f.workspace.repository().clone();
+    let repo = f.workspace.repository_id().clone();
 
     manager
         .write_local_config(&repo, Some("[cleanup.merged]\nenabled = false\n".into()))

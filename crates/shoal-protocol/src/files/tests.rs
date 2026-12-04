@@ -6,7 +6,6 @@ fn file(id: i64, name: &str) -> AttachedFile {
         space: AttachedTo {
             id: "w".into(),
             name: "audit".into(),
-            kind: crate::model::SpaceKind::Workspace,
         },
         source: FileSource::Result,
         name: name.into(),

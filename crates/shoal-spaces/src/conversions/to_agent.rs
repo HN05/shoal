@@ -102,7 +102,7 @@ impl Spaces {
             return Ok(());
         }
         let space = self.space(&SpaceSelector::id(id)).await?;
-        let repository = space.repository_id.clone();
+        let repository = space.repository_id().cloned();
         (daemon.coordination().ensure_change_held(
             daemon.coordination_daemon(),
             caller,

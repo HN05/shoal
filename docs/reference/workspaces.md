@@ -554,9 +554,11 @@ does not know, has no `path` and no files. One whose files could not be looked
 for says why in `error`. Sessions the agents' hooks never reported, such as
 those before a `/clear`, are not listed.
 
-The space records of `list --json` and `status --json` name their `kind`. Their
-`workdir` says where the space's agent works, with its `path` and its own
-`kind`:
+The space records of `list --json` and `status --json` give their
+`repository_id`, null for a space without a repository. A space with a
+worktree adds the worktree's fields, such as `path`, `branch` and `state`.
+Their `workdir` says where the space's agent works, with its `path` and its
+own `kind`:
 
 - `worktree`, with the `workspace` that owns it, for a workspace and for a chat
   in a workspace's worktree;

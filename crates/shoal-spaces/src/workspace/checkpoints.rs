@@ -34,7 +34,7 @@ impl Spaces {
         // A repository move holds this gate; the workspace may have moved.
         let (_repo, _git) = daemon
             .repositories()
-            .lock_repository(crate::repository::Selector::from(workspace.repository()))
+            .lock_repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         let workspace = self.workspace_by_id(&workspace.id).await?;
         crate::target_checks::checkpointed(workspace.state).require()?;
@@ -59,7 +59,7 @@ impl Spaces {
         // A repository move holds this gate; the workspace may have moved.
         let Ok((_repo, _git)) = daemon
             .repositories()
-            .lock_repository(crate::repository::Selector::from(workspace.repository()))
+            .lock_repository(crate::repository::Selector::from(workspace.repository_id()))
             .await
         else {
             return;
@@ -131,7 +131,7 @@ impl Spaces {
         let created_at = UnixTime::now();
         Ok(Checkpoint {
             workspace_id: workspace.id.clone(),
-            repository_id: workspace.repository().clone(),
+            repository_id: workspace.repository_id().clone(),
             number: CheckpointNumber::default(),
             name,
             cause,
@@ -176,7 +176,7 @@ impl Spaces {
         // A repository move holds this gate; the workspace may have moved.
         let (repo, _git) = daemon
             .repositories()
-            .lock_repository(crate::repository::Selector::from(workspace.repository()))
+            .lock_repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         let workspace = self.workspace_by_id(&workspace.id).await?;
         self.verify_worktree(daemon, &workspace).await?;
@@ -223,7 +223,7 @@ impl Spaces {
         };
         let repo = daemon
             .repositories()
-            .repository(crate::repository::Selector::from(workspace.repository()))
+            .repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         if !keeps_same(&repo.path, &latest, next).await? {
             return Ok(None);
@@ -321,7 +321,7 @@ impl Spaces {
             "checkpoint {} could not keep the workspace's unsaved files; commit or remove them first",
             replaced.number
         );
-        let _git = self.gates.lock_git(workspace.repository()).await;
+        let _git = self.gates.lock_git(workspace.repository_id()).await;
         git::checkpoint::rewind(
             &workspace.path,
             checkpoint.head.as_str(),

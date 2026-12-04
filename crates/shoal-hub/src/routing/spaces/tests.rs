@@ -73,8 +73,13 @@ fn directory() -> Directory {
     };
     let space = |machine: &str, id: &str, number: u64, parent: Option<&str>| {
         json!({
-            "machine": machine, "id": id, "number": number, "name": id,
-            "kind": "chat", "status": "working", "parent": parent, "reported_at": 0,
+            "machine": machine,
+            "id": id,
+            "number": number,
+            "name": id,
+            "status": "working",
+            "parent": parent,
+            "reported_at": 0,
         })
     };
     serde_json::from_value(json!({

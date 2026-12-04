@@ -306,18 +306,19 @@ pub async fn configure(manager: &Manager, text: &str) {
 /// Make the daemon the hub, with the chat `away`, number 90, below
 /// `parent`, on its offline member machine `desk`.
 pub async fn away_on_offline_machine(manager: &Manager, parent: Option<&SpaceId>) {
-    away_of_kind_on_offline_machine(manager, parent, "chat").await;
+    away_with_worktree_on_offline_machine(manager, parent, false).await;
 }
 
-/// [`away_on_offline_machine`], with `away` a space of `kind`.
-pub async fn away_of_kind_on_offline_machine(
+/// [`away_on_offline_machine`], with `away` owning a worktree as
+/// `worktree` says.
+pub async fn away_with_worktree_on_offline_machine(
     manager: &Manager,
     parent: Option<&SpaceId>,
-    kind: &str,
+    worktree: bool,
 ) {
     configure(manager, "[machine.hub]\nenabled = true\n").await;
     let away = serde_json::json!({
-        "name": "away", "kind": kind,
+        "name": "away", "worktree": worktree.then(|| serde_json::json!({})),
         "status": "working", "agent": true, "parent": parent,
     });
     (manager.store)
@@ -552,15 +553,13 @@ pub(crate) async fn answer(
     .unwrap()
 }
 
-/// The names of the spaces of `kind` an alert reached.
-pub fn names(
-    spaces: &[shoal_protocol::alerts::ReachedSpace],
-    kind: crate::model::SpaceKind,
-) -> Vec<&str> {
-    (spaces.iter())
-        .filter(|reached| reached.kind == kind)
-        .map(|reached| reached.space.name.as_str())
-        .collect()
+/// The names of the spaces an alert reached, in order.
+pub fn names(spaces: &[shoal_protocol::alerts::Recipient]) -> Vec<&str> {
+    let mut names: Vec<&str> = (spaces.iter())
+        .map(|reached| reached.name.as_str())
+        .collect();
+    names.sort_unstable();
+    names
 }
 
 /// A process of `chat` outside its executions, as an agent Shoal did not

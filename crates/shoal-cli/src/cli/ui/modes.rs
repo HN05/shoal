@@ -25,9 +25,10 @@ fn mode_entries(options: &[ModeOption], palette: Palette) -> Entries {
     let rows = (options.iter())
         .map(|option| {
             // Only a chat goes without a repository: a master session.
-            let space = match option.repository {
-                true => option.kind.to_string(),
-                false => MASTER.to_owned(),
+            let space = match (option.repository, option.worktree) {
+                (true, true) => "workspace".to_owned(),
+                (true, false) => "chat".to_owned(),
+                (false, _) => MASTER.to_owned(),
             };
             [(option.name.to_string(), None), (space, Some(Style::Muted))]
         })

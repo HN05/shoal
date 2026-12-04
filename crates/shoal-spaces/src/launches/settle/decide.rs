@@ -18,7 +18,7 @@ use crate::{
     agent::Agent,
     config::modes::{ModeName, ModeShape, ModeShapes},
     forge::items::link::ItemKind,
-    model::{Repository, SpaceKind},
+    model::Repository,
     protocol::ConfigTarget,
 };
 use shoal_core::launches::{self, fit::ModeFit, source};
@@ -432,14 +432,14 @@ impl ModeChoice {
 
 /// The mode among `modes` that fit `fit`, and the labelled ones of
 /// `several`: the only one without asking, else open with the usual mode of
-/// that kind first, so the default stays the picker's first entry.
+/// that space first, so the default stays the picker's first entry.
 pub(super) fn picked_mode(
     modes: &ModeShapes,
     fit: ModeFit,
     several: Option<&SeveralModes>,
 ) -> Result<Step<ModeName>> {
-    let usual = match fit.kind {
-        Some(SpaceKind::Chat) => ModeName::CHAT,
+    let usual = match fit.worktree {
+        Some(false) => ModeName::CHAT,
         _ => ModeName::DEFAULT,
     };
     let labelled = |name: &str| {
@@ -449,13 +449,13 @@ pub(super) fn picked_mode(
         .filter(|(name, mode)| fit.admits(mode) && labelled(name))
         .map(|(name, mode)| ModeOption {
             name: name.as_str().into(),
-            kind: mode.kind,
+            worktree: mode.worktree,
             repository: mode.repository,
         })
         .collect();
     options.sort_by_key(|option| option.name != usual);
     match options.len() {
-        0 => bail!("no mode starts this kind of space"),
+        0 => bail!("no mode starts this space"),
         1 => Ok(Step::Settled(options.remove(0).name)),
         _ => Ok(Step::Open(OpenChoice::Mode { options })),
     }
@@ -477,7 +477,7 @@ pub(super) fn configured<'a>(
 /// Whether a mode so defined starts its agent as a workspace's worker; a
 /// setup's mode, which its setup settles, does not here.
 pub(super) fn starts_workspace(configured: Option<&ModeShape>) -> bool {
-    configured.is_some_and(|mode| mode.kind == SpaceKind::Workspace)
+    configured.is_some_and(|mode| mode.worktree)
 }
 
 /// Whose settings a start runs under, as its launch's `home_settings`
@@ -518,7 +518,7 @@ pub(super) fn start_target(
 /// it names, in the mode it names, which `modes` define.
 pub(super) fn hosts_chat(launch: &Launch, modes: &ModeShapes) -> bool {
     let mode = (launch.mode.as_ref()).and_then(|mode| modes.get(mode.as_str()));
-    launch.in_workspace.is_some() && mode.is_some_and(|mode| mode.kind == SpaceKind::Chat)
+    launch.in_workspace.is_some() && mode.is_some_and(|mode| !mode.worktree)
 }
 
 /// Whether the existing workspace a start goes into links an issue, which
@@ -527,10 +527,10 @@ pub(super) fn links_issue(workspace: Option<&crate::model::Workspace>) -> bool {
     workspace.is_some_and(|workspace| workspace.links.issue().is_some())
 }
 
-/// Refuse what the kind of space `mode` starts cannot take.
+/// Refuse what the space `mode` starts cannot take.
 pub(super) fn ensure_fits(launch: &Launch, mode: &ModeName, modes: &ModeShapes) -> Result<()> {
     match configured(launch, mode, modes)? {
-        Some(configured) => launches::ensure_fits(launch, configured.kind, Some(mode)),
+        Some(configured) => launches::ensure_fits(launch, configured.worktree, Some(mode)),
         None => Ok(()),
     }
 }

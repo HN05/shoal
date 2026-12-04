@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 
 use crate::{
     config::{Settings, modes},
-    model::{ChatHome, Head, MadeFor, ModeSpace, SpaceKind, Workspace},
+    model::{ChatHome, Head, MadeFor, ModeSpace, Workspace},
     subject::{IssueFields, Subject},
 };
 
@@ -269,7 +269,7 @@ fn converts_to_workspace(place: Place<'_>, mode: &modes::Mode) -> bool {
             ..
         }
     );
-    in_checkout && mode.kind == SpaceKind::Workspace
+    in_checkout && mode.worktree
 }
 
 fn facts(place: Place<'_>) -> &'static str {

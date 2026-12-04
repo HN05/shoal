@@ -362,7 +362,7 @@ async fn new_sensitive_patterns_check_a_clean_pair_again() {
     assert_eq!(outcomes(&check(&fixture).await), [Outcome::Clean; 2]);
 
     let repository = fixture
-        .find_repository(&older.repository().clone())
+        .find_repository(&older.repository_id().clone())
         .await
         .unwrap();
     configure(&repository, ON);
@@ -450,7 +450,7 @@ async fn a_workspace_stacked_through_another_forms_no_pair_with_the_bottom() {
         older,
         younger,
     } = pair(ON).await;
-    let repository = older.repository().clone();
+    let repository = older.repository_id().clone();
     let middle = (fixture.create_workspace(&repository, "middle".into(), None, None, None))
         .await
         .unwrap();
@@ -475,7 +475,7 @@ async fn a_done_workspace_in_the_middle_of_a_stack_keeps_it_one_stack() {
         older,
         younger,
     } = pair(ON).await;
-    let repository = older.repository().clone();
+    let repository = older.repository_id().clone();
     let middle = (fixture.create_workspace(&repository, "middle".into(), None, None, None))
         .await
         .unwrap();

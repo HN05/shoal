@@ -15,7 +15,7 @@ use crate::{
     config::modes::ModeName,
     forge::items::{link::LinkKind, reference::ItemRef},
     list_status::ListStatus,
-    model::{HiddenSpaces, ItemRole, OwnedItem, RefWorktree, SpaceKind},
+    model::{HiddenSpaces, ItemRole, OwnedItem, RefWorktree},
     progress::Progress,
     space_names::SpaceName,
     threads::Thread,
@@ -33,9 +33,8 @@ pub struct SpaceSummary {
     /// Its number, from the hub's one sequence across its machines.
     pub number: SpaceNumber,
     pub name: SpaceName,
-    /// What it has of a worktree; none for a chat.
-    #[serde(flatten, with = "crate::model::ref_worktree")]
-    #[schemars(with = "crate::model::ref_worktree::Tagged<RefWorktree>")]
+    /// The worktree it owns; none for a space without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<RefWorktree>,
     /// Its repository; none for a chat without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -134,11 +133,6 @@ pub struct UnfinishedBranch {
 }
 
 impl SpaceSummary {
-    /// The kind people read: whether it has a worktree.
-    pub fn kind(&self) -> SpaceKind {
-        SpaceKind::of(self.worktree.is_some())
-    }
-
     /// The issues it works: those it is assigned, while its work is not
     /// done.
     pub fn worked_issues(&self) -> impl Iterator<Item = &ItemRef> {

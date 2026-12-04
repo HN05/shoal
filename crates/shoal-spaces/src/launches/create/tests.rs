@@ -11,7 +11,7 @@ async fn machine(manager: &Fixture, temp: &tempfile::TempDir) -> crate::model::R
     manager.config.publish(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
          [agent]\ndefault = 'claude'\n[agents.claude]\ncommand = ['sh']\n\
-         [modes.solo]\nkind = 'chat'\nrepository = false\n\
+         [modes.solo]\nworktree = false\nrepository = false\n\
          [modes.solo.permissions]\ncontrol_any_space = 'direct'\n",
     ));
     let path = repository(temp.path(), "repo");
@@ -87,7 +87,7 @@ async fn a_creation_goes_below_where_it_was_made_in_that_repository() {
         child.parent.as_ref().map(|parent| &parent.id),
         Some(&parent.id)
     );
-    assert_eq!(child.repository(), &repo.id);
+    assert_eq!(child.repository_id(), &repo.id);
 }
 
 /// `--parent 0` names space 0, so the user's creation made in a workspace

@@ -72,8 +72,8 @@ record with the `path` it lists.
 
 `--json` gives each file as a record:
 
-- `space` names the space it is attached to: its `id`, its `kind`, and its
-  `name` when the file was attached, or its last once removed.
+- `space` names the space it is attached to: its `id`, and its `name` when
+  the file was attached, or its last once removed.
 - `source`, `bytes`, and `title` when the file has one.
 - `path`, or `machine` for a copy another machine keeps.
 - `expires_at` for a removed space's file.

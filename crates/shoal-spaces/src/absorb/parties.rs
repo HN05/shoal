@@ -256,7 +256,7 @@ impl Spaces {
         self.verify_worktree(daemon, &target).await?;
         // A detached HEAD on either side leaves no branch to merge.
         let takes_branch = |into: &Workspace| {
-            into.repository() == target.repository()
+            into.repository_id() == target.repository_id()
                 && into.branch().is_some()
                 && target.branch().is_some()
         };
@@ -280,7 +280,7 @@ impl Spaces {
     async fn has_code(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<bool> {
         let repo = daemon
             .repositories()
-            .repository(crate::repository::Selector::from(workspace.repository()))
+            .repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         let default = git::default_branch::resolve(&repo.path, DefaultBranchLookup::Cached).await?;
         let path = &workspace.path;

@@ -70,7 +70,7 @@ pub async fn restore_in_background(
     args: &[OsString],
 ) -> Result<()> {
     let origin = queued_origin(caller.env)?;
-    let repo = groups::Repo::Id(workspace.repository().as_str());
+    let repo = groups::Repo::Id(workspace.repository_id().as_str());
     groups::first_queued(
         caller,
         settings,

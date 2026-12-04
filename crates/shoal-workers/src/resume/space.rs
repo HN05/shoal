@@ -168,8 +168,7 @@ async fn saved(
     }
     ensure!(
         !saved.is_empty(),
-        "no stopped agents or commands for this {}",
-        space.kind()
+        "no stopped agents or commands for this space"
     );
     Ok(saved)
 }
