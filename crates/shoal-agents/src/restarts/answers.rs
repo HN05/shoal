@@ -22,7 +22,23 @@ pub enum Answer {
     Waits(String),
     /// The agent does not run again, for this reason.
     Failed(String),
+    /// The restart's stop never reached the agent, so it waits for the
+    /// daemon to begin it again.
+    Undelivered,
 }
+
+/// What a request for a restart whose stop never reached the agent hears,
+/// which leaves the request to wait for the restart the daemon kept.
+#[derive(Debug)]
+pub struct Undelivered;
+
+impl std::fmt::Display for Undelivered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the restart's stop did not reach the agent")
+    }
+}
+
+impl std::error::Error for Undelivered {}
 
 /// What a request for a restart under way receives once it is answered.
 pub type Receiver = oneshot::Receiver<Result<Option<Origin>>>;
@@ -55,6 +71,7 @@ impl Answers {
                 Answer::Ran(place) => Ok(place.clone()),
                 Answer::Waits(issue) => Err(RestartWaits(issue.clone()).into()),
                 Answer::Failed(reason) => Err(anyhow!(reason.clone())),
+                Answer::Undelivered => Err(Undelivered.into()),
             });
         }
     }

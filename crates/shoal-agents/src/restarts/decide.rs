@@ -127,10 +127,11 @@ pub fn decide(state: RestartState, record: &RestartRecord, event: &Event<'_>) ->
                 None => joined,
             }
         }
-        // It waits for the daemon to act on it again.
+        // It waits for the daemon to act on it again, and so do its
+        // requests.
         (Begun, Event::Undelivered) => Decision {
             follow_ups: FollowUps::wake(Wake::Agents),
-            ..Decision::next(Next::Move(Waiting))
+            ..Decision::next(Next::Move(Waiting)).answering(Answer::Undelivered)
         },
         // The wrapper runs the agent it resumed.
         (Resumed, Event::Undelivered) => Decision::finish(state),

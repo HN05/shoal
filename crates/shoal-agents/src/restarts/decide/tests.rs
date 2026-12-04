@@ -88,6 +88,7 @@ fn a_request_joining_a_restart_that_waits_hears_what_it_waits_for() {
 fn an_undelivered_restart_waits_for_the_watcher_again() {
     let decision = decide(Begun, &record(), &Event::Undelivered);
     assert_eq!(decision.next, Next::Move(Waiting));
+    assert_eq!(decision.answer, Some(Answer::Undelivered));
     assert_eq!(decision.follow_ups, FollowUps::wake(Wake::Agents));
     // A wrapper that runs the agent the restart resumed ends it.
     assert_eq!(next(Resumed, Event::Undelivered), Next::Finish);

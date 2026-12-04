@@ -58,12 +58,17 @@ impl Restarts {
 
     /// Have the request wait for the restart recorded for the space `id`,
     /// with `waiting`, those that waited for the one it superseded.
-    fn wait_for_recorded(&self, id: &SpaceId, waiting: Vec<Waiter>) -> Decision {
+    fn wait_for_recorded(&self, id: &SpaceId, waiting: Vec<Waiter>) -> RecordedAnswer {
         let (waiter, answer) = oneshot::channel();
+        self.keep_waiting(id, waiting.into_iter().chain([waiter]));
+        answer
+    }
+
+    /// Have `waiting` wait for the restart recorded for the space `id`
+    /// again.
+    fn keep_waiting(&self, id: &SpaceId, waiting: impl IntoIterator<Item = Waiter>) {
         let mut waiters = self.waiters.lock().unwrap_or_else(|e| e.into_inner());
-        let waiting = waiting.into_iter().chain([waiter]);
         waiters.entry(id.clone()).or_default().extend(waiting);
-        Decision::Recorded(answer)
     }
 
     /// The spaces whose restart requests wait.
@@ -77,10 +82,14 @@ impl Restarts {
 /// daemon did or why it failed.
 type Waiter = oneshot::Sender<Result<RestartOutcome, String>>;
 
-/// The restart of `agent` that a request began or joined, which answers
-/// once the agent runs again, and the requests `waiting` for the one kept
-/// before.
+/// What a request that waits for a recorded restart receives.
+type RecordedAnswer = oneshot::Receiver<Result<RestartOutcome, String>>;
+
+/// The restart of `agent`, the agent of the space `space`, that a request
+/// began or joined, which answers once the agent runs again, and the
+/// requests `waiting` for the one kept before.
 struct BegunNow {
+    space: SpaceId,
     agent: Agent,
     answer: answers::Receiver,
     waiting: Vec<Waiter>,
@@ -92,7 +101,7 @@ enum Decision {
     /// Wait for the restart that began.
     Restarting(BegunNow),
     /// Wait for the daemon to act on the restart it recorded.
-    Recorded(oneshot::Receiver<Result<RestartOutcome, String>>),
+    Recorded(RecordedAnswer),
 }
 
 impl Agents {
@@ -117,9 +126,7 @@ impl Agents {
         match self.decide_restart(&space, restart, asked_by).await? {
             Decision::Answered(outcome) => Ok(outcome),
             Decision::Restarting(begun) => self.restarted_now(begun).await,
-            Decision::Recorded(answer) => (answer.await)
-                .map_err(|_| anyhow!("the daemon dropped the restart"))?
-                .map_err(|reason| anyhow!(reason)),
+            Decision::Recorded(answer) => recorded_outcome(answer).await,
         }
     }
 
@@ -164,6 +171,7 @@ impl Agents {
         }
         match self.restart_now(&recorded, &deciding).await? {
             Requested::Answers(answer) => Ok(Decision::Restarting(BegunNow {
+                space: space.id.clone(),
                 agent,
                 answer,
                 waiting,
@@ -172,7 +180,9 @@ impl Agents {
                 self.record_restart(&recorded).await?;
                 Ok(match recorded.restart.wait {
                     true => answered(waiting, waits(agent, RestartWait::Turn)),
-                    false => self.restarts.wait_for_recorded(&space.id, waiting),
+                    false => {
+                        Decision::Recorded(self.restarts.wait_for_recorded(&space.id, waiting))
+                    }
                 })
             }
         }
@@ -257,8 +267,15 @@ impl Agents {
     /// What the restart of `begun` did once it ended or waits for the
     /// stopped agent's processes, answering the requests that waited for
     /// the restart it replaced too.
+    /// A restart whose stop never reached the agent waits to begin again,
+    /// and the requests with it.
     async fn restarted_now(&self, begun: BegunNow) -> Result<RestartOutcome> {
         let outcome = agent::outcome(begun.agent, restarted(begun.answer).await);
+        if undelivered(&outcome) {
+            let _deciding = self.claim_restart_decision(&begun.space).await?;
+            let answer = self.restarts.wait_for_recorded(&begun.space, begun.waiting);
+            return recorded_outcome(answer).await;
+        }
         answer_all(begun.waiting, &outcome);
         outcome
     }
@@ -292,9 +309,23 @@ impl Agents {
 }
 
 /// Whether the restart that `outcome` answered ended, rather than going on
-/// until the stopped agent's processes exit and the agent runs again.
+/// until the stopped agent's processes exit and the agent runs again, or
+/// waiting to begin again.
 fn ended(outcome: &Result<RestartOutcome>) -> bool {
-    !matches!(outcome, Ok(RestartOutcome::Waits { .. }))
+    !matches!(outcome, Ok(RestartOutcome::Waits { .. })) && !undelivered(outcome)
+}
+
+/// Whether `outcome` says the restart's stop never reached the agent, so
+/// it waits to begin again.
+fn undelivered(outcome: &Result<RestartOutcome>) -> bool {
+    matches!(outcome, Err(error) if error.downcast_ref::<answers::Undelivered>().is_some())
+}
+
+/// What the daemon did with the recorded restart that `answer` waits for.
+async fn recorded_outcome(answer: RecordedAnswer) -> Result<RestartOutcome> {
+    (answer.await)
+        .map_err(|_| anyhow!("the daemon dropped the restart"))?
+        .map_err(|reason| anyhow!(reason))
 }
 
 /// `restart`, which supersedes `earlier`: when and how come from it, and

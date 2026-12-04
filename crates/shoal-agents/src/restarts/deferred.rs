@@ -127,6 +127,10 @@ impl Agents {
             }
             Begun::Ended(outcome) => outcome,
         };
+        if super::undelivered(&outcome) {
+            self.wait_to_begin_again(id, waiting, acting).await;
+            return false;
+        }
         let ended = super::ended(&outcome).then_some(generation);
         self.end_recorded_restart(id, ended, acting).await;
         let ran = matches!(outcome, Ok(RestartOutcome::Restarted { .. }));
@@ -230,6 +234,21 @@ impl Agents {
             answer_all(self.restarts.take_waiters(&id), &Ok(skipped));
         }
         Ok(())
+    }
+
+    /// Let `waiting` wait for the restart of the space `id` again, whose
+    /// stop never reached its agent, and let the daemon begin it again,
+    /// releasing its `acting` claim.
+    async fn wait_to_begin_again(&self, id: &SpaceId, waiting: Vec<Waiter>, acting: Claim) {
+        match self.claim_restart_decision(id).await {
+            Ok(_deciding) => self.restarts.keep_waiting(id, waiting),
+            Err(error) => {
+                log!("requests for the restart of {id} not kept: {error:#}");
+                let outcome = Err(error);
+                answer_all(waiting, &outcome);
+            }
+        }
+        self.end_recorded_restart(id, None, acting).await;
     }
 
     /// Let the daemon act on the restarts of the space `id` again, releasing

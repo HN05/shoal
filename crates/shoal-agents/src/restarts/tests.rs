@@ -1308,3 +1308,70 @@ async fn a_recorded_restart_the_daemon_carries_out_waits() {
     drop(acting);
     assert!(matches!(standing().await, super::deferred::Standing::Due));
 }
+
+/// A wrapper that reconnects to this daemon still running the agent, before
+/// the deferred restart's stop reached it: the daemon lets go of the
+/// restart, which waits to begin again.
+#[tokio::test]
+async fn a_deferred_restart_whose_stop_never_arrived_waits_to_begin_again() {
+    let fixture = Arc::new(Fixture::new().await);
+    let (workspace, execution) = working(&fixture).await;
+    let space = SpaceSelector::id(&workspace.id);
+    (fixture
+        .agents
+        .restart_space(&*fixture.daemon, Caller::root(), &space, waiting()))
+    .await
+    .unwrap();
+    (fixture
+        .agents
+        .set_agent_state(&*fixture.daemon, &space, AgentState::Idle, None, None))
+    .await
+    .unwrap();
+    let acting = tokio::spawn({
+        let (fixture, id) = (fixture.clone(), workspace.id.clone());
+        async move { fixture.agents.act_on_restart(&*fixture.daemon, &id).await }
+    });
+    let mut stop = execution.stop.clone();
+    stop.wait_for(|stopping| *stopping).await.unwrap();
+
+    fixture.agents.restart_undelivered(&execution.plan.id).await;
+    assert!(!acting.await.unwrap());
+    assert!(!recorded(&fixture).await[0].begun);
+    let agents = fixture.agents.running_agents().await.unwrap();
+    let standing = (fixture
+        .agents
+        .standing(&recorded(&fixture).await[0], &agents))
+    .await;
+    assert!(matches!(standing.unwrap(), Standing::Due));
+}
+
+/// The same for a restart a request began: the request then waits for the
+/// restart the daemon kept.
+#[tokio::test]
+async fn a_request_whose_stop_never_arrived_waits_for_the_kept_restart() {
+    let fixture = Arc::new(Fixture::new().await);
+    let (workspace, execution) = working(&fixture).await;
+    let request = tokio::spawn({
+        let (fixture, space) = (fixture.clone(), SpaceSelector::id(&workspace.id));
+        async move {
+            (fixture.agents)
+                .restart_space(
+                    &*fixture.daemon,
+                    Caller::root(),
+                    &space,
+                    AgentRestart::default(),
+                )
+                .await
+        }
+    });
+    let mut stop = execution.stop.clone();
+    stop.wait_for(|stopping| *stopping).await.unwrap();
+
+    fixture.agents.restart_undelivered(&execution.plan.id).await;
+    while fixture.agents.restarts.waiting_spaces().is_empty() {
+        tokio::task::yield_now().await;
+    }
+    assert!(!request.is_finished());
+    assert!(!recorded(&fixture).await[0].begun);
+    request.abort();
+}
