@@ -46,5 +46,43 @@ pub fn completion_sources(step: ExecutionState) -> Option<&'static [ExecutionSta
     }
 }
 
+/// The stop a reattached connection resumes, which the previous daemon
+/// asked of the wrapper.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResumedStop {
+    /// None: the connection decides by the stops it sends itself.
+    None,
+    /// A stop that saves the agent, which the wrapper does as it pauses.
+    Saving,
+    /// A stop that saves nothing, whose end keeps no session either way.
+    NotSaving,
+}
+
+impl ResumedStop {
+    /// The stop the recorded request `saves` its agent or not, if one was
+    /// recorded.
+    pub fn of(recorded: Option<bool>) -> Self {
+        match recorded {
+            Some(true) => Self::Saving,
+            Some(false) => Self::NotSaving,
+            None => Self::None,
+        }
+    }
+}
+
+/// Whether the wrapper's reported exit ends its agent for a stop, rather
+/// than as its own exit, which keeps its session: `sent` says the
+/// connection sent a stop, and `saved` that the wrapper saved its agent as
+/// stopped. A resumed stop that saves the agent counts only once it was
+/// saved, since a wrapper that had already exited ignores the stop sent
+/// again.
+pub fn ends_for_stop(sent: bool, resumed: ResumedStop, saved: bool) -> bool {
+    match resumed {
+        ResumedStop::None => sent,
+        ResumedStop::Saving => saved,
+        ResumedStop::NotSaving => true,
+    }
+}
+
 #[cfg(test)]
 mod tests;

@@ -227,8 +227,13 @@ async fn an_exit_the_recorded_stop_never_reached_stays_the_agents_own() {
 
     let reopened = restart(&manager).await;
     let (mut wrapper_side, reattaching) = reattached(&reopened, &plan, Some("claude")).await;
-    // Its agent exited on its own before the stop reached it, so it saved
-    // nothing for the stop, and its session stays for `shoal resume`.
+    // Its agent exited on its own before the stop reached it, so it
+    // ignores the stop sent again and saved nothing for it: its session
+    // stays for `shoal resume`.
+    assert!(matches!(
+        read(&mut wrapper_side).await,
+        Control::Pause { .. }
+    ));
     report_exit(&mut wrapper_side).await;
     bounded(reattaching).await.unwrap().unwrap();
     assert_eq!(

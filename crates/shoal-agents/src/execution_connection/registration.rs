@@ -199,7 +199,7 @@ pub async fn register(
         restores_unclaimed,
         stopped: false,
         stop_cause: None,
-        stop_resumed: false,
+        stop_resumed: crate::executions::lifecycle::decide::ResumedStop::None,
         restore_cancelled: None,
         stop,
         records: RecordChange::of(&plan),

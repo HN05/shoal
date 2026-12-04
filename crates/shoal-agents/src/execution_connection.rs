@@ -28,6 +28,7 @@ use crate::execution_recovery;
 use crate::executions::ExecutionKind;
 use crate::executions::ReattachedExecution;
 use crate::executions::StopRequest;
+use crate::executions::lifecycle::decide::{self, ResumedStop};
 use crate::model::Protection;
 use crate::model::Space;
 use crate::places::ExecutionPlace;
@@ -118,7 +119,7 @@ pub struct Connected {
     /// The previous daemon asked the reattached wrapper to stop, which it
     /// may report its exit for before this connection asks again. The exit
     /// is that stop's only once the wrapper saved its agent for it.
-    stop_resumed: bool,
+    stop_resumed: ResumedStop,
     /// Why Shoal cancelled on its own the automatic restore the wrapper
     /// waited for, which the agent's exit alert reports.
     restore_cancelled: Option<EndCause>,
@@ -263,6 +264,7 @@ pub async fn reattach(
         publish: false,
     }
     .tier();
+    let request_agent = request.agent.is_some();
     let execution = Connected {
         id: request.execution,
         kind: ExecutionKind::Command,
@@ -290,7 +292,9 @@ pub async fn reattach(
         stopped: false,
         // A wrapper that reports its exit at once still ends for the stop
         // the previous daemon asked.
-        stop_resumed: stopping.is_some(),
+        stop_resumed: ResumedStop::of(
+            (stopping.as_ref()).map(|request| request.saves(request_agent)),
+        ),
         stop_cause: stopping.map(|request| request.cause),
         restore_cancelled: None,
         stop,
@@ -587,7 +591,11 @@ async fn relay(
                 error,
                 memory: reported,
             } => {
-                *stopped = sent_stop || *stop_resumed && saved_for_stop(agents, execution_id).await;
+                let saved = match stop_resumed {
+                    ResumedStop::Saving => saved_for_stop(agents, execution_id).await,
+                    ResumedStop::None | ResumedStop::NotSaving => false,
+                };
+                *stopped = decide::ends_for_stop(sent_stop, *stop_resumed, saved);
                 memory.finished(reported);
                 let exit = Exit {
                     code: exit_code,
@@ -730,7 +738,7 @@ async fn relay(
                         awaiting_started = true;
                         *resuming = true;
                         sent_stop = false;
-                        *stop_resumed = false;
+                        *stop_resumed = ResumedStop::None;
                         let Resumed {
                             ports,
                             narrowing,
