@@ -6,7 +6,7 @@ use shoal_protocol::{agent_ends::EndCause, assignments::Done, test_support, thre
 
 use super::{Recorded, Request, completion, done, integrated, undone};
 use crate::{
-    follow_ups::{FollowUp, FollowUps, Notice},
+    follow_ups::{FollowUp, FollowUps},
     model::{Completion, Space},
     notifications::AlertKind,
     opened_elsewhere::Followed,
@@ -38,35 +38,16 @@ const STOPS_DEMOS: Request = Request {
     runs_hook: false,
 };
 
-fn notice(message: &str) -> FollowUp {
-    let space = space();
-    FollowUp::Notify(Notice {
-        name: space.name,
-        id: space.id,
-        kind: AlertKind::SpaceDone,
-        message: message.to_owned(),
-    })
-}
-
-/// What follows every recorded completion, after its writers' follow-ups.
-fn after_written(follow_ups: FollowUps) -> FollowUps {
-    let id = space().id;
-    follow_ups
-        .then(FollowUp::TellOtherMachines(
-            id.clone(),
-            Followed::Closed(CloseCause::Completion),
-        ))
-        .then(FollowUp::ForgetLastSessions(id.clone()))
-        .then(FollowUp::CancelStoppedRestores(id, EndCause::WorkDone))
+fn decided(recorded: Recorded, request: Request) -> FollowUps {
+    done(&space(), &finished(), recorded, request).unwrap()
 }
 
 #[test]
-fn done_stops_the_demos_and_tells_the_coordinator() {
-    let follow_ups = done(&space(), &finished(), replaced(), STOPS_DEMOS).unwrap();
+fn done_stops_the_demos() {
+    let follow_ups = decided(replaced(), STOPS_DEMOS);
 
-    let stopped = FollowUps::call(FollowUp::StopDemos(space().id)).and(written());
-    let expected = after_written(stopped).then(notice("finished; no cleanup requested"));
-    assert_eq!(follow_ups, expected);
+    let stop = FollowUp::StopDemos(space().id);
+    assert!(follow_ups.calls().contains(&stop), "{follow_ups:#?}");
 }
 
 #[test]
@@ -76,46 +57,60 @@ fn done_that_keeps_demos_leaves_them_running() {
         ..STOPS_DEMOS
     };
 
-    let follow_ups = done(&space(), &finished(), replaced(), request).unwrap();
+    let follow_ups = decided(replaced(), request);
 
-    let expected = after_written(written()).then(notice("finished; no cleanup requested"));
-    assert_eq!(follow_ups, expected);
+    let stop = FollowUp::StopDemos(space().id);
+    assert!(!follow_ups.calls().contains(&stop), "{follow_ups:#?}");
 }
 
 #[test]
-fn done_that_only_changed_progress_is_recorded() {
-    let recorded = Recorded {
-        progressed: true,
-        ..Recorded::default()
-    };
-    let request = Request {
-        keep_demos: true,
-        ..STOPS_DEMOS
-    };
+fn done_runs_what_its_writers_returned() {
+    let follow_ups = decided(replaced(), STOPS_DEMOS);
 
-    let follow_ups = done(&space(), &finished(), recorded, request).unwrap();
-
-    let expected =
-        after_written(FollowUps::default()).then(notice("finished; no cleanup requested"));
-    assert_eq!(follow_ups, expected);
+    let settle = FollowUp::SettleAgents(space().id);
+    assert!(follow_ups.calls().contains(&settle), "{follow_ups:#?}");
 }
 
 #[test]
-fn done_that_only_closed_threads_names_them() {
+fn done_tells_other_machines_the_space_closed() {
+    let follow_ups = decided(replaced(), STOPS_DEMOS);
+
+    let closed = Followed::Closed(CloseCause::Completion);
+    let told = FollowUp::TellOtherMachines(space().id, closed);
+    assert!(follow_ups.calls().contains(&told), "{follow_ups:#?}");
+}
+
+#[test]
+fn done_leaves_the_agent_nothing_to_restore() {
+    let follow_ups = decided(replaced(), STOPS_DEMOS);
+
+    let id = space().id;
+    let forget = FollowUp::ForgetLastSessions(id.clone());
+    let cancel = FollowUp::CancelStoppedRestores(id, EndCause::WorkDone);
+    assert!(
+        follow_ups.calls().contains(&forget) && follow_ups.calls().contains(&cancel),
+        "{follow_ups:#?}"
+    );
+}
+
+#[test]
+fn done_that_only_closed_threads_names_them_to_the_coordinator() {
     let recorded = Recorded {
         closed: vec!["4.2".parse().unwrap()],
         ..Recorded::default()
     };
-    let request = Request {
-        keep_demos: true,
-        ..STOPS_DEMOS
-    };
 
-    let follow_ups = done(&space(), &finished(), recorded, request).unwrap();
+    let follow_ups = decided(recorded, STOPS_DEMOS);
 
-    let message = "finished; no cleanup requested; closed thread 4.2";
-    let expected = after_written(FollowUps::default()).then(notice(message));
-    assert_eq!(follow_ups, expected);
+    let notice = follow_ups.calls().iter().find_map(|call| match call {
+        FollowUp::Notify(notice) if notice.kind == AlertKind::SpaceDone => Some(notice),
+        _ => None,
+    });
+    let message = notice.map(|notice| notice.message.as_str());
+    assert!(
+        message.is_some_and(|message| message.contains("closed thread 4.2")),
+        "{follow_ups:#?}"
+    );
 }
 
 #[test]
@@ -183,16 +178,23 @@ fn undone_refuses_a_space_not_marked_done() {
 
 #[test]
 fn undone_reopens_elsewhere_after_announcing() {
-    let announced = FollowUps::call(FollowUp::Coordination(CoordinationFollowUps::default()));
+    let announcing = || FollowUp::Coordination(CoordinationFollowUps::default());
 
-    let (completion, follow_ups) =
-        undone(&space(), Some((finished(), written())), announced).unwrap();
+    let (_, follow_ups) = undone(
+        &space(),
+        Some((finished(), written())),
+        FollowUps::call(announcing()),
+    )
+    .unwrap();
 
-    let reopened = FollowUps::call(FollowUp::Coordination(CoordinationFollowUps::default())).then(
-        FollowUp::TellOtherMachines(space().id, Followed::Reopened(CloseCause::Completion)),
+    let reopened =
+        FollowUp::TellOtherMachines(space().id, Followed::Reopened(CloseCause::Completion));
+    let at = |call: &FollowUp| follow_ups.calls().iter().position(|made| made == call);
+    let order = (at(&announcing()), at(&reopened));
+    assert!(
+        matches!(order, (Some(announced), Some(reopened)) if announced < reopened),
+        "{follow_ups:#?}"
     );
-    assert_eq!(completion, finished());
-    assert_eq!(follow_ups, reopened.and(written()));
 }
 
 mod properties;

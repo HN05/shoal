@@ -99,6 +99,11 @@ impl FollowUps {
         };
         calls.into_iter().fold(joined, Self::then)
     }
+
+    #[cfg(test)]
+    pub(crate) fn calls(&self) -> &[FollowUp] {
+        &self.calls
+    }
 }
 
 impl Spaces {
