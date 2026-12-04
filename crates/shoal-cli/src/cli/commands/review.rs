@@ -36,7 +36,7 @@ pub(super) async fn run(ctx: Context, command: ReviewCommand) -> Result<i32> {
         }
         ReviewCommand::Submit(args) => {
             let ctx = ctx.typed(&args);
-            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            let space = args.by_item.or(args.space)?;
             writing::submit(&ctx, space, args.approve, args.body).await
         }
         ReviewCommand::Ls(args) => {

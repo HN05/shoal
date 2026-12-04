@@ -1,5 +1,6 @@
 //! `shoal review start` and `submit`.
 use crate::cli::args::changes::{ReviewStartArgs, ReviewSubmitArgs};
+use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::{Result, bail};
 
@@ -44,12 +45,12 @@ pub(super) fn starting() -> Acting {
 
 pub(super) async fn submit(
     ctx: &CommandContext<ReviewSubmitArgs>,
-    space: Option<SpaceSelector>,
+    space: Option<SpaceArg>,
     approve: bool,
     body: BodyArgs,
 ) -> Result<i32> {
     let summary = read_body(body)?.map(|summary| summary.trim_end().to_owned());
-    let space = match space {
+    let space = match ui::maybe_space_of(ctx, space).await? {
         Some(space) => Some(space),
         None => pending_here(ctx).await?,
     };

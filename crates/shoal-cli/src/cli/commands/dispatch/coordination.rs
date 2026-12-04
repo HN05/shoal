@@ -201,7 +201,7 @@ async fn thread(ctx: Context, command: ThreadCommand) -> Result<i32> {
                 severity: args.severity,
                 body: args.body,
             };
-            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            let space = args.by_item.or(args.space)?;
             threads::open(&ctx, opening, args.kind, space).await
         }
         ThreadCommand::Forward(args) => {

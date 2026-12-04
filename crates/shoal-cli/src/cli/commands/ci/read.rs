@@ -1,5 +1,6 @@
 //! `shoal view ci` and `shoal ci ls`.
 use crate::cli::args::ci::ListArgs as CiListArgs;
+use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::{
     context::CommandContext,
     leaf::{LeafCommand, Prints},
@@ -27,7 +28,6 @@ use crate::{
 };
 use shoal_forge::ci::run_view::validate_filter;
 use shoal_protocol::protocol::RunsOf;
-use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for CiListArgs {
     const PATH: &'static [&'static str] = &["ci", "ls"];
@@ -87,12 +87,13 @@ async fn open<C: Prints<Vec<String>>>(
 
 pub(super) async fn list(
     ctx: &CommandContext<CiListArgs>,
-    space: Option<SpaceSelector>,
+    space: Option<SpaceArg>,
     repo: Option<String>,
     pr: Option<ItemInput>,
     filter: RunFilter,
 ) -> Result<i32> {
     validate_filter(&filter)?;
+    let space = ui::maybe_space_of(ctx, space).await?;
     let of = pr.clone().map_or(RunsOf::Branch, RunsOf::Pull);
     let listing = {
         let (of, filter) = (of.clone(), filter.clone());

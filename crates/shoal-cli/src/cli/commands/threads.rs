@@ -1,4 +1,5 @@
 //! `shoal thread`.
+use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::args::threads::{ThreadForwardArgs, ThreadOpenArgs, ThreadResolveArgs};
 use crate::cli::ui::Acting;
 use crate::cli::{
@@ -95,7 +96,7 @@ pub(super) async fn open(
     ctx: &CommandContext<ThreadOpenArgs>,
     given: Opening,
     kind: Option<ThreadKind>,
-    space: Option<SpaceSelector>,
+    space: Option<SpaceArg>,
 ) -> Result<i32> {
     let given = given.read()?;
     let from = acting_space(ctx).await?;
@@ -103,6 +104,7 @@ pub(super) async fn open(
         None if from.is_some() => None,
         space => {
             let opening = opening(kind);
+            let space = ui::maybe_space_of(ctx, space).await?;
             Some(ui::select_space(ctx, space, Fallback::CurrentDirectory(&opening)).await?)
         }
     };

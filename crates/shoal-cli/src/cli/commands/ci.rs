@@ -32,8 +32,7 @@ pub(super) async fn run(ctx: Context, command: CiCommand) -> Result<i32> {
                 commit: None,
                 limit: args.limit,
             };
-            let space = ui::maybe_space_of(&ctx, args.space).await?;
-            read::list(&ctx, space, args.repo.name, args.pr, filter).await
+            read::list(&ctx, args.space, args.repo.name, args.pr, filter).await
         }
         CiCommand::Run(args) => act::start(&ctx.typed(&args), args).await,
         CiCommand::Rerun(args) => {
