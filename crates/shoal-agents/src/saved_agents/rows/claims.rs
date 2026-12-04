@@ -20,6 +20,11 @@ pub fn claim(tx: &Write<'_>, run: &DaemonRun, execution: &ExecutionId) -> Result
     if saved.claim.is_some() {
         bail!("execution {execution}'s saved agent is already being restored");
     }
+    // A claim on the execution that its row does not hold was left by a row
+    // its space's removal took, which reopening the space saved again.
+    if let Some(orphan) = claims::holder(tx, ClaimKind::SavedWork, execution.as_str())? {
+        let _ = claims::release(tx, orphan)?;
+    }
     let wanted = Wanted::exclusive(ClaimKind::SavedWork, [execution.as_str()]);
     let Some(claim) = claims::take(tx, run, &wanted)? else {
         bail!("execution {execution}'s saved agent is already being restored");

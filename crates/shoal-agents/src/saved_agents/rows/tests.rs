@@ -362,3 +362,31 @@ fn a_start_takes_only_what_a_restore_holds() -> Result<()> {
     assert!(restored_by_start(&tx, &space, &claimed_again, (Some(&same), false)).is_err());
     Ok(())
 }
+
+#[test]
+fn a_claim_its_space_s_removal_left_gives_way_to_the_next() -> Result<()> {
+    let mut db = migrated_with(crate::migrations::TESTED)?;
+    let tx = write(&mut db)?;
+    let space = SpaceId::from("space");
+    seeds::bare_space(&tx, &space)?;
+    let execution = ExecutionId::from("execution");
+    let save = |tx: &shoal_store::Write<'_>| {
+        save_agent(
+            tx,
+            (&space, &execution),
+            record(Stage::Stopped, None),
+            None,
+            at(1),
+        )
+    };
+    let _ = save(&tx)?;
+    let _ = claim(&tx, &DaemonRun::new(), &execution)?;
+    // The space goes with its rows, then a restore of it saves the agent
+    // again under its execution.
+    tx.execute("DELETE FROM spaces WHERE id=?1", [&space])?;
+    seeds::bare_space(&tx, &space)?;
+    let _ = save(&tx)?;
+
+    assert!(claim(&tx, &DaemonRun::new(), &execution)?.claimed);
+    Ok(())
+}
