@@ -1,5 +1,4 @@
 use crate::daemon::scope::Access;
-use crate::paths::StateFiles;
 use crate::{
     daemon::{
         Manager,
@@ -531,15 +530,6 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
         .unwrap();
     // The user stopped its agent, which `shoal resume` restores.
     crate::daemon::test_support::save_last_session(&manager, &stopped.id).await;
-    // A record that does not parse leaves the broadcast to the others.
-    std::fs::write(
-        manager
-            .paths
-            .space_state(&stopped.id)
-            .join("lost.command.json"),
-        "{",
-    )
-    .unwrap();
     // Its queued agent has not read the messages that fill its queue, and
     // it comes first, so the spaces after it show the broadcast goes on.
     let full = create("full").await.unwrap();

@@ -4,7 +4,6 @@ use crate::daemon::scope::Caller;
 use crate::daemon::{executions::ExecutionKind, workspace_files::Attacher};
 use crate::execution::recovery::RecordExt;
 use crate::model::{Actor, Workspace};
-use crate::paths::StateFiles;
 use crate::removal::{InspectionPolicy, UnsavedWork};
 use serde_json::json;
 use shoal_ids::execution_ids::ExecutionId;
@@ -296,8 +295,11 @@ async fn forgetting_a_stopped_agent_leaves_the_issue_it_gave_up() {
     fixture.link_as(workspace, Actor::Agent).await;
     let execution = run_agent(manager, workspace).await;
     save_stop(manager, workspace, &execution, false).await;
-    finish(manager, execution).await;
-    std::fs::remove_dir_all(manager.paths.space_state(&workspace.id)).unwrap();
+    finish(manager, execution.clone()).await;
+    (manager.agents)
+        .forget_saved_for_test(std::slice::from_ref(&execution))
+        .await
+        .unwrap();
     // Another space's link settles the issue again.
     fixture.link_shared(&fixture.workspaces[1]).await;
     assert_eq!(fixture.changes(), [json!(["shoal-agent"]), json!([])]);

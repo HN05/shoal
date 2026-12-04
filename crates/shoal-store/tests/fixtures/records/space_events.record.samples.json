@@ -2301,6 +2301,26 @@
   {
     "agent": {
       "cause": {
+        "kind": "unreported"
+      },
+      "execution_id": "run-1",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "agent_stopped",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "agent": {
+      "cause": {
         "kind": "signal",
         "reached": "wrapper",
         "signal": "SIGHUP"

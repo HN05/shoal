@@ -2742,7 +2742,8 @@ fn discarding_a_chats_agent_drops_its_failed_launch() {
         .map(|entry| entry["space_id"].as_str().unwrap())
         .collect();
     assert_eq!(launches, [chat.as_str()], "{discarded}");
-    assert_eq!(discarded["discarded"], serde_json::json!(["saved"]));
+    let saved = format!("saved-{chat}");
+    assert_eq!(discarded["discarded"], serde_json::json!([saved]));
     assert_eq!(
         support::queued_entries(fixture.ok(&["queue"])),
         serde_json::json!([])

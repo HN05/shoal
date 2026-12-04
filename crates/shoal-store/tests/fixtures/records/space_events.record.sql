@@ -354,6 +354,8 @@ INSERT INTO space_events(space_id,record)
 INSERT INTO space_events(space_id,record)
     VALUES ('work','{"agent":{"cause":{"kind":"machine_down"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
 INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"agent":{"cause":{"kind":"unreported"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
     VALUES ('work','{"agent":{"cause":{"kind":"signal","signal":"SIGHUP","reached":"wrapper"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
 INSERT INTO space_events(space_id,record)
     VALUES ('work','{"agent":{"cause":{"kind":"signal","signal":"SIGTERM","reached":"agent"},"execution_id":"run-1","exit_code":null,"name":"claude"},"branch":"fix","cause":"manual","error":null,"kind":"agent_stopped","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');

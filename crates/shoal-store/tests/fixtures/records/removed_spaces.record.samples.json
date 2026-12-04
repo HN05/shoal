@@ -858,9 +858,7 @@
         "record": {
           "agent": "claude",
           "cause": {
-            "kind": "signal",
-            "reached": "wrapper",
-            "signal": "SIGHUP"
+            "kind": "unreported"
           },
           "mode": "worker"
         },
@@ -872,8 +870,8 @@
           "agent": "claude",
           "cause": {
             "kind": "signal",
-            "reached": "agent",
-            "signal": "SIGTERM"
+            "reached": "wrapper",
+            "signal": "SIGHUP"
           },
           "mode": "worker"
         },
@@ -886,7 +884,7 @@
           "cause": {
             "kind": "signal",
             "reached": "agent",
-            "signal": "SIGKILL"
+            "signal": "SIGTERM"
           },
           "mode": "worker"
         },
@@ -897,7 +895,9 @@
         "record": {
           "agent": "claude",
           "cause": {
-            "kind": "oom_kill"
+            "kind": "signal",
+            "reached": "agent",
+            "signal": "SIGKILL"
           },
           "mode": "worker"
         },
@@ -905,6 +905,17 @@
       },
       {
         "execution": "cause-28",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "oom_kill"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-29",
         "record": {
           "agent": "claude",
           "cause": {
@@ -916,7 +927,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-29",
+        "execution": "cause-30",
         "record": {
           "agent": "claude",
           "cause": {
@@ -927,7 +938,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-30",
+        "execution": "cause-31",
         "record": {
           "agent": "claude",
           "cause": {
@@ -939,7 +950,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-31",
+        "execution": "cause-32",
         "record": {
           "agent": "claude",
           "cause": {
@@ -950,7 +961,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-32",
+        "execution": "cause-33",
         "record": {
           "agent": "claude",
           "cause": {
@@ -961,7 +972,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-33",
+        "execution": "cause-34",
         "record": {
           "agent": "claude",
           "cause": {
@@ -972,7 +983,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-34",
+        "execution": "cause-35",
         "record": {
           "agent": "claude",
           "cause": {
@@ -984,7 +995,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-35",
+        "execution": "cause-36",
         "record": {
           "agent": "claude",
           "cause": {
@@ -995,7 +1006,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-36",
+        "execution": "cause-37",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1006,7 +1017,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-37",
+        "execution": "cause-38",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1020,7 +1031,7 @@
         "stopped_at": 1
       },
       {
-        "execution": "cause-38",
+        "execution": "cause-39",
         "record": {
           "agent": "claude",
           "cause": {
@@ -1292,9 +1303,7 @@
         "mode": "worker",
         "stop": {
           "cause": {
-            "kind": "signal",
-            "reached": "wrapper",
-            "signal": "SIGHUP"
+            "kind": "unreported"
           }
         }
       },
@@ -1305,8 +1314,8 @@
         "stop": {
           "cause": {
             "kind": "signal",
-            "reached": "agent",
-            "signal": "SIGTERM"
+            "reached": "wrapper",
+            "signal": "SIGHUP"
           }
         }
       },
@@ -1318,7 +1327,7 @@
           "cause": {
             "kind": "signal",
             "reached": "agent",
-            "signal": "SIGKILL"
+            "signal": "SIGTERM"
           }
         }
       },
@@ -1328,13 +1337,25 @@
         "mode": "worker",
         "stop": {
           "cause": {
-            "kind": "oom_kill"
+            "kind": "signal",
+            "reached": "agent",
+            "signal": "SIGKILL"
           }
         }
       },
       {
         "agent": "claude",
         "execution": "ended-28",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "oom_kill"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-29",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1345,7 +1366,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-29",
+        "execution": "ended-30",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1355,7 +1376,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-30",
+        "execution": "ended-31",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1366,7 +1387,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-31",
+        "execution": "ended-32",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1376,7 +1397,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-32",
+        "execution": "ended-33",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1386,7 +1407,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-33",
+        "execution": "ended-34",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1396,7 +1417,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-34",
+        "execution": "ended-35",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1407,7 +1428,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-35",
+        "execution": "ended-36",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1417,7 +1438,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-36",
+        "execution": "ended-37",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1427,7 +1448,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-37",
+        "execution": "ended-38",
         "mode": "worker",
         "stop": {
           "cause": {
@@ -1440,7 +1461,7 @@
       },
       {
         "agent": "claude",
-        "execution": "ended-38",
+        "execution": "ended-39",
         "mode": "worker",
         "stop": {
           "cause": {
