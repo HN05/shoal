@@ -227,7 +227,7 @@ impl Spaces {
             return self.unless_reached(daemon, caller, &root, message).await;
         };
         let here = self.find_space(&parent.id).await?;
-        if here.is_none() && daemon.hub().runs_elsewhere(&parent.id).await {
+        if here.is_none() && daemon.hub().space_elsewhere(&parent.id).await.is_some() {
             return match daemon.hub().reaches_elsewhere(caller, &parent.id).await? {
                 true => Ok(None),
                 false => {
@@ -418,7 +418,7 @@ impl Spaces {
         };
         let (repository, space) = (removed.repository_id.clone(), removed.space_id.clone());
         let elsewhere = self.find_space(&parent.id).await?.is_none()
-            && daemon.hub().runs_elsewhere(&parent.id).await;
+            && daemon.hub().space_elsewhere(&parent.id).await.is_some();
         let taken = match elsewhere {
             true => {
                 (daemon.hub().ensure_parent_elsewhere(

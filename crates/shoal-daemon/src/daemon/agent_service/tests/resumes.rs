@@ -322,7 +322,13 @@ async fn a_scoped_process_resumes_only_the_spaces_below_its_own() {
     let child = workspace(&manager, &root, "child").await;
     let (below, above) = (child.id.clone(), parent.id.clone());
     (manager.store)
-        .write(move |tx| crate::daemon::tree::set_parent(tx, &below, Some(&above)))
+        .write(move |tx| {
+            crate::daemon::tree::set_parent(
+                tx,
+                &below,
+                Some(&crate::daemon::tree::Parent::by_id(above)),
+            )
+        })
         .await
         .unwrap();
     let token = shoal_protocol::scope_tokens::ScopeToken::from("parent-token");

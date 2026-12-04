@@ -15,8 +15,10 @@ use crate::{
     model::{Space, SpaceRef},
     removing::Removing,
     state::WorkspaceState,
+    tree::Parent,
 };
 use shoal_ids::space_ids::SpaceId;
+use std::collections::HashMap;
 
 impl Spaces {
     /// Moves them to the space above `space`, or to the top level where that
@@ -64,8 +66,16 @@ impl Spaces {
     }
 
     /// As when the daemon stopped during the removal.
-    pub async fn attach_settled_behind(&self) -> Result<()> {
-        (self.store).write(attach_settled).await
+    pub async fn attach_settled_behind(&self, daemon: &dyn Daemon) -> Result<()> {
+        let mut parents = HashMap::new();
+        for (_, parent) in self.store.read(settled).await? {
+            if let Some(link) = self.parent_link(daemon, Some(parent.clone())).await? {
+                parents.insert(parent, link);
+            }
+        }
+        (self.store)
+            .write(move |tx| attach_settled(tx, &parents))
+            .await
     }
 }
 
@@ -96,7 +106,8 @@ fn move_up(
         let takes = |above: &&SpaceId| {
             crate::tree::ensure_parent(tx, repository.as_ref(), &space.id, above).is_ok()
         };
-        crate::tree::set_parent(tx, &space.id, above.filter(takes))?;
+        let above = above.filter(takes).cloned().map(Parent::by_id);
+        crate::tree::set_parent(tx, &space.id, above.as_ref())?;
     }
     Ok(())
 }
@@ -117,22 +128,29 @@ fn detach(tx: &Write<'_>, leaving: &[SpaceId], held: &[Removing; 2]) -> Result<(
 fn attach(tx: &Write<'_>, leaving: &[SpaceId]) -> Result<()> {
     for parent in leaving {
         for space in left_below(tx, parent)? {
-            relink(tx, &space, parent)?;
+            relink(tx, &space, &Parent::by_id(parent.clone()))?;
         }
     }
     Ok(())
 }
 
-/// Only those whose parent has no recorded move.
-fn attach_settled(tx: &Write<'_>) -> Result<()> {
-    let detached: Vec<(SpaceId, SpaceId)> = tx
+/// Those whose parent has no recorded move, each with the space it was
+/// below.
+fn settled(db: &Connection) -> Result<Vec<(SpaceId, SpaceId)>> {
+    Ok(db
         .prepare(
             "SELECT space_id,parent_id FROM moved_parents
                 WHERE parent_id NOT IN (SELECT subject FROM space_operations WHERE kind='move')",
         )?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    for (space, parent) in detached {
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Only those whose parent has no recorded move, each below the link of
+/// `parents` that names its parent, or else by its parent's ID.
+fn attach_settled(tx: &Write<'_>, parents: &HashMap<SpaceId, Parent>) -> Result<()> {
+    for (space, parent) in settled(tx)? {
+        let parent = (parents.get(&parent).cloned()).unwrap_or_else(|| Parent::by_id(parent));
         relink(tx, &space, &parent)?;
     }
     Ok(())
@@ -147,7 +165,7 @@ pub(crate) fn left_below(tx: &Connection, parent: &SpaceId) -> Result<Vec<SpaceI
         .collect::<rusqlite::Result<_>>()?)
 }
 
-fn relink(tx: &Write<'_>, space: &SpaceId, parent: &SpaceId) -> Result<()> {
+fn relink(tx: &Write<'_>, space: &SpaceId, parent: &Parent) -> Result<()> {
     crate::tree::set_parent(tx, space, Some(parent))?;
     tx.execute("DELETE FROM moved_parents WHERE space_id=?1", [space])?;
     Ok(())

@@ -363,7 +363,9 @@ impl Spaces {
         let parent = match removed.parent {
             Some(parent) if here.recorded.contains(&parent.id) => Some(parent),
             Some(parent) if self.find_space(&parent.id).await?.is_some() => Some(parent),
-            Some(parent) if daemon.hub().runs_elsewhere(&parent.id).await => Some(parent),
+            Some(parent) if daemon.hub().space_elsewhere(&parent.id).await.is_some() => {
+                Some(parent)
+            }
             _ => None,
         };
         let mut removed = RemovedSpace {

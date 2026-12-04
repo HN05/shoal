@@ -40,7 +40,7 @@ async fn mixed_tree(
     let (space, parent) = (chat.id.clone(), root.id.clone());
     manager
         .store
-        .run(move |db| crate::daemon::tree::set_parent(db, &space, Some(&parent)))
+        .run(move |db| crate::daemon::tree::set_parent(db, &space, Some(&crate::daemon::tree::Parent::by_id(parent))))
         .await
         .unwrap();
     let worker = manager

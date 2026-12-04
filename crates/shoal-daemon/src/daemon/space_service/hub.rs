@@ -113,8 +113,8 @@ impl shoal_spaces::daemon::Hub for Manager {
         Box::pin(self.hub.repository_elsewhere(self, id))
     }
 
-    fn runs_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
-        Box::pin(self.hub.runs_elsewhere(self, id))
+    fn space_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Option<SpaceRef>> {
+        Box::pin(self.hub.space_elsewhere(self, id))
     }
 
     fn reached_through_elsewhere<'a>(&'a self, root: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {

@@ -7,7 +7,9 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_store::Write;
 
 use anyhow::{Result, bail, ensure};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
+use shoal_store::parent_records::{ListedParent, ParentRecord, StoredParent};
+use shoal_store::records::Json;
 
 use crate::{
     model::{RepositoryPart, Space, SpaceRef, SpaceTask},
@@ -173,6 +175,25 @@ impl Spaces {
             ),
         }
     }
+
+    /// The space `id` as a link names it as a parent: with what the hub
+    /// lists of it when another joined machine runs it.
+    pub async fn parent_link(
+        &self,
+        daemon: &dyn Daemon,
+        id: Option<SpaceId>,
+    ) -> Result<Option<Parent>> {
+        let Some(id) = id else {
+            return Ok(None);
+        };
+        let elsewhere = match self.find_space(&id).await? {
+            Some(_) => None,
+            None => {
+                (daemon.hub().space_elsewhere(&id).await).map(|listed| ListedParent::of(&listed))
+            }
+        };
+        Ok(Some(Parent { id, elsewhere }))
+    }
 }
 
 /// A parent this machine's records name stays, and the children elsewhere
@@ -188,6 +209,36 @@ pub(crate) fn join_tree_elsewhere(
     if !children_elsewhere.is_empty() {
         children.extend(children_elsewhere);
         *children = by_name(std::mem::take(children));
+    }
+}
+
+/// A parent a link names. The link keeps what the hub listed of a parent
+/// another joined machine runs, so the events that name the parent name it
+/// though this machine has no record of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Parent {
+    pub id: SpaceId,
+    pub elsewhere: Option<ListedParent>,
+}
+
+impl Parent {
+    /// A parent that runs here, or one whose listing the caller lacks.
+    pub fn by_id(id: SpaceId) -> Self {
+        Self {
+            id,
+            elsewhere: None,
+        }
+    }
+
+    /// The space `id` as the spaces it leaves here link to it once it ends
+    /// here: by what it is now, since this machine keeps no record of it
+    /// then.
+    pub fn leaving(db: &Connection, id: &SpaceId) -> Result<Self> {
+        let here = reads::space_ref_of(db, id)?;
+        Ok(Self {
+            id: id.clone(),
+            elsewhere: here.as_ref().map(ListedParent::of),
+        })
     }
 }
 
@@ -303,12 +354,30 @@ impl ParentRow {
     }
 }
 
-/// Makes the space top-level, below space 0, when `parent` is `None`.
-pub fn set_parent(db: &Write<'_>, space: &SpaceId, parent: Option<&SpaceId>) -> Result<()> {
+/// Makes the space top-level, below space 0, when `parent` is `None`. The
+/// link keeps what `parent` names of a parent elsewhere only while this
+/// machine has no record of it.
+pub fn set_parent(db: &Write<'_>, space: &SpaceId, parent: Option<&Parent>) -> Result<()> {
+    let elsewhere = match parent {
+        Some(parent)
+            if !crate::store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [&parent.id])? =>
+        {
+            parent.elsewhere.clone()
+        }
+        _ => None,
+    };
+    let record = StoredParent { elsewhere };
+    // One statement, so the journal's trigger reads the new record with the
+    // new parent.
     db.execute(
-        "INSERT INTO space_parents(space_id,parent_id) VALUES (?1,?2)
-            ON CONFLICT(space_id) DO UPDATE SET parent_id=excluded.parent_id",
-        [space, &SpaceId::or_root(parent)],
+        "INSERT INTO space_parents(space_id,parent_id,record) VALUES (?1,?2,?3)
+            ON CONFLICT(space_id) DO UPDATE SET parent_id=excluded.parent_id,
+                record=excluded.record",
+        params![
+            space,
+            SpaceId::or_root(parent.map(|parent| &parent.id)),
+            Json::<ParentRecord>::new(record)
+        ],
     )?;
     Ok(())
 }
@@ -317,8 +386,12 @@ pub fn set_parent(db: &Write<'_>, space: &SpaceId, parent: Option<&SpaceId>) -> 
 /// it without a foreign key, since a parent may run on another machine.
 pub fn unlink_children(db: &Write<'_>, parent: &SpaceId) -> Result<()> {
     db.execute(
-        "UPDATE space_parents SET parent_id=?2 WHERE parent_id=?1",
-        [parent, &SpaceId::root()],
+        "UPDATE space_parents SET parent_id=?2,record=?3 WHERE parent_id=?1",
+        params![
+            parent,
+            SpaceId::root(),
+            Json::<ParentRecord>::new(StoredParent::default())
+        ],
     )?;
     Ok(())
 }
@@ -330,11 +403,11 @@ pub fn place_below(
     db: &Write<'_>,
     repository_id: Option<&RepositoryId>,
     space: &SpaceId,
-    parent: &SpaceId,
+    parent: &Parent,
 ) -> Result<()> {
-    let here = crate::store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [parent])?;
+    let here = crate::store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [&parent.id])?;
     if here {
-        ensure_parent(db, repository_id, space, parent)?;
+        ensure_parent(db, repository_id, space, &parent.id)?;
     }
     set_parent(db, space, Some(parent))
 }

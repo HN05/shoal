@@ -111,7 +111,7 @@ pub fn delegated_elsewhere(
     Ok(groups)
 }
 
-fn space_ref_of(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
+pub(super) fn space_ref_of(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
     Ok(db
         .query_row(
             "SELECT spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch

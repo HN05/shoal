@@ -208,7 +208,8 @@ impl Spaces {
             !daemon.queue().agents_suspended(),
             "Shoal is stopping work for a shutdown or a daemon stop; start the chat once it is over"
         );
-        let below = parent.map(|parent| (parent, self.space_removals.clone()));
+        let below = (self.parent_link(daemon, parent).await?)
+            .map(|parent| (parent, self.space_removals.clone()));
         let records = self.records.clone();
         let chat = self
             .store
@@ -444,7 +445,7 @@ fn insert(
     tx: &Write<'_>,
     records: &dyn Records,
     mut chat: Space,
-    parent: Option<(SpaceId, super::removing::Removing)>,
+    parent: Option<(super::tree::Parent, super::removing::Removing)>,
 ) -> Result<Space> {
     let workspace = chat.workdir.workspace().map(|workspace| &workspace.id);
     ensure_place_free(tx, chat.repository_id(), workspace)?;
@@ -452,7 +453,11 @@ fn insert(
     // start waited either finds the chat below the parent or refuses it.
     // Record the chat first, so that its start names it.
     if let Some((parent, removing)) = &parent {
-        ensure!(!removing.reserved(parent), "{parent} is being removed");
+        ensure!(
+            !removing.reserved(&parent.id),
+            "{} is being removed",
+            parent.id
+        );
         super::tree::place_below(tx, chat.repository_id(), &chat.id, parent)?;
     }
     chat.number = spaces::records::record(

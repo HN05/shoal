@@ -920,8 +920,9 @@ pub trait Hub: Send + Sync {
         id: &'a SpaceId,
     ) -> BoxFuture<'a, Result<SpaceRepository>>;
 
-    /// Whether the space `id` runs on another machine.
-    fn runs_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
+    /// The space `id` as the hub lists it on another machine; none for one
+    /// that runs here or nowhere.
+    fn space_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Option<SpaceRef>>;
 
     /// The spaces of other machines that the space `root` reaches.
     fn reached_through_elsewhere<'a>(&'a self, root: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>>;

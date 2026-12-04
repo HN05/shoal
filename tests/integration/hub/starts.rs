@@ -164,6 +164,21 @@ fn a_space_started_on_another_machine_and_its_parent_name_each_other() {
         children.iter().any(|below| below["id"] == child),
         "{status}"
     );
+    let log = machines.laptop.run(&["--json", "log", child]);
+    let entries: Vec<Value> = (String::from_utf8_lossy(&log.stdout).lines())
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let created = (entries.iter()).find(|entry| entry["kind"] == "created");
+    let parent = created.map(|created| &created["parent"]);
+    assert_eq!(
+        parent.map(|parent| (&parent["id"], &parent["name"])),
+        Some((
+            &Value::from(machines.coordinator.as_str()),
+            &Value::from("coordinator")
+        )),
+        "{}",
+        printed(&log)
+    );
 }
 
 #[test]

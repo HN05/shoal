@@ -604,7 +604,9 @@ async fn a_workspace_keeps_the_parent_its_creation_recorded_on_another_machine()
     let elsewhere = SpaceId::generate();
     let (id, parent) = (workspace.id.clone(), elsewhere.clone());
     (manager.store)
-        .write(move |tx| crate::tree::set_parent(tx, &id, Some(&parent)))
+        .write(move |tx| {
+            crate::tree::set_parent(tx, &id, Some(&crate::tree::Parent::by_id(parent)))
+        })
         .await
         .unwrap();
     (manager
@@ -915,4 +917,43 @@ async fn another_machine_takes_a_parent_here_only_once_the_hub_lists_it() {
         .parent_listed(&*manager, Some(&elsewhere))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn a_link_keeps_what_the_hub_lists_of_a_parent_only_while_it_runs_elsewhere() {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let mut created = Vec::new();
+    for name in ["child", "here"] {
+        let workspace = (manager.create_workspace(&repo.id, name.into(), None, None, None))
+            .await
+            .unwrap();
+        created.push(workspace.id);
+    }
+    let [child, here] = <[SpaceId; 2]>::try_from(created).unwrap();
+    let listed = shoal_store::parent_records::ListedParent {
+        name: "Plan the release".parse().unwrap(),
+        worktree: None,
+    };
+    let below = |id: SpaceId| crate::tree::Parent {
+        id,
+        elsewhere: Some(listed.clone()),
+    };
+    let mut kept = Vec::new();
+    for parent in [below(SpaceId::from("away")), below(here)] {
+        let id = child.clone();
+        let link = (manager.store)
+            .write(move |tx| {
+                crate::tree::set_parent(tx, &id, Some(&parent))?;
+                shoal_store::parent_records::link(tx, &id)
+            })
+            .await
+            .unwrap();
+        kept.push(link.and_then(|(_, link)| link.elsewhere));
+    }
+    assert_eq!(kept, [Some(listed), None]);
 }

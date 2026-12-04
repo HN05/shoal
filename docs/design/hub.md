@@ -569,9 +569,13 @@ in, go to the machine its launch names. Without one, they go to the hub's
 ## The space tree across machines
 
 The space tree may span machines, as when a space moves without its parent or
-starts elsewhere. A machine records the link to a parent elsewhere by ID. What
-it shows of a space, such as its status or the space a start or move opened,
-names that parent and the children elsewhere as the hub lists them.
+starts elsewhere. A machine records the link to a parent elsewhere by ID. The
+link also keeps the name and worktree the hub listed for that parent when the
+link was made, or that the parent had here before it moved away. The space's
+journal names the parent by them, since the machine has no record of it.
+What the machine shows of a space, such as its status or the space a start or
+move opened, names that parent and the children elsewhere as the hub lists
+them.
 
 What a space passes up reaches the nearest space above with
 an agent, wherever it runs. It goes through the first space above that runs

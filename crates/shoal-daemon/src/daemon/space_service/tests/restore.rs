@@ -645,7 +645,13 @@ async fn a_scoped_caller_cannot_restore_a_chat_into_a_worktree_outside_its_scope
     let (id, parent) = (chat.id.clone(), own.id.clone());
     manager
         .store
-        .write(move |tx| crate::daemon::tree::set_parent(tx, &id, Some(&parent)))
+        .write(move |tx| {
+            crate::daemon::tree::set_parent(
+                tx,
+                &id,
+                Some(&crate::daemon::tree::Parent::by_id(parent)),
+            )
+        })
         .await
         .unwrap();
     let selector = SpaceSelector::id(&chat.id);

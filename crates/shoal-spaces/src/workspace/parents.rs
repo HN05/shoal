@@ -2,6 +2,7 @@
 //! caller that opened it, or another space it names.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::tree::Parent;
 use anyhow::{Result, bail, ensure};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -87,15 +88,9 @@ impl Spaces {
     ) -> Result<()> {
         let workspace = workspace.to_owned();
         let held = [self.space_removals.clone(), self.completed_owners.clone()];
-        let elsewhere = match &parent {
-            Some(parent) => {
-                self.find_space(parent).await?.is_none()
-                    && daemon.hub().runs_elsewhere(parent).await
-            }
-            None => false,
-        };
+        let parent = self.parent_link(daemon, parent).await?;
         self.store
-            .write(move |tx| assign(tx, &workspace, (parent.as_ref(), elsewhere), &held))
+            .write(move |tx| assign(tx, &workspace, parent.as_ref(), &held))
             .await
     }
 
@@ -200,7 +195,9 @@ impl Spaces {
             ),
             None => None,
         };
-        if self.find_space(&parent).await?.is_none() && daemon.hub().runs_elsewhere(&parent).await {
+        if self.find_space(&parent).await?.is_none()
+            && daemon.hub().space_elsewhere(&parent).await.is_some()
+        {
             let repository = repository.as_ref();
             return daemon
                 .hub()
@@ -281,12 +278,12 @@ impl Spaces {
 /// listed it after reserving the chat, on this one thread, and takes it. A
 /// parent the workspace already has stays, as one another joined machine
 /// runs, which its creation recorded once the hub listed it. A new `parent`
-/// the hub lists `elsewhere` takes it, and its own machine decides what it
+/// the hub lists elsewhere takes it, and its own machine decides what it
 /// takes.
 fn assign(
     tx: &Write<'_>,
     workspace: &SpaceId,
-    (parent, elsewhere): (Option<&SpaceId>, bool),
+    parent: Option<&Parent>,
     [removing, owners]: &[Removing; 2],
 ) -> Result<()> {
     // A removal decided by the space the workspace is below keeps it there.
@@ -295,7 +292,8 @@ fn assign(
         "the workspace is being removed"
     );
     let current = crate::tree::parent_id(tx, workspace)?;
-    if parent.is_some() && parent == current.as_ref() {
+    let wanted = parent.map(|parent| &parent.id);
+    if wanted.is_some() && wanted == current.as_ref() {
         return Ok(());
     }
     if let Some(current) = &current
@@ -303,7 +301,7 @@ fn assign(
     {
         return Ok(());
     }
-    if let Some(current) = current.as_ref().filter(|current| Some(*current) != parent) {
+    if let Some(current) = current.as_ref().filter(|current| Some(*current) != wanted) {
         ensure!(
             !removing.reserved(current) && !owners.reserved(current),
             "a removal of the chat that opened the workspace, or of its workspaces, holds it"
@@ -312,12 +310,16 @@ fn assign(
     // A chat being removed takes no new workspace, nor does a space that is
     // gone. One already below it stays there.
     let parent = match parent
-        .filter(|parent| !removing.reserved(parent) || current.as_ref() == Some(*parent))
+        .filter(|parent| !removing.reserved(&parent.id) || current.as_ref() == Some(&parent.id))
     {
-        Some(parent) if elsewhere || spaces::space_name(tx, parent)?.is_some() => Some(parent),
+        Some(parent)
+            if parent.elsewhere.is_some() || spaces::space_name(tx, &parent.id)?.is_some() =>
+        {
+            Some(parent)
+        }
         _ => None,
     };
-    if parent != current.as_ref() {
+    if parent.map(|parent| &parent.id) != current.as_ref() {
         match parent {
             Some(parent) => {
                 let repository: RepositoryId = tx.query_row(

@@ -255,7 +255,7 @@ impl Spaces {
             .map(|converting| converting.mode().clone());
         let placement = match converts {
             Some(converting) => Placement::Replacing(converting),
-            None => Placement::Below(parent),
+            None => Placement::Below(self.parent_link(daemon, parent).await?),
         };
         let record = Inserted {
             placement,
@@ -357,7 +357,7 @@ impl Spaces {
         &self,
         record: Workspace,
         base_branch: Option<BranchName>,
-        parent: Option<SpaceId>,
+        parent: Option<tree::Parent>,
         pending: Option<PendingWorktree>,
         chosen: bool,
     ) -> Result<Workspace> {
@@ -434,7 +434,7 @@ impl Spaces {
                 // Recorded first, so the workspace's creation names it.
                 if let Placement::Below(Some(parent)) = &placement {
                     ensure!(
-                        !removing.reserved(parent),
+                        !removing.reserved(&parent.id),
                         "the space the workspace would go below is being removed"
                     );
                     tree::place_below(tx, Some(record.repository_id()), &record.id, parent)?;
@@ -721,7 +721,7 @@ struct Inserted {
 }
 
 enum Placement {
-    Below(Option<SpaceId>),
+    Below(Option<tree::Parent>),
     Replacing(Box<dyn ReplacedChat>),
 }
 

@@ -267,7 +267,7 @@ impl Spaces {
     /// whose worker a restart cut off, and deletes the copies' packages no
     /// machine came to read.
     pub async fn finish_interrupted_moves(&self, daemon: &dyn Daemon) -> Result<()> {
-        self.attach_settled_behind().await?;
+        self.attach_settled_behind(daemon).await?;
         self.restart_moves_cut_off(daemon).await?;
         if let Err(error) = self.forget_unread_copies().await {
             log!("deleting the copies no machine read: {error:#}");

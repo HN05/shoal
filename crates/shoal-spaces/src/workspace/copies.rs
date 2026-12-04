@@ -488,7 +488,7 @@ impl Spaces {
         record.disposable = new.options.disposable;
         let id = source.workspace_id.clone();
         let pending = PendingWorktree::copy(id, source.checkpoint(), new.git_profile);
-        let parent = new.parent.clone();
+        let parent = self.parent_link(daemon, new.parent.clone()).await?;
         self.insert_workspace(record, base_branch, parent, Some(pending), chosen)
             .await
     }

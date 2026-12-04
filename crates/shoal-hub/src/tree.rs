@@ -71,13 +71,20 @@ impl Hub {
     /// may have it as its parent. While the hub cannot be asked, the tree this
     /// machine last learned decides.
     pub async fn runs_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> bool {
+        self.space_elsewhere(daemon, id).await.is_some()
+    }
+
+    /// The space `id` as the hub lists it on another machine, or as the tree
+    /// this machine last learned does while the hub cannot be asked.
+    pub async fn space_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> Option<SpaceRef> {
         match self.directory_or_known(daemon).await {
             Ok(Some((machine, directory))) => (directory.tree_spaces())
-                .any(|listed| &listed.space.id == id && listed.away_from(&machine)),
-            Ok(None) => false,
+                .find(|listed| &listed.space.id == id && listed.away_from(&machine))
+                .map(crate::removal::space_ref),
+            Ok(None) => None,
             Err(error) => {
                 log!("hub: could not ask which machine has space {id}: {error:#}");
-                false
+                None
             }
         }
     }

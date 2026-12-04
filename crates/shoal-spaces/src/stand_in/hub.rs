@@ -89,7 +89,7 @@ impl Hub for Alone {
         Hub::repository_elsewhere(&Absent, id)
     }
 
-    fn runs_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, bool> {
+    fn space_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Option<SpaceRef>> {
         Box::pin(async { Default::default() })
     }
 

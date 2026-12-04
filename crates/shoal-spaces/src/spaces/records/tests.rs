@@ -90,8 +90,13 @@ fn a_space_a_move_left_below_another_links_to_it_again_as_that_one_ends() {
 
     assert!(remove(&tx, &"top".into()).unwrap());
 
-    let parent = crate::tree::parent_id(&tx, &"below".into()).unwrap();
-    assert_eq!(parent, Some("top".into()));
+    let (parent, link) = shoal_store::parent_records::link(&tx, &"below".into())
+        .unwrap()
+        .unwrap();
+    assert_eq!(parent, SpaceId::from("top"));
+    // Its link names the parent, which this machine keeps no record of now.
+    let named = link.elsewhere.map(|listed| listed.name.to_string());
+    assert_eq!(named.as_deref(), Some("top"));
     let left = crate::spaces::export::staying::left_below(&tx, &"top".into()).unwrap();
     assert_eq!(left, Vec::<SpaceId>::new());
 }

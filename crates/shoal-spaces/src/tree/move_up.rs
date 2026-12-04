@@ -58,8 +58,12 @@ fn move_up(tx: &Write<'_>, id: &SpaceId, held: &[Removing; 2]) -> Result<Option<
         .optional()?
         .flatten();
     let takes = |above: &&SpaceId| super::ensure_parent(tx, repository.as_ref(), id, above).is_ok();
-    let above = above.as_ref().filter(takes);
-    super::set_parent(tx, id, above)?;
+    let above = above
+        .as_ref()
+        .filter(takes)
+        .cloned()
+        .map(super::Parent::by_id);
+    super::set_parent(tx, id, above.as_ref())?;
     super::parent(tx, id)
 }
 

@@ -94,9 +94,14 @@ fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<S
 /// Every space has a parent: until one is recorded, space 0, which stands
 /// for the user. A creation may record the parent first.
 fn below_root(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    let record = shoal_store::parent_records::StoredParent::default();
     tx.execute(
-        "INSERT OR IGNORE INTO space_parents(space_id,parent_id) VALUES (?1,?2)",
-        [id, &SpaceId::root()],
+        "INSERT OR IGNORE INTO space_parents(space_id,parent_id,record) VALUES (?1,?2,?3)",
+        params![
+            id,
+            SpaceId::root(),
+            Json::<shoal_store::parent_records::ParentRecord>::new(record)
+        ],
     )?;
     Ok(())
 }
@@ -196,12 +201,13 @@ pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
     // Read first: the spaces a move or takeover left below it go with its
     // row, and link to it again once it ends here.
     let left = crate::spaces::export::staying::left_below(tx, id)?;
+    let leaving = crate::tree::Parent::leaving(tx, id)?;
     if !delete(tx, id)? {
         return Ok(false);
     }
     crate::tree::unlink_children(tx, id)?;
     for space in &left {
-        crate::tree::set_parent(tx, space, Some(id))?;
+        crate::tree::set_parent(tx, space, Some(&leaving))?;
     }
     threads::number_space(tx, id, SpaceNumber::default())?;
     if !restore::records::kept(tx, id)? {
