@@ -91,35 +91,61 @@ pub(super) enum Columns {
 /// The entries `query` returns, from the rows and the blocks, the bodies
 /// only when `columns` selects them. The blocks come in the order of their
 /// first entries, so the read stops at the first block that starts after
-/// the last entry it returns.
+/// the last entry its page keeps.
 fn found(db: &Connection, query: &Query, columns: Columns) -> Result<Vec<Found>> {
-    let limit = query.limit as usize;
-    let mut found = rows(db, query, columns)?;
-    let mut statement = db.prepare_cached(&blocks::select_sql(query))?;
-    let mut selected = statement.query(params![query.after, query.space, query.class])?;
-    while let Some(row) = selected.next()? {
-        let block = blocks::Block::from_row(row)?;
-        let full = found.len() >= limit;
-        if full
-            && found
-                .last()
-                .is_none_or(|last| last.header.sequence < block.first)
-        {
+    let mut page = Page::new(query, columns, rows(db, query, columns)?);
+    for start in blocks::starts(db, query)? {
+        if page.ends_before(start.first) {
             break;
         }
-        let packed = block.unpack(db)?;
-        let after = (block.found(packed)).filter(|found| found.header.sequence > query.after);
-        found.extend(after.map(|found| match columns {
+        let block = blocks::load(db, start.id)?;
+        page.add(block.found(block.unpack(db)?));
+    }
+    Ok(page.entries)
+}
+
+/// The first entries of a read, in sequence order, as it gathers them from
+/// rows and blocks.
+pub(super) struct Page {
+    after: Sequence,
+    limit: usize,
+    columns: Columns,
+    entries: Vec<Found>,
+}
+
+impl Page {
+    /// A page of `query`'s entries, which starts with `rows`, the first
+    /// entries rows keep.
+    pub(super) fn new(query: &Query, columns: Columns, rows: Vec<Found>) -> Self {
+        Self {
+            after: query.after,
+            limit: query.limit as usize,
+            columns,
+            entries: rows,
+        }
+    }
+
+    /// Whether the page is full of entries before `first`, so that no
+    /// entry from there on joins it.
+    pub(super) fn ends_before(&self, first: Sequence) -> bool {
+        self.entries.len() >= self.limit
+            && (self.entries.last()).is_none_or(|last| last.header.sequence < first)
+    }
+
+    /// Take those of `found` that come after the read's cursor, keeping the
+    /// first entries up to the limit.
+    pub(super) fn add(&mut self, found: impl Iterator<Item = Found>) {
+        let after = found.filter(|found| found.header.sequence > self.after);
+        self.entries.extend(after.map(|found| match self.columns {
             Columns::Headers => Found {
                 body: None,
                 ..found
             },
             Columns::Bodies => found,
         }));
-        found.sort_by_key(|found| found.header.sequence);
-        found.truncate(limit);
+        self.entries.sort_by_key(|found| found.header.sequence);
+        self.entries.truncate(self.limit);
     }
-    Ok(found)
 }
 
 /// The first entries `query` returns of those rows keep.

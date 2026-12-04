@@ -200,3 +200,75 @@ fn a_block_keeps_fewer_bytes_than_its_entries_did() -> Result<()> {
     assert!(block * 5 < rows, "{shown}");
     Ok(())
 }
+
+/// An entry `sequence` a read found, with a body.
+fn found_at(sequence: i64) -> Found {
+    Found {
+        header: Header {
+            sequence: Sequence::new(sequence),
+            at: UnixTime::from_seconds(0),
+            class: EntryClass::Journal,
+            kind: None,
+            key: None,
+            space: None,
+            thread: None,
+            dictionary: None,
+            compressed: false,
+            block: None,
+        },
+        body: Some(Kept::Unpacked(Vec::new())),
+    }
+}
+
+/// A page of the read after `after` up to `limit`, which rows start with
+/// `rows`.
+fn page(after: i64, limit: u32, columns: Columns, rows: &[i64]) -> Page {
+    let query = Query {
+        after: Sequence::new(after),
+        space: None,
+        class: None,
+        limit,
+    };
+    Page::new(
+        &query,
+        columns,
+        rows.iter().copied().map(found_at).collect(),
+    )
+}
+
+fn page_sequences(page: &Page) -> Vec<i64> {
+    (page.entries.iter())
+        .map(|found| found.header.sequence.get())
+        .collect()
+}
+
+#[test]
+fn a_full_page_ends_before_a_block_that_starts_after_its_last_entry() {
+    let full = page(0, 2, Columns::Bodies, &[5, 9]);
+    assert!(full.ends_before(Sequence::new(10)));
+    assert!(
+        !full.ends_before(Sequence::new(7)),
+        "a block may hold entry 7"
+    );
+
+    let short = page(0, 3, Columns::Bodies, &[5, 9]);
+    assert!(!short.ends_before(Sequence::new(10)), "the page has room");
+}
+
+#[test]
+fn a_page_keeps_the_first_entries_after_its_cursor_in_order() {
+    let mut page = page(3, 3, Columns::Bodies, &[8, 9]);
+
+    page.add([2, 3, 4, 7, 10].into_iter().map(found_at));
+
+    assert_eq!(page_sequences(&page), [4, 7, 8]);
+}
+
+#[test]
+fn a_page_of_headers_keeps_no_body_from_a_block() {
+    let mut page = page(0, 10, Columns::Headers, &[]);
+
+    page.add([1].into_iter().map(found_at));
+
+    assert!(page.entries[0].body.is_none());
+}

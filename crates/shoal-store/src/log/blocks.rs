@@ -58,14 +58,12 @@ impl Packed {
 pub(super) struct Block {
     pub id: i64,
     pub stream: Stream,
-    /// The sequence number of its first entry.
-    pub first: Sequence,
     dictionary: i64,
     frame: Vec<u8>,
 }
 
 /// The columns [`Block::from_row`] reads, in its order.
-const COLUMNS: &str = "id,space,class,first_sequence,dictionary,body";
+const COLUMNS: &str = "id,space,class,dictionary,body";
 
 impl Block {
     pub(super) fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
@@ -75,9 +73,8 @@ impl Block {
                 space: row.get(1)?,
                 class: row.get(2)?,
             },
-            first: row.get(3)?,
-            dictionary: row.get(4)?,
-            frame: row.get(5)?,
+            dictionary: row.get(3)?,
+            frame: row.get(4)?,
         })
     }
 
@@ -111,10 +108,17 @@ impl Block {
     }
 }
 
-/// The SQL that selects the blocks that may hold entries `query` returns,
-/// in the order of their first entries, binding its fields as
-/// [`super::read::select_sql`] does.
-pub(super) fn select_sql(query: &Query) -> String {
+/// Where a block starts: its ID and the sequence number of its first
+/// entry.
+pub(super) struct Start {
+    pub id: i64,
+    pub first: Sequence,
+}
+
+/// Where each block starts that may hold entries `query` returns, in the
+/// order of their first entries. The sort takes no block's body, which
+/// [`load`] reads once a read needs the block.
+pub(super) fn starts(db: &Connection, query: &Query) -> Result<Vec<Start>> {
     let space = match query.space {
         Some(_) => "space=?2",
         None => "?2 IS NULL",
@@ -123,11 +127,26 @@ pub(super) fn select_sql(query: &Query) -> String {
         Some(_) => "class=?3",
         None => "?3 IS NULL",
     };
-    format!(
-        "SELECT {COLUMNS} FROM log_blocks
+    let mut statement = db.prepare_cached(&format!(
+        "SELECT id,first_sequence FROM log_blocks
             WHERE {space} AND {class} AND last_sequence>?1
             ORDER BY first_sequence"
-    )
+    ))?;
+    let starts = statement.query_map(params![query.after, query.space, query.class], |row| {
+        Ok(Start {
+            id: row.get(0)?,
+            first: row.get(1)?,
+        })
+    })?;
+    Ok(starts.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Block `id`, with its frame.
+pub(super) fn load(db: &Connection, id: i64) -> Result<Block> {
+    let mut statement =
+        db.prepare_cached(&format!("SELECT {COLUMNS} FROM log_blocks WHERE id=?1"))?;
+    (statement.query_row([id], Block::from_row))
+        .with_context(|| format!("read change log block {id}"))
 }
 
 /// The blocks whose ranges cover `sequence`, one of which may hold it.
