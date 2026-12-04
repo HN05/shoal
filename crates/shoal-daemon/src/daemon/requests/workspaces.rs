@@ -205,6 +205,15 @@ pub(super) async fn handle(
                 .fast_forward_workspace(&**manager, &workspace, &branch)
                 .await?,
         ),
+        WorkspaceMethod::RevertMerge {
+            workspace,
+            merged,
+            message,
+        } => {
+            let spaces = &manager.spaces;
+            (spaces.revert_merge(&**manager, &workspace, &merged, &message)).await?;
+            Body::Ok
+        }
         WorkspaceMethod::RefreshWorkspace { workspace } => Body::Refreshed(
             manager
                 .spaces
@@ -254,6 +263,7 @@ impl Checked for WorkspaceMethod {
             Self::SetBaseWorkspace { base: Some(_), .. } => Some(TargetCheck::Workspace),
             Self::ReopenWorkspace { .. }
             | Self::FastForwardWorkspace { .. }
+            | Self::RevertMerge { .. }
             | Self::RefreshWorkspace { .. } => Some(TargetCheck::ReadyWorkspace),
             Self::RenameBranch { .. } | Self::CreateBranch { .. } => {
                 Some(TargetCheck::SettledWorkspace)
@@ -332,6 +342,7 @@ impl Scoped for WorkspaceMethod {
             | WorkspaceMethod::InspectWorkspace { workspace }
             | WorkspaceMethod::VerifyWorkspace { workspace, .. }
             | WorkspaceMethod::FastForwardWorkspace { workspace, .. }
+            | WorkspaceMethod::RevertMerge { workspace, .. }
             | WorkspaceMethod::RefreshWorkspace { workspace }
             | WorkspaceMethod::WorkspaceHook { workspace, .. }
             | WorkspaceMethod::CreatePendingWorktree { workspace }
@@ -383,6 +394,7 @@ async fn administer<'a>(
         | WorkspaceMethod::CopyOrigin { .. }
         | WorkspaceMethod::VerifyWorkspace { .. }
         | WorkspaceMethod::FastForwardWorkspace { .. }
+        | WorkspaceMethod::RevertMerge { .. }
         | WorkspaceMethod::RefreshWorkspace { .. }
         | WorkspaceMethod::KeepAgentEnvironment { .. }
         | WorkspaceMethod::CreatePendingWorktree { .. }
@@ -426,6 +438,7 @@ fn administered(method: &mut WorkspaceMethod) -> Option<&mut SpaceSelector> {
         | WorkspaceMethod::CopyOrigin { .. }
         | WorkspaceMethod::VerifyWorkspace { .. }
         | WorkspaceMethod::FastForwardWorkspace { .. }
+        | WorkspaceMethod::RevertMerge { .. }
         | WorkspaceMethod::RefreshWorkspace { .. }
         | WorkspaceMethod::KeepAgentEnvironment { .. }
         | WorkspaceMethod::CreatePendingWorktree { .. }

@@ -124,6 +124,13 @@ pub enum WorkspaceMethod {
         workspace: SpaceSelector,
         branch: BranchName,
     },
+    /// Commit the revert of `merged`'s merge on the workspace's branch with
+    /// `message`, abandoning one that conflicts.
+    RevertMerge {
+        workspace: SpaceSelector,
+        merged: Box<crate::forge::items::revert::MergedPull>,
+        message: String,
+    },
     /// Bring the workspace up to date with what it was made from, unless it
     /// holds work of its own.
     RefreshWorkspace {
@@ -237,6 +244,7 @@ impl WorkspaceMethod {
             | Self::SetBaseWorkspace { .. }
             | Self::VerifyWorkspace { .. }
             | Self::FastForwardWorkspace { .. }
+            | Self::RevertMerge { .. }
             | Self::RefreshWorkspace { .. }
             | Self::KeepAgentEnvironment { .. }
             | Self::CreatePendingWorktree { .. }
@@ -261,6 +269,7 @@ impl WorkspaceMethod {
             | Self::CreateBranch { .. }
             | Self::SetBaseWorkspace { .. }
             | Self::FastForwardWorkspace { .. }
+            | Self::RevertMerge { .. }
             | Self::RefreshWorkspace { .. }
             | Self::KeepAgentEnvironment { .. }
             | Self::CreatePendingWorktree { .. }
@@ -280,6 +289,7 @@ impl WorkspaceMethod {
             | Self::SetBaseWorkspace { .. }
             | Self::InspectWorkspace { .. }
             | Self::FastForwardWorkspace { .. }
+            | Self::RevertMerge { .. }
             | Self::RefreshWorkspace { .. } => Forwarding::Online,
             Self::OpenBranch { .. }
             | Self::CreateWorkspace { .. }
@@ -308,6 +318,7 @@ impl WorkspaceMethod {
             }
             | Self::VerifyWorkspace { workspace, .. }
             | Self::FastForwardWorkspace { workspace, .. }
+            | Self::RevertMerge { workspace, .. }
             | Self::RefreshWorkspace { workspace }
             | Self::KeepAgentEnvironment { workspace, .. }
             | Self::CreatePendingWorktree { workspace }

@@ -82,20 +82,8 @@ fn merged<'a>(merge_commit: &'a CommitId, commits: &'a [CommitId]) -> Merged<'a>
 }
 
 /// Run each command in `repo`, as the workspace's tracked commands run.
-async fn run_in(repo: &Path, command: Vec<OsString>) -> Result<i32> {
-    let status = tokio::process::Command::new(&command[0])
-        .args(&command[1..])
-        .current_dir(repo)
-        .status()
-        .await?;
-    Ok(status.code().unwrap_or(-1))
-}
-
 async fn reverted(repo: &Path, merge: &Merge, message: &str) -> Result<Reverted> {
-    revert(repo, merge, message, async |command| {
-        run_in(repo, command).await
-    })
-    .await
+    revert(repo, merge, message).await
 }
 
 async fn merge_commits_revert_against_their_first_parent() {

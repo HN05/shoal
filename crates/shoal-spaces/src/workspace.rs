@@ -21,6 +21,7 @@ pub(crate) mod record;
 pub mod refresh;
 pub mod repository_move;
 pub mod reservation;
+pub mod revert;
 pub mod setup;
 pub mod stack;
 pub mod status;

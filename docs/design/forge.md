@@ -316,6 +316,8 @@ the `auto_merge_at_head` capability tells the forges apart.
 
 A revert uses the forge's own where it has one. Elsewhere Shoal reverts the
 merge with Git in a new workspace, which opens the PR and goes once it merges.
+The daemon runs that revert under the workspace's lifecycle reservation and the
+repository's Git gate, after it verifies the worktree and its branch.
 Backing out a merge thus needs no agent. A conflicting revert would need one, so
 Shoal abandons it rather than leave it half done.
 

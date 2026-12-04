@@ -30,7 +30,6 @@ use crate::{
     removal::UnsavedWork,
     repository::Selector,
 };
-use shoal_core::git::revert::{self as git_revert, Merge, Merged, Reverted};
 use shoal_forge::items::revert::revert_options;
 use shoal_protocol::links::OpenOutcome;
 use shoal_protocol::space_names::SpaceSelector;
@@ -177,40 +176,17 @@ async fn start_workspace(
     preparation::create(&ctx.paths, new, crate::env::without_secrets(&ctx.env)).await
 }
 
-/// Setup ran in the worktree, so it is verified first. A revert that conflicts
-/// needs a person or an agent to resolve, so it is abandoned.
+/// The daemon reverts the merge in the worktree setup ran in. A revert that
+/// conflicts needs a person or an agent to resolve, so it is abandoned.
 async fn revert_merge(
     ctx: &Context,
     workspace: &Workspace,
     merged: &MergedPull,
     message: &str,
 ) -> Result<()> {
-    let workspace =
-        crate::client::workspaces::verify(&ctx.paths, SpaceSelector::id(&workspace.id), true)
-            .await?;
-    let path = &workspace.path;
-    let facts = Merged {
-        merge_commit: &merged.merge_commit,
-        head: &merged.head,
-        commits: &merged.commits,
-        head_ref: merged.head_ref.as_deref(),
-    };
-    let merge = Merge::of(path, &facts).await?;
-    let run = async |command| {
-        shoal_workers::execution::publish(
-            ctx.caller(),
-            SpaceSelector::Id(workspace.id.clone()),
-            command,
-        )
-        .await
-    };
-    match git_revert::revert(path, &merge, message, run).await? {
-        Reverted::Committed => Ok(()),
-        Reverted::Conflicts(paths) => anyhow::bail!(
-            "the base branch has changed these files since the merge: {}",
-            paths.join(", ")
-        ),
-    }
+    let workspace = SpaceSelector::id(&workspace.id);
+    let (merged, message) = (merged.clone(), message.to_owned());
+    crate::client::workspaces::revert_merge(&ctx.paths, workspace, merged, message).await
 }
 
 async fn remove(ctx: &Context, workspace: &Workspace) -> Result<()> {
@@ -263,8 +239,8 @@ fn report(
     Ok(0)
 }
 
-/// A revert is opened from a worktree it verifies here, or a chat's checkout
-/// here.
+/// A revert is opened from a workspace or a chat on this machine, whose
+/// repository the revert's workspace is created in here.
 pub(in crate::cli::commands) fn reverting() -> Acting {
     Acting::here(crate::client::spaces::status)
 }
