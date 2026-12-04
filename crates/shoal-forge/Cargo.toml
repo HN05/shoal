@@ -21,6 +21,7 @@ futures-util.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+shlex.workspace = true
 shoal-forge-derive.workspace = true
 shoal-forge-types.workspace = true
 shoal-http.workspace = true

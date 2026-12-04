@@ -3536,6 +3536,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "shlex",
  "shoal-forge-derive",
  "shoal-forge-types",
  "shoal-http",

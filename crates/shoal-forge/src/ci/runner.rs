@@ -411,12 +411,7 @@ exit 1\n"
 /// `path` as one `sh` word.
 fn shell_quote(path: &Path) -> Result<String> {
     let path = path.to_str().context("a path of the job is not UTF-8")?;
-    Ok(quote(path))
-}
-
-/// `text` as one `sh` word.
-pub(crate) fn quote(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "'\\''"))
+    Ok(shlex::try_quote(path)?.into_owned())
 }
 
 /// The request that registers a runner at `endpoint` as `name`.

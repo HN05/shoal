@@ -17,8 +17,7 @@ use serde_json::{Value, json};
 use super::GitHub;
 use crate::{
     ci::runner::{
-        Installation, JobCommand, JobLaunch, RegisteredRunner, RunnerState, Runners, quote,
-        took_run_hook,
+        Installation, JobCommand, JobLaunch, RegisteredRunner, RunnerState, Runners, took_run_hook,
     },
     items::item::text,
     transport::{
@@ -275,7 +274,7 @@ async fn job_command(
 ) -> Result<JobCommand> {
     let installation = installation(launch)?;
     let hook = launch.work_dir.join("job-started.sh");
-    let script = took_run_hook(launch.work_dir, launch.job.run, &job_env_lines(launch.env))?;
+    let script = took_run_hook(launch.work_dir, launch.job.run, &job_env_lines(launch.env)?)?;
     let (runner, config) = register_for_job(repo, account, launch).await?;
     let name = repo
         .path
@@ -364,14 +363,14 @@ fn installed(name: &OsString) -> bool {
 
 /// Lines of a `sh` script that add `env` to the variables of the job's later
 /// steps and its `env` context.
-fn job_env_lines(env: &[(String, String)]) -> String {
+fn job_env_lines(env: &[(String, String)]) -> Result<String> {
     env.iter()
         .map(|(name, value)| {
-            format!(
+            Ok(format!(
                 "printf '%s=%s\\n' {} {} >> \"$GITHUB_ENV\" || exit 1\n",
-                quote(name),
-                quote(value)
-            )
+                shlex::try_quote(name)?,
+                shlex::try_quote(value)?
+            ))
         })
         .collect()
 }

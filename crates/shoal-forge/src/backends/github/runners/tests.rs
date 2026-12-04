@@ -231,7 +231,7 @@ fn the_hook_goes_on_with_the_claimed_run_and_waits_for_the_daemon_with_another()
     let work = root.path().join("it's work");
     std::fs::create_dir(&work).unwrap();
     let env = [("SHOAL_WORKSPACE_PATH".to_owned(), "/w/it's".to_owned())];
-    let script = took_run_hook(&work, RunId::new(1), &job_env_lines(&env)).unwrap();
+    let script = took_run_hook(&work, RunId::new(1), &job_env_lines(&env).unwrap()).unwrap();
 
     let (went_on, variables) = run_hook(&work, &script, "1");
     assert!(went_on);
