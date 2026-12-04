@@ -105,7 +105,6 @@ fn of_space(tx: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
 
 /// The state the hand-over of the space `id` stands in, none while none
 /// runs.
-#[cfg(test)]
 pub(crate) fn state(tx: &Connection, id: &SpaceId) -> Result<Option<HandingState>> {
     Ok(of_space(tx, id)?.map(|recorded| recorded.state))
 }

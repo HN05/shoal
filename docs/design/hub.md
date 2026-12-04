@@ -766,7 +766,9 @@ there. Only then does the chosen machine import the package and queue its
 agents' restores. So a machine that gave up waiting keeps its space. One whose
 word went unanswered keeps no restore, since the space may have gone. Once its
 link opens again, it asks the hub about each such space whose answer it no
-longer waits for. A space the hub chose no other machine for is still its own
+longer waits for. A claim on the release carries it from the question to the
+record of the answer, so no other question or hand-over of the space acts
+between them. A space the hub chose no other machine for is still its own
 and resumes, as `shoal resume` brings it back, and the user hears of it. The
 hub's answer ends that space's hand-over, so a word still on its way is
 refused once it arrives. A space that went elsewhere retires, as after any

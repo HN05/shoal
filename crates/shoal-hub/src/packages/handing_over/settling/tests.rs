@@ -65,3 +65,23 @@ async fn coming_back_keeps_a_release_the_hub_never_confirmed_for_its_answer() {
     hub.forget_handed_over().await;
     assert_eq!(state(&hub, "plan").await, Some(HandingState::Unconfirmed));
 }
+
+#[tokio::test]
+async fn a_settlement_holds_each_release_so_another_asks_nothing_of_it_meanwhile() {
+    let root = tempfile::tempdir().unwrap();
+    let hub: Arc<Hub> = hub(&root, "", &[]).await;
+    unconfirmed(&hub, &["plan"]).await;
+    let held = hub.claim_unconfirmed().await.unwrap();
+    let held_spaces: Vec<&SpaceId> = held.iter().map(|(space, _)| space).collect();
+    assert_eq!(held_spaces, [&SpaceId::from("plan".to_owned())]);
+    // Another settlement, as one link's opening beside a stay makes.
+    let asked = std::sync::Mutex::new(None);
+    let ask = async |call| {
+        *asked.lock().unwrap() = Some(call);
+        Ok(Reply::Unchosen(Vec::new()))
+    };
+    let daemon = StandIn::default().without_spaces();
+    hub.settle_unconfirmed(&daemon, ask).await;
+    assert!(asked.into_inner().unwrap().is_none());
+    assert_eq!(state(&hub, "plan").await, Some(HandingState::Unconfirmed));
+}

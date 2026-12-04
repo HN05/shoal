@@ -64,11 +64,12 @@ impl Hub {
         id: &SpaceId,
     ) -> std::result::Result<Claim, String> {
         let space = id.clone();
-        let wanted = Wanted::exclusive(ClaimKind::OperationStep, [id.as_str()]);
-        let recorded = self.claims.try_take_recorded(wanted, move |tx, claim| {
-            records::change(tx, &space, Event::Releasing)?;
-            records::claim(tx, &space, claim).map(Some)
-        });
+        let recorded = self
+            .claims
+            .try_take_recorded(release_step(id), move |tx, claim| {
+                records::change(tx, &space, Event::Releasing)?;
+                records::claim(tx, &space, claim).map(Some)
+            });
         match recorded.await {
             Ok(Some((claim, ()))) => Ok(claim),
             Ok(None) => Err("another step of its hand-over runs".to_owned()),
@@ -123,4 +124,11 @@ pub(super) async fn end_release(releasing: Claim, id: &SpaceId) {
     if let Err(error) = releasing.release().await {
         log!("hub: could not end the release of space {id}: {error:#}");
     }
+}
+
+/// The claim on a step of the release of the space `id`: telling the hub
+/// it leaves the space until its answer is recorded, or settling that
+/// release once that answer never came.
+pub(super) fn release_step(id: &SpaceId) -> Wanted {
+    Wanted::exclusive(ClaimKind::OperationStep, [id.as_str()])
 }

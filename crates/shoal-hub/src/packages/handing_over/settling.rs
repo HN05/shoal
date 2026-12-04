@@ -2,7 +2,7 @@
 //! hand-overs that ended, and asks the hub about each release the hub never
 //! confirmed. A space still its own gets back what it saved.
 use anyhow::Result;
-use shoal_daemon_base::alerts::About;
+use shoal_daemon_base::{alerts::About, claims::Claim};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     alerts::AlertKind,
@@ -10,6 +10,7 @@ use shoal_protocol::{
 };
 
 use super::decide::Event;
+use super::leaving;
 use super::records::{self, HandingState};
 use crate::{Hub, daemon::Daemon, log, session::unexpected};
 
@@ -31,20 +32,22 @@ impl Hub {
     /// without the hub's confirmation, as once its link opened again. The
     /// spaces that went retire once the hub names them. Each one still this
     /// machine's own gets back what it saved, as `shoal resume` brings it,
-    /// and the user hears of it.
+    /// and the user hears of it. A claim on each release carries it from
+    /// the question to the record of its answer, so no other settlement or
+    /// hand-over of the space acts between them.
     pub(crate) async fn settle_unconfirmed(
         &self,
         daemon: &dyn Daemon,
         ask: impl AsyncFnOnce(Call) -> Result<Reply>,
     ) {
-        let unconfirmed = self.store.read(records::unconfirmed);
-        let spaces: Vec<SpaceId> = match unconfirmed.await {
-            Ok(spaces) => spaces,
-            Err(error) => return log!("hub: could not read the unconfirmed releases: {error:#}"),
+        let claimed = match self.claim_unconfirmed().await {
+            Ok(claimed) => claimed,
+            Err(error) => return log!("hub: could not claim the unconfirmed releases: {error:#}"),
         };
-        if spaces.is_empty() {
+        if claimed.is_empty() {
             return;
         }
+        let spaces: Vec<SpaceId> = claimed.iter().map(|(space, _)| space.clone()).collect();
         let unchosen = match ask(Call::Unconfirmed {
             spaces: spaces.clone(),
         })
@@ -66,6 +69,30 @@ impl Hub {
             self.resume_unchosen(daemon, &space).await;
             self.record_answered(vec![space], false).await;
         }
+        for (space, claim) in claimed {
+            leaving::end_release(claim, &space).await;
+        }
+    }
+
+    /// Claim the release of each space this machine released without the
+    /// hub's confirmation that no claim carries on, while it still waits
+    /// for the hub's answer.
+    async fn claim_unconfirmed(&self) -> Result<Vec<(SpaceId, Claim)>> {
+        let mut claimed = Vec::new();
+        for space in self.store.read(records::unconfirmed).await? {
+            let id = space.clone();
+            let taken =
+                (self.claims).try_take_recorded(leaving::release_step(&space), move |tx, claim| {
+                    if records::state(tx, &id)? != Some(HandingState::Unconfirmed) {
+                        return Ok(None);
+                    }
+                    records::claim(tx, &id, claim).map(Some)
+                });
+            if let Some((claim, ())) = taken.await? {
+                claimed.push((space, claim));
+            }
+        }
+        Ok(claimed)
     }
 
     /// Record the hub's answer that the `spaces` this machine released
