@@ -54,7 +54,14 @@ pub(super) async fn handle(
                 false => repository,
             })
         }
-        RepositoryMethod::RegisterContribution { source, name } => {
+        RepositoryMethod::RegisterContribution {
+            source,
+            name,
+            agent,
+        } => {
+            // Refused before the connection, which a clone holds.
+            let settings = manager.repositories.space_settings_in(None).await?;
+            contributions::check_agent(&settings, agent.as_ref())?;
             let manager = manager.clone();
             return Ok(Answer::connection(move |stream, request_id, guard| {
                 contributions::register(stream, request_id, manager, (source, name), guard)

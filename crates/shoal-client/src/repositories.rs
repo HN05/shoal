@@ -7,11 +7,13 @@ use tokio::{io::AsyncReadExt as _, net::UnixStream};
 
 use crate::connection::{Daemon, call, open, pages, request};
 use shoal_protocol::{
+    agent::Agent,
     config::edit::Change,
     hub::directory::HubView,
     model::{
-        Branch, BranchTarget, CheckoutSync, KeptBranch, LocalConfigEdit, MovedRepository,
-        Repository, RepositoryMoves, RepositoryRemoval, RepositoryRemovalPreview, SyncedRepository,
+        Branch, BranchTarget, CheckoutSync, Contribution, KeptBranch, LocalConfigEdit,
+        MovedRepository, Repository, RepositoryMoves, RepositoryRemoval, RepositoryRemovalPreview,
+        SyncedRepository,
     },
     protocol::RepositoryMethod,
     repository::Selector,
@@ -53,12 +55,18 @@ pub async fn register(
 pub async fn register_contribution(
     daemon: &(impl Daemon + Clone + Send + 'static),
     source: String,
-) -> Result<(Repository, ContributionHold)> {
-    let method = RepositoryMethod::RegisterContribution { source, name: None };
+    agent: Option<Agent>,
+) -> Result<(Contribution, ContributionHold)> {
+    let method = RepositoryMethod::RegisterContribution {
+        source,
+        name: None,
+        agent,
+    };
     let (stream, body) = open(daemon, method).await?;
-    let repo = Repository::try_from(body.into_result()?)?;
-    let hold = tokio::spawn(keep_contribution(daemon.clone(), repo.id.clone(), stream));
-    Ok((repo, ContributionHold(hold)))
+    let contribution = Contribution::try_from(body.into_result()?)?;
+    let repository = contribution.repository.id.clone();
+    let hold = tokio::spawn(keep_contribution(daemon.clone(), repository, stream));
+    Ok((contribution, ContributionHold(hold)))
 }
 
 /// Keeps a registered contribution from cleanup while it lives, from its

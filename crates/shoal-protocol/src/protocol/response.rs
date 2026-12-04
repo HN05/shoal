@@ -264,6 +264,7 @@ response_bodies! {
     Repositories(Vec<Repository>),
     RepositoriesElsewhere(Option<crate::hub::directory::HubView>),
     Repository(Repository),
+    Contribution(crate::model::Contribution),
     LocalConfigPath(std::path::PathBuf),
     ChatRoot(chats::ChatRoot),
     LocalConfigEdit(crate::model::LocalConfigEdit),

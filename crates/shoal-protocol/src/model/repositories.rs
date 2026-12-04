@@ -36,6 +36,16 @@ impl Repository {
     }
 }
 
+/// A repository `shoal contribute` registered, or found registered.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct Contribution {
+    pub repository: Repository,
+    /// The URL of the user's fork its branches push to; none where they
+    /// push to it directly, or where it was registered otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fork: Option<String>,
+}
+
 /// A saved edit of a repository's local config and the backup it kept.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct LocalConfigEdit {

@@ -162,6 +162,10 @@ honour that setting.
 An existing registration never becomes a contribution, since its checkout is
 the user's own.
 
+The registration refuses the agent the contribution starts before it clones,
+when that agent is off or no command starts it. Only the global settings can
+name it then; the start checks it again under the repository's.
+
 ### Removal
 
 Cleanup removes a contribution through `repo rm`'s path once nothing of it has

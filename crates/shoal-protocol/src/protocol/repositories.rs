@@ -21,10 +21,15 @@ pub enum RepositoryMethod {
         shared: bool,
     },
     /// Clone a repository URL for `shoal contribute`, then keep the
-    /// contribution from cleanup while the connection stays open.
+    /// contribution from cleanup while the connection stays open. The
+    /// `agent` the contribution starts, which only the global settings can
+    /// name before the clone exists, is refused first. Answers with
+    /// [`super::Body::Contribution`].
     RegisterContribution {
         source: String,
         name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent: Option<crate::agent::Agent>,
     },
     /// Keep a contribution from cleanup while the connection stays open, as
     /// its registration did before the daemon restarted.

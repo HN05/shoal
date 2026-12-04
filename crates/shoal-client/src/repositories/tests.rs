@@ -21,7 +21,7 @@ async fn a_contribution_hold_resumes_after_the_daemon_closes_the_registration() 
     let listener = UnixListener::bind(&paths.socket)?;
     let registering = tokio::spawn({
         let paths = paths.clone();
-        async move { register_contribution(&paths, "https://forge.example/a/b".into()).await }
+        async move { register_contribution(&paths, "https://forge.example/a/b".into(), None).await }
     });
     let (mut stream, _) = bounded(listener.accept()).await?;
     let request: Request = protocol::read(&mut stream).await?;
@@ -35,7 +35,10 @@ async fn a_contribution_hold_resumes_after_the_daemon_closes_the_registration() 
         contribution: true,
         shared_url: None,
     };
-    let body = Body::Repository(repo);
+    let body = Body::Contribution(Contribution {
+        repository: repo,
+        fork: None,
+    });
     protocol::write(&mut stream, &Response::new(request.id, body)).await?;
     let (_repo, _hold) = bounded(registering).await??;
     drop(stream);

@@ -7,6 +7,11 @@ use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use tokio::net::UnixStream;
 
+use shoal_core::{config::Effective, git};
+use shoal_protocol::{
+    agent::Agent,
+    model::{Contribution, Repository},
+};
 use shoal_repositories::contributions::holds::ContributionHold;
 
 use crate::daemon::{
@@ -27,8 +32,34 @@ pub(in crate::daemon) async fn register(
         .repositories
         .register_contribution(source, name)
         .await;
-    let held = registered.map(|(repo, hold)| (Body::Repository(repo), hold));
+    let held = match registered {
+        Ok((repository, hold)) => Ok((Body::Contribution(contribution(repository).await), hold)),
+        Err(error) => Err(error),
+    };
     keep(stream, request_id, held, guard).await
+}
+
+/// Refuse the `agent` a contribution starts, under the global `settings`,
+/// when it is off or no command starts it. Whether its programs are
+/// installed is the start's to check, on the machine that runs it.
+pub(in crate::daemon) fn check_agent(settings: &Effective, agent: Option<&Agent>) -> Result<()> {
+    match agent {
+        Some(agent) => shoal_core::agents::ensure_known(agent, settings),
+        None => Ok(()),
+    }
+}
+
+/// `repository` with the fork its branches push to, which a contribution
+/// the user cannot push to has.
+async fn contribution(repository: Repository) -> Contribution {
+    let fork = match repository.contribution {
+        true => git::remote_url(&repository.path, git::FORK_REMOTE)
+            .await
+            .ok(),
+        false => None,
+    };
+    let fork = fork.map(|url| url.trim().to_owned());
+    Contribution { repository, fork }
 }
 
 /// Hold the registered repository `repository` again.
@@ -63,3 +94,6 @@ async fn keep(
     answer::hangup(&mut stream).await;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
