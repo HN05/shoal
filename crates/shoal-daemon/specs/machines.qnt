@@ -1286,9 +1286,9 @@ module machines {
       .then(restores("laptop"))
       .expect(hub.listed == "laptop" and at("laptop").here == Live and invariants)
 
-  // The laptop hands the space to the desk, which imports it, and then
-  // removes its own copy, which the hand-over left it.
-  run handedToTheDeskAndRemovedHere =
+  // The laptop hands the space to the desk, which imports it, and the
+  // laptop is back with the copy the hand-over left it.
+  run handedToTheDeskAndBackHere =
     init
       .then(begins("laptop"))
       .then(uploadBegins("laptop"))
@@ -1299,7 +1299,9 @@ module machines {
       .then(imports("laptop"))
       .then(stays("laptop"))
       .then(retires("laptop"))
-      .then(removes("laptop"))
+
+  // The laptop then removes that copy.
+  run handedToTheDeskAndRemovedHere = handedToTheDeskAndBackHere.then(removes("laptop"))
 
   // The laptop's record takes nothing over from the desk's package while
   // the hand-over to the desk imports.
@@ -1312,9 +1314,8 @@ module machines {
       .fail()
 
   // The desk hands the space back to the laptop before the first
-  // hand-over's import ended: the laptop does not claim it, and the second
-  // hand-over ends with the space on the desk.
-  run aHandOverBackDuringAHandOversImportIsRefusedTest =
+  // hand-over's import ended.
+  run handedBackToTheLaptop =
     handedToTheDeskAndRemovedHere
       .then(begins("desk"))
       .then(uploadBegins("desk"))
@@ -1322,7 +1323,18 @@ module machines {
       .then(leaves("desk"))
       .then(wordArrives("desk", true))
       .then(continues("desk"))
-      .expect(handedElsewhere("laptop") and invariants)
+
+  // The laptop does not claim it.
+  run aHandOverBackDuringAHandOversImportIsRefusedTest =
+    handedBackToTheLaptop
+      .then(imports("desk"))
+      .fail()
+
+  // The second hand-over, which no claim reached, ends with the space on
+  // the desk.
+  run aRefusedHandOverBackLeavesTheSpaceOnTheDeskTest =
+    handedBackToTheLaptop
       .then(continued("desk", false))
       .expect(hub.handover.get("desk") == H::NO_HANDOVER and hub.listed == "desk" and invariants)
+
 }
