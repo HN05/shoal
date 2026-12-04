@@ -277,8 +277,19 @@ pub(super) async fn record_stopped_command(
 
 /// Send `report` until the daemon answers whether it kept it, again after
 /// each reattach: a write an armed link lost to a disconnect returned no
-/// error.
+/// error. The exchange waits for a restarting daemon as long as an exit
+/// report does, far within the day the daemon keeps the report's ID.
 async fn report_stopped_command(link: &mut Link, report: &ExecutionEvent) -> Result<()> {
+    let answered = tokio::time::timeout(
+        crate::protocol::timing::REATTACH_EXIT_TIMEOUT,
+        kept_answer(link, report),
+    );
+    answered
+        .await
+        .map_err(|_| anyhow::anyhow!("the daemon did not come back to keep it"))?
+}
+
+async fn kept_answer(link: &mut Link, report: &ExecutionEvent) -> Result<()> {
     use super::link::Received;
     use crate::protocol::Control;
     link.send(report).await?;
