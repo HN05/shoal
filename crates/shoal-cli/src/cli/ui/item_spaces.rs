@@ -22,6 +22,7 @@ use crate::{
         },
         context::Context,
         output::Palette,
+        recent,
     },
     model::SpaceTarget,
 };
@@ -40,9 +41,9 @@ pub async fn given_space(
 }
 
 /// The spaces `given` select, then the one `flags` name, as
-/// [`given_space`] resolves each. Every issue or PR is looked up, and every
-/// number checked, before a picker opens for any of them, so a target that
-/// selects nothing is refused first.
+/// [`given_space`] resolves each. Every issue or PR is looked up, and `-`
+/// and every number checked, before a picker opens for any of them, so a
+/// target that selects nothing is refused first.
 pub async fn given_spaces(
     ctx: &Context,
     given: Vec<SpaceArg>,
@@ -59,6 +60,7 @@ pub async fn given_spaces(
         });
     }
     if looked_up.iter().any(Target::picks) {
+        resolve_previous(ctx, &mut looked_up).await?;
         check_numbers(ctx, &looked_up).await?;
     }
     let mut spaces = Vec::new();
@@ -96,8 +98,22 @@ impl Target {
     }
 }
 
-/// Refuses a number among `targets` that selects no space. An ID may name a
-/// removed space, which a command such as restore takes.
+/// Resolves `-` among `targets` to the space it selects, refusing it where
+/// the command keeps no history or the history is empty.
+async fn resolve_previous(ctx: &Context, targets: &mut [Target]) -> Result<()> {
+    for target in targets {
+        if let Target::Named(selector) = target
+            && recent::is_previous(selector)
+        {
+            *selector = SpaceSelector::Id(recent::previous(ctx).await?);
+        }
+    }
+    Ok(())
+}
+
+/// Refuses a number among `targets` that selects no space. An ID is left
+/// to the command, since it may name a removed space, which restore takes,
+/// or a queued launch, which rm and stop take.
 async fn check_numbers(ctx: &Context, targets: &[Target]) -> Result<()> {
     let numbers = numbers(targets);
     if !numbers.is_empty() {
