@@ -3,7 +3,7 @@ use super::Resumes;
 use crate::cli::{context::CommandContext, leaf::Prints};
 use crate::client::output::starts::Started;
 use crate::env::Launch;
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 
 use super::reports::{self, Reporting};
 use super::{anew, changed};
@@ -61,7 +61,10 @@ async fn restore_claimed<C: Prints<Started>>(
         last_session,
     } = chosen;
     let selector = SpaceSelector::id(&space.id);
-    let claim = crate::client::saved::claim(&ctx.paths, selector.clone(), picked.id);
+    // The claim ends with this process, which runs the restore.
+    let claimant = shoal_core::process::identity::capture(std::process::id())?
+        .context("this process has no identity to hold the restore's claim")?;
+    let claim = crate::client::saved::claim(&ctx.paths, selector.clone(), picked.id, claimant);
     let ClaimedSaved { agent, commands } = claim.await?;
     tell_restoring(&agent, last_session);
     let claimed = std::iter::once(agent.execution.clone())

@@ -110,8 +110,9 @@ it restores until its hooks report one.
 A restore's start forgets the records it takes in the transaction that
 records the start. `shoal resume` asks the daemon to claim the agent it
 restores, which [claims](daemon.md#claims) record in the store. The claim
-lasts until the restored agent starts, the restore releases it, the execution
-whose wrapper restores in place goes, or the daemon starts.
+lasts until the restored agent starts, the restore releases it, the process
+that took it ends, or the daemon starts. A wrapper that restores in place
+holds its claim until its execution goes.
 
 Startup imports the files earlier releases saved under each space's state
 directory, then deletes them. It marks each file it took in the transaction of

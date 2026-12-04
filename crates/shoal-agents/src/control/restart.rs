@@ -366,6 +366,7 @@ impl Agents {
         let (Some(change), id) = (change, id.clone()) else {
             return Ok(());
         };
+        self.release_abandoned_claims().await;
         (self.write_saved(move |tx| {
             Ok((
                 (),

@@ -2,11 +2,15 @@
 //! the daemon takes, so only one restore takes each. The store records each
 //! claim with the row it holds, as `docs/design/daemon.md#claims` says. A
 //! claim lasts until the restored agent's start forgets what it took, the
-//! restore releases it, or the daemon starts.
+//! restore releases it, its claimant's process ends, or the daemon starts.
+use std::collections::HashMap;
+use std::sync::Mutex;
+
 use anyhow::{Result, bail, ensure};
 use shoal_daemon_base::claims::ClaimId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::processes::Identity;
 use shoal_protocol::saved::{ClaimedSaved, SavedCommand};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -27,15 +31,17 @@ impl Agents {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         execution: &ExecutionId,
+        claimant: Identity,
     ) -> Result<ClaimedSaved> {
         let space = daemon.spaces().space(selector).await?;
+        self.release_abandoned_claims().await;
         let executions = self.space_executions(&space.id).await?;
         ensure!(
             !executions.iter().any(|running| running.id == *execution),
             "selected execution is active or unknown; stop or reconcile it first"
         );
         let (run, execution) = (self.claims.run().clone(), execution.clone());
-        let (agent, commands) = (self.store)
+        let (agent, commands, held) = (self.store)
             .write(move |tx| {
                 let saved = rows::of_space(tx, &space.id)?;
                 let chosen = saved.iter().find(|entry| entry.execution == execution);
@@ -50,9 +56,13 @@ impl Agents {
                     .filter(|entry| entry.kind() == SavedKind::Command && !entry.claimed)
                     .map(|command| rows::claim(tx, &run, &command.execution))
                     .collect::<Result<Vec<_>>>()?;
-                Ok((agent, commands))
+                let taken = std::iter::once(&agent).chain(&commands);
+                let executions: Vec<_> = taken.map(|entry| entry.execution.clone()).collect();
+                let held = rows::claims_in_any(tx, &executions)?;
+                Ok((agent, commands, held))
             })
             .await?;
+        self.claimants.hold(held, claimant);
         let agent = match agent.value {
             SavedValue::Stopped(record) => {
                 record.into_last_session(agent.execution, Some(agent.saved_at))
@@ -88,6 +98,15 @@ impl Agents {
             .read(move |db| rows::claim_of(db, &execution))
             .await?;
         self.release_claims(held).await
+    }
+
+    /// Release the claims on saved work whose claimant's process ended, as
+    /// its file lock once ended with it. A claim it cannot tell about stays.
+    pub(crate) async fn release_abandoned_claims(&self) {
+        let abandoned = self.claimants.abandoned();
+        if let Err(error) = self.release_claims(abandoned).await {
+            crate::log!("claims of ended restores not released: {error:#}");
+        }
     }
 
     /// Release `held` through the claims' release, which tries a release
@@ -169,3 +188,40 @@ fn command(entry: SavedEntry) -> Option<SavedCommand> {
         _ => None,
     }
 }
+
+/// The process that holds each of this daemon run's claims on saved work.
+/// Startup releases the claims of earlier runs, so memory keeps the
+/// claimants.
+#[derive(Default)]
+pub struct Claimants(Mutex<HashMap<ClaimId, Identity>>);
+
+impl Claimants {
+    fn hold(&self, claims: Vec<ClaimId>, claimant: Identity) {
+        let mut held = self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        held.extend(claims.into_iter().map(|claim| (claim, claimant.clone())));
+    }
+
+    /// Take the claims whose claimant's process ended.
+    fn abandoned(&self) -> Vec<ClaimId> {
+        let mut held = self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let ended: Vec<ClaimId> = (held.iter())
+            .filter(|(_, claimant)| {
+                matches!(shoal_core::process::identity::alive(claimant), Ok(false))
+            })
+            .map(|(claim, _)| *claim)
+            .collect();
+        for claim in &ended {
+            held.remove(claim);
+        }
+        ended
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -46,11 +46,12 @@ pub enum RecoveryMethod {
     /// session of `execution` in an existing space, with the stopped
     /// commands no other restore holds. The daemon answers with them as the
     /// restore reads them, in [`SavedPiece`]s of their JSON. The claim lasts
-    /// until the restored agent starts, the caller releases it or the daemon
-    /// starts.
+    /// until the restored agent starts, the caller releases it, the
+    /// `claimant` process that runs the restore ends, or the daemon starts.
     ClaimSaved {
         space: SpaceSelector,
         execution: ExecutionId,
+        claimant: crate::processes::Identity,
     },
     /// Release what a restore that did not start claimed of `executions`.
     ReleaseSaved {

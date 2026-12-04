@@ -125,7 +125,7 @@ const REQUESTS: &[&str] = &[
     r#"{"checkpoints":{"workspace":"fix","after":null}}"#,
     r#"{"saved":{"space":"fix"}}"#,
     r#"{"restored":{"space":"fix","executions":["e1"]}}"#,
-    r#"{"claim_saved":{"space":"fix","execution":"e1"}}"#,
+    r#"{"claim_saved":{"space":"fix","execution":"e1","claimant":{"pid":123,"birth":"Sat Nov 28 10:00:00 2026"}}}"#,
     r#"{"release_saved":{"space":"fix","executions":["e1"]}}"#,
     r#"{"take_commands":{"space":"fix"}}"#,
     r#""saved_summaries""#,

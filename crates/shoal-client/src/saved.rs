@@ -1,6 +1,7 @@
 //! What a space saved for `shoal resume` when its agents and commands
 //! stopped.
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_protocol::processes::Identity;
 use shoal_protocol::saved::{ClaimedSaved, Saved, SavedCommand, SavedSummary};
 
 use anyhow::{Context as _, Result};
@@ -17,16 +18,22 @@ pub async fn read(daemon: &impl Daemon, space: SpaceSelector) -> Result<Saved> {
     joined(daemon, RecoveryMethod::Saved { space }).await
 }
 
-/// Claim, for a restore this process runs, the saved agent or last session
-/// of `execution` in the existing space `space`, with the stopped commands
-/// no other restore holds. The claim lasts until the restored agent starts
-/// or [`release`] releases it.
+/// Claim, for a restore the process `claimant` runs, the saved agent or
+/// last session of `execution` in the existing space `space`, with the
+/// stopped commands no other restore holds. The claim lasts until the
+/// restored agent starts, [`release`] releases it or `claimant` ends.
 pub async fn claim(
     daemon: &impl Daemon,
     space: SpaceSelector,
     execution: ExecutionId,
+    claimant: Identity,
 ) -> Result<ClaimedSaved> {
-    joined(daemon, RecoveryMethod::ClaimSaved { space, execution }).await
+    let method = RecoveryMethod::ClaimSaved {
+        space,
+        execution,
+        claimant,
+    };
+    joined(daemon, method).await
 }
 
 /// Release what this process claimed of `executions` in the existing space

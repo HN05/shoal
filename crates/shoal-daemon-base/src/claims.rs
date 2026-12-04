@@ -151,8 +151,16 @@ impl Default for DaemonRun {
 }
 
 /// A recorded claim's ID.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ClaimId(i64);
+
+#[cfg(any(test, feature = "test-support"))]
+impl ClaimId {
+    /// The claim `id`, which a test names without recording it.
+    pub fn for_test(id: i64) -> Self {
+        Self(id)
+    }
+}
 
 impl rusqlite::ToSql for ClaimId {
     fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {

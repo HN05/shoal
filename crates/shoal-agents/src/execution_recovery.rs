@@ -635,6 +635,7 @@ impl Resumes<'_> {
     /// agent starts. An agent that saved nothing restores from its launch.
     async fn saved_narrowing(self) -> Result<SavedNarrowing> {
         let (run, execution) = (self.agents.claims.run().clone(), self.execution_id.clone());
+        self.agents.release_abandoned_claims().await;
         let claimed = (self.agents.store)
             .write(move |tx| {
                 if crate::saved_agents::rows::of_execution(tx, &execution)?.is_none() {

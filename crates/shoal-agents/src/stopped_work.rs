@@ -140,6 +140,7 @@ impl Agents {
     /// execution is still recorded and anything a restore holds, and return
     /// the executions forgotten.
     async fn forget_saved(&self, space: &Space, saved: &Saved) -> Result<Vec<ExecutionId>> {
+        self.release_abandoned_claims().await;
         let executions = self.space_executions(&space.id).await?;
         for agent in &saved.agents {
             ensure!(
@@ -168,6 +169,7 @@ impl Agents {
         change: &crate::config::permissions::PermissionChange,
         giver: &Caller,
     ) -> Result<()> {
+        self.release_abandoned_claims().await;
         let mut changed = Vec::new();
         for agent in targets.agents {
             changed.push(self.changeable(daemon, agent, change, giver).await?);

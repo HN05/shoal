@@ -48,9 +48,13 @@ pub(super) async fn handle(
                 .await?;
             Body::Ok
         }
-        RecoveryMethod::ClaimSaved { space, execution } => {
+        RecoveryMethod::ClaimSaved {
+            space,
+            execution,
+            claimant,
+        } => {
             let claimed = (manager.agents)
-                .claim_saved(&**manager, &space, &execution)
+                .claim_saved(&**manager, &space, &execution, claimant)
                 .await;
             return Ok(Answer::pages(pieces(claimed), Body::SavedPieces));
         }

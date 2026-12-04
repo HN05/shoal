@@ -130,6 +130,8 @@ pub struct Agents {
     upstream_limits: std::sync::Mutex<HashMap<ExecutionId, upstream_limits::UpstreamLimit>>,
     /// Where admission reads the free space of filesystems.
     free_space: capacity::FreeSpace,
+    /// The processes that hold this daemon run's claims on saved work.
+    claimants: saved_agents::claims::Claimants,
 }
 
 impl Agents {
@@ -183,6 +185,7 @@ impl Agents {
             proxy_retries: Default::default(),
             upstream_limits: Default::default(),
             free_space: Default::default(),
+            claimants: Default::default(),
         }
     }
 

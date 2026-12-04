@@ -49,6 +49,15 @@ pub fn claims_in(
     Ok(held)
 }
 
+/// The claims restores hold on what `executions` saved.
+pub fn claims_in_any(db: &Connection, executions: &[ExecutionId]) -> Result<Vec<ClaimId>> {
+    let mut held = Vec::new();
+    for execution in executions {
+        held.extend(claim_of(db, execution)?);
+    }
+    Ok(held)
+}
+
 /// The claim a restore holds on what `execution`, which the daemon tracks
 /// itself, saved.
 pub fn claim_of(db: &Connection, execution: &ExecutionId) -> Result<Option<ClaimId>> {
