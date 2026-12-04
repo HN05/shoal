@@ -380,13 +380,13 @@ fn herdr_resume_without_new_tabs_reuses_idle_panes() {
 
     assert!(output.status.success(), "{} {transcript}", printed(&output));
     wait_for_zmx_restores(&fixture, &["second"]);
-    let calls = herdr_calls(&fixture);
-    assert!(
-        calls
-            .iter()
-            .any(|call| call[..3] == ["pane", "run", "w1:p5"]),
-        "{calls:?}"
-    );
+    // The idle pane's run need not reach Herdr before the busy pane's
+    // agent reaches zmx.
+    let calls = support::wait::wait_for("the run in the idle pane", || {
+        let calls = herdr_calls(&fixture);
+        let reused = (calls.iter()).any(|call| call[..3] == ["pane", "run", "w1:p5"]);
+        reused.then_some(calls)
+    });
     assert!(calls.iter().all(|call| call[..2] != ["tab", "create"]));
 }
 
