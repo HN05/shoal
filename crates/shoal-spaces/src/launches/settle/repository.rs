@@ -10,13 +10,19 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::Launch;
 use shoal_protocol::space_names::SpaceSelector;
 
-use super::decide::{self, Asks, Chosen, Found, Registered, Step};
 use super::elsewhere::carried_origin;
+use super::step::{Asks, Step};
 use crate::launches::destination::{Destination, Machine};
 use crate::launches::origins::named_elsewhere;
 use crate::repository::NotRegistered;
 use crate::scope::Caller;
+use options::{Registered, RepositoryOptions};
 use shoal_core::launches::{self, fit};
+
+mod chosen;
+mod options;
+
+pub(super) use chosen::{Chosen, Found, names_repository, needed_repository, registration};
 
 impl Spaces {
     /// The repository the arguments name: this machine's, else one only
@@ -62,7 +68,7 @@ impl Spaces {
             Some(found) => found,
             None => self.unnamed_repository(daemon, launch, caller).await?,
         };
-        let found = match decide::registration(found, asks)? {
+        let found = match registration(found, asks)? {
             Step::Settled(found) => found,
             Step::Open(open) => return Ok(Step::Open(open)),
         };
@@ -74,7 +80,7 @@ impl Spaces {
         }
         let stays = self.stays_on_caller(daemon, launch, caller).await?;
         let options = self.repository_options(daemon, launch, caller).await?;
-        decide::repository(found, (needs, asks.picks, stays), options)
+        chosen::repository(found, (needs, asks.picks, stays), options)
     }
 
     /// The repository of the space it starts in, copies or goes below, or
@@ -142,7 +148,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: &Caller,
-    ) -> Result<decide::RepositoryOptions> {
+    ) -> Result<RepositoryOptions> {
         let mut here = Vec::new();
         for repository in daemon.repositories().all().await? {
             let url = crate::repository::remote_url_from_source(&repository.source).await;
@@ -157,7 +163,7 @@ impl Spaces {
             Some(Machine::Elsewhere(machine)) => Some(machine.id),
             _ => None,
         };
-        Ok(decide::repository_options(here, listed, only.as_ref()))
+        Ok(options::repository_options(here, listed, only.as_ref()))
     }
 
     /// The repository of a start that this machine settles the rest of. One
@@ -188,7 +194,7 @@ impl Spaces {
             source: url,
             refusal,
         };
-        Ok(match decide::registration(unregistered, asks)? {
+        Ok(match registration(unregistered, asks)? {
             Step::Open(open) => Step::Open(open),
             Step::Settled(Some(Chosen::Here(id))) => Step::Settled(Some(id)),
             Step::Settled(_) => Step::Settled(None),

@@ -2,14 +2,9 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
-use shoal_protocol::launches::Launch;
+use shoal_protocol::launches::{Launch, settling::OpenChoice};
 
-use super::{
-    Round,
-    decide::{self, Step},
-    reads,
-    settings::SoFar,
-};
+use super::{Round, reads, settings::SoFar, step::Step};
 use crate::{agent::Agent, config::Effective};
 
 impl Spaces {
@@ -54,6 +49,20 @@ impl Spaces {
             true => reads::installed_agents(settings, launch),
             false => Vec::new(),
         };
-        decide::agent_choice(installed)
+        agent_choice(installed)
     }
 }
+
+/// The agent picked among the `installed` ones, for a start that names
+/// none and that no default here names one for. Without any, as for a
+/// caller that does not pick, it stays unnamed for the launch, which the
+/// machine it goes to resolves or refuses, naming `--agent`.
+fn agent_choice(installed: Vec<Agent>) -> Step<Option<Agent>> {
+    match installed.is_empty() {
+        true => Step::Settled(None),
+        false => Step::Open(OpenChoice::Agent { options: installed }),
+    }
+}
+
+#[cfg(test)]
+mod tests;

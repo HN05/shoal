@@ -9,8 +9,13 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::launches::{Launch, SpaceChoice, settling::SpacePurpose};
 
-use super::decide::{self, ForkSource, Step};
+use super::{repository::names_repository, step::Step};
 use crate::scope::Caller;
+use fork::{ForkSource, fork_source};
+use made_in::{MadeIn, copy_source, made_in_space};
+
+mod fork;
+mod made_in;
 
 impl Spaces {
     /// Refuses together the spaces outside `caller`'s scope that the start
@@ -64,14 +69,14 @@ impl Spaces {
     ) -> Result<Step<()>> {
         for purpose in [SpacePurpose::Copy, SpacePurpose::In] {
             let given = match purpose {
-                SpacePurpose::Copy => decide::copy_source(launch),
+                SpacePurpose::Copy => copy_source(launch),
                 _ => launch.in_workspace.clone(),
             };
             if given != Some(SpaceChoice::Current) {
                 continue;
             }
             let made_in = self.made_in(daemon, launch, purpose, caller).await?;
-            let space = match decide::made_in_space(made_in, purpose, picks)? {
+            let space = match made_in_space(made_in, purpose, picks)? {
                 Step::Settled(space) => space,
                 Step::Open(open) => return Ok(Step::Open(open)),
             };
@@ -117,7 +122,7 @@ impl Spaces {
             Some(directory) => crate::repository::worktree_root(directory).await?,
             None => None,
         };
-        let made_in = decide::MadeIn {
+        let made_in = MadeIn {
             spaces: &spaces,
             root: root.as_deref(),
             own: &caller.space_id,
@@ -134,7 +139,7 @@ impl Spaces {
         launch: &mut Launch,
         caller: &Caller,
     ) -> Result<()> {
-        if decide::names_repository(launch)? {
+        if names_repository(launch)? {
             return Ok(());
         }
         if let Some(copied) = self.launch_copy(daemon, launch, caller).await? {
@@ -172,14 +177,14 @@ impl Spaces {
         let Some(choice) = launch.fork_from.clone() else {
             return Ok(Step::Settled(()));
         };
-        let (space, keeps_parent) = match decide::fork_source(launch, choice) {
+        let (space, keeps_parent) = match fork_source(launch, choice) {
             ForkSource::Named {
                 space,
                 keeps_parent,
             } => (space, keeps_parent),
             ForkSource::MadeIn { keeps_parent } => {
                 let made_in = (self.made_in(daemon, launch, SpacePurpose::Fork, caller)).await?;
-                match decide::made_in_space(made_in, SpacePurpose::Fork, picks)? {
+                match made_in_space(made_in, SpacePurpose::Fork, picks)? {
                     Step::Settled(space) => (space, keeps_parent),
                     Step::Open(open) => return Ok(Step::Open(open)),
                 }

@@ -8,11 +8,11 @@
 //! `docs/design/spaces.md` (Settling a start) describes the dialogue.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::{
     Launch,
-    settling::{Dialogue, OpenChoice, Settled, Settling, Starts},
+    settling::{Dialogue, Settled, Settling, Starts},
 };
 use std::ops::ControlFlow;
 
@@ -22,19 +22,31 @@ use crate::{
     protocol::ConfigTarget,
     scope::{Caller, Requester},
 };
-use decide::{Asks, ModeChoice, Picked, Source, Step};
+use checked::as_named;
 use elsewhere::{Settles, carried_origin};
+use mode::ModeChoice;
+use picked::{Picked, picked_item};
+use placing::links_issue;
+use repository::{needed_repository, registration};
 use settings::SoFar;
 use shoal_core::launches::{self, SpaceRepository, fit};
+use step::{Asks, Step};
 
 mod agent;
-mod decide;
+mod arguments;
+mod checked;
 mod elsewhere;
+#[cfg(test)]
+mod fixtures;
+mod mode;
+mod picked;
 mod placing;
 mod reads;
 mod repository;
 mod settings;
+mod source;
 mod spaces;
+mod step;
 
 /// The value a step settles, or the end of the round with the choice it
 /// leaves open.
@@ -76,7 +88,7 @@ impl Spaces {
         dialogue: &Dialogue,
         caller: &Caller,
     ) -> Result<Settling> {
-        settled!(decide::arguments(&mut launch, dialogue)?);
+        settled!(arguments::settle(&mut launch, dialogue)?);
         let given = launch.clone();
         let below_repository = self.below_repository(daemon, &launch).await?;
         let asks = Asks::of(dialogue, caller.registers_repositories(), below_repository);
@@ -85,7 +97,7 @@ impl Spaces {
         if !forwarded
             && let Some(named) = self.start_named_repository(daemon, &launch, caller).await?
         {
-            settled!(decide::registration(named, asks)?);
+            settled!(registration(named, asks)?);
             self.check_named_mode(daemon, &launch, caller).await?;
         }
         settled!(
@@ -150,7 +162,7 @@ impl Spaces {
             return Ok(());
         }
         let modes = self.launch_modes(daemon, launch, caller).await?;
-        decide::ensure_fits(launch, mode, &modes)
+        mode::ensure_fits(launch, mode, &modes)
     }
 
     /// The start's repository, then the machine that settles the rest: here,
@@ -174,7 +186,7 @@ impl Spaces {
         };
         let settles = match dialogue.starts {
             Starts::Agent => {
-                let named = decide::as_named(launch, names_parent);
+                let named = as_named(launch, names_parent);
                 (self.settling_machine(daemon, &named, dialogue, chosen.as_ref(), caller)).await?
             }
             Starts::Workspace => Settles::Here,
@@ -250,7 +262,7 @@ impl Spaces {
         round: &Round<'_>,
     ) -> Result<Settling> {
         let modes = self.launch_modes(daemon, &launch, round.caller).await?;
-        if let Some(picked) = decide::picked_item(&launch) {
+        if let Some(picked) = picked_item(&launch) {
             return self
                 .open_item(daemon, &launch, (picked, found), &modes, round)
                 .await;
@@ -270,12 +282,12 @@ impl Spaces {
             Some(workspace) => self.workspace_modes(daemon, workspace).await?,
             None => modes,
         };
-        let mode = settled!(chosen_mode(&launch, choice, &modes)?);
+        let mode = settled!(mode::chosen(&launch, choice, &modes)?);
         launch.mode = Some(mode.clone());
-        decide::ensure_fits(&launch, &mode, &modes)?;
-        let configured = decide::configured(&launch, &mode, &modes)?;
+        mode::ensure_fits(&launch, &mode, &modes)?;
+        let configured = mode::configured(&launch, &mode, &modes)?;
         let found = (self.mode_repository(daemon, &mut launch, configured, found, round)).await?;
-        let worker = decide::starts_workspace(configured);
+        let worker = mode::starts_workspace(configured);
         if worker && workspace.is_none() {
             let asks = round.asks.picks && found.is_some();
             settled!(
@@ -291,7 +303,7 @@ impl Spaces {
         };
         let settings = self.start_settings(daemon, &launch, so_far, round).await?;
         let agent = settled!(self.settled_agent(&launch, &settings, round));
-        let issue_linked = worker && decide::links_issue(workspace.as_ref());
+        let issue_linked = worker && links_issue(workspace.as_ref());
         let started = (&mode, agent.as_ref());
         let placing = placing::settled_placing(&settings, started, issue_linked, round)?;
         Ok(Settling::Settled(Box::new(Settled {
@@ -311,20 +323,20 @@ impl Spaces {
         found: Option<RepositoryId>,
         round: &Round<'_>,
     ) -> Result<Settling> {
-        if let Some(picked) = decide::picked_item(&launch) {
+        if let Some(picked) = picked_item(&launch) {
             let modes = self.launch_modes(daemon, &launch, round.caller).await?;
             return self
                 .open_item(daemon, &launch, (picked, found), &modes, round)
                 .await;
         }
-        let found = match decide::needed_repository(found, true, round.carries_origin)? {
+        let found = match needed_repository(found, true, round.carries_origin)? {
             None if round.carries_origin => Some(self.register_carried(daemon, &mut launch).await?),
             found => found,
         };
         // The daemon checks a creation as the workspace of a worker's start.
         launch.mode = Some(ModeName::DEFAULT);
         if round.asks.prompts {
-            let checked = decide::as_named(&launch, round.names_parent);
+            let checked = as_named(&launch, round.names_parent);
             self.check_creation_launch(daemon, checked, round.caller)
                 .await?;
         }
@@ -352,11 +364,11 @@ impl Spaces {
         round: &Round<'_>,
     ) -> Result<Settling> {
         if let Some(mode) = &launch.mode {
-            decide::ensure_fits(launch, mode, modes)?;
+            mode::ensure_fits(launch, mode, modes)?;
         }
         anyhow::ensure!(round.asks.picks, picked.unpicked());
         let needs = fit::requires_repository(launch)?;
-        let found = decide::needed_repository(found, needs, round.carries_origin)?;
+        let found = needed_repository(found, needs, round.carries_origin)?;
         let found = match (found, round.carries_origin) {
             (None, true) => Some(self.register_carried(daemon, &mut launch.clone()).await?),
             (found, _) => found,
@@ -393,7 +405,7 @@ impl Spaces {
             }
         };
         let default = launches::default_mode(launch);
-        decide::mode(named, labelled, round.asks.picks, default)
+        mode::choice(named, labelled, round.asks.picks, default)
     }
 
     /// A named mode refuses what it cannot take and puts the mode in the
@@ -411,11 +423,11 @@ impl Spaces {
     ) -> Result<Option<RepositoryId>> {
         let Some(mode) = choice.named() else {
             let needs = fit::requires_repository(launch)?;
-            return decide::needed_repository(found, needs, round.carries_origin);
+            return needed_repository(found, needs, round.carries_origin);
         };
-        decide::ensure_fits(launch, mode, modes)?;
+        mode::ensure_fits(launch, mode, modes)?;
         launch.mode = Some(mode.clone());
-        let configured = decide::configured(launch, mode, modes)?;
+        let configured = mode::configured(launch, mode, modes)?;
         (self.mode_repository(daemon, launch, configured, found, round)).await
     }
 
@@ -439,7 +451,7 @@ impl Spaces {
             return Ok(found);
         }
         let needs = configured.is_some();
-        match decide::needed_repository(found, needs, round.carries_origin)? {
+        match needed_repository(found, needs, round.carries_origin)? {
             None if needs && round.carries_origin => {
                 self.register_carried(daemon, launch).await.map(Some)
             }
@@ -451,39 +463,6 @@ impl Spaces {
                 Ok(found)
             }
         }
-    }
-
-    /// The existing workspace the start goes into, refusing what the launch
-    /// refuses there. Its stopped or asleep agent the launch does not
-    /// replace is the caller's to resume or replace, once nothing else
-    /// refuses the replacing launch.
-    async fn checked(
-        &self,
-        daemon: &dyn Daemon,
-        launch: &Launch,
-        round: &Round<'_>,
-    ) -> Result<Step<Option<Workspace>>> {
-        let launch = &decide::as_named(launch, round.names_parent);
-        let error = match self
-            .check_launch(daemon, launch.clone(), round.caller)
-            .await
-        {
-            Ok(workspace) => return Ok(Step::Settled(workspace)),
-            Err(error) => error,
-        };
-        if !decide::asks_about_stopped(&error, round.asks.prompts) {
-            return Err(error);
-        }
-        let replacing = Launch {
-            replace: true,
-            ..launch.clone()
-        };
-        let workspace = (self.check_launch(daemon, replacing, round.caller).await?)
-            .context("the start goes into no existing workspace")?;
-        Ok(Step::Open(OpenChoice::StoppedAgent {
-            id: workspace.id,
-            number: workspace.number,
-        }))
     }
 
     async fn workspace_modes(
@@ -499,43 +478,5 @@ impl Spaces {
             .target_settings_with_templates(target)
             .await?;
         Ok(crate::config::modes::shapes(&settings.modes))
-    }
-
-    /// What a new workspace starts from, which the caller picks where the
-    /// launch names nothing and `asks` holds.
-    async fn open_source(
-        &self,
-        daemon: &dyn Daemon,
-        launch: &Launch,
-        found: Option<&RepositoryId>,
-        asks: bool,
-        round: &Round<'_>,
-    ) -> Result<Step<()>> {
-        Ok(match decide::source(launch, round.dialogue, asks)? {
-            Source::Settled => Step::Settled(()),
-            Source::Name => Step::Open(OpenChoice::BranchName { refused: None }),
-            Source::Pick => Step::Open(OpenChoice::Source),
-            Source::Branch => {
-                let repository = found.context("a source is picked in a repository")?;
-                let branches = self
-                    .branch_options(daemon, repository, round.caller)
-                    .await?;
-                Step::Open(OpenChoice::Branch { options: branches })
-            }
-        })
-    }
-}
-
-/// The mode of the start: the named one, which `modes` must define unless
-/// a setup settles it, else one the caller picks among those that fit.
-fn chosen_mode(launch: &Launch, choice: ModeChoice, modes: &ModeShapes) -> Result<Step<ModeName>> {
-    match choice {
-        ModeChoice::Named(mode) => {
-            decide::configured(launch, &mode, modes)?;
-            Ok(Step::Settled(mode))
-        }
-        ModeChoice::Pick(several) => {
-            decide::picked_mode(modes, fit::fit(launch)?, several.as_ref())
-        }
     }
 }

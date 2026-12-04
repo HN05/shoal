@@ -9,7 +9,7 @@ use shoal_protocol::launches::{
     settling::{BranchOption, OpenChoice},
 };
 
-use super::decide::{Found, Picked};
+use super::{picked::Picked, repository::Found};
 use crate::{
     agent::Agent,
     config::{Effective, modes::ModeShapes},

@@ -73,3 +73,9 @@ fn ensure_installed_for_caller(
     let launcher = shoal_core::terminal::hosts::launcher_program_for(settings, terminal);
     crate::agents::ensure_installed_on(agent, settings, launcher, &path)
 }
+
+/// Whether the existing workspace a start goes into links an issue, which
+/// prompts its agent where the launch names nothing to start on.
+pub(super) fn links_issue(workspace: Option<&crate::model::Workspace>) -> bool {
+    workspace.is_some_and(|workspace| workspace.links.issue().is_some())
+}

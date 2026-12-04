@@ -6,11 +6,9 @@ use crate::daemon::Daemon;
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::Launch;
+use shoal_protocol::space_names::SpaceSelector;
 
-use super::{
-    Round,
-    decide::{self, StartTarget},
-};
+use super::Round;
 use crate::{
     config::{
         Effective,
@@ -65,15 +63,15 @@ impl Spaces {
         round: &Round<'_>,
     ) -> Result<ConfigTarget> {
         let workspace = (settling.workspace)
-            .map(|workspace| shoal_protocol::space_names::SpaceSelector::id(&workspace.id))
+            .map(|workspace| SpaceSelector::id(&workspace.id))
             .or_else(|| launches::shape::workspace_target(launch).and_then(space_of));
-        let hosted = decide::hosts_chat(launch, settling.modes);
+        let hosted = hosts_chat(launch, settling.modes);
         let setup = launch.setup.map(launches::shape::setup_space);
         let without_repository = match setup {
             Some(space) => !space.repository,
             None => settling.mode.is_some_and(|mode| !mode.repository),
         };
-        let decided = decide::start_target(without_repository, hosted, workspace, settling.found);
+        let decided = start_target(without_repository, hosted, workspace, settling.found);
         if let StartTarget::Settled(target) = decided {
             return Ok(target);
         }
@@ -88,9 +86,53 @@ impl Spaces {
     }
 }
 
-fn space_of(target: ConfigTarget) -> Option<shoal_protocol::space_names::SpaceSelector> {
+fn space_of(target: ConfigTarget) -> Option<SpaceSelector> {
     match target {
         ConfigTarget::Space(space) => Some(space),
         ConfigTarget::Repository(_) | ConfigTarget::Global => None,
     }
 }
+
+/// Whose settings a start runs under, as its launch's `home_settings`
+/// reads them, or that the branch it names decides.
+#[derive(Debug)]
+enum StartTarget {
+    Settled(ConfigTarget),
+    /// The existing workspace that has the branch the launch names, else
+    /// its repository's, else the global config.
+    OfBranch,
+}
+
+/// The global config for a mode `without_repository`; the repository's for
+/// a chat `hosted` in a workspace's worktree; else the `workspace`'s the
+/// start goes into; else what its branch decides.
+fn start_target(
+    without_repository: bool,
+    hosted: bool,
+    workspace: Option<SpaceSelector>,
+    found: Option<&RepositoryId>,
+) -> StartTarget {
+    if without_repository {
+        return StartTarget::Settled(ConfigTarget::Global);
+    }
+    if hosted {
+        return StartTarget::Settled(match found {
+            Some(repository) => ConfigTarget::Repository(repository.clone().into()),
+            None => ConfigTarget::Global,
+        });
+    }
+    match workspace {
+        Some(workspace) => StartTarget::Settled(ConfigTarget::Space(workspace)),
+        None => StartTarget::OfBranch,
+    }
+}
+
+/// Whether `launch` starts a chat in the worktree of the existing workspace
+/// it names, in the mode it names, which `modes` define.
+fn hosts_chat(launch: &Launch, modes: &ModeShapes) -> bool {
+    let mode = (launch.mode.as_ref()).and_then(|mode| modes.get(mode.as_str()));
+    launch.in_workspace.is_some() && mode.is_some_and(|mode| !mode.worktree)
+}
+
+#[cfg(test)]
+mod tests;

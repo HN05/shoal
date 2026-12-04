@@ -15,7 +15,7 @@ use shoal_protocol::protocol::{LaunchMethod, Operation};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_schedule::placement::snapshot::Request;
 
-use super::decide::Chosen;
+use super::repository::Chosen;
 use crate::launches::destination::{Destination, Machine};
 use crate::launches::elsewhere::unname_repository;
 use crate::log;
