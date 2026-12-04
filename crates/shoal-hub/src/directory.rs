@@ -15,6 +15,7 @@ use shoal_protocol::hub::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
+use crate::packages::handovers::claims;
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 
 mod numbers;
@@ -130,13 +131,13 @@ impl Hub {
                 }
                 match takeover {
                     true => {
-                        let connected = takeovers::Connected {
+                        let connected = claims::Connected {
                             run: &run,
                             own: &own,
                         };
-                        takeovers::record_takeover(tx, &id, &member, connected)?;
+                        claims::record_takeover(tx, &id, &member, connected)?;
                     }
-                    false => takeovers::ensure_not_handed_elsewhere(tx, &id, &member)?,
+                    false => claims::ensure_not_handed_elsewhere(tx, &id, &member)?,
                 }
                 records::claim(tx, &member, &id)?;
                 numbers::keep_for_claim(tx, &member, &id)

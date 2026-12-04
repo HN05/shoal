@@ -12,13 +12,12 @@ use shoal_protocol::{
     model::Space,
 };
 
-use super::handovers::{decide::Event, records as handovers};
+use super::handovers::{claims, decide::Event, records as handovers};
 use super::kept::{self, Change};
 use super::sending;
 use crate::{
     Hub,
     daemon::Daemon,
-    directory::takeovers,
     log,
     session::{Calls, unexpected},
 };
@@ -55,7 +54,7 @@ impl Hub {
     ) -> Result<()> {
         let from = member.clone();
         let spaces = (self.store)
-            .read(move |tx| takeovers::taken_from(tx, &from))
+            .read(move |tx| claims::taken_from(tx, &from))
             .await?;
         if spaces.is_empty() {
             return Ok(());

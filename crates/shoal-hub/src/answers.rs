@@ -461,7 +461,7 @@ impl Hub {
                 directory::forget(tx, &member.id)?;
                 alerts::forget(tx, &member.id)?;
                 super::queue::forget(tx, &member.id)?;
-                directory::takeovers::forget(tx, &member.id)?;
+                crate::packages::handovers::claims::forget(tx, &member.id)?;
                 packages::forget_dark(tx, &member.id)?;
                 packages::revoked(tx, &member.id)?;
                 super::pool::forget(tx, &member.id)?;
@@ -487,7 +487,7 @@ impl Hub {
                 directory::forget(tx, &member)?;
                 alerts::forget(tx, &member)?;
                 super::queue::forget(tx, &member)?;
-                directory::takeovers::forget(tx, &member)?;
+                crate::packages::handovers::claims::forget(tx, &member)?;
                 packages::forget_dark(tx, &member)?;
                 packages::revoked(tx, &member)
             })

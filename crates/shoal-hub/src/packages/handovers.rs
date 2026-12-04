@@ -399,6 +399,7 @@ async fn answer(mut out: Outgoing, placed: Result<Option<Destination>>) -> Optio
     }
 }
 
+pub(crate) mod claims;
 mod continuing;
 pub(crate) mod decide;
 pub(crate) mod records;

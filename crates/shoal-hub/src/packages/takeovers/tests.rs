@@ -2,8 +2,8 @@ use shoal_protocol::hub::packages::Destination;
 
 use super::*;
 use crate::{
-    directory::takeovers::{Connected, record_takeover, taken_from},
     members::{links, record::OpenLink},
+    packages::handovers::claims::{Connected, record_takeover, taken_from},
     packages::handovers::decide::Event,
     packages::tests::{hub, report, send},
     test_support::linked,
