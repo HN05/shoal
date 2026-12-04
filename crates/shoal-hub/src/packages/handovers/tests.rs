@@ -413,3 +413,31 @@ async fn a_claim_whose_answer_was_lost_is_asked_again_as_claimed() {
         "{asked:?}"
     );
 }
+
+#[tokio::test]
+async fn an_import_whose_answer_was_lost_ends_once_its_machine_reports_the_space() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop", "desk"]).await;
+    report(&hub, "laptop", &["plan"]).await;
+    keep_on_hub(&hub).await;
+    let (laptop, desk, plan) = (member("laptop"), member("desk"), space("plan"));
+    let placed = Event::Continue { to: desk.clone() };
+    hub.record_handover((&laptop, &plan), placed).await.unwrap();
+    (hub.record_space_claim(&desk, &plan, (None, true)))
+        .await
+        .unwrap();
+    let lost = Event::Continued { answered: false };
+    hub.record_handover((&laptop, &plan), lost).await.unwrap();
+    // The desk's report drops the package an ask again would import, and
+    // ends the import in the same write.
+    report(&hub, "desk", &["plan"]).await;
+    let kept = (hub.store)
+        .read(move |tx| crate::packages::kept::of_space(tx, &plan))
+        .await
+        .unwrap();
+    assert!(
+        kept.is_none(),
+        "the hub keeps the package of a reported space"
+    );
+    assert_eq!(state(&hub, "plan").await, Some(HandoverState::Claimed));
+}

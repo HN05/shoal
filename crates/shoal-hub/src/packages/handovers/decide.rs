@@ -34,6 +34,9 @@ pub(crate) enum Event {
     /// The call that asked the chosen machine to continue it ended, with
     /// its answer that the space continues there, or without one.
     Continued { answered: bool },
+    /// The machine `on` reported the space as its own, which ends the
+    /// import its claim began there.
+    Arrived { on: MemberId },
     /// The workspace a chat follows went to `to`, which continues the chat
     /// too.
     Followed { to: MemberId },
@@ -108,6 +111,10 @@ pub(crate) fn decide(space: &SpaceId, standing: Option<&Standing>, event: Event)
                 Step::Record(moved(space, standing, Claimed, to))
             }
             (Some(Continuing), false) => Step::Finish,
+            _ => Step::Unchanged,
+        },
+        Event::Arrived { on } => match state {
+            Some(Importing) if to == Some(&on) => Step::Record(moved(space, standing, Claimed, to)),
             _ => Step::Unchanged,
         },
         Event::Followed { to: workspace_went } => match state {

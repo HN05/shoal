@@ -54,8 +54,9 @@ impl Hub {
     /// without them, and its `repositories`, none when they did not change.
     /// Alerts the user to each reported space ID another machine owns, tells
     /// the spaces that came to work an issue a space of another machine
-    /// works, and deletes the packages of the spaces that ended there. Returns the numbers
-    /// the hub keeps for the machine.
+    /// works, ends the import of each space a hand-over had it claim, and
+    /// deletes the packages of the spaces that ended there. Returns the
+    /// numbers the hub keeps for the machine.
     pub(super) async fn record_report(
         &self,
         daemon: &dyn Daemon,
@@ -65,10 +66,11 @@ impl Hub {
     ) -> Result<Numbering> {
         let member = member.clone();
         let reported = reported_spaces(&report);
-        let (conflicts, overlaps, numbering) = (self.store)
+        let (conflicts, overlaps, numbering, arrived) = (self.store)
             .write(move |tx| {
                 numbers::reserve_held(tx, &member, &held.reserved)?;
                 let conflicts = records::apply(tx, &member, report)?;
+                let arrived = claims::record_arrivals(tx, &member, &reported)?;
                 if let Some(repositories) = &repositories {
                     repositories::replace(tx, &member, repositories)?;
                 }
@@ -77,9 +79,13 @@ impl Hub {
                 records::keep(tx, &member, &held.kept)?;
                 let (listed, _) = records::read(tx)?;
                 let overlaps = overlaps::due_overlaps(tx, &listed, &reported, UnixTime::now())?;
-                Ok((conflicts, overlaps, numbers::kept_for(tx, &member)?))
+                let numbering = numbers::kept_for(tx, &member)?;
+                Ok((conflicts, overlaps, numbering, arrived))
             })
             .await?;
+        if arrived {
+            self.handovers.changed();
+        }
         // A space that ended, or whose ID another machine took over, takes
         // its package with it.
         self.delete_ended_packages().await;

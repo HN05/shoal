@@ -39,6 +39,9 @@ module handovers {
   var handover: str -> Handover
   // Each machine's own record of handing the space over.
   var handing: str -> MachineState
+  // The machine whose package of the space the hub keeps, none while it
+  // keeps none.
+  var package: str
 
   pure val NO_HANDOVER = { state: NoHandover, to: NONE }
 
@@ -51,6 +54,7 @@ module handovers {
     retireDue' = MACHINES.mapBy(_ => false),
     handover' = MACHINES.mapBy(_ => NO_HANDOVER),
     handing' = MACHINES.mapBy(_ => Idle),
+    package' = NONE,
   }
 
   // ---- The hub's decisions (`handovers/decide.rs`)
@@ -93,6 +97,7 @@ module handovers {
     leaving' = leaving.set(m, true),
     listed' = listed, copies' = copies, restores' = restores, link' = link,
     retireDue' = retireDue, handover' = handover,
+    package' = package,
   }
 
   // `Event::Delivered`: the package reached the hub, which places the
@@ -104,6 +109,7 @@ module handovers {
     handover.get(m).state != Claimed,
     handing' = handing.set(m, Placing),
     handover' = handover.set(m, { state: if (dest == NONE) Kept else Placed, to: dest }),
+    package' = m,
     listed' = listed, copies' = copies, restores' = restores, link' = link,
     leaving' = leaving, retireDue' = retireDue,
   }
@@ -115,6 +121,7 @@ module handovers {
     handing' = handing.set(m, Stayed),
     listed' = listed, copies' = copies, restores' = restores, link' = link,
     leaving' = leaving, retireDue' = retireDue, handover' = handover,
+    package' = package,
   }
 
   // `Event::Releasing`, recorded before the word goes, then the release:
@@ -134,6 +141,7 @@ module handovers {
       restores' = if (refused) restores else restores.set(m, false),
     },
     listed' = listed, copies' = copies, link' = link, leaving' = leaving, retireDue' = retireDue,
+    package' = package,
   }
 
   // `Event::Back` on the machine, and the hub's stay (`hear_stay`): the
@@ -146,6 +154,7 @@ module handovers {
     handover' = handover.set(m, back(handover.get(m))),
     retireDue' = retireDue.set(m, true),
     listed' = listed, copies' = copies, restores' = restores, link' = link,
+    package' = package,
   }
 
   // `Event::Answered`: once its link opened, the machine asks the hub about
@@ -159,6 +168,7 @@ module handovers {
     handing' = handing.set(m, Idle),
     listed' = listed, copies' = copies, link' = link, leaving' = leaving,
     retireDue' = retireDue, handover' = handover,
+    package' = package,
   }
 
   // ---- Links
@@ -168,6 +178,7 @@ module handovers {
     link' = link.set(m, false),
     listed' = listed, copies' = copies, restores' = restores, leaving' = leaving,
     retireDue' = retireDue, handover' = handover, handing' = handing,
+    package' = package,
   }
 
   // The hub records the link as it opens, in one write with the decision
@@ -179,6 +190,7 @@ module handovers {
     handover' = handover.set(m, back(handover.get(m))),
     retireDue' = retireDue.set(m, true),
     listed' = listed, copies' = copies, restores' = restores, handing' = handing,
+    package' = package,
   }
 
   // The hub restarts: every link ends with its run, and what its store
@@ -187,6 +199,7 @@ module handovers {
     link' = MACHINES.mapBy(_ => false),
     listed' = listed, copies' = copies, restores' = restores, leaving' = leaving,
     retireDue' = retireDue, handover' = handover, handing' = handing,
+    package' = package,
   }
 
   // The retirement of a linked machine that is not leaving, reading the
@@ -206,6 +219,7 @@ module handovers {
     },
     retireDue' = retireDue.set(m, false),
     listed' = listed, link' = link, leaving' = leaving,
+    package' = package,
   }
 
   // ---- The hub continuing a released space, which a restart resumes
@@ -223,6 +237,7 @@ module handovers {
     },
     listed' = listed, copies' = copies, restores' = restores, link' = link,
     leaving' = leaving, retireDue' = retireDue, handing' = handing,
+    package' = package,
   }
 
   // The chosen machine claims the space, which the hub allows though the
@@ -240,16 +255,22 @@ module handovers {
       listed' = h.to,
     },
     link' = link, leaving' = leaving, retireDue' = retireDue, handing' = handing,
+    package' = package,
   }
 
 
 
+  // Once a hand-over from `from` is claimed, the task that carried it on
+  // has `from` retire its copy at once, unless it is still leaving or its
+  // link is down, which retire it once it stays or its link opens.
+  def retiresOnceClaimed(from: str): str -> bool =
+    if (link.get(from) and not(leaving.get(from))) retireDue.set(from, true) else retireDue
+
   // `Event::Continued`: the call that asked the chosen machine ended, its
   // answer `answered` or lost. An answer, which comes once the import its
-  // claim began ended, moves the space there, and the machine it left
-  // retires its copy at once unless it is still leaving. A claim whose
-  // answer was lost stays importing, for the hub to ask again. Without a
-  // claim, the space stays where it is.
+  // claim began ended, moves the space there. A claim whose answer was
+  // lost stays importing, for the hub to ask again. Without a claim, the
+  // space stays where it is.
   action continued(from: str, answered: bool): bool = all {
     val h = handover.get(from)
     val went = h.state == Importing and answered
@@ -260,13 +281,34 @@ module handovers {
       handover' = if (went) handover.set(from, { state: Claimed, to: h.to })
         else if (h.state == Importing) handover
         else handover.set(from, NO_HANDOVER),
-      retireDue' = if (went and link.get(from) and not(leaving.get(from)))
-        retireDue.set(from, true) else retireDue,
+      retireDue' = if (went) retiresOnceClaimed(from) else retireDue,
     },
     copies' = copies, restores' = restores, listed' = listed, link' = link,
     leaving' = leaving, handing' = handing,
+    package' = package,
   }
 
+
+  // `record_arrivals`: the machine the directory lists the space under
+  // reports it as its own. In the same write the hub drops the package
+  // another machine sent (`kept::listed`), and the import of a hand-over
+  // to it ends there (`Event::Arrived`), as its answer would end it.
+  action reports(m: str): bool = all {
+    listed == m,
+    copies.get(m),
+    link.get(m),
+    package' = if (package == m) package else NONE,
+    val importing = MACHINES.filter(f =>
+      handover.get(f).state == Importing and handover.get(f).to == m)
+    all {
+      handover' = MACHINES.mapBy(f =>
+        if (importing.contains(f)) { state: Claimed, to: m } else handover.get(f)),
+      retireDue' = MACHINES.mapBy(f =>
+        retireDue.get(f) or (importing.contains(f) and link.get(f) and not(leaving.get(f)))),
+    },
+    listed' = listed, copies' = copies, restores' = restores, link' = link,
+    leaving' = leaving, handing' = handing,
+  }
 
   // ---- Takeovers
 
@@ -287,6 +329,7 @@ module handovers {
       handover' = handover.set(owner, { state: Claimed, to: dest }),
     },
     link' = link, leaving' = leaving, retireDue' = retireDue, handing' = handing,
+    package' = package,
   }
 
   action step = any {
@@ -307,6 +350,7 @@ module handovers {
       continues(m, dest),
       imports(m),
       continued(m, answered),
+      reports(m),
       takesOver(m),
     },
     hubRestarts,
@@ -347,6 +391,12 @@ module handovers {
   val aClaimIsListed = MACHINES.forall(m =>
     handover.get(m).state == Claimed implies (handover.get(m).to != m and m != listed))
 
+  // A machine that claimed the space without answering can always be asked
+  // again: the hub drops the package only in the write that ends the
+  // import, so a space that machine has no longer imports from it again.
+  val aLostAnswerFindsThePackage = MACHINES.forall(m =>
+    handover.get(m).state == Importing implies package == m)
+
   val invariants = and {
     theListedMachineHasACopy,
     anUnlistedCopyRetires,
@@ -354,6 +404,7 @@ module handovers {
     aReleaseDropsTheRestore,
     aStayKeepsTheRestore,
     aClaimIsListed,
+    aLostAnswerFindsThePackage,
   }
 
   // ---- Scenarios
@@ -460,6 +511,23 @@ module handovers {
       .expect(handover.get("laptop").state == Importing and invariants)
       .then(continued("laptop", true))
       .expect(handover.get("laptop").state == Claimed and invariants)
+
+  // The chosen machine's report of the space ends its import, which drops
+  // the hub's package, so an answer lost after the space was removed there
+  // needs no package to import again: the machine it left retires its copy.
+  run aReportEndsAnImportWhoseAnswerWasLostTest =
+    init
+      .then(begins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(releases("laptop", true, true))
+      .then(continues("laptop", "desk"))
+      .then(imports("laptop"))
+      .then(continued("laptop", false))
+      .then(reports("desk"))
+      .expect(handover.get("laptop").state == Claimed and package == NONE and invariants)
+      .then(stays("laptop"))
+      .then(retires("laptop"))
+      .expect(not(copies.get("laptop")) and invariants)
 
   run aCallWithoutAClaimLeavesTheSpaceTest =
     init

@@ -117,6 +117,29 @@ fn a_continue_call_ends_by_its_answer_and_by_whether_the_machine_claimed_the_spa
 }
 
 #[test]
+fn the_chosen_machine_s_report_of_the_space_ends_its_import_as_its_answer_would() {
+    let arrived = |state, on: &str| {
+        after(
+            Some(standing(state, Some("desk"))),
+            Event::Arrived { on: member(on) },
+        )
+    };
+    assert_eq!(
+        arrived(HandoverState::Importing, "desk"),
+        Some(HandoverState::Claimed)
+    );
+    assert_eq!(
+        arrived(HandoverState::Importing, "server"),
+        Some(HandoverState::Importing)
+    );
+    // Without its claim, the space is not that machine's to report.
+    assert_eq!(
+        arrived(HandoverState::Continuing, "desk"),
+        Some(HandoverState::Continuing)
+    );
+}
+
+#[test]
 fn a_chat_goes_where_its_workspace_went_and_stays_where_it_stayed() {
     let chat = || {
         let mut chat = standing(HandoverState::Released, None);

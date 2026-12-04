@@ -1,12 +1,14 @@
 //! The claims that take a space over from the hub's package, which the
 //! hand-over of the space from the machine it leaves allows or refuses, and
 //! that machine's retirement of the copies taken over from it.
+use std::collections::HashSet;
+
 use anyhow::{Result, anyhow, bail, ensure};
 use rusqlite::Connection;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_store::Write;
 
-use super::decide::{ClaimRefused, Event, decide_claim};
+use super::decide::{ClaimRefused, Event, Step, decide_claim};
 use super::records::{self as handovers, HandoverState};
 use crate::directory::{self, takeovers};
 use crate::members;
@@ -51,6 +53,29 @@ pub(crate) fn record_takeover(
         Err(refused) => return Err(refusal(tx, id, refused)),
     };
     handovers::apply(tx, (&owner, id), recorded.as_ref(), &step)
+}
+
+/// Record that `member` reported each of the spaces `reported` that the
+/// directory now lists under it: the import of each that it claimed as the
+/// hub asked ended there, as its answer would say. Returns whether a
+/// hand-over moved on. Written with the listing that drops the hub's
+/// package, so the hub asks again after a lost answer only while it keeps
+/// the package to import.
+pub(crate) fn record_arrivals(
+    tx: &Write<'_>,
+    member: &MemberId,
+    reported: &HashSet<SpaceId>,
+) -> Result<bool> {
+    let mut moved = false;
+    for recorded in handovers::all(tx)? {
+        let space = &recorded.standing.handover.space;
+        if !reported.contains(space) || directory::owner(tx, space)?.as_ref() != Some(member) {
+            continue;
+        }
+        let arrived = Event::Arrived { on: member.clone() };
+        moved |= handovers::change(tx, (&recorded.from, space), arrived)? != Step::Unchanged;
+    }
+    Ok(moved)
 }
 
 /// Refuse `claimer`'s claim of the space `id`, which takes nothing over,

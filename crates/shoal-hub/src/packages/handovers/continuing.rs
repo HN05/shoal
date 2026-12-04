@@ -25,6 +25,19 @@ use super::{
 };
 use crate::{Hub, daemon::Daemon, kept_messages, log, packages::kept, session::unexpected};
 
+/// What carrying a hand-over on does once the call that asked a machine to
+/// continue its space ended.
+enum Next {
+    /// Read the hand-over again, which the call moved on, or which the
+    /// machine's report did before its answer came.
+    Read,
+    /// Ask again once the hand-overs change, as the machine claimed the
+    /// space without answering.
+    AskAgain,
+    /// Stop, as the space stays where it is or the record failed.
+    Stop,
+}
+
 /// How long the hub waits for a machine to continue a space handed over,
 /// which may clone its repository and set its worktree up first.
 const CONTINUE_WITHIN: Duration = Duration::from_secs(30 * 60);
@@ -74,10 +87,11 @@ impl Hub {
     }
 
     /// Carry the hand-over of `space` from `from` on from the step it
-    /// records until another machine continues it, or it stays on `from`.
-    /// A machine that claimed it without answering is asked again as the
-    /// hand-overs change, as once its link serves calls again, while this
-    /// keeps the step's claim.
+    /// records until another machine has it, which `from` then retires, or
+    /// it stays on `from`. A machine that claimed it without answering is
+    /// asked again as the hand-overs change, as once its link serves calls
+    /// again or its report lists the space, while this keeps the step's
+    /// claim.
     async fn continue_handover(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -108,15 +122,21 @@ impl Hub {
                 }
                 (HandoverState::Continuing | HandoverState::Importing, Some(to)) => {
                     let claimed = state == HandoverState::Importing;
-                    if !self
+                    match self
                         .continue_on(daemon, (from, space), (&to, claimed))
                         .await
                     {
-                        return;
+                        Next::Read => {}
+                        Next::AskAgain => {
+                            if changes.changed().await.is_err() {
+                                return;
+                            }
+                        }
+                        Next::Stop => return,
                     }
-                    if changes.changed().await.is_err() {
-                        return;
-                    }
+                }
+                (HandoverState::Claimed, _) => {
+                    return self.retire_after_continuing(daemon, from).await;
                 }
                 _ => return,
             }
@@ -201,43 +221,38 @@ impl Hub {
     }
 
     /// Have the machine `to` continue the space `space`, which the machine
-    /// `from` handed over and which `to` `claimed` already or not. When it
-    /// does, `from` retires its copy, unless it is still leaving. When it
-    /// does not, the space stays on `from` and the user hears of it.
-    /// Returns whether `to` claimed it without answering, so the hub asks it
-    /// again.
+    /// `from` handed over and which `to` `claimed` already or not, and
+    /// record how the call ended. When `to` does not, the space stays on
+    /// `from` and the user hears of it.
     async fn continue_on(
-        self: &Arc<Self>,
+        &self,
         daemon: &dyn Daemon,
         (from, space): (&MemberId, &SpaceId),
         (to, claimed): (&MemberId, bool),
-    ) -> bool {
+    ) -> Next {
         let departure = Departure::HandedOver;
         let continued = self
             .ask_to_continue(daemon, space, (from, to), (departure, claimed))
             .await;
         let answered = continued.is_ok();
         let recorded = self.record_handover((from, space), Event::Continued { answered });
-        match recorded.await {
-            Ok(Step::Record(_)) => {
-                self.retire_after_continuing(daemon, from).await;
-                false
-            }
-            Ok(Step::Finish) => {
+        match (recorded.await, continued) {
+            (Ok(Step::Finish), continued) => {
                 let error = continued
                     .err()
                     .unwrap_or_else(|| anyhow!("it did not answer"));
                 self.tell_not_continued(daemon, (from, space), to, &error)
                     .await;
-                false
+                Next::Stop
             }
-            Ok(_) => {
-                log!("hub: machine {to} claimed space {space} without answering");
-                true
+            (Ok(Step::Unchanged), Err(error)) => {
+                log!("hub: machine {to} claimed space {space} without answering: {error:#}");
+                Next::AskAgain
             }
-            Err(error) => {
+            (Ok(_), _) => Next::Read,
+            (Err(error), _) => {
                 log!("hub: could not record where space {space} went: {error:#}");
-                false
+                Next::Stop
             }
         }
     }

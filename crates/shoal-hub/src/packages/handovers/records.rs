@@ -38,8 +38,9 @@ shoal_states::states! {
         Continuing => "continuing",
         /// The machine the hub asked to continue it claimed it, which the
         /// machine it leaves may still be connected for, and imports it.
-        /// Only the answer that the import ended moves it on, so a lost one
-        /// has the hub ask that machine again.
+        /// Its answer that the import ended, or its report that lists the
+        /// space as its own, moves it on; until one came, a lost answer has
+        /// the hub ask that machine again.
         Importing => "importing",
         /// Another machine claimed it and has it, so the machine it left
         /// retires its copy.
