@@ -50,7 +50,7 @@ pub async fn given_spaces(
     flags: ItemSpace,
 ) -> Result<Vec<SpaceSelector>> {
     let looked_up = look_up_all(ctx, given, flags).await?;
-    selected_all(ctx, looked_up).await
+    selected_all(ctx, judged(ctx, looked_up).await?).await
 }
 
 /// [`given_spaces`] for a command that acts only on this machine's spaces
@@ -81,7 +81,7 @@ pub async fn given_spaces_among(
     among: impl AsyncFnOnce() -> Result<Vec<SpaceId>>,
 ) -> Result<Vec<SpaceSelector>> {
     let looked_up = look_up_among(ctx, given, flags, among).await?;
-    selected_all(ctx, looked_up).await
+    selected_all(ctx, judged(ctx, looked_up).await?).await
 }
 
 /// [`look_up_all`], with only the spaces `among` lists left to each picker.
@@ -117,7 +117,8 @@ async fn look_up_all(ctx: &Context, given: Vec<SpaceArg>, flags: ItemSpace) -> R
 /// for a command that picks each when it needs it.
 pub async fn look_up_each(ctx: &Context, spaces: Vec<SpaceArg>) -> Result<Vec<LookedUp>> {
     let looked_up = look_up_all(ctx, spaces, ItemSpace::default()).await?;
-    Ok(looked_up.into_iter().map(LookedUp).collect())
+    let judged = judged(ctx, looked_up).await?;
+    Ok(judged.into_iter().map(LookedUp).collect())
 }
 
 /// [`look_up_each`] for a command that acts only on this machine's spaces
@@ -126,7 +127,37 @@ pub async fn look_up_each(ctx: &Context, spaces: Vec<SpaceArg>) -> Result<Vec<Lo
 pub async fn look_up_each_here(ctx: &Context, spaces: Vec<SpaceArg>) -> Result<Vec<LookedUp>> {
     let looked_up =
         look_up_among(ctx, spaces, ItemSpace::default(), async || here(ctx).await).await?;
-    Ok(looked_up.into_iter().map(LookedUp).collect())
+    let judged = judged(ctx, looked_up).await?;
+    Ok(judged.into_iter().map(LookedUp).collect())
+}
+
+/// `targets`, with what each picker would offer judged by the command's
+/// request once for them all, so a target the command takes none of is
+/// refused before any picker opens.
+async fn judged(ctx: &Context, targets: Vec<Target>) -> Result<Vec<Target>> {
+    if !targets.iter().any(Target::picks) {
+        return Ok(targets);
+    }
+    let (offers, here) = offers_for(ctx).await;
+    judge(targets, &offers, here)
+}
+
+/// Turns each target's picker into what `offers` offers of it, refusing a
+/// target left with none.
+fn judge(targets: Vec<Target>, offers: &Offers, here: bool) -> Result<Vec<Target>> {
+    (targets.into_iter())
+        .map(|target| match target {
+            Target::Item(item, Choice::Pick(found)) => {
+                let offered = offered(found, offers, here);
+                ensure!(
+                    !offered.is_empty(),
+                    "{item} selects no space this command takes"
+                );
+                Ok(Target::Item(item, Choice::Offered(offered)))
+            }
+            target => Ok(target),
+        })
+        .collect()
 }
 
 async fn selected_all(ctx: &Context, looked_up: Vec<Target>) -> Result<Vec<SpaceSelector>> {
@@ -193,6 +224,9 @@ impl LookedUp {
             Target::Item(item, Choice::Pick(found)) => {
                 SpaceSelector::Id(pick_among(ctx, &item, found).await?)
             }
+            Target::Item(_, Choice::Offered(offered)) => {
+                SpaceSelector::Id(pick_offered(ctx, &offered)?)
+            }
         })
     }
 }
@@ -208,6 +242,7 @@ fn numbers(targets: &[Target]) -> Vec<SpaceSelector> {
 }
 
 /// A target of several, once its issue or PR is looked up.
+#[derive(Debug)]
 enum Target {
     Named(SpaceSelector),
     Item(SpaceItem, Choice),
@@ -215,7 +250,7 @@ enum Target {
 
 impl Target {
     fn picks(&self) -> bool {
-        matches!(self, Self::Item(_, Choice::Pick(_)))
+        matches!(self, Self::Item(_, Choice::Pick(_) | Choice::Offered(_)))
     }
 }
 
@@ -287,6 +322,7 @@ async fn item_space(ctx: &Context, item: &SpaceItem) -> Result<SpaceId> {
     match choice_for(ctx, item).await? {
         Choice::One(id) => Ok(id),
         Choice::Pick(spaces) => pick_among(ctx, item, spaces).await,
+        Choice::Offered(offered) => pick_offered(ctx, &offered),
     }
 }
 
@@ -304,17 +340,30 @@ async fn choice_for(ctx: &Context, item: &SpaceItem) -> Result<Choice> {
 /// The space picked among `spaces`, which `item` selects, as the daemons
 /// judge them by the command's request.
 async fn pick_among(ctx: &Context, item: &SpaceItem, spaces: Vec<FoundSpace>) -> Result<SpaceId> {
-    let (offers, here) = match &ctx.acting {
-        Some(acting) => (Offers::of(ctx, acting).await, acting.acts_here()),
-        None => (Offers::default(), false),
-    };
+    let (offers, here) = offers_for(ctx).await;
     let offered = offered(spaces, &offers, here);
     ensure!(
         !offered.is_empty(),
         "{item} selects no space this command takes"
     );
-    let entries = entries(&offered, Palette::stderr(ctx.json));
+    pick_offered(ctx, &offered)
+}
+
+/// The space picked among those a picker offers, each with the reason the
+/// command refuses it, if it does.
+fn pick_offered(ctx: &Context, offered: &[(FoundSpace, Option<String>)]) -> Result<SpaceId> {
+    let entries = entries(offered, Palette::stderr(ctx.json));
     Ok(SpaceId::from(pick(ctx, "Space> ", entries)?))
+}
+
+/// What the daemons say of the request the command declares, and whether it
+/// acts on this machine's spaces in its own process; nothing for a command
+/// that declares none.
+async fn offers_for(ctx: &Context) -> (Offers, bool) {
+    match &ctx.acting {
+        Some(acting) => (Offers::of(ctx, acting).await, acting.acts_here()),
+        None => (Offers::default(), false),
+    }
 }
 
 /// Warn that the spaces of the other machines are left out of `found`, when
@@ -331,6 +380,9 @@ enum Choice {
     One(SpaceId),
     /// Several, for a picker on a terminal.
     Pick(Vec<FoundSpace>),
+    /// Several, as the command's request judges them: those a picker
+    /// offers, each with the reason the command refuses it, if it does.
+    Offered(Vec<(FoundSpace, Option<String>)>),
 }
 
 /// The space among `spaces`, which the lookup found for `item`, that it

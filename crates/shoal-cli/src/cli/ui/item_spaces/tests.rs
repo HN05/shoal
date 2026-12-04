@@ -133,3 +133,15 @@ fn a_target_the_command_takes_none_of_is_refused_before_any_picker() {
     let message = format!("{error:#}");
     assert!(message.contains("PR 21"), "{message}");
 }
+
+#[test]
+fn every_target_is_judged_before_a_picker_opens_for_any() {
+    let judged = HashMap::from([(id(52), Offer::Accepted), (id(53), Offer::Accepted)]);
+    let targets = vec![
+        Target::Item(pr(), Choice::Pick(vec![found(52), found(53)])),
+        Target::Item(pr(), Choice::Pick(vec![found(60), found(61)])),
+    ];
+    let error = judge(targets, &Offers::new(judged, None), true).unwrap_err();
+    let message = format!("{error:#}");
+    assert!(message.contains("no space this command takes"), "{message}");
+}
