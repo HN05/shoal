@@ -216,6 +216,11 @@ async fn missing_pr_commits_are_fetched_from_the_head_ref() {
             .is_err()
     );
 
+    // A hook that refuses every ref update, which the fetch never runs.
+    let hook = local.join(".git/hooks/reference-transaction");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let facts = Merged {
         head_ref: Some("refs/pull/7/head"),
         ..merged(&rebased, &commits)

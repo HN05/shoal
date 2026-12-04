@@ -250,8 +250,10 @@ async fn ensure_present(repo: &Path, merged: &Merged<'_>) -> Result<()> {
     let head_ref = merged.head_ref.context(
         "the PR's commits are not in the repository, and the forge keeps no ref for them",
     )?;
-    git::fetch::with_temporary_ref(repo, "revert", git::run, async |reference| {
-        git::fetch::fetch_commit(repo, "origin", head_ref, reference, git::run).await
+    // Without hooks, as the revert's commands run: the daemon holds the
+    // workspace's reservation meanwhile.
+    git::fetch::with_temporary_ref(repo, "revert", git::run_isolated, async |reference| {
+        git::fetch::fetch_commit(repo, "origin", head_ref, reference, git::run_isolated).await
     })
     .await
     .context("could not fetch the PR's commits")?;
