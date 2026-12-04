@@ -638,7 +638,7 @@ pub struct ItemSelector {
     pub item: Option<crate::forge::items::reference::ItemInput>,
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or a picker.
-    #[arg(short = 's', long)]
+    #[arg(short = 's', long, conflicts_with = "repo")]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub repo: TargetRepo,
