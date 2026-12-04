@@ -49,6 +49,30 @@ pub async fn given_spaces(
     given: Vec<SpaceArg>,
     flags: ItemSpace,
 ) -> Result<Vec<SpaceSelector>> {
+    let looked_up = look_up_all(ctx, given, flags).await?;
+    selected_all(ctx, looked_up).await
+}
+
+/// [`given_spaces`] for a command that acts only on this machine's spaces
+/// and sends no request a daemon judges them by, such as cleanup: a picker
+/// offers only this machine's spaces.
+pub async fn given_spaces_here(
+    ctx: &Context,
+    given: Vec<SpaceArg>,
+    flags: ItemSpace,
+) -> Result<Vec<SpaceSelector>> {
+    let mut looked_up = look_up_all(ctx, given, flags).await?;
+    if looked_up.iter().any(Target::picks) {
+        let here = crate::client::spaces::list(&ctx.paths).await?;
+        let here: Vec<SpaceId> = here.iter().map(|space| space.id.clone()).collect();
+        keep_here(&mut looked_up, &here);
+    }
+    selected_all(ctx, looked_up).await
+}
+
+/// Every target looked up, and `-` and every number checked when a picker
+/// will open, before it does.
+async fn look_up_all(ctx: &Context, given: Vec<SpaceArg>, flags: ItemSpace) -> Result<Vec<Target>> {
     let mut looked_up = Vec::new();
     for space in flags.and(given) {
         looked_up.push(look_up(ctx, space).await?.0);
@@ -57,11 +81,24 @@ pub async fn given_spaces(
         resolve_previous(ctx, &mut looked_up).await?;
         check_numbers(ctx, &looked_up).await?;
     }
+    Ok(looked_up)
+}
+
+async fn selected_all(ctx: &Context, looked_up: Vec<Target>) -> Result<Vec<SpaceSelector>> {
     let mut spaces = Vec::new();
     for target in looked_up {
         spaces.push(LookedUp(target).selected(ctx).await?);
     }
     Ok(spaces)
+}
+
+/// Leaves only the spaces in `here` among those each target's picker offers.
+fn keep_here(targets: &mut [Target], here: &[SpaceId]) {
+    for target in targets {
+        if let Target::Item(_, Choice::Pick(found)) = target {
+            found.retain(|space| here.contains(&space.id));
+        }
+    }
 }
 
 /// A space argument whose issue or PR the daemon has looked up. It picks

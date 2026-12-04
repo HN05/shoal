@@ -48,7 +48,7 @@ pub(super) async fn run(ctx: Context, kind: Option<CleanupKind>, args: CleanupAr
         }
         Some(CleanupKind::Spaces(spaces)) => {
             let ctx = ctx.typed(&spaces);
-            let named = ui::given_spaces(&ctx, spaces.spaces, spaces.by_item).await?;
+            let named = ui::given_spaces_here(&ctx, spaces.spaces, spaces.by_item).await?;
             let spaces = match named.is_empty() {
                 true => Pick::All,
                 false => Pick::Only(space_ids(&ctx, &named).await?),

@@ -112,3 +112,13 @@ fn before_a_picker_only_the_spaces_named_by_number_are_checked() {
     assert!(targets.iter().any(Target::picks));
     assert_eq!(numbers(&targets), [SpaceSelector::parse("999").unwrap()]);
 }
+
+#[test]
+fn a_command_that_acts_here_without_a_request_picks_among_this_machines_spaces() {
+    let mut targets = [Target::Item(pr(), Choice::Pick(vec![found(52), found(60)]))];
+    keep_here(&mut targets, &[id(60)]);
+    let [Target::Item(_, Choice::Pick(kept))] = &targets else {
+        panic!("the target no longer picks");
+    };
+    assert_eq!(*kept, [found(60)]);
+}
