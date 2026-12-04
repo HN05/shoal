@@ -36,7 +36,7 @@ HOLDERS_SHOWN = 30
 READ_CHUNK = 64 << 20
 OVERLAP = 256
 OPENER = re.compile(rb'\{"([a-z_]+)":(?:\{"([a-z_]+)":)?')
-ANONYMOUS_NAMES = ("[anon:", "[heap]")
+ANONYMOUS_NAMES = ("[anon:", "[heap]", "[stack]")
 MAPPING = re.compile(r'^([0-9a-f]+)-([0-9a-f]+) (\S+) \S+ \S+ \S+\s*(.*)$')
 
 REGIONS = (
@@ -60,7 +60,8 @@ class Mapping:
     @property
     def file(self):
         """Whether a file or a kernel page backs the mapping. The kernel shows
-        a named anonymous mapping, such as mimalloc's, as `[anon:NAME]`."""
+        a named anonymous mapping, such as mimalloc's, as `[anon:NAME]`, and
+        the main thread's stack as `[stack]`."""
         return bool(self.name) and not self.name.startswith(ANONYMOUS_NAMES)
 
     @property
@@ -87,6 +88,8 @@ def region(mapping):
         return "files"
     if not mapping.anonymous:
         return "anonymous"
+    if mapping.name == "[stack]":
+        return "stacks"
     if mapping.size >= ARENA_MIN:
         return "arenas"
     if (mapping.start % SLAB == 0 and mapping.size % SLAB == 0
