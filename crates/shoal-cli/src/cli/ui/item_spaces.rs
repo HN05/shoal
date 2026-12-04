@@ -40,17 +40,70 @@ pub async fn given_space(
 }
 
 /// The spaces `given` select, then the one `flags` name, as
-/// [`given_space`] resolves each.
+/// [`given_space`] resolves each. Every issue or PR is looked up, and every
+/// number checked, before a picker opens for any of them, so a target that
+/// selects nothing is refused first.
 pub async fn given_spaces(
     ctx: &Context,
     given: Vec<SpaceArg>,
     flags: ItemSpace,
 ) -> Result<Vec<SpaceSelector>> {
-    let mut spaces = Vec::new();
+    let mut looked_up = Vec::new();
     for space in flags.and(given) {
-        spaces.push(space_of(ctx, space).await?);
+        looked_up.push(match space {
+            SpaceArg::Space(selector) => Target::Named(selector),
+            SpaceArg::Item(item) => {
+                let choice = look_up(ctx, &item).await?;
+                Target::Item(item, choice)
+            }
+        });
+    }
+    if looked_up.iter().any(Target::picks) {
+        check_numbers(ctx, &looked_up).await?;
+    }
+    let mut spaces = Vec::new();
+    for target in looked_up {
+        spaces.push(match target {
+            Target::Named(selector) => selector,
+            Target::Item(_, Choice::One(id)) => SpaceSelector::Id(id),
+            Target::Item(item, Choice::Pick(found)) => {
+                SpaceSelector::Id(pick_among(ctx, &item, found).await?)
+            }
+        });
     }
     Ok(spaces)
+}
+
+/// The spaces `targets` name by number.
+fn numbers(targets: &[Target]) -> Vec<SpaceSelector> {
+    (targets.iter())
+        .filter_map(|target| match target {
+            Target::Named(selector @ SpaceSelector::Number(_)) => Some(selector.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A target of several, once its issue or PR is looked up.
+enum Target {
+    Named(SpaceSelector),
+    Item(SpaceItem, Choice),
+}
+
+impl Target {
+    fn picks(&self) -> bool {
+        matches!(self, Self::Item(_, Choice::Pick(_)))
+    }
+}
+
+/// Refuses a number among `targets` that selects no space. An ID may name a
+/// removed space, which a command such as restore takes.
+async fn check_numbers(ctx: &Context, targets: &[Target]) -> Result<()> {
+    let numbers = numbers(targets);
+    if !numbers.is_empty() {
+        crate::client::spaces::select(&ctx.paths, numbers, Vec::new(), false).await?;
+    }
+    Ok(())
 }
 
 /// The spaces `targets` select, with the one `--pr` or `--issue` names.
@@ -80,28 +133,37 @@ pub async fn maybe_space_of(
 }
 
 async fn item_space(ctx: &Context, item: &SpaceItem) -> Result<SpaceId> {
+    match look_up(ctx, item).await? {
+        Choice::One(id) => Ok(id),
+        Choice::Pick(spaces) => pick_among(ctx, item, spaces).await,
+    }
+}
+
+/// The spaces the daemon's lookup finds for `item`, as [`choice`] takes them.
+async fn look_up(ctx: &Context, item: &SpaceItem) -> Result<Choice> {
     let target = SpaceTarget::Item {
         kind: item.kind.into(),
         input: item.input.clone(),
     };
     let found = crate::client::spaces::find_spaces(&ctx.paths, target).await?;
     warn_left_out(&found);
-    match choice(item, found.spaces, ctx.interactive())? {
-        Choice::One(id) => Ok(id),
-        Choice::Pick(spaces) => {
-            let (offers, here) = match &ctx.acting {
-                Some(acting) => (Offers::of(ctx, acting).await, acting.acts_here()),
-                None => (Offers::default(), false),
-            };
-            let offered = offered(spaces, &offers, here);
-            ensure!(
-                !offered.is_empty(),
-                "{item} selects no space this command takes"
-            );
-            let entries = entries(&offered, Palette::stderr(ctx.json));
-            Ok(SpaceId::from(pick(ctx, "Space> ", entries)?))
-        }
-    }
+    choice(item, found.spaces, ctx.interactive())
+}
+
+/// The space picked among `spaces`, which `item` selects, as the daemons
+/// judge them by the command's request.
+async fn pick_among(ctx: &Context, item: &SpaceItem, spaces: Vec<FoundSpace>) -> Result<SpaceId> {
+    let (offers, here) = match &ctx.acting {
+        Some(acting) => (Offers::of(ctx, acting).await, acting.acts_here()),
+        None => (Offers::default(), false),
+    };
+    let offered = offered(spaces, &offers, here);
+    ensure!(
+        !offered.is_empty(),
+        "{item} selects no space this command takes"
+    );
+    let entries = entries(&offered, Palette::stderr(ctx.json));
+    Ok(SpaceId::from(pick(ctx, "Space> ", entries)?))
 }
 
 /// Warn that the spaces of the other machines are left out of `found`, when

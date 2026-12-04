@@ -99,3 +99,16 @@ fn a_command_that_acts_here_is_offered_only_the_spaces_this_machine_judged() {
         .collect();
     assert_eq!(numbers, ["52"]);
 }
+
+#[test]
+fn before_a_picker_only_the_spaces_named_by_number_are_checked() {
+    let named = |text: &str| Target::Named(SpaceSelector::parse(text).unwrap());
+    let targets = [
+        named("999"),
+        named("-"),
+        named("0b7f5f3e-8a43-4f53-9b0e-55b7c6a2a7f1"),
+        Target::Item(pr(), Choice::Pick(vec![found(52), found(60)])),
+    ];
+    assert!(targets.iter().any(Target::picks));
+    assert_eq!(numbers(&targets), [SpaceSelector::parse("999").unwrap()]);
+}
