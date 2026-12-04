@@ -75,8 +75,8 @@ pub use acting::Acting;
 pub use answers::{Answering, pick_answer};
 use elsewhere::elsewhere_entries;
 pub use item_spaces::{
-    LookedUp, given_space, given_spaces, given_spaces_here, look_up_each, maybe_space_of, space_of,
-    space_targets, space_targets_among, warn_left_out,
+    LookedUp, given_space, given_spaces, given_spaces_among, given_spaces_here, look_up_each,
+    look_up_each_here, maybe_space_of, space_of, space_targets, space_targets_among, warn_left_out,
 };
 pub use keys::Key;
 pub use linked::pick_linked;

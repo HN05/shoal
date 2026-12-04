@@ -17,9 +17,10 @@ impl LeafCommand for AbsorbArgs {
 
 pub(super) async fn run(ctx: &CommandContext<AbsorbArgs>, args: AbsorbArgs) -> Result<i32> {
     let space = (args.by_item.or(args.space)?).context("absorb takes the space to absorb")?;
-    // Both are looked up and checked before a picker opens for either.
+    // Both are looked up and checked before a picker opens for either. The
+    // daemon here absorbs a space of its own into another.
     let both = [Some(space), args.into].into_iter().flatten().collect();
-    let mut both = ui::look_up_each(ctx, both).await?.into_iter();
+    let mut both = ui::look_up_each_here(ctx, both).await?.into_iter();
     let (space, into) = (
         both.next().context("absorb takes the space to absorb")?,
         both.next(),

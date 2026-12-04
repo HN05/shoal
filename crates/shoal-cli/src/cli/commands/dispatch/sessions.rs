@@ -108,7 +108,14 @@ async fn restore_spaces(ctx: &CommandContext<RestoreArgs>, args: RestoreArgs) ->
         focus,
         permissions,
     } = args;
-    let space = ui::given_spaces(ctx, space, by_item).await?;
+    let space = match discard_agent {
+        // Its picker offers what resume's does.
+        true => {
+            let discardable = async || resume::targets::resumable_ids(ctx).await;
+            ui::given_spaces_among(ctx, space, by_item, discardable).await?
+        }
+        false => ui::given_spaces(ctx, space, by_item).await?,
+    };
     if !import.from.is_empty() {
         let options = restore::import::ImportOptions {
             sessions: import.sessions(),

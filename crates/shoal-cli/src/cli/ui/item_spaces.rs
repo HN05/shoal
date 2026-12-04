@@ -61,28 +61,41 @@ pub async fn given_spaces_here(
     given: Vec<SpaceArg>,
     flags: ItemSpace,
 ) -> Result<Vec<SpaceSelector>> {
-    let here = async || {
-        let spaces = crate::client::spaces::list(&ctx.paths).await?;
-        Ok(spaces.iter().map(|space| space.id.clone()).collect())
-    };
-    given_spaces_among(ctx, given, flags, here).await
+    given_spaces_among(ctx, given, flags, async || here(ctx).await).await
+}
+
+/// This machine's spaces, by ID.
+async fn here(ctx: &Context) -> Result<Vec<SpaceId>> {
+    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    Ok(spaces.iter().map(|space| space.id.clone()).collect())
 }
 
 /// [`given_spaces`] for a command whose pickers offer only the spaces
 /// `among` lists, such as resume's resumable ones, and which sends no
 /// request a daemon judges them by. It lists them only once a picker will
 /// open.
-async fn given_spaces_among(
+pub async fn given_spaces_among(
     ctx: &Context,
     given: Vec<SpaceArg>,
     flags: ItemSpace,
     among: impl AsyncFnOnce() -> Result<Vec<SpaceId>>,
 ) -> Result<Vec<SpaceSelector>> {
+    let looked_up = look_up_among(ctx, given, flags, among).await?;
+    selected_all(ctx, looked_up).await
+}
+
+/// [`look_up_all`], with only the spaces `among` lists left to each picker.
+async fn look_up_among(
+    ctx: &Context,
+    given: Vec<SpaceArg>,
+    flags: ItemSpace,
+    among: impl AsyncFnOnce() -> Result<Vec<SpaceId>>,
+) -> Result<Vec<Target>> {
     let mut looked_up = look_up_all(ctx, given, flags).await?;
     if looked_up.iter().any(Target::picks) {
         keep_among(&mut looked_up, &among().await?);
     }
-    selected_all(ctx, looked_up).await
+    Ok(looked_up)
 }
 
 /// Every target looked up, and `-` and every number checked when a picker
@@ -104,6 +117,15 @@ async fn look_up_all(ctx: &Context, given: Vec<SpaceArg>, flags: ItemSpace) -> R
 /// for a command that picks each when it needs it.
 pub async fn look_up_each(ctx: &Context, spaces: Vec<SpaceArg>) -> Result<Vec<LookedUp>> {
     let looked_up = look_up_all(ctx, spaces, ItemSpace::default()).await?;
+    Ok(looked_up.into_iter().map(LookedUp).collect())
+}
+
+/// [`look_up_each`] for a command that acts only on this machine's spaces
+/// and sends no request a daemon judges them by, such as absorb: its
+/// pickers offer only this machine's spaces.
+pub async fn look_up_each_here(ctx: &Context, spaces: Vec<SpaceArg>) -> Result<Vec<LookedUp>> {
+    let looked_up =
+        look_up_among(ctx, spaces, ItemSpace::default(), async || here(ctx).await).await?;
     Ok(looked_up.into_iter().map(LookedUp).collect())
 }
 
