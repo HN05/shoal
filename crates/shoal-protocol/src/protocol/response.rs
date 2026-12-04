@@ -434,8 +434,8 @@ response_bodies! {
     SpaceThread(Box<crate::threads::Thread>),
     ChatMarked(crate::chat_marks::ChatMarked),
     SpaceThreads(crate::threads::Listing),
-    Changes(Vec<crate::changes::Change>),
-    ChangeDiffs(Vec<crate::changes::ChangeDiff>),
+    Edits(Vec<crate::edits::Edit>),
+    EditDiffs(Vec<crate::edits::EditDiff>),
     CurrentThread(Option<Box<crate::threads::Thread>>),
     ReviewPieces(Vec<ReviewPiece>),
     ReviewId(crate::reviews::ReviewId),
@@ -550,8 +550,8 @@ paged_bodies!(
     Records,
     AppEntryPieces,
     AppEntries,
-    Changes,
-    ChangeDiffs,
+    Edits,
+    EditDiffs,
 );
 
 impl TryFrom<Body> for () {

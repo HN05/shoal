@@ -513,7 +513,7 @@ impl StandInRecords {
             resolution: None,
             working: false,
             held: true,
-            changes: Vec::new(),
+            edits: Vec::new(),
         });
         number
     }
@@ -532,7 +532,7 @@ impl StandInRecords {
             },
             files: Vec::new(),
             code,
-            changes: Vec::new(),
+            edits: Vec::new(),
             in_chat: false,
             forwarded_to: None,
             alert: None,
@@ -720,7 +720,7 @@ fn finding_thread(item: u32, name: &str, finding: &FindingThread<'_>) -> Thread 
         resolution: None,
         working: false,
         held: true,
-        changes: Vec::new(),
+        edits: Vec::new(),
     }
 }
 

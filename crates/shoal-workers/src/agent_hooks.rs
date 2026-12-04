@@ -1,7 +1,7 @@
 //! The handlers of the hooks Shoal installs for the agents it launches,
 //! which `shoal internal` runs.
-pub mod changes;
 pub mod delivery;
+pub mod edits;
 mod input;
 pub mod plan;
 pub mod refused_calls;

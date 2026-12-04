@@ -1,7 +1,7 @@
 use super::*;
 use crate::reviews::{Author, ReviewId, ReviewState, ReviewTarget, Severity};
 use shoal_protocol::{
-    changes::{ChangeEntry, ChangeKind, EntryFile},
+    edits::{EditEntry, EditKind, EntryFile},
     threads::{Outcome, Resolution, Sender},
     time::UnixTime,
 };
@@ -51,9 +51,9 @@ fn review(threads: Vec<Thread>) -> Review {
 }
 
 #[test]
-fn earlier_findings_carry_their_posts_outcomes_and_changes() {
+fn earlier_findings_carry_their_posts_outcomes_and_edits() {
     let mut fixed = finding(1, Some(Outcome::Fixed));
-    fixed.changes.push(ChangeEntry {
+    fixed.edits.push(EditEntry {
         at: UnixTime::from_seconds(3),
         space: fixed.about().unwrap().space.clone(),
         turn: None,
@@ -61,7 +61,7 @@ fn earlier_findings_carry_their_posts_outcomes_and_changes() {
         numbers: vec![[1, 2]],
         files: vec![EntryFile {
             path: "src/a.rs".into(),
-            kind: ChangeKind::Text,
+            kind: EditKind::Text,
             added: 3,
             removed: 1,
         }],
@@ -82,7 +82,7 @@ fn earlier_findings_carry_their_posts_outcomes_and_changes() {
     );
     assert!(text.contains("Author: Only on empty input."), "{text}");
     assert!(
-        text.contains("Outcome: fixed; check it against the changes made for it: src/a.rs (+3 -1)"),
+        text.contains("Outcome: fixed; check it against the edits made for it: src/a.rs (+3 -1)"),
         "{text}"
     );
     assert!(

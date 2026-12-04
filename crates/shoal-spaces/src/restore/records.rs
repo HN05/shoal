@@ -413,10 +413,10 @@ fn selected(db: &Connection, filter: &str, params: impl rusqlite::Params) -> Res
 /// Deletes what this machine keeps of the space `id` while either its
 /// record or its removal record lasts, once neither does.
 pub(crate) fn forget_kept(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    // Its threads go first: the changes and posts they take with them free
-    // changes the space's posts kept.
+    // Its threads go first: the edits and posts they take with them free
+    // edits the space's posts kept.
     crate::threads::forget_space(db, id)?;
-    crate::changes::records::forget_space(db, id)?;
+    crate::edits::records::forget_space(db, id)?;
     shoal_store::agent_handoffs::forget(db, id)
 }
 

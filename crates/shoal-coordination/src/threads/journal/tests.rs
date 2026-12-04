@@ -101,7 +101,7 @@ fn post_of(text: &str, forwarded_to: Option<Holder>) -> Post {
         },
         files: Vec::new(),
         code: Vec::new(),
-        changes: Vec::new(),
+        edits: Vec::new(),
         in_chat: false,
         forwarded_to,
         alert: None,
@@ -133,7 +133,7 @@ fn a_release_records_the_opening_then_each_held_post_that_forwards_nothing() {
         resolution: None,
         working: false,
         held: true,
-        changes: Vec::new(),
+        edits: Vec::new(),
     };
     let events: Vec<_> = released(&subject(true), &thread)
         .into_iter()

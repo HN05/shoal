@@ -38,7 +38,7 @@ pub(super) fn offer(tx: &Write<'_>, id: i64, side: Side, answered: i64) -> Resul
     })
 }
 
-/// Refuse the thread `id` for changes of `spaces` once it was resolved or
+/// Refuse the thread `id` for edits of `spaces` once it was resolved or
 /// one of them no longer takes part in it.
 pub(crate) fn ensure_receiving<'a>(
     tx: &Write<'_>,
@@ -48,7 +48,7 @@ pub(crate) fn ensure_receiving<'a>(
     ensure_receives(&records::reread(tx, id)?, spaces)
 }
 
-/// Refuse `thread` for changes of `spaces` unless it is open and each of
+/// Refuse `thread` for edits of `spaces` unless it is open and each of
 /// them takes part in it.
 pub(crate) fn ensure_receives<'a>(
     thread: &Thread,
@@ -58,7 +58,7 @@ pub(crate) fn ensure_receives<'a>(
     for space in spaces {
         ensure!(
             thread.has_party(space),
-            "thread {} is not one the space of the changes takes part in",
+            "thread {} is not one the space of the edits takes part in",
             thread.number
         );
     }

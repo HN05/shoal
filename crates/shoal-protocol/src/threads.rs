@@ -97,7 +97,7 @@ pub enum Outcome {
     /// A request's work was made and its opener accepted it.
     Done,
     /// A finding's code was changed to address it; the next review checks
-    /// it against the changes made for the thread.
+    /// it against the edits made for the thread.
     Fixed,
     /// A finding's claim is wrong.
     FalsePositive { reason: String },
@@ -360,9 +360,9 @@ pub struct Post {
     /// The places in code it points at.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub code: Vec<crate::code::CodeRef>,
-    /// The changes it points at, where Shoal followed them to.
+    /// The edits it points at, where Shoal followed them to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub changes: Vec<crate::changes::ChangeDiff>,
+    pub edits: Vec<crate::edits::EditDiff>,
     /// Whether it is the final message of a turn in the sender's chat.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub in_chat: bool,
@@ -396,7 +396,7 @@ impl Post {
 /// comes from its posts and resolution, not a record of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThreadStatus {
-    /// Open, and its holder's agent works for it: its changes go to it.
+    /// Open, and its holder's agent works for it: its edits go to it.
     Working,
     /// Open, and its last post is its opener's: its holder's turn.
     Queued,
@@ -533,7 +533,7 @@ pub struct Thread {
     /// What agents changed for it, one entry per turn, which its history
     /// shows between its posts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub changes: Vec<crate::changes::ChangeEntry>,
+    pub edits: Vec<crate::edits::EditEntry>,
 }
 
 impl Thread {

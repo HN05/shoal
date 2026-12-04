@@ -3,7 +3,8 @@
     {
       "kind": "thread",
       "thread": {
-        "changes": [
+        "created_at": 1795900000,
+        "edits": [
           {
             "at": 1795900000,
             "execution": "execution 0",
@@ -54,7 +55,6 @@
             "turn": 4
           }
         ],
-        "created_at": 1795900000,
         "finding": {
           "review": 3,
           "severity": "blocker"
@@ -80,7 +80,38 @@
             "answer": {
               "action": "action 0"
             },
-            "changes": [
+            "code": [
+              {
+                "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                "id": 3,
+                "latest": {
+                  "path": "/home/user/src/repo-0/path"
+                },
+                "original": {
+                  "path": "/home/user/src/repo-0/path"
+                },
+                "space": {
+                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+                },
+                "state": "unchanged"
+              },
+              {
+                "id": 4,
+                "latest": {
+                  "path": "/home/user/src/repo-1/path"
+                },
+                "original": {
+                  "path": "/home/user/src/repo-1/path"
+                },
+                "snippet": "snippet 1",
+                "space": {
+                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+                },
+                "state": "changed"
+              }
+            ],
+            "created_at": 1795900000,
+            "edits": [
               {
                 "added": 3,
                 "author": "agent",
@@ -160,37 +191,6 @@
                 "state": "outdated"
               }
             ],
-            "code": [
-              {
-                "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-                "id": 3,
-                "latest": {
-                  "path": "/home/user/src/repo-0/path"
-                },
-                "original": {
-                  "path": "/home/user/src/repo-0/path"
-                },
-                "space": {
-                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
-                },
-                "state": "unchanged"
-              },
-              {
-                "id": 4,
-                "latest": {
-                  "path": "/home/user/src/repo-1/path"
-                },
-                "original": {
-                  "path": "/home/user/src/repo-1/path"
-                },
-                "snippet": "snippet 1",
-                "space": {
-                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-                },
-                "state": "changed"
-              }
-            ],
-            "created_at": 1795900000,
             "files": [
               {
                 "id": 3,
@@ -1182,7 +1182,8 @@
     {
       "kind": "thread",
       "thread": {
-        "changes": [
+        "created_at": 1795900000,
+        "edits": [
           {
             "at": 1795900000,
             "execution": "execution 0",
@@ -1233,7 +1234,6 @@
             "turn": 4
           }
         ],
-        "created_at": 1795900000,
         "finding": {
           "review": 3,
           "severity": "blocker"
@@ -1255,7 +1255,38 @@
             "answer": {
               "action": "action 0"
             },
-            "changes": [
+            "code": [
+              {
+                "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                "id": 3,
+                "latest": {
+                  "path": "/home/user/src/repo-0/path"
+                },
+                "original": {
+                  "path": "/home/user/src/repo-0/path"
+                },
+                "space": {
+                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+                },
+                "state": "unchanged"
+              },
+              {
+                "id": 4,
+                "latest": {
+                  "path": "/home/user/src/repo-1/path"
+                },
+                "original": {
+                  "path": "/home/user/src/repo-1/path"
+                },
+                "snippet": "snippet 1",
+                "space": {
+                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+                },
+                "state": "changed"
+              }
+            ],
+            "created_at": 1795900000,
+            "edits": [
               {
                 "added": 3,
                 "author": "agent",
@@ -1335,37 +1366,6 @@
                 "state": "outdated"
               }
             ],
-            "code": [
-              {
-                "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-                "id": 3,
-                "latest": {
-                  "path": "/home/user/src/repo-0/path"
-                },
-                "original": {
-                  "path": "/home/user/src/repo-0/path"
-                },
-                "space": {
-                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
-                },
-                "state": "unchanged"
-              },
-              {
-                "id": 4,
-                "latest": {
-                  "path": "/home/user/src/repo-1/path"
-                },
-                "original": {
-                  "path": "/home/user/src/repo-1/path"
-                },
-                "snippet": "snippet 1",
-                "space": {
-                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-                },
-                "state": "changed"
-              }
-            ],
-            "created_at": 1795900000,
             "files": [
               {
                 "id": 3,

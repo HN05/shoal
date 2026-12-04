@@ -34,7 +34,7 @@ impl Operation {
             Self::Alert(method) => method.repeatable(),
             Self::Operations(method) => method.repeatable(),
             Self::Thread(method) => method.repeatable(),
-            Self::Change(method) => method.repeatable(),
+            Self::Edit(method) => method.repeatable(),
             Self::Review(method) => method.repeatable(),
             Self::Approval(method) => method.repeatable(),
             Self::Port(method) => method.repeatable(),

@@ -764,7 +764,7 @@ fn save(
     crate::oom_kills::follow_state(tx, &report.space, previous, report.state, report.failed)?;
     if report.state == AgentState::Idle {
         // No hook reports the end of a command an idle agent left.
-        records.changes().end_commands(tx, &report.space)?;
+        records.edits().end_commands(tx, &report.space)?;
     }
     if !report.failed {
         let execution = report.execution.as_ref();

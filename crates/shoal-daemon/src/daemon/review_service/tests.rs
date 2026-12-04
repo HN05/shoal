@@ -654,7 +654,7 @@ async fn the_reviewer_answers_its_workspace_s_post_in_a_finding_s_thread_with_sh
         post: post("It is reachable from parse."),
         attachments: Vec::new(),
         code: Vec::new(),
-        changes: Vec::new(),
+        edits: Vec::new(),
         from: None,
     }
     .into();

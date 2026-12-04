@@ -3,7 +3,7 @@ use anyhow::Result;
 use crate::cli::{
     args::changes::{BranchCommand, ChangesCommand},
     commands::{
-        base, branch_create, branch_rename, changes, ci, conflicts, diff, forge_branches, items,
+        base, branch_create, branch_rename, ci, conflicts, diff, edits, forge_branches, items,
         merge, review, unmerge,
     },
     context::Context,
@@ -20,7 +20,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: ChangesCommand)
             let ctx = ctx.typed(&args);
             let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
             match args.thread {
-                Some(thread) => changes::thread_diff(&ctx, thread, args.since).await,
+                Some(thread) => edits::thread_diff(&ctx, thread, args.since).await,
                 None => diff::diff(&ctx, workspace).await,
             }
         }

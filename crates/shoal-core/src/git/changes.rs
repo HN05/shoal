@@ -7,8 +7,8 @@ use std::{
 
 use anyhow::{Context as _, Result, bail};
 use shoal_protocol::{
-    changes::{ChangeKind, Hunk},
     code::MAX_VERSIONED_LEN,
+    edits::{EditKind, Hunk},
 };
 
 use super::{run_isolated, temporary_index::TemporaryIndex};
@@ -20,7 +20,7 @@ pub struct Changed {
     pub path: String,
     /// Its version after, none once deleted.
     pub blob: Option<String>,
-    pub kind: ChangeKind,
+    pub kind: EditKind,
     /// Its size after, or before once deleted, in bytes.
     pub size: u64,
     /// Its hunks, for a text file.
@@ -128,14 +128,14 @@ impl Entry {
         let new = contents.text(self.new.as_deref()).or_empty();
         let size = contents.size(self.new.as_deref().or(self.old.as_deref()));
         let kind = match (generated, &old, &new) {
-            (true, ..) => ChangeKind::Generated,
-            (false, Text::Large, _) | (false, _, Text::Large) => ChangeKind::Large,
-            (false, Text::Binary, _) | (false, _, Text::Binary) => ChangeKind::Binary,
-            (false, ..) => ChangeKind::Text,
+            (true, ..) => EditKind::Generated,
+            (false, Text::Large, _) | (false, _, Text::Large) => EditKind::Large,
+            (false, Text::Binary, _) | (false, _, Text::Binary) => EditKind::Binary,
+            (false, ..) => EditKind::Text,
         };
         let hunks = match (kind, old, new) {
-            (ChangeKind::Text, Text::Of(old), Text::Of(new)) => {
-                shoal_protocol::changes::diff(&old, &new)
+            (EditKind::Text, Text::Of(old), Text::Of(new)) => {
+                shoal_protocol::edits::diff(&old, &new)
             }
             _ => Vec::new(),
         };
@@ -189,7 +189,7 @@ async fn entries(worktree: &Path, from: &str, to: &str) -> Result<Vec<Entry>> {
     Ok(entries)
 }
 
-/// A version's contents as a change reads them.
+/// A version's contents as an edit reads them.
 enum Text {
     /// None: the file did not exist.
     Absent,
@@ -206,7 +206,7 @@ struct Contents {
 
 impl Contents {
     /// The blobs `blobs` of the repository of `worktree`, read in two Git
-    /// calls: their sizes, then those no larger than a change diffs.
+    /// calls: their sizes, then those no larger than an edit diffs.
     async fn read(worktree: &Path, blobs: &[&str]) -> Result<Self> {
         let sizes = sizes(worktree, blobs).await?;
         let small: Vec<&str> = (blobs.iter().copied())

@@ -8,7 +8,7 @@ use shoal_store::Write;
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    changes::ChangeSize,
+    edits::EditSize,
     space_names::SpaceName,
     threads::{Holder, Post, Sender, Side, Thread, ThreadKind, ThreadSpace},
 };
@@ -192,18 +192,16 @@ impl Texts {
         agent.push_str(&code_lines(post, reader.as_ref()));
         let actions = thread.action_lines(post);
         let mut tail = String::new();
-        let changed = changes_since(thread, post);
-        if let Some((size, command)) = &changed {
-            tail.push_str(&format!(
-                "\nChanges for it since then: {size} (`{command}`)"
-            ));
+        let edited = edits_since(thread, post);
+        if let Some((size, command)) = &edited {
+            tail.push_str(&format!("\nEdits for it since then: {size} (`{command}`)"));
         }
         tail.push_str(&format!("\n{}", hint(thread, to)));
         tail.push_str(&switch_reminder(thread, reader.as_ref()));
         Self {
             kind: AlertKind::ThreadPosted,
             agent: fitted(thread, agent, actions, &tail),
-            user: match changed {
+            user: match edited {
                 Some((size, _)) => shoal_text::cut_bytes(
                     format!("{} [{size}]", thread.notice()),
                     crate::validate::MAX_MESSAGE_LEN,
@@ -297,7 +295,7 @@ impl Texts {
     }
 }
 
-/// The places in code and the changes `post` points at, each on lines of
+/// The places in code and the edits `post` points at, each on lines of
 /// its own with its snippet or diff, naming the space whose worktree it is
 /// in unless that is `reader`'s.
 fn code_lines(post: &Post, reader: Option<&Party>) -> String {
@@ -310,11 +308,11 @@ fn code_lines(post: &Post, reader: Option<&Party>) -> String {
         }
         lines.push_str(&code.snippet_lines("    "));
     }
-    for diff in &post.changes {
-        let change = &diff.change;
-        lines.push_str(&format!("\nChange {}: {}", change.number, change.place()));
-        if elsewhere(&change.space) {
-            lines.push_str(&format!(" in {}", change.space.label()));
+    for diff in &post.edits {
+        let edit = &diff.edit;
+        lines.push_str(&format!("\nEdit {}: {}", edit.number, edit.place()));
+        if elsewhere(&edit.space) {
+            lines.push_str(&format!(" in {}", edit.space.label()));
         }
         for line in diff.patch().iter().flat_map(|patch| patch.lines()) {
             lines.push_str(&format!("\n    {line}"));
@@ -323,17 +321,16 @@ fn code_lines(post: &Post, reader: Option<&Party>) -> String {
     lines
 }
 
-/// The size of the changes made for `thread` since the last post before
+/// The size of the edits made for `thread` since the last post before
 /// `post` from its side, with the command that shows them; none without
 /// any.
-fn changes_since(thread: &Thread, post: &Post) -> Option<(ChangeSize, String)> {
+fn edits_since(thread: &Thread, post: &Post) -> Option<(EditSize, String)> {
     let speaking: Vec<&Post> = thread.posts.iter().filter(|post| post.speaks()).collect();
     let last = (speaking.iter().enumerate())
         .rfind(|(_, earlier)| earlier.id < post.id && earlier.side == post.side);
     let since = last.map(|(_, earlier)| earlier.created_at);
-    let entries =
-        (thread.changes.iter()).filter(|entry| since.is_none_or(|since| entry.at >= since));
-    let size = ChangeSize::of_entries(entries);
+    let entries = (thread.edits.iter()).filter(|entry| since.is_none_or(|since| entry.at >= since));
+    let size = EditSize::of_entries(entries);
     if size.is_empty() {
         return None;
     }
@@ -390,7 +387,7 @@ fn whole_lines(lines: Vec<String>, room: usize) -> Vec<String> {
 const MIN_BODY: usize = 256;
 
 /// The reminder a space's agent reads with a post in `thread` to switch to
-/// it before working on it, which sends a workspace's changes to it and
+/// it before working on it, which sends a workspace's edits to it and
 /// shows it `working`; nothing for the user.
 fn switch_reminder(thread: &Thread, reader: Option<&Party>) -> String {
     match reader {

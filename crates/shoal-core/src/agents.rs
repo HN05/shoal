@@ -209,11 +209,8 @@ pub trait Integration: Sync {
 
     /// What `event`, from its hook before or after a tool call, reports
     /// the call changes in its worktree; `None` for an agent without
-    /// change hooks or a call that changes no files.
-    fn tool_change(
-        &self,
-        _event: &serde_json::Value,
-    ) -> Option<shoal_protocol::changes::ToolChange> {
+    /// edit hooks or a call that changes no files.
+    fn tool_edit(&self, _event: &serde_json::Value) -> Option<shoal_protocol::edits::ToolEdit> {
         None
     }
 

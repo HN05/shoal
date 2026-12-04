@@ -8,7 +8,7 @@ use crate::cli::{
         },
         threads::ThreadCommand,
     },
-    commands::{alerts, changes, files, priority, progress, send, sleep, spaces, threads},
+    commands::{alerts, edits, files, priority, progress, send, sleep, spaces, threads},
     context::Context,
     ui,
 };
@@ -114,17 +114,17 @@ async fn changes_args(ctx: Context, mut args: ChangesArgs) -> Result<i32> {
         None => {
             let ctx = ctx.typed(&args);
             let space = ui::given_space(&ctx, args.space, args.by_item).await?;
-            changes::list(&ctx, args.thread, space).await
+            edits::list(&ctx, args.thread, space).await
         }
         Some(ChangeCommand::Claim(claim)) => {
             let ctx = ctx.typed(&claim);
             let space = ui::given_space(&ctx, claim.space, claim.by_item).await?;
-            changes::claim(&ctx, claim.changes, claim.thread, space).await
+            edits::claim(&ctx, claim.changes, claim.thread, space).await
         }
         Some(ChangeCommand::Unclaim(unclaim)) => {
             let ctx = ctx.typed(&unclaim);
             let space = ui::given_space(&ctx, unclaim.space, unclaim.by_item).await?;
-            changes::unclaim(&ctx, unclaim.changes, space).await
+            edits::unclaim(&ctx, unclaim.changes, space).await
         }
     }
 }

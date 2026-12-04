@@ -3,7 +3,7 @@
 mod alerts;
 mod alerts_sending;
 mod approvals;
-mod changes;
+mod edits;
 mod permissions;
 mod permissions_actions;
 mod scope_access;

@@ -22,204 +22,6 @@
       ],
       "type": "object"
     },
-    "ChangeAuthor": {
-      "enum": [
-        "agent",
-        "mixed",
-        "others"
-      ],
-      "type": "string"
-    },
-    "ChangeDiff": {
-      "properties": {
-        "added": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "added_lines": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "author": {
-          "$ref": "#/$defs/ChangeAuthor"
-        },
-        "before": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "commit": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CommitId"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "cut": {
-          "type": "boolean"
-        },
-        "execution": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ExecutionId"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "kind": {
-          "$ref": "#/$defs/ChangeKind"
-        },
-        "latest": {
-          "$ref": "#/$defs/CodeAt"
-        },
-        "made_at": {
-          "$ref": "#/$defs/UnixTime"
-        },
-        "number": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "original": {
-          "$ref": "#/$defs/CodeAt"
-        },
-        "removed": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "removed_lines": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "size": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "space": {
-          "$ref": "#/$defs/ThreadSpace"
-        },
-        "state": {
-          "$ref": "#/$defs/CodeState"
-        },
-        "thread": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ItemNumber"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "turn": {
-          "format": "int64",
-          "type": [
-            "integer",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "number",
-        "space",
-        "author",
-        "kind",
-        "made_at",
-        "original",
-        "latest",
-        "state",
-        "added",
-        "removed",
-        "before"
-      ],
-      "type": "object"
-    },
-    "ChangeEntry": {
-      "properties": {
-        "at": {
-          "$ref": "#/$defs/UnixTime"
-        },
-        "execution": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ExecutionId"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "files": {
-          "items": {
-            "$ref": "#/$defs/EntryFile"
-          },
-          "type": "array"
-        },
-        "more": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/MoreFiles"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "numbers": {
-          "items": {
-            "items": {
-              "format": "uint32",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "maxItems": 2,
-            "minItems": 2,
-            "type": "array"
-          },
-          "type": "array"
-        },
-        "space": {
-          "$ref": "#/$defs/ThreadSpace"
-        },
-        "turn": {
-          "format": "int64",
-          "type": [
-            "integer",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "at",
-        "space",
-        "numbers"
-      ],
-      "type": "object"
-    },
-    "ChangeKind": {
-      "enum": [
-        "text",
-        "generated",
-        "binary",
-        "large"
-      ],
-      "type": "string"
-    },
     "CloseCause": {
       "enum": [
         "completion",
@@ -309,6 +111,204 @@
     "CommitId": {
       "type": "string"
     },
+    "EditAuthor": {
+      "enum": [
+        "agent",
+        "mixed",
+        "others"
+      ],
+      "type": "string"
+    },
+    "EditDiff": {
+      "properties": {
+        "added": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "added_lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "author": {
+          "$ref": "#/$defs/EditAuthor"
+        },
+        "before": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cut": {
+          "type": "boolean"
+        },
+        "execution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/EditKind"
+        },
+        "latest": {
+          "$ref": "#/$defs/CodeAt"
+        },
+        "made_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "number": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "original": {
+          "$ref": "#/$defs/CodeAt"
+        },
+        "removed": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removed_lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "size": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "space": {
+          "$ref": "#/$defs/ThreadSpace"
+        },
+        "state": {
+          "$ref": "#/$defs/CodeState"
+        },
+        "thread": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turn": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "number",
+        "space",
+        "author",
+        "kind",
+        "made_at",
+        "original",
+        "latest",
+        "state",
+        "added",
+        "removed",
+        "before"
+      ],
+      "type": "object"
+    },
+    "EditEntry": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "execution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/EntryFile"
+          },
+          "type": "array"
+        },
+        "more": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MoreFiles"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "numbers": {
+          "items": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "space": {
+          "$ref": "#/$defs/ThreadSpace"
+        },
+        "turn": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "space",
+        "numbers"
+      ],
+      "type": "object"
+    },
+    "EditKind": {
+      "enum": [
+        "text",
+        "generated",
+        "binary",
+        "large"
+      ],
+      "type": "string"
+    },
     "EntryFile": {
       "properties": {
         "added": {
@@ -317,7 +317,7 @@
           "type": "integer"
         },
         "kind": {
-          "$ref": "#/$defs/ChangeKind"
+          "$ref": "#/$defs/EditKind"
         },
         "path": {
           "type": "string"
@@ -497,12 +497,6 @@
             }
           ]
         },
-        "changes": {
-          "items": {
-            "$ref": "#/$defs/ChangeDiff"
-          },
-          "type": "array"
-        },
         "code": {
           "items": {
             "$ref": "#/$defs/CodeRef"
@@ -511,6 +505,12 @@
         },
         "created_at": {
           "$ref": "#/$defs/UnixTime"
+        },
+        "edits": {
+          "items": {
+            "$ref": "#/$defs/EditDiff"
+          },
+          "type": "array"
         },
         "files": {
           "items": {
@@ -832,14 +832,14 @@
     "Surface": {},
     "Thread": {
       "properties": {
-        "changes": {
-          "items": {
-            "$ref": "#/$defs/ChangeEntry"
-          },
-          "type": "array"
-        },
         "created_at": {
           "$ref": "#/$defs/UnixTime"
+        },
+        "edits": {
+          "items": {
+            "$ref": "#/$defs/EditEntry"
+          },
+          "type": "array"
         },
         "finding": {
           "anyOf": [

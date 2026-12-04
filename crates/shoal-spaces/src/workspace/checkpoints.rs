@@ -501,7 +501,7 @@ impl Spaces {
             .write(move |db| {
                 delete_expired(db, &repository_id)?;
                 let before = UnixTime::now() - retention;
-                crate::changes::records::expire(db, &repository_id, before)?;
+                crate::edits::records::expire(db, &repository_id, before)?;
                 kept_commits(db, &repository_id)
             })
             .await?;

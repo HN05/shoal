@@ -103,8 +103,8 @@ impl Integration for Codex {
         plan::change(event)
     }
 
-    fn tool_change(&self, event: &Value) -> Option<shoal_protocol::changes::ToolChange> {
-        changes::change(event)
+    fn tool_edit(&self, event: &Value) -> Option<shoal_protocol::edits::ToolEdit> {
+        edits::edit(event)
     }
 
     /// Ctrl-C, which quits Codex only when pressed again.
@@ -135,16 +135,16 @@ fn config_overrides(space: AgentSpace) -> std::io::Result<Vec<OsString>> {
     let subagents = space.workspace().map(|_| hooks::subagent(&shoal));
     // Codex's matchers name its tools as it chooses; the report picks the
     // calls that change files.
-    let changes = (space.workspace().into_iter()).flat_map(|_| {
+    let edits = (space.workspace().into_iter()).flat_map(|_| {
         ["PreToolUse", "PostToolUse"]
-            .map(|event| (event, hooks::changes(&shoal, IntegrationKind::Codex, None)))
+            .map(|event| (event, hooks::edits(&shoal, IntegrationKind::Codex, None)))
     });
     let groups = hooks::messages(&shoal)
         .chain(state_hooks(&shoal))
         .chain([hooks::plan(&shoal, IntegrationKind::Codex, plan::TOOLS)])
         .chain(hooks::subagent_reports(&shoal, IntegrationKind::Codex))
         .chain(subagents)
-        .chain(changes);
+        .chain(edits);
     Ok(hooks::by_event(groups)
         .into_iter()
         .flat_map(|(event, groups)| {
@@ -174,7 +174,7 @@ fn state_hooks(shoal: &str) -> Vec<(&'static str, Value)> {
     ]
 }
 
-mod changes;
+mod edits;
 mod layers;
 mod plan;
 mod provider;

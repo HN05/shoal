@@ -736,9 +736,9 @@ async fn looking_up_an_outside_space_s_record_asks_to_reach_it() {
     assert_eq!(outside_set(inspected.await), Some(vec![outside[0].clone()]));
 }
 
-/// Changes named in several outside spaces are refused naming each.
+/// Edits named in several outside spaces are refused naming each.
 #[tokio::test]
-async fn naming_outside_changes_refuses_their_spaces_together() {
+async fn naming_outside_edits_refuses_their_spaces_together() {
     let (_temp, manager, outside) = outside_of_proposing_lead().await;
     let lead = scope::caller_of(&manager, &"scope".into()).await.unwrap();
     let mut numbers = Vec::new();
@@ -748,6 +748,6 @@ async fn naming_outside_changes_refuses_their_spaces_together() {
     }
     let named = manager
         .coordination
-        .named_changes(&*manager, &lead, None, &numbers);
+        .named_edits(&*manager, &lead, None, &numbers);
     assert_eq!(outside_set(named.await.map(drop)), Some(sorted(outside)));
 }

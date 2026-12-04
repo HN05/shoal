@@ -25,7 +25,7 @@ fn on(id: i64, side: Option<Side>) -> Post {
         },
         files: Vec::new(),
         code: Vec::new(),
-        changes: Vec::new(),
+        edits: Vec::new(),
         in_chat: false,
         forwarded_to: None,
         alert: None,
@@ -49,7 +49,7 @@ fn thread(opener: Sender, holder: Holder, posts: Vec<Post>) -> Thread {
         resolution: None,
         working: false,
         held: false,
-        changes: Vec::new(),
+        edits: Vec::new(),
     }
 }
 

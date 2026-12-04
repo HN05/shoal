@@ -7,8 +7,8 @@ use clap::{Args, Subcommand};
 
 use crate::cli::args::BodyArgs;
 use crate::cli::args::space_arg::SpaceArg;
-use shoal_protocol::changes::ChangeNumber;
 use shoal_protocol::code::Lines;
+use shoal_protocol::edits::EditNumber;
 use shoal_protocol::reviews::Severity;
 use shoal_protocol::threads::{OutcomeKind, ThreadKind, ThreadNumber, ThreadState};
 
@@ -130,7 +130,7 @@ pub struct ThreadAddArgs {
     /// Change numbers, as shoal changes lists them, such as 12, or 3.12
     /// for change 12 of space 3.
     #[arg(required = true)]
-    pub changes: Vec<ChangeNumber>,
+    pub changes: Vec<EditNumber>,
     /// Space whose changes bare numbers name; defaults to your own.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
@@ -144,7 +144,7 @@ pub struct ThreadRemoveArgs {
     pub thread: ThreadNumber,
     /// Change numbers, as shoal changes lists them.
     #[arg(required = true)]
-    pub changes: Vec<ChangeNumber>,
+    pub changes: Vec<EditNumber>,
     /// Space whose changes bare numbers name; defaults to your own.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
@@ -226,7 +226,7 @@ pub struct PostArgs {
     /// such as 12,14, or 3.12 for change 12 of space 3; the other side
     /// receives their diff where their code is then.
     #[arg(long, value_name = "CHANGES", value_delimiter = ',')]
-    pub changes: Vec<ChangeNumber>,
+    pub changes: Vec<EditNumber>,
     /// Wait for the other side's next post and print it.
     #[arg(long)]
     pub wait: bool,

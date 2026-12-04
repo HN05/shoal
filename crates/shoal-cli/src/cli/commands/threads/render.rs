@@ -1,7 +1,7 @@
 //! How a thread reads on the terminal.
 use shoal_protocol::{
-    changes::{ChangeDiff, ChangeEntry, ChangeKind, ChangeSize},
     code::CodeRef,
+    edits::{EditDiff, EditEntry, EditKind, EditSize},
     threads::{Finding, Post, Side, Thread},
 };
 
@@ -86,7 +86,7 @@ pub(super) fn details(thread: &Thread, palette: Palette) -> String {
             .into_iter()
             .map(|line| format!("  {line}")),
     );
-    let mut entries = thread.changes.iter().peekable();
+    let mut entries = thread.edits.iter().peekable();
     let mut number = 0;
     for post in &thread.posts {
         while let Some(entry) = entries.next_if(|entry| entry.at < post.created_at) {
@@ -104,19 +104,19 @@ pub(super) fn details(thread: &Thread, palette: Palette) -> String {
     lines.join("\n")
 }
 
-fn entry_lines(entry: &ChangeEntry, palette: Palette) -> Vec<String> {
-    let size = ChangeSize::of_entries([entry]);
+fn entry_lines(entry: &EditEntry, palette: Palette) -> Vec<String> {
+    let size = EditSize::of_entries([entry]);
     let heading = format!(
-        "Changes {} by {}: {size}",
+        "Edits {} by {}: {size}",
         entry.numbers_text(),
         entry.space.label()
     );
     let files = (entry.files.iter()).map(|file| match file.kind {
-        ChangeKind::Text => format!("    {}  +{} −{}", file.path, file.added, file.removed),
+        EditKind::Text => format!("    {}  +{} −{}", file.path, file.added, file.removed),
         kind => format!("    {} ({kind})", file.path),
     });
     let more = (entry.more.iter()).map(|more| {
-        let files = ChangeSize {
+        let files = EditSize {
             files: more.files as usize,
             added: more.added,
             removed: more.removed,
@@ -148,17 +148,17 @@ fn post_lines(thread: &Thread, number: u32, post: &Post, palette: Palette) -> Ve
         lines.push(format!("    Attached file: {}", file.shown()));
     }
     lines.extend(post.code.iter().flat_map(code_lines));
-    lines.extend(post.changes.iter().flat_map(change_lines));
+    lines.extend(post.edits.iter().flat_map(edit_lines));
     lines
 }
 
-fn change_lines(diff: &ChangeDiff) -> Vec<String> {
-    let change = &diff.change;
+fn edit_lines(diff: &EditDiff) -> Vec<String> {
+    let edit = &diff.edit;
     let place = format!(
-        "    Change {}: {} in {}",
-        change.number,
-        change.place(),
-        change.space.label()
+        "    Edit {}: {} in {}",
+        edit.number,
+        edit.place(),
+        edit.space.label()
     );
     let patch = diff.patch().unwrap_or_default();
     let patch = patch.lines().map(|line| format!("      {line}"));

@@ -7,7 +7,7 @@ use shoal_daemon_base::operations::Operations;
 use shoal_daemon_base::slow_record::SlowRecord;
 use std::sync::Arc;
 
-use shoal_coordination::{alerts, approvals, changes, scope, threads};
+use shoal_coordination::{alerts, approvals, edits, scope, threads};
 use shoal_core::{
     agents, caches, config, daemon_handoff, daemon_owner, env, execution, fetched_copies, fsutil,
     git, git_profile, hooks, paths, presets, process, refusal, removal, repository, sessions,

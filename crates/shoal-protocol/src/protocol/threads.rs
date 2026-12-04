@@ -61,10 +61,10 @@ pub enum ThreadMethod {
         /// Places in code it points at.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         code: Vec<NewCodeRef>,
-        /// Changes it points at, bare numbers of the space it is posted
+        /// Edits it points at, bare numbers of the space it is posted
         /// from.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        changes: Vec<crate::changes::ChangeNumber>,
+        edits: Vec<crate::edits::EditNumber>,
         /// The space the user acts as, as a session in it that Shoal did
         /// not start does; a scoped caller acts as its own.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -133,31 +133,31 @@ pub enum ThreadMethod {
         space: SpaceSelector,
         thread: ItemNumber,
     },
-    /// From now on the changes of the space's agent are for the thread
+    /// From now on the edits of the space's agent are for the thread
     /// `thread`, or for none without one.
     SwitchThread {
         space: SpaceSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         thread: Option<ThreadNumber>,
     },
-    /// The thread the changes of the space's agent are for now.
+    /// The thread the edits of the space's agent are for now.
     CurrentThread {
         space: SpaceSelector,
     },
-    /// Put the changes `changes` names into the thread, out of any other.
-    AddChanges {
+    /// Put the edits `edits` names into the thread, out of any other.
+    AddEdits {
         thread: ThreadNumber,
         /// The space whose numbers bare ones name, the caller's own by
         /// default.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<SpaceSelector>,
-        changes: Vec<crate::changes::ChangeNumber>,
+        edits: Vec<crate::edits::EditNumber>,
     },
-    RemoveChanges {
+    RemoveEdits {
         thread: ThreadNumber,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<SpaceSelector>,
-        changes: Vec<crate::changes::ChangeNumber>,
+        edits: Vec<crate::edits::EditNumber>,
     },
     /// Long-lived: the thread `item` of `space` once the other side of the
     /// post `after` posts, or it is resolved.
@@ -187,8 +187,8 @@ impl ThreadMethod {
             | Self::UnlinkThread { .. }
             | Self::SwitchThread { .. }
             | Self::CurrentThread { .. }
-            | Self::AddChanges { .. }
-            | Self::RemoveChanges { .. } => Lifetime::Reply,
+            | Self::AddEdits { .. }
+            | Self::RemoveEdits { .. } => Lifetime::Reply,
         }
     }
 }
@@ -209,8 +209,8 @@ impl ThreadMethod {
             | Self::LinkThread { .. }
             | Self::UnlinkThread { .. }
             | Self::SwitchThread { .. }
-            | Self::AddChanges { .. }
-            | Self::RemoveChanges { .. }
+            | Self::AddEdits { .. }
+            | Self::RemoveEdits { .. }
             | Self::AwaitPost { .. } => false,
         }
     }
@@ -233,8 +233,8 @@ impl ThreadMethod {
             | Self::LinkThread { .. }
             | Self::UnlinkThread { .. }
             | Self::SwitchThread { .. }
-            | Self::AddChanges { .. }
-            | Self::RemoveChanges { .. } => false,
+            | Self::AddEdits { .. }
+            | Self::RemoveEdits { .. } => false,
         }
     }
 }
@@ -258,8 +258,8 @@ impl ThreadMethod {
             | Self::UnlinkThread { .. }
             | Self::SwitchThread { .. }
             | Self::CurrentThread { .. }
-            | Self::AddChanges { .. }
-            | Self::RemoveChanges { .. } => Forwarding::Online,
+            | Self::AddEdits { .. }
+            | Self::RemoveEdits { .. } => Forwarding::Online,
             Self::AwaitPost { .. } => Forwarding::Streamed,
             Self::PostInChat { .. } | Self::RepliedInChat { .. } => Forwarding::Never,
         }
@@ -286,8 +286,8 @@ impl ThreadMethod {
             | Self::SwitchThread { space, .. }
             | Self::CurrentThread { space } => Some(Target::Space(space)),
             Self::ListThreads { space, .. } => space.as_ref().map(Target::Space),
-            // Changes are recorded on the machine of their space's worktree.
-            Self::AddChanges { space, .. } | Self::RemoveChanges { space, .. } => {
+            // Edits are recorded on the machine of their space's worktree.
+            Self::AddEdits { space, .. } | Self::RemoveEdits { space, .. } => {
                 space.as_ref().map(Target::Space)
             }
         }

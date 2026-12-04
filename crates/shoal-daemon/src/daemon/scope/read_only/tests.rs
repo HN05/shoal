@@ -121,7 +121,7 @@ async fn a_review_or_answer_runs_scope_writes_only_its_own() {
                 post: NewPost::default(),
                 attachments: Vec::new(),
                 code: Vec::new(),
-                changes: Vec::new(),
+                edits: Vec::new(),
                 from: None,
             }),
             Operation::Review(ReviewMethod::SubmitReview {

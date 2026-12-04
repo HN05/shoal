@@ -1,8 +1,8 @@
 //! The request envelope and the method each request carries.
 use super::{
     AgentMethod, AlertMethod, AppMethod, ApprovalMethod, AssignmentMethod, BranchMethod,
-    ChangeMethod, ChatMethod, CiMethod, ConfigMethod, ContainerMethod, ConversionMethod,
-    DaemonMethod, DemoMethod, DiffMethod, ExecutionMethod, ExitRequest, FileMethod, HoldMethod,
+    ChatMethod, CiMethod, ConfigMethod, ContainerMethod, ConversionMethod, DaemonMethod,
+    DemoMethod, DiffMethod, EditMethod, ExecutionMethod, ExitRequest, FileMethod, HoldMethod,
     HubMethod, ItemMethod, LaunchMethod, MachineMethod, MergingMethod, OperationMethod,
     PermissionMethod, PlaceMethod, PortMethod, QueueMethod, Reattach, RecoveryMethod,
     RemovalMethod, RepositoryMethod, ResourceMethod, ReviewMethod, SecretMethod, SimulatorMethod,
@@ -96,7 +96,7 @@ pub enum Operation {
     Alert(AlertMethod),
     Operations(OperationMethod),
     Thread(ThreadMethod),
-    Change(ChangeMethod),
+    Edit(EditMethod),
     Review(ReviewMethod),
     Approval(ApprovalMethod),
     Port(PortMethod),
@@ -202,7 +202,7 @@ impl Operation {
             | Self::Alert(_)
             | Self::Operations(_)
             | Self::Thread(_)
-            | Self::Change(_)
+            | Self::Edit(_)
             | Self::Review(_)
             | Self::Approval(_)
             | Self::Port(_)
@@ -251,7 +251,7 @@ impl Operation {
             | Self::Hold(_)
             | Self::Ci(_)
             | Self::Branch(_)
-            | Self::Change(_)
+            | Self::Edit(_)
             | Self::Approval(_)
             | Self::Port(_)
             | Self::Secret(_)
@@ -321,7 +321,7 @@ from_domains!(
     Alert(AlertMethod),
     Operations(OperationMethod),
     Thread(ThreadMethod),
-    Change(ChangeMethod),
+    Edit(EditMethod),
     Review(ReviewMethod),
     Approval(ApprovalMethod),
     Port(PortMethod),

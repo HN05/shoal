@@ -16,10 +16,10 @@ use crate::{
 use shoal_core::git;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A thread's changes print as JSON; a workspace's diff passes Git's through.
+/// A thread's edits print as JSON; a workspace's diff passes Git's through.
 impl LeafCommand for DiffArgs {
     const PATH: &'static [&'static str] = &["diff"];
-    type Output = Vec<shoal_protocol::changes::ChangeDiff>;
+    type Output = Vec<shoal_protocol::edits::EditDiff>;
 }
 
 pub(in crate::cli::commands) async fn diff(

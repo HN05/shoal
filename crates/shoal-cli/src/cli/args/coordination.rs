@@ -408,7 +408,7 @@ pub struct ChangesClaimArgs {
     /// Change numbers, as shoal changes lists them, such as 12, or 3.12
     /// for change 12 of space 3.
     #[arg(required = true)]
-    pub changes: Vec<shoal_protocol::changes::ChangeNumber>,
+    pub changes: Vec<shoal_protocol::edits::EditNumber>,
     /// Thread they are for, such as 3.4, out of any other.
     #[arg(long)]
     pub thread: Option<shoal_protocol::threads::ThreadNumber>,
@@ -423,7 +423,7 @@ pub struct ChangesClaimArgs {
 pub struct ChangesUnclaimArgs {
     /// Change numbers, as shoal changes lists them.
     #[arg(required = true)]
-    pub changes: Vec<shoal_protocol::changes::ChangeNumber>,
+    pub changes: Vec<shoal_protocol::edits::EditNumber>,
     /// Space whose changes bare numbers name; defaults to your own.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,

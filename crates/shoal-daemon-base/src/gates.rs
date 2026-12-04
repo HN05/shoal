@@ -32,7 +32,7 @@ pub struct Gates {
     checkpoints: Mutex<()>,
     simulators: Mutex<()>,
     containers: Keyed<Mutex<()>>,
-    changes: Keyed<Mutex<()>>,
+    edits: Keyed<Mutex<()>>,
     proposal_files: Mutex<()>,
     git: Keyed<Mutex<()>>,
     fetches: Keyed<Mutex<()>>,
@@ -227,11 +227,11 @@ impl Gates {
         held::wait("containers", gate.lock_owned()).await
     }
 
-    /// Serialize recording the changes of the space `id`'s agent, each of
+    /// Serialize recording the edits of the space `id`'s agent, each of
     /// which diffs against the snapshot its worktree's last one left.
-    pub async fn lock_changes(&self, id: &SpaceId) -> Gate {
-        let gate = self.changes.gate(id.as_str());
-        held::wait("changes", gate.lock_owned()).await
+    pub async fn lock_edits(&self, id: &SpaceId) -> Gate {
+        let gate = self.edits.gate(id.as_str());
+        held::wait("edits", gate.lock_owned()).await
     }
 
     /// [`Self::lock_simulators`] when no transition is in progress.

@@ -140,7 +140,7 @@ impl Operation {
             | Self::Alert(_)
             | Self::Operations(_)
             | Self::Thread(_)
-            | Self::Change(_)
+            | Self::Edit(_)
             | Self::Review(_)
             | Self::Approval(_)
             | Self::Port(_)
@@ -192,7 +192,7 @@ impl Operation {
             | Self::Alert(_)
             | Self::Operations(_)
             | Self::Thread(_)
-            | Self::Change(_)
+            | Self::Edit(_)
             | Self::Review(_)
             | Self::Approval(_)
             | Self::Port(_)
@@ -248,7 +248,7 @@ impl Operation {
             | Self::Alert(_)
             | Self::Operations(_)
             | Self::Thread(_)
-            | Self::Change(_)
+            | Self::Edit(_)
             | Self::Review(_)
             | Self::Approval(_)
             | Self::Port(_)
@@ -304,7 +304,7 @@ impl Operation {
             Self::Alert(method) => method.forwarding(),
             Self::Operations(method) => method.forwarding(),
             Self::Thread(method) => method.forwarding(),
-            Self::Change(method) => method.forwarding(),
+            Self::Edit(method) => method.forwarding(),
             Self::Review(method) => method.forwarding(),
             Self::Approval(method) => method.forwarding(),
             Self::Port(method) => method.forwarding(),
@@ -363,7 +363,7 @@ impl Operation {
             Self::Alert(method) => method.target(),
             Self::Operations(method) => method.target(),
             Self::Thread(method) => method.target(),
-            Self::Change(method) => method.target(),
+            Self::Edit(method) => method.target(),
             Self::Review(method) => method.target(),
             Self::Approval(method) => method.target(),
             Self::Port(method) => method.target(),
@@ -416,7 +416,7 @@ impl Operation {
                 | Self::Branch(_)
                 | Self::Alert(_)
                 | Self::Thread(_)
-                | Self::Change(_)
+                | Self::Edit(_)
                 | Self::Review(_)
                 | Self::Approval(_)
                 | Self::Port(_)

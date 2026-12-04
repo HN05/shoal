@@ -152,8 +152,8 @@ impl Integration for Claude {
         plan::change(event)
     }
 
-    fn tool_change(&self, event: &Value) -> Option<shoal_protocol::changes::ToolChange> {
-        changes::change(event)
+    fn tool_edit(&self, event: &Value) -> Option<shoal_protocol::edits::ToolEdit> {
+        edits::edit(event)
     }
 
     fn refusal_event(&self, event: &Value) -> Option<super::refused_calls::RefusalEvent> {
@@ -178,16 +178,13 @@ fn settings(space: AgentSpace) -> std::io::Result<Vec<OsString>> {
         Some(_) => subagent_hooks(&shoal),
         None => Vec::new(),
     };
-    let changes = workspace
-        .map(|_| change_hooks(&shoal))
-        .into_iter()
-        .flatten();
+    let edits = workspace.map(|_| edit_hooks(&shoal)).into_iter().flatten();
     let groups = hooks::messages(&shoal)
         .chain(state_hooks(&shoal))
         .chain([hooks::plan(&shoal, IntegrationKind::Claude, plan::TOOLS)])
         .chain(hooks::subagent_reports(&shoal, IntegrationKind::Claude))
         .chain(subagents)
-        .chain(changes)
+        .chain(edits)
         .chain(wake_hooks(&shoal))
         .chain([timers::refused()])
         .chain(refusals::hooks(&shoal));
@@ -296,12 +293,12 @@ fn state_hooks(shoal: &str) -> Vec<(&'static str, Value)> {
 /// The groups that report what a workspace's agent's tool calls change:
 /// a snapshotted tool before it runs and after it ends, failed or not,
 /// and an edit tool after it ends.
-fn change_hooks(shoal: &str) -> [(&'static str, Value); 3] {
-    let group = |matcher| hooks::changes(shoal, IntegrationKind::Claude, Some(matcher));
+fn edit_hooks(shoal: &str) -> [(&'static str, Value); 3] {
+    let group = |matcher| hooks::edits(shoal, IntegrationKind::Claude, Some(matcher));
     [
-        ("PreToolUse", group(changes::SNAPSHOTTED)),
-        ("PostToolUse", group(changes::CHANGING)),
-        ("PostToolUseFailure", group(changes::SNAPSHOTTED)),
+        ("PreToolUse", group(edits::SNAPSHOTTED)),
+        ("PostToolUse", group(edits::CHANGING)),
+        ("PostToolUseFailure", group(edits::SNAPSHOTTED)),
     ]
 }
 
@@ -373,7 +370,7 @@ const CUSTOM_HEADERS: &str = "ANTHROPIC_CUSTOM_HEADERS";
 /// lifetime is set elsewhere.
 const PROMPT_CACHE_1H: &str = "ENABLE_PROMPT_CACHING_1H";
 
-mod changes;
+mod edits;
 mod plan;
 mod prompt_cache;
 mod refusals;

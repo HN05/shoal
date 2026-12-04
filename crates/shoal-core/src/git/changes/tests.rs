@@ -27,7 +27,7 @@ async fn the_change_between_snapshots_is_each_file_s_hunks_or_its_kind() {
     let after = snapshot(&repo).await.unwrap();
 
     let changed = changed(&repo, &before, &after).await.unwrap();
-    let summary: Vec<(&str, ChangeKind, Vec<String>)> = (changed.iter())
+    let summary: Vec<(&str, EditKind, Vec<String>)> = (changed.iter())
         .map(|file| {
             let patches = file.hunks.iter().map(Hunk::patch).collect();
             (file.path.as_str(), file.kind, patches)
@@ -36,21 +36,21 @@ async fn the_change_between_snapshots_is_each_file_s_hunks_or_its_kind() {
     assert_eq!(
         summary,
         [
-            ("Cargo.lock", ChangeKind::Generated, vec![]),
+            ("Cargo.lock", EditKind::Generated, vec![]),
             (
                 "gone.rs",
-                ChangeKind::Text,
+                EditKind::Text,
                 vec!["@@ -1 +0,0 @@\n-fn gone() {}\n".into()]
             ),
-            ("image.png", ChangeKind::Binary, vec![]),
+            ("image.png", EditKind::Binary, vec![]),
             (
                 "new.rs",
-                ChangeKind::Text,
+                EditKind::Text,
                 vec!["@@ -0,0 +1 @@\n+fn new() {}\n".into()]
             ),
             (
                 "parse.rs",
-                ChangeKind::Text,
+                EditKind::Text,
                 vec!["@@ -2 +2 @@\n-    tokens()\n+    lex()\n".into()]
             ),
         ]

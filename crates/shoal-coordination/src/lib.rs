@@ -22,10 +22,10 @@ pub use migrations::SCHEMA;
 
 pub mod alerts;
 pub mod approvals;
-pub mod changes;
 mod code;
 mod coordinators;
 pub mod daemon;
+pub mod edits;
 pub mod follow_ups;
 mod migrations;
 pub mod permissions;

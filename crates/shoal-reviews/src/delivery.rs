@@ -90,7 +90,7 @@ fn findings_message(review: &Review) -> String {
     let message = format!("Review {id} finished: {counts}. {summary}");
     let ending = format!(
         "\n\nEach finding is a thread you hold. Before fixing one, run shoal thread switch \
-         <thread> so the changes you make are its; then resolve it with shoal thread resolve \
+         <thread> so the edits you make are its; then resolve it with shoal thread resolve \
          <thread> fixed, false-positive or wont-fix with --reason, or deferred with --issue. \
          Discuss one with the reviewer with shoal send <thread>; leave one that needs the \
          user's decision unresolved and ask in a thread with shoal thread open.\n\n\
@@ -126,7 +126,7 @@ fn comments_message(review: &Review) -> String {
         format!("Review {id}: {by} reviewed your work at {head}{approved}: {counts}.{summary}");
     let ending = format!(
         "\n\nEach comment is a thread you hold, which {by} resolves. Before working on one, run \
-         shoal thread switch <thread> so the changes you make are its; then say what you did \
+         shoal thread switch <thread> so the edits you make are its; then say what you did \
          with shoal send <thread> \"<text>\", or there why you would not change it."
     );
     let entries: Vec<(&Thread, bool)> = review

@@ -619,14 +619,14 @@ async fn restore_refuses_what_it_would_lose_or_disturb() {
     refused(&own).await;
 }
 
-/// The changes the agent of `f`'s workspace makes, as its tools report
+/// The edits the agent of `f`'s workspace makes, as its tools report
 /// them.
-struct Changes<'a> {
+struct Edits<'a> {
     f: &'a Fixture,
     agent: crate::scope::Caller,
 }
 
-impl Changes<'_> {
+impl Edits<'_> {
     /// A request thread the agent opens.
     async fn thread(&self, name: &str) -> shoal_protocol::threads::Thread {
         use shoal_protocol::threads::{ThreadKind, ThreadOpening};
@@ -640,7 +640,7 @@ impl Changes<'_> {
         opened.await.unwrap()
     }
 
-    /// Send the agent's changes from now on to `thread`, or to none.
+    /// Send the agent's edits from now on to `thread`, or to none.
     async fn switch(&self, thread: Option<&shoal_protocol::threads::Thread>) {
         use shoal_protocol::{space_names::SpaceSelector, threads::ThreadNumber};
         let number = thread.map(|thread| ThreadNumber::Full(thread.number));
@@ -655,50 +655,50 @@ impl Changes<'_> {
 
     /// An edit tool's write of `contents` to `path`, whose hunks it reports.
     async fn edit(&self, path: &str, before: &str, contents: &str) {
-        use shoal_protocol::changes::ToolChange;
+        use shoal_protocol::edits::ToolEdit;
         self.f.write(path, contents);
-        let hunks = shoal_protocol::changes::diff(before, contents);
+        let hunks = shoal_protocol::edits::diff(before, contents);
         let path = self.f.workspace.path.join(path);
-        let change = ToolChange::Edited { path, hunks };
+        let edit = ToolEdit::Edited { path, hunks };
         let recorded =
-            (self.f.manager.coordination).record_tool_change(&*self.f.manager, &self.agent, change);
+            (self.f.manager.coordination).record_tool_edit(&*self.f.manager, &self.agent, edit);
         recorded.await.unwrap();
     }
 
-    /// Every change recorded, as `number author kind path:lines`.
+    /// Every edit recorded, as `number author kind path:lines`.
     async fn recorded(&self) -> Vec<String> {
-        use shoal_coordination::changes::records;
-        let changes = (self.f.manager.store)
-            .read(|tx| records::query(tx, "", [], records::change))
+        use shoal_coordination::edits::records;
+        let edits = (self.f.manager.store)
+            .read(|tx| records::query(tx, "", [], records::edit))
             .await
             .unwrap();
-        (changes.iter())
-            .map(|change| {
-                let (number, author, kind) = (change.number, change.author, change.kind);
-                format!("{number} {author} {kind} {}", change.latest)
+        (edits.iter())
+            .map(|edit| {
+                let (number, author, kind) = (edit.number, edit.author, edit.kind);
+                format!("{number} {author} {kind} {}", edit.latest)
             })
             .collect()
     }
 }
 
 #[tokio::test]
-async fn a_change_in_no_thread_expires_as_checkpoints_do() {
+async fn an_edit_in_no_thread_expires_as_checkpoints_do() {
     let f = Fixture::new().await;
-    let changes = Changes {
+    let edits = Edits {
         f: &f,
         agent: crate::scope::Caller::of_space(f.workspace.id.clone()),
     };
-    let thread = changes.thread("Keep it").await;
+    let thread = edits.thread("Keep it").await;
     f.write("lib.rs", "a\n");
-    changes.switch(Some(&thread)).await;
-    changes.edit("lib.rs", "a\n", "a\nb\n").await;
-    changes.switch(None).await;
-    changes.edit("lib.rs", "a\nb\n", "a\nb\nc\n").await;
+    edits.switch(Some(&thread)).await;
+    edits.edit("lib.rs", "a\n", "a\nb\n").await;
+    edits.switch(None).await;
+    edits.edit("lib.rs", "a\nb\n", "a\nb\nc\n").await;
     let id = f.workspace.id.clone();
     (f.manager.store)
         .write(move |tx| {
             let long_ago = crate::time::UnixTime::from_seconds(0);
-            shoal_coordination::changes::records::backdate(tx, &id, long_ago)
+            shoal_coordination::edits::records::backdate(tx, &id, long_ago)
         })
         .await
         .unwrap();
@@ -707,5 +707,5 @@ async fn a_change_in_no_thread_expires_as_checkpoints_do() {
         .expire_checkpoints(&*f.manager)
         .await
         .unwrap();
-    assert_eq!(changes.recorded().await, ["1 agent text lib.rs:2"]);
+    assert_eq!(edits.recorded().await, ["1 agent text lib.rs:2"]);
 }

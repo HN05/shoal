@@ -42,7 +42,7 @@ impl Checked for Operation {
             Self::Conversion(method) => method.target_check(),
             Self::Operations(method) => method.target_check(),
             Self::Thread(method) => method.target_check(),
-            Self::Change(method) => method.target_check(),
+            Self::Edit(method) => method.target_check(),
             Self::Review(method) => method.target_check(),
             Self::Approval(method) => method.target_check(),
             Self::Port(method) => method.target_check(),

@@ -1,8 +1,8 @@
 //! What the agents read and write of other subsystems' records in their own
 //! transactions, which the daemon implements in one module per subsystem.
 use shoal_agents::daemon::{
-    ApprovalRecords, ChangeRecords, DemoRecords, JobRecords, LinkRecords, Records,
-    RepositoryRecords, ScopeRecords, SetupRecords, SpaceRecords, ThreadRecords,
+    ApprovalRecords, DemoRecords, EditRecords, JobRecords, LinkRecords, Records, RepositoryRecords,
+    ScopeRecords, SetupRecords, SpaceRecords, ThreadRecords,
 };
 
 pub(crate) struct AgentRecords;
@@ -28,7 +28,7 @@ impl Records for AgentRecords {
         self
     }
 
-    fn changes(&self) -> &dyn ChangeRecords {
+    fn edits(&self) -> &dyn EditRecords {
         self
     }
 

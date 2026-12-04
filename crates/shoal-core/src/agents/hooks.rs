@@ -190,9 +190,9 @@ pub(crate) fn plan(
 
 /// The group that reports what a tool call `matcher` selects of an agent
 /// with `integration` changes, before or after it, and prints what Shoal
-/// asks about the changes after one. It never fails, as [`state`] does
+/// asks about the edits after one. It never fails, as [`state`] does
 /// not, and never blocks the call.
-pub(crate) fn changes(
+pub(crate) fn edits(
     shoal: &str,
     integration: crate::ai::IntegrationKind,
     matcher: Option<&str>,
@@ -203,7 +203,7 @@ pub(crate) fn changes(
             "{shoal} internal change --integration {} 2>/dev/null || true",
             crate::shell::quote(&[integration.as_str()])
         ),
-        "timeout": CHANGE_TIMEOUT.as_secs(),
+        "timeout": EDIT_TIMEOUT.as_secs(),
     }] });
     if let Some(matcher) = matcher {
         group["matcher"] = matcher.into();
@@ -211,8 +211,8 @@ pub(crate) fn changes(
     group
 }
 
-/// How long a change hook may take: it snapshots the worktree.
-const CHANGE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+/// How long an edit hook may take: it snapshots the worktree.
+const EDIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Hook groups collected under their events, in order.
 pub(crate) fn by_event(

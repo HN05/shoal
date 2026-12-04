@@ -33,7 +33,7 @@ impl Operation {
             Self::Alert(method) => method.reads_only(),
             Self::Operations(method) => method.reads_only(),
             Self::Thread(method) => method.reads_only(),
-            Self::Change(method) => method.reads_only(),
+            Self::Edit(method) => method.reads_only(),
             Self::Review(method) => method.reads_only(),
             Self::Approval(method) => method.reads_only(),
             Self::Port(method) => method.reads_only(),

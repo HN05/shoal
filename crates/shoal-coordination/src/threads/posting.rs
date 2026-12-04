@@ -5,8 +5,8 @@ use shoal_store::Write;
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    changes::ChangeNumber,
     code::NewCodeRef,
+    edits::EditNumber,
     space_names::SpaceSelector,
     threads::{
         Answer, Holder, MAX_POST_LEN, NewPost, Post, Sender, Side, Thread, ThreadNumber,
@@ -160,12 +160,12 @@ impl Poster {
 }
 
 /// What a post carries besides its text: copies of files, places in code
-/// and changes, by their space and number.
+/// and edits, by their space and number.
 #[derive(Clone, Copy, Default)]
 pub struct Attached<'a> {
     pub(super) files: &'a [SentFile],
     pub(super) code: &'a [NewCode],
-    pub(super) changes: &'a [(SpaceId, u32)],
+    pub(super) edits: &'a [(SpaceId, u32)],
 }
 
 /// The opening post of a thread: who posts it, its text, and the places in
@@ -247,7 +247,7 @@ pub fn record_post(
             forwards: None,
         },
     )?;
-    crate::changes::records::point(tx, recorded, attached.changes)?;
+    crate::edits::records::point(tx, recorded, attached.edits)?;
     let thread = records::reread(tx, id)?;
     records::ensure_fits(&thread)?;
     let mut follow_ups = delivery::changed();
@@ -264,7 +264,7 @@ pub fn record_post(
 
 impl Coordination {
     /// Add `post` with copies of the files `attachments`, the places in
-    /// code `code` and the changes `changes` to the thread `number` from
+    /// code `code` and the edits `edits` to the thread `number` from
     /// the side `caller` posts on, or the user's without a caller, and
     /// deliver it.
     #[expect(
@@ -279,11 +279,11 @@ impl Coordination {
         post: NewPost,
         attachments: Vec<NewFile>,
         code: Vec<NewCodeRef>,
-        changes: Vec<ChangeNumber>,
+        edits: Vec<EditNumber>,
     ) -> Result<Thread> {
         shoal_protocol::files::check_sent(&attachments)?;
         let code = self.new_code(daemon, caller, code).await?;
-        let changes = self.named_changes(daemon, caller, None, &changes).await?;
+        let edits = self.named_edits(daemon, caller, None, &edits).await?;
         let thread = self.readable_thread(daemon, caller, number).await?;
         let side = self.posting_side(daemon, caller, &thread).await?;
         let attached: Vec<&str> = (attachments.iter())
@@ -307,7 +307,7 @@ impl Coordination {
                     let attached = Attached {
                         files: &files,
                         code: &code,
-                        changes: &changes,
+                        edits: &edits,
                     };
                     record_post(tx, id, &poster, &post, attached, false, &*outside)
                 })

@@ -9,7 +9,6 @@ mod approvals;
 mod apps;
 mod assignments;
 mod branches;
-mod changes;
 mod chats;
 mod ci;
 mod config;
@@ -18,6 +17,7 @@ mod conversions;
 pub(super) mod daemon;
 mod demos;
 mod diffs;
+mod edits;
 mod executions;
 mod files;
 mod forwarded;
@@ -117,7 +117,7 @@ pub(super) async fn handle(
             operations::handle(&server.manager, method, caller, scope).await
         }
         Operation::Thread(method) => threads::handle(&server.manager, method, caller).await,
-        Operation::Change(method) => changes::handle(&server.manager, method, caller).await,
+        Operation::Edit(method) => edits::handle(&server.manager, method, caller).await,
         Operation::Review(method) => reviews::handle(&server.manager, method, caller, scope).await,
         Operation::Approval(method) => approvals::handle(&server.manager, method, caller).await,
         Operation::Port(method) => ports::handle(&server.manager, method, caller).await,

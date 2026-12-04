@@ -1,5 +1,5 @@
-//! Following references, and the lines of changes, as their code changes.
-//! A read that finds a file differs from the version a reference or change
+//! Following references, and the lines of edits, as their code changes.
+//! A read that finds a file differs from the version a reference or edit
 //! was last followed to maps its lines through a diff of that version
 //! against the file now, and records where they went, so each step stays
 //! small and exact. A file renamed whole is found where it went; code gone
@@ -13,8 +13,8 @@ use std::{
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    changes::Change,
     code::{self, CodeAt, CodeRef, CodeState, Lines},
+    edits::Edit,
     threads::Thread,
 };
 use shoal_refs::CommitId;
@@ -22,13 +22,13 @@ use shoal_refs::CommitId;
 use super::{kept_text, records};
 use crate::{git, model::Workspace, state::WorkspaceState};
 
-/// Where a reference or change went, and what became of its code.
+/// Where a reference or edit went, and what became of its code.
 struct Step {
     latest: CodeAt,
     state: CodeState,
 }
 
-/// What follows code: a reference a post makes, or a change's lines.
+/// What follows code: a reference a post makes, or an edit's lines.
 pub trait Followed: Send + Sync {
     /// The space whose worktree it is in.
     fn space(&self) -> &SpaceId;
@@ -45,7 +45,7 @@ pub trait Followed: Send + Sync {
 #[derive(Debug, Clone)]
 pub enum Row {
     Reference(i64),
-    Change { space: SpaceId, number: u32 },
+    Edit { space: SpaceId, number: u32 },
 }
 
 impl Followed for CodeRef {
@@ -74,7 +74,7 @@ impl Followed for CodeRef {
     }
 }
 
-impl Followed for Change {
+impl Followed for Edit {
     fn space(&self) -> &SpaceId {
         &self.space.id
     }
@@ -92,7 +92,7 @@ impl Followed for Change {
     }
 
     fn row(&self) -> Row {
-        Row::Change {
+        Row::Edit {
             space: self.space.id.clone(),
             number: self.number,
         }
@@ -104,7 +104,7 @@ impl Followed for Change {
 }
 
 impl Coordination {
-    /// `threads` with the references and changes their posts point at in
+    /// `threads` with the references and edits their posts point at in
     /// each ready worktree followed to their code now.
     pub(crate) async fn follow_code(&self, daemon: &dyn Daemon, threads: &mut [Thread]) {
         let posts = threads
@@ -113,8 +113,8 @@ impl Coordination {
         let mut followed: Vec<&mut dyn Followed> = Vec::new();
         for post in posts {
             followed.extend(post.code.iter_mut().map(|code| code as &mut dyn Followed));
-            let changes = post.changes.iter_mut().map(|diff| &mut diff.change);
-            followed.extend(changes.map(|change| change as &mut dyn Followed));
+            let edits = post.edits.iter_mut().map(|diff| &mut diff.edit);
+            followed.extend(edits.map(|edit| edit as &mut dyn Followed));
         }
         self.follow(daemon, followed).await;
     }
@@ -191,8 +191,8 @@ impl Coordination {
         let recorded = (self.store)
             .write(move |tx| match &row {
                 Row::Reference(id) => records::follow(tx, *id, &from, &latest, state),
-                Row::Change { space, number } => {
-                    crate::changes::records::follow(tx, space, *number, &from, &latest, state)
+                Row::Edit { space, number } => {
+                    crate::edits::records::follow(tx, space, *number, &from, &latest, state)
                 }
             })
             .await?;

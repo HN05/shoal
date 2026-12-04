@@ -4,12 +4,12 @@
 mod alerts;
 mod approval_records;
 mod approvals;
-mod change_records;
 mod chats;
 mod completions;
 mod conversions;
 mod demo_records;
 mod demos;
+mod edit_records;
 mod elsewhere;
 mod fixture;
 mod handovers;
@@ -427,7 +427,7 @@ pub(crate) struct SuppliedRecords {
     links: Box<dyn LinkRecords>,
     demos: Box<dyn DemoRecords>,
     jobs: Box<dyn JobRecords>,
-    changes: Box<dyn ChangeRecords>,
+    changes: Box<dyn EditRecords>,
     scope: Box<dyn ScopeRecords>,
     approvals: Box<dyn ApprovalRecords>,
     threads: Box<dyn ThreadRecords>,
@@ -474,7 +474,7 @@ impl Records for SuppliedRecords {
         &*self.jobs
     }
 
-    fn changes(&self) -> &dyn ChangeRecords {
+    fn edits(&self) -> &dyn EditRecords {
         &*self.changes
     }
 

@@ -160,30 +160,30 @@ pub(super) fn follow(
     Ok(true)
 }
 
-/// Every file version the references and changes in the worktree of the
+/// Every file version the references and edits in the worktree of the
 /// space `space` keep.
 pub(super) fn kept(db: &Connection, space: &SpaceId) -> Result<Vec<String>> {
     let references = db
         .prepare("SELECT record FROM thread_code WHERE space_id=?1")?
         .query_map([space], stored)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let changes = crate::changes::records::kept_blobs(db, space)?;
-    Ok(versions(references, changes))
+    let edits = crate::edits::records::kept_blobs(db, space)?;
+    Ok(versions(references, edits))
 }
 
-/// The file versions `references` and the versions `changes` keep, each
+/// The file versions `references` and the versions `edits` keep, each
 /// once, in order.
-fn versions(references: Vec<StoredCode>, changes: Vec<String>) -> Vec<String> {
+fn versions(references: Vec<StoredCode>, edits: Vec<String>) -> Vec<String> {
     let kept = (references.into_iter())
         .flat_map(|code| [code.blob, code.latest_blob])
         .flatten()
-        .chain(changes);
+        .chain(edits);
     kept.collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .collect()
 }
 
-/// The spaces whose references or changes keep file versions in the
+/// The spaces whose references or edits keep file versions in the
 /// repository `repository`.
 pub(super) fn spaces_in(db: &Connection, repository: &RepositoryId) -> Result<Vec<SpaceId>> {
     Ok(db

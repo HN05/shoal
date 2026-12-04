@@ -39,7 +39,7 @@ pub async fn post(
     post: NewPost,
     attachments: Vec<NewFile>,
     code: Vec<NewCodeRef>,
-    changes: Vec<shoal_protocol::changes::ChangeNumber>,
+    edits: Vec<shoal_protocol::edits::EditNumber>,
     from: Option<SpaceSelector>,
 ) -> Result<Thread> {
     let method = ThreadMethod::Post {
@@ -47,7 +47,7 @@ pub async fn post(
         post,
         attachments,
         code,
-        changes,
+        edits,
         from,
     };
     Ok(*request::<Box<Thread>>(daemon, method).await?)
@@ -193,7 +193,7 @@ pub async fn await_post(
     )?)
 }
 
-/// From now on the changes of `space`'s agent are for the thread `thread`,
+/// From now on the edits of `space`'s agent are for the thread `thread`,
 /// or for none; the thread they are for.
 pub async fn switch(
     daemon: &impl Daemon,
@@ -205,39 +205,39 @@ pub async fn switch(
     Ok(switched.map(|thread| *thread))
 }
 
-/// The thread the changes of `space`'s agent are for now.
+/// The thread the edits of `space`'s agent are for now.
 pub async fn current(daemon: &impl Daemon, space: SpaceSelector) -> Result<Option<Thread>> {
     let current: Option<Box<Thread>> =
         request(daemon, ThreadMethod::CurrentThread { space }).await?;
     Ok(current.map(|thread| *thread))
 }
 
-/// Put the changes `changes`, bare numbers of `space` or else the caller's
+/// Put the edits `edits`, bare numbers of `space` or else the caller's
 /// own, into the thread `thread`, out of any other.
-pub async fn add_changes(
+pub async fn add_edits(
     daemon: &impl Daemon,
     thread: ThreadNumber,
     space: Option<SpaceSelector>,
-    changes: Vec<shoal_protocol::changes::ChangeNumber>,
-) -> Result<Vec<shoal_protocol::changes::Change>> {
-    let method = ThreadMethod::AddChanges {
+    edits: Vec<shoal_protocol::edits::EditNumber>,
+) -> Result<Vec<shoal_protocol::edits::Edit>> {
+    let method = ThreadMethod::AddEdits {
         thread,
         space,
-        changes,
+        edits,
     };
     request(daemon, method).await
 }
 
-pub async fn remove_changes(
+pub async fn remove_edits(
     daemon: &impl Daemon,
     thread: ThreadNumber,
     space: Option<SpaceSelector>,
-    changes: Vec<shoal_protocol::changes::ChangeNumber>,
-) -> Result<Vec<shoal_protocol::changes::Change>> {
-    let method = ThreadMethod::RemoveChanges {
+    edits: Vec<shoal_protocol::edits::EditNumber>,
+) -> Result<Vec<shoal_protocol::edits::Edit>> {
+    let method = ThreadMethod::RemoveEdits {
         thread,
         space,
-        changes,
+        edits,
     };
     request(daemon, method).await
 }

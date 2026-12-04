@@ -7,7 +7,7 @@ pub(crate) use shoal_agents::{
     restart_recovery, restarts, shutdown_stop, stopped_work, turn_retry, turn_state, wake_timers,
     warnings,
 };
-pub(crate) use shoal_coordination::{alerts, approvals, changes, threads};
+pub(crate) use shoal_coordination::{alerts, approvals, edits, threads};
 #[cfg(test)]
 pub(crate) use shoal_daemon_base::operations;
 pub(crate) use shoal_daemon_base::{

@@ -108,7 +108,7 @@ fn earlier_reviews(reviews: &[Review]) -> String {
 
 /// A finding's thread: its number, severity, place and title, its
 /// opening post, the posts after it, its outcome and, for one resolved
-/// `fixed`, the changes made for it.
+/// `fixed`, the edits made for it.
 pub(crate) fn thread_entry(thread: &Thread) -> String {
     let mut text = format!("### Finding {}", thread.finding_line());
     for post in thread.posts.iter().filter(|post| post.speaks()) {
@@ -121,7 +121,7 @@ pub(crate) fn thread_entry(thread: &Thread) -> String {
     }
     let outcome = match &thread.resolution {
         Some(resolution) if resolution.outcome.kind() == OutcomeKind::Fixed => {
-            format!("fixed; check it{}", changes(thread))
+            format!("fixed; check it{}", edits(thread))
         }
         Some(resolution) => resolution.outcome.describe(),
         None => "unresolved".into(),
@@ -130,16 +130,16 @@ pub(crate) fn thread_entry(thread: &Thread) -> String {
     text
 }
 
-/// What a `fixed` thread's changes add to its outcome: the files they
+/// What a `fixed` thread's edits add to its outcome: the files they
 /// changed, with the lines added and removed.
-fn changes(thread: &Thread) -> String {
-    let files: Vec<String> = (thread.changes.iter())
+fn edits(thread: &Thread) -> String {
+    let files: Vec<String> = (thread.edits.iter())
         .flat_map(|entry| &entry.files)
         .map(|file| format!("{} (+{} -{})", file.path, file.added, file.removed))
         .collect();
     match files.is_empty() {
         true => String::new(),
-        false => format!(" against the changes made for it: {}", files.join(", ")),
+        false => format!(" against the edits made for it: {}", files.join(", ")),
     }
 }
 

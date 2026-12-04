@@ -75,7 +75,7 @@ pub(super) async fn handle(
             post,
             attachments,
             code,
-            changes,
+            edits,
             from,
         } => {
             let acting = acting(manager, caller, from).await?;
@@ -86,7 +86,7 @@ pub(super) async fn handle(
                 post,
                 attachments,
                 code,
-                changes,
+                edits,
             );
             thread(posted.await?)
         }
@@ -169,29 +169,29 @@ pub(super) async fn handle(
                 .await?
                 .map(Box::new),
         ),
-        ThreadMethod::AddChanges {
+        ThreadMethod::AddEdits {
             thread: number,
             space,
-            changes,
-        } => Body::Changes(
+            edits,
+        } => Body::Edits(
             manager
                 .coordination
-                .add_changes(&**manager, caller, number, space.as_ref(), &changes)
+                .add_edits(&**manager, caller, number, space.as_ref(), &edits)
                 .await?,
         ),
-        ThreadMethod::RemoveChanges {
+        ThreadMethod::RemoveEdits {
             thread: number,
             space,
-            changes,
+            edits,
         } => {
-            let removed = manager.coordination.remove_changes(
+            let removed = manager.coordination.remove_edits(
                 &**manager,
                 caller,
                 number,
                 space.as_ref(),
-                &changes,
+                &edits,
             );
-            Body::Changes(removed.await?)
+            Body::Edits(removed.await?)
         }
         ThreadMethod::LinkThread {
             space,
@@ -233,8 +233,8 @@ fn writes_review(method: &ThreadMethod) -> bool {
         | ThreadMethod::UnlinkThread { .. }
         | ThreadMethod::SwitchThread { .. }
         | ThreadMethod::CurrentThread { .. }
-        | ThreadMethod::AddChanges { .. }
-        | ThreadMethod::RemoveChanges { .. }
+        | ThreadMethod::AddEdits { .. }
+        | ThreadMethod::RemoveEdits { .. }
         | ThreadMethod::AwaitPost { .. } => false,
     }
 }
@@ -260,11 +260,11 @@ async fn write_review(
             post,
             attachments,
             code,
-            changes,
+            edits,
             ..
         } => {
             ensure!(
-                attachments.is_empty() && code.is_empty() && changes.is_empty(),
+                attachments.is_empty() && code.is_empty() && edits.is_empty(),
                 "a review reopens a finding with text alone"
             );
             (reviews.reopen_run_finding(&**manager, review, thread, post)).await
@@ -283,8 +283,8 @@ async fn write_review(
         | ThreadMethod::UnlinkThread { .. }
         | ThreadMethod::SwitchThread { .. }
         | ThreadMethod::CurrentThread { .. }
-        | ThreadMethod::AddChanges { .. }
-        | ThreadMethod::RemoveChanges { .. }
+        | ThreadMethod::AddEdits { .. }
+        | ThreadMethod::RemoveEdits { .. }
         | ThreadMethod::AwaitPost { .. } => {
             bail!("a review run only opens and reopens its findings")
         }
@@ -301,8 +301,8 @@ impl Checked for ThreadMethod {
             | Self::UnlinkThread { .. }
             | Self::SwitchThread { .. }
             | Self::CurrentThread { .. }
-            | Self::AddChanges { .. }
-            | Self::RemoveChanges { .. }
+            | Self::AddEdits { .. }
+            | Self::RemoveEdits { .. }
             | Self::AwaitPost { .. }
             | Self::OpenComment { .. } => Some(TargetCheck::Space),
             Self::OpenThread { .. }
@@ -356,7 +356,7 @@ impl Scoped for ThreadMethod {
             | ThreadMethod::UnlinkThread { space, .. }
             | ThreadMethod::SwitchThread { space, .. }
             | ThreadMethod::CurrentThread { space } => Some(space),
-            ThreadMethod::AddChanges { space, .. } | ThreadMethod::RemoveChanges { space, .. } => {
+            ThreadMethod::AddEdits { space, .. } | ThreadMethod::RemoveEdits { space, .. } => {
                 Some(caller.own_by_default(space))
             }
             ThreadMethod::ListThreads { space, .. } => Some(caller.own_by_default(space)),

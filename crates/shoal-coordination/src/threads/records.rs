@@ -7,7 +7,7 @@ use anyhow::{Context as _, Result};
 use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::{
-    changes::MAX_ENTRIES_BYTES,
+    edits::MAX_ENTRIES_BYTES,
     space_names::SpaceName,
     threads::{
         Finding, Holder, MAX_THREAD_BYTES, NewPost, Outcome, Post, Resolution, Sender, Side,
@@ -100,7 +100,7 @@ fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
         resolution,
         working: row.get("working")?,
         held: row.get("held")?,
-        changes: Vec::new(),
+        edits: Vec::new(),
     })
 }
 
@@ -162,7 +162,7 @@ fn post(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, Post)> {
         },
         files: Vec::new(),
         code: Vec::new(),
-        changes: Vec::new(),
+        edits: Vec::new(),
         in_chat: row.get("in_chat")?,
         forwarded_to,
         alert: match (row.get("alert_id")?, stored.alert_seq) {
@@ -183,16 +183,16 @@ pub(super) fn query(
     let mut threads = thread_rows(db, filter, params)?;
     let ids: Vec<i64> = threads.iter().map(|thread| thread.id).collect();
     let mut posts = posts_of(db, &ids)?;
-    let mut changes = crate::changes::records::entries(db, &ids, &speaking_times(&posts))?;
+    let mut edits = crate::edits::records::entries(db, &ids, &speaking_times(&posts))?;
     for thread in &mut threads {
         thread.posts = posts.remove(&thread.id).unwrap_or_default();
-        thread.changes = changes.remove(&thread.id).unwrap_or_default();
+        thread.edits = edits.remove(&thread.id).unwrap_or_default();
     }
     Ok(threads)
 }
 
 /// The rows of the threads `filter` keeps, with the parameters `params`,
-/// oldest first, without their posts and changes.
+/// oldest first, without their posts and edits.
 fn thread_rows(
     db: &Connection,
     filter: &str,
@@ -205,7 +205,7 @@ fn thread_rows(
 }
 
 /// When each thread's posts that speak were made, by thread, which its
-/// change entries fall between.
+/// edit entries fall between.
 fn speaking_times(posts: &HashMap<i64, Vec<Post>>) -> HashMap<i64, Vec<UnixTime>> {
     (posts.iter())
         .map(|(thread, posts)| {
@@ -216,19 +216,19 @@ fn speaking_times(posts: &HashMap<i64, Vec<Post>>) -> HashMap<i64, Vec<UnixTime>
 }
 
 /// The posts of each of the threads `threads`, oldest first, with the
-/// files each sent and the code and changes it points at.
+/// files each sent and the code and edits it points at.
 fn posts_of(db: &Connection, threads: &[i64]) -> Result<HashMap<i64, Vec<Post>>> {
     let found = post_rows(db, threads)?;
     let post_ids: Vec<i64> = found.iter().map(|(_, post)| post.id).collect();
     let mut files = post_files::of_posts(db, &post_ids)?;
     let mut code = crate::code::records::of_posts(db, &post_ids)?;
-    let mut changes = crate::changes::records::of_posts(db, &post_ids)?;
+    let mut edits = crate::edits::records::of_posts(db, &post_ids)?;
     let mut posts: HashMap<i64, Vec<Post>> = HashMap::new();
     for (thread, mut post) in found {
         name_forward(db, &mut post)?;
         post.files = files.remove(&post.id).unwrap_or_default();
         post.code = code.remove(&post.id).unwrap_or_default();
-        post.changes = changes.remove(&post.id).unwrap_or_default();
+        post.edits = edits.remove(&post.id).unwrap_or_default();
         posts.entry(thread).or_default().push(post);
     }
     Ok(posts)
@@ -246,7 +246,7 @@ fn name_forward(db: &Connection, post: &mut Post) -> Result<()> {
 }
 
 /// The rows of the posts of the threads `threads`, oldest first, each with
-/// its thread's ID, without the files, code and changes they name.
+/// its thread's ID, without the files, code and edits they name.
 fn post_rows(db: &Connection, threads: &[i64]) -> Result<Vec<(i64, Post)>> {
     Ok(db
         .prepare(&format!(
@@ -685,7 +685,7 @@ pub(super) fn set_holder(tx: &Write<'_>, id: i64, holder: Option<&ThreadSpace>) 
     if let Some(holder) = holder {
         add_holder(tx, id, &holder.id)?;
     }
-    crate::changes::records::drop_stale_switches(tx, id)
+    crate::edits::records::drop_stale_switches(tx, id)
 }
 
 /// Give the opener's role in the thread `id` to `opener`, none for the
@@ -769,7 +769,7 @@ fn write_resolution(tx: &Write<'_>, id: i64, resolution: Option<&Resolution>) ->
             Json::<ThreadRecord>::new(stored)
         ],
     )?;
-    crate::changes::records::drop_stale_switches(tx, id)
+    crate::edits::records::drop_stale_switches(tx, id)
 }
 
 /// The outcome the thread `id` records, none while it is open.
@@ -817,8 +817,8 @@ pub(super) fn set_link(tx: &Write<'_>, space: &SpaceId, id: i64, linked: bool) -
 /// Refuse `thread` once it takes more than one response carries, which
 /// rolls back the post that made it so. It is measured with every space it
 /// names at its longest name and number, since a rename or a renumbering
-/// of a space it names later changes what it takes, and with its change
-/// entries at their budget, since changes keep coming without a post.
+/// of a space it names later changes what it takes, and with its edit
+/// entries at their budget, since edits keep coming without a post.
 pub(super) fn ensure_fits(thread: &Thread) -> Result<()> {
     let posts = serde_json::to_vec(&at_longest(thread))?.len();
     anyhow::ensure!(
@@ -844,11 +844,11 @@ fn at_longest(thread: &Thread) -> Thread {
     if let Holder::Space(holder) = &mut thread.holder {
         longest(holder);
     }
-    thread.changes.clear();
+    thread.edits.clear();
     for post in &mut thread.posts {
         post.space.iter_mut().for_each(longest);
-        for change in &mut post.changes {
-            longest(&mut change.change.space);
+        for diff in &mut post.edits {
+            longest(&mut diff.edit.space);
         }
         if let Some(Holder::Space(to)) = &mut post.forwarded_to {
             longest(to);
@@ -894,7 +894,7 @@ pub(super) fn renumber(tx: &Write<'_>, id: i64, to: &SpaceId) -> Result<ItemNumb
             WHERE id=?1",
         params![id, to],
     )?;
-    crate::changes::records::drop_stale_switches(tx, id)?;
+    crate::edits::records::drop_stale_switches(tx, id)?;
     Ok(number)
 }
 
@@ -909,7 +909,7 @@ pub fn number_space(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) -> Result
     Ok(())
 }
 
-/// Delete the threads of the space `id`, with their posts and the changes
+/// Delete the threads of the space `id`, with their posts and the edits
 /// made for them, once this machine keeps no record of the space.
 pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     tx.execute(

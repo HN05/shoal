@@ -815,7 +815,7 @@ pub trait Records: Send + Sync {
     fn links(&self) -> &dyn LinkRecords;
     fn demos(&self) -> &dyn DemoRecords;
     fn jobs(&self) -> &dyn JobRecords;
-    fn changes(&self) -> &dyn ChangeRecords;
+    fn edits(&self) -> &dyn EditRecords;
     fn scope(&self) -> &dyn ScopeRecords;
     fn approvals(&self) -> &dyn ApprovalRecords;
     fn threads(&self) -> &dyn ThreadRecords;
@@ -944,7 +944,7 @@ pub trait JobRecords: Send + Sync {
 
 /// The records of the commands agents run.
 #[interface]
-pub trait ChangeRecords: Send + Sync {
+pub trait EditRecords: Send + Sync {
     /// Forget the commands the agent of the space `id` left running, which
     /// no hook reports the end of once it is idle.
     fn end_commands(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
