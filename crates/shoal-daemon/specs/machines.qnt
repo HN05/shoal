@@ -17,6 +17,10 @@ module machines {
 
   pure def other(m: str): str = if (m == "laptop") "desk" else "laptop"
 
+  // The numbers of a machine's moves, each with a ticket of its own, which
+  // bound the state space.
+  pure val MOVE_NUMBERS = 1.to(3)
+
   // A package on its way to the hub, and whether a hand-over sends it.
   type Upload = { from: str, handedOver: bool }
 
@@ -28,17 +32,20 @@ module machines {
     restores: bool,
     // The link to the hub, as the hub records it.
     link: bool,
-    // The move of its copy to the other machine, whether a claim of the
-    // running daemon carries its step, which attempt recorded it, whether
-    // its package left, and whether its stream is on its way to the other
-    // machine, which takes it once.
+    // The move of its copy to the other machine, its number, whether a
+    // claim of the running daemon carries its step, which attempt recorded
+    // it, whether its package left, and whether its stream is on its way to
+    // the other machine, which takes it once.
     move: MovePhase,
+    moveNumber: int,
     moveClaimed: bool,
     moveOwner: int,
     sent: bool,
     streaming: bool,
-    // Its import of the other machine's move.
+    // Its import of the other machine's move, and the number of the move
+    // whose ticket its claim carries.
     importing: Import,
+    claimFor: int,
     // Whether a claim carries an upload of its package to the hub.
     sending: bool,
     // Its hand-over of the space, whether it is leaving, its word that it
@@ -57,8 +64,8 @@ module machines {
 
   type Hub = {
     listed: str,
-    // The outcome of the ticket of each machine's move, by its source.
-    ticket: str -> Ticket,
+    // The outcome of each move's ticket, by its source and number.
+    ticket: (str, int) -> Ticket,
     // The hand-over of the space from each machine.
     handover: str -> H::Handover,
     // The package the hub keeps: the machine that sent it, and its state.
@@ -75,8 +82,8 @@ module machines {
   // A linked machine without a copy of the space.
   pure val NO_COPY: Machine = {
     here: Gone, runs: false, restores: false, link: true,
-    move: NoMove, moveClaimed: false, moveOwner: 0, sent: false, streaming: false,
-    importing: NoImport, sending: false,
+    move: NoMove, moveNumber: 0, moveClaimed: false, moveOwner: 0, sent: false,
+    streaming: false, importing: NoImport, claimFor: 0, sending: false,
     handing: H::Idle, leaving: false, word: false, releasing: false,
     retireDue: false, unretired: false,
   }
@@ -85,7 +92,8 @@ module machines {
     mc' = MACHINES.mapBy(m => if (m == "laptop") { ...NO_COPY, here: Live, runs: true } else NO_COPY),
     hub' = {
       listed: "laptop",
-      ticket: MACHINES.mapBy(_ => Unsettled),
+      // Number 0 stands for no move, whose ticket nothing claims.
+      ticket: tuples(MACHINES, 0.to(3)).mapBy(_ => Unsettled),
       handover: MACHINES.mapBy(_ => H::NO_HANDOVER),
       keptBy: NONE,
       keptState: P::Kept,
@@ -95,6 +103,9 @@ module machines {
   }
 
   def at(m: str): Machine = mc.get(m)
+
+  // The ticket of the latest move of `s`.
+  def ownTicket(s: str): Ticket = hub.ticket.get((s, at(s).moveNumber))
 
   // A step that changes the machines and the hub, and ends nothing.
   action becomes(machines: str -> Machine, h: Hub): bool = all {
@@ -128,10 +139,9 @@ module machines {
   }
 
   // Attempt `a` records the move of a copy this machine is not importing,
-  // waiting for its agent's turn or under its worker's claim at once
-  // (`records::insert`, `records::wait`). An import of the space's earlier
-  // move to the other machine ends first, since its claim carries that
-  // move's ticket.
+  // under a ticket of its own, waiting for its agent's turn or under its
+  // worker's claim at once (`records::insert`, `records::wait`). The other
+  // machine may still claim with an earlier move's ticket.
   action moveStarts(s: str, a: int, waits: bool): bool = all {
     val x = at(s)
     all {
@@ -139,14 +149,15 @@ module machines {
       x.here != Gone,
       x.importing == NoImport,
       handsNothing(x),
-      at(other(s)).importing == NoImport,
-      becomes(mc.set(s, { ...x,
+      MOVE_NUMBERS.contains(x.moveNumber + 1),
+      machineBecomes(s, { ...x,
         move: if (x.here == Record) Delivering else if (waits) WaitingForTurn else Packing,
+        moveNumber: x.moveNumber + 1,
         moveClaimed: not(waits),
         moveOwner: a,
         sent: false,
         streaming: false,
-      }), { ...hub, ticket: hub.ticket.set(s, Unsettled) }),
+      }),
     }
   }
 
@@ -205,7 +216,8 @@ module machines {
       x.here == Gone,
       x.importing == NoImport,
       becomes(mc.set(s, { ...at(s), streaming: false })
-          .set(d, { ...x, here: Record, importing: Claiming }), hub),
+          .set(d, { ...x, here: Record, importing: Claiming, claimFor: at(s).moveNumber }),
+        hub),
     }
   }
 
@@ -215,7 +227,8 @@ module machines {
   // `claim_moved`).
   action destinationClaims(d: str, answered: bool): bool = all {
     val x = at(d)
-    val t = hub.ticket.get(other(d))
+    val key = (other(d), x.claimFor)
+    val t = hub.ticket.get(key)
     all {
       x.importing == Claiming,
       serving(x),
@@ -224,7 +237,7 @@ module machines {
         else machineBecomes(d, x)
       else becomes(
         mc.set(d, { ...x, importing: if (answered) Stood else Claiming }),
-        { ...hub, ticket: hub.ticket.set(other(d), Claimed), listed: d }),
+        { ...hub, ticket: hub.ticket.set(key, Claimed), listed: d }),
     }
   }
 
@@ -247,7 +260,8 @@ module machines {
       x.move == Delivering,
       x.moveClaimed,
       serving(x),
-      d.importing == Stood or (d.here == Live and hub.ticket.get(s) == Claimed),
+      (d.importing == Stood and d.claimFor == x.moveNumber)
+        or (d.here == Live and ownTicket(s) == Claimed),
       machineBecomes(s, { ...x, move: afterEvent(x.move, DestinationHas) }),
     }
   }
@@ -261,8 +275,8 @@ module machines {
       x.moveClaimed,
       x.sent,
       serving(x),
-      d.importing == NoImport,
-      hub.ticket.get(s) != Claimed,
+      not(d.importing != NoImport and d.claimFor == x.moveNumber),
+      ownTicket(s) != Claimed,
       machineBecomes(s, { ...staysHere(x), sent: false, streaming: false }),
     }
   }
@@ -282,14 +296,15 @@ module machines {
   // (`settle_record_moves`), which a claim of its own carries.
   action settles(s: str): bool = all {
     val x = at(s)
-    val settled = settleTicket(hub.ticket.get(s))
+    val key = (s, x.moveNumber)
+    val settled = settleTicket(hub.ticket.get(key))
     all {
       x.move == Settling,
       x.moveClaimed or x.here == Record,
       serving(x),
       becomes(
         mc.set(s, if (settled._1) { ...x, move: Delivered } else staysHere(x)),
-        { ...hub, ticket: hub.ticket.set(s, settled._2) }),
+        { ...hub, ticket: hub.ticket.set(key, settled._2) }),
     }
   }
 
@@ -360,12 +375,22 @@ module machines {
     becomes(mc.set(m, { ...at(m), here: Live, restores: true }), { ...hub, listed: m }),
   }
 
+  // Whether `m` holds the space: a copy or record of it, but for an import
+  // whose claim the hub refuses, since its move's source settled, and a
+  // source whose move the other machine claimed, which ends it.
+  def holds(m: str): bool = and {
+    at(m).here != Gone,
+    not(at(m).importing == Claiming
+      and not(claimStands(hub.ticket.get((other(m), at(m).claimFor))))),
+    not(at(m).move != NoMove and ownTicket(m) == Claimed),
+  }
+
   // Retention forgets a record the directory no longer lists. The space
-  // ends once the hub lists it nowhere and keeps no package of it; a copy
-  // left on a machine it was taken over from retires there.
+  // ends with the last record of it, once the hub lists it nowhere and
+  // keeps no package of it.
   action expires(m: str): bool = all {
     val x = at(m)
-    val last = hub.listed == NONE and hub.keptBy == NONE
+    val last = hub.listed == NONE and hub.keptBy == NONE and not(holds(other(m)))
     all {
       x.here == Record,
       x.move == NoMove,
@@ -801,13 +826,14 @@ module machines {
   // The machines that a claim the hub took names, while that claim's
   // import has not ended: a move's ticket and a hand-over's import.
   def claimants: Set[str] = MACHINES.filter(d =>
-    (hub.ticket.get(other(d)) == Claimed and at(d).importing != NoImport)
+    (hub.ticket.get((other(d), at(d).claimFor)) == Claimed and at(d).importing != NoImport)
       or MACHINES.exists(f =>
         hub.handover.get(f).state == H::Importing and hub.handover.get(f).to == d))
 
-  // The hub names at most one owner of the space: each claim it took names
-  // the machine its directory lists the space under.
-  val hubNamesOneOwner = claimants.forall(d => d == hub.listed)
+  // The hub names at most one owner of the space: while its directory
+  // lists the space, each claim it took names that machine. A machine that
+  // claimed the space may remove it before its import's answer arrives.
+  val hubNamesOneOwner = hub.listed == NONE or claimants.forall(d => d == hub.listed)
 
   // At most one machine runs the space's agent: the one the directory
   // lists it under. A machine the hub cannot reach, or that has yet to
@@ -1025,6 +1051,66 @@ module machines {
       .then(continued("laptop", true))
       .then(reports("desk"))
       .expect(hub.listed == "desk" and hub.keptBy == NONE and invariants)
+
+  // The desk the hub continued a hand-over on may remove the space before
+  // its answer arrives; the answer then moves the hand-over to claimed, and
+  // the laptop retires its copy.
+  run aRemovalBeforeTheHandOversAnswerTest =
+    init
+      .then(begins("laptop"))
+      .then(uploadBegins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(leaves("laptop"))
+      .then(wordArrives("laptop", true))
+      .then(continues("laptop"))
+      .then(imports("laptop"))
+      .then(removes("desk"))
+      .expect(hub.listed == NONE and invariants)
+      .then(continued("laptop", true))
+      .then(stays("laptop"))
+      .then(retires("laptop"))
+      .expect(at("laptop").here == Record and at("desk").here == Record and invariants)
+
+  // A move has a ticket of its own: the laptop moves again while the desk
+  // still claims with the ticket the first move's settle fenced, which the
+  // hub refuses, and the second move ends on the desk.
+  run aNewMoveGoesOnBesideAStaleClaimTest =
+    init
+      .then(moveStarts("laptop", 1, false))
+      .then(packs("laptop"))
+      .then(delivers("laptop"))
+      .then(destinationRecords("desk"))
+      .then(hearsNothing("laptop"))
+      .then(settles("laptop"))
+      .then(moveStarts("laptop", 1, false))
+      .then(packs("laptop"))
+      .then(destinationClaims("desk", true))
+      .expect(at("desk").here == Gone and invariants)
+      .then(delivers("laptop"))
+      .then(destinationRecords("desk"))
+      .then(destinationClaims("desk", true))
+      .then(destinationOpens("desk"))
+      .then(hearsArrived("laptop"))
+      .then(sourceEnds("laptop"))
+      .expect(at("desk").runs and at("laptop").here == Gone and hub.listed == "desk"
+        and invariants)
+
+  // A space ends only with its last record: once the desk's record of a
+  // space it took over expires, the laptop's retired record still reopens.
+  run aRetiredRecordOutlivesTheTakeoversEndTest =
+    init
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(linkDrops("laptop"))
+      .then(takesOver("desk"))
+      .then(reports("desk"))
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .then(removes("desk"))
+      .then(expires("desk"))
+      .expect(not(ended) and mayRestore("laptop"))
+      .then(restores("laptop"))
+      .expect(at("laptop").here == Live and hub.listed == "laptop" and invariants)
 
   // #4690: a move recorded while its machine was dark keeps that machine's
   // copy from retiring once the link opens, so both machines run the
