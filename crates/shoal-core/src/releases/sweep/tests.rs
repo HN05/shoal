@@ -40,7 +40,7 @@ fn a_copy_stays_while_its_lock_is_held_and_goes_once_released() {
     let used = copy(temp.path(), "0.15.4-0123456789ab");
     let unused = copy(temp.path(), "0.15.3-ba9876543210");
     let lock = File::open(used.join(LOCK)).unwrap();
-    fs2::FileExt::lock_shared(&lock).unwrap();
+    lock.lock_shared().unwrap();
 
     let removed = sweep_away(&releases, &unused);
     assert_eq!(removed, ["0.15.3-ba9876543210"]);
@@ -130,7 +130,7 @@ fn what_keeps_a_copy_is_read_only_once_one_could_go() {
     let releases = Releases::new(temp.path().to_owned());
     let used = copy(temp.path(), "0.20.6-82e5d4546e2d");
     let lock = File::open(used.join(LOCK)).unwrap();
-    fs2::FileExt::lock_shared(&lock).unwrap();
+    lock.lock_shared().unwrap();
 
     let removed = releases
         .sweep_keeping(SystemTime::now(), || {

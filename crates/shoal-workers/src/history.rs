@@ -44,7 +44,7 @@ impl History {
             .truncate(false)
             .write(true)
             .open(path.with_extension("json.lock"))?;
-        fs2::FileExt::lock_exclusive(&lock)?;
+        lock.lock()?;
         let mut history = Self::load(paths);
         change(&mut history);
         history.save(paths)

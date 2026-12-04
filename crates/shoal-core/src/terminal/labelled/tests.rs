@@ -11,7 +11,7 @@ use tempfile::TempDir;
 /// Whether another process could take the lock at `path` now.
 fn free(path: &Path) -> Result<bool> {
     let file = OpenOptions::new().write(true).open(path)?;
-    Ok(fs2::FileExt::try_lock_exclusive(&file).is_ok())
+    Ok(file.try_lock().is_ok())
 }
 
 #[tokio::test]

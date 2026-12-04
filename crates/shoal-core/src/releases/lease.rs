@@ -137,7 +137,7 @@ fn lock_shared(copy: &Path) -> io::Result<Option<File>> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
-    fs2::FileExt::lock_shared(&lock)?;
+    lock.lock_shared()?;
     // The sweep moves a copy aside before it lets go of the lock, so a lock
     // this waited for may belong to a copy that is gone.
     let held = lock.metadata()?;

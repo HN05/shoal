@@ -6,7 +6,10 @@ use super::{
 use crate::paths::StateFiles;
 use crate::{paths::Paths, protocol::timing, tools::Tool};
 use anyhow::{Context, Result, ensure};
-use std::{fs::File, io};
+use std::{
+    fs::{File, TryLockError},
+    io,
+};
 use tokio::time::{Instant, sleep};
 
 pub(super) async fn stop(paths: &Paths, platform: Platform) -> Result<()> {
@@ -45,9 +48,9 @@ async fn await_exit(paths: &Paths, signaled: bool) -> Result<Option<File>> {
     };
     let deadline = Instant::now() + SERVICE_STOP_TIMEOUT;
     loop {
-        match fs2::FileExt::try_lock_exclusive(&file) {
+        match file.try_lock() {
             Ok(()) => return Ok(Some(file)),
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+            Err(TryLockError::WouldBlock) => {
                 ensure!(
                     signaled,
                     "service manager could not signal the running daemon; service left loaded; retry shoal daemon stop"
@@ -58,7 +61,9 @@ async fn await_exit(paths: &Paths, signaled: bool) -> Result<Option<File>> {
                 );
                 sleep(timing::DAEMON_POLL_INTERVAL).await;
             }
-            Err(error) => return Err(error).context("check daemon ownership lock"),
+            Err(TryLockError::Error(error)) => {
+                return Err(error).context("check daemon ownership lock");
+            }
         }
     }
 }

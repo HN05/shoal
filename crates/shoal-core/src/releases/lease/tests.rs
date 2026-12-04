@@ -37,7 +37,7 @@ fn a_lease_runs_a_locked_copy_of_its_build() {
     let name = copy_of(&lease).file_name().unwrap().to_str().unwrap();
     assert!(name.starts_with("1.2.3-"), "{name}");
     let contender = File::open(copy_of(&lease).join(LOCK)).unwrap();
-    assert!(fs2::FileExt::try_lock_exclusive(&contender).is_err());
+    assert!(contender.try_lock().is_err());
 
     let again = releases.lease(&executable).unwrap().unwrap();
     assert_eq!(again.executable, lease.executable);

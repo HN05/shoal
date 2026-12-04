@@ -516,7 +516,7 @@ fn lock_trust_config(config: &std::path::Path) -> Result<std::fs::File> {
         .truncate(false)
         .mode(0o600)
         .open(path)?;
-    fs2::FileExt::lock_exclusive(&lock)?;
+    lock.lock()?;
     Ok(lock)
 }
 

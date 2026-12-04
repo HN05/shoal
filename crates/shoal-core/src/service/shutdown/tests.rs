@@ -7,7 +7,7 @@ fn owned_daemon(root: &std::path::Path) -> Result<(Paths, File)> {
     let paths = Paths::for_test(root);
     fs::create_dir_all(&paths.state)?;
     let owner = File::create(paths.daemon_lock())?;
-    fs2::FileExt::lock_exclusive(&owner)?;
+    owner.lock()?;
     Ok((paths, owner))
 }
 
@@ -42,11 +42,11 @@ async fn ownership_lock_child() -> Result<()> {
     assert_pending(&mut waiting).await;
     tokio::time::advance(timing::WORKSPACE_STOP_TIMEOUT).await;
     assert_pending(&mut waiting).await;
-    fs2::FileExt::unlock(&owner)?;
+    owner.unlock()?;
     let drained = waiting.await?.context("expected ownership lock")?;
-    assert!(fs2::FileExt::try_lock_exclusive(&owner).is_err());
+    assert!(owner.try_lock().is_err());
     drop(drained);
-    fs2::FileExt::try_lock_exclusive(&owner)?;
+    owner.try_lock()?;
     Ok(())
 }
 
@@ -126,7 +126,7 @@ elif args[0] in ('bootout', 'stop'):
             "job stopped before signaling daemon"
         );
         fs::write(root.join("drained"), "")?;
-        fs2::FileExt::unlock(&owner)?;
+        owner.unlock()?;
         stopping.await??;
         let calls = fs::read_to_string(root.join("calls"))?;
         let operations: Vec<_> = calls

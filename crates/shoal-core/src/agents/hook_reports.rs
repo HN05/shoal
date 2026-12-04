@@ -5,7 +5,7 @@
 //! arrives.
 use crate::paths::StateFiles;
 use std::{
-    fs::{self, File},
+    fs::{self, File, TryLockError},
     io::{self, Read as _},
     os::unix::fs::MetadataExt as _,
     path::{Path, PathBuf},
@@ -153,7 +153,7 @@ const DELIVERED_LOCK: &str = ".delivered.lock";
 /// The lock at `path` on the mark of the latest report delivered, held.
 fn lock_mark(path: &Path) -> io::Result<Lock> {
     let lock = File::create(path)?;
-    fs2::FileExt::lock_exclusive(&lock)?;
+    lock.lock()?;
     Ok(Lock(lock))
 }
 
@@ -165,7 +165,7 @@ struct Lock(File);
 
 impl Drop for Lock {
     fn drop(&mut self) {
-        let _ = fs2::FileExt::unlock(&self.0);
+        let _ = self.0.unlock();
     }
 }
 
@@ -208,7 +208,7 @@ fn locked_copy(directory: &Path, kept: &Kept) -> io::Result<tempfile::NamedTempF
     let mut copy = tempfile::Builder::new()
         .prefix(HIDDEN)
         .tempfile_in(directory)?;
-    fs2::FileExt::lock_exclusive(copy.as_file())?;
+    copy.as_file().lock()?;
     serde_json::to_writer(copy.as_file_mut(), kept)?;
     Ok(copy)
 }
@@ -328,12 +328,10 @@ fn lock_left(path: &Path) -> io::Result<Held> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Held::Gone),
         Err(error) => return Err(error),
     };
-    let lock = match fs2::FileExt::try_lock_exclusive(&file) {
+    let lock = match file.try_lock() {
         Ok(()) => Lock(file),
-        Err(error) if error.kind() == fs2::lock_contended_error().kind() => {
-            return Ok(Held::Sending(file));
-        }
-        Err(error) => return Err(error),
+        Err(TryLockError::WouldBlock) => return Ok(Held::Sending(file)),
+        Err(TryLockError::Error(error)) => return Err(error),
     };
     let held = lock.0.metadata()?;
     let current = match fs::metadata(path) {

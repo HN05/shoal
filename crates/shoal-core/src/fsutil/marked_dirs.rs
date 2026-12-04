@@ -15,7 +15,7 @@ pub(crate) fn create_marked_dir(root: &Path, owner: &str) -> io::Result<()> {
     // Creators in any process take turns on the parent, so none finds a
     // directory another has created but not yet marked.
     let creating = fs::File::open(parent)?;
-    fs2::FileExt::lock_exclusive(&creating)?;
+    creating.lock()?;
     match fs::create_dir(root) {
         Ok(()) => fs::write(root.join(OWNER_MARKER), format!("{owner}\n")),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),

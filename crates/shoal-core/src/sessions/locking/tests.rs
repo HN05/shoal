@@ -14,11 +14,9 @@ async fn socket_aliases_share_an_exclusive_lock_across_states() -> Result<()> {
     std::fs::write(&path, "")?;
     let _guard = for_server(&server).await?;
     let contender = open(&lock_path(&alias)?)?;
-    assert_eq!(
-        fs2::FileExt::try_lock_exclusive(&contender)
-            .expect_err("another state cannot interleave ownership changes")
-            .kind(),
-        std::io::ErrorKind::WouldBlock
+    assert!(
+        matches!(contender.try_lock(), Err(std::fs::TryLockError::WouldBlock)),
+        "another state cannot interleave ownership changes"
     );
     Ok(())
 }
@@ -32,6 +30,6 @@ async fn independent_servers_do_not_block_each_other_even_without_a_socket() -> 
     std::fs::write(lock_path(&second)?, "")?;
     let _guard = for_server(&first).await?;
     let contender = open(&lock_path(&second)?)?;
-    fs2::FileExt::try_lock_exclusive(&contender)?;
+    contender.try_lock()?;
     Ok(())
 }

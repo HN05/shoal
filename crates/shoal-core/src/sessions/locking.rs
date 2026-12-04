@@ -13,7 +13,7 @@ pub(super) async fn for_server(socket: &Path) -> Result<File> {
     let path = lock_path(socket)?;
     tokio::task::spawn_blocking(move || {
         let file = open(&path)?;
-        fs2::FileExt::lock_exclusive(&file)?;
+        file.lock()?;
         Ok(file)
     })
     .await?

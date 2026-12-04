@@ -267,11 +267,9 @@ fn failed_zmx_handoffs_exclude_cross_state_reassignment() -> anyhow::Result<()> 
             home.join("handoff-cleanup-paused").exists()
         });
         let shared = fs::File::open(home.join("zmx.shoal-ownership.lock"))?;
-        assert_eq!(
-            fs2::FileExt::try_lock_exclusive(&shared)
-                .expect_err("failed handoff must exclude reassignment")
-                .kind(),
-            std::io::ErrorKind::WouldBlock
+        assert!(
+            matches!(shared.try_lock(), Err(std::fs::TryLockError::WouldBlock)),
+            "failed handoff must exclude reassignment"
         );
         let fields: Value = serde_json::from_slice(&fs::read(home.join("handoff-session.json"))?)?;
         let session = fields["name"]
@@ -359,11 +357,9 @@ fn zmx_reassignment_waits_for_another_states_verified_close() -> anyhow::Result<
         home.join("zmx-owner-check-paused").exists()
     });
     let shared = fs::File::open(home.join("zmx.shoal-ownership.lock"))?;
-    assert_eq!(
-        fs2::FileExt::try_lock_exclusive(&shared)
-            .expect_err("verified close must exclude cross-state reassignment")
-            .kind(),
-        std::io::ErrorKind::WouldBlock
+    assert!(
+        matches!(shared.try_lock(), Err(std::fs::TryLockError::WouldBlock)),
+        "verified close must exclude cross-state reassignment"
     );
     let mut agent = Shortcut {
         fixture: &other,

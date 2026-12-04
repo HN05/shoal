@@ -1,6 +1,6 @@
 //! Removing the release copies no wrapper runs from.
 use std::{
-    fs::{self, File},
+    fs::{self, File, TryLockError},
     io,
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
@@ -138,10 +138,10 @@ fn lock_unused(copy: &Path) -> io::Result<Option<File>> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
-    match fs2::FileExt::try_lock_exclusive(&lock) {
+    match lock.try_lock() {
         Ok(()) => Ok(Some(lock)),
-        Err(error) if error.kind() == fs2::lock_contended_error().kind() => Ok(None),
-        Err(error) => Err(error),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error),
     }
 }
 

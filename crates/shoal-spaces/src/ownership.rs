@@ -41,7 +41,7 @@ impl Ownership {
             }
             None => (open_lock(paths)?, None),
         };
-        fs2::FileExt::try_lock_exclusive(&lock)
+        lock.try_lock()
             .context("a daemon already owns this state directory")?;
         if let Err(error) = daemon_owner::record(&lock) {
             log!("record the daemon's process in its lock: {error:#}");

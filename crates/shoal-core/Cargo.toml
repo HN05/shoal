@@ -21,7 +21,6 @@ base64.workspace = true
 crypto_box = { version = "0.9", features = ["std"] }
 crypto_secretbox = { version = "0.1", features = ["std"] }
 form_urlencoded = "1"
-fs2 = "0.4"
 futures-util.workspace = true
 gix = { version = "0.90", default-features = false, features = ["sha1", "sha256"] }
 # The fixtures write the index of the repositories they build.

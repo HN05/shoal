@@ -57,7 +57,7 @@ async fn lock(path: PathBuf) -> Result<File> {
             .truncate(false)
             .open(&path)
             .with_context(|| format!("open terminal group lock {}", path.display()))?;
-        fs2::FileExt::lock_exclusive(&file)
+        file.lock()
             .with_context(|| format!("lock terminal group lock {}", path.display()))?;
         Ok(file)
     })

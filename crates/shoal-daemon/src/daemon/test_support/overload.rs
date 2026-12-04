@@ -81,7 +81,7 @@ pub async fn fixture() -> (
     let process_file_guard = tokio::task::spawn_blocking({
         let process_file = process_file;
         move || {
-            fs2::FileExt::lock_exclusive(&process_file).unwrap();
+            process_file.lock().unwrap();
             process_file
         }
     })

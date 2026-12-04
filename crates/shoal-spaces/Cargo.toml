@@ -16,7 +16,6 @@ test-support = []
 
 [dependencies]
 anyhow.workspace = true
-fs2 = "0.4"
 futures-util.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
 serde.workspace = true

@@ -4,7 +4,7 @@
 //! leaves the user's own config directory to the installed Shoal. What the
 //! settings are, and which writes are valid, `config` decides.
 use std::{
-    fs,
+    fs::{self, TryLockError},
     path::{Path, PathBuf},
 };
 
@@ -53,7 +53,7 @@ pub(crate) fn edit_held(
 /// Hold `path`'s edit lock while the returned file lives.
 pub(crate) fn lock(path: &Path) -> Result<fs::File> {
     let file = lock_file(path)?;
-    fs2::FileExt::lock_exclusive(&file)?;
+    file.lock()?;
     Ok(file)
 }
 
@@ -61,10 +61,10 @@ pub(crate) fn lock(path: &Path) -> Result<fs::File> {
 /// it is held.
 pub(crate) fn try_lock(path: &Path) -> Result<Option<fs::File>> {
     let file = lock_file(path)?;
-    match fs2::FileExt::try_lock_exclusive(&file) {
+    match file.try_lock() {
         Ok(()) => Ok(Some(file)),
-        Err(error) if error.kind() == fs2::lock_contended_error().kind() => Ok(None),
-        Err(error) => Err(error.into()),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error.into()),
     }
 }
 
