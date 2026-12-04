@@ -11,7 +11,7 @@ use super::{
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
     decorate::{Completion, Target, completion_of},
-    settings::layered_settings,
+    settings::{layered_settings, with_repository_triggers},
     typed::{RestoreAction, Typed, typed_acting, up_to_cursor},
     values::{Fixed, permission_assignments},
 };
@@ -1050,4 +1050,20 @@ fn issues_complete_only_for_the_repository_the_command_targets() {
     assert!(offers_own_issues(Some(&own), None));
     assert!(offers_own_issues(Some(&own), Some(&own)));
     assert!(!offers_own_issues(Some(&own), Some(&other)));
+}
+
+#[test]
+fn triggers_complete_from_the_repositorys_config_not_a_worktrees() {
+    let global = Config::from_toml("[triggers.nightly]\non = 'timer'\nevery = '24h'\n").unwrap();
+    let layer = |name: &str| ConfigLayers {
+        worktree_file: crate::config::repo::parse(&format!(
+            "[triggers.{name}]\non = 'timer'\nevery = '1h'\n"
+        ))
+        .unwrap(),
+        ..Default::default()
+    };
+    // A branch's worktree renamed the trigger its registered checkout runs.
+    let worktree = layered_settings(&global, &layer("renamed"));
+    let settings = with_repository_triggers(worktree, &global, &layer("triage"));
+    assert_eq!(settings.names.triggers, ["nightly", "triage"]);
 }

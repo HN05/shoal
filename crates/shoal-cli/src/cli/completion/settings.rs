@@ -86,30 +86,52 @@ impl Typed {
         };
         // Modes and rules may be defined only by the files beside it.
         let global = Config::load_with_templates(&paths).unwrap_or_default();
-        let mut layers = ConfigLayers::default();
-        if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-        {
-            let layer = runtime.block_on(live(async {
-                let target = self.config_target(&paths).await?;
-                crate::client::config::config_layers(&paths, target).await
-            }));
-            if let Ok(found) = layer {
-                layers = found;
-            }
+        let (layers, trigger_layers) = self.read_layers(&paths).unwrap_or_default();
+        let settings = layered_settings(&global, &layers);
+        match trigger_layers {
+            Some(repository) => with_repository_triggers(settings, &global, &repository),
+            None => settings,
         }
-        layered_settings(&global, &layers)
     }
+
+    /// The layers of the config completion reads, and, where they are a
+    /// workspace's, its repository's, whose triggers run.
+    fn read_layers(&self, paths: &CommandPaths) -> Option<(ConfigLayers, Option<ConfigLayers>)> {
+        let runtime = (tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build())
+        .ok()?;
+        let read = runtime.block_on(live(async {
+            let targets = self.config_target(paths).await?;
+            let layers = crate::client::config::config_layers(paths, targets.config).await?;
+            let triggers = match targets.triggers {
+                Some(target) => Some(crate::client::config::config_layers(paths, target).await?),
+                None => None,
+            };
+            anyhow::Ok((layers, triggers))
+        }));
+        read.ok()
+    }
+}
+
+/// Whose config completion reads, and whose triggers.
+struct ConfigTargets {
+    config: ConfigTarget,
+    /// The repository whose registered checkout's triggers run, where it
+    /// is not `config`, as for a workspace, whose worktree may change them.
+    triggers: Option<ConfigTarget>,
 }
 
 impl Typed {
     /// Whose config completion reads: the repository `--repo` names, else
     /// the typed or current workspace's, else the registered checkout's
     /// the shell is in.
-    async fn config_target(&self, paths: &CommandPaths) -> anyhow::Result<ConfigTarget> {
+    async fn config_target(&self, paths: &CommandPaths) -> anyhow::Result<ConfigTargets> {
         if let Some(repository) = self.repository_target()? {
-            return Ok(repository);
+            return Ok(ConfigTargets {
+                config: repository,
+                triggers: None,
+            });
         }
         let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
         let context = WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
@@ -122,10 +144,18 @@ impl Typed {
             // Command names remain available from cwd while a typed
             // workspace is incomplete or unknown.
             .or_else(|| context.resolve(None, Scoping::Unscoped, ScopeOrder::AfterDirectory));
-        match workspace {
-            Some(workspace) => Ok(ConfigTarget::Space(SpaceSelector::id(&workspace.id))),
-            None => self.checkout_target(paths).await,
-        }
+        Ok(match workspace {
+            Some(workspace) => ConfigTargets {
+                config: ConfigTarget::Space(SpaceSelector::id(&workspace.id)),
+                triggers: Some(ConfigTarget::Repository(
+                    workspace.repository_id().clone().into(),
+                )),
+            },
+            None => ConfigTargets {
+                config: self.checkout_target(paths).await?,
+                triggers: None,
+            },
+        })
     }
 
     /// The registered repository whose checkout the shell is in, as
@@ -210,12 +240,33 @@ fn configured_names(global: &Config, settings: &Effective) -> ConfiguredNames {
         secrets: secrets.map(|(name, _)| name.clone()).collect(),
         simulator_profiles: simulators.profiles.keys().cloned().collect(),
         demos: settings.demos.keys().cloned().collect(),
-        triggers: (global.triggers().into_keys())
-            .chain(settings.triggers.keys().cloned())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect(),
+        triggers: trigger_names(global, Some(settings)),
     }
+}
+
+/// `settings` with the triggers of the repository whose registered
+/// checkout's config `repository` layers, which the daemon runs, in place
+/// of a worktree's.
+pub(super) fn with_repository_triggers(
+    mut settings: Settings,
+    global: &Config,
+    repository: &ConfigLayers,
+) -> Settings {
+    let resolved = global.resolve(repository).ok();
+    settings.names.triggers = trigger_names(global, resolved.as_ref());
+    settings
+}
+
+/// The global config's triggers and those `repository` resolves.
+fn trigger_names(global: &Config, repository: Option<&Effective>) -> Vec<String> {
+    let repository = repository
+        .into_iter()
+        .flat_map(|settings| settings.triggers.keys().cloned());
+    (global.triggers().into_keys())
+        .chain(repository)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 
 /// The keys of the options `layers` resolve over `global`, none while they
