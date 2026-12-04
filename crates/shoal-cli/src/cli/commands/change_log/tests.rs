@@ -19,6 +19,9 @@ fn a_resumed_dump_reads_on_after_its_last_entry_in_the_space_it_read() {
         &["daemon", "dump", "-s3"],
         &["daemon", "dump", "--space", "3", "--since", "2"],
         &["daemon", "dump", "--space=3"],
+        &["daemon", "dump", "--pr", "21"],
+        &["daemon", "dump", "--issue=4117"],
+        &["daemon", "dump", "-i", "4117"],
     ] {
         assert_eq!(resumed_in_worker(given), expected, "given {given:?}");
     }

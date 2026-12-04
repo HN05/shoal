@@ -1,4 +1,5 @@
 //! `shoal daemon dump`: the store's change log, as JSON lines.
+use crate::cli::args::space_arg::ItemSpace;
 use std::ffi::OsString;
 
 use anyhow::Result;
@@ -54,6 +55,8 @@ fn resumed(
         return arguments;
     };
     let arguments = without_option(arguments, "-s");
+    let arguments = (ItemSpace::FLAGS.iter())
+        .fold(arguments, |arguments, flag| without_option(arguments, flag));
     replace_option(arguments, "--space", &space.to_string())
 }
 

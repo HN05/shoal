@@ -113,6 +113,10 @@ pub struct ItemSpace {
 }
 
 impl ItemSpace {
+    /// The flags as a command line spells them, which a handover that names
+    /// the resolved space instead drops.
+    pub const FLAGS: [&str; 3] = ["--pr", "--issue", "-i"];
+
     /// The space `given`, else the one these flags name. Refuses both, since
     /// the flags stand in for the space argument.
     pub fn or(self, given: Option<SpaceArg>) -> Result<Option<SpaceArg>> {

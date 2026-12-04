@@ -1,4 +1,5 @@
 //! `shoal demo start`.
+use crate::cli::args::space_arg::ItemSpace;
 use crate::cli::args::space_arg::SpaceArg;
 use std::ffi::OsString;
 
@@ -86,6 +87,7 @@ fn resume_arguments(
     let end = (arguments.iter().position(|argument| argument == "--")).unwrap_or(arguments.len());
     let command = arguments.split_off(end);
     let kept = without_option(without_option(arguments, "--workspace"), "-w");
+    let kept = (ItemSpace::FLAGS.iter()).fold(kept, |kept, flag| without_option(kept, flag));
     let kept = without_option(kept, "--launch");
     let named = vec![
         "--workspace".into(),
