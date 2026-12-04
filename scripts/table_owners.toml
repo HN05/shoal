@@ -200,6 +200,7 @@ shoal-store = [
     "dictionaries",
     "journal_pruned",
     "log",
+    "log_blocks",
     "schema_versions",
     "space_events",
 ]
