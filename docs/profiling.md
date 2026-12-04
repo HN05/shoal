@@ -1,8 +1,8 @@
 # Profiling
 
 This file covers the contributor tools that measure where Shoal and its tests
-spend time, alone and under load. The user documentation leaves the tools
-out.
+spend time, alone and under load, and where the daemon's memory goes. The user
+documentation leaves the tools out.
 
 ## Commands
 
@@ -61,6 +61,44 @@ Every daemon keeps its last slow units of work in memory, whether or not
 where their time went, which shows what made a slow moment in real use slow.
 [The slow record](design/daemon.md#slow-record) says what a unit is and what
 it tallies.
+
+## Memory
+
+`python3 scripts/profile_memory.py` shows where a running daemon's resident
+memory sits, and stops nothing. It splits that memory into mimalloc's arenas,
+which hold the heap, 64 KiB slabs outside them, thread stacks, files and the
+rest. `--holders` counts the JSON objects in each region by the key path that
+opens them, which names the records that fill it. A freed block keeps its
+bytes until it is reused, so freed copies count too. `--help` shows its
+options.
+
+The script needs only Python's standard library, so
+`ssh <host> python3 -I - --pid <pid> < scripts/profile_memory.py` profiles
+another machine's daemon. Run it at the daemon's start, after an hour and
+after a day: a region that keeps rising is growth, and one that levels off is
+a plateau.
+
+### Baseline
+
+Shoal 0.26.1, whose C code still allocated through Zig's libc `malloc`:
+
+| Daemon | Up | Resident | Arenas | Slabs | Other |
+|---|---|---|---|---|---|
+| The hub, on 8 GB | 3 h | 947 MiB | 64 MiB | 849 MiB | 34 MiB |
+| A workstation | 25 min | 241 MiB | 109 MiB | 70 MiB | 62 MiB |
+
+The slabs held SQLite's freed page buffers, which that `malloc` kept, as
+[the Linux allocator](design/distribution.md#the-linux-allocator) says. In
+the arenas, no kind of record took more than a few MiB. The most frequent
+objects there were the run estimates' command lines and spaces' permissions.
+
+### Target for records in memory
+
+Records the store holds in memory may add to the arenas at most three times
+the bytes their JSON takes in `state.db`. A change that moves tables into
+memory reports both figures. The first is the arenas of a sandbox daemon of
+its build and of its base, each started over a copy of the same store. The
+second is the total length of the moved tables' records.
 
 ## Tests
 
