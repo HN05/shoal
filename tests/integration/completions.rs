@@ -332,8 +332,10 @@ _clap_dynamic_completer_shoal
     );
 }
 
+/// The daemon resolves the commands a listing shows, so a listing without
+/// one refuses, and starts none.
 #[test]
-fn command_listing_keeps_global_commands_without_starting_a_daemon() {
+fn command_listing_asks_the_daemon_and_starts_none() {
     let home = tempfile::tempdir().unwrap();
     fs::create_dir_all(home.path().join(".config/shoal")).unwrap();
     fs::write(
@@ -341,14 +343,12 @@ fn command_listing_keeps_global_commands_without_starting_a_daemon() {
         "[commands]\nglobal-only = ['true']\n",
     )
     .unwrap();
-    let output = generate(home.path(), &["--json", "run"]);
-    let commands: serde_json::Value = serde_json::from_slice(&output).unwrap();
-    assert!(
-        commands
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|command| command["name"] == "global-only")
-    );
+    let output = support::cli(home.path())
+        .args(["--json", "run"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success(), "{}", support::printed(&output));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("daemon.sock"), "{stderr}");
     assert!(!home.path().join("state").exists());
 }

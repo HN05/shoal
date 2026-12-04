@@ -41,7 +41,10 @@ pub(super) async fn handle(
             Body::AgentAbilities(config_answers::agent_abilities(&settings, &agent))
         }
         ConfigMethod::NamedCommand { target, name } => {
-            let settings = settings(manager, target).await?;
+            // The wrapper that runs the command reads the global file as it
+            // is now, not the daemon's snapshot.
+            let (global, layers) = global_and_layers(manager, target).await?;
+            let settings = global.resolve(&layers)?;
             Body::NamedCommand(config_answers::named_command(&settings, &name))
         }
         ConfigMethod::Commands { target } => {
