@@ -3,18 +3,15 @@
 use anyhow::{Context as _, Result};
 
 use crate::cli::args::space_arg::{ItemSpace, SpaceArg};
-use crate::{
-    cli::{
-        Command, agents,
-        args::{
-            create::{CreateCommand, StartArgs},
-            run::RunArgs,
-            space::{DesktopApp, OpenArgs, SpaceCommand},
-        },
-        context::Context,
-        ui,
+use crate::cli::{
+    Command, agents,
+    args::{
+        create::{CreateCommand, StartArgs},
+        run::RunArgs,
+        space::{DesktopApp, OpenArgs, SpaceCommand},
     },
-    protocol::ConfigTarget,
+    context::Context,
+    ui,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -42,12 +39,10 @@ pub(super) async fn execute_command(
     let target = workspace
         .clone()
         .context("select a workspace to execute in")?;
-    let settings = shoal_workers::settings::of(&ctx.paths, ConfigTarget::Space(target)).await?;
     let search_path = crate::env::inherited_path();
-    let agents = agents::names(&settings)
-        .into_iter()
-        .filter(|name| agents::installed(name, &settings.launchers, search_path))
-        .map(|agent| (ExecuteChoice::Agent(agent.clone()), agent.into()));
+    let agents = crate::client::config::installed_agents(&ctx.paths, target, search_path).await?;
+    let agents =
+        (agents.into_iter()).map(|agent| (ExecuteChoice::Agent(agent.clone()), agent.into()));
     let apps = APPS
         .into_iter()
         .filter(|(_, app)| agents::app(*app).available(search_path))
