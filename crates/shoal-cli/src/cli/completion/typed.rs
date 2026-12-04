@@ -34,6 +34,9 @@ pub(super) struct Typed {
     /// Whether the command converts a space, which for a scoped caller
     /// is its own before the directory's.
     pub(super) converting: bool,
+    /// Whether the command acts on a trigger, in the caller's own chat
+    /// before the directory's space.
+    pub(super) triggering: bool,
     /// Whether the command converts a workspace to a chat, whose modes
     /// are its repository's checkout's.
     pub(super) converting_to_chat: bool,
@@ -133,6 +136,7 @@ impl Typed {
                 .map(|names| names.map(ToString::to_string).collect())
                 .unwrap_or_default();
             typed.converting = path.first() == Some(&"convert");
+            typed.triggering = path.first() == Some(&"trigger");
             typed.converting_to_chat = path == ["convert", "chat"];
             typed.item_target =
                 names_item(leaf) || ancestors.iter().any(|m| names_item_globally(m));

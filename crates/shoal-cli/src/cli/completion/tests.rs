@@ -6,8 +6,8 @@ use clap_complete::engine::CompletionCandidate;
 
 use super::{
     candidates::{
-        acted_on, agents, coordination, current_space, launch_repository, leases, live, machines,
-        offers_own_issues, own_space,
+        OwnFirst, acted_on, agents, coordination, current_space, launch_repository, leases, live,
+        machines, offers_own_issues, own_space,
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
     decorate::{Completion, Target, completion_of},
@@ -1266,6 +1266,8 @@ fn a_scoped_conversion_acts_on_its_own_space_not_the_child_it_stands_in() {
         )
         .map(|space| space.id.to_string())
     };
-    assert_eq!(acting(true), Some("chat".into()));
-    assert_eq!(acting(false), Some("child".into()));
+    assert_eq!(acting(OwnFirst::Space), Some("chat".into()));
+    // A trigger command acts in the caller's chat too.
+    assert_eq!(acting(OwnFirst::Chat), Some("chat".into()));
+    assert_eq!(acting(OwnFirst::Never), Some("child".into()));
 }

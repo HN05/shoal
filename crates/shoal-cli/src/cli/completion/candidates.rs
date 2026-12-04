@@ -180,7 +180,12 @@ impl Typed {
     ) -> Option<&'a Space> {
         let workspaces = spaces.clone().into_workspaces();
         let context = WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
-        let own_first = self.converting && crate::env::inherited_scope(&self.env).is_some();
+        let scoped = crate::env::inherited_scope(&self.env).is_some();
+        let own_first = match (self.converting && scoped, self.triggering) {
+            (true, _) => OwnFirst::Space,
+            (false, true) => OwnFirst::Chat,
+            (false, false) => OwnFirst::Never,
+        };
         let own_chat = crate::env::own_chat(&self.env);
         let scoping = self.workspace_scoping();
         acted_on(typed, own_chat, own_first, scoping, spaces, &context)
@@ -197,20 +202,33 @@ impl Typed {
     }
 }
 
-/// The space among `spaces` a command acts on: `typed`, else, for a
-/// command that takes the caller's own space first (`own_first`), as a
-/// scoped caller's conversion does, that space, else the current space.
+/// Which of the caller's own spaces a command takes before the current one
+/// when it names none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OwnFirst {
+    Never,
+    /// Its chat, as the trigger commands do.
+    Chat,
+    /// Its chat or workspace, as a scoped caller's conversion does.
+    Space,
+}
+
+/// The space among `spaces` a command acts on: `typed`, else the caller's
+/// own space that `own_first` names, else the current space.
 pub(super) fn acted_on<'a>(
     typed: Option<&SpaceSelector>,
     own_chat: Option<SpaceId>,
-    own_first: bool,
+    own_first: OwnFirst,
     scoping: Scoping,
     spaces: &'a Spaces,
     context: &WorkspaceContext,
 ) -> Option<&'a Space> {
-    if own_first {
-        let own = own_space(typed, own_chat, scoping, context)?;
-        return (spaces.iter()).find(|space| own.selects(&space.id, space.number));
+    let find =
+        |own: SpaceSelector| (spaces.iter()).find(|space| own.selects(&space.id, space.number));
+    match (own_first, typed, &own_chat) {
+        (OwnFirst::Space, _, _) => return find(own_space(typed, own_chat, scoping, context)?),
+        (OwnFirst::Chat, None, Some(chat)) => return find(SpaceSelector::Id(chat.clone())),
+        _ => {}
     }
     let here = context.resolve(None, scoping, ScopeOrder::AfterDirectory);
     current_space(typed, own_chat, spaces, here)
