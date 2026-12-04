@@ -350,8 +350,11 @@ reads no lock itself. The connections, streams and reply channels of the
 process are no such records, and nor are the locks that order changes,
 which [claims](#claims) replace.
 
-New code and refactors follow this design. Existing code changes over when
-a change touches it.
+New code and refactors follow this design. Code that only builds a value
+from its inputs, such as a record copied from a request, may stay in the
+shell or on its type: a pure function for it would decide nothing.
+
+Existing code changes over when a change touches it.
 
 ### Claims
 

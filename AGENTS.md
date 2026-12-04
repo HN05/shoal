@@ -13,6 +13,9 @@ tell decisions apart from proposals.
 
 ### Code
 
+- Prefer the functional approach, but put robust, maintainable code first.
+  Take no shortcut that hurts the code in the long run, such as state that
+  changes behind an operation, like a global that code keeps mutating.
 - Keep every function at one abstraction level: orchestration calls named
   domain operations, and helpers own the lower-level details. Before you add
   behavior to a function that mixes levels, extract a named operation. This is
@@ -89,6 +92,8 @@ should take another shape, change it now, while that is cheap.
   state that it was not given. Test it through its inputs and outputs,
   without a store or a daemon. `shoal done`'s decisions, in
   `crates/shoal-spaces/src/spaces/done/decide.rs`, are an example.
+- Code that would decide nothing as a pure function may stay in the shell,
+  as [`docs/design/daemon.md`](docs/design/daemon.md#functional-core) says.
 - The transaction applies the record changes. The writer for a kind of
   change, such as `record_completion`, returns that change's follow-ups, its
   subsystem's `#[must_use]` `FollowUps`, with its result. The operation passes
