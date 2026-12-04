@@ -10,6 +10,7 @@ use shoal_store::test_support::{migrated_with, seeds, write};
 use super::*;
 use crate::execution::recovery::{RecordExt as _, SavedKind};
 use crate::follow_ups::FollowUps;
+use shoal_protocol::config::permissions::{PermissionChange, PermissionsConfig};
 
 fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(seconds)
@@ -341,13 +342,18 @@ fn a_start_takes_only_what_a_restore_holds() -> Result<()> {
     let _ = claim(&tx, &DaemonRun::new(), &claimed)?;
 
     let named = [claimed.clone(), unclaimed.clone()];
-    let held = restored_by_start(&tx, &space, &named, false)?;
+    let held = restored_by_start(&tx, &space, &named, None)?;
     assert_eq!(held, std::slice::from_ref(&claimed));
     // A start whose caller may restore the space takes what no claim holds,
-    // as once a daemon restart released its resume's claim.
+    // as once a daemon restart released its resume's claim, while its
+    // permissions are the ones the start runs with.
+    let same = PermissionsConfig::default();
     assert_eq!(
-        restored_by_start(&tx, &space, &named, true)?,
-        [claimed, unclaimed]
+        restored_by_start(&tx, &space, &named, Some(&same))?,
+        [claimed, unclaimed.clone()]
     );
+    let change = PermissionChange::assigned("push=direct")?;
+    let _ = change_permission(&tx, &unclaimed, &change)?;
+    assert!(restored_by_start(&tx, &space, &named, Some(&same)).is_err());
     Ok(())
 }

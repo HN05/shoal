@@ -3,11 +3,12 @@
 //! Its submodules hold the writers, which return the agents' follow-ups.
 use std::collections::{BTreeMap, HashMap};
 
-use anyhow::{Result, bail};
+use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use shoal_daemon_base::claims::ClaimId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::config::permissions::PermissionsConfig;
 use shoal_protocol::executions::{Restorer, Stage};
 use shoal_store::among::Among;
 use shoal_store::records::Json;
@@ -189,13 +190,16 @@ fn executions_in(
 /// Those of `executions` whose saved work in `space` an agent's start may
 /// take: what a restore claimed, what a restore the agent queue holds
 /// restores, and, for a start whose caller may restore the space, what no
-/// claim holds. A start names no other's, as only a restore takes saved
-/// work.
+/// claim holds, as long as an agent saved so still has the `narrowing` the
+/// start runs with. A start names no other's, as only a restore takes
+/// saved work. Refuses an unclaimed agent whose permissions changed since
+/// its restore read them, as once a daemon restart released the claim:
+/// that change waits for the next resume.
 pub fn restored_by_start(
     db: &Connection,
     space: &SpaceId,
     executions: &[ExecutionId],
-    unclaimed: bool,
+    unclaimed: Option<&PermissionsConfig>,
 ) -> Result<Vec<ExecutionId>> {
     let queued = crate::queue::store::restoring(db)?;
     let queues = |execution: &ExecutionId| {
@@ -207,9 +211,20 @@ pub fn restored_by_start(
         let Some(saved) = read(db, execution)?.filter(|saved| saved.space == *space) else {
             continue;
         };
-        if saved.claim.is_some() || queues(execution) || unclaimed {
+        if saved.claim.is_some() || queues(execution) {
             taken.push(execution.clone());
+            continue;
         }
+        let Some(narrowing) = unclaimed else {
+            continue;
+        };
+        if let Some(agent) = saved.agent() {
+            ensure!(
+                agent.narrowing == *narrowing,
+                "the permissions of what execution {execution} saved changed since its restore read them"
+            );
+        }
+        taken.push(execution.clone());
     }
     Ok(taken)
 }

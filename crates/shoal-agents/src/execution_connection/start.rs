@@ -109,7 +109,12 @@ async fn record(
     };
     let takes = Takes {
         restored_record,
-        unclaimed: restores_unclaimed,
+        // What no claim holds goes only to an agent's restore, which says
+        // what permissions it runs with.
+        unclaimed: agent
+            .as_ref()
+            .filter(|_| restores_unclaimed)
+            .map(|agent| agent.tracked.narrowing),
         sessions: agent.is_some().then_some(child.restored),
     };
     record_child(agents, execution_id, &space.id, &child, takes).await?;
@@ -123,8 +128,9 @@ async fn record(
 struct Takes {
     /// The record its waiting wrapper restored from.
     restored_record: bool,
-    /// What it restores that no claim holds, which its caller may restore.
-    unclaimed: bool,
+    /// The permissions its agent runs with, when it takes what it restores
+    /// that no claim holds, which its caller may restore.
+    unclaimed: Option<shoal_protocol::config::permissions::PermissionsConfig>,
     /// For an agent: whether it restores, carrying the saved agent's
     /// session, rather than starting anew over the space's last sessions.
     sessions: Option<bool>,
@@ -150,7 +156,7 @@ async fn record_child(
             crate::executions::record_child(tx, &*records, &execution, identity, group_id)?;
             let named = restored_from.len();
             let restored_from =
-                rows::restored_by_start(tx, &space, &restored_from, takes.unclaimed)?;
+                rows::restored_by_start(tx, &space, &restored_from, takes.unclaimed.as_ref())?;
             // Another restore's start took it first, as two resumes can once
             // a daemon restart released the claim the first held.
             ensure!(
