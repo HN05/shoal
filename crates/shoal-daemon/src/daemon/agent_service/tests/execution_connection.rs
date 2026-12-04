@@ -1047,3 +1047,41 @@ async fn a_restore_whose_claim_a_restart_released_takes_its_saved_agent() {
         .unwrap();
     assert!(saved.is_empty(), "{saved:?}");
 }
+
+/// A paused agent the store refuses to save, as once the disk is full,
+/// fails its execution's connection rather than answering that it was
+/// saved, so the execution stays recorded for reconciliation to save once
+/// its processes are proven stopped.
+#[tokio::test]
+async fn a_paused_agent_the_store_refuses_keeps_its_execution() {
+    let (root, manager) = manager().await;
+    let mut run = running_agent(&manager, root.path()).await;
+    (manager.store)
+        .write(|tx| {
+            tx.execute_batch(
+                "CREATE TRIGGER refuse BEFORE INSERT ON saved_work
+                 BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END",
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let ended = SessionEnd {
+        signal: EndingSignal::Terminate,
+        reached: SignalTarget::Agent,
+    };
+    let paused = ExecutionEvent::Paused {
+        memory: None,
+        ended: Some(ended),
+        environment: Default::default(),
+    };
+
+    run.send(&paused).await;
+
+    let served = bounded(run.executing).await.unwrap();
+    assert!(served.is_err(), "{served:?}");
+    let left = (manager.spaces.workspace_executions(&run.workspace.id))
+        .await
+        .unwrap();
+    assert_eq!(left.len(), 1, "{left:?}");
+}

@@ -8,7 +8,7 @@ use shoal_protocol::time::UnixTime;
 use shoal_store::applied_reports::apply_once;
 use std::collections::BTreeMap;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 
 use super::pauses::{self, Halt, Paused};
 use super::rows::{self, Restore};
@@ -32,8 +32,9 @@ pub struct PausedAgent<'a> {
 impl Agents {
     /// Save the agent `paused` names, deciding what restores it besides
     /// `shoal resume`, which this returns. An agent that cannot be saved
-    /// is logged, and its wrapper still restores it from its launch.
-    pub async fn save_paused_agent(&self, paused: PausedAgent<'_>) -> Restorer {
+    /// fails its execution's connection, so the execution stays recorded
+    /// for reconciliation to save once its processes are proven stopped.
+    pub async fn save_paused_agent(&self, paused: PausedAgent<'_>) -> Result<Restorer> {
         let (space, execution) = (paused.space.clone(), paused.execution.clone());
         let (agent, halt) = (paused.agent.clone(), paused.halt.clone());
         let (restores, environment) = (paused.restores, paused.environment);
@@ -61,10 +62,9 @@ impl Agents {
             let follow_ups = rows::save_agent(tx, key, record, Some(restore), UnixTime::now())?;
             Ok((decided.restorer, follow_ups))
         });
-        saved.await.unwrap_or_else(|error| {
-            log!("paused agent {} not saved: {error:#}", paused.execution);
-            Restorer::User
-        })
+        saved
+            .await
+            .with_context(|| format!("save paused agent {}", paused.execution))
     }
 
     /// Leave the restore of the agent stopped as `execution`, whose waiting

@@ -666,7 +666,7 @@ async fn relay(
                             restores: *recover,
                             environment,
                         };
-                        let restorer = agents.save_paused_agent(paused).await;
+                        let restorer = agents.save_paused_agent(paused).await?;
                         recovering = restorer == Restorer::Wrapper;
                         controls.send(&Control::Saved { restorer }).await?;
                     }
