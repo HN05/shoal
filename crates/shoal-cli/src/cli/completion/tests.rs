@@ -6,7 +6,7 @@ use clap_complete::engine::CompletionCandidate;
 
 use super::{
     candidates::{
-        agents, coordination, current_space, launch_repository, leases, live, machines,
+        acted_on, agents, coordination, current_space, launch_repository, leases, live, machines,
         offers_own_issues, own_space,
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
@@ -1237,4 +1237,35 @@ fn a_space_named_by_an_issue_or_pr_completes_only_the_global_config() {
         "Some(ConfigTargets { config: Global, triggers: None })"
     );
     assert_eq!(targets("shoal demo start "), "None");
+}
+
+#[test]
+fn a_scoped_conversion_acts_on_its_own_space_not_the_child_it_stands_in() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(temporary.path()).unwrap();
+    std::fs::create_dir_all(root.join("child/src")).unwrap();
+    let child =
+        shoal_protocol::test_support::workspace("child", "repo", "child", &root.join("child"));
+    let mut chat = shoal_protocol::test_support::chat("chat", Some("repo"), "chat", &root);
+    chat.children = vec![SpaceRef {
+        id: "child".into(),
+        name: "child".into(),
+        worktree: None,
+    }];
+    let spaces = Spaces(vec![shoal_protocol::test_support::space(&child), chat]);
+    let workspaces = spaces.clone().into_workspaces();
+    let in_child = WorkspaceContext::from_directory(&workspaces, Some(&root.join("child/src")));
+    let acting = |own_first| {
+        acted_on(
+            None,
+            Some("chat".into()),
+            own_first,
+            Scoping::Unscoped,
+            &spaces,
+            &in_child,
+        )
+        .map(|space| space.id.to_string())
+    };
+    assert_eq!(acting(true), Some("chat".into()));
+    assert_eq!(acting(false), Some("child".into()));
 }

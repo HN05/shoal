@@ -5,10 +5,7 @@ use std::{collections::BTreeSet, ffi::OsStr};
 
 use anyhow::Context as _;
 
-use super::{
-    candidates::{current_space, live, own_space},
-    typed::Typed,
-};
+use super::{candidates::live, typed::Typed};
 use crate::model::{Space, Spaces};
 use crate::{
     agent::Agent,
@@ -23,7 +20,6 @@ use crate::{
     },
     named_commands::Commands,
     protocol::ConfigTarget,
-    workspace_context::{ScopeOrder, WorkspaceContext},
 };
 use shoal_protocol::repository::Selector;
 use shoal_protocol::space_names::SpaceSelector;
@@ -176,21 +172,11 @@ impl Typed {
         }))
     }
 
-    /// The space the command acts on, as commands find it, else the
-    /// current one while a typed space is incomplete or unknown. A scoped
-    /// caller converts its own space, whatever directory it is in.
+    /// The space the command acts on, else the one it would act on while
+    /// a typed space is incomplete or unknown.
     fn config_space<'a>(&self, spaces: &'a Spaces) -> Option<&'a Space> {
-        let workspaces = spaces.clone().into_workspaces();
-        let context = WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
-        let own_chat = crate::env::own_chat(&self.env);
-        if self.converting && crate::env::inherited_scope(&self.env).is_some() {
-            let scoping = self.workspace_scoping();
-            let own = own_space(self.workspace.as_ref(), own_chat, scoping, &context)?;
-            return (spaces.iter()).find(|space| own.selects(&space.id, space.number));
-        }
-        let here = context.resolve(None, self.workspace_scoping(), ScopeOrder::AfterDirectory);
-        current_space(self.workspace.as_ref(), own_chat.clone(), spaces, here)
-            .or_else(|| current_space(None, own_chat, spaces, here))
+        (self.acting_space(self.workspace.as_ref(), spaces))
+            .or_else(|| self.acting_space(None, spaces))
     }
 
     /// The targets of the registered checkout the shell is in, as

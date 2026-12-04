@@ -118,7 +118,8 @@ impl Typed {
                 coordination::edits(paths, space).await
             }
             Target::LinkedIssues => {
-                let space = self.space(&spaces, workspace).context("no current space")?;
+                let space = (self.acting_space(self.workspace.as_ref(), &spaces))
+                    .context("no current space")?;
                 let named = self.named_repository(paths).await?;
                 let launch = [&self.in_workspace, &self.parent, &self.copy];
                 let launch = launch.map(Option::as_ref);
@@ -129,7 +130,8 @@ impl Typed {
                 }
             }
             Target::Holds | Target::AttachedFiles | Target::Blockers => {
-                let space = self.space(&spaces, workspace).context("no current space")?;
+                let space = (self.acting_space(self.workspace.as_ref(), &spaces))
+                    .context("no current space")?;
                 space_records(paths, space, target, self.step).await
             }
             _ => {
@@ -169,10 +171,19 @@ impl Typed {
         Ok(Some(repository.id.clone()))
     }
 
-    /// The space a command that acts on the current space acts on.
-    fn space<'a>(&self, spaces: &'a Spaces, workspace: Option<&Workspace>) -> Option<&'a Space> {
+    /// The space among `spaces` the command acts on, `typed` first, as
+    /// [`acted_on`] finds it for this process.
+    pub(super) fn acting_space<'a>(
+        &self,
+        typed: Option<&SpaceSelector>,
+        spaces: &'a Spaces,
+    ) -> Option<&'a Space> {
+        let workspaces = spaces.clone().into_workspaces();
+        let context = WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
+        let own_first = self.converting && crate::env::inherited_scope(&self.env).is_some();
         let own_chat = crate::env::own_chat(&self.env);
-        current_space(self.workspace.as_ref(), own_chat, spaces, workspace)
+        let scoping = self.workspace_scoping();
+        acted_on(typed, own_chat, own_first, scoping, spaces, &context)
     }
 
     /// The explicitly typed workspace, else the one containing the current
@@ -184,6 +195,25 @@ impl Typed {
             ScopeOrder::AfterDirectory,
         )
     }
+}
+
+/// The space among `spaces` a command acts on: `typed`, else, for a
+/// command that takes the caller's own space first (`own_first`), as a
+/// scoped caller's conversion does, that space, else the current space.
+pub(super) fn acted_on<'a>(
+    typed: Option<&SpaceSelector>,
+    own_chat: Option<SpaceId>,
+    own_first: bool,
+    scoping: Scoping,
+    spaces: &'a Spaces,
+    context: &WorkspaceContext,
+) -> Option<&'a Space> {
+    if own_first {
+        let own = own_space(typed, own_chat, scoping, context)?;
+        return (spaces.iter()).find(|space| own.selects(&space.id, space.number));
+    }
+    let here = context.resolve(None, scoping, ScopeOrder::AfterDirectory);
+    current_space(typed, own_chat, spaces, here)
 }
 
 /// The space a command acts on when it names none, as
