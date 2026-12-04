@@ -33,6 +33,7 @@ fn takes_more_than_it_reads(operation: &Operation) -> bool {
         Operation::Agent(AgentMethod::AgentUpdates { .. } | AgentMethod::GitCredential { .. })
             | Operation::Item(ItemMethod::ForgeDownload { .. })
             | Operation::Launch(LaunchMethod::LaunchModes { .. } | LaunchMethod::Entering { .. })
+            | Operation::Review(ReviewMethod::SettleReviewer { .. })
             | Operation::Execution(ExecutionMethod::CheckMerge | ExecutionMethod::CheckUnmerge)
             | Operation::Removal(
                 RemovalMethod::CheckRemoval { .. } | RemovalMethod::CheckStop { .. }

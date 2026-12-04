@@ -11,7 +11,7 @@ use super::super::{
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{self, Body, ReviewMethod, ReviewPiece};
-use shoal_protocol::reviews::Review;
+use shoal_protocol::reviews::{Review, ReviewerSettings};
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_reviews::written::Pending;
@@ -37,6 +37,10 @@ pub(super) async fn handle(
                 };
                 Ok(Body::ReviewId(reviews.wait(&*manager, id).await?.id))
             }));
+        }
+        ReviewMethod::SettleReviewer { settings, request } => {
+            let settled = reviews.settle_reviewer(daemon, &settings, &request).await?;
+            return Ok(Answer::Body(Body::SettledReviewer(settled)));
         }
         ReviewMethod::CheckPrGate { workspace } => {
             manager
@@ -162,7 +166,8 @@ impl Checked for ReviewMethod {
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
             | Self::AwaitReview { .. }
-            | Self::CheckPrGate { .. } => Some(TargetCheck::Space),
+            | Self::CheckPrGate { .. }
+            | Self::SettleReviewer { .. } => Some(TargetCheck::Space),
         }
     }
 }
@@ -187,6 +192,17 @@ impl Scoped for ReviewMethod {
             | ReviewMethod::StartReview { workspace }
             | ReviewMethod::CheckPrGate { workspace } => Some(workspace),
             ReviewMethod::PendingReviews => None,
+            ReviewMethod::SettleReviewer { settings, .. } => match settings {
+                ReviewerSettings::Workspace(workspace) => Some(workspace),
+                ReviewerSettings::Repository(repository) => {
+                    let repository = (&*repository).into();
+                    let refusal = "workspace processes review only their own repository's PRs";
+                    (manager.coordination)
+                        .own_repository(manager, caller, &repository, refusal)
+                        .await?;
+                    None
+                }
+            },
             // Without a workspace, it is the caller's own review.
             ReviewMethod::SubmitReview { workspace, .. } => workspace.as_mut(),
             ReviewMethod::ListReviews {

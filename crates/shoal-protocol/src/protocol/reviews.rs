@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Lifetime, Target};
-use crate::reviews::{ReviewId, ReviewTarget};
+use crate::reviews::{ReviewId, ReviewTarget, ReviewerSettings};
 use crate::space_names::SpaceSelector;
 
 /// Requests about local reviews, whose findings are threads. Reviews come
@@ -77,6 +77,13 @@ pub enum ReviewMethod {
     /// Refuse `shoal pr open` of a new PR before it pushes when the
     /// workspace's review gate would hold the caller.
     CheckPrGate { workspace: SpaceSelector },
+    /// The reviewer a review run asks for under the settings of `settings`,
+    /// refused where it could not review. Answers with
+    /// [`super::Body::SettledReviewer`].
+    SettleReviewer {
+        settings: crate::reviews::ReviewerSettings,
+        request: crate::reviews::ReviewerRequest,
+    },
 }
 
 impl ReviewMethod {
@@ -90,7 +97,8 @@ impl ReviewMethod {
             | Self::CancelReview { .. }
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
-            | Self::CheckPrGate { .. } => Lifetime::Reply,
+            | Self::CheckPrGate { .. }
+            | Self::SettleReviewer { .. } => Lifetime::Reply,
         }
     }
 }
@@ -103,7 +111,7 @@ pub struct ReviewPiece(pub String);
 impl ReviewMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::PendingReviews => true,
+            Self::PendingReviews | Self::SettleReviewer { .. } => true,
             Self::RunReview { .. }
             | Self::StartReview { .. }
             | Self::SubmitReview { .. }
@@ -121,7 +129,8 @@ impl ReviewMethod {
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
             | Self::AwaitReview { .. }
-            | Self::CheckPrGate { .. } => true,
+            | Self::CheckPrGate { .. }
+            | Self::SettleReviewer { .. } => true,
             Self::RunReview { .. }
             | Self::StartReview { .. }
             | Self::SubmitReview { .. }
@@ -141,7 +150,8 @@ impl ReviewMethod {
             | Self::CancelReview { .. }
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
-            | Self::CheckPrGate { .. } => Forwarding::Online,
+            | Self::CheckPrGate { .. }
+            | Self::SettleReviewer { .. } => Forwarding::Online,
             Self::AwaitReview { .. } => Forwarding::Streamed,
             // Without a target, it goes only where the caller's machine
             // asks each machine for those it keeps.
@@ -153,8 +163,16 @@ impl ReviewMethod {
         match self {
             Self::RunReview { workspace, .. }
             | Self::StartReview { workspace }
-            | Self::CheckPrGate { workspace } => Some(Target::Space(workspace)),
-            Self::PendingReviews => None,
+            | Self::CheckPrGate { workspace }
+            | Self::SettleReviewer {
+                settings: ReviewerSettings::Workspace(workspace),
+                ..
+            } => Some(Target::Space(workspace)),
+            Self::PendingReviews
+            | Self::SettleReviewer {
+                settings: ReviewerSettings::Repository(_),
+                ..
+            } => None,
             Self::CancelReview { workspace, .. }
             | Self::SubmitReview { workspace, .. }
             | Self::ListReviews { workspace, .. }

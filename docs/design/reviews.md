@@ -13,6 +13,16 @@ A local review judges what the agent committed. The daemon runs the reviewer
 once, read-only, in a detached checkout of the workspace's committed HEAD. So
 the reviewer never sees or changes the agent's uncommitted work.
 
+### The daemon settles the reviewer
+
+`shoal review run` asks the daemon for its reviewer under the workspace's
+settings, or the repository's before a PR's workspace opens. The daemon answers
+with the manual `review` command, an agent that can review, or a choice the
+caller makes on its terminal: the manual command or an agent, else an agent
+among those whose review command the caller's search path holds. It refuses an
+agent that could not review, and a manual review of a PR whose workspace has
+commits past the PR's head.
+
 ### One session per workspace and PR
 
 The reviews of a workspace continue one reviewer session, and so do those of

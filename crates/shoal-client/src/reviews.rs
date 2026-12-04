@@ -1,5 +1,7 @@
 //! Requests about local reviews, run by a reviewer agent or by the caller.
-use shoal_protocol::reviews::{Review, ReviewId, ReviewTarget};
+use shoal_protocol::reviews::{
+    Review, ReviewId, ReviewTarget, ReviewerRequest, ReviewerSettings, SettledReviewer,
+};
 
 use anyhow::{Context, Result};
 
@@ -104,6 +106,15 @@ pub async fn await_ended(
 /// until a finished review covers HEAD.
 pub async fn check_pr_gate(daemon: &impl Daemon, workspace: SpaceSelector) -> Result<()> {
     request(daemon, ReviewMethod::CheckPrGate { workspace }).await
+}
+
+/// The reviewer `request` asks for under the settings of `settings`.
+pub async fn settle_reviewer(
+    daemon: &impl Daemon,
+    settings: ReviewerSettings,
+    request: ReviewerRequest,
+) -> Result<SettledReviewer> {
+    self::request(daemon, ReviewMethod::SettleReviewer { settings, request }).await
 }
 
 /// A review request built before it is sent. Its answer, a review or a

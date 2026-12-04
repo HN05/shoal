@@ -24,6 +24,7 @@ use shoal_core::test_support;
 mod answer;
 mod carried;
 mod checkouts;
+mod choosing;
 mod code;
 pub mod daemon;
 mod delivery;

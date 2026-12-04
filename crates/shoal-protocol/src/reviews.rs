@@ -164,6 +164,71 @@ pub enum ReviewTarget {
     },
 }
 
+/// Who `shoal review run` asks to review, as its options give it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "reviewer", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ReviewerAsk {
+    /// Neither `--manual` nor an agent: the settings decide, or the caller
+    /// picks.
+    Ask,
+    /// The configured `review` command.
+    Manual,
+    /// An agent: the one named, else the configured reviewer.
+    Agent {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent: Option<crate::agent::Agent>,
+    },
+}
+
+/// What a review run asks of its reviewer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewerRequest {
+    pub reviewer: ReviewerAsk,
+    /// The model and effort asked for an agent.
+    #[serde(default, skip_serializing_if = "crate::agent::ModelChoice::is_empty")]
+    pub model: crate::agent::ModelChoice,
+    /// `--post` or `--no-post`, which only an agent's PR review takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post: Option<bool>,
+    /// It reviews a PR, whose manual review must run at the PR's head.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pull: bool,
+    /// The caller's search path, on which an agent's review command must be.
+    pub search_path: String,
+}
+
+/// Whose settings settle a reviewer: a workspace's, or before its workspace
+/// exists, its repository's.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewerSettings {
+    Workspace(crate::space_names::SpaceSelector),
+    Repository(shoal_ids::repository_ids::RepositoryId),
+}
+
+/// The reviewer the daemon settles for a review run, or what its caller
+/// picks first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "settled", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SettledReviewer {
+    /// The configured `review` command, which the caller runs.
+    Manual,
+    /// An agent that can review, posting a PR review where `post` is set.
+    Agent {
+        agent: crate::agent::Agent,
+        post: bool,
+    },
+    /// The caller picks the manual command or an agent, the `configured`
+    /// one where the settings name one.
+    Choice {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        configured: Option<crate::agent::Agent>,
+    },
+    /// The caller picks an agent among those that can review, or none,
+    /// which runs no review.
+    PickAgent { options: Vec<crate::agent::Agent> },
+}
+
 /// Who writes a review.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "by", rename_all = "snake_case", deny_unknown_fields)]
