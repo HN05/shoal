@@ -66,6 +66,7 @@ pub fn isolated(root: &Path, program: impl AsRef<OsStr>) -> Command {
         std::iter::once(root.join("bin")).chain(std::env::split_paths(&runner_path())),
     )
     .unwrap();
+    let no_engine = format!("unix://{}", root.join("no-engine.sock").display());
     command
         .env("SHOAL_STATE_DIR", root.join("state"))
         // A launch that reaches a real zmx must not use the user's sessions.
@@ -75,6 +76,10 @@ pub fn isolated(root: &Path, program: impl AsRef<OsStr>) -> Command {
         .env("TMUX_TMPDIR", root.join("t"))
         // Nor a Zellij one the user's sessions.
         .env("ZELLIJ_SOCKET_DIR", root.join("z"))
+        // No container engine's API answers on a socket that is not there,
+        // so container reads run the `docker` and `podman` of the PATH below.
+        .env("DOCKER_HOST", &no_engine)
+        .env("CONTAINER_HOST", &no_engine)
         // A test's terminal answers no escape sequences, whatever terminal
         // the runner's own TERM names; a test that needs one sets TERM.
         .env_remove("TERM")
