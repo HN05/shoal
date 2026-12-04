@@ -236,7 +236,9 @@ impl LookedUp {
     pub async fn selected(self, ctx: &Context) -> Result<SpaceSelector> {
         Ok(match self.0 {
             Target::Named(selector) => selector,
-            Target::Numbered(number, _) => SpaceSelector::Number(number),
+            // The space checked, though its number may pass to another
+            // while a picker waits.
+            Target::Numbered(_, id) => SpaceSelector::Id(id),
             Target::Item(_, Choice::One(id)) => SpaceSelector::Id(id),
             Target::Item(item, Choice::Pick(found)) => {
                 SpaceSelector::Id(pick_among(ctx, &item, found).await?)

@@ -172,3 +172,18 @@ fn a_space_named_by_number_is_judged_beside_a_target_that_picks() {
     let message = format!("{error:#}");
     assert!(message.contains("space 60"), "{message}");
 }
+
+#[tokio::test]
+async fn a_numbered_target_selects_the_space_it_was_checked_as() {
+    let home = tempfile::tempdir().unwrap();
+    let ctx = Context::new(
+        crate::paths::Paths::for_test(home.path()),
+        Default::default(),
+        true,
+    );
+    let numbered = LookedUp(Target::Numbered(SpaceNumber::new(60), id(60)));
+    assert_eq!(
+        numbered.selected(&ctx).await.unwrap(),
+        SpaceSelector::Id(id(60))
+    );
+}
