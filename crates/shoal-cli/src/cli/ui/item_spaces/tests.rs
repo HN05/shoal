@@ -145,3 +145,18 @@ fn every_target_is_judged_before_a_picker_opens_for_any() {
     let message = format!("{error:#}");
     assert!(message.contains("no space this command takes"), "{message}");
 }
+
+#[test]
+fn a_target_with_one_space_is_judged_beside_one_that_picks() {
+    let judged = HashMap::from([(id(52), Offer::Accepted), (id(53), Offer::Accepted)]);
+    let targets = vec![
+        Target::Item(pr(), Choice::Pick(vec![found(52), found(53)])),
+        Target::Item(pr(), Choice::One(id(60))),
+    ];
+    assert!(judge(targets, &Offers::new(judged, None), true).is_err());
+    let mut targets = [
+        Target::Item(pr(), Choice::Pick(vec![found(52), found(53)])),
+        Target::Item(pr(), Choice::One(id(60))),
+    ];
+    assert!(keep_among(&mut targets, &[id(52), id(53)]).is_err());
+}

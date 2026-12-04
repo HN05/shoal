@@ -143,7 +143,8 @@ async fn judged(ctx: &Context, targets: Vec<Target>) -> Result<Vec<Target>> {
 }
 
 /// Turns each target's picker into what `offers` offers of it, refusing a
-/// target left with none.
+/// target left with none, and the only space a target selects where the
+/// command refuses it.
 fn judge(targets: Vec<Target>, offers: &Offers, here: bool) -> Result<Vec<Target>> {
     (targets.into_iter())
         .map(|target| match target {
@@ -154,6 +155,18 @@ fn judge(targets: Vec<Target>, offers: &Offers, here: bool) -> Result<Vec<Target
                     "{item} selects no space this command takes"
                 );
                 Ok(Target::Item(item, Choice::Offered(offered)))
+            }
+            Target::Item(item, Choice::One(id)) => {
+                let shown = (!here || offers.judged(&id))
+                    .then(|| offers.shown(&id))
+                    .flatten();
+                match shown {
+                    Some(Shown::Taken) => Ok(Target::Item(item, Choice::One(id))),
+                    Some(Shown::Refused(reason)) => {
+                        bail!("{item} selects a space this command refuses: {reason}")
+                    }
+                    None => bail!("{item} selects no space this command takes"),
+                }
             }
             target => Ok(target),
         })
@@ -169,7 +182,8 @@ async fn selected_all(ctx: &Context, looked_up: Vec<Target>) -> Result<Vec<Space
 }
 
 /// Leaves only the spaces in `among` of those each target's picker offers,
-/// refusing a target left with none before any picker opens.
+/// refusing a target left with none, or whose only space is not among
+/// them, before any picker opens.
 fn keep_among(targets: &mut [Target], among: &[SpaceId]) -> Result<()> {
     for target in targets.iter_mut() {
         if let Target::Item(_, Choice::Pick(found)) = target {
@@ -177,11 +191,13 @@ fn keep_among(targets: &mut [Target], among: &[SpaceId]) -> Result<()> {
         }
     }
     for target in targets.iter() {
-        if let Target::Item(item, Choice::Pick(found)) = target {
-            ensure!(
-                !found.is_empty(),
-                "{item} selects no space this command takes"
-            );
+        let taken = match target {
+            Target::Item(_, Choice::Pick(found)) => !found.is_empty(),
+            Target::Item(_, Choice::One(id)) => among.contains(id),
+            _ => true,
+        };
+        if let Target::Item(item, _) = target {
+            ensure!(taken, "{item} selects no space this command takes");
         }
     }
     Ok(())
