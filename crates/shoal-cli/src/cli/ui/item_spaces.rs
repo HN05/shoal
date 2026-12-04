@@ -51,13 +51,7 @@ pub async fn given_spaces(
 ) -> Result<Vec<SpaceSelector>> {
     let mut looked_up = Vec::new();
     for space in flags.and(given) {
-        looked_up.push(match space {
-            SpaceArg::Space(selector) => Target::Named(selector),
-            SpaceArg::Item(item) => {
-                let choice = look_up(ctx, &item).await?;
-                Target::Item(item, choice)
-            }
-        });
+        looked_up.push(look_up(ctx, space).await?.0);
     }
     if looked_up.iter().any(Target::picks) {
         resolve_previous(ctx, &mut looked_up).await?;
@@ -65,15 +59,58 @@ pub async fn given_spaces(
     }
     let mut spaces = Vec::new();
     for target in looked_up {
-        spaces.push(match target {
+        spaces.push(LookedUp(target).selected(ctx).await?);
+    }
+    Ok(spaces)
+}
+
+/// A space argument whose issue or PR the daemon has looked up. It picks
+/// among the spaces found only once [`LookedUp::selected`] asks for its
+/// space, so a command looks up every argument before a picker opens.
+pub struct LookedUp(Target);
+
+/// `space`, with its issue or PR looked up and refused when it selects no
+/// space, or several without a terminal.
+pub async fn look_up(ctx: &Context, space: SpaceArg) -> Result<LookedUp> {
+    Ok(LookedUp(match space {
+        SpaceArg::Space(selector) => Target::Named(selector),
+        SpaceArg::Item(item) => {
+            let choice = choice_for(ctx, &item).await?;
+            Target::Item(item, choice)
+        }
+    }))
+}
+
+/// [`look_up`] for an optional argument.
+pub async fn maybe_look_up(ctx: &Context, space: Option<SpaceArg>) -> Result<Option<LookedUp>> {
+    match space {
+        Some(space) => Ok(Some(look_up(ctx, space).await?)),
+        None => Ok(None),
+    }
+}
+
+impl LookedUp {
+    /// [`Self::selected`] for an optional argument.
+    pub async fn maybe_selected(
+        looked_up: Option<Self>,
+        ctx: &Context,
+    ) -> Result<Option<SpaceSelector>> {
+        match looked_up {
+            Some(looked_up) => Ok(Some(looked_up.selected(ctx).await?)),
+            None => Ok(None),
+        }
+    }
+
+    /// The space it selects, picked among several on a terminal.
+    pub async fn selected(self, ctx: &Context) -> Result<SpaceSelector> {
+        Ok(match self.0 {
             Target::Named(selector) => selector,
             Target::Item(_, Choice::One(id)) => SpaceSelector::Id(id),
             Target::Item(item, Choice::Pick(found)) => {
                 SpaceSelector::Id(pick_among(ctx, &item, found).await?)
             }
-        });
+        })
     }
-    Ok(spaces)
 }
 
 /// The spaces `targets` name by number.
@@ -149,14 +186,14 @@ pub async fn maybe_space_of(
 }
 
 async fn item_space(ctx: &Context, item: &SpaceItem) -> Result<SpaceId> {
-    match look_up(ctx, item).await? {
+    match choice_for(ctx, item).await? {
         Choice::One(id) => Ok(id),
         Choice::Pick(spaces) => pick_among(ctx, item, spaces).await,
     }
 }
 
 /// The spaces the daemon's lookup finds for `item`, as [`choice`] takes them.
-async fn look_up(ctx: &Context, item: &SpaceItem) -> Result<Choice> {
+async fn choice_for(ctx: &Context, item: &SpaceItem) -> Result<Choice> {
     let target = SpaceTarget::Item {
         kind: item.kind.into(),
         input: item.input.clone(),

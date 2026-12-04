@@ -121,14 +121,15 @@ pub(super) async fn add<C: Prints<Vec<AttachedFile>>>(
 /// source and the files it names are checked before a space is picked.
 pub(super) async fn add_from(
     ctx: &CommandContext<FilesAddArgs>,
-    from: SpaceSelector,
-    space: Option<SpaceArg>,
+    from: ui::LookedUp,
+    space: Option<ui::LookedUp>,
     names: Vec<String>,
     ids: Vec<i64>,
 ) -> Result<i32> {
+    let from = from.selected(ctx).await?;
     check_selected(ctx, &from, &names, &ids).await?;
     let adding = adding_from();
-    let space = ui::maybe_space_of(ctx, space).await?;
+    let space = ui::LookedUp::maybe_selected(space, ctx).await?;
     let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&adding)).await?;
     let added = crate::client::files::add_from(from, space, names, ids)
         .send(&ctx.paths)

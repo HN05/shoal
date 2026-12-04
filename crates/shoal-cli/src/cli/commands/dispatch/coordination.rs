@@ -136,7 +136,9 @@ async fn files_args(ctx: Context, mut args: FilesArgs) -> Result<i32> {
             let space = add.by_item.or(add.space)?;
             match add.from {
                 Some(from) => {
-                    let from = ui::space_of(&ctx, from).await?;
+                    // Both are looked up before a picker opens for either.
+                    let from = ui::look_up(&ctx, from).await?;
+                    let space = ui::maybe_look_up(&ctx, space).await?;
                     files::add_from(&ctx, from, space, add.files, add.ids).await
                 }
                 None => files::add(&ctx, space, add.files).await,
