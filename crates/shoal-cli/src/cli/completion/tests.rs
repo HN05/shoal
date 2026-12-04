@@ -11,7 +11,7 @@ use super::{
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
     decorate::{Completion, Target, completion_of},
-    settings::{layered_settings, typed_chat, with_repository_triggers},
+    settings::{layered_settings, running_triggers, space_targets, with_repository_triggers},
     typed::{RestoreAction, Typed, typed_acting, up_to_cursor},
     values::{Fixed, permission_assignments},
 };
@@ -306,14 +306,13 @@ fn config_keys_come_from_the_repository_repo_names() {
         Typed::of(&crate::cli::Cli::command(), &words, Default::default())
     };
     let named = typed("shoal config unset --repo other ports.");
-    let Some(crate::protocol::ConfigTarget::Repository(selector)) =
-        named.repository_target().unwrap()
-    else {
-        panic!("--repo names no repository");
-    };
-    assert_eq!(selector.value(), "other");
+    let selector = named.repository_selector().unwrap();
+    assert_eq!(
+        selector.as_ref().map(|selector| selector.value()),
+        Some("other")
+    );
     let unnamed = typed("shoal config unset ports.");
-    assert!(unnamed.repository_target().unwrap().is_none());
+    assert!(unnamed.repository_selector().unwrap().is_none());
 }
 
 #[test]
@@ -1064,7 +1063,7 @@ fn triggers_complete_from_the_repositorys_config_not_a_worktrees() {
     };
     // A branch's worktree renamed the trigger its registered checkout runs.
     let worktree = layered_settings(&global, &layer("renamed"));
-    let settings = with_repository_triggers(worktree, &global, &layer("triage"));
+    let settings = with_repository_triggers(worktree, &global, Some(&layer("triage")));
     assert_eq!(settings.names.triggers, ["nightly", "triage"]);
 }
 
@@ -1143,19 +1142,70 @@ fn a_launchs_issues_belong_to_the_repository_its_spaces_name() {
 }
 
 #[test]
-fn a_typed_chat_completes_from_its_own_config() {
+fn a_command_reads_the_config_the_daemon_reads_for_its_space() {
     let root = std::path::Path::new("/work");
-    let here = shoal_protocol::test_support::workspace("here", "a", "here", &root.join("a"));
-    let spaces = Spaces(vec![
-        shoal_protocol::test_support::space(&here),
-        shoal_protocol::test_support::chat("elsewhere", Some("b"), "chat", &root.join("b")),
-    ]);
-    let chat = |id: &str| {
-        let typed = SpaceSelector::id(&SpaceId::from(id));
-        typed_chat(Some(&typed), &spaces).map(|space| space.id.to_string())
+    let workspace = shoal_protocol::test_support::workspace("here", "a", "here", &root.join("a"));
+    let workspace = shoal_protocol::test_support::space(&workspace);
+    let chat = shoal_protocol::test_support::chat("talk", Some("b"), "chat", &root.join("b"));
+    let bare = shoal_protocol::test_support::chat("bare", None, "chat", root);
+    let targets = |space: &Space, converting| format!("{:?}", space_targets(space, converting));
+    let shown = |config: &str, triggers: &str| {
+        format!("ConfigTargets {{ config: {config}, triggers: {triggers} }}")
     };
-    assert_eq!(chat("elsewhere"), Some("elsewhere".into()));
-    // A workspace's config is read as a workspace's.
-    assert_eq!(chat("here"), None);
-    assert!(typed_chat(None, &spaces).is_none());
+    // A workspace reads its worktree's config; its triggers run from its
+    // repository's checkout.
+    assert_eq!(
+        targets(&workspace, false),
+        shown(
+            r#"Space(Id(SpaceId("here")))"#,
+            r#"Some(Id(RepositoryId("a")))"#
+        )
+    );
+    // Converted to a chat, it runs under its repository's checkout.
+    assert_eq!(
+        targets(&workspace, true),
+        shown(
+            r#"Repository(Id(RepositoryId("a")))"#,
+            r#"Some(Id(RepositoryId("a")))"#
+        )
+    );
+    assert_eq!(
+        targets(&chat, false),
+        shown(
+            r#"Space(Id(SpaceId("talk")))"#,
+            r#"Some(Id(RepositoryId("b")))"#
+        )
+    );
+    // A chat without a repository runs the global config's triggers alone.
+    assert_eq!(
+        targets(&bare, false),
+        shown(r#"Space(Id(SpaceId("bare")))"#, "None")
+    );
+}
+
+#[test]
+fn a_contributions_tracked_triggers_never_complete() {
+    let global = Config::from_toml("[triggers.nightly]\non = 'timer'\nevery = '24h'\n").unwrap();
+    let tracked = || ConfigLayers {
+        worktree_file: crate::config::repo::parse(
+            "[triggers.theirs]\non = 'timer'\nevery = '1h'\n",
+        )
+        .unwrap(),
+        ..Default::default()
+    };
+    let triggers = |layers: Option<ConfigLayers>| {
+        let settings = layered_settings(&global, &ConfigLayers::default());
+        with_repository_triggers(settings, &global, layers.as_ref())
+            .names
+            .triggers
+    };
+    assert_eq!(
+        triggers(Some(running_triggers(tracked(), false))),
+        ["nightly", "theirs"]
+    );
+    assert_eq!(
+        triggers(Some(running_triggers(tracked(), true))),
+        ["nightly"]
+    );
+    assert_eq!(triggers(None), ["nightly"]);
 }

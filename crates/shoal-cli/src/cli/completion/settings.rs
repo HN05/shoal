@@ -5,7 +5,10 @@ use std::{collections::BTreeSet, ffi::OsStr};
 
 use anyhow::Context as _;
 
-use super::{candidates::live, typed::Typed};
+use super::{
+    candidates::{current_space, live},
+    typed::Typed,
+};
 use crate::model::{Space, Spaces};
 use crate::{
     agent::Agent,
@@ -20,9 +23,9 @@ use crate::{
     },
     named_commands::Commands,
     protocol::ConfigTarget,
-    scoping::Scoping,
     workspace_context::{ScopeOrder, WorkspaceContext},
 };
+use shoal_protocol::repository::Selector;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// The configuration completion reads, from the current directory when no
@@ -89,14 +92,11 @@ impl Typed {
         let global = Config::load_with_templates(&paths).unwrap_or_default();
         let (layers, trigger_layers) = self.read_layers(&paths).unwrap_or_default();
         let settings = layered_settings(&global, &layers);
-        match trigger_layers {
-            Some(repository) => with_repository_triggers(settings, &global, &repository),
-            None => settings,
-        }
+        with_repository_triggers(settings, &global, trigger_layers.as_ref())
     }
 
-    /// The layers of the config completion reads, and, where they are a
-    /// workspace's, its repository's, whose triggers run.
+    /// The layers of the config completion reads, and those of the
+    /// repository whose triggers run, if any.
     fn read_layers(&self, paths: &CommandPaths) -> Option<(ConfigLayers, Option<ConfigLayers>)> {
         let runtime = (tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -106,7 +106,7 @@ impl Typed {
             let targets = self.config_target(paths).await?;
             let layers = crate::client::config::config_layers(paths, targets.config).await?;
             let triggers = match targets.triggers {
-                Some(target) => Some(crate::client::config::config_layers(paths, target).await?),
+                Some(repository) => Some(trigger_layers(paths, repository).await?),
                 None => None,
             };
             anyhow::Ok((layers, triggers))
@@ -115,89 +115,107 @@ impl Typed {
     }
 }
 
-/// Whose config completion reads, and whose triggers.
-struct ConfigTargets {
-    config: ConfigTarget,
-    /// The repository whose registered checkout's triggers run, where it
-    /// is not `config`, as for a workspace, whose worktree may change them.
-    triggers: Option<ConfigTarget>,
+/// The layers of the registered checkout of `repository`, whose triggers
+/// the daemon runs, without those a contribution's tracked config defines.
+async fn trigger_layers(
+    paths: &CommandPaths,
+    repository: Selector,
+) -> anyhow::Result<ConfigLayers> {
+    let repositories = crate::client::repositories::list(paths).await?;
+    let repository = crate::repository::select(&repositories, repository).await?;
+    let target = ConfigTarget::Repository(repository.id.clone().into());
+    let layers = crate::client::config::config_layers(paths, target).await?;
+    Ok(running_triggers(layers, repository.contribution))
+}
+
+/// `layers` without a contribution's tracked triggers, which never run.
+pub(super) fn running_triggers(mut layers: ConfigLayers, contribution: bool) -> ConfigLayers {
+    if contribution {
+        layers.worktree_file.triggers.clear();
+    }
+    layers
+}
+
+/// Whose config completion reads, and the repository whose triggers run.
+#[derive(Debug)]
+pub(super) struct ConfigTargets {
+    pub(super) config: ConfigTarget,
+    /// None for a space without a repository, whose triggers are the
+    /// global config's alone.
+    pub(super) triggers: Option<Selector>,
 }
 
 impl Typed {
     /// Whose config completion reads: the repository `--repo` names, else
-    /// the typed chat's or the typed or current workspace's, else the
-    /// registered checkout's the shell is in.
+    /// that of the space the command acts on, else the registered
+    /// checkout's the shell is in.
     async fn config_target(&self, paths: &CommandPaths) -> anyhow::Result<ConfigTargets> {
-        if let Some(repository) = self.repository_target()? {
+        if let Some(repository) = self.repository_selector()? {
             return Ok(ConfigTargets {
-                config: repository,
-                triggers: None,
+                config: ConfigTarget::Repository(repository.clone()),
+                triggers: Some(repository),
             });
         }
         let spaces = crate::client::spaces::list(paths).await?;
-        // The daemon reads a chat's config from its repository's checkout,
-        // whose triggers it runs too.
-        if let Some(chat) = typed_chat(self.workspace.as_ref(), &spaces) {
-            return Ok(ConfigTargets {
-                config: ConfigTarget::Space(SpaceSelector::id(&chat.id)),
-                triggers: None,
-            });
+        match self.config_space(&spaces) {
+            Some(space) => Ok(space_targets(space, self.converting_to_chat)),
+            None => self.checkout_targets(paths).await,
         }
-        let workspaces = spaces.into_workspaces();
-        let context = WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
-        let workspace = context
-            .resolve(
-                self.workspace.as_ref(),
-                self.workspace_scoping(),
-                ScopeOrder::AfterDirectory,
-            )
-            // Command names remain available from cwd while a typed
-            // workspace is incomplete or unknown.
-            .or_else(|| context.resolve(None, Scoping::Unscoped, ScopeOrder::AfterDirectory));
-        Ok(match workspace {
-            Some(workspace) => ConfigTargets {
-                config: ConfigTarget::Space(SpaceSelector::id(&workspace.id)),
-                triggers: Some(ConfigTarget::Repository(
-                    workspace.repository_id().clone().into(),
-                )),
-            },
-            None => ConfigTargets {
-                config: self.checkout_target(paths).await?,
-                triggers: None,
-            },
-        })
     }
 
-    /// The registered repository whose checkout the shell is in, as
-    /// commands that act in a repository read it outside a workspace.
-    async fn checkout_target(&self, paths: &CommandPaths) -> anyhow::Result<ConfigTarget> {
+    /// The space the command acts on, as commands find it, else the
+    /// current one while a typed space is incomplete or unknown.
+    fn config_space<'a>(&self, spaces: &'a Spaces) -> Option<&'a Space> {
+        let workspaces = spaces.clone().into_workspaces();
+        let context = WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
+        let here = context.resolve(None, self.workspace_scoping(), ScopeOrder::AfterDirectory);
+        let own_chat = crate::env::own_chat(&self.env);
+        current_space(self.workspace.as_ref(), own_chat.clone(), spaces, here)
+            .or_else(|| current_space(None, own_chat, spaces, here))
+    }
+
+    /// The targets of the registered checkout the shell is in, as
+    /// commands that act in a repository read it outside a space.
+    async fn checkout_targets(&self, paths: &CommandPaths) -> anyhow::Result<ConfigTargets> {
         let directory = self.directory.as_deref().context("no current directory")?;
         let root = crate::repository::worktree_root(directory).await?;
         let repositories = crate::client::repositories::list(paths).await?;
         let checkout = (repositories.iter())
             .find(|repository| Some(&repository.path) == root.as_ref())
-            .context("no current workspace or checkout")?;
-        Ok(ConfigTarget::Repository(checkout.id.clone().into()))
+            .context("no current space or checkout")?;
+        let repository = Selector::from(checkout.id.clone());
+        Ok(ConfigTargets {
+            config: ConfigTarget::Repository(repository.clone()),
+            triggers: Some(repository),
+        })
     }
 
-    /// The repository `--repo` names, as the command resolves it.
-    pub(super) fn repository_target(&self) -> anyhow::Result<Option<ConfigTarget>> {
+    /// The repository the command names, as it resolves it.
+    pub(super) fn repository_selector(&self) -> anyhow::Result<Option<Selector>> {
         let Some(repository) = self.repository.clone() else {
             return Ok(None);
         };
-        let selector = crate::repository::named_in(repository, self.directory.as_deref())?;
-        Ok(Some(ConfigTarget::Repository(selector)))
+        Ok(Some(crate::repository::named_in(
+            repository,
+            self.directory.as_deref(),
+        )?))
     }
 }
 
-/// The chat among `spaces` that `typed` selects, whose config is not a
-/// workspace's.
-pub(super) fn typed_chat<'a>(
-    typed: Option<&SpaceSelector>,
-    spaces: &'a Spaces,
-) -> Option<&'a Space> {
-    let typed = typed?;
-    (spaces.iter()).find(|space| space.is_chat() && typed.selects(&space.id, space.number))
+/// Whose config a command reads for `space`, as the daemon resolves it: a
+/// workspace's own, with its worktree's file, unless the command converts
+/// it to a chat, which runs under its repository's checkout, as every chat
+/// does. Triggers run from the repository's checkout either way.
+pub(super) fn space_targets(space: &Space, converting_to_chat: bool) -> ConfigTargets {
+    let repository = space.repository_id().map(|id| Selector::from(id.clone()));
+    let config = match (&repository, space.is_chat() || !converting_to_chat) {
+        (Some(repository), false) => ConfigTarget::Repository(repository.clone()),
+        _ => ConfigTarget::Space(SpaceSelector::id(&space.id)),
+    };
+    ConfigTargets {
+        config,
+        triggers: repository,
+    }
 }
 
 pub(super) fn layered_settings(global: &Config, layers: &ConfigLayers) -> Settings {
@@ -264,15 +282,15 @@ fn configured_names(global: &Config, settings: &Effective) -> ConfiguredNames {
     }
 }
 
-/// `settings` with the triggers of the repository whose registered
-/// checkout's config `repository` layers, which the daemon runs, in place
-/// of a worktree's.
+/// `settings` with the triggers the daemon runs: the global config's and
+/// those of the repository whose registered checkout `repository` layers,
+/// in place of a worktree's.
 pub(super) fn with_repository_triggers(
     mut settings: Settings,
     global: &Config,
-    repository: &ConfigLayers,
+    repository: Option<&ConfigLayers>,
 ) -> Settings {
-    let resolved = global.resolve(repository).ok();
+    let resolved = repository.and_then(|layers| global.resolve(layers).ok());
     settings.names.triggers = trigger_names(global, resolved.as_ref());
     settings
 }

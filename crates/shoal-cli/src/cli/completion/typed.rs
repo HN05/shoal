@@ -31,6 +31,9 @@ pub(super) struct Typed {
     /// Whether an issue or PR names the space the command acts on, which
     /// only the daemon's item lookup resolves.
     pub(super) item_target: bool,
+    /// Whether the command converts a workspace to a chat, whose modes
+    /// are its repository's checkout's.
+    pub(super) converting_to_chat: bool,
     /// The workspace `--copy` names, whose checkpoints `--checkpoint` takes.
     pub(super) copy: Option<SpaceSelector>,
     /// The space `--parent` names, whose repository a child goes in.
@@ -126,6 +129,7 @@ impl Typed {
                 .or_else(|| leaf.try_get_many::<SpaceArg>("space").ok().flatten())
                 .map(|names| names.map(ToString::to_string).collect())
                 .unwrap_or_default();
+            typed.converting_to_chat = path == ["convert", "chat"];
             typed.item_target =
                 names_item(leaf) || ancestors.iter().any(|m| names_item_globally(m));
             let selector = |id| (leaf.try_get_one::<SpaceSelector>(id).ok().flatten()).cloned();
