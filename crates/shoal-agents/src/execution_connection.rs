@@ -23,6 +23,7 @@ use tokio::{
 
 use crate::Agents;
 use crate::daemon::Daemon;
+use crate::execution::recovery::SavedValue;
 use crate::execution_recovery;
 use crate::executions::ExecutionKind;
 use crate::executions::ReattachedExecution;
@@ -115,7 +116,8 @@ pub struct Connected {
     /// What the stop the daemon sent names as its cause.
     stop_cause: Option<EndCause>,
     /// The previous daemon asked the reattached wrapper to stop, which it
-    /// may report its exit for before this connection asks again.
+    /// may report its exit for before this connection asks again. The exit
+    /// is that stop's only once the wrapper saved its agent for it.
     stop_resumed: bool,
     /// Why Shoal cancelled on its own the automatic restore the wrapper
     /// waited for, which the agent's exit alert reports.
@@ -585,7 +587,7 @@ async fn relay(
                 error,
                 memory: reported,
             } => {
-                *stopped = sent_stop || *stop_resumed;
+                *stopped = sent_stop || *stop_resumed && saved_for_stop(agents, execution_id).await;
                 memory.finished(reported);
                 let exit = Exit {
                     code: exit_code,
@@ -786,6 +788,18 @@ async fn register_again(
             (Control::Registered { plan }, skills)
         }
         Err(error) => (refusal(&error), None),
+    }
+}
+
+/// Whether the wrapper of `id` saved its agent as stopped, as it does when
+/// it pauses: a stop reached it. One the store cannot read counts as none.
+async fn saved_for_stop(agents: &Agents, id: &ExecutionId) -> bool {
+    match agents.saved_of(id).await {
+        Ok(saved) => saved.is_some_and(|(_, entry)| matches!(entry.value, SavedValue::Stopped(_))),
+        Err(error) => {
+            crate::log!("what execution {id} saved is unreadable: {error:#}");
+            false
+        }
     }
 }
 

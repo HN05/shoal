@@ -174,10 +174,25 @@ async fn agent_ends(manager: &Manager, workspace: &Workspace) -> Vec<(String, se
         .unwrap()
 }
 
+/// Save the stopped agent of `plan` in `workspace`, as its wrapper does
+/// when it pauses for a stop.
+async fn saved_for_stop(manager: &Manager, workspace: &Workspace, plan: &ExecutionPlan) {
+    use crate::execution::recovery::{self, RecordExt};
+    let agent = TrackedAgent::named("claude");
+    let stage = shoal_protocol::executions::Stage::Stopped;
+    let cause = StopRequest::manual().cause;
+    let record = recovery::Record::new(&agent, Some(&cause), stage, None);
+    (manager.agents)
+        .seed_saved_record(&workspace.id, &plan.id, record, None)
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn a_daemon_restart_while_verifying_ends_the_agent_for_the_recorded_stop() {
     let (root, manager) = manager().await;
     let (workspace, plan) = stopping(&manager, root.path()).await;
+    saved_for_stop(&manager, &workspace, &plan).await;
     for step in [ExecutionState::Finished, ExecutionState::Verifying] {
         (manager.agents.record_completion_step(&plan.id, step)).await;
     }
@@ -192,8 +207,9 @@ async fn a_daemon_restart_while_verifying_ends_the_agent_for_the_recorded_stop()
         state(&reopened, &workspace, &plan).await,
         ExecutionState::Stopping
     );
-    // Its wrapper reported its exit before the restart and reports it
-    // again at once, which ends the agent for the stop `shoal stop` asked.
+    // Its wrapper paused for the stop and reported its exit before the
+    // restart, and reports it again at once, which ends the agent for the
+    // stop `shoal stop` asked.
     report_exit(&mut wrapper_side).await;
     bounded(reattaching).await.unwrap().unwrap();
     assert!(executions(&reopened, &workspace).await.is_empty());
@@ -201,5 +217,22 @@ async fn a_daemon_restart_while_verifying_ends_the_agent_for_the_recorded_stop()
     assert_eq!(
         agent_ends(&reopened, &workspace).await,
         [("agent_stopped".to_owned(), cause)]
+    );
+}
+
+#[tokio::test]
+async fn an_exit_the_recorded_stop_never_reached_stays_the_agents_own() {
+    let (root, manager) = manager().await;
+    let (workspace, plan) = stopping(&manager, root.path()).await;
+
+    let reopened = restart(&manager).await;
+    let (mut wrapper_side, reattaching) = reattached(&reopened, &plan, Some("claude")).await;
+    // Its agent exited on its own before the stop reached it, so it saved
+    // nothing for the stop, and its session stays for `shoal resume`.
+    report_exit(&mut wrapper_side).await;
+    bounded(reattaching).await.unwrap().unwrap();
+    assert_eq!(
+        agent_ends(&reopened, &workspace).await,
+        [("agent_exited".to_owned(), serde_json::Value::Null)]
     );
 }

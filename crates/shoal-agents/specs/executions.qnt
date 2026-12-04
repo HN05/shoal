@@ -25,8 +25,8 @@ module executions {
   // Whether the connection knows of a stop it ends for: one it sent, or
   // one it resumes for a reattached wrapper (`stop_resumed`).
   var connectionStop: bool
-  // Whether a stop may have reached the wrapper: sent, or recorded before
-  // a restart. Nothing clears it.
+  // Whether a stop reached the wrapper, which then saved its agent as
+  // stopped. Nothing clears it.
   var stopReached: bool
   var ended: End
 
@@ -121,18 +121,19 @@ module executions {
     phase' = Unknown,
     connected' = false,
     connectionStop' = false,
-    stopReached' = (stopReached or stopRecorded),
+    stopReached' = stopReached,
     stopRecorded' = stopRecorded, wrapper' = wrapper, ended' = ended,
   }
 
   // `decide::reattached`: the wrapper reattaches to stopping while a stop
-  // is recorded, else to running.
+  // is recorded, else to running. Its connection ends it for that stop
+  // once the wrapper saved its agent for it (`saved_for_stop`).
   action reattach = all {
     phase == Unknown,
     wrapper != Ended,
     phase' = if (stopRecorded) Stopping else Running,
     connected' = true,
-    connectionStop' = stopRecorded,
+    connectionStop' = (stopRecorded and stopReached),
     stopReached' = stopReached,
     stopRecorded' = stopRecorded, wrapper' = wrapper, ended' = ended,
   }
@@ -155,12 +156,16 @@ module executions {
   // The wrapper hears of a stop only once it is recorded.
   val stopRecordedBeforeDelivery = wrapper == StopsCommand implies stopRecorded
 
-  // An execution a stop may have reached ends as stopped, never as a
-  // voluntary exit, across restarts too.
+  // An execution a stop reached ends as stopped, never as a voluntary exit,
+  // across restarts too.
   val reachedStopsEndAsStops = ended == Exited implies not(stopReached)
 
+  // An execution no stop reached ends as its own exit, which keeps its
+  // session.
+  val ownExitsEndAsExits = ended == Stopped implies stopReached
+
   val invariants = stoppingHasItsRequest and stopRecordedBeforeDelivery
-    and reachedStopsEndAsStops
+    and reachedStopsEndAsStops and ownExitsEndAsExits
 
   // A restart before the stop reached the wrapper: the new daemon asks the
   // reattached wrapper again.
@@ -192,6 +197,19 @@ module executions {
       .then(verify)
       .then(complete)
       .expect(ended == Stopped and invariants)
+
+  // A stop recorded before a restart that never reached the wrapper, whose
+  // command exited on its own: the exit stays its own.
+  run aStopThatNeverArrivedLeavesTheExitItsOwnTest =
+    init
+      .then(requestStop)
+      .then(commandExits)
+      .then(daemonRestarts)
+      .then(reattach)
+      .then(reportExit)
+      .then(verify)
+      .then(complete)
+      .expect(ended == Exited and invariants)
 
   // A command that exits with no stop asked ends as an exit, across a
   // restart too.
