@@ -19,7 +19,7 @@ use crate::{
     repository::Selector,
 };
 use shoal_protocol::{
-    alerts::{Recipient, RefusedSpace, Sent},
+    alerts::{ReachedSpace, RefusedSpace, Sent},
     files::NewFile,
     protocol::AlertTarget,
     threads::ThreadNumber,
@@ -180,13 +180,13 @@ fn show_sent(ctx: &CommandContext<SendArgs>, sent: Sent) -> Result<i32> {
     Ok(i32::from(refused))
 }
 
-fn show_reached(heading: &str, spaces: &[Recipient]) {
+fn show_reached(heading: &str, spaces: &[ReachedSpace]) {
     if spaces.is_empty() {
         return;
     }
     outln!("{heading}");
     for space in spaces {
-        outln!("  {}", space.label());
+        outln!("  {}", reached_label(space));
     }
 }
 
@@ -196,7 +196,15 @@ fn show_refused(refused: &[RefusedSpace]) {
     }
     outln!("Not sent to:");
     for refusal in refused {
-        outln!("  {}: {}", refusal.space.label(), refusal.error);
+        outln!("  {}: {}", reached_label(&refusal.space), refusal.error);
+    }
+}
+
+/// A space's label, marked as a chat when it has no worktree.
+fn reached_label(reached: &ReachedSpace) -> String {
+    match reached.worktree {
+        true => reached.space.label(),
+        false => format!("{} (chat)", reached.space.label()),
     }
 }
 

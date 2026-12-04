@@ -443,7 +443,10 @@ fn alert(alert: &AlertEvent) -> String {
 }
 
 fn child(child: &SpaceRef) -> String {
-    child.name.to_string()
+    match child.worktree {
+        None => format!("{} (chat)", child.name),
+        Some(_) => child.name.to_string(),
+    }
 }
 
 fn job(job: &JobEndedEvent) -> String {

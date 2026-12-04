@@ -161,7 +161,7 @@ states!(EventKind {
     /// lists.
     AbsorbedSpace => "absorbed_space",
     /// The chat became a workspace, or the workspace a chat, as its
-    /// `space_kind` says, with the fields of the kind it became; or, with
+    /// `worktree` says, which a workspace has; or, with
     /// `handoff`, another agent tool took the space's work over.
     Converted => "converted",
     /// The workspace's CI job ended other than as its run said: Shoal

@@ -217,14 +217,17 @@ async fn a_space_without_reply_times_takes_the_users_capped_average() {
 
 #[tokio::test]
 async fn a_message_the_user_sends_every_agent_counts_for_each_it_reached() {
-    use shoal_protocol::alerts::{Reached, Recipient};
+    use shoal_protocol::alerts::{Reached, ReachedSpace, Recipient};
     let fixture = Fixture::new().await;
     let (id, _) = workspace(&fixture).await;
     let mut reached = Reached::default();
-    reached.on_start.push(Recipient {
-        number: 1.into(),
-        id: id.clone(),
-        name: "agent".into(),
+    reached.on_start.push(ReachedSpace {
+        space: Recipient {
+            number: 1.into(),
+            id: id.clone(),
+            name: "agent".into(),
+        },
+        worktree: true,
     });
     let coordinator = Caller::of_space("parent".into());
     fixture

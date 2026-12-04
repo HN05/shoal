@@ -540,7 +540,7 @@ fn a_message_to_all_reaches_running_chats_but_not_workspaces_without_an_agent() 
     let chats = fixture.ok(&["list", "--chats"]);
     let reached = serde_json::json!({
         "now": [
-            {"number": chats[0]["number"], "id": chat, "name": "planning"}
+            {"number": chats[0]["number"], "id": chat, "name": "planning", "worktree": false}
         ],
         "on_start": []
     });
@@ -568,6 +568,7 @@ fn a_message_to_all_reaches_running_chats_but_not_workspaces_without_an_agent() 
     let idle = fixture.id("idle");
     let sent = fixture.ok(&["send", "--space", &idle, "Rebase"]);
     assert_eq!(sent["without_agent"][0]["id"], idle, "{sent}");
+    assert_eq!(sent["without_agent"][0]["worktree"], true, "{sent}");
     agent.kill().unwrap();
     agent.wait().unwrap();
     for conflicting in [["--all", "--space"], ["--all", "--repo"]] {

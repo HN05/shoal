@@ -721,6 +721,29 @@
       ],
       "type": "object"
     },
+    "ReachedSpace": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "worktree": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "number",
+        "id",
+        "name",
+        "worktree"
+      ],
+      "type": "object"
+    },
     "Recipient": {
       "properties": {
         "id": {
@@ -753,12 +776,16 @@
         },
         "number": {
           "$ref": "#/$defs/SpaceNumber"
+        },
+        "worktree": {
+          "type": "boolean"
         }
       },
       "required": [
         "number",
         "id",
         "name",
+        "worktree",
         "error"
       ],
       "type": "object"
@@ -947,13 +974,13 @@
         },
         "now": {
           "items": {
-            "$ref": "#/$defs/Recipient"
+            "$ref": "#/$defs/ReachedSpace"
           },
           "type": "array"
         },
         "on_start": {
           "items": {
-            "$ref": "#/$defs/Recipient"
+            "$ref": "#/$defs/ReachedSpace"
           },
           "type": "array"
         },
@@ -971,7 +998,7 @@
         },
         "without_agent": {
           "items": {
-            "$ref": "#/$defs/Recipient"
+            "$ref": "#/$defs/ReachedSpace"
           },
           "type": "array"
         }

@@ -7,8 +7,8 @@ the reasons.
 ## Start a chat
 
 `shoal start [repository | --in [WORKSPACE]] --mode NAME [--permission KEY=VALUE]... [--issue [ISSUE]] [--parent SPACE] [--agent NAME] [--name NAME] [--here] [-- ARGS]`
-starts a chat when the [mode's](modes.md) kind is `chat`, as it is for `chat`,
-`plan` and `coordinate`. A chat is a conversation with an agent about a
+starts a chat when the [mode](modes.md) sets `worktree = false`, as `chat`,
+`plan` and `coordinate` do. A chat is a conversation with an agent about a
 repository. The agent discusses the repository, its issues and plans, or
 coordinates work. It changes no code.
 
@@ -226,7 +226,7 @@ stand for.
 
 ## Chat in a workspace's worktree
 
-`shoal start --in [WORKSPACE]` in a mode whose kind is `chat`, such as
+`shoal start --in [WORKSPACE]` in a mode that sets `worktree = false`, such as
 `-m chat`, starts the chat in a ready workspace's worktree instead of the
 checkout. The chat debugs, audits or reviews the workspace's work, committed
 and uncommitted, whatever the workspace's own agent is doing. In a mode that

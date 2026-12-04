@@ -264,11 +264,11 @@ async fn a_message_to_one_space_says_when_its_agent_reads_it() {
                 .unwrap()
         }
     };
-    fn ids(spaces: &[shoal_protocol::alerts::Recipient]) -> Vec<&SpaceId> {
-        spaces.iter().map(|reached| &reached.id).collect()
+    fn ids(spaces: &[shoal_protocol::alerts::ReachedSpace]) -> Vec<&SpaceId> {
+        spaces.iter().map(|reached| &reached.space.id).collect()
     }
     let reached = send(&running.id).await;
-    assert_eq!(reached.reached.now[0].number, running.number);
+    assert_eq!(reached.reached.now[0].space.number, running.number);
     assert_eq!(ids(&reached.reached.now), [&running.id]);
     let reached = send(&queued.id).await;
     assert_eq!(ids(&reached.reached.on_start), [&queued.id]);
@@ -565,13 +565,15 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
     let [refused] = reached.reached.refused.as_slice() else {
         panic!("{:?}", reached.reached.refused);
     };
-    assert_eq!(refused.space.id, full.id);
+    assert_eq!(refused.space.space.id, full.id);
     assert!(refused.error.contains("unread"), "{}", refused.error);
-    let running_spaces = (reached.reached.now.iter()).filter(|reached| reached.id == running.id);
+    let running_spaces =
+        (reached.reached.now.iter()).filter(|reached| reached.space.id == running.id);
     let [running_space] = running_spaces.collect::<Vec<_>>()[..] else {
         panic!("{:?}", reached.reached.now);
     };
-    assert_eq!(running_space.number, running.number);
+    assert_eq!(running_space.space.number, running.number);
+    assert!(running_space.worktree);
     assert_eq!(
         names(&reached.reached.now),
         ["planning", running.name.as_str()]

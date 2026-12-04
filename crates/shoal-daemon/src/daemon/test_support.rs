@@ -554,9 +554,9 @@ pub(crate) async fn answer(
 }
 
 /// The names of the spaces an alert reached, in order.
-pub fn names(spaces: &[shoal_protocol::alerts::Recipient]) -> Vec<&str> {
+pub fn names(spaces: &[shoal_protocol::alerts::ReachedSpace]) -> Vec<&str> {
     let mut names: Vec<&str> = (spaces.iter())
-        .map(|reached| reached.name.as_str())
+        .map(|reached| reached.space.name.as_str())
         .collect();
     names.sort_unstable();
     names
