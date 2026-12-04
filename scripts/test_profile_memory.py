@@ -43,6 +43,15 @@ class RegionTests(unittest.TestCase):
         self.assertEqual(rows, [("arenas", 60000, 1), ("slabs", 192, 2), ("stacks", 112, 1),
                                 ("files", 900, 1), ("anonymous", 4, 2)])
 
+    def test_counts_named_anonymous_mappings_as_anonymous_memory(self):
+        mappings = profile_memory.parse_smaps(
+            "22b58c00000-22b98c00000 rw-p 00000000 00:00 0 [anon:mimalloc]\n"
+            "7c0cc0030000-7c0cc0040000 rw-p 00000000 00:00 0 [anon:mimalloc]\n"
+            "05bdc000-05c00000 rw-p 00000000 00:00 0 [heap]\n")
+        self.assertEqual([profile_memory.region(m) for m in mappings],
+                         ["arenas", "slabs", "anonymous"])
+        self.assertTrue(all(m.anonymous for m in mappings))
+
 
 class OpenersTests(unittest.TestCase):
     def test_counts_objects_by_their_opening_key_path(self):

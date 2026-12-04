@@ -36,6 +36,7 @@ HOLDERS_SHOWN = 30
 READ_CHUNK = 64 << 20
 OVERLAP = 256
 OPENER = re.compile(rb'\{"([a-z_]+)":(?:\{"([a-z_]+)":)?')
+ANONYMOUS_NAMES = ("[anon:", "[heap]")
 MAPPING = re.compile(r'^([0-9a-f]+)-([0-9a-f]+) (\S+) \S+ \S+ \S+\s*(.*)$')
 
 REGIONS = (
@@ -57,8 +58,14 @@ class Mapping:
         return self.end - self.start
 
     @property
+    def file(self):
+        """Whether a file or a kernel page backs the mapping. The kernel shows
+        a named anonymous mapping, such as mimalloc's, as `[anon:NAME]`."""
+        return bool(self.name) and not self.name.startswith(ANONYMOUS_NAMES)
+
+    @property
     def anonymous(self):
-        return not self.name and self.perms == "rw-p"
+        return not self.file and self.perms == "rw-p"
 
 
 def parse_smaps(text):
@@ -76,7 +83,7 @@ def parse_smaps(text):
 def region(mapping):
     """Which of REGIONS `mapping` belongs to. A region with no access, such as
     a guard page, holds nothing resident and goes with the anonymous rest."""
-    if mapping.name:
+    if mapping.file:
         return "files"
     if not mapping.anonymous:
         return "anonymous"
