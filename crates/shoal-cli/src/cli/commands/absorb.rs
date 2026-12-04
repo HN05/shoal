@@ -17,10 +17,12 @@ impl LeafCommand for AbsorbArgs {
 
 pub(super) async fn run(ctx: &CommandContext<AbsorbArgs>, args: AbsorbArgs) -> Result<i32> {
     let space = (args.by_item.or(args.space)?).context("absorb takes the space to absorb")?;
-    // Both are looked up before a picker opens for either.
+    // Both are looked up and checked before a picker opens for either.
+    let both = [Some(space), args.into].into_iter().flatten().collect();
+    let mut both = ui::look_up_each(ctx, both).await?.into_iter();
     let (space, into) = (
-        ui::look_up(ctx, space).await?,
-        ui::maybe_look_up(ctx, args.into).await?,
+        both.next().context("absorb takes the space to absorb")?,
+        both.next(),
     );
     let request = Absorb {
         space: space.selected(ctx).await?,

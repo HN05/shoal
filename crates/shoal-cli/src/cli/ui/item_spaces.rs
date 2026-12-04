@@ -61,11 +61,26 @@ pub async fn given_spaces_here(
     given: Vec<SpaceArg>,
     flags: ItemSpace,
 ) -> Result<Vec<SpaceSelector>> {
+    let here = async || {
+        let spaces = crate::client::spaces::list(&ctx.paths).await?;
+        Ok(spaces.iter().map(|space| space.id.clone()).collect())
+    };
+    given_spaces_among(ctx, given, flags, here).await
+}
+
+/// [`given_spaces`] for a command whose pickers offer only the spaces
+/// `among` lists, such as resume's resumable ones, and which sends no
+/// request a daemon judges them by. It lists them only once a picker will
+/// open.
+async fn given_spaces_among(
+    ctx: &Context,
+    given: Vec<SpaceArg>,
+    flags: ItemSpace,
+    among: impl AsyncFnOnce() -> Result<Vec<SpaceId>>,
+) -> Result<Vec<SpaceSelector>> {
     let mut looked_up = look_up_all(ctx, given, flags).await?;
     if looked_up.iter().any(Target::picks) {
-        let here = crate::client::spaces::list(&ctx.paths).await?;
-        let here: Vec<SpaceId> = here.iter().map(|space| space.id.clone()).collect();
-        keep_here(&mut looked_up, &here);
+        keep_among(&mut looked_up, &among().await?);
     }
     selected_all(ctx, looked_up).await
 }
@@ -84,6 +99,14 @@ async fn look_up_all(ctx: &Context, given: Vec<SpaceArg>, flags: ItemSpace) -> R
     Ok(looked_up)
 }
 
+/// Every one of `spaces` looked up, as [`look_up`] does, and when a picker
+/// will open, `-` and every number checked first, as [`given_spaces`] does,
+/// for a command that picks each when it needs it.
+pub async fn look_up_each(ctx: &Context, spaces: Vec<SpaceArg>) -> Result<Vec<LookedUp>> {
+    let looked_up = look_up_all(ctx, spaces, ItemSpace::default()).await?;
+    Ok(looked_up.into_iter().map(LookedUp).collect())
+}
+
 async fn selected_all(ctx: &Context, looked_up: Vec<Target>) -> Result<Vec<SpaceSelector>> {
     let mut spaces = Vec::new();
     for target in looked_up {
@@ -92,11 +115,11 @@ async fn selected_all(ctx: &Context, looked_up: Vec<Target>) -> Result<Vec<Space
     Ok(spaces)
 }
 
-/// Leaves only the spaces in `here` among those each target's picker offers.
-fn keep_here(targets: &mut [Target], here: &[SpaceId]) {
+/// Leaves only the spaces in `among` of those each target's picker offers.
+fn keep_among(targets: &mut [Target], among: &[SpaceId]) {
     for target in targets {
         if let Target::Item(_, Choice::Pick(found)) = target {
-            found.retain(|space| here.contains(&space.id));
+            found.retain(|space| among.contains(&space.id));
         }
     }
 }
@@ -108,7 +131,7 @@ pub struct LookedUp(Target);
 
 /// `space`, with its issue or PR looked up and refused when it selects no
 /// space, or several without a terminal.
-pub async fn look_up(ctx: &Context, space: SpaceArg) -> Result<LookedUp> {
+async fn look_up(ctx: &Context, space: SpaceArg) -> Result<LookedUp> {
     Ok(LookedUp(match space {
         SpaceArg::Space(selector) => Target::Named(selector),
         SpaceArg::Item(item) => {
@@ -116,14 +139,6 @@ pub async fn look_up(ctx: &Context, space: SpaceArg) -> Result<LookedUp> {
             Target::Item(item, choice)
         }
     }))
-}
-
-/// [`look_up`] for an optional argument.
-pub async fn maybe_look_up(ctx: &Context, space: Option<SpaceArg>) -> Result<Option<LookedUp>> {
-    match space {
-        Some(space) => Ok(Some(look_up(ctx, space).await?)),
-        None => Ok(None),
-    }
 }
 
 impl LookedUp {
@@ -194,6 +209,20 @@ async fn check_numbers(ctx: &Context, targets: &[Target]) -> Result<()> {
         crate::client::spaces::select(&ctx.paths, numbers, Vec::new(), false).await?;
     }
     Ok(())
+}
+
+/// [`space_targets`] for a command whose pickers offer only the spaces
+/// `among` lists, as [`given_spaces_among`] takes them.
+pub async fn space_targets_among(
+    ctx: &Context,
+    targets: SpaceTargetArgs,
+    among: impl AsyncFnOnce() -> Result<Vec<SpaceId>>,
+) -> Result<SpaceTargets> {
+    Ok(SpaceTargets {
+        space: given_spaces_among(ctx, targets.space, targets.by_item, among).await?,
+        all: targets.all,
+        machines: targets.machines,
+    })
 }
 
 /// The spaces `targets` select, with the one `--pr` or `--issue` names.

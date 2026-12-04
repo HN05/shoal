@@ -114,9 +114,9 @@ fn before_a_picker_only_the_spaces_named_by_number_are_checked() {
 }
 
 #[test]
-fn a_command_that_acts_here_without_a_request_picks_among_this_machines_spaces() {
+fn a_command_without_a_request_picks_among_the_spaces_it_lists() {
     let mut targets = [Target::Item(pr(), Choice::Pick(vec![found(52), found(60)]))];
-    keep_here(&mut targets, &[id(60)]);
+    keep_among(&mut targets, &[id(60)]);
     let [Target::Item(_, Choice::Pick(kept))] = &targets else {
         panic!("the target no longer picks");
     };

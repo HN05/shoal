@@ -71,7 +71,8 @@ async fn resume_agents(ctx: &CommandContext<ResumeArgs>, args: ResumeArgs) -> Re
         opened_in,
         close_in,
     } = args;
-    let targets = ui::space_targets(ctx, targets).await?;
+    let resumable = async || resume::targets::resumable_ids(ctx).await;
+    let targets = ui::space_targets_among(ctx, targets, resumable).await?;
     if let Some(host) = opened_in {
         resume::queued::record_place(ctx, host, &targets).await;
     }

@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 
 use crate::cli::{
     args::{
@@ -136,9 +136,11 @@ async fn files_args(ctx: Context, mut args: FilesArgs) -> Result<i32> {
             let space = add.by_item.or(add.space)?;
             match add.from {
                 Some(from) => {
-                    // Both are looked up before a picker opens for either.
-                    let from = ui::look_up(&ctx, from).await?;
-                    let space = ui::maybe_look_up(&ctx, space).await?;
+                    // Both are looked up and checked before a picker opens for either.
+                    let both = [Some(from), space].into_iter().flatten().collect();
+                    let mut both = ui::look_up_each(&ctx, both).await?.into_iter();
+                    let from = both.next().context("files add --from names a space")?;
+                    let space = both.next();
                     files::add_from(&ctx, from, space, add.files, add.ids).await
                 }
                 None => files::add(&ctx, space, add.files).await,

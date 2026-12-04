@@ -24,8 +24,9 @@ use crate::{
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::{
     Member,
-    directory::{HubView, Listed, Resumable as Reported},
+    directory::{HubView, Listed, Offered, Resumable as Reported},
 };
+use shoal_protocol::model::HiddenSpaces;
 use shoal_protocol::model::Located;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
@@ -259,6 +260,23 @@ pub(in crate::cli::commands) async fn discardable_in_reach(ctx: &Context) -> Res
     Ok((in_reach(ctx).await?.into_iter())
         .map(|resumable| Target::here(&resumable.space))
         .collect())
+}
+
+/// The spaces resume's picker offers, by ID: this machine's resumable ones
+/// and the other machines' with something to resume.
+pub(in crate::cli::commands) async fn resumable_ids(ctx: &Context) -> Result<Vec<SpaceId>> {
+    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let mut ids: Vec<SpaceId> = (resumable(ctx, &spaces).await?.into_iter())
+        .map(|resumable| resumable.space.id)
+        .collect();
+    if let Some(view) = everywhere::elsewhere(ctx, "the other machines' spaces").await {
+        ids.extend(
+            (view.directory.shown_spaces(HiddenSpaces::Left))
+                .filter(|listed| Offered::Resumable.offers(&listed.space))
+                .map(|listed| listed.space.id.clone()),
+        );
+    }
+    Ok(ids)
 }
 
 /// Unfinished work comes first.
