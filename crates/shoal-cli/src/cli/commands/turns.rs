@@ -14,7 +14,6 @@ use crate::{
         ui,
     },
     model::{RunningAgent, Space},
-    protocol::ConfigTarget,
     sessions::Origin,
     state::AgentState,
 };
@@ -55,7 +54,7 @@ pub(super) async fn interrupt(
 
 struct Interruption {
     target: Target,
-    key: &'static str,
+    key: String,
 }
 
 /// All are refused when Shoal cannot interrupt one.
@@ -63,27 +62,40 @@ async fn running_turns(ctx: &Context, spaces: &[Space]) -> Result<Vec<Interrupti
     let mut interruptions = Vec::new();
     for space in spaces {
         let agents = agents_in(ctx, space).await?;
-        let settings = shoal_workers::settings::of(&ctx.paths, ConfigTarget::space(space)).await?;
         for agent in agents.into_iter().filter(|agent| runs_turn(agent.state)) {
             let target = Target::of(space, agent)?;
-            let key = (target.agent.as_ref())
-                .and_then(|agent| shoal_workers::launch::interrupt_key(&settings, agent))
-                .with_context(|| {
-                    format!(
-                        "Shoal knows no key that interrupts {}",
-                        name(target.agent.as_ref())
-                    )
-                })?;
+            let key = interrupt_key(ctx, space, target.agent.as_ref()).await?;
+            let key = key.with_context(|| {
+                format!(
+                    "Shoal knows no key that interrupts {}",
+                    name(target.agent.as_ref())
+                )
+            })?;
             interruptions.push(Interruption { target, key });
         }
     }
     Ok(interruptions)
 }
 
+/// The key that cancels the turn of `agent` in `space`, as the daemon
+/// resolves it; none for an execution without a known agent.
+async fn interrupt_key(
+    ctx: &Context,
+    space: &Space,
+    agent: Option<&crate::agent::Agent>,
+) -> Result<Option<String>> {
+    let Some(agent) = agent else {
+        return Ok(None);
+    };
+    let space = SpaceSelector::id(&space.id);
+    let abilities = crate::client::config::agent_abilities(&ctx.paths, space, agent.clone());
+    Ok(abilities.await?.interrupt_key)
+}
+
 async fn interrupt_turn(ctx: &Context, interruption: &Interruption) -> Result<()> {
     let target = &interruption.target;
     target.report_typing(ctx).await?;
-    crate::terminal::send_keys(&target.place, interruption.key).await?;
+    crate::terminal::send_keys(&target.place, &interruption.key).await?;
     let (space, execution) = (target.space_id.clone(), target.execution.clone());
     (crate::client::agents::interrupt_turn(SpaceSelector::id(&space), execution))
         .send(&ctx.paths)

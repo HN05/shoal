@@ -32,5 +32,4 @@
     "crates/shoal-cli/src/cli/commands/menu/execute.rs",
     "crates/shoal-cli/src/cli/commands/preparation/reports.rs",
     "crates/shoal-cli/src/cli/commands/review/start.rs",
-    "crates/shoal-cli/src/cli/commands/turns.rs",
 ]

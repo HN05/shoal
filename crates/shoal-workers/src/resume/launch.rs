@@ -36,7 +36,8 @@ pub async fn run_restore(
 
 /// Whether `agent` of `space`, which changed as `change` says since its
 /// session stopped, starts from a fork of that session: where the change
-/// allows one and the agent can start from one.
+/// allows one and the agent can start from one, as the daemon answers from
+/// the space's settings.
 pub async fn forks(
     paths: &crate::client::connection::CommandPaths,
     space: &Space,
@@ -46,7 +47,7 @@ pub async fn forks(
     if !change.forks() {
         return Ok(false);
     }
-    let target = ConfigTarget::Space(SpaceSelector::id(&space.id));
-    let settings = crate::settings::of(paths, target).await?;
-    Ok(crate::agents::ensure_forks(&settings, agent).is_ok())
+    let space = SpaceSelector::id(&space.id);
+    let abilities = crate::client::config::agent_abilities(paths, space, agent.clone());
+    Ok(abilities.await?.forks)
 }
