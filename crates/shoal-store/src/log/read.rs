@@ -93,15 +93,11 @@ pub(super) enum Columns {
 /// first entries, so the read stops at the first block that starts after
 /// the last entry its page keeps.
 fn found(db: &Connection, query: &Query, columns: Columns) -> Result<Vec<Found>> {
-    let mut page = Page::new(query, columns, rows(db, query, columns)?);
-    for start in blocks::starts(db, query)? {
-        if page.ends_before(start.first) {
-            break;
-        }
+    let page = Page::new(query, columns, rows(db, query, columns)?);
+    page.fill(blocks::starts(db, query)?, |start| {
         let block = blocks::load(db, start.id)?;
-        page.add(block.found(block.unpack(db)?));
-    }
-    Ok(page.entries)
+        Ok(block.found(block.unpack(db)?).collect())
+    })
 }
 
 /// The first entries of a read, in sequence order, as it gathers them from
@@ -125,16 +121,33 @@ impl Page {
         }
     }
 
+    /// The page's entries once it takes those of the blocks that start at
+    /// `starts`, in their order, each of which `load` reads. It stops at
+    /// the first block that starts after its last entry.
+    pub(super) fn fill(
+        mut self,
+        starts: Vec<blocks::Start>,
+        mut load: impl FnMut(&blocks::Start) -> Result<Vec<Found>>,
+    ) -> Result<Vec<Found>> {
+        for start in starts {
+            if self.ends_before(start.first) {
+                break;
+            }
+            self.add(load(&start)?.into_iter());
+        }
+        Ok(self.entries)
+    }
+
     /// Whether the page is full of entries before `first`, so that no
     /// entry from there on joins it.
-    pub(super) fn ends_before(&self, first: Sequence) -> bool {
+    fn ends_before(&self, first: Sequence) -> bool {
         self.entries.len() >= self.limit
             && (self.entries.last()).is_none_or(|last| last.header.sequence < first)
     }
 
     /// Take those of `found` that come after the read's cursor, keeping the
     /// first entries up to the limit.
-    pub(super) fn add(&mut self, found: impl Iterator<Item = Found>) {
+    fn add(&mut self, found: impl Iterator<Item = Found>) {
         let after = found.filter(|found| found.header.sequence > self.after);
         self.entries.extend(after.map(|found| match self.columns {
             Columns::Headers => Found {

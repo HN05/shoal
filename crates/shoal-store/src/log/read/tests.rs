@@ -272,3 +272,54 @@ fn a_page_of_headers_keeps_no_body_from_a_block() {
 
     assert!(page.entries[0].body.is_none());
 }
+
+/// Where each of the entries 1, 2, … is kept: 0 for a row, or else the
+/// number of its block.
+fn places() -> impl proptest::strategy::Strategy<Value = Vec<usize>> {
+    proptest::collection::vec(0usize..5, 0..40)
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    #[test]
+    fn a_page_holds_the_first_entries_after_its_cursor_wherever_they_are_kept(
+        places in places(),
+        after in 0i64..42,
+        limit in 1u32..12,
+    ) {
+        let numbered = || (1..).zip(places.iter().copied());
+        let blocks: std::collections::BTreeMap<usize, Vec<i64>> = numbered()
+            .filter(|(_, place)| *place > 0)
+            .fold(Default::default(), |mut blocks, (sequence, place)| {
+                blocks.entry(place).or_insert_with(Vec::new).push(sequence);
+                blocks
+            });
+        // What the rows' read returns, and the blocks its read selects in
+        // the order of their first entries.
+        let rows: Vec<i64> = numbered()
+            .filter(|(sequence, place)| *place == 0 && *sequence > after)
+            .map(|(sequence, _)| sequence)
+            .take(limit as usize)
+            .collect();
+        let mut starts: Vec<blocks::Start> = (blocks.iter())
+            .filter(|(_, held)| held.last().is_some_and(|last| *last > after))
+            .map(|(id, held)| blocks::Start { id: *id as i64, first: Sequence::new(held[0]) })
+            .collect();
+        starts.sort_by_key(|start| start.first);
+
+        let filled = page(after, limit, Columns::Bodies, &rows)
+            .fill(starts, |start| {
+                let held = &blocks[&(start.id as usize)];
+                Ok(held.iter().copied().map(found_at).collect())
+            })
+            .unwrap();
+
+        let expected: Vec<i64> = (1..=places.len() as i64)
+            .filter(|sequence| *sequence > after)
+            .take(limit as usize)
+            .collect();
+        let sequences: Vec<i64> = filled.iter().map(|found| found.header.sequence.get()).collect();
+        proptest::prop_assert_eq!(sequences, expected);
+    }
+}
