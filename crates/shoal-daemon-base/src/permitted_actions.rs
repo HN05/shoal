@@ -71,9 +71,7 @@ fn request_text(request: &impl serde::Serialize) -> String {
         .take_while(|(at, _)| *at < NAMED_WHOLE)
         .map(|(_, c)| c)
         .collect::<String>();
-    let digest: String = (Sha256::digest(text.as_bytes()).iter().take(8))
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let digest = hex::encode(&Sha256::digest(text.as_bytes())[..8]);
     format!("{shown}… (sha256 {digest})")
 }
 

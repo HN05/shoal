@@ -168,9 +168,6 @@ fn status_cell(status: DecisionStatus) -> ui::Cell {
 /// Objects serialize with sorted keys, so the same record has one digest.
 fn row_id(request: &ApprovalRequest) -> Result<String> {
     let record = serde_json::to_vec(&serde_json::to_value(request)?)?;
-    let digest = Sha256::digest(record)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let digest = hex::encode(Sha256::digest(record));
     Ok(format!("{}:{digest}", request.number))
 }

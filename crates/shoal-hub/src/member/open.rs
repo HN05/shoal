@@ -200,7 +200,7 @@ impl Hub {
             .chain_update([0])
             .chain_update(self.paths.state.as_os_str().as_encoded_bytes())
             .finalize();
-        digest.iter().map(|byte| format!("{byte:02x}")).collect()
+        hex::encode(digest)
     }
 }
 

@@ -77,8 +77,7 @@ async fn post(address: SocketAddr, path: &str, headers: &[(&str, &str)], body: &
 fn sign(secret: &str, body: &str) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
     mac.update(body.as_bytes());
-    let bytes = mac.finalize().into_bytes();
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    hex::encode(mac.finalize().into_bytes())
 }
 
 /// A Forgejo "issues" delivery of `body` signed with `secret`.

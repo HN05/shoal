@@ -139,10 +139,7 @@ fn literal(value: Value) -> String {
         Value::Integer(number) => number.to_string(),
         Value::Real(number) => number.to_string(),
         Value::Text(text) => format!("'{}'", text.replace('\'', "''")),
-        Value::Blob(bytes) => {
-            let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-            format!("X'{hex}'")
-        }
+        Value::Blob(bytes) => format!("X'{}'", hex::encode(bytes)),
     }
 }
 

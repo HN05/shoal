@@ -51,21 +51,16 @@ impl From<Vec<u8>> for KeyPair {
 /// The bytes as lowercase hex text, as the store's records keep them.
 impl Serialize for KeyPair {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        let text: String = self.0.iter().map(|byte| format!("{byte:02x}")).collect();
-        serializer.serialize_str(&text)
+        serializer.serialize_str(&hex::encode(&self.0))
     }
 }
 
 impl<'de> Deserialize<'de> for KeyPair {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
-        let pairs = (0..text.len()).step_by(2).map(|at| text.get(at..at + 2));
-        let bytes = pairs
-            .map(|pair| pair.and_then(|pair| u8::from_str_radix(pair, 16).ok()))
-            .collect::<Option<Vec<u8>>>();
-        bytes
+        hex::decode(text)
             .map(Self)
-            .ok_or_else(|| serde::de::Error::custom("a key pair is hex text"))
+            .map_err(|_| serde::de::Error::custom("a key pair is hex text"))
     }
 }
 

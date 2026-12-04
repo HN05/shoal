@@ -63,8 +63,7 @@ impl Value {
             Self::Written(value) => {
                 use sha2::Digest;
                 let digest = sha2::Sha256::digest(value.as_bytes());
-                let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-                Self::Written(format!("sha256:{hex}"))
+                Self::Written(format!("sha256:{}", hex::encode(digest)))
             }
             value => value.clone(),
         }

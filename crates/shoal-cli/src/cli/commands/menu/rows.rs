@@ -225,23 +225,11 @@ impl Row {
 /// A path as hex digits of its bytes, since a picker id must survive the
 /// tabs, newlines and surrounding spaces a path may hold.
 fn encode_path(path: &Path) -> String {
-    path.as_os_str()
-        .as_bytes()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    hex::encode(path.as_os_str().as_bytes())
 }
 
-fn decode_path(hex: &str) -> Result<PathBuf> {
-    let invalid = || anyhow::anyhow!("picker returned an invalid row");
-    let bytes = (0..hex.len())
-        .step_by(2)
-        .map(|at| {
-            hex.get(at..at + 2)
-                .and_then(|pair| u8::from_str_radix(pair, 16).ok())
-                .ok_or_else(invalid)
-        })
-        .collect::<Result<Vec<_>>>()?;
+fn decode_path(digits: &str) -> Result<PathBuf> {
+    let bytes = hex::decode(digits).context("picker returned an invalid row")?;
     Ok(PathBuf::from(std::ffi::OsString::from_vec(bytes)))
 }
 

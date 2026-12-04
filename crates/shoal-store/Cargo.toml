@@ -13,6 +13,7 @@ workspace = true
 [features]
 # Fixtures for the tests of crates over the store.
 test-support = [
+    "dep:hex",
     "shoal-core/test-support",
     "shoal-protocol/test-support",
     "rusqlite/hooks",
@@ -22,6 +23,8 @@ test-support = [
 [dependencies]
 anyhow.workspace = true
 base64.workspace = true
+# The fixtures write blobs as SQL literals.
+hex = { workspace = true, optional = true }
 rmp-serde.workspace = true
 rusqlite = { workspace = true, features = ["bundled", "functions"] }
 schemars.workspace = true
@@ -37,6 +40,7 @@ tokio = { workspace = true, features = ["rt", "sync"] }
 zstd.workspace = true
 
 [dev-dependencies]
+hex.workspace = true
 proptest.workspace = true
 # The store's own tests build `test_support`, which counts statements.
 rusqlite = { workspace = true, features = ["trace"] }

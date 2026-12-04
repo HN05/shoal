@@ -90,10 +90,7 @@ fn content_key(owner: &SpaceId, body: &str, attachments: &[Attachment]) -> Resul
             .with_context(|| format!("read {}", attachment.path.display()))?;
         hasher.update(Sha256::digest(&contents));
     }
-    Ok(hasher.finalize()[..16]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+    Ok(hex::encode(&hasher.finalize()[..16]))
 }
 
 /// Where the attachment at `index` is copied below `directory`: its own

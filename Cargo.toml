@@ -15,6 +15,7 @@ anyhow = "1"
 base64 = "0.23"
 clap = "4"
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+hex = "0.4"
 jsonschema = { version = "0.63", default-features = false }
 libc = "0.2"
 proptest = { version = "1.12", default-features = false, features = ["std"] }

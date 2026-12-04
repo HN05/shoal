@@ -25,6 +25,7 @@ futures-util.workspace = true
 gix = { version = "0.90", default-features = false, features = ["sha1", "sha256"] }
 # The fixtures write the index of the repositories they build.
 gix-index = { version = "0.58", optional = true }
+hex.workspace = true
 hmac = "0.13"
 ignore = "0.4"
 jiff = "1"

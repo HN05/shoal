@@ -51,7 +51,7 @@ fn publish(root: &Path, calls: &Path, checksum: Option<&str>) -> String {
         fs::set_permissions(assets.join(&asset), fs::Permissions::from_mode(0o644)).unwrap();
     }
     let digest = Sha256::digest(fs::read(assets.join(&asset)).unwrap());
-    let actual: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    let actual = hex::encode(digest);
     let sums = format!("{}  {asset}\n", checksum.unwrap_or(&actual));
     fs::write(assets.join("SHA256SUMS"), sums).unwrap();
     format!("file://{}", root.join("releases").display())

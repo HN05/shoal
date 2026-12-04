@@ -110,7 +110,7 @@ fn publish(root: &Path, version: &str, suffix: &str, bundle: bool) -> Result<()>
         fs::set_permissions(assets.join(&asset), fs::Permissions::from_mode(0o644))?;
     }
     let digest = Sha256::digest(fs::read(assets.join(&asset))?);
-    let sha256: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    let sha256 = hex::encode(digest);
     fs::write(assets.join("SHA256SUMS"), format!("{sha256}  {asset}\n"))?;
     fs::write(root.join("releases/latest"), version)?;
     Ok(())

@@ -43,7 +43,7 @@ impl Spaces {
             "records": self.record_state(daemon, space).await?,
         });
         let digest = Sha256::digest(state.to_string());
-        Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
+        Ok(hex::encode(digest))
     }
 
     async fn session_file_states(

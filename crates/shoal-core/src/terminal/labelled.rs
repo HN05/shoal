@@ -37,10 +37,7 @@ pub async fn labelled_group(
 /// The lock of `host`'s groups labelled `label`, named by a digest since a
 /// label is free text.
 fn lock_path(state: &Path, host: &str, label: &str) -> PathBuf {
-    let digest: String = Sha256::digest(format!("{host}\0{label}"))
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let digest = hex::encode(Sha256::digest(format!("{host}\0{label}")));
     state.join(DIRECTORY).join(format!("{digest}.lock"))
 }
 

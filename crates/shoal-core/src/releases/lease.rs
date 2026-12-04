@@ -121,10 +121,7 @@ fn copy_name(bundle: &Path, executable: &Path) -> io::Result<String> {
         .and_then(plist::Value::as_string)
         .ok_or_else(|| io::Error::other(format!("{} has no version", bundle.display())))?;
     let digest = Sha256::digest(fs::read(executable)?);
-    let hash: String = digest[..6]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let hash = hex::encode(&digest[..6]);
     Ok(format!("{version}-{hash}"))
 }
 

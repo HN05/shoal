@@ -287,10 +287,7 @@ impl Release {
 
     fn verify(&self, asset: &Path) -> Result<()> {
         let digest = Sha256::digest(fs::read(asset)?);
-        let actual = digest
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
+        let actual = hex::encode(digest);
         ensure!(
             actual == self.sha256,
             "{} does not match its published checksum",

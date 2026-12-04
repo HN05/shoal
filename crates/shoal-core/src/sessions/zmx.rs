@@ -184,10 +184,9 @@ pub(crate) fn state_digest(state: &Path) -> Result<String> {
     let state = state
         .canonicalize()
         .context("resolve session state directory")?;
-    Ok(Sha256::digest(state.as_os_str().as_encoded_bytes())
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+    Ok(hex::encode(Sha256::digest(
+        state.as_os_str().as_encoded_bytes(),
+    )))
 }
 
 /// Sessions this state directory currently owns and that Shoal created.

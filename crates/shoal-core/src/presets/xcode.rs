@@ -67,11 +67,7 @@ CLANG_OTHER_PREFIX_MAPPINGS = $(inherited) $(SHOAL_PREFIX_MAPPINGS)
 /// The name of the package checkouts for a `Package.resolved` with this
 /// content, as the wrapper computes it.
 pub fn checkouts_key(pins: &[u8]) -> String {
-    Sha256::digest(pins)
-        .iter()
-        .take(8)
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    hex::encode(&Sha256::digest(pins)[..8])
 }
 
 /// Delete the package checkouts in the cache `directory` whose key is not

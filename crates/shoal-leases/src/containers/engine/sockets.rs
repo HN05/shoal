@@ -98,8 +98,7 @@ fn current_context(config: &str) -> Option<String> {
 /// The directory of context `name` under `contexts/meta`, which the Docker
 /// CLI names by the SHA-256 of the name.
 fn context_directory(name: &str) -> String {
-    let digest = Sha256::digest(name.as_bytes());
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    hex::encode(Sha256::digest(name.as_bytes()))
 }
 
 /// The Docker host a context's `meta.json` names.

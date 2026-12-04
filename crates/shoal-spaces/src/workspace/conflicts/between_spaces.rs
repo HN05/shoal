@@ -88,9 +88,7 @@ impl Sensitive {
             hash.update(pattern.as_bytes());
             hash.update([0]);
         }
-        let digest = (hash.finalize().iter())
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let digest = hex::encode(hash.finalize());
         Self {
             patterns: patterns.to_vec(),
             digest,

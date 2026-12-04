@@ -27,7 +27,7 @@ fn platform_id() -> Option<String> {
     };
     // SAFETY: gethostuuid writes the 16 bytes of a UUID into `uuid`.
     let result = unsafe { libc::gethostuuid(uuid.as_mut_ptr(), &timeout) };
-    (result == 0).then(|| uuid.iter().map(|byte| format!("{byte:02x}")).collect())
+    (result == 0).then(|| hex::encode(uuid))
 }
 
 #[cfg(target_os = "linux")]
