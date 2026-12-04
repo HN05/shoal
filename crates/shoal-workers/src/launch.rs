@@ -225,8 +225,7 @@ pub async fn launch_agent(
     options: LaunchOptions,
 ) -> Result<i32> {
     let home = space.home()?;
-    let selector = SpaceSelector::id(home.id());
-    let target = ConfigTarget::Space(selector.clone());
+    let target = ConfigTarget::Space(SpaceSelector::id(home.id()));
     let settings = crate::settings::of(caller.paths, target).await?;
     let integration = agent_integration(&settings, &agent);
     let fork = match &options.fork {
@@ -264,18 +263,10 @@ pub async fn launch_agent(
         replaces: options.replaces,
         new_session,
     };
-    let replaces = launch.replaces.clone();
     let Some(detached) = integration.detached() else {
         return tracked::tracked(caller, integration, launch).await;
     };
-    let code = detached::start(caller, report, integration, detached, launch).await?;
-    // A launch of its own returns once its agent has started.
-    if !replaces.is_empty() {
-        crate::client::saved::restored(selector, replaces)
-            .send(caller.paths)
-            .await?;
-    }
-    Ok(code)
+    detached::start(caller, report, integration, detached, launch).await
 }
 
 /// The arguments that start agent `name` in `directory` from a fork of

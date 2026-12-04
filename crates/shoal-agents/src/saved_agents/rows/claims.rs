@@ -96,21 +96,6 @@ pub(super) fn release_all(tx: &Write<'_>, executions: &[ExecutionId]) -> Result<
     Ok(FollowUps::wake_if(released, Wake::Claims))
 }
 
-/// Refuse `executions` unless a restore holds what each saved in `space`.
-pub fn refuse_unclaimed(
-    db: &Connection,
-    space: &SpaceId,
-    executions: &[ExecutionId],
-) -> Result<()> {
-    for execution in executions {
-        let saved = read(db, execution)?.filter(|saved| saved.space == *space);
-        if !saved.is_some_and(|saved| saved.claim.is_some()) {
-            bail!("no restore holds what execution {execution} saved in {space}");
-        }
-    }
-    Ok(())
-}
-
 /// Refuse what `executions` saved while a restore holds any of it.
 pub fn refuse_claimed(db: &Connection, executions: &[ExecutionId]) -> Result<()> {
     for execution in executions {

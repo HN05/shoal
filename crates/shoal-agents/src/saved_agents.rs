@@ -5,12 +5,10 @@
 //! says who saves what.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceSelector;
 
 use anyhow::Result;
 
 use crate::Agents;
-use crate::daemon::Daemon;
 use crate::execution::recovery::{
     LastSession, Record, Saved, SavedEntry, SavedExt as _, StoppedAgent,
 };
@@ -129,26 +127,6 @@ impl Agents {
         if let Err(error) = forgotten.await {
             log!("what {space} saved not forgotten: {error:#}");
         }
-    }
-
-    /// Forget the saved agents and stopped commands of `executions` in the
-    /// existing space `selector` names, which a restore that runs without a
-    /// tracked wrapper took, releasing the claims on them. Refuses one no
-    /// restore holds: only a restore takes what an agent saved, and
-    /// discarding it is a request of its own.
-    pub async fn forget_restored_in(
-        &self,
-        daemon: &dyn Daemon,
-        selector: &SpaceSelector,
-        executions: &[ExecutionId],
-    ) -> Result<()> {
-        let space = daemon.spaces().space(selector).await?;
-        let executions = executions.to_vec();
-        (self.write_saved(move |tx| {
-            rows::refuse_unclaimed(tx, &space.id, &executions)?;
-            Ok(((), rows::forget(tx, &space.id, &executions)?))
-        }))
-        .await
     }
 }
 

@@ -67,12 +67,5 @@ pub async fn summaries(daemon: &impl Daemon) -> Result<Vec<SavedSummary>> {
     pages(daemon, RecoveryMethod::SavedSummaries).await
 }
 
-/// Have the daemon forget the saved agents and commands of `executions` in
-/// the existing space `space`, which this process restored without a tracked
-/// wrapper.
-pub fn restored(space: SpaceSelector, executions: Vec<ExecutionId>) -> Prepared<()> {
-    Prepared::new(RecoveryMethod::Restored { space, executions })
-}
-
 #[cfg(test)]
 mod tests;

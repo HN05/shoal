@@ -23,8 +23,14 @@ pub(super) enum Mode {
     },
     /// A caller-chosen command without a terminal: no stdin, output appended
     /// to `log`, and the launch reported on stdout for the spawning CLI.
-    /// `job` says it runs a CI job the daemon's runner claimed.
-    Detached { log: PathBuf, job: bool },
+    /// `job` says it runs a CI job the daemon's runner claimed. An app that
+    /// restores an agent takes the saved agents and commands of the
+    /// executions it `restores` once it starts.
+    Detached {
+        log: PathBuf,
+        job: bool,
+        restores: Vec<shoal_ids::execution_ids::ExecutionId>,
+    },
     /// Merging, whose worker writes what it merged, or why it could not,
     /// to `result`; `options` say how it runs.
     Merge {

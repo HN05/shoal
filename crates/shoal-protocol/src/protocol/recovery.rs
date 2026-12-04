@@ -35,13 +35,6 @@ pub enum RecoveryMethod {
     },
     /// What an existing space saved for `shoal resume`.
     Saved { space: SpaceSelector },
-    /// The caller restored the saved agents and stopped commands of
-    /// `executions` in an existing space without a tracked wrapper, as an
-    /// agent that runs its own way does: the daemon forgets them.
-    Restored {
-        space: SpaceSelector,
-        executions: Vec<ExecutionId>,
-    },
     /// Claim, for a restore the caller runs, the saved agent or last
     /// session of `execution` in an existing space, with the stopped
     /// commands no other restore holds. The daemon answers with them as the
@@ -77,7 +70,6 @@ impl RecoveryMethod {
             Self::Checkpoints { .. } | Self::Saved { .. } | Self::SavedSummaries => true,
             Self::Checkpoint { .. }
             | Self::RestoreCheckpoint { .. }
-            | Self::Restored { .. }
             | Self::ClaimSaved { .. }
             | Self::ReleaseSaved { .. }
             | Self::TakeCommands { .. }
@@ -89,7 +81,6 @@ impl RecoveryMethod {
         match self {
             Self::Checkpoints { .. }
             | Self::Saved { .. }
-            | Self::Restored { .. }
             | Self::ReleaseSaved { .. }
             | Self::SavedSummaries => true,
             Self::Checkpoint { .. }
@@ -110,7 +101,6 @@ impl RecoveryMethod {
             | Self::Checkpoints { .. }
             | Self::RestoreCheckpoint { .. }
             | Self::Saved { .. }
-            | Self::Restored { .. }
             | Self::ClaimSaved { .. }
             | Self::ReleaseSaved { .. }
             | Self::TakeCommands { .. }
@@ -125,9 +115,6 @@ impl RecoveryMethod {
             | Self::Checkpoints { workspace, .. }
             | Self::RestoreCheckpoint { workspace, .. }
             | Self::Saved { space: workspace }
-            | Self::Restored {
-                space: workspace, ..
-            }
             | Self::ClaimSaved {
                 space: workspace, ..
             }

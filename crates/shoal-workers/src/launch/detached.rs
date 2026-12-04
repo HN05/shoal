@@ -50,6 +50,7 @@ pub(super) async fn start(
         mode,
         narrowing,
         new_session,
+        replaces,
         ..
     } = launch;
     crate::agents::ensure_available(&name, &settings, caller.env)?;
@@ -85,7 +86,7 @@ pub(super) async fn start(
     };
     let (execution, prepared) = launch_session(
         caller,
-        &agent,
+        (&agent, &replaces),
         &execution_space(home),
         &files,
         prepared,
@@ -106,12 +107,16 @@ fn execution_space(home: AgentHome<'_>) -> crate::model::ExecutionSpace {
 }
 
 /// Launch the `prepared` session of `agent` in `space` as a detached
-/// execution that logs beside its other `files`. It leaves out the
-/// variables of this process its app must not inherit. A session that
-/// cannot start discards its preparation.
+/// execution that logs beside its other `files`, which takes the saved
+/// agents and commands of the executions it `restores` as it starts. It
+/// leaves out the variables of this process its app must not inherit. A
+/// session that cannot start discards its preparation.
 async fn launch_session(
     caller: Caller<'_>,
-    agent: &shoal_protocol::executions::TrackedAgent,
+    (agent, restores): (
+        &shoal_protocol::executions::TrackedAgent,
+        &[shoal_ids::execution_ids::ExecutionId],
+    ),
     space: &crate::model::ExecutionSpace,
     files: &Path,
     prepared: Box<dyn Prepared>,
@@ -123,6 +128,7 @@ async fn launch_session(
         env: &env,
         queue_entry: caller.launch.queue_entry.as_ref(),
         job: false,
+        restores,
     };
     let launched = execution::launch_detached(
         caller.paths,

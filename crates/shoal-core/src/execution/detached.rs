@@ -52,6 +52,9 @@ pub struct Wrapper<'a> {
     /// It runs a CI job the daemon's runner claimed, so it reports the
     /// signals that stop the job.
     pub job: bool,
+    /// The executions whose saved agents and commands its agent takes once
+    /// it starts.
+    pub restores: &'a [ExecutionId],
 }
 
 /// A detached execution this process launched, whose wrapper it can still
@@ -145,6 +148,7 @@ impl DetachedCommand {
                 log: &log,
                 agent,
                 job: wrapper.job,
+                restores: wrapper.restores,
                 command: &command,
             },
         )?;

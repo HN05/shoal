@@ -41,13 +41,6 @@ pub(super) async fn handle(
             let saved = manager.agents.saved_work(&**manager, &space).await;
             return Ok(Answer::pages(pieces(saved), Body::SavedPieces));
         }
-        RecoveryMethod::Restored { space, executions } => {
-            manager
-                .agents
-                .forget_restored_in(&**manager, &space, &executions)
-                .await?;
-            Body::Ok
-        }
         RecoveryMethod::ClaimSaved {
             space,
             execution,
@@ -97,7 +90,6 @@ impl Checked for RecoveryMethod {
         match self {
             Self::Checkpoints { .. }
             | Self::Saved { .. }
-            | Self::Restored { .. }
             | Self::ClaimSaved { .. }
             | Self::ReleaseSaved { .. }
             | Self::TakeCommands { .. } => Some(TargetCheck::Space),
@@ -140,11 +132,10 @@ impl Scoped for RecoveryMethod {
             | RecoveryMethod::RestoreCheckpoint { workspace, .. }
             | RecoveryMethod::Saved { space: workspace } => Some(workspace),
             // The steps of a resume, which restores the agents of the spaces
-            // below the caller's as `ResumeAgent` does: taking a space's own
-            // stopped agent this way would discard it past the check
+            // below the caller's as `ResumeAgent` does: claiming a space's own
+            // stopped agent would let its start discard it past the check
             // `DiscardStoppedAgent` makes.
-            RecoveryMethod::Restored { space, .. }
-            | RecoveryMethod::ClaimSaved { space, .. }
+            RecoveryMethod::ClaimSaved { space, .. }
             | RecoveryMethod::ReleaseSaved { space, .. }
             | RecoveryMethod::TakeCommands { space } => Some(
                 (manager.coordination)

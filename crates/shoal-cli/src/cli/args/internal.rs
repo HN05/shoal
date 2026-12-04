@@ -349,6 +349,10 @@ pub struct DetachedArgs {
     /// It runs a CI job the daemon's runner claimed.
     #[arg(long)]
     pub job: bool,
+    /// The executions whose saved agents and commands its agent takes once
+    /// it starts.
+    #[arg(long)]
+    pub restores: Vec<shoal_ids::execution_ids::ExecutionId>,
     #[arg(last = true, required = true)]
     pub command: Vec<OsString>,
 }

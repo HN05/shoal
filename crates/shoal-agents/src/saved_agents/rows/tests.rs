@@ -298,28 +298,6 @@ fn a_space_the_store_lacks_saves_nothing() -> Result<()> {
 }
 
 #[test]
-fn only_what_a_restore_holds_counts_as_restored() -> Result<()> {
-    let mut db = migrated_with(crate::migrations::TESTED)?;
-    let tx = write(&mut db)?;
-    let space = SpaceId::from("space");
-    seeds::bare_space(&tx, &space)?;
-    let execution = ExecutionId::from("execution");
-    let _ = save_agent(
-        &tx,
-        (&space, &execution),
-        record(Stage::Stopped, None),
-        None,
-        at(1),
-    )?;
-    let named = std::slice::from_ref(&execution);
-
-    assert!(refuse_unclaimed(&tx, &space, named).is_err());
-    let _ = claim(&tx, &DaemonRun::new(), &execution)?;
-    refuse_unclaimed(&tx, &space, named)?;
-    Ok(())
-}
-
-#[test]
 fn an_execution_that_goes_releases_the_claim_its_restore_held() -> Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
     let tx = write(&mut db)?;

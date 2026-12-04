@@ -285,6 +285,8 @@ fn detached_round_trips_literal_arguments_and_globals() {
         },
         new_session: true,
     };
+    // An app's restore takes what the stopped execution saved as it starts.
+    let restores = vec![shoal_ids::execution_ids::ExecutionId::from("stopped")];
     for json in [false, true] {
         // A CI job's runner runs no agent.
         for (agent, job) in [(None, true), (Some(&happy), false)] {
@@ -297,6 +299,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
                 narrowing,
                 new_session,
                 job: parsed_job,
+                restores: parsed_restores,
                 command: parsed_command,
             }) = parse(
                 Worker::Detached {
@@ -304,6 +307,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
                     log,
                     agent,
                     job,
+                    restores: &restores,
                     command: &command,
                 },
                 json,
@@ -314,6 +318,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
             assert_eq!(workspace, "workspace-id");
             assert_eq!(parsed_log, log);
             assert_eq!(parsed_job, job);
+            assert_eq!(parsed_restores, restores);
             assert_eq!(
                 parsed_agent.as_ref().map(|agent| agent.name()),
                 agent.map(|agent| agent.name.name())

@@ -100,7 +100,11 @@ fn ran(outcome: &Outcome, memory: Option<ScopeMemory>, took: Duration) -> RunRep
 /// Restore the agent of a wrapper that continues from this binary.
 pub(super) async fn run_taken_over(caller: Caller<'_>, taken: super::TakenOver) -> Result<i32> {
     let mode = match taken.log.clone() {
-        Some(log) => Mode::Detached { log, job: false },
+        Some(log) => Mode::Detached {
+            log,
+            job: false,
+            restores: Vec::new(),
+        },
         None => Mode::Command { record: false },
     };
     let launch = prepare_taken_over_launch(caller, taken, &mode).await?;

@@ -77,6 +77,9 @@ pub enum Worker<'a> {
         agent: Option<&'a TrackedAgent>,
         /// It runs a CI job the daemon's runner claimed.
         job: bool,
+        /// The executions whose saved agents and commands its agent takes
+        /// once it starts.
+        restores: &'a [ExecutionId],
         command: &'a [OsString],
     },
     /// A tool run through its secret launcher in `launchers`; the launcher
@@ -358,6 +361,7 @@ pub(crate) fn internal_command_for(
             log,
             agent,
             job,
+            restores,
             command,
         } => {
             args.extend([
@@ -375,6 +379,9 @@ pub(crate) fn internal_command_for(
             }
             if job {
                 args.push("--job".into());
+            }
+            for restored in restores {
+                args.extend(["--restores".into(), restored.as_str().into()]);
             }
             args.push("--".into());
             args.extend_from_slice(command);

@@ -33,38 +33,6 @@ fn memory() -> shoal_protocol::agent_ends::EndCause {
     }
 }
 
-/// A restore that ran without a tracked wrapper has the daemon forget the
-/// agent it claimed and restored; one no restore claimed stays.
-#[tokio::test]
-async fn a_restore_without_a_wrapper_leaves_its_agent_out() {
-    let daemon = TestDaemon::start().await;
-    let workspace = daemon.workspace("restored").await;
-    let space = SpaceSelector::id(&workspace.id);
-    let agent = TrackedAgent::named("claude");
-    let execution = ExecutionId::from("stopped");
-    let record = recovery::RecordExt::new(&agent, None, recovery::Stage::Stopped, None);
-    let agents = &daemon.manager.agents;
-    (agents.seed_saved_record(&workspace.id, &execution, record, None))
-        .await
-        .unwrap();
-    let connector = daemon.connector();
-    let unclaimed = restored(space.clone(), vec![execution.clone()])
-        .send(&connector)
-        .await;
-    assert!(unclaimed.is_err(), "{unclaimed:?}");
-
-    claim(&connector, space.clone(), execution.clone(), this())
-        .await
-        .unwrap();
-    restored(space.clone(), vec![execution])
-        .send(&connector)
-        .await
-        .unwrap();
-
-    let saved = read(&connector, space).await.unwrap();
-    assert!(saved.agents.is_empty(), "{saved:?}");
-}
-
 /// A saved agent a restore claimed refuses another claim until the restore
 /// releases it, and its claim takes the stopped commands along.
 #[tokio::test]

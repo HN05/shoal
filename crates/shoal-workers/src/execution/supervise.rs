@@ -234,8 +234,8 @@ async fn register_child(
     group: &ProcessGroup,
     resumed: Option<&ExecutionId>,
 ) -> Result<()> {
-    let restored = matches!(mode, Mode::Recovery { .. }) || resumed.is_some();
     let restores = restored_executions(mode, resumed);
+    let restored = matches!(mode, Mode::Recovery { .. }) || !restores.is_empty();
     register_process(link, group, restored, restores).await?;
     report_detached_launch(plan, mode, group)
 }
@@ -352,7 +352,7 @@ fn handoff_terminal(terminal: &mut Option<Terminal>, group: &ProcessGroup) -> Re
 /// saved.
 fn restored_executions(mode: &Mode, resumed: Option<&ExecutionId>) -> Vec<ExecutionId> {
     let restores = match mode {
-        Mode::Recovery { restores, .. } => restores.as_slice(),
+        Mode::Recovery { restores, .. } | Mode::Detached { restores, .. } => restores.as_slice(),
         _ => &[],
     };
     restores.iter().chain(resumed).cloned().collect()
