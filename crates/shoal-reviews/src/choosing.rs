@@ -1,6 +1,6 @@
 //! The reviewer a review run asks for: the configured `review` command, an
 //! agent that can review, or what its caller picks first.
-use std::ffi::OsStr;
+use std::{collections::BTreeSet, ffi::OsStr};
 
 use anyhow::{Context, Result, ensure};
 use shoal_core::{agents, tools::program_available};
@@ -31,9 +31,8 @@ impl Reviews {
                 (None, daemon.settings().repository_settings(id).await?)
             }
         };
-        let search_path = OsStr::new(&request.search_path);
-        let available = |agent: &Agent| reviewer_available(&settings, agent, search_path);
-        let settled = settled_reviewer(&settings, request, available)?;
+        let installed = installed_programs(&settings, OsStr::new(&request.search_path));
+        let settled = settled_reviewer(&settings, request, &installed)?;
         if let (SettledReviewer::Manual, true, Some(workspace)) =
             (&settled, request.pull, workspace)
         {
@@ -43,14 +42,16 @@ impl Reviews {
     }
 }
 
-/// The reviewer of `request` under `settings`, where `available` refuses an
-/// agent that could not review. Only an agent posts, so choosing whether to
-/// post chooses one, as does a repository without a manual command.
+/// The reviewer of `request` under `settings`, where `installed` holds the
+/// agent programs the caller's search path has. Only an agent posts, so
+/// choosing whether to post chooses one, as does a repository without a
+/// manual command.
 fn settled_reviewer(
     settings: &Effective,
     request: &ReviewerRequest,
-    available: impl Fn(&Agent) -> Result<()>,
+    installed: &BTreeSet<String>,
 ) -> Result<SettledReviewer> {
+    let available = |agent: &Agent| reviewer_available(settings, agent, installed);
     let manual = settings.commands.contains_key(MANUAL);
     let named = match &request.reviewer {
         ReviewerAsk::Manual => return Ok(SettledReviewer::Manual),
@@ -77,10 +78,24 @@ fn configured_reviewer(settings: &Effective) -> Option<Agent> {
     (settings.review.agent.clone()).or_else(|| settings.agent.default.clone())
 }
 
+/// The programs that start the agents of `settings` which `search_path`
+/// holds.
+fn installed_programs(settings: &Effective, search_path: &OsStr) -> BTreeSet<String> {
+    (settings.launchers.values())
+        .filter_map(|argv| argv.first())
+        .filter(|program| program_available(program, search_path))
+        .cloned()
+        .collect()
+}
+
 /// Refuse a reviewer without a review template or whose review command's
-/// program `search_path` lacks. A review runs without a session, so it
-/// needs no terminal host.
-fn reviewer_available(settings: &Effective, agent: &Agent, search_path: &OsStr) -> Result<()> {
+/// program is not `installed`. A review runs without a session, so it needs
+/// no terminal host.
+fn reviewer_available(
+    settings: &Effective,
+    agent: &Agent,
+    installed: &BTreeSet<String>,
+) -> Result<()> {
     settings.check_reviewer(agent)?;
     let program = (settings.launchers.get(agent.name()))
         .and_then(|argv| argv.first())
@@ -88,7 +103,7 @@ fn reviewer_available(settings: &Effective, agent: &Agent, search_path: &OsStr) 
             format!("unknown agent {agent:?}; set [agents.{agent}] command in Shoal config")
         })?;
     ensure!(
-        program_available(program, search_path),
+        installed.contains(program),
         "cannot start {agent}: {program} is not installed or not on PATH"
     );
     Ok(())
