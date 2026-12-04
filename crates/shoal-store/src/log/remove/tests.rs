@@ -108,3 +108,42 @@ fn removing_an_entry_the_log_lacks_changes_nothing() -> Result<()> {
     assert_eq!(ranges(&db)?, [(1, 3), (4, 4)]);
     Ok(())
 }
+
+/// Entries `sequences` of a block.
+fn held(sequences: &[i64]) -> Vec<Packed> {
+    (sequences.iter())
+        .map(|&sequence| Packed {
+            sequence: Sequence::new(sequence),
+            at: UnixTime::from_seconds(0),
+            kind: None,
+            key: None,
+            thread: None,
+            body: serde_bytes::ByteBuf::new(),
+        })
+        .collect()
+}
+
+fn sequences_of(entries: Option<Vec<Packed>>) -> Option<Vec<i64>> {
+    entries.map(|entries| entries.iter().map(|entry| entry.sequence.get()).collect())
+}
+
+#[test]
+fn a_block_keeps_the_entries_a_removal_does_not_name() {
+    let removed = BTreeSet::from([Sequence::new(2), Sequence::new(9)]);
+
+    assert_eq!(
+        sequences_of(super::kept(held(&[1, 2, 3]), &removed)),
+        Some(vec![1, 3])
+    );
+    assert_eq!(
+        sequences_of(super::kept(held(&[2]), &removed)),
+        Some(vec![])
+    );
+}
+
+#[test]
+fn a_block_that_loses_no_entry_is_left_as_it_is() {
+    let removed = BTreeSet::from([Sequence::new(9)]);
+
+    assert_eq!(sequences_of(super::kept(held(&[1, 2]), &removed)), None);
+}

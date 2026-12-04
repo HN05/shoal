@@ -117,6 +117,11 @@ fn pack_day(tx: &Write<'_>, day: &Day) -> Result<()> {
     for block in split(entries_of(tx, day)?) {
         blocks::insert(tx, &day.stream, &block)?;
     }
+    delete_rows_of(tx, day)
+}
+
+/// Delete the rows of `day`'s entries, which its blocks now keep.
+fn delete_rows_of(tx: &Write<'_>, day: &Day) -> Result<()> {
     tx.execute(&format!("DELETE FROM log WHERE {OF_DAY}"), day.bound())?;
     Ok(())
 }
