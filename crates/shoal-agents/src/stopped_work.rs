@@ -57,6 +57,7 @@ impl Agents {
         selector: &SpaceSelector,
     ) -> Result<()> {
         let space = daemon.spaces().space(selector).await?;
+        self.release_abandoned_claims().await;
         let executions = self.space_executions(&space.id).await?;
         let mut saved = self.saved(&space.id).await?;
         saved.retain_unattended();

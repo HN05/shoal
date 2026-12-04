@@ -182,3 +182,38 @@ async fn a_dead_resumes_commands_go_to_the_next_resume() {
     let argv: Vec<_> = taken.iter().map(|taken| taken.argv.clone()).collect();
     assert_eq!(argv, [vec!["make".to_owned()]]);
 }
+
+/// A stopped agent a resume claimed and left, as its process ended before
+/// its agent started, still becomes a last session as a stop keeps it.
+#[tokio::test]
+async fn a_dead_resumes_agent_is_kept_as_a_last_session() {
+    let daemon = TestDaemon::start().await;
+    let workspace = daemon.workspace("abandoned").await;
+    let space = SpaceSelector::id(&workspace.id);
+    let execution = ExecutionId::from("stopped");
+    let record = recovery::RecordExt::new(
+        &TrackedAgent::named("claude"),
+        None,
+        recovery::Stage::Stopped,
+        None,
+    );
+    let manager = &daemon.manager;
+    (manager
+        .agents
+        .seed_saved_record(&workspace.id, &execution, record, None))
+    .await
+    .unwrap();
+    let connector = daemon.connector();
+    claim(&connector, space.clone(), execution.clone(), ended())
+        .await
+        .unwrap();
+
+    (manager.agents)
+        .keep_stopped_as_last_sessions(&**manager, &space)
+        .await
+        .unwrap();
+
+    let saved = read(&connector, space).await.unwrap();
+    let kept: Vec<_> = saved.sessions.iter().map(|session| &session.id).collect();
+    assert_eq!(kept, [&execution]);
+}
