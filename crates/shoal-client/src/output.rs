@@ -13,7 +13,6 @@ pub mod batch;
 pub mod catalog;
 pub mod cleanup;
 pub mod config;
-pub mod configured;
 pub mod convert;
 pub mod create;
 pub mod daemon;

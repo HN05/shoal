@@ -14,7 +14,7 @@ use crate::{
     client::output::Text,
     protocol::ConfigTarget,
 };
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{config::answers::NamedCommand, space_names::SpaceSelector};
 
 const EDIT: &str = "edit";
 
@@ -31,9 +31,9 @@ pub(in crate::cli::commands) async fn edit(
 ) -> Result<i32> {
     let workspace =
         ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&editing())).await?;
-    let settings =
-        shoal_workers::settings::of(&ctx.paths, ConfigTarget::Space(workspace.clone())).await?;
-    if settings.commands.contains_key(EDIT) {
+    let target = ConfigTarget::Space(workspace.clone());
+    let named = crate::client::config::named_command(&ctx.paths, target, EDIT.to_owned());
+    if let NamedCommand::Command { .. } = named.await? {
         return configured::run(ctx, EDIT, Some(workspace.clone()), false, args).await;
     }
     let mut command =

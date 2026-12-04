@@ -5,13 +5,15 @@ use std::ffi::{OsStr, OsString};
 
 use anyhow::Result;
 
-use shoal_protocol::{runs::CommandKey, space_names::SpaceSelector};
+use shoal_protocol::{
+    config::answers::{CommandDefinition, NamedCommand},
+    runs::CommandKey,
+    space_names::SpaceSelector,
+};
 use shoal_workers::execution::CommandRun;
 
-use crate::client::output::configured::CommandDefinition;
 use crate::{
     cli::{
-        agents,
         args::run::RunArgs,
         client,
         context::{CommandContext, Context},
@@ -20,7 +22,6 @@ use crate::{
         ui::{self, Fallback},
     },
     client::connection::CommandPaths,
-    config::{Config, repo::ConfigLayers, resolve::Stack},
     model::Workspace,
     named_commands::Commands,
     protocol::ConfigTarget,
@@ -38,13 +39,8 @@ pub(super) async fn list(
     ctx: &CommandContext<RunArgs>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
-    let global = Config::load(&ctx.paths)?;
-    let layers = listing_layers(ctx, workspace).await?;
-    let definitions = Stack::new(&global, &layers)?.named(|config| &config.commands);
-    let definitions: Vec<_> = definitions
-        .into_iter()
-        .map(|(name, (argv, layer))| CommandDefinition { name, argv, layer })
-        .collect();
+    let target = listing_target(ctx, workspace).await?;
+    let definitions = crate::client::config::commands(&ctx.paths, target).await?;
     ctx.show(definitions, |definitions| {
         for command in definitions {
             outln!(
@@ -59,25 +55,17 @@ pub(super) async fn list(
 }
 
 /// An explicit workspace takes precedence over the current directory.
-async fn listing_layers(ctx: &Context, workspace: Option<SpaceSelector>) -> Result<ConfigLayers> {
+async fn listing_target(ctx: &Context, workspace: Option<SpaceSelector>) -> Result<ConfigTarget> {
     if workspace.is_some() {
         let workspace =
             ui::select_workspace(ctx, workspace, Fallback::CurrentDirectoryOnly).await?;
-        return workspace_layers(ctx, workspace).await;
+        return Ok(ConfigTarget::Space(workspace));
     }
-    current_layers(ctx).await
-}
-
-async fn current_layers(ctx: &Context) -> Result<ConfigLayers> {
     let workspaces = running_workspaces(ctx).await?;
-    let Some(workspace) = current_workspace(ctx, &workspaces)? else {
-        return Ok(ConfigLayers::default());
-    };
-    workspace_layers(ctx, SpaceSelector::id(&workspace.id)).await
-}
-
-async fn workspace_layers(ctx: &Context, workspace: SpaceSelector) -> Result<ConfigLayers> {
-    crate::client::config::config_layers(&ctx.paths, ConfigTarget::Space(workspace.clone())).await
+    Ok(match current_workspace(ctx, &workspaces)? {
+        Some(workspace) => ConfigTarget::Space(SpaceSelector::id(&workspace.id)),
+        None => ConfigTarget::Global,
+    })
 }
 
 enum Definition {
@@ -92,7 +80,7 @@ enum Definition {
 /// Where `name` is defined for a run in the `named` or current workspace; an
 /// unknown command when no configuration it could run from defines it.
 async fn definition(ctx: &Context, name: &str, named: Option<SpaceSelector>) -> Result<Definition> {
-    if defined_globally(ctx, name)? {
+    if command_of(ctx, ConfigTarget::Global, name).await?.is_some() {
         return Ok(Definition::Global(named));
     }
     let workspaces = running_workspaces(ctx).await?;
@@ -117,13 +105,6 @@ async fn definition(ctx: &Context, name: &str, named: Option<SpaceSelector>) -> 
             .context(unknown_command(name)));
     }
     Ok(Definition::Elsewhere(defining))
-}
-
-fn defined_globally(ctx: &Context, name: &str) -> Result<bool> {
-    Ok(Config::load(&ctx.paths)?
-        .resolve(&ConfigLayers::default())?
-        .commands
-        .contains_key(name))
 }
 
 async fn running_workspaces(ctx: &Context) -> Result<Vec<Workspace>> {
@@ -169,10 +150,21 @@ pub(in crate::cli) fn current_workspace<'a>(
 
 async fn defines(ctx: &Context, workspace: &SpaceId, name: &str) -> Result<bool> {
     let target = ConfigTarget::Space(SpaceSelector::id(workspace));
-    Ok(shoal_workers::settings::of(&ctx.paths, target)
-        .await?
-        .commands
-        .contains_key(name))
+    Ok(command_of(ctx, target, name).await?.is_some())
+}
+
+/// The command `name` runs under `target`'s settings, as the daemon
+/// resolves them.
+async fn command_of(
+    ctx: &Context,
+    target: ConfigTarget,
+    name: &str,
+) -> Result<Option<Vec<String>>> {
+    let named = crate::client::config::named_command(&ctx.paths, target, name.to_owned());
+    Ok(match named.await? {
+        NamedCommand::Command { argv } => Some(argv),
+        NamedCommand::Agent | NamedCommand::Unknown => None,
+    })
 }
 
 async fn defining_workspaces(
@@ -220,19 +212,13 @@ async fn run_defined(
         }
     };
     ui::record_workspace(ctx, &workspace).await;
-    let settings =
-        shoal_workers::settings::of(&ctx.paths, ConfigTarget::Space(workspace.clone())).await?;
+    let target = ConfigTarget::Space(workspace.clone());
+    let argv = (command_of(ctx, target, name).await?).ok_or_else(|| unknown_command(name))?;
     let inspection = crate::client::workspaces::inspect(workspace)
         .send(&ctx.paths)
         .await?;
-    let command = expand(
-        &ctx.paths,
-        &settings.commands,
-        name,
-        &inspection.workspace,
-        args,
-    )
-    .await?;
+    let commands = Commands::from([(name.to_owned(), argv)]);
+    let command = expand(&ctx.paths, &commands, name, &inspection.workspace, args).await?;
     let run = CommandRun {
         key: CommandKey::Named(name.to_owned()),
         now,
@@ -268,18 +254,8 @@ async fn expand(
 /// as a command: for the name of an agent `target`'s settings know, how to
 /// start that agent, else [`unknown_command`].
 async fn not_configured(ctx: &Context, name: &str, target: ConfigTarget) -> anyhow::Error {
-    let settings = match target {
-        ConfigTarget::Global => {
-            Config::load(&ctx.paths).and_then(|config| config.resolve(&ConfigLayers::default()))
-        }
-        target => shoal_workers::settings::of(&ctx.paths, target).await,
-    };
-    let is_agent = settings.is_ok_and(|settings| {
-        agents::names(&settings)
-            .iter()
-            .any(|agent| agent.name() == name)
-    });
-    if is_agent {
+    let named = crate::client::config::named_command(&ctx.paths, target, name.to_owned());
+    if let Ok(NamedCommand::Agent) = named.await {
         return anyhow::anyhow!(
             "{name} is an agent, not a configured command; start it with `shoal start --in [workspace] -a {name}`"
         );
