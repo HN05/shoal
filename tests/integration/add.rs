@@ -81,7 +81,8 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
             ],
             "creation reached",
         ),
-        // A contribution refuses a missing agent before it forks or clones.
+        // The daemon refuses a contribution's missing agent before it forks
+        // or clones.
         (
             vec![
                 "contribute",
@@ -89,7 +90,7 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
                 "--agent",
                 "missing",
             ],
-            vec![],
+            vec!["register_contribution https://forge.example/other/repo"],
             "\"missing\"",
         ),
     ] {
@@ -282,13 +283,29 @@ impl FakeDaemon {
                         "workspaces_dir": repo_path.join("shoal-registered")
                     }]}),
                     "register_repository" | "register_contribution" => {
-                        registered = true;
                         let source = &request["method"][&method]["source"];
+                        let agent = request["method"][&method]["agent"].as_str();
+                        let contribution = method == "register_contribution";
                         method = format!("{method} {}", source.as_str().unwrap());
-                        json!({"type": "repository", "data": {
+                        let repository = json!({
                             "id": "registered", "path": repo_path, "source": source,
                             "last_used": 0, "workspaces_dir": repo_path.join("shoal-registered")
-                        }})
+                        });
+                        // The daemon refuses a contribution's unknown agent
+                        // before it registers anything.
+                        match agent {
+                            Some("missing") => json!({"type": "error", "data": {
+                                "code": "operation_failed", "message": "unknown agent \"missing\""
+                            }}),
+                            _ if contribution => {
+                                registered = true;
+                                json!({"type": "contribution", "data": {"repository": repository}})
+                            }
+                            _ => {
+                                registered = true;
+                                json!({"type": "repository", "data": repository})
+                            }
+                        }
                     }
                     "settle" => {
                         let settle = &request["method"]["settle"];
