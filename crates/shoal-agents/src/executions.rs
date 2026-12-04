@@ -75,6 +75,9 @@ pub use stopping::{Save, SpaceStop, StopRequest, UnprovenStop};
 pub struct ReattachedExecution {
     pub space: Space,
     pub stop: watch::Receiver<bool>,
+    /// The stop the previous daemon asked of it, which its connection
+    /// resumes.
+    pub stopping: Option<StopRequest>,
 }
 
 /// What a reattaching wrapper's execution record gives its connection.
@@ -1041,14 +1044,22 @@ impl Agents {
         }
         // The previous daemon asked it to stop, which its wrapper may not
         // have received; it ignores a stop once it reported its exit.
-        if phase == ExecutionState::Stopping {
+        let stopping = match phase {
+            ExecutionState::Stopping => self.stop_request(&request.execution).await,
+            _ => None,
+        };
+        if stopping.is_some() {
             let connections = self.executions.connections().await;
             connections.ask_to_stop(&request.execution).await?;
         }
         daemon.spaces().touch(&space.id).await;
         // The reports its hooks left while the daemon was away wait for it.
         self.follow_up(FollowUps::wake(Wake::LostReports));
-        Ok(ReattachedExecution { space, stop })
+        Ok(ReattachedExecution {
+            space,
+            stop,
+            stopping,
+        })
     }
 
     /// Check a reattaching wrapper against its execution record and the scope

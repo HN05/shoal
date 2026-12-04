@@ -239,7 +239,11 @@ pub async fn reattach(
         agents.reattach_execution(&*daemon, &request).await
     }
     .await;
-    let ReattachedExecution { space, stop } = match reattached {
+    let ReattachedExecution {
+        space,
+        stop,
+        stopping,
+    } = match reattached {
         Ok(reattached) => reattached,
         Err(error) => {
             let body = Body::error(ErrorCode::ExecutionFailed, format!("{error:#}"));
@@ -279,7 +283,9 @@ pub async fn reattach(
         // Its start was recorded before the daemon restarted.
         restores_unclaimed: false,
         stopped: false,
-        stop_cause: None,
+        // A wrapper that reports its exit at once still ends for the stop
+        // the previous daemon asked.
+        stop_cause: stopping.map(|request| request.cause),
         restore_cancelled: None,
         stop,
         records: None,
@@ -574,7 +580,8 @@ async fn relay(
                 error,
                 memory: reported,
             } => {
-                *stopped = sent_stop;
+                // A stop's cause stands for a stop the previous daemon sent.
+                *stopped = sent_stop || stop_cause.is_some();
                 memory.finished(reported);
                 let exit = Exit {
                     code: exit_code,

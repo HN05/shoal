@@ -58,11 +58,13 @@ async fn state(manager: &Manager, workspace: &Workspace, plan: &ExecutionPlan) -
     execution.expect("the execution is recorded").state
 }
 
-/// Reattach this test's process as the wrapper of `plan` to `manager`,
-/// returning the wrapper's side of the connection and its task.
+/// Reattach this test's process as the wrapper of `plan`, running `agent`
+/// when it names one, to `manager`, returning the wrapper's side of the
+/// connection and its task.
 async fn reattached(
     manager: &Arc<Manager>,
     plan: &ExecutionPlan,
+    agent: Option<&str>,
 ) -> (BufReader<UnixStream>, tokio::task::JoinHandle<Result<()>>) {
     let wrapper = own_process();
     let (client, server) = UnixStream::pair().unwrap();
@@ -84,7 +86,7 @@ async fn reattached(
             child: Some(wrapper.clone()),
             group_id: wrapper.pid,
             scope_token: plan.scope_token.clone(),
-            agent: None,
+            agent: agent.map(Into::into),
             recover: false,
             running_ms: 0,
             awaiting_restore: None,
@@ -100,7 +102,8 @@ async fn reattached(
 }
 
 /// Report the command's exit, as a wrapper does again to a new daemon,
-/// and read the daemon's acknowledgement.
+/// and read the daemon's acknowledgement, past a stop the wrapper ignores
+/// once it reported its exit.
 async fn report_exit(wrapper_side: &mut BufReader<UnixStream>) {
     let finished = ExecutionEvent::Finished {
         exit_code: 0,
@@ -113,7 +116,7 @@ async fn report_exit(wrapper_side: &mut BufReader<UnixStream>) {
     loop {
         match read(wrapper_side).await {
             Control::Finished { .. } => break,
-            Control::ProgramStatus { .. } => {}
+            Control::ProgramStatus { .. } | Control::Pause { .. } => {}
             control => panic!("expected the execution to finish, got {control:?}"),
         }
     }
@@ -133,7 +136,7 @@ async fn a_daemon_restart_while_stopping_resumes_the_recorded_stop() {
         state(&reopened, &workspace, &plan).await,
         ExecutionState::Unknown
     );
-    let (mut wrapper_side, reattaching) = reattached(&reopened, &plan).await;
+    let (mut wrapper_side, reattaching) = reattached(&reopened, &plan, None).await;
 
     // The new daemon asks the wrapper again for the stop `shoal stop` asked.
     match read(&mut wrapper_side).await {
@@ -149,8 +152,30 @@ async fn a_daemon_restart_while_stopping_resumes_the_recorded_stop() {
     assert!(executions(&reopened, &workspace).await.is_empty());
 }
 
+/// The kind of each agent end recorded for `workspace`, with its cause.
+async fn agent_ends(manager: &Manager, workspace: &Workspace) -> Vec<(String, serde_json::Value)> {
+    let id = workspace.id.clone();
+    (manager.store)
+        .read(move |db| {
+            let mut query = db.prepare(
+                "SELECT kind, record FROM space_events WHERE space_id=?1
+                 AND kind IN ('agent_stopped','agent_exited')",
+            )?;
+            let rows = query.query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            let rows = rows.collect::<rusqlite::Result<Vec<(String, String)>>>()?;
+            Ok((rows.into_iter())
+                .map(|(kind, record)| {
+                    let record: serde_json::Value = serde_json::from_str(&record).unwrap();
+                    (kind, record["agent"]["cause"].clone())
+                })
+                .collect())
+        })
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
-async fn a_daemon_restart_while_verifying_resumes_the_completion_of_the_stop() {
+async fn a_daemon_restart_while_verifying_ends_the_agent_for_the_recorded_stop() {
     let (root, manager) = manager().await;
     let (workspace, plan) = stopping(&manager, root.path()).await;
     for step in [ExecutionState::Finished, ExecutionState::Verifying] {
@@ -162,18 +187,19 @@ async fn a_daemon_restart_while_verifying_resumes_the_completion_of_the_stop() {
     );
 
     let reopened = restart(&manager).await;
-    let (mut wrapper_side, reattaching) = reattached(&reopened, &plan).await;
-    // Its wrapper, which reported its exit, ignores the stop and sends that
-    // report again; the new daemon completes the stop from its record.
+    let (mut wrapper_side, reattaching) = reattached(&reopened, &plan, Some("claude")).await;
     assert_eq!(
         state(&reopened, &workspace, &plan).await,
         ExecutionState::Stopping
     );
-    assert!(matches!(
-        read(&mut wrapper_side).await,
-        Control::Pause { .. }
-    ));
+    // Its wrapper reported its exit before the restart and reports it
+    // again at once, which ends the agent for the stop `shoal stop` asked.
     report_exit(&mut wrapper_side).await;
     bounded(reattaching).await.unwrap().unwrap();
     assert!(executions(&reopened, &workspace).await.is_empty());
+    let cause = serde_json::to_value(StopRequest::manual().cause).unwrap();
+    assert_eq!(
+        agent_ends(&reopened, &workspace).await,
+        [("agent_stopped".to_owned(), cause)]
+    );
 }
