@@ -6,8 +6,8 @@ use clap_complete::engine::CompletionCandidate;
 
 use super::{
     candidates::{
-        agents, coordination, current_space, edits_space, leases, live, machines,
-        offers_own_issues,
+        agents, coordination, current_space, edits_space, launch_repository, leases, live,
+        machines, offers_own_issues,
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
     decorate::{Completion, Target, completion_of},
@@ -1082,4 +1082,57 @@ fn a_space_named_by_an_issue_or_pr_completes_none_of_its_records() {
     assert!(!item_target("shoal files rm "));
     // An issue a command takes for itself names no space.
     assert!(!item_target("shoal create --issue 4 --checkpoint "));
+}
+
+#[test]
+fn a_launchs_issues_belong_to_the_repository_its_spaces_name() {
+    let root = std::path::Path::new("/work");
+    let in_a = shoal_protocol::test_support::workspace("in-a", "a", "in-a", &root.join("a"));
+    let in_b = shoal_protocol::test_support::workspace("in-b", "b", "in-b", &root.join("b"));
+    let spaces = Spaces(vec![
+        shoal_protocol::test_support::space(&in_a),
+        shoal_protocol::test_support::space(&in_b),
+        shoal_protocol::test_support::chat("bare", None, "chat", root),
+    ]);
+    let id = |id: &str| SpaceSelector::id(&SpaceId::from(id));
+    let (a, b, bare, top) = (
+        id("in-a"),
+        id("in-b"),
+        id("bare"),
+        SpaceSelector::parse("0").unwrap(),
+    );
+    let repository = |named: Option<&str>, launch: [Option<&SpaceSelector>; 3]| {
+        launch_repository(named.map(RepositoryId::from), launch, &spaces)
+            .unwrap()
+            .map(|repository| repository.to_string())
+    };
+    assert_eq!(
+        repository(Some("c"), [None, Some(&b), None]),
+        Some("c".into())
+    );
+    assert_eq!(
+        repository(None, [Some(&a), Some(&b), None]),
+        Some("a".into())
+    );
+    assert_eq!(repository(None, [None, Some(&b), None]), Some("b".into()));
+    // A parent without a repository, or the top level, leaves it to a copy.
+    assert_eq!(
+        repository(None, [None, Some(&bare), Some(&b)]),
+        Some("b".into())
+    );
+    assert_eq!(repository(None, [None, Some(&top), None]), None);
+    assert_eq!(repository(None, [None, None, None]), None);
+    let unknown = id("gone");
+    assert!(launch_repository(None, [None, Some(&unknown), None], &spaces).is_err());
+    let typed = |line: &str| {
+        let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+        let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
+        (typed.parent.clone(), typed.in_workspace.clone())
+    };
+    let two = SpaceSelector::parse("2").ok();
+    assert_eq!(
+        typed("shoal create --parent 2 --issue "),
+        (two.clone(), None)
+    );
+    assert_eq!(typed("shoal start --in 2 --issue "), (None, two));
 }

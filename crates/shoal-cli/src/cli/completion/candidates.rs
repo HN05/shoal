@@ -13,7 +13,7 @@ use crate::{
     workspace_context::{ScopeOrder, WorkspaceContext},
 };
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) mod agents;
@@ -120,7 +120,10 @@ impl Typed {
             Target::LinkedIssues => {
                 let space = self.space(&spaces, workspace).context("no current space")?;
                 let named = self.named_repository(paths).await?;
-                match offers_own_issues(space.repository_id(), named.as_ref()) {
+                let launch = [&self.in_workspace, &self.parent, &self.copy];
+                let launch = launch.map(Option::as_ref);
+                let repository = launch_repository(named, launch, &spaces)?;
+                match offers_own_issues(space.repository_id(), repository.as_ref()) {
                     true => Ok(coordination::linked_issue_candidates(&space.links)),
                     false => Ok(vec![]),
                 }
@@ -206,6 +209,34 @@ pub(super) fn current_space<'a>(
         None => here?.id.clone(),
     };
     (spaces.iter()).find(|space| space.id == id)
+}
+
+/// The repository a launch goes in, where the command decides it: the one
+/// it names, else that of the first of the spaces `launch` names that has
+/// one, such as `--in`'s workspace, `--parent`'s space or `--copy`'s
+/// workspace. None leaves it to the current space or checkout. A space
+/// `spaces` lacks leaves it unknown.
+pub(super) fn launch_repository(
+    named: Option<RepositoryId>,
+    launch: [Option<&SpaceSelector>; 3],
+    spaces: &Spaces,
+) -> Result<Option<RepositoryId>> {
+    if named.is_some() {
+        return Ok(named);
+    }
+    for selector in launch.into_iter().flatten() {
+        // Space 0, the top level, has no repository.
+        if selector.selects(&SpaceId::root(), SpaceNumber::from(0)) {
+            continue;
+        }
+        let space = (spaces.iter())
+            .find(|space| selector.selects(&space.id, space.number))
+            .with_context(|| format!("no space {selector} is listed"))?;
+        if let Some(repository) = space.repository_id() {
+            return Ok(Some(repository.clone()));
+        }
+    }
+    Ok(None)
 }
 
 /// Whether `--issue` offers the issues a space of the repository `own`

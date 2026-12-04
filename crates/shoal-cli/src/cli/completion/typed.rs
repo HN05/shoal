@@ -33,6 +33,10 @@ pub(super) struct Typed {
     pub(super) item_target: bool,
     /// The workspace `--copy` names, whose checkpoints `--checkpoint` takes.
     pub(super) copy: Option<SpaceSelector>,
+    /// The space `--parent` names, whose repository a child goes in.
+    pub(super) parent: Option<SpaceSelector>,
+    /// The workspace `start --in` starts its agent in.
+    pub(super) in_workspace: Option<SpaceSelector>,
     pub(super) pool: Option<String>,
     /// The step `--step` names, numbered from 1, whose blockers complete.
     pub(super) step: Option<usize>,
@@ -121,7 +125,10 @@ impl Typed {
                 .map(|names| names.map(ToString::to_string).collect())
                 .unwrap_or_default();
             typed.item_target = names_item(leaf);
-            typed.copy = (leaf.try_get_one::<SpaceSelector>("copy").ok().flatten()).cloned();
+            let selector = |id| (leaf.try_get_one::<SpaceSelector>(id).ok().flatten()).cloned();
+            typed.copy = selector("copy");
+            typed.parent = selector("parent");
+            typed.in_workspace = selector("in_workspace");
             typed.pool = value(leaf, "pool");
             typed.step = leaf.try_get_one::<usize>("step").ok().flatten().copied();
             typed.repository = named_repository(leaf);
