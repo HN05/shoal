@@ -80,7 +80,7 @@ pub use frames::{
 pub use holds::HoldMethod;
 pub use hub::{HubMethod, JoinVia};
 pub use items::{DownloadPiece, ItemContext, ItemMethod, RepoTarget, ViewPiece};
-pub use launches::{DetachedRun, LaunchMethod, Launched, Started};
+pub use launches::{DetachedRun, LaunchAnswer, LaunchMethod, Launched, PooledLaunch, Started};
 pub use machines::MachineMethod;
 pub use merging::MergingMethod;
 pub use operations::OperationMethod;

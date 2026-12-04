@@ -9,6 +9,7 @@ use crate::follow_ups::{FollowUp, FollowUps, Notice};
 use crate::forge::items::reference::ItemRef;
 use crate::paths::StateFiles;
 use anyhow::{Context as _, Result, ensure};
+use rusqlite::Connection;
 use shoal_daemon_base::claims;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::threads::CloseCause;
@@ -159,9 +160,21 @@ impl Spaces {
         id: &SpaceId,
         removal: Removal<'_>,
     ) -> Result<SpaceReservation<'_>> {
+        self.reserve_space_guarded(id, removal, |_| Ok(())).await
+    }
+
+    /// [`Self::reserve_space`], refused unless `guard` passes in a read made
+    /// once the reservation holds, before anything else changes.
+    pub(super) async fn reserve_space_guarded(
+        &self,
+        id: &SpaceId,
+        removal: Removal<'_>,
+        guard: impl FnOnce(&Connection) -> Result<()> + Send + 'static,
+    ) -> Result<SpaceReservation<'_>> {
         // Reserve first, so no agent of it registers and nothing opens below
         // it while the removal goes on.
         let reservation = self.space_removals.reserve(id)?;
+        self.store.read(guard).await?;
         // A hook of the space rechecks the reservation once it claims the
         // space's resources, so the removal is refused while a hook runs.
         let hooked = id.to_owned();

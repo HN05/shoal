@@ -120,9 +120,10 @@ pub(super) fn owners_here(wanted: &Wanted<'_>, here: &Here<'_>) -> Vec<Owner> {
         .collect()
 }
 
-/// The other machines' spaces in `view` whose own work is the wanted item.
+/// The other machines' spaces in `view`, and those that wait in the hub's
+/// pool, whose own work is the wanted item.
 pub(super) fn owners_elsewhere(wanted: &Wanted<'_>, view: &HubView) -> Vec<Owner> {
-    (view.directory.spaces.iter())
+    (view.directory.spaces.iter().chain(&view.directory.pooled))
         .flat_map(|listed| {
             (wanted.matches_in(&listed.space.items).into_iter()).map(|owned| Owner {
                 space: listed_space(view, listed, owned.role),

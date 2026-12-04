@@ -10,6 +10,7 @@ use shoal_daemon_base::claims::Claim;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::launches::{Launch, LaunchSource};
+use shoal_protocol::protocol::LaunchAnswer;
 use shoal_runner::daemon::{Agents, Launches, Queue};
 
 use crate::{
@@ -51,7 +52,19 @@ impl Queue for Manager {
     }
 
     fn queued_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>> {
-        Box::pin(self.agents.queued_issues())
+        Box::pin(async move {
+            let mut issues = self.agents.queued_issues().await?;
+            // A start that waits in the hub's pool works its issue too.
+            match self.hub.pool_entries(self).await {
+                Ok(entries) => {
+                    issues.extend(entries.into_iter().flat_map(|entry| entry.task.issues))
+                }
+                Err(error) => {
+                    crate::daemon::log!("could not read the issues of the hub's pool: {error:#}")
+                }
+            }
+            Ok(issues)
+        })
     }
 
     fn job_could_start(&self) -> BoxFuture<'_, Result<bool>> {
@@ -82,7 +95,10 @@ impl Launches for Manager {
                 .spaces
                 .launch(&self.daemon(), launch, source, Caller::root())
                 .await?;
-            Ok(launched.space.id)
+            Ok(match launched {
+                LaunchAnswer::Launched(launched) => launched.space.id,
+                LaunchAnswer::Pooled(pooled) => pooled.space.id,
+            })
         })
     }
 }

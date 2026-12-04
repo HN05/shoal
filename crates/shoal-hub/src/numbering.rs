@@ -165,8 +165,11 @@ fn free_spare(tx: &Connection) -> Result<Option<SpaceNumber>> {
 
 /// The number above the highest any space here holds.
 fn above_highest(tx: &Connection) -> Result<SpaceNumber> {
+    // A number spent on a pooled start counts as held here, since the
+    // answer that tells this machine the hub took it may not have come.
     Ok(tx.query_row(
-        "SELECT COALESCE(MAX(number), 0) + 1 FROM space_numbers",
+        "SELECT COALESCE(MAX(number), 0) + 1 FROM
+            (SELECT number FROM space_numbers UNION ALL SELECT number FROM hub_numbering_spent)",
         [],
         |row| row.get(0),
     )?)
@@ -202,6 +205,28 @@ fn remove_kept(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     Ok(kept.map(|kept| kept.into_inner().number))
 }
 
+/// The number of the space `id`, which this machine sends to the hub's
+/// pool, taken from its spares as [`next`] gives it and spent at once, so
+/// no space here takes it while the pool's answer is on its way.
+pub fn take_for_pool(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
+    let number = next(tx, id)?;
+    if let Some(number) = number {
+        spend(tx, number)?;
+    }
+    Ok(number)
+}
+
+/// Spend `number`, which the hub keeps for a space this machine sent to
+/// its pool, so no space here takes it.
+pub fn spend(tx: &Write<'_>, number: SpaceNumber) -> Result<()> {
+    tx.execute("DELETE FROM hub_numbering_spares WHERE number=?1", [number])?;
+    tx.execute(
+        "INSERT OR IGNORE INTO hub_numbering_spent(number) VALUES (?1)",
+        [number],
+    )?;
+    Ok(())
+}
+
 /// Keep the spares `numbering` brings as those new spaces here take.
 pub fn keep_spares(tx: &Write<'_>, numbering: &Numbering) -> Result<()> {
     tx.execute_batch(
@@ -213,6 +238,19 @@ pub fn keep_spares(tx: &Write<'_>, numbering: &Numbering) -> Result<()> {
     for spare in &numbering.spares {
         insert.execute([spare])?;
     }
+    keep_spent(tx)
+}
+
+/// Keep the numbers spent on pooled starts out of the spares an answer
+/// brings. An answer that leaves one out proves nothing, since it may have
+/// been written before the pool took it, or the number came from above
+/// the spares, so a spent number stays spent.
+fn keep_spent(tx: &Write<'_>) -> Result<()> {
+    tx.execute(
+        "DELETE FROM hub_numbering_spares
+            WHERE number IN (SELECT number FROM hub_numbering_spent)",
+        [],
+    )?;
     Ok(())
 }
 
@@ -305,3 +343,6 @@ pub fn forget_unless_joined(tx: &Write<'_>) -> Result<bool> {
     }
     Ok(!joined)
 }
+
+#[cfg(test)]
+mod tests;

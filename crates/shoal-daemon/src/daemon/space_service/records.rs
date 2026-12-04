@@ -20,8 +20,8 @@ use shoal_protocol::space_state::{HeldLeases, PendingStart};
 use shoal_protocol::state::ExecutionState;
 use shoal_spaces::daemon::{
     AgentRecord, AgentTurn, AlertRecords, Dropped, ExecutionRecords, LeaseRecords, LinkRecords,
-    NumberRecords, QueueRecords, RepositoryRecords, ReviewRecords, SavedRecords, TurnRecords,
-    WakeRecords,
+    NumberRecords, PoolRecords, QueueRecords, RepositoryRecords, ReviewRecords, SavedRecords,
+    TurnRecords, WakeRecords,
 };
 use shoal_store::among::Among;
 use std::collections::{HashMap, HashSet};
@@ -88,6 +88,10 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
     }
 
     fn numbers(&self) -> &dyn NumberRecords {
+        self
+    }
+
+    fn pool(&self) -> &dyn PoolRecords {
         self
     }
 
@@ -336,5 +340,11 @@ impl LeaseRecords for SpaceRecords {
 impl NumberRecords for SpaceRecords {
     fn next_space_number(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
         crate::daemon::hub_service::numbering::next(tx, id)
+    }
+}
+
+impl PoolRecords for SpaceRecords {
+    fn claimed_space_unsettled(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
+        shoal_hub::claimed_space_unsettled(db, id)
     }
 }

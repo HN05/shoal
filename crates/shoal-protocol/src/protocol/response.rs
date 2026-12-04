@@ -374,6 +374,8 @@ response_bodies! {
     SpaceStatus(Box<SpaceStatus>),
     EnteredSpace(Box<crate::model::Space>),
     ReportedStatus(Box<crate::status::ReportedStatus>),
+    PooledSpace(Box<crate::hub::pool::PoolAnswer>),
+    LaunchPooled(Box<super::launches::PooledLaunch>),
     LocatedSpace(Box<crate::model::Located>),
     LocatedSpaces(Vec<crate::model::Located>),
     SpacesEverywhere(Vec<crate::model::EverywherePart>),

@@ -9,6 +9,7 @@ use crate::{
     state::QueueState,
 };
 use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_protocol::protocol::LaunchAnswer;
 use shoal_protocol::{
     launches::{Launch, LaunchSource, StartTarget},
     protocol::Started,
@@ -62,6 +63,7 @@ async fn a_launched_chat_whose_agent_waits_is_recorded_with_its_entry() {
         Caller::root(),
     ))
     .await
+    .and_then(LaunchAnswer::launched)
     .unwrap();
 
     let Started::Queued { waiting } = started.start else {
@@ -93,6 +95,7 @@ async fn a_launched_chat_started_now_runs_past_the_limits() {
         Caller::root(),
     ))
     .await
+    .and_then(LaunchAnswer::launched)
     .unwrap();
 
     let entry = started.entry.unwrap();

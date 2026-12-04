@@ -39,6 +39,22 @@ pub struct Queues {
     /// listing then lacks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hub_unreachable: Option<String>,
+    /// The starts that wait in the hub's pool, which no machine's queue
+    /// holds until a machine claims one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pooled: Vec<PooledEntry>,
+}
+
+/// A start that waits in the hub's pool, as the queue lists it: by its
+/// space, which no machine records yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PooledEntry {
+    pub id: shoal_ids::space_ids::SpaceId,
+    pub number: shoal_ids::space_ids::SpaceNumber,
+    pub name: crate::space_names::SpaceName,
+    /// The repository it starts in, by which a repository filter keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<RepositoryOrigin>,
 }
 
 /// A piece of [`Queues`], which a response carries in pages.
@@ -48,6 +64,7 @@ pub enum QueuePart {
     Entry(Box<MachineEntry>),
     Unreachable(UnreachableQueue),
     HubUnreachable(String),
+    Pooled(PooledEntry),
 }
 
 impl Queues {
@@ -59,6 +76,7 @@ impl Queues {
                 QueuePart::Entry(entry) => queues.entries.push(*entry),
                 QueuePart::Unreachable(machine) => queues.unreachable.push(machine),
                 QueuePart::HubUnreachable(error) => queues.hub_unreachable = Some(error),
+                QueuePart::Pooled(space) => queues.pooled.push(space),
             }
         }
         queues
@@ -71,12 +89,24 @@ impl Queues {
             .hub_unreachable
             .into_iter()
             .map(QueuePart::HubUnreachable);
-        entries.chain(unreachable).chain(hub).collect()
+        let pooled = self.pooled.into_iter().map(QueuePart::Pooled);
+        entries
+            .chain(unreachable)
+            .chain(hub)
+            .chain(pooled)
+            .collect()
     }
 
     /// The listed entry whose ID is `id`.
     pub fn find(&self, id: &str) -> Option<&MachineEntry> {
         self.entries.iter().find(|listed| listed.entry.id == id)
+    }
+
+    /// The start that waits in the hub's pool whose space `named` names, by
+    /// its ID or number.
+    pub fn find_pooled(&self, named: &str) -> Option<&PooledEntry> {
+        let selector = crate::space_names::SpaceSelector::parse(named).ok()?;
+        (self.pooled.iter()).find(|space| selector.selects(&space.id, space.number))
     }
 }
 

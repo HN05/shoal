@@ -118,42 +118,70 @@ impl Hub {
     }
 }
 
-/// Keep of `directory` the spaces below one of `reached`, and the conflicts
-/// over the IDs of those and of `reached`.
+/// Keep of `directory` the spaces that are one of `reached` or below one,
+/// on machines or in the hub's pool, and the conflicts over the IDs of
+/// those and of `reached`.
 fn within_reach(directory: &mut Directory, reached: &HashSet<SpaceId>) {
-    directory.spaces = below(std::mem::take(&mut directory.spaces), reached);
+    let below = Below::of(directory, reached);
+    let (spaces, pooled): (Vec<bool>, Vec<bool>) = (
+        directory
+            .spaces
+            .iter()
+            .map(|listed| below.reaches(listed))
+            .collect(),
+        directory
+            .pooled
+            .iter()
+            .map(|listed| below.reaches(listed))
+            .collect(),
+    );
+    retain_by(&mut directory.spaces, spaces);
+    retain_by(&mut directory.pooled, pooled);
     let kept: HashSet<&SpaceId> = (directory.spaces.iter())
+        .chain(&directory.pooled)
         .map(|listed| &listed.space.id)
         .chain(reached)
         .collect();
     (directory.conflicts).retain(|conflict| kept.contains(&conflict.space));
 }
 
-/// The spaces among `spaces` that are one of `reached` or below one,
-/// through the spaces above them on any machine.
-fn below(spaces: Vec<Listed>, reached: &HashSet<SpaceId>) -> Vec<Listed> {
-    let parents: HashMap<&SpaceId, Option<&SpaceId>> = (spaces.iter())
-        .map(|listed| (&listed.space.id, listed.space.parent.as_ref()))
-        .collect();
-    let is_below = |listed: &Listed| {
-        if reached.contains(&listed.space.id) {
+/// Keep the entries of `listed` whose flag in `kept` is set.
+fn retain_by(listed: &mut Vec<Listed>, kept: Vec<bool>) {
+    let mut kept = kept.into_iter();
+    listed.retain(|_| kept.next().unwrap_or(false));
+}
+
+/// Which spaces lie below one of `reached`, through the spaces above them
+/// on any machine or in the hub's pool.
+struct Below<'a> {
+    parents: HashMap<SpaceId, Option<SpaceId>>,
+    reached: &'a HashSet<SpaceId>,
+}
+
+impl<'a> Below<'a> {
+    fn of(directory: &Directory, reached: &'a HashSet<SpaceId>) -> Self {
+        let parents = (directory.tree_spaces())
+            .map(|listed| (listed.space.id.clone(), listed.space.parent.clone()))
+            .collect();
+        Self { parents, reached }
+    }
+
+    /// Whether `listed` is one of the reached spaces or lies below one.
+    fn reaches(&self, listed: &Listed) -> bool {
+        if self.reached.contains(&listed.space.id) {
             return true;
         }
         let mut above = listed.space.parent.as_ref();
         // A tree has no more levels than spaces, which bounds a cycle.
-        for _ in 0..=parents.len() {
+        for _ in 0..=self.parents.len() {
             match above {
-                Some(id) if reached.contains(id) => return true,
-                Some(id) => above = parents.get(id).copied().flatten(),
+                Some(id) if self.reached.contains(id) => return true,
+                Some(id) => above = self.parents.get(id).and_then(Option::as_ref),
                 None => return false,
             }
         }
         false
-    };
-    let kept: Vec<bool> = spaces.iter().map(is_below).collect();
-    (spaces.into_iter().zip(kept))
-        .filter_map(|(listed, kept)| kept.then_some(listed))
-        .collect()
+    }
 }
 
 #[cfg(test)]

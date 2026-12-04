@@ -18,9 +18,12 @@ impl Spaces {
         // A request's name reads as sent, so the rule applies here.
         let name = SpaceName::parse(name)?;
         let id = self.space(selector).await?.id.clone();
-        let owned = id.clone();
+        let (owned, records) = (id.clone(), self.records.clone());
         let previous_name = (self.store)
-            .write(move |tx| store_name(tx, &owned, &name))
+            .write(move |tx| {
+                super::pooled::ensure_staying(tx, &*records, &owned)?;
+                store_name(tx, &owned, &name)
+            })
             .await?;
         Ok(RenamedSpace {
             space: self.space_by_id(&id).await?,

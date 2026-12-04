@@ -545,3 +545,22 @@ async fn done_whose_demos_do_not_stop_fails_but_stays_recorded() {
     let recorded = manager.spaces.completion(&workspace.id).await.unwrap();
     assert!(recorded.is_some(), "{error}");
 }
+
+/// A space a recording run again replaces takes no completion, which
+/// the removal before it would take with it.
+#[tokio::test]
+async fn an_unsettled_pooled_space_cannot_be_marked_done() {
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |supplied| {
+        supplied.alone();
+        supplied.pool_records = Box::new(crate::stand_in::pool_records::Unsettled);
+    })
+    .await;
+    let chat = manager.chat("pooled", "chat", None, None).await;
+    let selector = SpaceSelector::id(&chat.id);
+    let done = (manager.spaces)
+        .mark_space_done(&*manager, &selector, Done::default(), &Attacher::User)
+        .await;
+    let error = format!("{:#}", done.unwrap_err());
+    assert!(error.contains("recorded again"), "{error}");
+    assert_eq!(manager.spaces.completion(&chat.id).await.unwrap(), None);
+}

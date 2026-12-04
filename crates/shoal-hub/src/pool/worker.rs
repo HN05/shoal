@@ -1,30 +1,26 @@
-//! The loop every machine of a hub runs over the pool: it tends the pooled
-//! tasks it holds or claimed, and claims the next one its queue has room
-//! for.
+//! The loop every machine of a hub runs over the pool: it records the
+//! starts the hub granted it, settles the claims whose agents have yet to
+//! start, and claims the next start its queue has room for.
 use std::{collections::HashMap, sync::Arc};
 
-use anyhow::{Context as _, Result};
-use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use anyhow::Result;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
+    alerts::AlertKind,
     hub::{
-        pool::{PoolEntry, PooledTask, PooledWork},
-        routing::Forwarded,
+        pool::{PooledTask, PooledWork},
+        routing::{Forwarded, Told, ToldAbout, ToldRecord},
     },
-    launches::PooledRole,
+    launches::PooledSpace,
     protocol::{LaunchMethod, Method, Operation},
 };
 use tokio::time::Instant;
 
 use super::{
-    steps::Step,
-    tending::{self, Here, LOOK_EVERY, Tending},
+    claims::{self, Claimed, Step},
+    decide::{self, Grants, LOOK_EVERY, Record, Settle},
 };
-use crate::{
-    Hub,
-    daemon::{Daemon, PooledStart},
-    log,
-    time::UnixTime,
-};
+use crate::{Hub, daemon::Daemon, log};
 
 /// When this machine first could claim each task it may claim now, which
 /// its claim's delay counts from. A restart forgets them, so it claims at
@@ -38,7 +34,7 @@ impl Hub {
         let mut seen = Seen::new();
         let mut failing = None;
         loop {
-            match self.tend_pool(daemon, &mut seen).await {
+            match self.tend_pool(&**daemon, &mut seen).await {
                 Ok(()) => failing = None,
                 Err(error) => {
                     // A hub that stays out of reach is logged once.
@@ -53,129 +49,233 @@ impl Hub {
         }
     }
 
-    /// Tend each pooled task this machine holds or claimed, then claim the
-    /// next one its queue has room for.
-    async fn tend_pool(&self, daemon: &Arc<dyn Daemon>, seen: &mut Seen) -> Result<()> {
+    /// Settle this machine's claims, record the starts the hub granted it,
+    /// then claim the next one its queue has room for.
+    async fn tend_pool(&self, daemon: &dyn Daemon, seen: &mut Seen) -> Result<()> {
         let _turn = self.pool_turn.lock().await;
-        // Its claims wait for the hub to return them, and it claims none.
+        // A machine that goes dark claims nothing; its hand-over carries
+        // the claims it holds.
         if self.going_dark() {
             seen.clear();
             return Ok(());
         }
-        let Some(this) = self.this_machine(&**daemon).await? else {
+        if self.this_machine(daemon).await?.is_none() {
             seen.clear();
             return Ok(());
-        };
+        }
         let room = daemon.queue().queue_room().await?;
-        let entries = self.pool_entries(&**daemon).await?;
-        for entry in &entries {
-            self.tend_entry(daemon, &this.id, entry, tending::admits(&room))
-                .await;
+        let held = (self.grants(daemon).await?.into_iter())
+            .map(|entry| entry.task.space)
+            .collect();
+        self.settle_claims(daemon, &Grants(held)).await?;
+        // Read again: settling confirmed some, which must not run again.
+        for granted in self.grants(daemon).await? {
+            // One grant that fails leaves the others, and this pass's claim,
+            // to go on.
+            if let Err(error) = self.record_granted(daemon, &granted.task).await {
+                let space = &granted.task.space;
+                log!("hub: could not record the pooled start of space {space}: {error:#}");
+            }
         }
-        self.start_unlisted(&**daemon, &entries).await?;
-        self.forget_unlisted_steps(&entries).await?;
-        if !tending::has_room(&room) {
+        if !decide::has_room(&room) {
             seen.clear();
             return Ok(());
         }
-        self.claim_next(daemon, &this.id, seen).await
+        self.claim_next(daemon, seen).await
     }
 
-    /// Do what `me`, which `admits` new work or not, does about `entry`, by
-    /// where its start stands here.
-    async fn tend_entry(
-        &self,
-        daemon: &Arc<dyn Daemon>,
-        me: &MemberId,
-        entry: &PoolEntry,
-        admits: bool,
-    ) {
-        let space = &entry.task.space;
-        let tended = async {
-            let here = self.here(&**daemon, space).await?;
-            let tending = tending::tend(entry, me, here, admits);
-            self.apply_tending(daemon, entry, (tending, here)).await
-        };
-        if let Err(error) = tended.await {
-            log!("hub: could not tend the pooled start of space {space}: {error:#}");
-        }
-    }
-
-    /// Settle this machine's claims before it announces that it goes dark,
-    /// after which the hub returns those it has not marked ended. It holds
-    /// the launch of each its queue has yet to admit for a claim again, so
-    /// the queue starts none that another machine may claim meanwhile, and
-    /// marks ended each its queue admitted, so the hub keeps it here.
-    pub(crate) async fn settle_claims_before_dark(&self, daemon: &dyn Daemon) {
-        let _turn = self.pool_turn.lock().await;
-        let settled = async {
-            let Some(this) = self.this_machine(daemon).await? else {
-                return anyhow::Ok(());
+    /// Do what each claim this machine records needs, where the hub holds
+    /// `grants`.
+    async fn settle_claims(&self, daemon: &dyn Daemon, grants: &Grants) -> Result<()> {
+        for claimed in self.store.read(claims::all).await? {
+            let space = claimed.space.clone();
+            let settled = async {
+                let start = daemon.queue().pooled_start(&space).await?;
+                let settle = decide::settle(claimed.step, start);
+                self.apply_settle(daemon, claimed, settle, grants).await
             };
-            for entry in self.pool_entries(daemon).await? {
-                let space = &entry.task.space;
-                let mine = (entry.claim.as_ref()).is_some_and(|claim| claim.machine == this.id);
-                if !mine || entry.ended {
-                    continue;
-                }
-                let admitted = match daemon.queue().pooled_start(space).await? {
-                    Some(PooledStart::Started) => true,
-                    Some(_) => !daemon.queue().hold_placement(space).await?,
-                    None => false,
-                };
-                if admitted {
-                    self.unpool(daemon, space).await?;
-                }
+            if let Err(error) = settled.await {
+                log!("hub: could not settle the pooled claim of space {space}: {error:#}");
             }
-            Ok(())
-        };
-        if let Err(error) = settled.await {
-            log!("hub: could not settle this machine's pooled claims before going dark: {error:#}");
-        }
-    }
-
-    /// What this machine knows of the pooled start of `space`.
-    async fn here(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<Here> {
-        let start = daemon.queue().pooled_start(space).await?;
-        let priority = match start {
-            Some(_) => daemon.spaces().priority_set_on(space).await?,
-            None => None,
-        };
-        let step = self.step_of(space).await?;
-        Ok(Here {
-            start,
-            priority,
-            step,
-        })
-    }
-
-    /// Let each launch here that waits for a claim of a start the pool's
-    /// `entries` have long not listed go on here, as a start the hub never
-    /// kept, or forgot, does; one another machine runs, as one claimed
-    /// while this machine was away, goes from here instead.
-    async fn start_unlisted(&self, daemon: &dyn Daemon, entries: &[PoolEntry]) -> Result<()> {
-        let placeholders = daemon.queue().placeholders().await?;
-        for space in tending::unlisted(&placeholders, entries, UnixTime::now()) {
-            if self.owner_elsewhere(daemon, &space).await?.is_some() {
-                log!("hub: another machine runs the start of space {space}, so its copy here goes");
-                self.retire_waiting(daemon, &space).await?;
-                continue;
-            }
-            log!("hub: the pool does not list the start of space {space}, so it goes on here");
-            daemon.queue().release_placement(&space).await?;
         }
         Ok(())
     }
 
-    /// Claim the task this machine, `me`, may claim now, if any, once its
-    /// delay counted from when `seen` first saw it passed.
-    async fn claim_next(
+    async fn apply_settle(
         &self,
-        daemon: &Arc<dyn Daemon>,
-        me: &MemberId,
-        seen: &mut Seen,
+        daemon: &dyn Daemon,
+        claimed: Claimed,
+        settle: Settle,
+        grants: &Grants,
     ) -> Result<()> {
-        let mut claimable = self.claimable(&**daemon).await?;
+        match settle {
+            Settle::Keep => Ok(()),
+            // The claim keeps its space from changes until the grant runs the
+            // start again, which records the space anew.
+            Settle::Forget if grants.hold(&claimed.space) => Ok(()),
+            Settle::Forget => self.forget_claim(&claimed.space).await,
+            Settle::Settled { recorded } => {
+                self.settle_forgotten(daemon, &claimed.space, recorded)
+                    .await
+            }
+        }
+    }
+
+    /// Whether something keeps the space `space` here: the user holds it,
+    /// `shoal done` marked its work done, or a space was started below it,
+    /// which its removal would take.
+    async fn kept_here(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<bool> {
+        let found = daemon.spaces().find_space(space).await?;
+        let done = found.is_some_and(|found| found.completion.is_some());
+        Ok(done
+            || daemon.spaces().user_holds(space).await?
+            || self.has_children(daemon, space).await?)
+    }
+
+    /// Whether a space below `space` runs here, on another machine, or
+    /// waits in the hub's pool.
+    async fn has_children(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<bool> {
+        let within = daemon.spaces().spaces_within(Some(space)).await?;
+        if within.iter().any(|below| &below.id != space) {
+            return Ok(true);
+        }
+        let Some((_, directory)) = self.directory_or_known(daemon).await? else {
+            return Ok(false);
+        };
+        let mut spaces = directory.tree_spaces();
+        Ok(spaces.any(|listed| listed.space.parent.as_ref() == Some(space)))
+    }
+
+    /// Record the start of `task`, which the hub granted this machine, and
+    /// confirm it: the claim first, then the space, unless an earlier run
+    /// here recorded it whole. One cut off between its space and its launch
+    /// goes and is recorded again, unless something keeps it.
+    async fn record_granted(&self, daemon: &dyn Daemon, task: &PooledTask) -> Result<()> {
+        let space = &task.space;
+        let step = self.claim_step(task).await?;
+        match decide::record(step, daemon.queue().pooled_start(space).await?) {
+            // A run a crash cut off after it queued the launch records it
+            // now, so a cancel of that launch here stands.
+            Record::Recorded if step == Step::Claimed => {
+                self.set_claim_step(task, Step::Recorded).await?;
+            }
+            Record::Recorded => {}
+            // Kept from a removal that took it, it stays without its launch,
+            // which the space above hears how to start.
+            Record::Again if self.kept_here(daemon, space).await? => {
+                return self.keep_cut_off(daemon, task).await;
+            }
+            Record::Again => {
+                daemon.packages().discard_cut_off_pooled(space).await?;
+                return self.start_granted(daemon, task).await;
+            }
+            Record::Run => return self.start_granted(daemon, task).await,
+        }
+        self.confirm_task(daemon, space, true).await
+    }
+
+    /// Run the start of `task`, which the hub granted this machine, then
+    /// record and confirm it; give the grant up where this machine refuses
+    /// the start, which no retry here changes.
+    async fn start_granted(&self, daemon: &dyn Daemon, task: &PooledTask) -> Result<()> {
+        match self.run_claimed(daemon, task.clone()).await? {
+            Ran::Started => {
+                self.set_claim_step(task, Step::Recorded).await?;
+                self.confirm_task(daemon, &task.space, true).await
+            }
+            Ran::Refused(error) => self.give_up_grant(daemon, task, &error).await,
+        }
+    }
+
+    /// End the pooled start of `task`, which this machine refused with
+    /// `error`: tell the space above, or the user, why, then confirm the
+    /// grant, which drops its row, and forget the claim. Nothing of it was
+    /// recorded here.
+    async fn give_up_grant(
+        &self,
+        daemon: &dyn Daemon,
+        task: &PooledTask,
+        error: &anyhow::Error,
+    ) -> Result<()> {
+        self.tell_start_failed(daemon, task, error).await?;
+        self.confirm_task(daemon, &task.space, false).await?;
+        self.forget_claim(&task.space).await
+    }
+
+    /// Tell the space above the pooled start of `task`, or the user, that
+    /// this machine refused it with `error`, so it left the pool.
+    async fn tell_start_failed(
+        &self,
+        daemon: &dyn Daemon,
+        task: &PooledTask,
+        error: &anyhow::Error,
+    ) -> Result<()> {
+        let message = format!(
+            "The pooled start of space {} {} could not start on the machine that claimed it, so it left the hub's pool: {error:#}",
+            task.number, task.name
+        );
+        self.tell_above(daemon, task, message).await
+    }
+
+    /// Keep here the space of `task`, which a crash cut off before its
+    /// launch was queued and something keeps: tell the space above how its
+    /// agent starts, then settle the claim, confirming the grant so it never
+    /// runs the start again.
+    async fn keep_cut_off(&self, daemon: &dyn Daemon, task: &PooledTask) -> Result<()> {
+        let message = decide::kept_notice(task.number, &task.name);
+        self.tell_above(daemon, task, message).await?;
+        self.settle_forgotten(daemon, &task.space, true).await
+    }
+
+    /// Tell the space above the pooled start of `task`, or the user,
+    /// `message` about it.
+    async fn tell_above(
+        &self,
+        daemon: &dyn Daemon,
+        task: &PooledTask,
+        message: String,
+    ) -> Result<()> {
+        let told = Told {
+            above: task.parent.clone().unwrap_or_else(SpaceId::root),
+            about: Some(ToldAbout {
+                space: task.space.clone(),
+                name: task.name.clone(),
+            }),
+            for_user: true,
+            exact: false,
+            record: ToldRecord::Alert {
+                kind: AlertKind::StartFailed,
+                message,
+                files: Vec::new(),
+            },
+        };
+        self.send_told(daemon, told).await
+    }
+
+    /// The step of this machine's claim of `task`, recording the claim
+    /// first where it has none.
+    async fn claim_step(&self, task: &PooledTask) -> Result<Step> {
+        let granted = task.clone();
+        (self.store)
+            .write(move |tx| {
+                let claims = claims::all(tx)?;
+                match claims.into_iter().find(|c| c.space == granted.space) {
+                    Some(claimed) => Ok(claimed.step),
+                    None => claims::claim(tx, &granted.space).map(|()| Step::Claimed),
+                }
+            })
+            .await
+    }
+
+    /// Claim the task this machine may claim now, if any, once its delay
+    /// counted from when `seen` first saw it passed, and record it.
+    async fn claim_next(&self, daemon: &dyn Daemon, seen: &mut Seen) -> Result<()> {
+        let mut claimable = self.claimable(daemon).await?;
+        // A start this machine claimed is recorded here, not claimed again.
+        let claimed: Vec<SpaceId> = (self.store.read(claims::all).await?.into_iter())
+            .map(|claimed| claimed.space)
+            .collect();
+        claimable.retain(|task| !claimed.contains(&task.task.space));
         // A claim admits its start, so it keeps to the repository's limit.
         let mut fits = Vec::new();
         for task in &claimable {
@@ -189,136 +289,58 @@ impl Hub {
         for claimable in &claimable {
             seen.entry(claimable.task.space.clone()).or_insert(now);
         }
-        let Some(next) = tending::next_claim(&claimable, seen, now) else {
+        let Some(next) = decide::next_claim(&claimable, seen, now) else {
             return Ok(());
         };
         let space = next.task.space.clone();
         seen.remove(&space);
-        self.claim_and_start(daemon, me, &space).await
-    }
-
-    /// Do what `tending` says about `entry`, given what this machine knew
-    /// of its start, recording each step before its effect.
-    async fn apply_tending(
-        &self,
-        daemon: &Arc<dyn Daemon>,
-        entry: &PoolEntry,
-        (tending, here): (Tending, Here),
-    ) -> Result<()> {
-        let space = &entry.task.space;
-        match tending {
-            Tending::Unpool => {
-                self.unpool(&**daemon, space).await?;
-                self.forget_step(space).await
-            }
-            Tending::Release => {
-                daemon.queue().release_placement(space).await?;
-                self.set_step(space, Step::Claimed).await
-            }
-            Tending::Resume => self.start_claimed(daemon, &entry.task).await,
-            Tending::Recorded => self.set_step(space, Step::Claimed).await,
-            Tending::Return => {
-                self.wait_again(daemon, &entry.task, here.start).await?;
-                log!("hub: returned the pooled start of space {space} to the pool");
-                self.unclaim_task(&**daemon, space).await?;
-                self.forget_step(space).await
-            }
-            Tending::Rewait => {
-                self.wait_again(daemon, &entry.task, here.start).await?;
-                self.forget_step(space).await
-            }
-            Tending::Retire => {
-                self.set_step(space, Step::Retired).await?;
-                self.retire_waiting(&**daemon, space).await
-            }
-            Tending::Withdraw => self.withdraw(&**daemon, space).await,
-            Tending::End => {
-                self.retire_waiting(&**daemon, space).await?;
-                self.unpool(&**daemon, space).await?;
-                self.forget_step(space).await
-            }
-            Tending::Reprioritize(priority) => {
-                let task = entry.task.clone().at_priority(priority);
-                self.pool_task(&**daemon, task).await
-            }
-            Tending::Nothing => Ok(()),
-        }
-    }
-
-    /// Claim the pooled task of `space` for this machine, `me`, and start
-    /// it: the launch this machine holds waiting goes, and another's runs
-    /// here. The claim's step comes first, so a lost answer or a crash
-    /// resumes it.
-    async fn claim_and_start(
-        &self,
-        daemon: &Arc<dyn Daemon>,
-        me: &MemberId,
-        space: &SpaceId,
-    ) -> Result<()> {
-        self.set_step(space, Step::Claiming).await?;
-        let Some(task) = self.claim_task(&**daemon, space).await? else {
-            return self.forget_step(space).await;
-        };
-        log!("hub: machine {me} claimed the pooled start of space {space}");
-        match daemon.queue().pooled_start(space).await? {
-            Some(PooledStart::Waits) => {
-                daemon.queue().release_placement(space).await?;
-                self.set_step(space, Step::Claimed).await
-            }
-            _ => self.start_claimed(daemon, &task).await,
-        }
-    }
-
-    /// Run the start of `task`, which this machine claimed, here; a start
-    /// that fails stays claimed, and the next look runs it again.
-    async fn start_claimed(&self, daemon: &Arc<dyn Daemon>, task: &PooledTask) -> Result<()> {
-        self.run_pooled(daemon, task.clone(), PooledRole::Claimed)
-            .await?;
-        self.set_step(&task.space, Step::Claimed).await
-    }
-
-    /// Remove what this machine made of `task`, whose start stands here as
-    /// `start`, and record it waiting again, so the space stays listed with
-    /// its number until a machine claims it. A failure leaves the step for
-    /// the next look to resume.
-    async fn wait_again(
-        &self,
-        daemon: &Arc<dyn Daemon>,
-        task: &PooledTask,
-        start: Option<PooledStart>,
-    ) -> Result<()> {
-        let space = &task.space;
-        self.set_step(space, Step::Returning).await?;
-        if start == Some(PooledStart::Waits) {
+        let Some(task) = self.claim_task(daemon, &space).await? else {
             return Ok(());
-        }
-        self.retire_waiting(&**daemon, space).await?;
-        self.run_pooled(daemon, task.clone(), PooledRole::Waits)
+        };
+        log!("hub: this machine claimed the pooled start of space {space}");
+        self.record_granted(daemon, &task).await
+    }
+
+    async fn set_claim_step(&self, task: &PooledTask, step: Step) -> Result<()> {
+        let task = task.clone();
+        (self.store)
+            .write(move |tx| claims::set(tx, &task.space, step))
             .await
     }
 
-    /// Remove this machine's record of the pooled start of `space`, whose
-    /// start another machine runs, or which this one gives back.
-    async fn retire_waiting(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
-        let Some(found) = daemon.spaces().find_space(space).await? else {
-            return Ok(());
-        };
-        daemon.packages().retire_pooled(&found).await
+    /// Forget the claim of `space`, whose launch was recorded, once the hub
+    /// dropped its grant: a grant still outstanding would find no claim
+    /// here and run its start again, undoing a cancel. A confirmation the
+    /// hub already has changes nothing. The space is `recorded` here still,
+    /// or a removal took it.
+    async fn settle_forgotten(
+        &self,
+        daemon: &dyn Daemon,
+        space: &SpaceId,
+        recorded: bool,
+    ) -> Result<()> {
+        // Read again as it goes: a confirmation that keeps a number for a
+        // space a removal took since would keep it for no space.
+        let recorded = recorded && daemon.spaces().find_space(space).await?.is_some();
+        self.confirm_task(daemon, space, recorded).await?;
+        self.forget_claim(space).await
     }
 
-    /// Run the start of `task` here as its caller's, in `role`.
-    async fn run_pooled(
-        &self,
-        daemon: &Arc<dyn Daemon>,
-        task: PooledTask,
-        role: PooledRole,
-    ) -> Result<()> {
+    async fn forget_claim(&self, space: &SpaceId) -> Result<()> {
+        let space = space.clone();
+        self.store.write(move |tx| claims::forget(tx, &space)).await
+    }
+
+    /// Run the start of `task`, which this machine claimed, here as its
+    /// caller's, under the space's ID and number. A daemon that answers
+    /// with an error refused it; one this machine could not ask fails.
+    async fn run_claimed(&self, daemon: &dyn Daemon, task: PooledTask) -> Result<Ran> {
         let PooledWork::Start { mut launch, caller } = task.work;
-        let pooled = launch
-            .pooled
-            .as_mut()
-            .context("a pooled start names its space")?;
-        pooled.role = role;
+        let caller = decide::replayed_by(caller, task.priority);
+        launch.pooled = Some(PooledSpace {
+            id: task.space.clone(),
+            number: task.number,
+        });
         let method = Method::Operation(Operation::Launch(LaunchMethod::Launch { launch }));
         let request = Forwarded {
             caller,
@@ -327,7 +349,16 @@ impl Hub {
             space: Some(task.space.clone()),
             unheard: true,
         };
-        let answered = self.serve_forwarded(&**daemon, request).await?;
-        crate::forwarding::answered_body(answered.frames).map(drop)
+        let answered = self.serve_forwarded(daemon, request).await?;
+        Ok(match crate::forwarding::answered_body(answered.frames) {
+            Ok(_) => Ran::Started,
+            Err(error) => Ran::Refused(error.context("the claimed start failed")),
+        })
     }
+}
+
+/// How the start of a claimed task ran here.
+enum Ran {
+    Started,
+    Refused(anyhow::Error),
 }

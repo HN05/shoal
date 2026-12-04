@@ -158,6 +158,7 @@ fn listed(space: KnownSpace) -> Listed {
             unsent_since: None,
             items: Vec::new(),
             unfinished: None,
+            pooled: false,
         },
         reported_at: UnixTime::from_seconds(0),
     }

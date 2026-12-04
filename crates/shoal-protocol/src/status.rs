@@ -87,11 +87,15 @@ pub struct SpaceStatus {
 }
 
 /// What a space's machine last reported of it to the hub, which is its
-/// status while that machine is offline.
+/// status while that machine is offline; or for a space that waits in the
+/// hub's pool, what the pool keeps of it, under the hub's machine.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ReportedStatus {
     pub space: crate::hub::directory::Listed,
     pub machine: crate::hub::Member,
+    /// Whether it waits in the hub's pool for a machine to claim it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pooled: bool,
 }
 
 /// A space's status: its machine's, or while another machine that runs it

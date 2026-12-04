@@ -24,6 +24,15 @@ impl<'a> Machines<'a> {
         self.cell(&self.view.machine)
     }
 
+    /// The cell of the machine that has `listed`, which names the hub's
+    /// pool for a space that waits there.
+    pub fn cell_of(&self, listed: &shoal_protocol::hub::directory::Listed) -> Cell {
+        match listed.space.pooled {
+            true => ("pool".to_owned(), Some(Style::Muted)),
+            false => self.cell(&listed.machine),
+        }
+    }
+
     /// The cell of the machine `id`: its number and name, with when the
     /// hub last saw it while it is not connected.
     pub fn cell(&self, id: &MemberId) -> Cell {

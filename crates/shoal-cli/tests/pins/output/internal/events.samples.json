@@ -2853,12 +2853,6 @@
               "name": "#1468",
               "reason": "CI runner is down",
               "target": "https://git.example.com/owner/repo/issues/12"
-            },
-            {
-              "kind": "placement",
-              "name": "#1468",
-              "reason": "CI runner is down",
-              "target": "https://git.example.com/owner/repo/issues/12"
             }
           ],
           "done": false,

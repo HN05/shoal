@@ -6,10 +6,7 @@ use futures_util::future::BoxFuture;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_schedule::placement::snapshot::{Capacity, Demand};
 
-use crate::{
-    daemon::{PooledStart, Queue},
-    time::UnixTime,
-};
+use crate::daemon::{PooledStart, Queue};
 
 /// The queue has no room and no repository asks anything of it.
 pub(super) struct Idle;
@@ -27,20 +24,8 @@ impl Queue for Idle {
         Box::pin(async { Ok(None) })
     }
 
-    fn release_placement<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn hold_placement<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async { Ok(true) })
-    }
-
     fn repository_has_room<'a>(&'a self, _: Option<&'a str>) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async { Ok(true) })
-    }
-
-    fn placeholders(&self) -> BoxFuture<'_, Result<Vec<(SpaceId, UnixTime)>>> {
-        Box::pin(async { Ok(Vec::new()) })
     }
 }
 
@@ -65,19 +50,7 @@ impl Queue for Measured {
         Box::pin(async move { Idle.pooled_start(space).await })
     }
 
-    fn release_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async move { Idle.release_placement(space).await })
-    }
-
-    fn hold_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async move { Idle.hold_placement(space).await })
-    }
-
     fn repository_has_room<'a>(&'a self, origin: Option<&'a str>) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async move { Idle.repository_has_room(origin).await })
-    }
-
-    fn placeholders(&self) -> BoxFuture<'_, Result<Vec<(SpaceId, UnixTime)>>> {
-        Idle.placeholders()
     }
 }

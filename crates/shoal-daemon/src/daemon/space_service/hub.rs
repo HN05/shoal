@@ -7,7 +7,7 @@ use futures_util::future::BoxFuture;
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::move_tickets::MoveTicket;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::directory::Keeps;
 use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::packages::KeptPackage;
@@ -154,7 +154,7 @@ impl shoal_spaces::daemon::Machines for Manager {
         Box::pin(self.hub.place(self, request))
     }
 
-    fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<()>> {
+    fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<SpaceNumber>> {
         Box::pin(self.hub.pool_task(self, task))
     }
 

@@ -112,7 +112,8 @@ pub trait Queue: Send + Sync {
         entry: &'a QueueEntryId,
     ) -> BoxFuture<'a, Result<Option<SpaceId>>>;
 
-    /// The issues the agent queue's launches start on.
+    /// The issues the agent queue's launches start on, and those of the
+    /// starts that wait in the hub's pool.
     fn queued_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>>;
 
     /// Whether some CI job could start now beside the agents and jobs in

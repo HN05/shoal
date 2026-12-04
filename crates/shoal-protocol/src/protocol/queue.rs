@@ -100,6 +100,9 @@ pub enum QueueMethod {
         space: SpaceSelector,
         priority: shoal_schedule::priority::Priority,
     },
+    /// Take the start of `space` out of the hub's pool while it still
+    /// waits there; refused once a machine claimed it.
+    CancelPooled { space: SpaceSelector },
 }
 
 /// How a failed launch queued again starts.
@@ -139,7 +142,8 @@ impl QueueMethod {
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
-            | Self::SetPriority { .. } => Lifetime::Reply,
+            | Self::SetPriority { .. }
+            | Self::CancelPooled { .. } => Lifetime::Reply,
             Self::AdmitCommand { .. } => Lifetime::Open,
         }
     }
@@ -160,6 +164,7 @@ impl QueueMethod {
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
             | Self::SetPriority { .. }
+            | Self::CancelPooled { .. }
             | Self::AdmitCommand { .. } => false,
         }
     }
@@ -178,6 +183,7 @@ impl QueueMethod {
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
             | Self::SetPriority { .. }
+            | Self::CancelPooled { .. }
             | Self::AdmitCommand { .. } => false,
         }
     }
@@ -203,7 +209,8 @@ impl QueueMethod {
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
             | Self::AdmitCommand { .. }
-            | Self::SetPriority { .. } => None,
+            | Self::SetPriority { .. }
+            | Self::CancelPooled { .. } => None,
         }
     }
 
@@ -226,6 +233,7 @@ impl QueueMethod {
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::SetPriority { .. }
+            | Self::CancelPooled { .. }
             | Self::ListQueue
             | Self::QueueRemove { .. }
             | Self::QueueStart { .. } => Forwarding::Online,
@@ -246,9 +254,9 @@ impl QueueMethod {
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
             Self::QueueAgent { workspace, .. } => Some(Target::Space(workspace)),
-            Self::SetPriority { space, .. } | Self::AdmitCommand { space, .. } => {
-                Some(Target::Space(space))
-            }
+            Self::SetPriority { space, .. }
+            | Self::CancelPooled { space }
+            | Self::AdmitCommand { space, .. } => Some(Target::Space(space)),
             // It names the space its entry's start opened.
             Self::QueueAttach { .. }
             | Self::ListQueue

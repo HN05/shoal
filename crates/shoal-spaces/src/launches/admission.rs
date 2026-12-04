@@ -41,8 +41,9 @@ impl Spaces {
 
 /// Refuse the start of an agent of `weight` that would wait in the queue of
 /// a machine whose `max_heavy_agents` is `limit`, where it never starts: a
-/// heavy agent where the limit is 0. One that skips the queue, or waits in
-/// the hub's pool for another machine, never waits here.
+/// heavy agent where the limit is 0. One that skips the queue never waits
+/// here, nor one this machine claimed from the hub's pool, as it claims only
+/// with room.
 fn ensure_admits(launch: &Launch, limit: MachineLimit, weight: Weight) -> Result<()> {
     let queued_here = !launch.now && launch.pooled.is_none();
     ensure!(

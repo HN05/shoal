@@ -40,6 +40,9 @@ pub(super) struct Holders {
     pub kept: Vec<Kept>,
     /// The numbers each machine holds without a space.
     pub reserved: Vec<(MemberId, SpaceNumber)>,
+    /// The numbers of the spaces that wait in the pool, which no machine
+    /// records.
+    pub pooled: Vec<(SpaceId, SpaceNumber)>,
 }
 
 impl Holders {
@@ -49,6 +52,7 @@ impl Holders {
             copies: holdings::<CopyRecord>(tx, "hub_space_copies", |copy| copy.number)?,
             kept: kept(tx)?,
             reserved: reserved(tx)?,
+            pooled: pooled(tx)?,
         })
     }
 
@@ -112,7 +116,8 @@ impl Holders {
                 && (space.is_none() || space != id)
                 && !self.keeps_in_place_of(holder, held)
         });
-        listed || held
+        let pooled = (self.pooled.iter()).any(|(space, held)| *held == number && Some(space) != id);
+        listed || held || pooled
     }
 
     /// Whether something other than `member`'s space `id` holds `number`:
@@ -134,6 +139,7 @@ impl Holders {
         let held: BTreeSet<u32> = (self.listed.iter().map(|listed| listed.number))
             .chain(self.kept.iter().map(|kept| kept.number))
             .chain(self.held().map(|(_, number, _)| number))
+            .chain(self.pooled.iter().map(|(_, number)| *number))
             .map(SpaceNumber::get)
             .collect();
         let free = (1..).find(|number| !held.contains(number));
@@ -199,6 +205,12 @@ fn kept(tx: &Connection) -> Result<Vec<Kept>> {
 
 fn reserved(tx: &Connection) -> Result<Vec<(MemberId, SpaceNumber)>> {
     let mut statement = tx.prepare("SELECT member_id, number FROM hub_reserved_numbers")?;
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+fn pooled(tx: &Connection) -> Result<Vec<(SpaceId, SpaceNumber)>> {
+    let mut statement = tx.prepare("SELECT space_id, number FROM hub_pool")?;
     let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }

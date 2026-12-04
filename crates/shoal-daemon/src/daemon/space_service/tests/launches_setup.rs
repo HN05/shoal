@@ -2,6 +2,7 @@ use crate::config::permissions::PermissionKey;
 use crate::daemon::scope::Access;
 use crate::daemon::scope::Caller;
 use shoal_protocol::launches::Launch;
+use shoal_protocol::protocol::LaunchAnswer;
 
 use crate::daemon::{
     approvals::{Target, Undecided},
@@ -55,6 +56,7 @@ async fn a_scoped_repository_setup_asks_the_admin_permission() {
         &caller(&starter),
     ))
     .await
+    .and_then(LaunchAnswer::launched)
     .unwrap_err();
     let request = requested(error);
     assert_eq!(request.target, Target::Action(PermissionKey::Admin));
@@ -87,6 +89,7 @@ async fn a_scoped_config_setup_asks_the_admin_permission() {
         &caller(&starter),
     ))
     .await
+    .and_then(LaunchAnswer::launched)
     .unwrap_err();
     let request = requested(error);
     assert_eq!(request.target, Target::Action(PermissionKey::Admin));

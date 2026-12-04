@@ -163,6 +163,10 @@ impl Spaces for Manager {
         Box::pin(self.spaces.priority_set_on(id))
     }
 
+    fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(self.spaces.user_holds(id))
+    }
+
     fn receiver_from<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>> {
         Box::pin(async move {
             let (id, agents) = (id.clone(), self.spaces.tracked_agents(self).await);
@@ -438,8 +442,8 @@ impl Packages for Manager {
         Box::pin(self.spaces.retire_space(self, space))
     }
 
-    fn retire_pooled<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.spaces.retire_pooled(self, space))
+    fn discard_cut_off_pooled<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.spaces.discard_cut_off_pooled(self, id))
     }
 
     fn package_start<'a>(
@@ -493,19 +497,11 @@ impl shoal_hub::daemon::Queue for Manager {
                 .pooled_start(space)
                 .await?
                 .map(|here| match here {
-                    Here::Waits => PooledStart::Waits,
-                    Here::Preparing => PooledStart::Preparing,
+                    Here::Queued => PooledStart::Queued,
                     Here::Started => PooledStart::Started,
+                    Here::Unqueued => PooledStart::Unqueued,
                 }))
         })
-    }
-
-    fn release_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.release_placement(space))
-    }
-
-    fn hold_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.agents.hold_placement(space))
     }
 
     fn repository_has_room<'a>(&'a self, origin: Option<&'a str>) -> BoxFuture<'a, Result<bool>> {
@@ -519,12 +515,6 @@ impl shoal_hub::daemon::Queue for Manager {
                 None => Ok(false),
             }
         })
-    }
-
-    fn placeholders(
-        &self,
-    ) -> BoxFuture<'_, Result<Vec<(SpaceId, shoal_protocol::time::UnixTime)>>> {
-        Box::pin(self.agents.placeholders())
     }
 }
 

@@ -12,7 +12,7 @@ mod removed_operations;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 19,
+    version: 20,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -101,6 +101,14 @@ const MIGRATIONS: &[Migration] = &[
         19,
         include_str!("migrations/0019_control_any_space.sql"),
         Some(Step::Fields(CONTROL_ANY_SPACE_FIELDS)),
+    ),
+    (
+        20,
+        include_str!("migrations/0020_no_placement_blockers.sql"),
+        Some(Step::Fields(&[
+            FieldEdit::drop("waiting_preparations", "steps", &["agent", "pooled"]),
+            FieldEdit::drop("waiting_preparations", "steps", &["waiting", "pooled"]),
+        ])),
     ),
 ];
 

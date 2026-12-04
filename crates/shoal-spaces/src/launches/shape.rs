@@ -26,6 +26,13 @@ impl Shape {
     pub(super) fn starts_worker(&self, launch: &Launch) -> bool {
         self.worktree && launch.in_workspace.is_some()
     }
+
+    /// Whether `launch` takes an issue it cannot read by its URL: a chat
+    /// its launch names needs no title from the issue, which its agent's
+    /// start reads again.
+    pub(super) fn takes_unread_issue(&self, launch: &Launch) -> bool {
+        !self.worktree && launch.name.is_some()
+    }
 }
 
 impl Spaces {
@@ -207,3 +214,6 @@ impl Spaces {
             .map(|workspace| workspace.id))
     }
 }
+
+#[cfg(test)]
+mod tests;

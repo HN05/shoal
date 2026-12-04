@@ -23,6 +23,7 @@ pub use machines::Named;
 pub use migrations::SCHEMA;
 pub use owners::ClaimFailure;
 pub use placement::Registration;
+pub use pool::claimed_space_unsettled;
 pub use routing::files_stay_here;
 pub use streams::{Incoming, Outgoing};
 pub use telling::Event;

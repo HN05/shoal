@@ -15,6 +15,8 @@ use crate::{
     removal::{RemovalCheck, RemovalResult, SpaceRemovalCheck, UnsavedWork},
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::pool::PoolAnswer;
+use shoal_protocol::removal::RemovalChecked;
 use shoal_protocol::space_names::{self, SpaceName, SpaceSelector};
 
 impl LeafCommand for RmArgs {
@@ -42,30 +44,43 @@ pub(in crate::cli::commands) async fn remove(
     }
     // What a removal asks first of each space it takes.
     let selected = ui::select_spaces(ctx, names, true, &removing()).await?;
-    let checks = check_removals(ctx, selected, yes).await?;
+    let (checks, pooled) = check_removals(ctx, selected, yes).await?;
     if !yes {
         confirm_removals(ctx, &checks)?;
     }
+    if let ([], [pooled]) = (checks.as_slice(), pooled.as_slice()) {
+        return remove_pooled_one(ctx, pooled).await;
+    }
     match <[SpaceRemovalCheck; 1]>::try_from(checks) {
-        Ok([check]) => remove_one(ctx, check, wait).await,
-        Err(checks) => remove_each(ctx, checks, wait).await,
+        Ok([check]) if pooled.is_empty() => remove_one(ctx, check, wait).await,
+        Ok(checks) => remove_each(ctx, (checks.into(), pooled), wait).await,
+        Err(checks) => remove_each(ctx, (checks, pooled), wait).await,
     }
 }
 
 /// Every space is checked before any is removed, so one that cannot be removed
-/// leaves the others in place.
+/// leaves the others in place. A space that waits in the hub's pool goes
+/// with nothing to lose.
 async fn check_removals(
     ctx: &Context,
     names: Vec<SpaceSelector>,
     yes: bool,
-) -> Result<Vec<SpaceRemovalCheck>> {
+) -> Result<(Vec<SpaceRemovalCheck>, Vec<PoolAnswer>)> {
     let mut checks: Vec<SpaceRemovalCheck> = Vec::new();
+    let mut pooled = Vec::new();
     let mut refusals = Vec::new();
     let several = names.len() > 1;
     for name in names {
         let include_changes = ctx.interactive() && !yes;
         let checking = crate::client::removal::check(name.clone(), include_changes);
-        let checked = checking.send(&ctx.paths).await.map(|check| *check);
+        let checked = match checking.send(&ctx.paths).await {
+            Ok(RemovalChecked::Pooled(answer)) => {
+                pooled.push(*answer);
+                continue;
+            }
+            Ok(RemovalChecked::Space(check)) => Ok(*check),
+            Err(error) => Err(error),
+        };
         if !several {
             checks.push(checked?);
             continue;
@@ -84,7 +99,29 @@ async fn check_removals(
         "cannot remove these spaces, so none was removed:\n  {}",
         refusals.join("\n  ")
     );
-    Ok(checks)
+    Ok((checks, pooled))
+}
+
+async fn remove_pooled_one(ctx: &CommandContext<RmArgs>, pooled: &PoolAnswer) -> Result<i32> {
+    let removed = remove_pooled(ctx, pooled).await?;
+    let message = removal_message(&pooled.space.space.name, &removed);
+    ctx.emit_styled(Style::Success, &message, removed)?;
+    Ok(0)
+}
+
+/// Take the start that waits in the hub's pool out of it, which records
+/// nothing else of the space.
+async fn remove_pooled(ctx: &Context, pooled: &PoolAnswer) -> Result<Removed> {
+    let selector = SpaceSelector::id(&pooled.space.space.id);
+    let unsaved = shoal_protocol::removal::NOTHING.clone();
+    let result = crate::client::removal::remove(&ctx.paths, selector, unsaved).await?;
+    Ok(Removed {
+        space: Some(pooled.space.space.name.clone()),
+        removal: Some(result),
+        background: None,
+        holds: Vec::new(),
+        disowned: false,
+    })
 }
 
 async fn remove_one(
@@ -102,7 +139,7 @@ async fn remove_one(
 /// it took, or takes in the background, is not removed again.
 async fn remove_each(
     ctx: &CommandContext<RmArgs>,
-    checks: Vec<SpaceRemovalCheck>,
+    (checks, pooled): (Vec<SpaceRemovalCheck>, Vec<PoolAnswer>),
     wait: bool,
 ) -> Result<i32> {
     let checks = ancestors_first(checks);
@@ -112,6 +149,13 @@ async fn remove_each(
     // taken before it failed.
     let mut maybe_taken: Vec<SpaceId> = Vec::new();
     let mut report = ui::Report::new("remove");
+    for pooled in &pooled {
+        let name = &pooled.space.space.name;
+        match remove_pooled(ctx, pooled).await {
+            Ok(removed) => report.done(ctx, &removal_message(name, &removed), removed),
+            Err(error) => report.failed(ctx, name, &error),
+        }
+    }
     for check in checks {
         let (name, id) = (&check.space.name, &check.space.id);
         if taken.contains(id) || (maybe_taken.contains(id) && !present(ctx, id).await?) {

@@ -2,6 +2,7 @@
 //! launch names, and the open issues its forge records as blocking the
 //! issue it starts on.
 use crate::daemon::scope::Caller;
+use shoal_protocol::protocol::LaunchAnswer;
 use std::sync::Arc;
 
 use shoal_protocol::assignments::Done;
@@ -78,6 +79,7 @@ impl Forge {
         (self.manager.spaces)
             .launch(&daemon, launch, LaunchSource::Manual, Caller::root())
             .await
+            .and_then(LaunchAnswer::launched)
     }
 
     /// The queue entry of the chat `launched` started, as the queue reads it
@@ -258,6 +260,7 @@ async fn a_chat_without_a_repository_starts_once_work_of_two_repositories_is_don
     let launched = (manager.spaces)
         .launch(&daemon, launch, LaunchSource::Manual, Caller::root())
         .await
+        .and_then(LaunchAnswer::launched)
         .unwrap();
     let entry = launched.entry.unwrap();
     assert_eq!(entry.blockers, ["api", "web"]);

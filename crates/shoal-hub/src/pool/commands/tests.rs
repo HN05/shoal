@@ -1,0 +1,311 @@
+use serde_json::json;
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::{
+    hub::{
+        Member,
+        directory::Directory,
+        pool::{PoolEntry, PooledTask},
+        routing::{Vouched, VouchedSpace},
+    },
+    protocol::{Body, Operation, QueueMethod, SpaceMethod},
+    space_names::SpaceSelector,
+    test_support::pooled_task,
+};
+
+use super::{Command, Removed, answer, command, ensure_reached};
+use crate::{
+    pool::records::{claim, entries, put},
+    time::UnixTime,
+};
+
+fn hub() -> Member {
+    serde_json::from_value(json!({
+        "id": "desk", "number": 1, "kind": "machine", "name": "desk", "version": null,
+        "joined_at": 1, "last_seen": null, "connected": true, "hub": true,
+    }))
+    .unwrap()
+}
+
+/// A directory that lists the space `coordinator` on `desk`.
+fn directory() -> Directory {
+    serde_json::from_value(json!({
+        "machines": [],
+        "spaces": [{
+            "machine": "desk", "id": "coordinator", "number": 1, "name": "coordinator",
+            "kind": "chat", "status": "working", "reported_at": 0,
+        }],
+    }))
+    .unwrap()
+}
+
+/// The pooled start of a space below `coordinator`.
+fn task() -> PooledTask {
+    let mut task = pooled_task("pooled", 7, "laptop", (None, 10));
+    task.parent = Some(SpaceId::from("coordinator".to_owned()));
+    task
+}
+
+fn vouched(space: &str) -> Vouched {
+    Vouched::Space(VouchedSpace {
+        space: SpaceId::from(space.to_owned()),
+        everywhere: false,
+        permissions: shoal_protocol::config::permissions::Permissions::of_mode(
+            shoal_protocol::config::permissions::PermissionsConfig::KEY_DEFAULTS,
+        ),
+        granted: None,
+        read_only: false,
+        priority: shoal_schedule::priority::Priority::NORMAL,
+        agent: None,
+        chat_modes: Vec::new(),
+    })
+}
+
+fn entry() -> PoolEntry {
+    PoolEntry {
+        task: task(),
+        pooled_at: UnixTime::from_seconds(10),
+        grant: None,
+    }
+}
+
+#[test]
+fn a_space_above_a_pooled_space_reaches_it_and_another_does_not() {
+    let space = SpaceSelector::Number(7.into());
+    let reached = |caller: &Vouched| ensure_reached(&directory(), &entry(), caller, &space);
+    assert!(matches!(reached(&vouched("coordinator")), Ok(None)));
+    assert!(matches!(reached(&Vouched::User), Ok(None)));
+    let refused = ensure_reached(&directory(), &entry(), &vouched("stranger"), &space);
+    assert!(refused.is_err(), "a space outside its line reaches it not");
+}
+
+#[test]
+fn a_command_a_pooled_space_cannot_take_is_refused_until_a_machine_records_it() {
+    let space = SpaceSelector::Number(7.into());
+    let enter = Operation::Space(SpaceMethod::EnterSpace {
+        space: space.clone(),
+    });
+    let refusal = command(&enter, &space, &Vouched::User).err().unwrap();
+    let message = format!("{refusal:#}");
+    assert!(message.contains("waits in the hub's pool"), "{message}");
+}
+
+#[test]
+fn a_scoped_caller_gives_a_pooled_space_at_most_its_own_priority() {
+    use shoal_schedule::priority::Priority;
+    let space = SpaceSelector::Number(7.into());
+    let set = |priority| {
+        Operation::Queue(QueueMethod::SetPriority {
+            space: space.clone(),
+            priority,
+        })
+    };
+    let caller = vouched("coordinator");
+    let refused = command(&set(Priority::URGENT), &space, &caller)
+        .err()
+        .unwrap();
+    let message = format!("{refused:#}");
+    assert!(message.contains("at most their own space's"), "{message}");
+    let within = command(&set(Priority::NORMAL), &space, &caller);
+    assert!(matches!(within, Ok(Command::Prioritize(Priority::NORMAL))));
+    let user = command(&set(Priority::URGENT), &space, &Vouched::User);
+    assert!(matches!(user, Ok(Command::Prioritize(Priority::URGENT))));
+}
+
+/// A master session's scope reaches every space, so it gives any priority,
+/// as it does to a recorded space.
+#[test]
+fn a_scope_that_reaches_every_space_gives_a_pooled_space_any_priority() {
+    use shoal_schedule::priority::Priority;
+    let space = SpaceSelector::Number(7.into());
+    let set = Operation::Queue(QueueMethod::SetPriority {
+        space: space.clone(),
+        priority: Priority::URGENT,
+    });
+    let Vouched::Space(mut master) = vouched("master") else {
+        unreachable!()
+    };
+    master.everywhere = true;
+    let given = command(&set, &space, &Vouched::Space(master));
+    assert!(matches!(given, Ok(Command::Prioritize(Priority::URGENT))));
+}
+
+#[test]
+fn queue_cancel_takes_a_pooled_start_out_as_a_removal_does() {
+    let space = SpaceSelector::Number(7.into());
+    let cancel = Operation::Queue(QueueMethod::CancelPooled {
+        space: space.clone(),
+    });
+    let command = command(&cancel, &space, &vouched("coordinator"));
+    assert!(matches!(
+        command,
+        Ok(Command::Remove {
+            answer: Removed::Started,
+            alone: true
+        })
+    ));
+}
+
+#[test]
+fn a_rename_changes_the_pooled_record_and_gives_the_name_before() {
+    let mut db = crate::test_support::with_machines(&["desk", "laptop", "server"]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    put(
+        &tx,
+        &MemberId::from("laptop".to_owned()),
+        &task(),
+        UnixTime::from_seconds(10),
+    )
+    .unwrap();
+    let renamed = Command::Rename("renamed".parse().unwrap());
+    let Body::PooledSpace(answer) = answer(&tx, &hub(), &task().space, renamed).unwrap() else {
+        panic!("a rename answers with the pooled space");
+    };
+    assert_eq!(answer.previous_name.unwrap().as_str(), "pooled");
+    let entries = entries(&tx).unwrap();
+    assert_eq!(entries[0].task.name.as_str(), "renamed");
+    let shoal_protocol::hub::pool::PooledWork::Start { launch, .. } = &entries[0].task.work;
+    assert_eq!(
+        launch.name.as_ref().unwrap().as_str(),
+        "renamed",
+        "the claimer records it so"
+    );
+}
+
+#[test]
+fn a_removal_takes_the_start_out_of_the_pool_unless_a_machine_records_it() {
+    let mut db = crate::test_support::with_machines(&["desk", "laptop", "server"]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let laptop = MemberId::from("laptop".to_owned());
+    put(&tx, &laptop, &task(), UnixTime::from_seconds(10)).unwrap();
+    let server = MemberId::from("server".to_owned());
+    claim(&tx, &task().space, &server, UnixTime::from_seconds(20)).unwrap();
+    let refused = answer(
+        &tx,
+        &hub(),
+        &task().space,
+        Command::Remove {
+            answer: Removed::Started,
+            alone: true,
+        },
+    );
+    let message = format!("{:#}", refused.err().unwrap());
+    assert!(message.contains("records it now"), "{message}");
+    crate::pool::records::forget(&tx, &server).unwrap();
+    let removed = answer(
+        &tx,
+        &hub(),
+        &task().space,
+        Command::Remove {
+            answer: Removed::Result,
+            alone: true,
+        },
+    )
+    .unwrap();
+    assert!(matches!(removed, Body::RemovalResult(result) if result.removed));
+    assert!(entries(&tx).unwrap().is_empty());
+}
+
+#[test]
+fn a_pooled_space_reports_its_status_as_the_pool_keeps_it() {
+    let mut db = crate::test_support::with_machines(&["desk", "laptop", "server"]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    put(
+        &tx,
+        &MemberId::from("laptop".to_owned()),
+        &task(),
+        UnixTime::from_seconds(10),
+    )
+    .unwrap();
+    let Body::ReportedStatus(status) = answer(&tx, &hub(), &task().space, Command::Status).unwrap()
+    else {
+        panic!("a status answers as a reported status");
+    };
+    assert!(status.pooled && status.space.space.pooled);
+    assert_eq!(status.space.space.number, 7);
+}
+
+#[test]
+fn a_pooled_space_with_spaces_below_it_is_not_taken_out_alone() {
+    let mut db = crate::test_support::with_machines(&["desk", "laptop", "server"]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    put(
+        &tx,
+        &MemberId::from("laptop".to_owned()),
+        &task(),
+        UnixTime::from_seconds(10),
+    )
+    .unwrap();
+    let removal = |alone| Command::Remove {
+        answer: Removed::Result,
+        alone,
+    };
+    // A child that entered the pool after any check before this one.
+    let mut child = pooled_task("child", 8, "laptop", (None, 10));
+    child.parent = Some(task().space);
+    put(
+        &tx,
+        &MemberId::from("laptop".to_owned()),
+        &child,
+        UnixTime::from_seconds(11),
+    )
+    .unwrap();
+    let refused = answer(&tx, &hub(), &task().space, removal(true))
+        .err()
+        .unwrap();
+    let message = format!("{refused:#}");
+    assert!(message.contains("8 pooled"), "{message}");
+    let cascaded = answer(&tx, &hub(), &task().space, removal(false))
+        .err()
+        .unwrap();
+    let message = format!("{cascaded:#}");
+    assert!(
+        message.contains("8 pooled"),
+        "a pooled child that came during a cascade keeps its parent: {message}"
+    );
+}
+
+#[test]
+fn a_read_only_scope_reads_a_pooled_space_and_changes_nothing() {
+    let space = SpaceSelector::Number(7.into());
+    let Vouched::Space(mut vouched) = vouched("coordinator") else {
+        unreachable!("the fixture vouches for a space")
+    };
+    vouched.read_only = true;
+    let reader = Vouched::Space(vouched);
+    let status = Operation::Space(SpaceMethod::SpaceStatus {
+        space: space.clone(),
+    });
+    assert!(matches!(
+        command(&status, &space, &reader),
+        Ok(Command::Status)
+    ));
+    let changes = [
+        Operation::Space(SpaceMethod::RenameSpace {
+            space: space.clone(),
+            name: "renamed".parse().unwrap(),
+        }),
+        Operation::Queue(QueueMethod::CancelPooled {
+            space: space.clone(),
+        }),
+    ];
+    for change in changes {
+        let refused = command(&change, &space, &reader).err().unwrap();
+        let message = format!("{refused:#}");
+        assert!(message.contains("read-only"), "{message}");
+    }
+}
+
+/// A name reads as the request sent it, so a rename of a pooled space
+/// checks it as one of a space here is checked.
+#[test]
+fn a_pooled_rename_refuses_a_name_no_space_takes() {
+    let space = SpaceSelector::Number(7.into());
+    let caller = vouched("coordinator");
+    for name in ["", "two\nlines", "\u{1b}[31mred"] {
+        let rename = Operation::Space(SpaceMethod::RenameSpace {
+            space: space.clone(),
+            name: serde_json::from_value(json!(name)).unwrap(),
+        });
+        assert!(command(&rename, &space, &caller).is_err(), "{name:?}");
+    }
+}

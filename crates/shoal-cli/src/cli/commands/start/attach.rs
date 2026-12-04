@@ -8,7 +8,7 @@ use super::placement::{self, Attach};
 use crate::cli::{commands::links, commands::preparation};
 use shoal_protocol::hub::placement::Decision;
 use shoal_protocol::launches::{Launch, settling::Settled};
-use shoal_protocol::protocol::{Launched, Started};
+use shoal_protocol::protocol::{LaunchAnswer, Launched, Started};
 
 /// Carry out the start the daemon `settled`, on the machine that settled
 /// it: show its agent through the other machine it runs on, or send it and
@@ -43,7 +43,10 @@ pub(in crate::cli::commands) async fn send<C: super::Starts>(
     attach: Option<Attach>,
 ) -> Result<i32> {
     let now = sending.launch.now;
-    let mut launched = launch_claimed(ctx, sending).await?;
+    let mut launched = match launch_claimed(ctx, sending).await? {
+        LaunchAnswer::Launched(launched) => *launched,
+        LaunchAnswer::Pooled(pooled) => return super::reports::report_pooled(ctx, *pooled),
+    };
     let elsewhere = launched.machine.is_some();
     let Some(attach) = attach.filter(|_| placement::attaches(now, elsewhere)) else {
         return report_detached(ctx, launched, (wait, agent)).await;
@@ -51,7 +54,7 @@ pub(in crate::cli::commands) async fn send<C: super::Starts>(
     if launched.machine.is_some() {
         return attach_elsewhere(ctx, launched).await;
     }
-    let placement = (launched.placement.take(), launched.unplaced);
+    let placement = launched.placement.take();
     with_placement(ctx, placement, run_here(ctx, launched, attach, agent)).await
 }
 
@@ -63,9 +66,9 @@ pub(in crate::cli::commands) struct Sending {
 
 /// Send the launch, which a terminal confirms where other spaces work its
 /// issue. It reports where the hub placed it as it settled.
-pub(super) async fn launch_claimed(ctx: &Context, sending: Sending) -> Result<Launched> {
+pub(super) async fn launch_claimed(ctx: &Context, sending: Sending) -> Result<LaunchAnswer> {
     let Sending { launch, placement } = sending;
-    let mut launched = super::super::claims::claimed(ctx, launch.claim, async |claim| {
+    let mut answer = super::super::claims::claimed(ctx, launch.claim, async |claim| {
         let claimed = Launch {
             claim,
             ..launch.clone()
@@ -73,10 +76,15 @@ pub(super) async fn launch_claimed(ctx: &Context, sending: Sending) -> Result<La
         crate::client::launches::launch(&ctx.paths, claimed).await
     })
     .await?;
-    if launched.placement.is_none() {
-        launched.placement = placement.map(|decision| *decision);
+    let settled = placement.map(|decision| *decision);
+    match &mut answer {
+        LaunchAnswer::Launched(launched) if launched.placement.is_none() => {
+            launched.placement = settled;
+        }
+        LaunchAnswer::Pooled(pooled) if pooled.placement.is_none() => pooled.placement = settled,
+        LaunchAnswer::Launched(_) | LaunchAnswer::Pooled(_) => {}
     }
-    Ok(launched)
+    Ok(answer)
 }
 
 /// A workspace's agent runs here once its preparation ends, unless it waits for
@@ -107,7 +115,7 @@ async fn attach_elsewhere<C: super::Starts>(
     ctx: &CommandContext<C>,
     mut launched: Launched,
 ) -> Result<i32> {
-    let placement = (launched.placement.take(), launched.unplaced);
+    let placement = launched.placement.take();
     with_placement(ctx, placement, super::shown::attach_launched(ctx, launched)).await
 }
 
@@ -119,30 +127,28 @@ pub(super) async fn report_detached<C: super::Starts>(
 ) -> Result<i32> {
     if let Started::Queued { .. } | Started::Detached(_) = &launched.start {
         let placement = launched.placement.clone().filter(|_| !ctx.json);
-        let placement = (placement, launched.unplaced);
         let started = async { super::reports::report_started(ctx, launched) };
         return with_placement(ctx, placement, started).await;
     }
-    let placement = (launched.placement.clone(), launched.unplaced);
+    let placement = launched.placement.clone();
     let reported = preparation::report_launched(ctx, launched, (wait, agent));
     with_placement(ctx, placement, reported).await
 }
 
-/// Text reports the machine the hub placed the start on, or that it waits
-/// `unplaced` in the hub's pool, before `start`, which may give the agent
-/// the terminal. JSON reports it after, so a start's first document stays
-/// its space.
+/// Text reports the machine the hub placed the start on before `start`,
+/// which may give the agent the terminal. JSON reports it after, so a
+/// start's first document stays its space.
 async fn with_placement<C: super::Starts>(
     ctx: &CommandContext<C>,
-    (placement, unplaced): (Option<Decision>, bool),
+    placement: Option<Decision>,
     start: impl Future<Output = Result<i32>>,
 ) -> Result<i32> {
     if let Some(decision) = placement.as_ref().filter(|_| !ctx.json) {
-        super::reports::report_placement(ctx, decision, unplaced)?;
+        super::reports::report_placement(ctx, decision)?;
     }
     let code = start.await?;
     if let Some(decision) = placement.as_ref().filter(|_| ctx.json) {
-        super::reports::report_placement(ctx, decision, unplaced)?;
+        super::reports::report_placement(ctx, decision)?;
     }
     Ok(code)
 }

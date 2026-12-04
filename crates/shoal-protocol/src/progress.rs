@@ -185,7 +185,6 @@ impl RecordedBlocker {
             BlockerKind::Pr => "PR",
             BlockerKind::CiRun => "CI run",
             BlockerKind::Setup => "setup of",
-            BlockerKind::Placement => "a machine for",
         };
         format!("{kind} {}", self.name)
     }

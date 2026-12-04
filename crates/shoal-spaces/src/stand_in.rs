@@ -76,6 +76,7 @@ pub(crate) mod merges;
 pub(crate) mod messages;
 pub(crate) mod number_records;
 pub(crate) mod places;
+pub(crate) mod pool_records;
 pub(crate) mod pull_requests;
 pub(crate) mod queue;
 pub(crate) mod queue_records;

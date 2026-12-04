@@ -95,10 +95,57 @@ pub struct Launched {
     /// Where the hub placed a start that named no machine, and why.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement: Option<crate::hub::placement::Decision>,
-    /// Whether it waits in the hub's pool until a machine claims it, as no
-    /// machine started it now.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub unplaced: bool,
+}
+
+/// A start that waits in the hub's pool for a machine to claim it, which no
+/// machine records yet.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct PooledLaunch {
+    /// The space the pool keeps it for.
+    pub space: crate::model::PooledEntry,
+    /// Why the hub placed it in its pool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<crate::hub::placement::Decision>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+}
+
+/// What a launch made: a space a machine records with its agent, or a
+/// start that waits in the hub's pool.
+#[derive(Debug)]
+pub enum LaunchAnswer {
+    Launched(Box<Launched>),
+    Pooled(Box<PooledLaunch>),
+}
+
+impl LaunchAnswer {
+    /// The space a machine recorded with its agent; refused for a start
+    /// that waits in the hub's pool.
+    pub fn launched(self) -> anyhow::Result<Launched> {
+        match self {
+            Self::Launched(launched) => Ok(*launched),
+            Self::Pooled(pooled) => anyhow::bail!(
+                "space {} waits in the hub's pool for a machine to claim it",
+                pooled.space.number
+            ),
+        }
+    }
+}
+
+impl TryFrom<super::Body> for LaunchAnswer {
+    type Error = anyhow::Error;
+
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "every body but a launch's is unexpected here"
+    )]
+    fn try_from(body: super::Body) -> anyhow::Result<Self> {
+        match body {
+            super::Body::Launched(launched) => Ok(Self::Launched(Box::new(launched))),
+            super::Body::LaunchPooled(pooled) => Ok(Self::Pooled(pooled)),
+            body => Err(body.unexpected("Launched")),
+        }
+    }
 }
 
 /// How a launch started its agent, with what only that kind of start
@@ -152,7 +199,6 @@ impl From<StartedWorkspace> for Launched {
             start: Started::Preparing { operation, reused },
             machine: None,
             placement: None,
-            unplaced: false,
         }
     }
 }

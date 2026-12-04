@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use crate::{
     cli::{context::Context, list_status::ListStatus, ui},
-    model::{MachineEntry, QueueEntry, Space, Workspace},
+    model::{MachineEntry, PooledEntry, QueueEntry, Space, Workspace},
 };
 
 /// No statuses keeps every status.
@@ -92,6 +92,12 @@ impl ListFilter {
                     && self.keeps_status(ListStatus::of_entry(&listed.entry))
             }
         }
+    }
+
+    /// A start that waits in the hub's pool, which no machine runs, by its
+    /// repository's origin.
+    pub(super) fn keeps_pooled(&self, pooled: &PooledEntry) -> bool {
+        self.keeps_origin(pooled.repository.as_ref()) && self.keeps_status(ListStatus::Queued)
     }
 
     /// Whether the repository filter keeps another machine's repository,

@@ -24,7 +24,7 @@ pub fn recording(
     let dependency = match kind {
         BlockerKind::Issue | BlockerKind::Pr => true,
         BlockerKind::Space | BlockerKind::CiRun => false,
-        BlockerKind::Launch | BlockerKind::Setup | BlockerKind::Placement => return Ok(None),
+        BlockerKind::Launch | BlockerKind::Setup => return Ok(None),
     };
     if !record {
         return Ok(Some(shoal_only(ShoalOnly::Setting)));

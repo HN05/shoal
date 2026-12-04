@@ -485,8 +485,7 @@
         "issue",
         "pr",
         "ci_run",
-        "setup",
-        "placement"
+        "setup"
       ],
       "type": "string"
     },

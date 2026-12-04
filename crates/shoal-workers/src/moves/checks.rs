@@ -154,7 +154,10 @@ async fn check_workspace_export(
     file: Option<&Path>,
 ) -> Result<SpaceRemovalCheck> {
     let checking = crate::client::removal::check(SpaceSelector::id(workspace), true);
-    let check = *checking.send(paths).await?;
+    let shoal_protocol::removal::RemovalChecked::Space(check) = checking.send(paths).await? else {
+        anyhow::bail!("the space waits in the hub's pool, which keeps no workspace to export");
+    };
+    let check = *check;
     let worktree = (check.worktree.as_ref()).context("the workspace has no worktree")?;
     ensure!(
         !worktree.dirty || worktree.unsaved_files_archived,

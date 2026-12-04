@@ -198,7 +198,7 @@ impl<'a> SpaceTree<'a> {
     fn machine_cell(&self, space: Listed<'a>) -> Cell {
         match (self.machines, space) {
             (None, _) => (String::new(), None),
-            (Some(machines), Listed::Elsewhere(remote)) => machines.cell(&remote.machine),
+            (Some(machines), Listed::Elsewhere(remote)) => machines.cell_of(remote),
             (Some(machines), _) => machines.here(),
         }
     }

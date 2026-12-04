@@ -1,5 +1,5 @@
 use super::*;
-use shoal_protocol::launches::{Pooled, PooledRole};
+use shoal_protocol::launches::PooledSpace;
 
 fn refused(launch: &Launch, limit: MachineLimit, weight: Weight) -> bool {
     ensure_admits(launch, limit, weight).is_err()
@@ -22,9 +22,9 @@ fn a_heavy_start_that_never_waits_here_passes() {
     };
     assert!(!refused(&now, MachineLimit::Fixed(0), Weight::Heavy));
     let pooled = Launch {
-        pooled: Some(Pooled {
-            space: None,
-            role: PooledRole::Waits,
+        pooled: Some(PooledSpace {
+            id: "space-7".to_owned().into(),
+            number: 7.into(),
         }),
         ..Launch::default()
     };

@@ -38,6 +38,10 @@ impl Spaces for NoSpaces {
         Absent.priority_set_on(id)
     }
 
+    fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Absent.user_holds(id)
+    }
+
     fn receiver_from<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>> {
         Box::pin(async { Ok(Receiver::Here(SpaceId::root())) })
     }

@@ -541,12 +541,6 @@
               "target": "target 7"
             },
             {
-              "kind": "placement",
-              "name": "laptop",
-              "reason": "reason 7",
-              "target": "target 7"
-            },
-            {
               "kind": "issue",
               "name": "fix-login",
               "reason": "reason 3",
@@ -1690,12 +1684,6 @@
             },
             {
               "kind": "setup",
-              "name": "laptop",
-              "reason": "reason 7",
-              "target": "target 7"
-            },
-            {
-              "kind": "placement",
               "name": "laptop",
               "reason": "reason 7",
               "target": "target 7"
@@ -3000,6 +2988,7 @@
             "value": "direct"
           }
         },
+        "pooled": true,
         "progress": {
           "current": 11,
           "status": "status 8",
@@ -5360,12 +5349,6 @@
             },
             {
               "kind": "setup",
-              "name": "laptop",
-              "reason": "reason 7",
-              "target": "target 7"
-            },
-            {
-              "kind": "placement",
               "name": "laptop",
               "reason": "reason 7",
               "target": "target 7"

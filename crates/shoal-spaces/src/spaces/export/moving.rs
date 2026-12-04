@@ -263,9 +263,16 @@ impl Spaces {
             checkpoints: Default::default(),
             saved_before,
         };
-        let recorded = record.clone();
+        let (recorded, pool) = (record.clone(), self.records.clone());
         (self.store)
-            .write(move |tx| records::insert(tx, &recorded))
+            .write(move |tx| {
+                // A recording run again would replace one of them, and its
+                // start would then run here as well as where it moved.
+                for moving in std::iter::once(&recorded.space).chain(recorded.saved_before.keys()) {
+                    crate::spaces::pooled::ensure_staying(tx, &*pool, moving)?;
+                }
+                records::insert(tx, &recorded)
+            })
             .await?;
         Ok(record)
     }

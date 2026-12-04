@@ -345,7 +345,7 @@ impl Agents {
             mode,
             agent: _,
             moving,
-            // Its placement blocker holds it as any blocker does.
+            // Its blockers hold it.
             blocked: _,
             at_once,
         } in queued

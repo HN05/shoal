@@ -87,6 +87,7 @@ crate::output::one_of! {
     pub enum Renamed {
         Space(Space),
         Asked(()),
+        Pooled(shoal_protocol::model::PooledEntry),
     }
 }
 

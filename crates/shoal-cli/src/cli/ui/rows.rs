@@ -554,6 +554,19 @@ fn queue_machine_cells(entries: &[MachineEntry]) -> Vec<String> {
 }
 
 /// A line for each machine whose queue the listing lacks, with why.
+/// A line for each start that waits in the hub's pool, which `queue cancel`
+/// names by its space's number.
+pub fn pooled_queue_lines(queues: &Queues) -> Vec<String> {
+    (queues.pooled.iter())
+        .map(|space| {
+            format!(
+                "pool: space {} {} waits for a machine with room",
+                space.number, space.name
+            )
+        })
+        .collect()
+}
+
 pub fn unreachable_queue_lines(queues: &Queues) -> Vec<String> {
     let machines = (queues.unreachable.iter())
         .map(|queue| format!("{}: unreachable: {}", queue.machine.name, queue.error));

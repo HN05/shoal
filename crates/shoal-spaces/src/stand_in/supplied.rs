@@ -4,9 +4,9 @@ use shoal_daemon_base::Absent;
 
 use super::{
     Recorded, agents, alert_records, assignees, claims, config_rejections, coordination, demos,
-    hub, lease_records, leases, link_records, links, machines, merges, number_records, queue,
-    queue_records, relay, repository_records, review_records, reviews, runner, saved_records,
-    seeds, stops, syncs, wake_records,
+    hub, lease_records, leases, link_records, links, machines, merges, number_records,
+    pool_records, queue, queue_records, relay, repository_records, review_records, reviews, runner,
+    saved_records, seeds, stops, syncs, wake_records,
 };
 use crate::daemon::*;
 
@@ -52,6 +52,7 @@ pub(crate) struct Supplied {
     pub(crate) repository_records: Box<dyn RepositoryRecords>,
     pub(crate) lease_records: Box<dyn LeaseRecords>,
     pub(crate) number_records: Box<dyn NumberRecords>,
+    pub(crate) pool_records: Box<dyn PoolRecords>,
     pub(crate) coordination: SuppliedToCoordination,
     /// What the fixture records, which a test's own stand-ins may read.
     pub(crate) recorded: Recorded,
@@ -121,6 +122,7 @@ impl Supplied {
             repository_records: Box::new(recorded.clone()),
             lease_records: Box::new(Absent),
             number_records: Box::new(Absent),
+            pool_records: Box::new(Absent),
             coordination: SuppliedToCoordination {
                 hub: Box::new(Absent),
                 relay: Box::new(Absent),
@@ -171,6 +173,7 @@ impl Supplied {
         self.review_records = Box::new(review_records::Unreviewed);
         self.repository_records = Box::new(repository_records::Untouched(self.recorded.clone()));
         self.number_records = Box::new(number_records::Unnumbered);
+        self.pool_records = Box::new(pool_records::Unclaimed);
         self.coordination.hub = Box::new(coordination::hub::Alone);
     }
 }
@@ -218,6 +221,10 @@ impl Records for Supplied {
 
     fn numbers(&self) -> &dyn NumberRecords {
         &*self.number_records
+    }
+
+    fn pool(&self) -> &dyn PoolRecords {
+        &*self.pool_records
     }
 
     fn coordination(&self) -> &dyn shoal_coordination::daemon::Records {

@@ -1064,8 +1064,8 @@ machines defines tools that some machines are not meant to have.
 
 ### The pool
 
-The hub keeps the tasks that wait for a machine in its store, so they
-survive its restart. A task sits in one queue at a time: the hub's pool or
+The hub keeps the starts that wait for a machine in its store, so they
+survive its restart. A start sits in one queue at a time: the hub's pool or
 one machine's.
 
 A heavy start goes to the pool when no connected machine it may go to, by the
@@ -1075,76 +1075,102 @@ machine at once, as above. So does one whose base only the caller's machine
 has, since a claimer starts it from the origin, and one with blockers, which
 stay with the machine of the work they wait for.
 
-The caller's machine records the space as it records any new workspace or
-chat, with its number, name, parent and links, and holds its launch behind
-a `placement` blocker. So `status`, `rm`, `priority` and `queue cancel` act
-on it there, and a workspace's preparation creates no worktree until a
-claim. A pooled start takes none of that machine's room. The hub keeps the
-start as another machine would run it: the repository by its origin, the
-base as a branch or commit of that origin, and what the caller's machine
-vouches for its caller. That machine is the task's holder, and keeps the
-priority set on the space in step with the pool.
+#### One record
 
-The record and the publication are separate steps, so a crash or a lost
-answer between them must lose and duplicate nothing. A call that never
-reached the hub lets the launch go on here at once, as with no hub. Any
-other failure leaves it waiting: the hub may have kept it. A launch whose
-start the pool has not listed for a minute then goes on here, unless the
-hub's directory lists the space on another machine, which runs it, when the
-copy here goes.
+A pooled start has one record, the pool's row, until a machine claims it.
+Two copies of one space, one on the caller's machine and one on its
+claimer, must otherwise be kept in step, and each way they disagree loses a
+rename, an assignee or the start itself.
 
-Once the holder's launch is gone, as after `rm` or `queue cancel`, the
-holder takes the task out of the pool. When another machine claimed it
-meanwhile, the holder withdraws it instead, and that machine ends its copy.
+The caller's machine names the space, numbers it from its spares and sends
+the start to the hub, keeping nothing. The row holds the space's number,
+name, parent, issue and priority, the start as another machine would run
+it, and what the caller's machine vouches for its caller. The hub keeps the
+space's number from its sequence while the row lasts. The launch keeps the
+mode and agent the caller left open, which the claimer resolves under its
+own config.
 
-Each machine records its step in a pooled start before the step's effect:
-claiming, claimed, returning, or retired once it removed its waiting copy.
-So a crash or a lost answer resumes the step. A retirement thus never reads
-as a removal, even a disposable one that keeps no record.
+A call that never reached the hub lets the start go on on the caller's
+machine, as with no hub. Any other failure fails the start, naming the
+space, since the hub may have kept it: there is no copy to fall back on.
 
-Machines pull pooled tasks, as CI jobs are
+#### Commands on a pooled space
+
+The hub's directory lists the pooled spaces beside the machines' spaces, so
+lists, pickers and the check for another space working an issue see them.
+`shoal queue` lists them after the machines' queues. Once its claimer reports
+a pooled space, the space is the claimer's, though the hub holds its row
+until the claimer confirms the grant: the directory lists it as the
+claimer's alone, and the hub routes its commands and events there.
+
+A command on a pooled space goes to the hub, as one on another machine's
+space goes through it. The hub answers `status`, `rename`, `priority`, `rm`
+and `queue cancel` from the row, once the scope the caller's machine vouches
+for reaches the space through the space above it. It refuses other commands
+until a machine records the space. While the hub cannot be reached, they
+fail, as for an offline machine's spaces.
+
+A pooled space counts as working its issue, both in the check for another
+space working it and for `unowned_issue` triggers. The row records the
+issue's link only: the claimer adds the assignees the start asks for and
+owns them, as any start does, so the hub makes no forge writes.
+
+A child of a pooled space starts as any child does, since it needs neither
+the parent's machine nor its worktree. Removing a space takes the pooled
+spaces below it out of the pool, through the hub, as it removes those
+other machines run. Removing a pooled space, by `shoal rm` or `queue
+cancel`, confirms no spaces below it, so the hub refuses it while it has
+any: they go first. A removal of a space above a pooled one takes the
+spaces below the pooled one first, deepest first, since no machine runs
+it to take them with it.
+
+#### Claims
+
+Machines pull pooled starts, as CI jobs are
 [claimed](runner.md#placement-delays-a-claim). Every few seconds, a machine
 whose admission would start a heavy agent beside the heavy work waiting
-there asks the hub for the tasks it may claim: those whose repository it has
-registered, with room under that repository's own limit, and whose agent it
-can launch, unless pinned to another machine.
-Each comes with a delay of 15 seconds for each machine `balanced` ranks ahead
-of it, counted from when this machine first could claim it, so the
-best-ranked machine with room takes it first. Of the tasks whose delay has
-passed, it claims the one of highest priority, then the one queued longest,
-as the [scheduler](queue.md#order) ranks a new workspace's launch.
+there asks the hub for the starts it may claim: those whose repository it
+has registered, with room under that repository's own limit, and whose
+agent it can launch. Each comes with a delay of 15 seconds for each machine
+`balanced` ranks ahead of it, counted from when this machine first could
+claim it, so the best-ranked machine with room takes it first. Of the
+starts whose delay has passed, it claims the one of highest priority, then
+the one queued longest, as the [scheduler](queue.md#order) ranks a new
+workspace's launch.
 
-A claim takes the task out of the pool atomically. The holder's own claim
-lets its waiting launch go, and any other machine runs the start as the
-caller's machine would forward it, under the same space ID and number. Either
-way the agent then takes its turn in that machine's queue, so a claim keeps
-every limit there. Local work admitted while the claim prepares can still
-take the room the claim saw. That machine's claim of the
-space's ID takes the directory's listing over, and the holder retires its
-waiting record. Once its agent starts, the claimer marks the task ended, and
-the holder takes it out once it retired its copy, so a holder that was away
-meanwhile never starts it too. The added latency of setup after the claim is accepted: preparing
-early and moving a prepared space would cost more.
+A claim grants the row to the claimer atomically, and the row stays until
+the claimer confirms. The claimer records the claim with the start, then
+runs the start from the row's current contents under the space's ID and
+number, which records the space and queues its launch, then confirms, and
+the hub drops the row. So a rename or a new priority on the row reaches
+the claimer. The agent then takes its turn in that machine's queue, so a
+claim keeps every limit there.
 
-Until its agent starts, the claimer gives back a start it cannot start: once
-it pauses or its user walks away, it removes what preparation made there,
-records the start waiting again as its holder, and returns the claim. A
-claimer that finds no record of a start it claimed, as after a crash or a
-lost answer, runs it again; one whose recorded space went leaves the pool. The hub
-returns the claims of a machine that announces a sleep or a shutdown itself,
-since that machine keeps its link closed. Before its notice, the machine
-holds the launch of each claimed start its queue has yet to admit behind its
-placement blocker again, and marks ended each its queue admitted, which the
-hub then leaves here. It looks at the pool no more until it is back. So its queue, which admits work again as it wakes, starts none that
-another machine claimed meanwhile. Once back, it retires a start another
-machine claimed, keeps one that still waits, and lets go one the hub never
-returned. A link that only drops returns none, since
-its machine may still prepare them. A returned start keeps its space, number,
-name, parent and links, and competes like any other. No command unclaims.
+A claimer that restarts reads its unconfirmed grants from the hub and
+records each, keyed by the space's ID: it confirms one an earlier run
+recorded with its launch, records again one it recorded without its launch,
+and runs one it never recorded. Until it queued the launch, `shoal done`,
+`shoal rename`, `shoal priority` and `shoal move` refuse the space, which a
+recording run again replaces, and the claim stays while the hub holds its
+grant. A space a hold, a done mark or a space below keeps stays without
+its launch instead. The hub withdraws a grant only when its machine leaves
+the hub.
 
-A pin lets only one machine claim a task, and a return keeps it. The pool,
-its claims and its returns know a task only by its space, profile, pin and
-priority, so they serve any kind of task.
+#### After a claim
+
+Once its claimer records it, a pooled start is that machine's, as a local
+start is. It waits its turn in that machine's queue, and the hub never
+takes it back. A claimer that has room when it claims but fills up before
+admission keeps the start waiting there; a claim that admission itself
+makes would close that gap.
+
+The pool keeps a receipt of each send until its sender says it sends the
+start no more. A resend after a lost answer then adds nothing, even once a
+cancel or a claim took the start out.
+
+`crates/shoal-hub/specs/pool.qnt` models the pool's row, its grants and the
+caller's receipt, and each claimer's steps, crashes and lost answers among
+them, as [the spec](states.md#the-spec) describes for specs.
 
 With no hub, or a hub that does not answer, a start goes on on the caller's
 machine, as it would without a pool.

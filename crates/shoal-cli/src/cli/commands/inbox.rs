@@ -192,7 +192,7 @@ impl Inbox {
 fn machine_cell(machines: Option<&ui::Machines<'_>>, item: &Item) -> Cell {
     match (machines, item) {
         (None, _) => (String::new(), None),
-        (Some(machines), Item::Elsewhere { space, .. }) => machines.cell(&space.machine),
+        (Some(machines), Item::Elsewhere { space, .. }) => machines.cell_of(space),
         (Some(machines), _) => machines.here(),
     }
 }

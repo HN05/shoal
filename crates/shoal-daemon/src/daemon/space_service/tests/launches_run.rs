@@ -1,5 +1,6 @@
 //! Starts on a CI run: where the run ran says where the start goes, and
 //! the new space links the run.
+use shoal_protocol::protocol::LaunchAnswer;
 use std::{path::Path, sync::Arc};
 
 use shoal_forge_types::items::reference::ItemInput;
@@ -87,6 +88,7 @@ impl Forge {
         (self.manager.spaces)
             .launch(&daemon, launch, LaunchSource::Manual, caller)
             .await
+            .and_then(LaunchAnswer::launched)
     }
 
     /// Create a workspace without an agent on the run numbered `number`.

@@ -164,3 +164,31 @@ fn a_space_a_move_carries_takes_no_children() {
     assert!(takes_children(ListStatus::Ready));
     assert!(!takes_children(ListStatus::Moving));
 }
+
+#[test]
+fn a_pooled_space_is_capped_by_the_nearest_space_above_a_machine_runs() {
+    let pooled = |id: &str, parent: Option<&str>| {
+        let mut listed = listed(id, parent);
+        listed.space.pooled = true;
+        listed
+    };
+    let directory = Directory {
+        spaces: vec![listed("lead", None), listed("running", Some("inner"))],
+        pooled: vec![
+            pooled("outer", Some("lead")),
+            pooled("inner", Some("outer")),
+            pooled("top", None),
+        ],
+        ..Directory::default()
+    };
+    let capping_id = |id: &str| {
+        capping(&directory, &SpaceId::from(id.to_owned())).map(|listed| listed.space.id.to_string())
+    };
+    assert_eq!(capping_id("inner").as_deref(), Some("lead"));
+    assert_eq!(capping_id("running").as_deref(), Some("running"));
+    assert_eq!(
+        capping_id("top"),
+        None,
+        "a top-level pooled space has no cap above"
+    );
+}

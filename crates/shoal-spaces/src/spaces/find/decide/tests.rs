@@ -212,3 +212,18 @@ fn a_space_that_owns_the_number_in_two_repositories_needs_its_url() {
 }
 
 mod properties;
+
+#[test]
+fn a_start_that_waits_in_the_hub_s_pool_is_found_as_its_issue_s_owner() {
+    let mut view = elsewhere(&[]);
+    let pooled = json!({
+        "machine": "desktop", "reported_at": 0, "id": "pooled", "number": 7,
+        "name": "pooled", "kind": "chat", "status": "queued", "pooled": true,
+        "items": [{"url": ISSUE, "role": "assigned"}],
+    });
+    view.directory
+        .pooled
+        .push(serde_json::from_value(pooled).unwrap());
+    let found = found_ids(&wanted(LinkKind::Issue, ISSUE), &[], Some(&view)).unwrap();
+    assert_eq!(found, [("pooled".to_owned(), Some(ItemRole::Assigned))]);
+}

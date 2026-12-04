@@ -8,21 +8,21 @@ use shoal_protocol::{
         placing::{Placing, Terminal},
         settling::{Dialogue, Settling},
     },
-    protocol::Launched,
+    protocol::LaunchAnswer,
     space_names::SpaceSelector,
 };
 
 use crate::connection::{Daemon, Prepared, request};
 
 /// Start an agent as `launch` asks, and return where it starts once its
-/// space has it.
-pub async fn launch(daemon: &impl Daemon, launch: Launch) -> Result<Launched> {
+/// space has it, or the start that waits in the hub's pool.
+pub async fn launch(daemon: &impl Daemon, launch: Launch) -> Result<LaunchAnswer> {
     launch_request(launch).send(daemon).await
 }
 
 /// What [`launch`] sends for `launch`, as the picker that chooses the space
 /// it starts in judges it.
-pub fn launch_request(launch: Launch) -> Prepared<Launched> {
+pub fn launch_request(launch: Launch) -> Prepared<LaunchAnswer> {
     let launch = Box::new(launch);
     Prepared::new(LaunchMethod::Launch { launch })
 }

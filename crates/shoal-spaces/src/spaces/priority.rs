@@ -48,7 +48,7 @@ impl Spaces {
     ) -> Result<Prioritized> {
         let space = self.space(selector).await?;
         self.given_priority(daemon, caller, Some(priority)).await?;
-        self.give_priority(&space.id, Some(priority)).await?;
+        self.change_priority(&space.id, priority).await?;
         Ok(Prioritized {
             space: space.name.to_owned(),
             priority,
@@ -118,12 +118,26 @@ impl Spaces {
         Ok(settings.priority.of_labels(labels))
     }
 
+    /// The priority a new space starts at, as its recording gives it.
     pub async fn give_priority(&self, id: &SpaceId, priority: Option<Priority>) -> Result<()> {
         let Some(priority) = priority else {
             return Ok(());
         };
         let id = id.clone();
         self.store.write(move |db| set(db, &id, priority)).await
+    }
+
+    /// Change the priority set on the space `id`, unless the claim of its
+    /// pooled start may remove it, which the record it sends no longer
+    /// reads.
+    pub(crate) async fn change_priority(&self, id: &SpaceId, priority: Priority) -> Result<()> {
+        let (id, records) = (id.clone(), self.records.clone());
+        (self.store)
+            .write(move |db| {
+                super::pooled::ensure_staying(db, &*records, &id)?;
+                set(db, &id, priority)
+            })
+            .await
     }
 }
 

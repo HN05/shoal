@@ -311,8 +311,7 @@
         "issue",
         "pr",
         "ci_run",
-        "setup",
-        "placement"
+        "setup"
       ],
       "type": "string"
     },
@@ -1879,6 +1878,35 @@
       },
       "type": "object"
     },
+    "PooledEntry": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name"
+      ],
+      "type": "object"
+    },
     "PreparationWait": {
       "oneOf": [
         {
@@ -2248,6 +2276,29 @@
     },
     "RepositoryId": {
       "type": "string"
+    },
+    "RepositoryOrigin": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "origin": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
     },
     "ReviewId": {
       "format": "int64",
@@ -3154,6 +3205,9 @@
     },
     {
       "type": "null"
+    },
+    {
+      "$ref": "#/$defs/PooledEntry"
     }
   ],
   "title": "Renamed"

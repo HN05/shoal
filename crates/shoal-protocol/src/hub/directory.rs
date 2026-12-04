@@ -113,6 +113,10 @@ pub struct SpaceSummary {
     /// other machines check their own workspaces' branches against.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unfinished: Option<Box<UnfinishedBranch>>,
+    /// Whether it waits in the hub's pool, which keeps its only record,
+    /// for a machine to claim it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pooled: bool,
 }
 
 /// The branch of a workspace whose work is not done, as
@@ -324,9 +328,20 @@ pub struct Directory {
     pub repositories: Vec<ListedRepository>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<Kept>,
+    /// The spaces that wait in the hub's pool, which no machine records
+    /// yet, each listed under the hub's machine.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pooled: Vec<Listed>,
 }
 
 impl Listed {
+    /// Whether it goes on away from the machine `here`: another machine
+    /// has it, or it waits in the hub's pool, which the hub's machine lists
+    /// but does not run.
+    pub fn away_from(&self, here: &MemberId) -> bool {
+        self.space.pooled || &self.machine != here
+    }
+
     /// The space without its threads and approval requests, which it
     /// never copies.
     pub fn without_requests(&self) -> Self {
@@ -360,6 +375,7 @@ impl Listed {
                 unsent_since: space.unsent_since,
                 items: space.items.clone(),
                 unfinished: space.unfinished.clone(),
+                pooled: space.pooled,
             },
             reported_at: self.reported_at,
         }
@@ -368,9 +384,17 @@ impl Listed {
 
 impl Directory {
     /// The spaces that a list, the inbox or a picker showing `hidden`
-    /// shows.
+    /// shows, then those that wait in the hub's pool.
     pub fn shown_spaces(&self, hidden: HiddenSpaces) -> impl Iterator<Item = &Listed> {
-        (self.spaces.iter()).filter(move |listed| hidden.shows(listed.space.hidden))
+        (self.spaces.iter())
+            .filter(move |listed| hidden.shows(listed.space.hidden))
+            .chain(&self.pooled)
+    }
+
+    /// Every space of the tree: the machines' spaces, then those that wait
+    /// in the hub's pool.
+    pub fn tree_spaces(&self) -> impl Iterator<Item = &Listed> {
+        self.spaces.iter().chain(&self.pooled)
     }
 
     /// The machine `id`.
@@ -435,6 +459,8 @@ pub enum ViewPart {
     Conflict(Conflict),
     /// One of this machine's spaces and its parent on another machine.
     BelowElsewhere(SpaceId, SpaceId),
+    /// A space that waits in the hub's pool.
+    Pooled(Listed),
 }
 
 impl HubView {
@@ -447,6 +473,7 @@ impl HubView {
             repositories: _,
             // A view leaves them out.
             kept: _,
+            pooled,
         } = self.directory;
         let below = self.below_elsewhere.into_iter();
         (std::iter::once(ViewPart::Here(self.machine)))
@@ -454,6 +481,7 @@ impl HubView {
             .chain(spaces.into_iter().flat_map(space_parts))
             .chain(conflicts.into_iter().map(ViewPart::Conflict))
             .chain(below.map(|(space, parent)| ViewPart::BelowElsewhere(space, parent)))
+            .chain(pooled.into_iter().map(ViewPart::Pooled))
             .collect()
     }
 
@@ -481,6 +509,7 @@ impl HubView {
                     .push(request),
                 ViewPart::Conflict(conflict) => directory.conflicts.push(conflict),
                 ViewPart::BelowElsewhere(space, parent) => below_elsewhere.push((space, parent)),
+                ViewPart::Pooled(listed) => directory.pooled.push(listed),
             }
         }
         Ok(Some(Self {

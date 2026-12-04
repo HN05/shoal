@@ -93,6 +93,7 @@ mod hooks;
 pub mod location;
 pub mod naming;
 pub mod offers;
+pub mod pooled;
 pub mod priority;
 mod record;
 pub mod records;

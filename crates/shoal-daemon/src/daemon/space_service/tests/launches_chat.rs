@@ -2,6 +2,7 @@ use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
 use shoal_protocol::launches::ItemChoice;
 use shoal_protocol::launches::Launch;
+use shoal_protocol::protocol::LaunchAnswer;
 
 use crate::daemon::test_support::{global_config, manager, repository};
 use shoal_protocol::launches::{LaunchSource, StartTarget};
@@ -34,6 +35,7 @@ async fn a_chat_launch_queues_its_agent_with_its_prompt() {
         Caller::root(),
     ))
     .await
+    .and_then(LaunchAnswer::launched)
     .unwrap();
 
     assert!(launched.space.worktree().is_none());
@@ -80,6 +82,7 @@ async fn a_chat_run_here_leaves_its_starting_agent_to_its_caller() {
         Caller::root(),
     ))
     .await
+    .and_then(LaunchAnswer::launched)
     .unwrap();
 
     assert!(launched.space.worktree().is_none());
@@ -141,6 +144,7 @@ async fn a_launched_chat_is_recorded_with_its_issue_before_its_agent_starts() {
             Caller::root(),
         )
         .await
+        .and_then(LaunchAnswer::launched)
         .unwrap();
 
     let chats = manager.spaces.chats().await.unwrap();
@@ -185,6 +189,7 @@ async fn a_chat_without_a_repository_links_nothing_and_warns_of_nothing() {
             Caller::root(),
         )
         .await
+        .and_then(LaunchAnswer::launched)
         .unwrap();
 
     assert!(launched.warnings.is_empty(), "{:?}", launched.warnings);
@@ -227,7 +232,8 @@ async fn a_chat_on_an_issue_nothing_can_resolve_is_refused() {
             LaunchSource::Manual,
             Caller::root(),
         )
-        .await;
+        .await
+        .and_then(LaunchAnswer::launched);
 
     assert!(refused.is_err());
     assert!(manager.spaces.chats().await.unwrap().is_empty());

@@ -328,7 +328,7 @@ pub(super) fn claimed_by(tx: &Connection, id: &SpaceId, member: &MemberId) -> Re
 }
 
 /// Whether `member` claimed the space `id`, a claim this spends.
-fn take_claim(tx: &Write<'_>, id: &SpaceId, member: &MemberId) -> Result<bool> {
+pub(super) fn take_claim(tx: &Write<'_>, id: &SpaceId, member: &MemberId) -> Result<bool> {
     let taken = tx.execute(
         "DELETE FROM hub_space_claims WHERE space_id=?1 AND member_id=?2",
         params![id, member],

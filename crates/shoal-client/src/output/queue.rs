@@ -111,6 +111,17 @@ crate::output::one_of! {
     pub enum Queue {
         Machines(Queues),
         Entry(QueueEntry),
+        Pooled(shoal_protocol::model::PooledEntry),
+    }
+}
+
+crate::output::one_of! {
+    /// What `shoal queue cancel` prints: the entry it cancelled, or the
+    /// space of the start it took out of the hub's pool.
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
+    pub enum Cancelled {
+        Entry(QueueEntry),
+        Pooled(shoal_protocol::model::PooledEntry),
     }
 }
 

@@ -59,13 +59,8 @@ impl Hub {
     ) -> Result<()> {
         let member = member.clone();
         let now = UnixTime::now();
-        // An announced sleep or shutdown starts none of its claims; a link
-        // that only dropped may still prepare them.
         (self.store)
-            .write(move |tx| {
-                record(tx, &member, now, (&lagging, &busy))?;
-                crate::pool::return_claims(tx, &member, now)
-            })
+            .write(move |tx| record(tx, &member, now, (&lagging, &busy)))
             .await?;
         self.dark.look();
         Ok(())

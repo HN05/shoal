@@ -645,8 +645,15 @@ async fn a_workspaces_agent_renames_the_spaces_its_scope_reaches() {
     };
     let child = connection::request::<Workspace>(&app, split).await.unwrap();
     let agent = daemon.scoped(&parent).await;
+    let agent = &agent;
     let rename = |space: &Workspace, name: &str| {
-        crate::spaces::rename_space(SpaceSelector::id(&space.id), name.into()).send(&agent)
+        let renamed = crate::spaces::rename_space(SpaceSelector::id(&space.id), name.into());
+        async move {
+            match renamed.send(agent).await? {
+                shoal_protocol::model::Renamed::Space(renamed) => Ok(*renamed),
+                pooled => anyhow::bail!("renamed a pooled space: {pooled:?}"),
+            }
+        }
     };
 
     let renamed = rename(&parent, "Login retries").await.unwrap();

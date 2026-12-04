@@ -8,7 +8,7 @@ use super::super::{
     scope::{Caller, Scoped},
     target_checks::{Checked, TargetCheck},
 };
-use crate::protocol::{Body, LaunchMethod};
+use crate::protocol::{Body, LaunchAnswer, LaunchMethod};
 use shoal_protocol::{
     launches::{LaunchSource, SpaceChoice},
     space_names::SpaceSelector,
@@ -24,12 +24,12 @@ pub(super) async fn handle(
         LaunchMethod::Launch { launch } => {
             // What a client sends is a start it made itself.
             let source = LaunchSource::Manual;
-            Body::Launched(
-                manager
-                    .spaces
-                    .launch(&manager.daemon(), *launch, source, caller)
-                    .await?,
-            )
+            let daemon = manager.daemon();
+            let launched = manager.spaces.launch(&daemon, *launch, source, caller);
+            match launched.await? {
+                LaunchAnswer::Launched(launched) => Body::Launched(*launched),
+                LaunchAnswer::Pooled(pooled) => Body::LaunchPooled(pooled),
+            }
         }
         LaunchMethod::Settle { launch, dialogue } => Body::Settling(
             manager

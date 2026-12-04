@@ -153,8 +153,8 @@ module spaces {
     // Whether a restore or an import that reopened the space resumes its
     // saved agents once the space is ready, the one choice it took.
     resumeOnReady: str -> bool,
-    // Whether the space's start waits in the hub's pool, or was claimed
-    // from it, until its agent starts.
+    // Whether the hub's pool holds the space's start, its only record
+    // until a machine claims it.
     pooled: str -> bool,
     // Per machine: whether its seed build waits or runs, and how many task
     // spaces it holds for seed builds (`shoal_spaces::tasks`). A task space
@@ -320,27 +320,25 @@ module spaces {
   def mayCreate(m: str, s: str): bool = and {
     at(m, s) == Absent,
     gone(s),
+    // The pool holds a waiting start's ID, which no other start takes.
+    not(st.pooled.get(s)),
     not(hasParent(s)) or takesChildren(m, PARENT.get(s)),
   }
 
-  def created(m: str, s: str, withAgent: bool, waits: bool, pooled: bool): State = { ...st,
+  def created(m: str, s: str, withAgent: bool, waits: bool): State = { ...st,
     presence: setPresence(m, s,
       if (isChat(s)) Ready else Preparing(if (waits) AwaitingBlockers else SettingUp)),
     agent: setAgent(s, if (withAgent) LaunchQueued else NoAgent),
     agentAt: st.agentAt.set(s, m),
     prepForAgent: st.prepForAgent.set(s, withAgent),
     prepStopped: st.prepStopped.set(s, false),
-    pooled: st.pooled.set(s, pooled),
   }
 
   action create(m: str, s: str, withAgent: bool, waits: bool): bool = all {
     mayCreate(m, s),
-    st' = created(m, s, withAgent, waits, false),
+    st' = created(m, s, withAgent, waits),
   }
 
-  // A copy whose start another machine claimed from the pool never lets
-  // its preparation go: its placement blocker stays until its machine
-  // removes it.
   def mayClaimPreparation(m: str, s: str): bool = and {
     isHome(m, s),
     at(m, s) == Preparing(AwaitingBlockers),
@@ -714,46 +712,35 @@ module spaces {
 
   // ---- The hub's pool
 
-  // A heavy start that no machine starts now waits in the hub's pool: the
-  // caller's machine records the workspace waiting for blockers, the
-  // placement blocker among them (`pool_recorded`). Its own claim is that
-  // blocker clearing (`blockersLetPreparationGo`). A pooled chat waits
-  // behind the same blocker, which the model leaves out with the chat.
-  action poolStart(m: str, s: str): bool = all {
+  // A heavy start that no machine starts now waits in the hub's pool. The
+  // caller's machine numbers the space and sends the start to the hub,
+  // whose row is its only record: no machine records the space
+  // (`pool_start`).
+  action poolStart(s: str): bool = all {
     not(isChat(s)),
-    mayCreate(m, s),
-    st' = created(m, s, true, true, true),
+    not(st.pooled.get(s)),
+    MACHINES.forall(m => at(m, s) == Absent),
+    st' = { ...st, pooled: st.pooled.set(s, true) },
   }
 
-  // Another machine claims the start: it records the space under the same
-  // ID as its home, prepares it and queues the launch for its admission
-  // (`claim_and_start`, `run_pooled`). The copy it was claimed from waits
-  // until its machine removes it (`retire_pooled`).
-  action poolClaimed(s: str, src: str, dst: str): bool = all {
+  // `shoal rm` or `queue cancel` takes a waiting start out of the pool,
+  // which answers them from its row.
+  action poolCancelled(s: str): bool = all {
     st.pooled.get(s),
-    src != dst,
-    isHome(src, s),
-    at(src, s) == Preparing(AwaitingBlockers),
-    agentOf(s) == LaunchQueued,
+    st' = { ...st, pooled: st.pooled.set(s, false) },
+  }
+
+  // A machine claims the start: the hub grants it the row, and the machine
+  // records the space under the start's ID, prepares it and queues the
+  // launch for its admission, then confirms, which drops the row
+  // (`record_granted`). Only a start no machine records is claimed. From
+  // then on the space is its claimer's, as a local start's is.
+  action poolClaimed(s: str, dst: str): bool = all {
+    st.pooled.get(s),
+    gone(s),
     canOpen(at(dst, s)),
     not(hasParent(s)) or takesChildren(dst, PARENT.get(s)),
-    st' = { ...st,
-      presence: setPresence(dst, s, Preparing(SettingUp)),
-      agentAt: st.agentAt.set(s, dst),
-      prepStopped: st.prepStopped.set(s, false),
-    },
-  }
-
-  // A claimer that pauses before the agent starts gives the start back: it
-  // removes what preparation made and records the space waiting again, as
-  // its holder (`give_back`). Removal refuses a running setup, so it waits
-  // for setup to end.
-  action claimReturned(m: str, s: str): bool = all {
-    st.pooled.get(s),
-    isHome(m, s),
-    agentOf(s) == LaunchQueued,
-    Set(Ready, Failed, Preparing(AwaitingBlockers)).contains(at(m, s)),
-    st' = { ...st, presence: setPresence(m, s, Preparing(AwaitingBlockers)) },
+    st' = { ...created(dst, s, true, false), pooled: st.pooled.set(s, false) },
   }
 
   // ---- Agent
@@ -773,7 +760,9 @@ module spaces {
 
   action admit(s: str): bool = all {
     mayAdmit(s),
-    st' = { ...st, agent: setAgent(s, admitted(agentOf(s))) },
+    st' = { ...st,
+      agent: setAgent(s, admitted(agentOf(s))),
+    },
   }
 
   action registers(s: str): bool = all {
@@ -1258,9 +1247,9 @@ module spaces {
       sourceEnds(s, m),
       sourceStays(s, m),
       moveAborts(s, m),
-      poolStart(m, s),
-      poolClaimed(s, m, d),
-      claimReturned(m, s),
+      poolStart(s),
+      poolCancelled(s),
+      poolClaimed(s, d),
       admit(s),
       registers(s),
       startFails(s),
@@ -1335,7 +1324,11 @@ module spaces {
   val seedBuildHasATaskSpace = MACHINES.forall(m =>
     st.seedBuild.get(m) implies st.taskSpaces.get(m) >= 1)
 
+  // A start that waits in the hub's pool has no record on any machine.
+  val pooledStartHasOneRecord = SPACES.forall(s => st.pooled.get(s) implies gone(s))
+
   val invariants = and {
+    pooledStartHasOneRecord,
     agentRunsWhereItsSpaceIs,
     noStartOutsideItsSpace,
     goneSpaceKeepsNothing,
@@ -1364,28 +1357,14 @@ module spaces {
 
   run aPooledStartRunsWhereItIsClaimedTest =
     init
-      .then(poolStart("m1", "solo"))
-      .expect(not(mayAdmit("solo")))
-      .then(poolClaimed("solo", "m1", "m2"))
-      .expect(not(mayClaimPreparation("m1", "solo")))
-      .then(remove("m1", "solo"))
-      .then(removalEnds("m1", "solo"))
+      .then(poolStart("solo"))
+      .expect(gone("solo") and not(mayAdmit("solo")))
+      .then(poolClaimed("solo", "m2"))
       .then(setupEnds("m2", "solo"))
       .then(admit("solo"))
       .then(registers("solo"))
-      .expect(at("m1", "solo") == Removed and at("m2", "solo") == Ready
+      .expect(at("m1", "solo") == Absent and at("m2", "solo") == Ready
         and agentOf("solo") == Idle)
-  run aReturnedStartWaitsForTheNextClaimTest =
-    init
-      .then(poolStart("m1", "solo"))
-      .then(poolClaimed("solo", "m1", "m2"))
-      .then(remove("m1", "solo"))
-      .then(removalEnds("m1", "solo"))
-      .then(setupEnds("m2", "solo"))
-      .then(claimReturned("m2", "solo"))
-      .expect(not(mayAdmit("solo")) and at("m2", "solo") == Preparing(AwaitingBlockers))
-      .then(poolClaimed("solo", "m2", "m1"))
-      .expect(isHome("m1", "solo"))
   // A cancelled seed build frees its task space's number, and the next
   // build takes a space of its own.
   run aSeedBuildsEndFreesItsTaskSpaceTest =

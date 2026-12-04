@@ -274,3 +274,15 @@ fn a_reservation_that_ends_frees_the_number_kept_for_it() {
         SpaceNumber::new(5)
     );
 }
+
+#[test]
+fn a_pooled_task_sent_before_its_machine_heard_its_spares_takes_a_free_number() {
+    let mut db = database();
+    report(&mut db, "desk", vec![space("a", 1)]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let laptop = MemberId::from("laptop".to_owned());
+    let pooled = SpaceId::from("pooled".to_owned());
+    let free = Holders::read(&tx).unwrap().smallest_free();
+    let number = take_for_pool(&tx, &laptop, &pooled, SpaceNumber::default()).unwrap();
+    assert_eq!(number, free, "space 0 is the user's");
+}

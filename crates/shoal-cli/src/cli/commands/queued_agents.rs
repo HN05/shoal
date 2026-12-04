@@ -47,6 +47,7 @@ pub(super) async fn everywhere(ctx: &Context) -> Result<Queues> {
 pub(super) async fn listed(ctx: &Context, filter: &ListFilter) -> Result<Queues> {
     let mut queues = everywhere(ctx).await?;
     (queues.entries).retain(|listed| filter.keeps_machine_entry(listed));
+    (queues.pooled).retain(|pooled| filter.keeps_pooled(pooled));
     Ok(queues)
 }
 

@@ -3,7 +3,7 @@
 use shoal_protocol::{
     hub::placement::Decision,
     model::{QueueEntry, Space, Workspace},
-    protocol::Launched,
+    protocol::{Launched, PooledLaunch},
 };
 
 use crate::output::{
@@ -20,6 +20,7 @@ crate::output::one_of! {
         Queued(QueueEntry),
         Space(Space),
         Placement(Decision),
+        Pooled(PooledLaunch),
     }
 }
 

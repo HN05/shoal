@@ -11,6 +11,7 @@ use crate::{
     model::{MachineEntry, QueueEntry},
     state::QueueKind,
 };
+use shoal_protocol::{model::PooledEntry, space_names::SpaceSelector};
 
 /// Start the entry now, regardless of the limits.
 pub(super) async fn start<C: Prints<QueueEntry>>(
@@ -40,11 +41,16 @@ pub(super) async fn start<C: Prints<QueueEntry>>(
 }
 
 /// A restore's agent stays stopped.
-pub(super) async fn cancel<C: Prints<QueueEntry>>(
+pub(super) async fn cancel<C: Prints<QueueEntry> + Prints<PooledEntry>>(
     ctx: &CommandContext<C>,
     entry: Option<String>,
 ) -> Result<i32> {
     require_scope_token(ctx)?;
+    if let Some(named) = &entry
+        && let Some(code) = cancel_pooled(ctx, named).await?
+    {
+        return Ok(code);
+    }
     let selected = selection::selected(ctx, entry, "Cancel> ").await?;
     let entry = queue::remove(&ctx.paths, selected.id, selected.machine).await?;
     let space = match &entry.space_id {
@@ -74,6 +80,27 @@ pub(super) async fn cancel<C: Prints<QueueEntry>>(
     };
     ctx.emit(&message, entry)?;
     Ok(0)
+}
+
+/// Take the start that waits in the hub's pool, whose space `named` names,
+/// out of the pool; none for any other entry. One a machine claimed
+/// meanwhile is refused, since its space no longer waits.
+async fn cancel_pooled<C: Prints<PooledEntry>>(
+    ctx: &CommandContext<C>,
+    named: &str,
+) -> Result<Option<i32>> {
+    let queues = crate::client::queue::everywhere(&ctx.paths).await?;
+    let Some(space) = queues.find_pooled(named).cloned() else {
+        return Ok(None);
+    };
+    let selector = SpaceSelector::id(&space.id);
+    crate::client::queue::cancel_pooled(&ctx.paths, selector).await?;
+    let message = format!(
+        "Took space {} {} out of the hub's pool",
+        space.number, space.name
+    );
+    ctx.emit(&message, space)?;
+    Ok(Some(0))
 }
 
 /// Refuse a workspace process that cleared its scope token, which the

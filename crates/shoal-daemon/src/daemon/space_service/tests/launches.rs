@@ -4,6 +4,7 @@ use crate::daemon::scope::Caller;
 use shoal_protocol::launches::Launch;
 use shoal_protocol::launches::LaunchSource;
 use shoal_protocol::launches::SpaceChoice;
+use shoal_protocol::protocol::LaunchAnswer;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
@@ -70,6 +71,7 @@ async fn the_users_start_of_a_workspaces_agent_engages_them() {
         Caller::root(),
     ))
     .await
+    .and_then(LaunchAnswer::launched)
     .unwrap();
 
     assert!(engaged(&manager, &workspace.id).await);
@@ -89,6 +91,7 @@ async fn the_users_new_chat_engages_them() {
         Caller::root(),
     ))
     .await
+    .and_then(LaunchAnswer::launched)
     .unwrap();
 
     assert!(engaged(&manager, &launched.space.id).await);
@@ -121,14 +124,16 @@ async fn a_trigger_or_scoped_start_leaves_the_user_unengaged() {
             trigger,
             Caller::root(),
         )
-        .await;
+        .await
+        .and_then(LaunchAnswer::launched);
     let scoped = (manager.spaces.launch(
         &manager.daemon(),
         chat_launch(&repo),
         LaunchSource::Manual,
         &caller,
     ))
-    .await;
+    .await
+    .and_then(LaunchAnswer::launched);
 
     for launched in [triggered.unwrap(), scoped.unwrap()] {
         assert!(!engaged(&manager, &launched.space.id).await);

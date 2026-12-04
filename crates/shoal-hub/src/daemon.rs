@@ -86,6 +86,9 @@ pub trait Spaces: Send + Sync {
     /// The priority set on the space, none where it has none of its own.
     fn priority_set_on<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Priority>>>;
 
+    /// Whether the user holds the space `id`, which keeps it from removal.
+    fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+
     /// Who receives what is told up from the space `id`: the nearest party
     /// from there up here, a space with an agent or else space 0, or the
     /// machine of the first space above that this machine has not.
@@ -393,10 +396,12 @@ pub trait Packages: Send + Sync {
     /// for the user to read.
     fn retire_space<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<String>>;
 
-    /// End here the record of a pooled start's space, which another machine
-    /// claimed or this one gives back, keeping nothing of it for `shoal
-    /// restore`.
-    fn retire_pooled<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>>;
+    /// End here the record of the pooled start's space `id`, which a crash
+    /// cut off before its launch was queued, removing what its preparation
+    /// made and its issues' assignees, as a removal does, and keeping
+    /// nothing of it for `shoal restore`. A space a removal cut off already
+    /// went; what it kept for a restore goes too.
+    fn discard_cut_off_pooled<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
     /// How placement reads a start of the agent of `space`, which a
     /// package that records it as `packaged` continues on another machine,
@@ -443,35 +448,23 @@ pub trait Queue: Send + Sync {
     fn pooled_start<'a>(&'a self, space: &'a SpaceId)
     -> BoxFuture<'a, Result<Option<PooledStart>>>;
 
-    /// Let the launch that waits for a claim of the pooled start of `space`
-    /// go, to take its turn in this machine's queue.
-    fn release_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
-
-    /// Hold the launch of the pooled start of `space`, which this machine
-    /// claimed, for a claim again while the queue has yet to admit it.
-    /// Returns whether it holds it: false once the queue admitted it.
-    fn hold_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
-
     /// Whether admission here would start one more heavy agent in the
     /// repository of `origin` by that repository's own limit; true for a
     /// start outside a repository.
     fn repository_has_room<'a>(&'a self, origin: Option<&'a str>) -> BoxFuture<'a, Result<bool>>;
-
-    /// The spaces whose launch waits for a claim of their pooled start,
-    /// each with when the launch was queued.
-    fn placeholders(&self) -> BoxFuture<'_, Result<Vec<(SpaceId, crate::time::UnixTime)>>>;
 }
 
 /// Where the pooled start of a space stands on this machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PooledStart {
-    /// Its launch waits for a machine's claim.
-    Waits,
-    /// Its launch prepares the space or starts the agent.
-    Preparing,
-    /// The space is here without its launch: its agent started, or a cancel
-    /// took the launch.
+    /// Its launch waits in the queue, or for the space's preparation.
+    Queued,
+    /// Its agent started.
     Started,
+    /// The space is here without its launch or an agent: a start cut off
+    /// between recording the space and queueing its launch, or a cancel
+    /// that took the launch.
+    Unqueued,
 }
 
 /// Rerunning the CI jobs that machines asleep or shut down cut off.

@@ -187,6 +187,7 @@ fn from_terminal(machines: &Machines, branch: &str, now: bool) -> Launched {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime
         .block_on(launches::launch(&app(machines), launch))
+        .and_then(shoal_protocol::protocol::LaunchAnswer::launched)
         .unwrap()
 }
 

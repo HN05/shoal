@@ -49,7 +49,7 @@ pub use queue::{
     HeldBy, QueueAdmission, QueueEntry, QueueRequest, QueuedJob, QueuedPlan, QueuedStart,
     StoppedSpace,
 };
-pub use queues::{MachineEntry, QueuePart, Queues, UnreachableQueue};
+pub use queues::{MachineEntry, PooledEntry, QueuePart, Queues, UnreachableQueue};
 pub use ready::{ReadyMarks, ReadyOutcome, ReviewMark, SkippedPr};
 pub use removal::{
     BranchTarget, EventCause, KeptBranch, KeptChat, KeptWorkspace, LocatedRemoved, RemovedKind,
@@ -63,7 +63,7 @@ pub use restarts::{AgentRestart, RestartOutcome, RestartWait};
 pub use resumes::{AgentResume, ResumeOutcome};
 pub use spaces::{
     Everywhere, EverywherePart, HiddenSpaces, Instead, Located, ModeSpace, Nothing, Offer,
-    RefWorktree, RenamedSpace, RepositoryPart, Space, SpaceMode, SpaceOffer, SpaceRef,
+    RefWorktree, Renamed, RenamedSpace, RepositoryPart, Space, SpaceMode, SpaceOffer, SpaceRef,
     SpaceRepository, SpaceTarget, SpaceTask, Spaces, Workdir,
 };
 pub use sync::{CheckoutSync, SyncedRepository};

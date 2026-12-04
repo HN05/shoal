@@ -168,16 +168,6 @@ fn release_setup_blockers(db: &Write<'_>, workspace: &SpaceId) -> Result<FollowU
     Ok(FollowUps::wake_queue())
 }
 
-/// Hold back `entry`, and the preparation of `space`, the workspace it
-/// opens, until a machine claims the pooled start that recorded them.
-pub fn wait_for_placement(db: &Write<'_>, entry: &QueueEntryId, space: &SpaceId) -> Result<()> {
-    db.execute(
-        "INSERT OR IGNORE INTO agent_queue_blockers(entry_id,kind,target) VALUES (?1,?2,?3)",
-        params![entry, BlockerKind::Placement, space],
-    )?;
-    Ok(())
-}
-
 /// Let `workspace`, which launch `entry` opened, stand for the launch.
 pub fn replace_launch(db: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId) -> Result<()> {
     db.execute(
@@ -330,8 +320,6 @@ impl Agents {
                     .await?;
                 self.issue_progress(daemon, target, linked).await
             }
-            // The row goes once a machine claims the start.
-            BlockerKind::Placement => Ok(Progress::Waiting("the hub's pool".to_owned())),
             // Only the forge says when these clear; its poll forgets them then.
             BlockerKind::Pr | BlockerKind::CiRun => Ok(Progress::Waiting(target)),
         }

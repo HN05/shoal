@@ -538,6 +538,35 @@
       },
       "type": "object"
     },
+    "PooledEntry": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name"
+      ],
+      "type": "object"
+    },
     "Priority": {
       "format": "uint8",
       "maximum": 255,
@@ -817,6 +846,12 @@
             "null"
           ]
         },
+        "pooled": {
+          "items": {
+            "$ref": "#/$defs/PooledEntry"
+          },
+          "type": "array"
+        },
         "unreachable": {
           "items": {
             "$ref": "#/$defs/UnreachableQueue"
@@ -890,6 +925,11 @@
     },
     "SpaceName": {
       "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
     },
     "Tier": {
       "enum": [
@@ -997,6 +1037,9 @@
     },
     {
       "$ref": "#/$defs/QueueEntry"
+    },
+    {
+      "$ref": "#/$defs/PooledEntry"
     }
   ],
   "title": "Queue"

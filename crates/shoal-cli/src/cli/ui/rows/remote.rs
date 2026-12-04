@@ -41,7 +41,7 @@ pub fn judged_remote_rows(
             if let Some(refusal) = refusal {
                 cells[STATUS] = ((*refusal).to_owned(), Some(Style::Muted));
             }
-            (marker, with_machine(cells, machines.cell(&remote.machine)))
+            (marker, with_machine(cells, machines.cell_of(remote)))
         })
         .unzip();
     (markers.into_iter())

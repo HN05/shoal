@@ -1,6 +1,7 @@
-//! The tasks that wait unplaced in the hub's pool until a machine claims
-//! one, as the hub and its machines pass them; `docs/design/hub.md#the-pool`
-//! says why.
+//! The starts that wait unplaced in the hub's pool until a machine claims
+//! one, as the hub and its machines pass them. The pool's row is such a
+//! start's only record until its claimer records it;
+//! `docs/design/hub.md#the-pool` says why.
 use std::time::Duration;
 
 use schemars::JsonSchema;
@@ -11,23 +12,36 @@ use shoal_ids::{
 };
 use shoal_schedule::{placement::snapshot::Request, priority::Priority};
 
-use super::routing::Vouched;
-use crate::{launches::Launch, space_names::SpaceName, time::UnixTime};
+use super::{
+    directory::{Listed, RepositoryOrigin, SpaceSummary},
+    routing::Vouched,
+};
+use crate::{
+    forge::items::reference::ItemRef, launches::Launch, list_status::ListStatus,
+    space_names::SpaceName, time::UnixTime,
+};
 
-/// A task that waits for a machine: what placement reads of it, what ranks
-/// it in a claimer's queue, and the work it does there.
+/// A start that waits for a machine: the space it records once claimed,
+/// what placement reads of it, what ranks it in a claimer's queue, and the
+/// work it does there.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PooledTask {
     /// The space it runs in, which names it in the pool.
     pub space: SpaceId,
     pub number: SpaceNumber,
     pub name: SpaceName,
+    /// The space above it, on any machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<SpaceId>,
+    /// Its repository, as lists show it; none outside one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<RepositoryOrigin>,
+    /// The issues it links as assigned, which it counts as working.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub issues: Vec<ItemRef>,
     /// Its profile as placement reads it, made on the machine that pooled
     /// it, its caller.
     pub request: Request,
-    /// The only machine that may claim it, none where any may.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pinned: Option<MemberId>,
     /// Its priority, which ranks it with a claimer's own entries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<Priority>,
@@ -41,10 +55,70 @@ impl PooledTask {
     /// start gives the space it records.
     pub fn at_priority(mut self, priority: Priority) -> Self {
         self.priority = Some(priority);
-        match &mut self.work {
-            PooledWork::Start { launch, .. } => launch.priority = Some(priority),
-        }
+        self.launch_mut().priority = Some(priority);
         self
+    }
+
+    /// This task under `name`, which the space it records takes.
+    pub fn named(mut self, name: SpaceName) -> Self {
+        self.launch_mut().name = Some(name.clone());
+        self.name = name;
+        self
+    }
+
+    fn launch_mut(&mut self) -> &mut Launch {
+        match &mut self.work {
+            PooledWork::Start { launch, .. } => launch,
+        }
+    }
+
+    /// The task as the hub's directory lists it, under the hub's machine
+    /// `hub`, which keeps its only record.
+    pub fn listed(&self, hub: &MemberId, pooled_at: UnixTime) -> Listed {
+        Listed {
+            machine: hub.clone(),
+            space: self.summary(),
+            reported_at: pooled_at,
+        }
+    }
+
+    /// The space the task records, as lists show it while it waits.
+    pub fn summary(&self) -> SpaceSummary {
+        let PooledWork::Start { launch, .. } = &self.work;
+        SpaceSummary {
+            id: self.space.clone(),
+            number: self.number,
+            name: self.name.clone(),
+            worktree: None,
+            repository: self.repository.clone(),
+            task: None,
+            hidden: false,
+            parent: self.parent.clone(),
+            mode: launch.mode.clone(),
+            status: ListStatus::Queued,
+            space_state: None,
+            agent: false,
+            running: None,
+            stoppable: false,
+            works: true,
+            awaits_activity: false,
+            own_agent: false,
+            resumable: None,
+            permissions: None,
+            chat_modes: Vec::new(),
+            progress: None,
+            threads: Vec::new(),
+            approvals: Vec::new(),
+            unsent_since: None,
+            items: (self.issues.iter())
+                .map(|url| crate::model::OwnedItem {
+                    url: url.clone(),
+                    role: crate::model::ItemRole::Assigned,
+                })
+                .collect(),
+            unfinished: None,
+            pooled: true,
+        }
     }
 }
 
@@ -60,32 +134,34 @@ pub enum PooledWork {
     },
 }
 
-/// A pooled task as the hub lists it, with the machine whose record of it
-/// waits and the claim it is under, if any.
+/// A pooled task as the hub lists it, with the grant it is under, if any.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PoolEntry {
     pub task: PooledTask,
-    /// The machine whose record of the task waits for a claim.
-    pub holder: MemberId,
     /// Since when it waits in the pool.
     pub pooled_at: UnixTime,
+    /// The machine that claimed it and has yet to confirm that it recorded
+    /// the space.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub claim: Option<Claim>,
-    /// Whether its holder removed it, or cancelled its launch, after
-    /// another machine claimed it, which that machine then ends.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub withdrawn: bool,
-    /// Whether its claimer started it, while its holder has yet to retire
-    /// its record.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub ended: bool,
+    pub grant: Option<Grant>,
 }
 
-/// The claim of a pooled task by the machine that prepares it.
+/// A machine's claim of a pooled task, which holds the task until that
+/// machine confirms it recorded the space.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct Claim {
+pub struct Grant {
     pub machine: MemberId,
     pub at: UnixTime,
+}
+
+/// The hub's answer to a command on a pooled space, which no machine
+/// records yet: the space as the pool keeps it now, with its name before
+/// a rename.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct PoolAnswer {
+    pub space: Listed,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_name: Option<SpaceName>,
 }
 
 /// A task a machine may claim, with how long it holds back its claim for
@@ -101,3 +177,6 @@ impl Claimable {
         Duration::from_secs(self.delay_seconds)
     }
 }
+
+#[cfg(test)]
+mod tests;

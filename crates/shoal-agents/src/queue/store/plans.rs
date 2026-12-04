@@ -101,9 +101,6 @@ impl Planned {
             here,
             replace,
             source,
-            // The row keeps what the role decided: its placement blocker and
-            // whether it starts at once.
-            pooled: _,
         } = launch;
         let plan = StoredStart {
             launch: StoredLaunch {
@@ -185,7 +182,6 @@ impl Planned {
             here,
             replace,
             source: source.map(StoredSource::source),
-            pooled: None,
         };
         Ok(QueuedStart { launch, pr })
     }

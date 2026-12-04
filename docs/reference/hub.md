@@ -681,19 +681,24 @@ offline since its last report.
 ### The pool
 
 A heavy start without `--now` or `--focus` waits at the hub, unplaced, when
-no connected machine it may go to by rule 1 would start it now. Your machine
-records its space, with its number, name, parent and links: a workspace as
-`preparing`, without a worktree. `shoal list` and `shoal status` show it blocked by
-`placement`, and `shoal queue` lists its launch there. `shoal status`, `rm`,
-`priority` and `queue cancel` act on it as on any waiting launch. `shoal
-start` reports that it waits and returns, as a queued background start does.
-`--json` gives `unplaced: true` with its `placement`.
+no connected machine it may go to by rule 1 would start it now. The hub keeps
+the start, with its space's number, name, parent, issue and priority, as its
+only record: no machine records the space until one claims it. `shoal start`
+reports that it waits, with the space's number, and returns, as a queued
+background start does. `--json` gives the space and its `placement`.
+
+`shoal list` lists a pooled space with `pool` as its machine. `shoal status`,
+`rename`, `priority` and `rm` act on it through the hub, which answers from
+its record. While the hub cannot be reached, they fail for it, as for an
+offline machine's spaces. Other commands refuse it until a machine claims it.
+A pooled space works its issue: another start of the issue is refused as for
+any space that works it, and an `unowned_issue` trigger leaves it alone.
 
 A start stays out of the pool, and goes where placement puts it, when its
-base only your machine has, as for unpushed commits.
-
-When the hub does not confirm that it keeps the start, your machine starts
-it once the pool has not listed it for a minute.
+base only your machine has, as for unpushed commits. When the hub cannot be
+reached, it starts on your machine, as without a hub. When the hub may have
+kept it but did not answer, the start fails, naming the space `shoal list`
+shows should the hub have kept it.
 
 The pool survives a restart of the hub. Each machine looks at it every few
 seconds. A machine whose admission would start a heavy agent beside the heavy
@@ -704,16 +709,12 @@ ranks ahead of it, so the best-ranked machine with room claims first.
 
 The claiming machine records the space under its number, creates the
 worktree, runs setup and queues the agent, which starts as that machine's
-queue admits it. Your machine's record of the space then goes, and lists, commands
-and `shoal attach` reach the space on that machine. When your own machine
-claims it, its waiting launch goes on there.
+queue admits it. It assigns the issue as any start does. Lists, commands and
+`shoal attach` then reach the space on that machine. A machine that crashes
+while it records a claimed start records it once it restarts.
 
-Until the agent starts, a claiming machine that is paused, or whose user
-walked away, gives the start back: it removes what it prepared and records
-the start waiting, under the same number, as your machine did. The hub gives
-back the claims of a machine that announces a sleep or a shutdown, which
-holds their launches until it is back. The start then waits for the next
-machine with room, which may be the same one once it wakes.
+From then on the start is that machine's, as a local start is: it waits its
+turn in that machine's queue, and the pool never takes it back.
 
 ### External placement
 

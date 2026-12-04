@@ -90,12 +90,12 @@ impl Spaces {
         id: &SpaceId,
         head: CommitId,
     ) -> Result<()> {
-        let id = id.to_owned();
+        let (id, records) = (id.to_owned(), self.records.clone());
         let follow_ups = self
             .store
             .write(move |tx| {
                 let completion = decide::integrated(recorded(tx, &id)?, head);
-                let (_, follow_ups) = record_completion(tx, &id, &completion)?;
+                let (_, follow_ups) = record_completion(tx, &*records, &id, &completion)?;
                 Ok(follow_ups)
             })
             .await?;
@@ -234,12 +234,16 @@ pub fn recorded(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<Comple
     rows::read(db, id)
 }
 
-/// Returns whether it differs from the recorded one in any field.
+/// Returns whether it differs from the recorded one in any field. Refuses a
+/// space a recording of its pooled start run again replaces, which would
+/// take the completion with it.
 pub fn record_completion(
     tx: &Write<'_>,
+    records: &dyn Records,
     id: &SpaceId,
     completion: &Completion,
 ) -> Result<(bool, FollowUps)> {
+    super::pooled::ensure_staying(tx, records, id)?;
     let recorded = rows::read(tx, id)?;
     rows::write(tx, id, completion, EventCause::Manual)?;
     let changed = recorded.as_ref() != Some(completion);
@@ -278,7 +282,7 @@ fn apply_completion(
     completion: &Completion,
     now: UnixTime,
 ) -> Result<Recorded> {
-    let (replaced, recorded) = record_completion(tx, id, completion)?;
+    let (replaced, recorded) = record_completion(tx, records, id, completion)?;
     let (summarized, status) = progress::record_status(tx, id, completion.summary.as_deref(), now)?;
     let (unblocked, unblocking) = progress::remove_blockers(tx, id, now)?;
     let (closed, closing) = threads::close(tx, records.coordination(), id, CloseCause::Completion)?;

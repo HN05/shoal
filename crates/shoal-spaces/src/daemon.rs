@@ -533,11 +533,6 @@ pub trait Queue: Send + Sync {
     fn opening_readiness<'a>(&'a self, id: &'a SpaceId)
     -> BoxFuture<'a, Result<Option<Readiness>>>;
 
-    /// Lets the launch that waits for a machine to claim the pooled start of
-    /// `space` go as the queue admits it, as a start the hub's pool does not
-    /// keep goes on here.
-    fn start_unplaced<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
-
     /// Waits for the space's preparation when it awaits one, and links `pr`
     /// once `blockers` are done and the agent starts.
     fn queue_start_agent<'a>(
@@ -957,9 +952,11 @@ pub trait Machines: Send + Sync {
 
     fn place_start(&self, request: Request) -> BoxFuture<'_, Result<Option<Decision>>>;
 
-    /// Keeps `task` in the hub's pool, with this machine as its holder,
-    /// until a machine claims it. Fails while the hub cannot be asked.
-    fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<()>>;
+    /// Keeps `task` in the hub's pool as the only record of its space,
+    /// until a machine claims it, numbering the space from this machine's
+    /// spares, and returns the number the hub keeps for it. Fails while the
+    /// hub cannot be asked.
+    fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<SpaceNumber>>;
 
     fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>>;
 }
@@ -1181,6 +1178,7 @@ pub trait Records: Send + Sync {
     fn repositories(&self) -> &dyn RepositoryRecords;
     fn leases(&self) -> &dyn LeaseRecords;
     fn numbers(&self) -> &dyn NumberRecords;
+    fn pool(&self) -> &dyn PoolRecords;
     fn coordination(&self) -> &dyn shoal_coordination::daemon::Records;
 }
 
@@ -1383,6 +1381,15 @@ pub trait NumberRecords: Send + Sync {
     /// None on a machine that does not number its spaces from a hub's
     /// sequence.
     fn next_space_number(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>>;
+}
+
+/// The starts this machine claimed from a hub's pool.
+#[interface]
+pub trait PoolRecords: Send + Sync {
+    /// Whether this machine's claim of the pooled start of the space `id`
+    /// may remove it: one a crash cut off before its launch was queued,
+    /// which a recording run again replaces.
+    fn claimed_space_unsettled(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
 }
 
 /// What the agents' records hold of a space's agent, which every space's

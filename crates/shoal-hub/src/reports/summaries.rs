@@ -249,6 +249,7 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
         unsent_since: None,
         items,
         unfinished: None,
+        pooled: false,
     }
 }
 

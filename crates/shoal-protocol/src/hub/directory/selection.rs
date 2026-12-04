@@ -42,9 +42,10 @@ impl SpaceSummary {
 
 impl HubView {
     /// The space `selector` selects: by its ID, or by a number only one
-    /// other machine's space has; else why none is, when several have it.
+    /// other machine's space, or a space that waits in the hub's pool, has;
+    /// else why none is, when several have it.
     pub fn selected(&self, selector: &SpaceSelector) -> Result<Option<&Listed>, String> {
-        let mut found = (self.directory.spaces.iter())
+        let mut found = (self.directory.tree_spaces())
             .filter(|remote| selector.selects(&remote.space.id, remote.space.number));
         match (found.next(), found.next()) {
             (Some(remote), None) => Ok(Some(remote)),

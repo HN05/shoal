@@ -115,10 +115,12 @@ impl Links {
     async fn tree(&self, directory: &Directory) -> Result<Tree> {
         let local = self.store.read(local_parents).await?;
         let mut parents: HashMap<SpaceId, SpaceId> = local.into_iter().collect();
-        parents.extend((directory.spaces.iter()).filter_map(|listed| {
-            let parent = listed.space.parent.clone()?;
-            Some((listed.space.id.clone(), parent))
-        }));
+        parents.extend(
+            (directory.spaces.iter().chain(&directory.pooled)).filter_map(|listed| {
+                let parent = listed.space.parent.clone()?;
+                Some((listed.space.id.clone(), parent))
+            }),
+        );
         Ok(Tree { parents })
     }
 }
@@ -134,9 +136,10 @@ async fn directory(daemon: &dyn Daemon, url: &ItemRef) -> Result<Option<Director
     })
 }
 
-/// The spaces of `directory` that work `url`, besides those of `line`.
+/// The spaces of `directory` that work `url`, besides those of `line`: those
+/// another machine records, and the starts that wait in the hub's pool.
 fn remote_workers(directory: &Directory, url: &ItemRef, line: &HashSet<SpaceId>) -> Vec<Worker> {
-    (directory.spaces.iter())
+    (directory.spaces.iter().chain(&directory.pooled))
         .filter(|listed| listed.space.worked_issues().any(|issue| issue == url))
         .filter(|listed| !line.contains(&listed.space.id))
         .map(|listed| worker(listed, directory))

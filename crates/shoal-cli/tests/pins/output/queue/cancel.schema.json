@@ -485,6 +485,35 @@
       },
       "type": "object"
     },
+    "PooledEntry": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name"
+      ],
+      "type": "object"
+    },
     "Priority": {
       "format": "uint8",
       "maximum": 255,
@@ -504,6 +533,165 @@
         "direct"
       ],
       "type": "string"
+    },
+    "QueueEntry": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "blockers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "command": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "execution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "held_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HeldBy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/QueueEntryId"
+        },
+        "issue_title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "job": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueuedJob"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/QueueKind"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "narrowing": {
+          "$ref": "#/$defs/PermissionsConfig"
+        },
+        "position": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "queued_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rank": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueueRank"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repository_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "space_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/QueueState"
+        },
+        "waits_for_update": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "repository_id",
+        "name",
+        "agent",
+        "issue_title",
+        "state",
+        "position",
+        "created_at",
+        "space_id"
+      ],
+      "type": "object"
     },
     "QueueEntryId": {
       "type": "string"
@@ -594,6 +782,29 @@
     "RepositoryId": {
       "type": "string"
     },
+    "RepositoryOrigin": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "origin": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
     "RunId": {
       "format": "uint64",
       "minimum": 0,
@@ -629,6 +840,11 @@
     },
     "SpaceName": {
       "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
     },
     "Tier": {
       "enum": [
@@ -715,162 +931,13 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {
-    "agent": {
-      "$ref": "#/$defs/Agent"
+  "anyOf": [
+    {
+      "$ref": "#/$defs/QueueEntry"
     },
-    "base": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "blockers": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array"
-    },
-    "command": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "created_at": {
-      "$ref": "#/$defs/UnixTime"
-    },
-    "error": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "execution": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ExecutionId"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "held_by": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/HeldBy"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "id": {
-      "$ref": "#/$defs/QueueEntryId"
-    },
-    "issue_title": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "job": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/QueuedJob"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "kind": {
-      "$ref": "#/$defs/QueueKind"
-    },
-    "mode": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ModeName"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "name": {
-      "$ref": "#/$defs/SpaceName"
-    },
-    "narrowing": {
-      "$ref": "#/$defs/PermissionsConfig"
-    },
-    "position": {
-      "format": "uint",
-      "minimum": 0,
-      "type": [
-        "integer",
-        "null"
-      ]
-    },
-    "queued_by": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/SpaceId"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "rank": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/QueueRank"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "repository_id": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/RepositoryId"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "space_id": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/SpaceId"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "state": {
-      "$ref": "#/$defs/QueueState"
-    },
-    "waits_for_update": {
-      "type": "boolean"
+    {
+      "$ref": "#/$defs/PooledEntry"
     }
-  },
-  "required": [
-    "id",
-    "kind",
-    "repository_id",
-    "name",
-    "agent",
-    "issue_title",
-    "state",
-    "position",
-    "created_at",
-    "space_id"
   ],
-  "title": "QueueEntry",
-  "type": "object"
+  "title": "Cancelled"
 }

@@ -11,11 +11,11 @@ use shoal_core::launches;
 use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId};
 use shoal_protocol::hub::placement::Decision;
 use shoal_protocol::launches::Launch;
-use shoal_protocol::protocol::Launched;
+use shoal_protocol::protocol::{Launched, PooledLaunch};
 use shoal_schedule::placement::snapshot::{AgentStart, Lifetime, Request};
 
 use super::destination::{Destination, Machine};
-use super::pooling::PoolPlan;
+use super::pooling::{PoolPlan, Pooling};
 use crate::{
     log,
     refusal::{Reason, Refusal},
@@ -24,16 +24,17 @@ use crate::{
 
 pub(super) enum Placed {
     Elsewhere(Launched),
+    /// It waits in the hub's pool, which keeps its only record.
+    Pooled(Box<PooledLaunch>),
     Here(PlacedHere),
 }
 
-/// The hub's decision, why the launch starts here where the hub placed it
-/// elsewhere, and the plan of a start that waits in the hub's pool.
+/// The hub's decision, and why the launch starts here where the hub placed
+/// it elsewhere or in its pool.
 #[derive(Default)]
 pub(super) struct PlacedHere {
     decision: Option<Decision>,
     warning: Option<String>,
-    pub(super) pool: Option<Box<PoolPlan>>,
 }
 
 impl PlacedHere {
@@ -48,7 +49,6 @@ impl PlacedHere {
         Self {
             decision,
             warning: Some(warning),
-            pool: None,
         }
     }
 
@@ -82,16 +82,17 @@ impl Spaces {
             }
             Destination::Placed => self.place_launch(daemon, launch, caller).await?,
         };
-        if pool.is_some() {
-            launch.pooled = Some(super::pooling::waiting());
-            // Its agent starts detached, on whichever machine claims it.
-            launch.here = false;
-            let here = PlacedHere {
-                decision,
-                warning: None,
-                pool,
+        if let Some(plan) = pool {
+            return match self.pool_start(daemon, plan, launch, caller).await? {
+                Pooling::Pooled(mut pooled) => {
+                    pooled.placement = decision;
+                    Ok(Placed::Pooled(pooled))
+                }
+                Pooling::Here(warning) => Ok(Placed::Here(PlacedHere {
+                    decision: None,
+                    warning: Some(warning),
+                })),
             };
-            return Ok(Placed::Here(here));
         }
         let placed_elsewhere = unplaced.machine.is_none() && launch.machine.is_some();
         if placed_elsewhere && !self.reaches_named_machine(daemon, launch).await? {
@@ -107,7 +108,6 @@ impl Spaces {
             Ok(None) => Ok(Placed::Here(PlacedHere {
                 decision,
                 warning: None,
-                pool: None,
             })),
             // One its caller named, as its settling placed it, never left.
             Err(error) if unplaced.machine.is_some() && daemon.relay().never_sent(&error) => {
@@ -266,7 +266,8 @@ impl Spaces {
     }
 
     /// Its own when it names none. `this` machine where it holds that space,
-    /// and none for space 0, which no machine's hub listing names.
+    /// and none for space 0, which no machine's hub listing names, or for a
+    /// space that waits in the hub's pool.
     async fn parent_machine(
         &self,
         daemon: &dyn Daemon,
@@ -286,7 +287,10 @@ impl Spaces {
             return Ok(Some(this.clone()));
         }
         let elsewhere = daemon.hub().machine_of(&parent).await?;
-        Ok(elsewhere.map(|(machine, _)| machine.id))
+        // A pooled parent runs on no machine yet, so it draws its child
+        // to none.
+        let running = elsewhere.filter(|(_, listed)| !listed.space.pooled);
+        Ok(running.map(|(machine, _)| machine.id))
     }
 }
 

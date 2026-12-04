@@ -126,6 +126,9 @@ impl Coordination {
         let Some(mut view) = daemon.hub().repositories_view().await? else {
             return Ok(None);
         };
+        // The view's pool is for the queue's listing; a scoped caller reaches
+        // pooled spaces only through the directory, by its scope.
+        view.directory.pooled.clear();
         if let Some(own) = self.caller_repository(caller).await? {
             let own = daemon.repositories().repository(own.into()).await?;
             let origin = shoal_core::repository::identity(&own.source).await?;
@@ -559,3 +562,6 @@ fn reached_through<'a>(
     };
     spaces.into_iter()
 }
+
+#[cfg(test)]
+mod tests;

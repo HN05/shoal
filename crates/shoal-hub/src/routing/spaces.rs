@@ -126,6 +126,12 @@ impl Hub {
         let operation: Operation = serde_json::from_value(request.method.clone())
             .context("unreadable forwarded request")?;
         let directory = self.local_directory(daemon).await?;
+        if let Some(body) = self
+            .answer_pooled(&directory, space, (&operation, &request.caller))
+            .await?
+        {
+            return Ok(Routed::Answered(Box::new(body)));
+        }
         if let Some(owner) = listed_elsewhere(&directory, &from.id, space)? {
             return to_owner(&directory, owner, space, operation, request);
         }
@@ -206,6 +212,15 @@ pub(crate) fn listed_elsewhere(
     };
     let machine = directory.machine(&listed.machine).cloned();
     Ok(machine.map(|machine| (machine, listed)))
+}
+
+/// The space `space` names among those that wait in the hub's pool, with
+/// the hub's machine, which lists them.
+pub(crate) fn pooled_in(directory: &Directory, space: &SpaceSelector) -> Option<(Member, Listed)> {
+    let listed = (directory.pooled.iter())
+        .find(|listed| space.selects(&listed.space.id, listed.space.number))?;
+    let machine = directory.machine(&listed.machine)?.clone();
+    Some((machine, listed.clone()))
 }
 
 /// The other machine than `asker` that keeps what `keeps` says of the
@@ -333,6 +348,7 @@ fn reported(
     Ok(Body::ReportedStatus(Box::new(ReportedStatus {
         space: listed.clone(),
         machine: machine.clone(),
+        pooled: false,
     })))
 }
 

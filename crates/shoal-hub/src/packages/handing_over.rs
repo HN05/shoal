@@ -83,16 +83,15 @@ impl Hub {
                 return Some(Vec::new());
             }
         };
-        // The pool, not a hand-over, places a start that waits for a claim
-        // or prepares one.
-        let pooled = self.pooled_here(daemon).await;
+        // Recovery records a cut-off claim again from the hub's grant.
+        let recording = self.recording_here(daemon).await;
         let went = self.went_spaces().await;
         let spaces: Vec<Space> = (spaces.into_iter())
             .filter(|space| {
                 packageable(space)
                     && handing.takes(space)
                     && !kept.contains(&space.id)
-                    && !pooled.contains(&space.id)
+                    && !recording.contains(&space.id)
                     && !went.contains(&space.id)
             })
             .collect();

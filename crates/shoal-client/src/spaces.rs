@@ -6,8 +6,8 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::MachineSelector,
     model::{
-        Everywhere, FoundSpaces, HiddenSpaces, Located, RenamedSpace, Space, SpaceOffer,
-        SpaceTarget, Spaces,
+        Everywhere, FoundSpaces, HiddenSpaces, Located, Renamed, Space, SpaceOffer, SpaceTarget,
+        Spaces,
     },
     protocol::{Operation, SpaceMethod},
     scope_tokens::ScopeToken,
@@ -113,7 +113,7 @@ pub async fn environment(
     shoal_protocol::env::export_configured(values, inherited)
 }
 
-pub fn rename_space(space: SpaceSelector, name: SpaceName) -> Prepared<RenamedSpace> {
+pub fn rename_space(space: SpaceSelector, name: SpaceName) -> Prepared<Renamed> {
     Prepared::new(SpaceMethod::RenameSpace { space, name })
 }
 

@@ -72,6 +72,66 @@ pub(super) fn keep_for_claim(
     Ok(Some(number))
 }
 
+/// Keep `number` for `member`'s space `id`, which it claimed from the pool
+/// and recorded, until it lists the space.
+pub(super) fn keep_for_pooled_claim(
+    tx: &Write<'_>,
+    member: &MemberId,
+    id: &SpaceId,
+    number: SpaceNumber,
+) -> Result<()> {
+    tx.execute(
+        "INSERT INTO hub_numbers(number, member_id, space_id) VALUES (?1,?2,?3)
+         ON CONFLICT(number) DO UPDATE SET member_id=excluded.member_id,
+            space_id=excluded.space_id, reserved=NULL",
+        params![number, member, id],
+    )?;
+    Ok(())
+}
+
+/// Whether a machine other than `member` records the space `id`, as the
+/// directory lists it or the hub keeps its number.
+pub(super) fn recorded_elsewhere(tx: &Connection, member: &MemberId, id: &SpaceId) -> Result<bool> {
+    shoal_store::exists(
+        tx,
+        "SELECT 1 FROM hub_numbers WHERE space_id=?1 AND member_id!=?2
+         UNION ALL SELECT 1 FROM hub_spaces WHERE space_id=?1 AND member_id!=?2",
+        params![id, member],
+    )
+}
+
+/// The number the pooled space `id`, which `member` sends to the pool,
+/// keeps there: `number`, which `member` took from its spares or the space
+/// held on `member`, unless something else holds it, which gives the space
+/// the smallest free one instead. The spare stops being `member`'s, since
+/// the pool holds it from now on.
+pub(super) fn take_for_pool(
+    tx: &Write<'_>,
+    member: &MemberId,
+    id: &SpaceId,
+    number: SpaceNumber,
+) -> Result<SpaceNumber> {
+    let holders = Holders::read(tx)?;
+    // A machine that has yet to hear its spares numbers nothing itself,
+    // and space 0 is the user's.
+    let unnumbered = number == SpaceNumber::default();
+    let number = match unnumbered || holders.held_elsewhere(member, id, number) {
+        true => holders.smallest_free(),
+        false => number,
+    };
+    tx.execute(
+        "DELETE FROM hub_numbers WHERE number=?1 AND member_id=?2
+            AND space_id IS NULL AND reserved IS NULL",
+        params![number, member],
+    )?;
+    // A return gives up the number the hub kept for the claimer's space.
+    tx.execute(
+        "DELETE FROM hub_numbers WHERE space_id=?1 AND member_id=?2",
+        params![id, member],
+    )?;
+    Ok(number)
+}
+
 /// Drop the new number the hub keeps for `member`'s space `id`, which
 /// ended there or holds another the hub kept for it.
 pub(super) fn release(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {

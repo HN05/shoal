@@ -75,3 +75,70 @@ impl Hub for Alone {
         Absent.repositories_view()
     }
 }
+
+/// A hub that lists `0` as its repositories' view, and is otherwise
+/// [`Alone`].
+pub(crate) struct Viewing(pub(crate) HubView);
+
+impl Hub for Viewing {
+    fn vouched_caller(&self, token: &ScopeToken) -> Option<Caller> {
+        Alone.vouched_caller(token)
+    }
+
+    fn runs_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Alone.runs_elsewhere(id)
+    }
+
+    fn ancestors_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
+        Alone.ancestors_elsewhere(id)
+    }
+
+    fn reached_through_elsewhere<'a>(&'a self, root: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
+        Alone.reached_through_elsewhere(root)
+    }
+
+    fn reaches_elsewhere<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Alone.reaches_elsewhere(caller, id)
+    }
+
+    fn deciders_elsewhere<'a>(&'a self, id: &'a SpaceId, up: bool) -> BoxFuture<'a, Vec<SpaceId>> {
+        Alone.deciders_elsewhere(id, up)
+    }
+
+    fn deciders_from_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        up: bool,
+    ) -> BoxFuture<'a, Vec<SpaceId>> {
+        Alone.deciders_from_elsewhere(id, up)
+    }
+
+    fn permissions_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        repository: Option<&'a RepositoryId>,
+    ) -> BoxFuture<'a, Result<Option<Permissions>>> {
+        Alone.permissions_elsewhere(id, repository)
+    }
+
+    fn space_permissions_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        repository: Option<&'a RepositoryId>,
+    ) -> BoxFuture<'a, Result<Option<Permissions>>> {
+        Alone.space_permissions_elsewhere(id, repository)
+    }
+
+    fn reported_above<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Reported>>> {
+        Alone.reported_above(id)
+    }
+
+    fn repositories_view(&self) -> BoxFuture<'_, Result<Option<HubView>>> {
+        let view = self.0.clone();
+        Box::pin(async move { Ok(Some(view)) })
+    }
+}

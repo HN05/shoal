@@ -315,7 +315,7 @@
         "pooled": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Pooled"
+              "$ref": "#/$defs/PooledSpace"
             },
             {
               "type": "null"
@@ -607,34 +607,6 @@
         }
       },
       "type": "object"
-    },
-    "Pooled": {
-      "properties": {
-        "role": {
-          "$ref": "#/$defs/PooledRole"
-        },
-        "space": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PooledSpace"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "required": [
-        "role"
-      ],
-      "type": "object"
-    },
-    "PooledRole": {
-      "enum": [
-        "waits",
-        "claimed"
-      ],
-      "type": "string"
     },
     "PooledSpace": {
       "properties": {

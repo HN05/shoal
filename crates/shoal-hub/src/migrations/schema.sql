@@ -105,11 +105,6 @@ CREATE TABLE hub_dark_tried (
     PRIMARY KEY (member_id, space_id)
 );
 
-CREATE TABLE hub_pool_steps (
-    space_id TEXT PRIMARY KEY,
-    step TEXT NOT NULL CHECK(step IN ('claiming','claimed','returning','retired'))
-);
-
 CREATE TABLE "hub_ci_job_reruns" (
     run_url TEXT NOT NULL,
     job_id INTEGER NOT NULL,
@@ -189,23 +184,6 @@ CREATE TABLE "hub_user_alerts" (
     PRIMARY KEY(member_id, id)
 );
 
-CREATE TABLE "hub_pool" (
-    space_id TEXT PRIMARY KEY,
-    holder TEXT NOT NULL REFERENCES hub_members(id),
-    pinned TEXT REFERENCES hub_members(id),
-    claimed_by TEXT REFERENCES hub_members(id),
-    claimed_at INTEGER,
-    -- Its holder removed it, or cancelled its launch, after another
-    -- machine claimed it, which that machine then ends.
-    withdrawn INTEGER NOT NULL DEFAULT 0 CHECK(withdrawn IN (0,1)),
-    -- Its claimer started it; the row stays until its holder retires its
-    -- record, so the holder never starts it too.
-    ended INTEGER NOT NULL DEFAULT 0 CHECK(ended IN (0,1)),
-    task TEXT NOT NULL CHECK (json_valid(task)),
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    CHECK ((claimed_by IS NULL) = (claimed_at IS NULL))
-);
-
 CREATE TABLE "hub_queue" (
     seq INTEGER PRIMARY KEY,
     member_id TEXT NOT NULL REFERENCES hub_members(id),
@@ -261,6 +239,32 @@ CREATE TABLE hub_machine_operations (
     created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+CREATE TABLE hub_pool (
+    space_id TEXT PRIMARY KEY,
+    -- The space's number, which the pool holds from the hub's sequence.
+    number INTEGER NOT NULL UNIQUE,
+    -- The machine that claimed it and has yet to confirm that it recorded
+    -- the space.
+    granted_to TEXT REFERENCES hub_members(id),
+    granted_at INTEGER,
+    task TEXT NOT NULL CHECK (json_valid(task)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    CHECK ((granted_to IS NULL) = (granted_at IS NULL))
+);
+
+CREATE TABLE hub_pool_claims (
+    space_id TEXT PRIMARY KEY,
+    step TEXT NOT NULL CHECK(step IN ('claimed','recorded'))
+);
+
+CREATE TABLE hub_pool_receipts (
+    space_id TEXT NOT NULL,
+    member_id TEXT NOT NULL REFERENCES hub_members(id),
+    PRIMARY KEY(space_id, member_id)
+);
+
+CREATE TABLE hub_numbering_spent (number INTEGER PRIMARY KEY);
+
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);
 
 CREATE INDEX hub_alert_numbers_member ON hub_alert_numbers(member_id, spare);
@@ -282,8 +286,6 @@ CREATE INDEX hub_dark_lags_member ON hub_dark_lags(member_id);
 
 CREATE UNIQUE INDEX hub_shared_items_revision ON hub_shared_items(revision);
 
-CREATE INDEX hub_pool_claimed_by ON hub_pool(claimed_by);
-
 CREATE INDEX hub_queue_member ON hub_queue(member_id, seq);
 
 CREATE INDEX hub_queue_expiry ON hub_queue(expires_at);
@@ -301,3 +303,5 @@ CREATE INDEX hub_directory_operations_ages ON hub_directory_operations(created_a
 CREATE INDEX hub_machine_operations_subjects ON hub_machine_operations(subject, kind);
 
 CREATE INDEX hub_machine_operations_ages ON hub_machine_operations(created_at);
+
+CREATE INDEX hub_pool_granted_to ON hub_pool(granted_to);

@@ -208,6 +208,26 @@ pub struct RenamedSpace {
     pub previous_name: SpaceName,
 }
 
+/// What a rename renamed: a machine's space, or a start that waits in the
+/// hub's pool.
+#[derive(Debug)]
+pub enum Renamed {
+    Space(Box<RenamedSpace>),
+    Pooled(Box<crate::hub::pool::PoolAnswer>),
+}
+
+impl TryFrom<crate::protocol::Body> for Renamed {
+    type Error = anyhow::Error;
+
+    fn try_from(body: crate::protocol::Body) -> anyhow::Result<Self> {
+        match body {
+            crate::protocol::Body::RenamedSpace(renamed) => Ok(Self::Space(Box::new(renamed))),
+            crate::protocol::Body::PooledSpace(pooled) => Ok(Self::Pooled(pooled)),
+            body => Err(body.unexpected("RenamedSpace")),
+        }
+    }
+}
+
 /// Something a space links or a workspace holds, for finding that space.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

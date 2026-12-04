@@ -10,7 +10,7 @@ use shoal_client::{alerts, approvals, connection::Connector, launches, spaces, t
 use shoal_protocol::{
     approvals::ProposalDecision,
     launches::{Launch, StartTarget},
-    protocol::AlertTarget,
+    protocol::{AlertTarget, LaunchAnswer},
     space_names::SpaceSelector,
     threads::{NewPost, ThreadNumber},
 };
@@ -86,9 +86,12 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
                 .await?;
         }
         Write::Start(start) => {
-            let launched = launches::launch(connector, launch(start)).await?;
+            let created = match launches::launch(connector, launch(start)).await? {
+                LaunchAnswer::Launched(launched) => launched.space.id,
+                LaunchAnswer::Pooled(pooled) => pooled.space.id,
+            };
             return Ok(Accepted {
-                created: Some(launched.space.id),
+                created: Some(created),
                 ..Accepted::default()
             });
         }

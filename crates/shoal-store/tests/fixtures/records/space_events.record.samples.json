@@ -3108,24 +3108,6 @@
     }
   },
   {
-    "blocker": {
-      "kind": "placement",
-      "name": "it",
-      "reason": "waits",
-      "target": "it"
-    },
-    "cause": "manual",
-    "error": null,
-    "kind": "blocker_cleared",
-    "name": "fix",
-    "repository_id": "repo",
-    "space_id": "work",
-    "worktree": {
-      "branch": "fix",
-      "path": "/work/fix"
-    }
-  },
-  {
     "absorb": {
       "method": "merge",
       "space": {

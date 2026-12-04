@@ -70,6 +70,22 @@ fn a_number_selects_a_space_only_one_other_machine_has() {
     assert!(selected("9").unwrap().is_none());
 }
 
+/// A pooled space is found as the hub lists it, so its commands go to the
+/// hub, which answers them from the pool's row.
+#[test]
+fn a_selector_finds_a_space_that_waits_in_the_hubs_pool() {
+    let mut view = view();
+    view.directory.pooled.push(
+        serde_json::from_value(json!({
+            "machine": "m-hub", "id": "pooled", "number": 7, "name": "pooled",
+            "status": "queued", "pooled": true, "reported_at": 0,
+        }))
+        .unwrap(),
+    );
+    let found = view.selected(&SpaceSelector::parse("7").unwrap()).unwrap();
+    assert_eq!(found.map(|listed| listed.space.id.as_str()), Some("pooled"));
+}
+
 #[test]
 fn a_listed_space_names_its_machine_or_else_its_id() {
     let view = view();

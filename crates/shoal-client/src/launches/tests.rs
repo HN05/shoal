@@ -3,6 +3,7 @@ use crate::test_daemon::{Connect as _, code, queued_plan};
 use shoal_daemon::test_daemon::{TestDaemon, fake};
 use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
 use shoal_protocol::model::Workspace;
+use shoal_protocol::protocol::LaunchAnswer;
 use shoal_protocol::protocol::{
     ErrorCode, WorkspaceMethod,
     operations::{OperationSpec, QueuedLaunch},
@@ -30,7 +31,11 @@ async fn a_launch_in_a_workspace_queues_its_worker_on_the_launchs_task() {
         Started::Worker => launched,
         _ => panic!("expected a worker: {launched:?}"),
     };
-    let send = |connector, launch| async move { crate::launches::launch(connector, launch).await };
+    let send = |connector, launch| async move {
+        crate::launches::launch(connector, launch)
+            .await
+            .and_then(LaunchAnswer::launched)
+    };
     let queued = worker(send(&app, launch(&parent, Some("probe"))).await.unwrap());
     assert_eq!(queued.space.id, parent.id);
     let entry = queued.entry.unwrap();
@@ -77,7 +82,10 @@ async fn a_launch_opens_a_new_workspace_and_prepares_it() {
         agent: Some("probe".into()),
         ..workspace_launch(&daemon, "new")
     };
-    let launched = crate::launches::launch(&app, launch).await.unwrap();
+    let launched = crate::launches::launch(&app, launch)
+        .await
+        .and_then(LaunchAnswer::launched)
+        .unwrap();
     let Started::Preparing { operation, .. } = &launched.start else {
         panic!("expected a workspace: {launched:?}");
     };
@@ -111,7 +119,10 @@ async fn a_launch_that_starts_now_waits_for_none_of_its_blockers() {
         ..workspace_launch(&daemon, "now")
     };
     let app = daemon.connector();
-    let launched = crate::launches::launch(&app, launch).await.unwrap();
+    let launched = crate::launches::launch(&app, launch)
+        .await
+        .and_then(LaunchAnswer::launched)
+        .unwrap();
     let Started::Preparing { operation, .. } = launched.start else {
         panic!("expected a workspace: {launched:?}");
     };
@@ -186,7 +197,10 @@ async fn an_app_starts_a_chat_whose_agent_the_daemon_resolves() {
         "[agent]\ndefault = \"probe\"\n[agents.probe]\ncommand = [\"true\"]\n",
     )
     .await;
-    let started = (crate::launches::launch(&app, start())).await.unwrap();
+    let started = (crate::launches::launch(&app, start()))
+        .await
+        .and_then(LaunchAnswer::launched)
+        .unwrap();
     let [launched] = launched_chats(&daemon).await.try_into().unwrap();
     assert_eq!(launched.agent, "probe");
     assert_eq!(launched.mode, Some(shoal_protocol::model::chat_mode()));
@@ -227,7 +241,10 @@ async fn a_scoped_app_starts_chats_below_its_own_space() {
     let launch = |launch| crate::launches::launch(&agent, launch);
     let outside = start(Some(SpaceSelector::id(&other.id)));
     assert!(launch(outside).await.is_err());
-    let launched = launch(start(None)).await.unwrap();
+    let launched = launch(start(None))
+        .await
+        .and_then(LaunchAnswer::launched)
+        .unwrap();
     // The daemon records it below the caller.
     let parent = launched.space.parent.as_ref().map(|parent| &parent.id);
     assert_eq!(parent, Some(&parent_id));

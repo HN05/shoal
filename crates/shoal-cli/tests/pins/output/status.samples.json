@@ -1722,12 +1722,6 @@
             "target": "target 5"
           },
           {
-            "kind": "placement",
-            "name": "Plan",
-            "reason": "reason 5",
-            "target": "target 5"
-          },
-          {
             "kind": "issue",
             "name": "laptop",
             "reason": "reason 1",
@@ -3621,12 +3615,6 @@
           },
           {
             "kind": "setup",
-            "name": "Plan",
-            "reason": "reason 5",
-            "target": "target 5"
-          },
-          {
-            "kind": "placement",
             "name": "Plan",
             "reason": "reason 5",
             "target": "target 5"
@@ -9855,6 +9843,713 @@
       },
       "status": "updating",
       "worktree": {}
+    }
+  },
+  {
+    "machine": {
+      "availability": {
+        "availability": "always_on",
+        "percent": 5,
+        "reason": "connected"
+      },
+      "capacity": {
+        "heavy_free": 5,
+        "heavy_waiting": 5,
+        "light_free": true,
+        "paused": 5,
+        "repositories": [
+          {
+            "default_agent": "claude",
+            "modes": [
+              {
+                "label": "planned",
+                "name": "worker",
+                "repository": true,
+                "weight": "heavy",
+                "worktree": true
+              },
+              {
+                "name": "chat",
+                "repository": false,
+                "weight": "light",
+                "worktree": false
+              }
+            ],
+            "origin": "git.example.com/owner/repo"
+          },
+          {
+            "agents": [
+              "agents 3"
+            ],
+            "demand": {
+              "busy_seconds": 6,
+              "heavy_waiting": 6
+            },
+            "origin": "git.example.com/owner/repo"
+          }
+        ]
+      },
+      "connected": true,
+      "exclusive": {
+        "busy_seconds": 5,
+        "heavy_waiting": 5,
+        "repositories": []
+      },
+      "hub": true,
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "joined_at": 1795900120,
+      "kind": "machine",
+      "last_seen": 1795900120,
+      "name": "Plan",
+      "number": 101,
+      "unreported": {
+        "error": "cannot read memory: no such file",
+        "failed": "measure"
+      },
+      "version": "0.22.2"
+    },
+    "pooled": true,
+    "space": {
+      "approvals": [
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": 1795900060,
+          "decider": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+          "gate": {
+            "state": "deciding"
+          },
+          "item": 1,
+          "key": "a1b2",
+          "lifetime": "lease",
+          "name": "resource/repo/00eafea7-b7de-49a0-8a62-de4a346b4466/devices",
+          "number": "3.1",
+          "operation": "op-1",
+          "reason": "Run the UI tests",
+          "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+          "routed": true,
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "space_removed": true,
+          "specification": {
+            "definition": {
+              "capacity": 2,
+              "reason": "Two phones",
+              "resources": {
+                "iphone": {
+                  "approval_lifetime": "lease",
+                  "capacity": 1,
+                  "kind": "semaphore",
+                  "reason": null,
+                  "repo": "shoal",
+                  "requires_approval": true
+                }
+              }
+            },
+            "member": "iphone",
+            "mode": "permit",
+            "repository": {
+              "id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+              "path": "/src/shoal"
+            }
+          },
+          "status": "approved",
+          "target": "resource/repo/00eafea7-b7de-49a0-8a62-de4a346b4466/devices",
+          "url": "https://git.example.com/owner/repo/issues/12",
+          "warnings": [
+            "Attached no files"
+          ]
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 2,
+          "lifetime": "lease",
+          "name": "resource/global/builds",
+          "number": "3.2",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "definition": {
+              "capacity": 1,
+              "reason": null,
+              "resources": {
+                "checkout": {
+                  "approval_lifetime": "lease",
+                  "capacity": 1,
+                  "kind": "repo",
+                  "reason": null,
+                  "requires_approval": true
+                },
+                "lock": {
+                  "approval_lifetime": "lease",
+                  "capacity": 1,
+                  "kind": "rwlock",
+                  "reason": null,
+                  "requires_approval": true
+                }
+              }
+            },
+            "member": "lock",
+            "mode": "read"
+          },
+          "status": "denied",
+          "target": "resource/global/builds"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "gate": {
+            "state": "allowed"
+          },
+          "item": 3,
+          "lifetime": "lease",
+          "name": "resource/global/builds",
+          "number": "3.3",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "definition": {
+              "capacity": 1,
+              "reason": null,
+              "resources": {}
+            },
+            "member": "lock",
+            "mode": "write"
+          },
+          "status": "pending",
+          "target": "resource/global/builds"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "gate": {
+            "error": "the port is taken",
+            "state": "unapplied"
+          },
+          "item": 4,
+          "lifetime": "lease",
+          "name": "port/web",
+          "number": "3.4",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "env": "PORT",
+            "on_conflict": "auto",
+            "preferred": 8080,
+            "range": [
+              8000,
+              9000
+            ]
+          },
+          "status": "outdated",
+          "target": "port/web"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "gate": {
+            "reason": "the space is gone",
+            "state": "unjudged"
+          },
+          "item": 5,
+          "lifetime": "workspace",
+          "name": "port/api",
+          "number": "3.5",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "env": "API_PORT",
+            "on_conflict": "suggest",
+            "preferred": null,
+            "range": [
+              9000,
+              9100
+            ]
+          },
+          "status": "withdrawn",
+          "target": "port/api"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "gate": {
+            "reason": "it erases data",
+            "rule": "clean",
+            "state": "escalated"
+          },
+          "item": 6,
+          "lifetime": "lease",
+          "name": "simulator",
+          "number": "3.6",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "clean": false,
+            "profile": {
+              "approval_lifetime": "workspace",
+              "device": "iPhone 16",
+              "requires_approval": true,
+              "runtime": "iOS 18.2"
+            }
+          },
+          "status": "pending",
+          "target": "simulator"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 7,
+          "lifetime": "lease",
+          "name": "secret/token",
+          "number": "3.7",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "tools": [
+              "gh"
+            ],
+            "value": "literal"
+          },
+          "status": "pending",
+          "target": "secret/token"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 8,
+          "lifetime": "lease",
+          "name": "secret/token",
+          "number": "3.8",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "tools": [
+              "gh"
+            ],
+            "value": {
+              "env": "GH_TOKEN"
+            }
+          },
+          "status": "pending",
+          "target": "secret/token"
+        }
+      ],
+      "chat_modes": [
+        {
+          "given": {},
+          "mode": "mode 2"
+        },
+        {
+          "given": {}
+        }
+      ],
+      "hidden": true,
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "items": [
+        {
+          "role": "assigned",
+          "url": "https://git.example.com/team/repo/issues/7"
+        },
+        {
+          "role": "assigned",
+          "url": "https://git.example.com/team/repo/pulls/12"
+        }
+      ],
+      "machine": "Plan",
+      "mode": "mode 2",
+      "name": "Plan",
+      "number": 5,
+      "parent": "parent 2",
+      "permissions": {
+        "admin": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "deny"
+        },
+        "issue_open": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "parent",
+          "value": "gate"
+        },
+        "limits": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "parent",
+          "value": "deny"
+        },
+        "pr_open": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "parent",
+          "value": "gate"
+        },
+        "triggers": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
+          "value": "direct"
+        }
+      },
+      "pooled": true,
+      "progress": {
+        "current": 5,
+        "status": "status 2",
+        "steps": [],
+        "updated_at": 1795900120
+      },
+      "reported_at": 1795900120,
+      "repository": {
+        "name": "Plan"
+      },
+      "resumable": "saved",
+      "running": "running 2",
+      "status": "working",
+      "task": "seed_build",
+      "threads": [
+        {
+          "created_at": 1795900120,
+          "finding": {
+            "review": 5,
+            "severity": "blocker"
+          },
+          "holder": {
+            "kind": "user"
+          },
+          "id": 5,
+          "item": 5,
+          "kind": "question",
+          "name": "Plan",
+          "number": "5.5",
+          "opener": "user",
+          "opener_space": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+          },
+          "posts": [
+            {
+              "alert": {
+                "id": 12,
+                "seq": 75
+              },
+              "answer": {
+                "action": "action 2"
+              },
+              "code": [
+                {
+                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                  "id": 5,
+                  "latest": {
+                    "path": "/home/user/src/repo-2/path"
+                  },
+                  "original": {
+                    "path": "/home/user/src/repo-2/path"
+                  },
+                  "space": {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+                  },
+                  "state": "outdated"
+                },
+                {
+                  "id": 6,
+                  "latest": {
+                    "path": "/home/user/src/repo-3/path"
+                  },
+                  "original": {
+                    "path": "/home/user/src/repo-3/path"
+                  },
+                  "snippet": "snippet 3",
+                  "space": {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+                  },
+                  "state": "unchanged"
+                }
+              ],
+              "created_at": 1795900120,
+              "files": [
+                {
+                  "id": 5,
+                  "name": "Plan",
+                  "path": "/home/user/src/repo-2/path",
+                  "space": "Plan"
+                },
+                {
+                  "id": 6,
+                  "machine": "fix-login",
+                  "name": "fix-login",
+                  "space": "fix-login",
+                  "title": "title 3"
+                }
+              ],
+              "forwarded_to": {
+                "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+                "kind": "space"
+              },
+              "id": 5,
+              "sender": "space",
+              "side": "opener",
+              "space": {
+                "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+              },
+              "text": "text 2",
+              "ui": {}
+            },
+            {
+              "created_at": 1795900180,
+              "id": 6,
+              "in_chat": true,
+              "sender": "shoal",
+              "text": "text 3"
+            },
+            {
+              "answer": {
+                "action": "action 4",
+                "post": 7,
+                "values": {
+                  "key4": "value 4"
+                }
+              },
+              "created_at": 1795900240,
+              "id": 7,
+              "sender": "space",
+              "side": "holder",
+              "text": "text 4"
+            }
+          ],
+          "resolution": {
+            "by": "shoal",
+            "by_space": "by_space 2",
+            "outcome": "withdrawn",
+            "resolved_at": 1795900120
+          },
+          "space": "Plan",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+          "space_number": 5
+        },
+        {
+          "created_at": 1795900180,
+          "held": true,
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+            "kind": "space"
+          },
+          "id": 6,
+          "item": 6,
+          "kind": "request",
+          "name": "fix-login",
+          "number": "6.6",
+          "opener": "user",
+          "space": "fix-login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "space_number": 6,
+          "working": true
+        },
+        {
+          "created_at": 1795900240,
+          "finding": {
+            "review": 7
+          },
+          "holder": {
+            "kind": "user"
+          },
+          "id": 7,
+          "item": 7,
+          "kind": "review",
+          "name": "laptop",
+          "number": "7.7",
+          "opener": "space",
+          "resolution": {
+            "by": "space",
+            "cause": "completion",
+            "outcome": "closed",
+            "resolved_at": 1795900240
+          },
+          "space": "laptop",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+          "space_number": 7
+        },
+        {
+          "created_at": 1795900300,
+          "finding": {
+            "severity": "should-fix"
+          },
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+            "kind": "space"
+          },
+          "id": 8,
+          "item": 8,
+          "kind": "review",
+          "name": "Plan",
+          "number": "8.8",
+          "opener": "shoal",
+          "resolution": {
+            "by": "shoal",
+            "issue": "issue 5",
+            "outcome": "deferred",
+            "resolved_at": 1795900300
+          },
+          "space": "Plan",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+          "space_number": 8
+        },
+        {
+          "created_at": 1795900360,
+          "finding": {
+            "severity": "nit"
+          },
+          "holder": {
+            "kind": "user"
+          },
+          "id": 9,
+          "item": 9,
+          "kind": "question",
+          "name": "fix-login",
+          "number": "9.9",
+          "opener": "user",
+          "resolution": {
+            "by": "user",
+            "of": {
+              "item": 9,
+              "number": "9.9",
+              "space_number": 9
+            },
+            "outcome": "duplicate",
+            "resolved_at": 1795900360
+          },
+          "space": "fix-login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+          "space_number": 9
+        },
+        {
+          "created_at": 1795900420,
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+            "kind": "space"
+          },
+          "id": 10,
+          "item": 10,
+          "kind": "request",
+          "name": "laptop",
+          "number": "10.10",
+          "opener": "space",
+          "resolution": {
+            "by": "space",
+            "outcome": "answered",
+            "resolved_at": 1795900420
+          },
+          "space": "laptop",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+          "space_number": 10
+        },
+        {
+          "created_at": 1795900480,
+          "holder": {
+            "kind": "user"
+          },
+          "id": 11,
+          "item": 11,
+          "kind": "review",
+          "name": "Plan",
+          "number": "11.11",
+          "opener": "shoal",
+          "resolution": {
+            "by": "shoal",
+            "outcome": "done",
+            "resolved_at": 1795900480
+          },
+          "space": "Plan",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+          "space_number": 11
+        },
+        {
+          "created_at": 1795900540,
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
+            "kind": "space"
+          },
+          "id": 12,
+          "item": 12,
+          "kind": "question",
+          "name": "fix-login",
+          "number": "12.12",
+          "opener": "user",
+          "resolution": {
+            "by": "user",
+            "outcome": "fixed",
+            "resolved_at": 1795900540
+          },
+          "space": "fix-login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
+          "space_number": 12
+        }
+      ],
+      "unfinished": {
+        "branch": "3814-pin-json",
+        "pr": "https://git.example.com/owner/repo/pulls/14",
+        "stack": [
+          "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca"
+        ],
+        "started_at": 1795900000
+      },
+      "unsent_since": 5
     }
   }
 ]

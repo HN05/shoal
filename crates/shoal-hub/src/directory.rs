@@ -31,13 +31,55 @@ mod tickets;
 
 pub(super) use records::{forget, listed_spaces, listed_under, owner};
 
-/// Record that `member` claims the space `id`, as for an import.
+/// Record that `member` claims the space `id`, as for an import or a
+/// pooled start it recorded.
 pub(crate) fn claim_space(
     tx: &shoal_store::Write<'_>,
     member: &MemberId,
     id: &SpaceId,
 ) -> Result<()> {
     records::claim(tx, member, id)
+}
+
+/// Drop `member`'s claim of the space `id`, which it will not record.
+pub(crate) fn release_space_claim(
+    tx: &shoal_store::Write<'_>,
+    member: &MemberId,
+    id: &SpaceId,
+) -> Result<()> {
+    records::take_claim(tx, id, member).map(drop)
+}
+
+/// Keep `number` for the pooled space `id`, which `member` claimed and
+/// recorded, until `member` lists the space.
+pub(crate) fn keep_number_for_claim(
+    tx: &shoal_store::Write<'_>,
+    member: &MemberId,
+    id: &SpaceId,
+    number: SpaceNumber,
+) -> Result<()> {
+    numbers::keep_for_pooled_claim(tx, member, id, number)
+}
+
+/// Whether a machine other than `member` records the space `id`: the
+/// directory lists it there, or the hub keeps its number for that machine.
+pub(crate) fn recorded_elsewhere(
+    tx: &rusqlite::Connection,
+    member: &MemberId,
+    id: &SpaceId,
+) -> Result<bool> {
+    numbers::recorded_elsewhere(tx, member, id)
+}
+
+/// The number the pooled space `id` keeps, which `member` sends to the
+/// pool numbered `number`.
+pub(crate) fn take_number_for_pool(
+    tx: &shoal_store::Write<'_>,
+    member: &MemberId,
+    id: &SpaceId,
+    number: SpaceNumber,
+) -> Result<SpaceNumber> {
+    numbers::take_for_pool(tx, member, id, number)
 }
 
 /// What a machine holds of the spaces it has not, which it reports with
@@ -183,18 +225,21 @@ impl Hub {
             spaces,
             conflicts,
             kept,
+            pooled: self.listed_pooled().await?,
             ..Directory::default()
         })
     }
 
-    /// The directory this daemon keeps as the hub without its spaces: its
-    /// machines and the repositories each registers.
+    /// The directory this daemon keeps as the hub without the machines'
+    /// spaces: its machines, the repositories each registers and the starts
+    /// that wait in its pool.
     pub(super) async fn local_repositories(&self, daemon: &dyn Daemon) -> Result<Directory> {
         let machines = self.local_machines(daemon).await?;
         let repositories = self.store.read(repositories::read).await?;
         Ok(Directory {
             machines,
             repositories,
+            pooled: self.listed_pooled().await?,
             ..Directory::default()
         })
     }

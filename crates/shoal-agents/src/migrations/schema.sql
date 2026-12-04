@@ -15,14 +15,6 @@ CREATE TABLE "space_sleep" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "agent_queue_blockers" (
-    entry_id TEXT NOT NULL REFERENCES agent_queue(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL
-        CHECK(kind IN ('space','launch','issue','pr','ci_run','setup','placement')),
-    target TEXT NOT NULL,
-    PRIMARY KEY(entry_id, kind, target)
-);
-
 CREATE TABLE execution_registrations (
     execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK (json_valid(record))
@@ -191,10 +183,18 @@ CREATE TABLE execution_stop_requests (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);
+CREATE TABLE "agent_queue_blockers" (
+    entry_id TEXT NOT NULL REFERENCES agent_queue(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL
+        CHECK(kind IN ('space','launch','issue','pr','ci_run','setup')),
+    target TEXT NOT NULL,
+    PRIMARY KEY(entry_id, kind, target)
+);
 
 CREATE INDEX reply_times_space ON reply_times(space_id, id);
 
 CREATE INDEX agent_operations_subjects ON agent_operations(subject, kind);
 
 CREATE INDEX agent_operations_ages ON agent_operations(created_at);
+
+CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);

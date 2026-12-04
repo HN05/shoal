@@ -26,7 +26,9 @@ use crate::{
     daemon::Daemon,
     log,
     refusal::{Reason, Refusal},
-    routing::{Routed, files_stay_here, frames, kept_elsewhere, listed_elsewhere, refusal},
+    routing::{
+        Routed, files_stay_here, frames, kept_elsewhere, listed_elsewhere, pooled_in, refusal,
+    },
 };
 
 /// A request for a space this machine has none of, as its caller sent it.
@@ -103,7 +105,7 @@ impl Hub {
     /// routes: this daemon's own routing on the hub, else this machine's link
     /// to it. None when no other machine has the space, or the hub cannot be
     /// asked.
-    async fn forward_routed(
+    pub(crate) async fn forward_routed(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceSelector,
@@ -207,7 +209,8 @@ impl Hub {
     }
 
     /// The other joined machine whose space `selector` names, as the hub's
-    /// directory lists it; none on a machine in no hub.
+    /// directory lists it, or the hub's machine for a space that waits in
+    /// its pool; none on a machine in no hub.
     pub async fn machine_of(
         &self,
         daemon: &dyn Daemon,
@@ -216,7 +219,10 @@ impl Hub {
         let Some((own, directory)) = self.hub_directory(daemon).await? else {
             return Ok(None);
         };
-        listed_elsewhere(&directory, &own, selector)
+        match listed_elsewhere(&directory, &own, selector)? {
+            Some(found) => Ok(Some(found)),
+            None => Ok(pooled_in(&directory, selector)),
+        }
     }
 
     /// The other joined machine that keeps what `keeps` says of the removed

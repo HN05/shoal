@@ -15,6 +15,7 @@ use super::super::{
 };
 use crate::model::Queues;
 use crate::protocol::{Body, Operation, QueueMethod};
+use crate::refusal::{Reason, Refusal};
 use crate::state::QueueKind;
 use shoal_agents::queue::commands::{CommandRequest, admit_command};
 use shoal_protocol::protocol::RetryStart;
@@ -147,6 +148,14 @@ pub(super) async fn handle(
                 .set_priority(&**manager, caller, &space, priority)
                 .await?,
         ),
+        // The hub answers it while the space waits in its pool; a machine
+        // that records the space has claimed it, so it waits no more.
+        QueueMethod::CancelPooled { space } => {
+            let message = format!(
+                "space {space} no longer waits in the hub's pool: a machine claimed it; remove it with shoal rm"
+            );
+            return Err(Refusal::new(Reason::NotFound, message).into());
+        }
     }))
 }
 
@@ -179,7 +188,7 @@ async fn on_entry_machine(
 impl Checked for QueueMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::SetPriority { .. } => Some(TargetCheck::Space),
+            Self::SetPriority { .. } | Self::CancelPooled { .. } => Some(TargetCheck::Space),
             Self::QueueAgent { .. } | Self::AdmitCommand { .. } => Some(TargetCheck::Workspace),
             Self::ListQueue
             | Self::ListQueueEverywhere
@@ -212,7 +221,9 @@ impl Scoped for QueueMethod {
             QueueMethod::ListQueue
             | QueueMethod::ListQueueEverywhere
             | QueueMethod::QueueRemove { .. } => None,
-            QueueMethod::SetPriority { space, .. } => Some(space),
+            QueueMethod::SetPriority { space, .. } | QueueMethod::CancelPooled { space } => {
+                Some(space)
+            }
             QueueMethod::AdmitCommand {
                 space,
                 command,

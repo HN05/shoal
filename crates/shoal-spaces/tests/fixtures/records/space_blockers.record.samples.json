@@ -37,12 +37,6 @@
     "target": "t"
   },
   {
-    "kind": "placement",
-    "name": "n",
-    "reason": "r",
-    "target": "t"
-  },
-  {
     "kind": "issue",
     "name": "https://example.com/o/r/issues/1",
     "reason": "waits",

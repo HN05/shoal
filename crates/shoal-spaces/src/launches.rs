@@ -4,7 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
 use shoal_protocol::launches::{Launch, LaunchSource};
-use shoal_protocol::protocol::Launched;
+use shoal_protocol::protocol::{LaunchAnswer, Launched};
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
 
@@ -41,19 +41,21 @@ impl Spaces {
         mut launch: Launch,
         source: LaunchSource,
         caller: &Caller,
-    ) -> Result<Launched> {
+    ) -> Result<LaunchAnswer> {
         self.launch_given_spaces(&**daemon, &mut launch, caller)
             .await?;
-        let mut placement = match self
+        let placement = match self
             .launch_where_placed(&**daemon, &mut launch, caller)
             .await?
         {
-            placement::Placed::Elsewhere(launched) => return Ok(launched),
+            placement::Placed::Elsewhere(launched) => {
+                return Ok(LaunchAnswer::Launched(Box::new(launched)));
+            }
+            placement::Placed::Pooled(pooled) => return Ok(LaunchAnswer::Pooled(pooled)),
             placement::Placed::Here(here) => here,
         };
         let forwarded = launch.forwarded.is_some();
         let held = carried_commits(&launch);
-        let pool = placement.pool.take();
         let mut launched =
             (self.launch_here(daemon, launch, source, caller).await).map(|mut launched| {
                 placement.report(&mut launched);
@@ -61,9 +63,6 @@ impl Spaces {
             });
         if let Ok(launched) = &mut launched {
             (self.add_tree_elsewhere(&**daemon, &mut launched.space)).await;
-        }
-        if let (Some(pool), Ok(launched)) = (pool, &mut launched) {
-            self.pool_recorded(&**daemon, pool, launched, caller).await;
         }
         // A pending worktree that starts from them keeps them from here.
         if let Some((origin, commits)) = &held {
@@ -76,7 +75,7 @@ impl Spaces {
         if forwarded && let Ok(launched) = &launched {
             daemon.hub().listed(&launched.space.id).await;
         }
-        launched
+        launched.map(|launched| LaunchAnswer::Launched(Box::new(launched)))
     }
 
     async fn launch_here(

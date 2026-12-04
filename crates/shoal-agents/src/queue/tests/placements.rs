@@ -1,15 +1,10 @@
-use shoal_protocol::launches::PooledRole;
-
 use super::*;
-use crate::queue::{Readiness, placements::PooledStart, store::QueueLifecycle};
+use crate::queue::{placements::PooledStart, store::QueueLifecycle};
 use shoal_store::transitions::Transition;
 
-/// Queue the agent of the new `workspace` as a pooled start in `role`.
-async fn pooled(fixture: &Fixture, workspace: &Workspace, role: PooledRole) -> QueueEntry {
-    let launch = QueuedLaunch {
-        pooled: Some(role),
-        ..QueuedLaunch::new("claude".parse().unwrap())
-    };
+/// Queue the agent of the new `workspace`, as a claimed start does.
+async fn claimed(fixture: &Fixture, workspace: &Workspace) -> QueueEntry {
+    let launch = QueuedLaunch::new("claude".parse().unwrap());
     let space = fixture.space(&workspace.id);
     (fixture.agents)
         .queue_start_agent(&*fixture.daemon, (&space, true), launch, (None, Vec::new()))
@@ -24,91 +19,48 @@ async fn stands(fixture: &Fixture, workspace: &Workspace) -> Option<PooledStart>
 }
 
 #[tokio::test]
-async fn a_pooled_start_waits_for_a_claim_and_its_release_sends_it_to_admission() {
+async fn a_claimed_start_stands_queued_while_its_launch_waits() {
     let fixture = Fixture::new().await;
     let child = fixture.workspace("child").await;
-    let entry = pooled(&fixture, &child, PooledRole::Waits).await;
-    assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Waits));
-    let readiness = fixture
-        .agents
-        .opening_readiness(&*fixture.daemon, &child.id);
-    assert!(
-        matches!(readiness.await.unwrap(), Some(Readiness::Waiting(_))),
-        "the preparation waits for the claim too"
-    );
-    fixture.agents.release_placement(&child.id).await.unwrap();
-    assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Preparing));
-    let id = entry.id.clone();
-    let at_once: bool = (fixture.agents.store)
-        .read(move |db| {
-            let record = crate::queue::store::record::get(db, &id)?;
-            Ok(record.is_some_and(|record| record.entry().starts_at_once))
-        })
-        .await
-        .unwrap();
-    assert!(!at_once, "the claim leaves its admission to the queue");
+    claimed(&fixture, &child).await;
+    assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Queued));
 }
 
 #[tokio::test]
-async fn a_pooled_start_names_the_pool_and_refuses_to_start_now() {
+async fn a_space_without_a_launch_or_an_agent_is_unqueued_and_none_stands_without_it() {
     let fixture = Fixture::new().await;
     let child = fixture.workspace("child").await;
-    let entry = pooled(&fixture, &child, PooledRole::Waits).await;
-    let listed = (fixture.agents.queue_entries(&*fixture.daemon))
-        .await
-        .unwrap()
-        .into_iter()
-        .find(|listed| listed.id == entry.id)
-        .unwrap();
-    assert_eq!(listed.blockers, ["its setup", "the hub's pool"]);
-    let refusal = (fixture.agents)
-        .queue_start(&*fixture.daemon, entry.id.as_str(), false)
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refusal.contains("is blocked by its setup and the hub's pool"),
-        "{refusal}"
-    );
-}
-
-#[tokio::test]
-async fn a_claimed_start_prepares_without_waiting_for_a_claim() {
-    let fixture = Fixture::new().await;
-    let child = fixture.workspace("child").await;
-    pooled(&fixture, &child, PooledRole::Claimed).await;
-    assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Preparing));
-}
-
-#[tokio::test]
-async fn a_space_without_its_launch_has_started_and_none_stands_without_the_space() {
-    let fixture = Fixture::new().await;
-    let child = fixture.workspace("child").await;
-    assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Started));
+    assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Unqueued));
     let gone = SpaceId::from("gone".to_owned());
     assert_eq!(fixture.agents.pooled_start(&gone).await.unwrap(), None);
 }
 
 #[tokio::test]
-async fn a_pooled_chats_launch_waits_for_a_claim_too() {
+async fn a_running_setup_is_no_started_agent_but_an_agent_execution_is() {
     let fixture = Fixture::new().await;
-    let chat = fixture.stopped_chat("talk", "chat", None).await;
-    let launch = QueuedLaunch {
-        pooled: Some(PooledRole::Waits),
-        ..QueuedLaunch::new("claude".parse().unwrap())
+    let child = fixture.workspace("child").await;
+    let id = child.id.clone();
+    let record = move |name: &str, agent: Option<&str>| {
+        let mut execution = shoal_protocol::test_support::execution(name, id.as_str());
+        execution.agent = agent.map(Into::into);
+        execution
     };
-    let space = fixture.space(&chat);
-    (fixture.agents)
-        .queue_start_agent(
-            &*fixture.daemon,
-            (&space, false),
-            launch,
-            (None, Vec::new()),
-        )
+    let setup = record("setup", None);
+    (fixture.agents.store)
+        .write(move |db| seeds::execution(db, &setup))
         .await
         .unwrap();
-    let stands = fixture.agents.pooled_start(&chat).await.unwrap();
-    assert_eq!(stands, Some(PooledStart::Waits));
+    assert_eq!(
+        stands(&fixture, &child).await,
+        Some(PooledStart::Unqueued),
+        "a return goes on while setup runs"
+    );
+    let agent = record("agent", Some("claude"));
+    (fixture.agents.store)
+        .write(move |db| seeds::execution(db, &agent))
+        .await
+        .unwrap();
+    assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Started));
 }
 
 #[tokio::test]
@@ -140,15 +92,10 @@ async fn a_repository_at_its_limit_has_no_room_for_a_claim() {
 }
 
 #[tokio::test]
-async fn a_held_claim_waits_for_a_claim_again_but_one_admitted_stays_admitted() {
+async fn an_admitted_launch_stands_queued_until_its_agent_starts() {
     let fixture = Fixture::new().await;
-    let child = fixture.workspace("child").await;
-    pooled(&fixture, &child, PooledRole::Claimed).await;
-    let held = fixture.agents.hold_placement(&child.id).await.unwrap();
-    assert!(held);
-    assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Waits));
     let admitted = fixture.workspace("admitted").await;
-    let entry = pooled(&fixture, &admitted, PooledRole::Claimed).await;
+    let entry = claimed(&fixture, &admitted).await;
     let id = entry.id.clone();
     (fixture.agents.store)
         .write(move |db| {
@@ -159,10 +106,33 @@ async fn a_held_claim_waits_for_a_claim_again_but_one_admitted_stays_admitted() 
         })
         .await
         .unwrap();
-    let held = fixture.agents.hold_placement(&admitted.id).await.unwrap();
-    assert!(!held, "the queue admitted it, so it stays here");
-    assert_eq!(
-        stands(&fixture, &admitted).await,
-        Some(PooledStart::Preparing)
-    );
+    assert_eq!(stands(&fixture, &admitted).await, Some(PooledStart::Queued));
+}
+
+/// A stop that saved the agent of a pooled start leaves no execution, and
+/// its start still stands as started: the space is no cut-off recording.
+#[tokio::test]
+async fn an_agent_a_stop_saved_stands_as_started() {
+    use crate::execution::recovery::LastSession;
+    let fixture = Fixture::new().await;
+    let child = fixture.workspace("child").await;
+    let last = LastSession {
+        narrowing: Default::default(),
+        mode: "worker".into(),
+        model: Default::default(),
+        execution: "agent".into(),
+        agent: "claude".into(),
+        session: Some("s1".into()),
+        moved: false,
+        copied: None,
+        origin: None,
+        stop: None,
+        turn: None,
+        converted: false,
+        handoff: None,
+    };
+    (fixture.agents.save_last_session(&child.id, last))
+        .await
+        .unwrap();
+    assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Started));
 }

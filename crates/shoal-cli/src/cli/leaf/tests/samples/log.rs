@@ -361,7 +361,6 @@ fn progress(log: &mut Log) {
             {"done": true, "name": "Reproduce"},
             {"blockers": [
                 blocked(json!({"kind": "setup"})),
-                blocked(json!({"kind": "placement"})),
             ], "done": false, "name": "Fix"},
         ],
         "updated_at": 1795900100,

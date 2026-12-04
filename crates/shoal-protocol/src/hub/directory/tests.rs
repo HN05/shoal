@@ -36,6 +36,7 @@ fn a_view_larger_than_a_frame_arrives_in_pages_whole() {
             conflicts: Vec::new(),
             repositories: Vec::new(),
             kept: Vec::new(),
+            pooled: Vec::new(),
         },
         below_elsewhere: vec![(
             shoal_ids::space_ids::SpaceId::from("here".to_owned()),
@@ -95,6 +96,7 @@ fn a_space_whose_threads_fill_more_than_a_frame_arrives_whole() {
             conflicts: Vec::new(),
             repositories: Vec::new(),
             kept: Vec::new(),
+            pooled: Vec::new(),
         },
         below_elsewhere: Vec::new(),
     };
@@ -207,4 +209,24 @@ fn lists_and_pickers_show_a_hidden_space_only_when_asked() {
     };
     assert_eq!(shown(HiddenSpaces::Left), ["notes"]);
     assert_eq!(shown(HiddenSpaces::Shown), ["notes", "seed"]);
+}
+
+#[test]
+fn a_view_carries_the_spaces_that_wait_in_the_pool() {
+    let hub = MemberId::from("hub".to_owned());
+    let pooled = crate::test_support::pooled_task("pooled", 4, "laptop", (None, 0))
+        .listed(&hub, crate::time::UnixTime::from_seconds(0));
+    let view = HubView {
+        machine: MemberId::from("desk".to_owned()),
+        directory: Directory {
+            pooled: vec![pooled],
+            ..Directory::default()
+        },
+        below_elsewhere: Vec::new(),
+    };
+    let back = HubView::from_parts(view.into_parts()).unwrap().unwrap();
+    let ids: Vec<&str> = (back.directory.pooled.iter())
+        .map(|listed| listed.space.id.as_str())
+        .collect();
+    assert_eq!(ids, ["pooled"]);
 }

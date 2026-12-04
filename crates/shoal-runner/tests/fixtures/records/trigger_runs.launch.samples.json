@@ -153,19 +153,8 @@
     "key": "issue-12",
     "launch": {
       "pooled": {
-        "role": "claimed",
-        "space": {
-          "id": "space-7",
-          "number": 7
-        }
-      }
-    }
-  },
-  {
-    "key": null,
-    "launch": {
-      "pooled": {
-        "role": "waits"
+        "id": "space-7",
+        "number": 7
       }
     }
   }

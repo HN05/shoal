@@ -895,3 +895,38 @@ async fn a_disposable_chat_is_refused_before_it_ends() {
             .is_some()
     );
 }
+
+/// A cut-off recording's space, discarded to record it again, unless an
+/// agent was queued there since.
+async fn discards_cut_off(queued: bool) -> (Fixture, crate::model::Space, Result<()>) {
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
+        supplied.alone();
+        if queued {
+            supplied.queue_records = Box::new(crate::stand_in::queue_records::Launching);
+        }
+    })
+    .await;
+    let chat = manager.chat("cut-off", "chat", None, None).await;
+    let discarded = manager
+        .spaces
+        .discard_cut_off_pooled(&*manager, &chat.id)
+        .await;
+    (manager, chat, discarded)
+}
+
+/// The reservation reads the queue, so a launch queued before it keeps the
+/// space.
+#[tokio::test]
+async fn a_cut_off_space_whose_agent_was_queued_since_stays() {
+    let (manager, chat, discarded) = discards_cut_off(true).await;
+    let error = format!("{:#}", discarded.unwrap_err());
+    assert!(error.contains("the space stays"), "{error}");
+    assert!(manager.spaces.find_space(&chat.id).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn a_cut_off_space_without_an_agent_is_discarded() {
+    let (manager, chat, discarded) = discards_cut_off(false).await;
+    discarded.unwrap();
+    assert!(manager.spaces.find_space(&chat.id).await.unwrap().is_none());
+}

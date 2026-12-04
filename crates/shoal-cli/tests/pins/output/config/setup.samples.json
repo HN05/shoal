@@ -331,12 +331,6 @@
             "target": "target 5"
           },
           {
-            "kind": "placement",
-            "name": "Plan",
-            "reason": "reason 5",
-            "target": "target 5"
-          },
-          {
             "kind": "issue",
             "name": "laptop",
             "reason": "reason 1",
@@ -517,8 +511,7 @@
     "start": {
       "kind": "preparing",
       "reused": true
-    },
-    "unplaced": true
+    }
   },
   {
     "entry": {
@@ -840,12 +833,6 @@
           },
           {
             "kind": "setup",
-            "name": "Plan",
-            "reason": "reason 5",
-            "target": "target 5"
-          },
-          {
-            "kind": "placement",
             "name": "Plan",
             "reason": "reason 5",
             "target": "target 5"
@@ -4125,12 +4112,6 @@
             "name": "Plan",
             "reason": "reason 5",
             "target": "target 5"
-          },
-          {
-            "kind": "placement",
-            "name": "Plan",
-            "reason": "reason 5",
-            "target": "target 5"
           }
         ],
         "current": 3,
@@ -4555,12 +4536,6 @@
             "name": "Plan",
             "reason": "reason 5",
             "target": "target 5"
-          },
-          {
-            "kind": "placement",
-            "name": "Plan",
-            "reason": "reason 5",
-            "target": "target 5"
           }
         ],
         "current": 3,
@@ -4868,5 +4843,103 @@
         "name": "fix-login"
       }
     }
+  },
+  {
+    "placement": {
+      "agent": "claude",
+      "machine": "fix-login",
+      "name": "fix-login",
+      "policy": "local",
+      "reason": "heavy_slot",
+      "skipped": [
+        {
+          "name": "fix-login",
+          "why": "no_repository"
+        },
+        {
+          "name": "laptop",
+          "why": "no_agent"
+        },
+        {
+          "name": "laptop",
+          "why": "no_mode"
+        },
+        {
+          "name": "Plan",
+          "why": "undescribed"
+        },
+        {
+          "name": "fix-login",
+          "why": "away"
+        },
+        {
+          "name": "laptop",
+          "why": "paused"
+        }
+      ],
+      "unanswered": "no_placer",
+      "waits": true
+    },
+    "space": {
+      "id": "5f0c3c1e-8b8a-4c2b-9a51-3a1c0d6f2e7a",
+      "name": "Fix login retries",
+      "number": 7,
+      "repository": {
+        "name": "repo",
+        "origin": "example.com/owner/repo",
+        "url": "https://example.com/owner/repo"
+      }
+    },
+    "warnings": [
+      "the hub skipped a machine"
+    ]
+  },
+  {
+    "placement": {
+      "agent": "claude",
+      "machine": "fix-login",
+      "name": "fix-login",
+      "policy": "local",
+      "reason": "heavy_slot",
+      "skipped": [
+        {
+          "name": "fix-login",
+          "why": "no_repository"
+        },
+        {
+          "name": "laptop",
+          "why": "no_agent"
+        },
+        {
+          "name": "laptop",
+          "why": "no_mode"
+        },
+        {
+          "name": "Plan",
+          "why": "undescribed"
+        },
+        {
+          "name": "fix-login",
+          "why": "away"
+        },
+        {
+          "name": "laptop",
+          "why": "paused"
+        }
+      ],
+      "unanswered": "no_placer",
+      "waits": true
+    },
+    "space": {
+      "id": "5f0c3c1e-8b8a-4c2b-9a51-3a1c0d6f2e7a",
+      "name": "Fix login retries",
+      "number": 7,
+      "repository": {
+        "name": "repo"
+      }
+    },
+    "warnings": [
+      "the hub skipped a machine"
+    ]
   }
 ]

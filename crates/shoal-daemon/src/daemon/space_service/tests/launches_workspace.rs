@@ -2,6 +2,7 @@ use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
 use crate::daemon::test_support::{global_config, manager, repository};
 use shoal_protocol::launches::{ItemChoice, Launch, LaunchSource, StartTarget};
+use shoal_protocol::protocol::LaunchAnswer;
 
 /// A registered repository whose remote is a forge's, which Shoal never
 /// reaches, and an agent that starts without limits.
@@ -54,7 +55,8 @@ async fn a_workspace_on_an_unread_issue_is_refused() {
             LaunchSource::Manual,
             Caller::root(),
         ))
-        .await;
+        .await
+        .and_then(LaunchAnswer::launched);
 
         assert!(refused.is_err());
     }

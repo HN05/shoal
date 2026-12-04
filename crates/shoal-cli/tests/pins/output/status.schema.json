@@ -609,8 +609,7 @@
         "issue",
         "pr",
         "ci_run",
-        "setup",
-        "placement"
+        "setup"
       ],
       "type": "string"
     },
@@ -4034,6 +4033,9 @@
             }
           ]
         },
+        "pooled": {
+          "type": "boolean"
+        },
         "progress": {
           "anyOf": [
             {
@@ -6268,6 +6270,9 @@
       "properties": {
         "machine": {
           "$ref": "#/$defs/Member"
+        },
+        "pooled": {
+          "type": "boolean"
         },
         "space": {
           "$ref": "#/$defs/Listed"

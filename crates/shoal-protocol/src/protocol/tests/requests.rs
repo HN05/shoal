@@ -195,6 +195,7 @@ const REQUESTS: &[&str] = &[
     r#"{"queue_fail":{"entry":"q1","error":"no agent"}}"#,
     r#"{"queue_retry":{"entry":"q1","start":"here"}}"#,
     r#"{"set_priority":{"space":"fix","priority":75}}"#,
+    r#"{"cancel_pooled":{"space":"fix"}}"#,
     r#"{"admit_command":{"space":"fix","command":{"named":"test"},"now":true,"admit_as":"after_stop"}}"#,
     // Demos.
     r#"{"list_demos":{"workspace":null}}"#,

@@ -1,6 +1,6 @@
 //! Removing, absorbing and restoring spaces.
 use anyhow::{Context as _, Result};
-use shoal_protocol::removal::{RemovalResult, SpaceRemovalCheck, UnsavedWork};
+use shoal_protocol::removal::{RemovalChecked, RemovalResult, UnsavedWork};
 
 use crate::connection::{Daemon, Prepared, pages, request};
 use shoal_protocol::space_names::SpaceSelector;
@@ -12,7 +12,7 @@ use shoal_protocol::{
     transfer::Carrying,
 };
 
-pub fn check(space: SpaceSelector, include_changes: bool) -> Prepared<Box<SpaceRemovalCheck>> {
+pub fn check(space: SpaceSelector, include_changes: bool) -> Prepared<RemovalChecked> {
     Prepared::new(RemovalMethod::CheckRemoval {
         space,
         include_changes,

@@ -10,7 +10,7 @@ use crate::{
 use std::borrow::Cow;
 
 use shoal_protocol::hub::placement::{Decision, Unanswered, missing_agent};
-use shoal_protocol::protocol::{self as launches, Launched};
+use shoal_protocol::protocol::{self as launches, Launched, PooledLaunch};
 use shoal_schedule::placement::{Reason, SkippedBy, snapshot::Lifetime};
 
 pub(in crate::cli::commands) fn report_started<C: Prints<Started>>(
@@ -64,29 +64,46 @@ pub(in crate::cli::commands) fn report_queued_in<C: Prints<Started>>(
     Ok(0)
 }
 
-/// Where the hub placed the start of `decision`, or that it waits
-/// `unplaced` in the hub's pool, with the machines it skipped.
+/// Where the hub placed the start of `decision`, with the machines it
+/// skipped.
 pub(in crate::cli::commands) fn report_placement<C: Prints<Started>>(
     ctx: &CommandContext<C>,
     decision: &Decision,
-    unplaced: bool,
 ) -> Result<()> {
-    let first = match unplaced {
-        true => UNPLACED.to_owned(),
-        false => placed(decision),
+    let text = placement_text(placed(decision), decision);
+    ctx.emit(&text, Started::Placement(decision.clone()))
+}
+
+/// That the start `pooled` waits in the hub's pool, with the machines its
+/// placement skipped and what starting it warned of.
+pub(in crate::cli::commands) fn report_pooled<C: Prints<Started>>(
+    ctx: &CommandContext<C>,
+    pooled: PooledLaunch,
+) -> Result<i32> {
+    crate::cli::commands::links::print_warnings(&pooled.warnings);
+    let space = &pooled.space;
+    let first = format!("Space {} {} {UNPLACED}", space.number, space.name);
+    let text = match &pooled.placement {
+        Some(decision) => placement_text(first, decision),
+        None => first,
     };
-    let text = std::iter::once(first)
+    ctx.emit(&text, Started::Pooled(pooled))?;
+    Ok(0)
+}
+
+/// `first`, then a line for each machine `decision` skipped.
+fn placement_text(first: String, decision: &Decision) -> String {
+    std::iter::once(first)
         .chain(decision.skipped.iter().map(|skipped| {
             let why = skipped_why(skipped.why, decision.agent.as_deref());
             format!("Skipped machine {}: {why}", skipped.name)
         }))
         .collect::<Vec<_>>()
-        .join("\n");
-    ctx.emit(&text, Started::Placement(decision.clone()))
+        .join("\n")
 }
 
 /// What a start that waits in the hub's pool reports first.
-const UNPLACED: &str = "No machine has room now, so the start waits in the hub's pool";
+const UNPLACED: &str = "waits in the hub's pool: no machine has room now";
 
 fn placed(decision: &Decision) -> String {
     let unanswered =

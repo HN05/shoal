@@ -23,10 +23,7 @@ impl ForgeAccess {
                 BlockerKind::Issue => LinkKind::Issue,
                 BlockerKind::Pr => LinkKind::Pr,
                 BlockerKind::CiRun => LinkKind::Ci,
-                BlockerKind::Space
-                | BlockerKind::Launch
-                | BlockerKind::Setup
-                | BlockerKind::Placement => continue,
+                BlockerKind::Space | BlockerKind::Launch | BlockerKind::Setup => continue,
             };
             // The blockers table keeps each target as the text it was
             // recorded with, which a forge blocker's URL is read from here.

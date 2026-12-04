@@ -5,7 +5,7 @@
 use crate::cli::context::CommandContext;
 use crate::client::output::starts;
 use anyhow::{Result, ensure};
-use shoal_protocol::protocol::{Launched, Started};
+use shoal_protocol::protocol::{LaunchAnswer, Launched, Started};
 
 use crate::cli::commands::{links, preparation, sessions};
 
@@ -24,8 +24,10 @@ pub(in crate::cli::commands) async fn start<C: super::Starts>(
     if !ctx.on_terminal() {
         return super::attach::send(ctx, sending, (false, None), None).await;
     }
-    let launched = super::attach::launch_claimed(ctx, sending).await?;
-    attach_launched(ctx, launched).await
+    match super::attach::launch_claimed(ctx, sending).await? {
+        LaunchAnswer::Launched(launched) => attach_launched(ctx, *launched).await,
+        LaunchAnswer::Pooled(pooled) => super::reports::report_pooled(ctx, *pooled),
+    }
 }
 
 /// Attach this terminal to the agent `launched` started on another machine,

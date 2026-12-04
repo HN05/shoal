@@ -32,8 +32,9 @@ fn the_smallest_free_number_skips_what_any_holder_holds() {
         copies: vec![holding("laptop", "a", 3)],
         kept: vec![kept(2, "desk", None, None)],
         reserved: vec![(member("laptop"), SpaceNumber::new(4))],
+        pooled: vec![("pooled".to_owned().into(), SpaceNumber::new(5))],
     };
-    assert_eq!(holders.smallest_free(), SpaceNumber::new(5));
+    assert_eq!(holders.smallest_free(), SpaceNumber::new(6));
 }
 
 #[test]
@@ -103,4 +104,16 @@ fn the_hub_replaces_what_it_keeps_for_a_machine_that_holds_it_without_a_listed_s
             kept(3, "laptop", None, None)
         ]
     );
+}
+
+#[test]
+fn a_pooled_space_holds_its_number_against_every_other_space() {
+    let holders = Holders {
+        pooled: vec![("pooled".to_owned().into(), SpaceNumber::new(7))],
+        ..Holders::default()
+    };
+    let other = "other".to_owned().into();
+    assert!(holders.held_elsewhere(&member("desk"), &other, SpaceNumber::new(7)));
+    let own = "pooled".to_owned().into();
+    assert!(!holders.held_elsewhere(&member("desk"), &own, SpaceNumber::new(7)));
 }

@@ -1,5 +1,6 @@
 //! The pool: a heavy start that no machine starts now waits unplaced at the
-//! hub, and the first machine with room claims it.
+//! hub, whose pool keeps its only record, and the first machine with room
+//! claims it.
 use std::fs;
 
 use serde_json::Value;
@@ -9,7 +10,7 @@ use super::{
     routing::{ready_at, scope_of},
     support::{
         fixture::{Base, home},
-        git, git_with_identity, install_test_script, printed, queued_entries,
+        git, git_with_identity, install_test_script, printed,
         wait::wait_for,
         zmx,
     },
@@ -140,6 +141,17 @@ fn listed_on(machines: &Machines, name: &str, machine: &str) -> Value {
     })
 }
 
+/// The space `name` as the hub lists it while it waits in the pool, which
+/// no machine records.
+fn listed_pooled(machines: &Machines, name: &str) -> Value {
+    wait_for("the space in the pool", || {
+        let listed = machines.hub.ok(&["list"]);
+        (listed.as_array().unwrap().iter())
+            .find(|space| space["name"] == name && space["pooled"] == true)
+            .cloned()
+    })
+}
+
 /// The ID of the agent's space `name`, once its agent runs on the server.
 fn running_on_server(machines: &Machines, name: &str) -> String {
     wait_for("the agent running on the server", || {
@@ -178,10 +190,6 @@ fn a_heavy_start_some_machine_starts_now_goes_there_at_once() {
     let placed = placement(&shown);
     assert_eq!(placed["machine"], machines.server_id.as_str(), "{placed}");
     assert!(placed["waits"].is_null(), "{placed}");
-    assert!(
-        !shown.iter().any(|shown| shown["unplaced"] == true),
-        "{shown:?}"
-    );
     listed_on(&machines, "child", &machines.server_id);
     assert_eq!(pooled(&machines), 0);
 }
@@ -192,11 +200,8 @@ fn a_start_waits_unplaced_until_a_machine_frees_a_slot_and_claims_it() {
     let held = full(&machines);
     let shown = started(&machines, &["--branch", "child"]);
     assert_eq!(placement(&shown)["waits"], true, "{shown:?}");
-    // The hub's own machine holds its record, without a worktree, while it
-    // waits.
-    let waiting = listed_on(&machines, "child", &hub_machine(&machines.hub));
-    let waits = waiting["preparation_waits"].to_string();
-    assert!(waits.contains("the hub's pool"), "{waiting}");
+    // No machine records it while it waits: the pool keeps its only record.
+    let waiting = listed_pooled(&machines, "child");
     assert_eq!(pooled(&machines), 1);
     machines.server.ok(&["stop", &held]);
     let claimed = listed_on(&machines, "child", &machines.server_id);
@@ -217,17 +222,13 @@ fn an_unplaced_start_survives_a_hub_restart_and_queue_cancel_takes_it_out() {
     full(&machines);
     let shown = started(&machines, &["--branch", "child"]);
     assert_eq!(placement(&shown)["waits"], true, "{shown:?}");
-    let waiting = listed_on(&machines, "child", &hub_machine(&machines.hub));
+    let waiting = listed_pooled(&machines, "child");
     machines.hub.restart();
     assert_eq!(pooled(&machines), 1);
-    let queue = queued_entries(machines.hub.ok(&["queue"]));
+    let queue = machines.hub.ok(&["queue"]);
     let id = waiting["id"].as_str().unwrap();
-    let entry = (queue.as_array().unwrap().iter())
-        .find(|entry| entry["space_id"] == id)
-        .unwrap_or_else(|| panic!("{queue}"))
-        .clone();
-    let blockers = entry["blockers"].to_string();
-    assert!(blockers.contains("the hub's pool"), "{entry}");
+    let listed = (queue["pooled"].as_array().unwrap().iter()).any(|space| space["id"] == id);
+    assert!(listed, "{queue}");
     let number = waiting["number"].to_string();
     machines.hub.ok(&["queue", "cancel", &number]);
     wait_for("the cancelled start out of the pool", || {
@@ -244,62 +245,7 @@ fn a_start_goes_on_on_the_callers_machine_while_its_hub_does_not_answer() {
     command.args(["start", clone.to_str().unwrap(), "--agent", "pi"]);
     let started = server.output(command.args(["--branch", "alone", "--json"]));
     assert!(started.status.success(), "{}", printed(&started));
-    let shown = serde_json::Deserializer::from_slice(&started.stdout).into_iter::<Value>();
-    let unplaced = shown
-        .map(Result::unwrap)
-        .any(|shown| shown["unplaced"] == true);
-    assert!(!unplaced, "{}", printed(&started));
     let listed = server.ok(&["list"]);
     let alone = (listed.as_array().unwrap().iter()).find(|space| space["name"] == "alone");
     assert!(alone.is_some(), "{listed}");
-}
-
-/// Who claimed the pooled start of the space `id`, and who holds it.
-fn claim_of(machines: &Machines, id: &str) -> (Option<String>, String) {
-    let database = machines.hub.root.path().join("state/state.db");
-    shoal_store::test_support::open_database(&database)
-        .unwrap()
-        .query_row(
-            "SELECT claimed_by, holder FROM hub_pool WHERE space_id=?1",
-            [id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .unwrap()
-}
-
-#[test]
-fn a_machine_that_pauses_gives_back_its_claim_and_another_machine_claims_it() {
-    // Setup waits while the marker exists, so a claimed start prepares
-    // until its machine pauses.
-    let marker = tempfile::tempdir().unwrap();
-    let held = marker.path().join("hold");
-    let setup = format!(
-        "#!/bin/sh\nfor i in $(seq 600); do [ -e '{}' ] || exit 0; sleep 0.1; done\n",
-        held.display()
-    );
-    let machines = machines_with(Some(&setup));
-    let running = full(&machines);
-    fs::write(&held, "").unwrap();
-    let shown = started(&machines, &["--branch", "child"]);
-    assert_eq!(placement(&shown)["waits"], true, "{shown:?}");
-    let waiting = listed_on(&machines, "child", &hub_machine(&machines.hub));
-    let id = waiting["id"].as_str().unwrap().to_owned();
-    machines.server.ok(&["stop", &running]);
-    wait_for("the server's claim", || {
-        let (claimer, _) = claim_of(&machines, &id);
-        (claimer.as_deref() == Some(machines.server_id.as_str())).then_some(())
-    });
-    machines.server.ok(&["pause"]);
-    // Setup ends, and the paused server starts no agent.
-    fs::remove_file(&held).unwrap();
-    wait_for("the claim given back", || {
-        let given_back = claim_of(&machines, &id) == (None, machines.server_id.clone());
-        given_back.then_some(())
-    });
-    machines
-        .hub
-        .ok(&["config", "set", "machine.max_heavy_agents", "1"]);
-    let hub = hub_machine(&machines.hub);
-    let claimed = listed_on(&machines, "child", &hub);
-    assert_eq!(claimed["number"], waiting["number"], "{claimed}");
 }

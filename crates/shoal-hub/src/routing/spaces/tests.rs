@@ -192,6 +192,26 @@ fn a_space_is_found_on_other_machines_than_the_asker_s_only() {
 }
 
 #[test]
+fn a_pooled_space_is_found_under_the_hub_s_machine_whoever_asks() {
+    let mut directory = directory();
+    let pooled = json!({
+        "machine": "desk", "id": "waiting", "number": 7, "name": "waiting",
+        "kind": "chat", "status": "queued", "parent": "coordinator", "reported_at": 0,
+        "pooled": true,
+    });
+    directory
+        .pooled
+        .push(serde_json::from_value(pooled).unwrap());
+    let seven = SpaceSelector::Number(7.into());
+    let (machine, listed) = pooled_in(&directory, &seven).unwrap();
+    assert_eq!(machine.name, "desk");
+    assert_eq!(listed.space.id, SpaceId::from("waiting".to_owned()));
+    let desk = MemberId::from("desk".to_owned());
+    assert!(listed.away_from(&desk), "no machine runs a pooled space");
+    assert!(pooled_in(&directory, &SpaceSelector::Number(2.into())).is_none());
+}
+
+#[test]
 fn a_space_several_other_machines_list_is_refused() {
     let directory = directory();
     let nine = SpaceSelector::Number(9.into());
@@ -209,6 +229,7 @@ fn a_reported_status_too_large_for_a_frame_arrives_in_frames_that_fit() {
     let reported = Body::ReportedStatus(Box::new(ReportedStatus {
         space: listed,
         machine,
+        pooled: false,
     }));
     let frames = frames(reported).unwrap();
     assert!(frames.len() > 1, "the status fits one frame");

@@ -1,0 +1,81 @@
+use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_schedule::priority::Priority;
+
+use crate::stand_in::Fixture;
+
+/// A machine whose claim of each pooled start a crash cut off, with a chat
+/// of its.
+async fn unsettled() -> (Fixture, crate::model::Space) {
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |supplied| {
+        supplied.alone();
+        supplied.pool_records = Box::new(crate::stand_in::pool_records::Unsettled);
+    })
+    .await;
+    let chat = manager.chat("pooled", "chat", None, None).await;
+    (manager, chat)
+}
+
+fn refused<T: std::fmt::Debug>(result: anyhow::Result<T>) {
+    let error = format!("{:#}", result.unwrap_err());
+    assert!(error.contains("recorded again"), "{error}");
+}
+
+/// A recording run again would replace the name.
+#[tokio::test]
+async fn an_unsettled_pooled_space_keeps_its_name() {
+    let (manager, chat) = unsettled().await;
+    let name = SpaceName::parse("renamed").unwrap();
+    let selector = SpaceSelector::id(&chat.id);
+    refused(manager.spaces.rename_space(&selector, &name).await);
+    let space = manager.spaces.space_by_id(&chat.id).await.unwrap();
+    assert_eq!(space.name.as_str(), "pooled");
+}
+
+/// A recording run again would replace the priority.
+#[tokio::test]
+async fn an_unsettled_pooled_space_keeps_its_priority() {
+    let (manager, chat) = unsettled().await;
+    refused(
+        manager
+            .spaces
+            .change_priority(&chat.id, Priority::URGENT)
+            .await,
+    );
+    assert_eq!(
+        manager.spaces.priority_set_on(&chat.id).await.unwrap(),
+        None
+    );
+}
+
+/// A move would take the space a recording run again replaces, which
+/// would then run its start twice.
+#[tokio::test]
+async fn an_unsettled_pooled_space_stays_unmoved() {
+    let (manager, chat) = unsettled().await;
+    let file = manager.root.path().join("pooled.shoal");
+    let selector = SpaceSelector::id(&chat.id);
+    let all = crate::removal::UnsavedWork::All;
+    let carrying = crate::transfer::Carrying::Subtree;
+    let moved = manager
+        .move_to_file(&selector, all, file.clone(), &carrying)
+        .await;
+    refused(moved.map(|_| ()));
+    assert!(!file.exists(), "no package was written");
+    assert!(manager.spaces.space_by_id(&chat.id).await.is_ok());
+}
+
+/// A new space records the priority it starts at, though its claim is yet
+/// to settle: the claim records it.
+#[tokio::test]
+async fn a_new_space_records_its_priority_while_its_claim_settles() {
+    let (manager, chat) = unsettled().await;
+    (manager
+        .spaces
+        .give_priority(&chat.id, Some(Priority::URGENT)))
+    .await
+    .unwrap();
+    assert_eq!(
+        manager.spaces.priority_set_on(&chat.id).await.unwrap(),
+        Some(Priority::URGENT)
+    );
+}

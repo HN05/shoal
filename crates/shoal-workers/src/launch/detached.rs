@@ -194,7 +194,6 @@ fn report_session(
         }),
         machine: None,
         placement: None,
-        unplaced: false,
     };
     let message = format!(
         "Started {} {} session in {} (execution {}, pid {}); open it in {}\nOutput: {}{}",

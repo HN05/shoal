@@ -24,7 +24,7 @@ pub(super) fn blockers() -> Vec<Blocker> {
         serde_json::json!({"kind": "pr", "target": pr, "name": pr, "reason": "waits",
             "lookup_failed": "503"}),
     ];
-    for kind in ["space", "launch", "ci_run", "setup", "placement"] {
+    for kind in ["space", "launch", "ci_run", "setup"] {
         samples.push(serde_json::json!({"kind": kind, "target": "t", "name": "n", "reason": "r"}));
     }
     let assigned = "https://example.com/o/r/issues/42";

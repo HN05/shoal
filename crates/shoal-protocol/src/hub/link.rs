@@ -515,8 +515,9 @@ pub enum Call {
     /// The directory of every machine's spaces. Answered with
     /// [`Reply::Directory`].
     Directory,
-    /// The directory's machines and the repositories each registers,
-    /// without their spaces. Answered with [`Reply::Directory`].
+    /// The directory's machines, the repositories each registers and the
+    /// starts that wait in the pool, without the machines' spaces. Answered
+    /// with [`Reply::Directory`].
     Repositories,
     /// The machine that owns the space `space`, if any, and none while the
     /// caller claims it. Answered with [`Reply::Owner`].
@@ -533,30 +534,34 @@ pub enum Call {
     RankJob {
         request: shoal_schedule::placement::snapshot::Request,
     },
-    /// Keep `task` in the hub's pool, with the calling machine as its
-    /// holder, in place of what the pool had of it, until a machine claims
-    /// it. Answered with [`Reply::Delivered`].
-    Pool { task: super::pool::PooledTask },
+    /// Keep `task` in the hub's pool, as the only record of its space,
+    /// until a machine claims it: a new start, or one its claimer returns,
+    /// in place of what the pool had of it while no other machine claims
+    /// it. Answered with [`Reply::Pooled`] and the number the hub keeps for
+    /// the space.
+    Pool { task: Box<super::pool::PooledTask> },
     /// The pooled tasks the calling machine may claim, each with how long
     /// it holds back its claim. Answered with [`Reply::Claimable`].
     Claimable,
     /// The calling machine's claim of the pooled task of `space`, which
-    /// takes it out of the pool. Answered with [`Reply::TaskClaimed`] and
-    /// the task, none once another machine claimed it or it left the pool.
+    /// grants it the task until it confirms it recorded the space. Answered
+    /// with [`Reply::TaskClaimed`] and the task, none once another machine
+    /// claimed it or it left the pool.
     ClaimTask { space: SpaceId },
-    /// Return the task of `space`, which the calling machine claimed but
-    /// cannot start, to the pool, with the caller as its holder. Answered
-    /// with [`Reply::Delivered`].
-    Unclaim { space: SpaceId },
-    /// Take the task of `space` out of the pool: its claimer started it, or
-    /// its holder cancelled or removed it before a claim. Answered with
+    /// The calling machine's word that it is done with the task it was
+    /// granted, which the hub then drops: it `recorded` the task's space,
+    /// whose number the hub keeps for it until it lists the space, or it
+    /// refused the start and records nothing. Answered with
     /// [`Reply::Delivered`].
-    Unpool { space: SpaceId },
-    /// Withdraw the task of `space`, which the calling machine holds and
-    /// removed, or whose launch it cancelled, after another machine claimed
-    /// it, which then ends it there. Answered with [`Reply::Delivered`].
-    Withdraw { space: SpaceId },
-    /// Every pooled task, claimed or not. Answered with [`Reply::Pool`].
+    Confirm { space: SpaceId, recorded: bool },
+    /// The calling machine's word that it sends the task of `space` to the
+    /// pool no more, which drops the pool's receipt of its sends. Answered
+    /// with [`Reply::Delivered`].
+    Sent { space: SpaceId },
+    /// The tasks granted to the calling machine that it has yet to
+    /// confirm. Answered with [`Reply::Pool`].
+    Grants,
+    /// Every pooled task, granted or not. Answered with [`Reply::Pool`].
     PoolEntries,
     /// A machine's claim of `space`, which it imports, so that its report
     /// of the space takes the ID over. A claim with a move's `ticket` is
@@ -692,9 +697,8 @@ impl Call {
             | Self::Owner { space }
             | Self::Claim { space, .. }
             | Self::ClaimTask { space }
-            | Self::Unclaim { space }
-            | Self::Unpool { space }
-            | Self::Withdraw { space }
+            | Self::Confirm { space, .. }
+            | Self::Sent { space }
             | Self::Settle { space, .. } => Some(space.clone()),
             Self::Pool { task } => Some(task.space.clone()),
             Self::Forward { request, .. }
@@ -733,6 +737,7 @@ impl Call {
             | Self::Place { .. }
             | Self::RankJob { .. }
             | Self::Claimable
+            | Self::Grants
             | Self::PoolEntries
             | Self::App { .. }
             | Self::Share { .. }
@@ -779,6 +784,7 @@ pub enum Reply {
     Placed(Option<super::placement::Decision>),
     Ranked(usize),
     Claimed(Option<SpaceNumber>),
+    Pooled(SpaceNumber),
     Claimable(Vec<super::pool::Claimable>),
     TaskClaimed(Option<Box<super::pool::PooledTask>>),
     Pool(Vec<super::pool::PoolEntry>),

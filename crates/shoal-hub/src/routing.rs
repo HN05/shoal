@@ -21,7 +21,7 @@ use crate::{
 
 mod spaces;
 
-pub(crate) use spaces::{Routed, frames, kept_elsewhere, listed_elsewhere, refusal};
+pub(crate) use spaces::{Routed, frames, kept_elsewhere, listed_elsewhere, pooled_in, refusal};
 
 impl Hub {
     /// The answer to `request`, which the member `from` forwards to the
@@ -133,11 +133,12 @@ impl Hub {
         from: &MemberId,
         told: Told,
     ) -> Result<Reply> {
-        let own = self.own_member().await?;
-        let Some(owner) = self.local_space_owner(daemon, &told.above, &own).await? else {
-            bail!("the hub lists no space {} to pass the event to", told.above);
+        let told = self.past_pool(told).await?;
+        let machine = match told.above.is_root() {
+            // The user's alert stays on the hub's machine.
+            true => self.own_machine(daemon).await?,
+            false => self.told_owner(daemon, &told.above).await?,
         };
-        let machine = owner.machine;
         let held = Held {
             sender: from.clone(),
             sender_space: None,
@@ -148,6 +149,15 @@ impl Hub {
             call: Call::Tell { told },
         };
         self.send_or_hold(daemon, &machine, held, true).await
+    }
+
+    /// The machine that has the space `above`, to which a told event goes.
+    async fn told_owner(&self, daemon: &dyn Daemon, above: &SpaceId) -> Result<Member> {
+        let own = self.own_member().await?;
+        let Some(owner) = self.local_space_owner(daemon, above, &own).await? else {
+            bail!("the hub lists no space {above} to pass the event to");
+        };
+        Ok(owner.machine)
     }
 
     /// Tell the machine `sender` what expired: answered at once for the

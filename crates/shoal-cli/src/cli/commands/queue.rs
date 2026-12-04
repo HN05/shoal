@@ -12,7 +12,7 @@ use crate::cli::{
     context::Context,
     leaf::LeafCommand,
 };
-use crate::client::output::queue::Queue;
+use crate::client::output::queue::{Cancelled, Queue};
 use crate::model::QueueEntry;
 
 /// Its picker starts or cancels the entry picked, which prints that entry.
@@ -28,7 +28,7 @@ impl LeafCommand for QueueStartArgs {
 
 impl LeafCommand for QueueCancelArgs {
     const PATH: &'static [&'static str] = &["queue", "cancel"];
-    type Output = QueueEntry;
+    type Output = Cancelled;
 }
 
 pub(super) async fn run(ctx: Context, args: QueueArgs) -> Result<i32> {

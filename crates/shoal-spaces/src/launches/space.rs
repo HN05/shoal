@@ -184,7 +184,7 @@ impl Spaces {
             parent: self.parent_space_id(daemon, launch.parent.as_ref()).await?,
             priority: launch.priority,
             disposable: launch.disposable,
-            pooled: (launch.pooled.as_ref()).and_then(|pooled| pooled.space.clone()),
+            pooled: launch.pooled.clone(),
         };
         let preparing = Preparing {
             issue: None,
@@ -326,7 +326,6 @@ pub(super) fn agent_request(
         here: launch.here,
         replace: launch.replace,
         source: Some(source),
-        pooled: launch.pooled.as_ref().map(|pooled| pooled.role),
         ..LaunchRequest::new(launch.agent.clone())
     }
 }

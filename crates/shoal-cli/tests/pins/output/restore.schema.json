@@ -341,8 +341,7 @@
         "issue",
         "pr",
         "ci_run",
-        "setup",
-        "placement"
+        "setup"
       ],
       "type": "string"
     },
@@ -2376,9 +2375,6 @@
         "start": {
           "$ref": "#/$defs/Started2"
         },
-        "unplaced": {
-          "type": "boolean"
-        },
         "warnings": {
           "items": {
             "type": "string"
@@ -2793,6 +2789,62 @@
         "external"
       ],
       "type": "string"
+    },
+    "PooledEntry": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name"
+      ],
+      "type": "object"
+    },
+    "PooledLaunch": {
+      "properties": {
+        "placement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Decision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "space": {
+          "$ref": "#/$defs/PooledEntry"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "space"
+      ],
+      "type": "object"
     },
     "PreparationWait": {
       "oneOf": [
@@ -3704,6 +3756,29 @@
     },
     "RepositoryId": {
       "type": "string"
+    },
+    "RepositoryOrigin": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "origin": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
     },
     "Restorable": {
       "properties": {
@@ -4683,6 +4758,9 @@
         },
         {
           "$ref": "#/$defs/Decision"
+        },
+        {
+          "$ref": "#/$defs/PooledLaunch"
         }
       ]
     },

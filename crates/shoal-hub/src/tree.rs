@@ -72,8 +72,8 @@ impl Hub {
     /// machine last learned decides.
     pub async fn runs_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> bool {
         match self.directory_or_known(daemon).await {
-            Ok(Some((machine, directory))) => (directory.spaces.iter())
-                .any(|listed| &listed.space.id == id && listed.machine != machine),
+            Ok(Some((machine, directory))) => (directory.tree_spaces())
+                .any(|listed| &listed.space.id == id && listed.away_from(&machine)),
             Ok(None) => false,
             Err(error) => {
                 log!("hub: could not ask which machine has space {id}: {error:#}");
@@ -201,7 +201,10 @@ impl Hub {
             return Ok(None);
         }
         let listed = match self.hub_directory(daemon).await {
-            Ok(Some((_, directory))) => directory.spaces.into_iter().find(|l| l.space.id == parent),
+            Ok(Some((_, directory))) => directory
+                .tree_spaces()
+                .find(|l| l.space.id == parent)
+                .cloned(),
             _ => None,
         };
         let (name, worktree) = match listed {
@@ -243,7 +246,7 @@ impl Hub {
         let Some((_, directory)) = self.directory_or_known(daemon).await? else {
             bail!("this machine is in no hub that lists space {parent}");
         };
-        let Some(listed) = (directory.spaces.iter()).find(|listed| &listed.space.id == parent)
+        let Some(listed) = (directory.tree_spaces()).find(|listed| &listed.space.id == parent)
         else {
             bail!("parent space {parent} no longer exists");
         };
@@ -340,19 +343,20 @@ impl Hub {
 
     /// What the machine of the space `id`, which another machine runs,
     /// reports of its permissions; none once no machine lists it, as a
-    /// removed parent here leaves the space at the top level. While the hub
+    /// removed parent here leaves the space at the top level. A space that
+    /// waits in the hub's pool caps nothing of its own yet, so its nearest
+    /// space above that a machine runs reports for it. While the hub
     /// cannot be asked, what it last reported stands; a machine that never
     /// read it refuses, rather than leave a space wider than it allows.
     async fn reported_of(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Option<Reported>> {
         let reported = match self.hub_directory(daemon).await {
             Ok(directory) => {
-                let listed = (directory.into_iter())
-                    .flat_map(|(_, directory)| directory.spaces)
-                    .find(|listed| &listed.space.id == id);
+                let directory = directory.map(|(_, directory)| directory);
+                let listed = (directory.as_ref()).and_then(|directory| capping(directory, id));
                 let Some(listed) = listed else {
                     return Ok(None);
                 };
-                let reported = (listed.space.permissions, listed.space.chat_modes);
+                let reported = (listed.space.permissions, listed.space.chat_modes.clone());
                 (self.reported_permissions.lock().unwrap()).insert(id.clone(), reported.clone());
                 reported
             }
@@ -412,8 +416,8 @@ impl Hub {
         let Some((_, directory)) = self.directory_or_known(daemon).await? else {
             return Ok(None);
         };
-        let listed = (directory.spaces.into_iter()).find(|listed| &listed.space.id == id);
-        Ok(listed.and_then(|listed| listed.space.repository))
+        let listed = (directory.tree_spaces()).find(|listed| &listed.space.id == id);
+        Ok(listed.and_then(|listed| listed.space.repository.clone()))
     }
 
     /// The origin other machines know the registered repository `id` by.
@@ -520,9 +524,25 @@ fn awaits_below(directory: &Directory, here: &MemberId, root: &SpaceId) -> bool 
     })
 }
 
+/// The space whose permissions cap the space `id`, as `directory` lists it:
+/// `id` itself, or past the spaces that wait in the hub's pool, the nearest
+/// above them a machine runs; none at the top of the tree.
+fn capping<'a>(directory: &'a Directory, id: &SpaceId) -> Option<&'a Listed> {
+    let mut id = id.clone();
+    // A tree has no more levels than spaces, which bounds a cycle.
+    for _ in 0..=directory.pooled.len() {
+        let listed = (directory.tree_spaces()).find(|listed| listed.space.id == id)?;
+        if !listed.space.pooled {
+            return Some(listed);
+        }
+        id = listed.space.parent.clone()?;
+    }
+    None
+}
+
 /// `first` and the spaces above it in `directory`, nearest first.
 fn chain_from(directory: &Directory, first: SpaceId) -> Vec<SpaceId> {
-    let parents: HashMap<&SpaceId, Option<&SpaceId>> = (directory.spaces.iter())
+    let parents: HashMap<&SpaceId, Option<&SpaceId>> = (directory.tree_spaces())
         .map(|listed| (&listed.space.id, listed.space.parent.as_ref()))
         .collect();
     let mut chain = vec![first];

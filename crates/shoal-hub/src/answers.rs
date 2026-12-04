@@ -166,8 +166,7 @@ impl Hub {
             }
             Call::Pool { task } => {
                 ensure_machine(member)?;
-                self.record_pooled(&member.id, task).await?;
-                Reply::Delivered
+                Reply::Pooled(self.record_pooled(&member.id, *task).await?)
             }
             Call::Claimable => {
                 ensure_machine(member)?;
@@ -178,20 +177,19 @@ impl Hub {
                 let claimed = self.record_task_claim(&member.id, &space).await?;
                 Reply::TaskClaimed(claimed.map(Box::new))
             }
-            Call::Unclaim { space } => {
+            Call::Confirm { space, recorded } => {
                 ensure_machine(member)?;
-                self.record_unclaim(&member.id, &space).await?;
+                self.record_confirmed(&member.id, &space, recorded).await?;
                 Reply::Delivered
             }
-            Call::Unpool { space } => {
+            Call::Sent { space } => {
                 ensure_machine(member)?;
-                self.record_unpooled(&member.id, &space).await?;
+                self.record_sent(&member.id, &space).await?;
                 Reply::Delivered
             }
-            Call::Withdraw { space } => {
+            Call::Grants => {
                 ensure_machine(member)?;
-                self.record_withdrawn(&member.id, &space).await?;
-                Reply::Delivered
+                Reply::Pool(self.granted_to(&member.id).await?)
             }
             Call::PoolEntries => Reply::Pool(self.local_pool_entries().await?),
             Call::Settle {

@@ -117,6 +117,12 @@ pub async fn remove(
     request(daemon, QueueMethod::QueueRemove { entry, machine }).await
 }
 
+/// Take the start of `space` out of the hub's pool while it still waits
+/// there; refused once a machine claimed it.
+pub async fn cancel_pooled(daemon: &impl Daemon, space: SpaceSelector) -> Result<()> {
+    request(daemon, QueueMethod::CancelPooled { space }).await
+}
+
 /// Every joined machine's queue, this machine's first.
 pub async fn everywhere(daemon: &impl Daemon) -> Result<Queues> {
     let parts = pages(daemon, QueueMethod::ListQueueEverywhere).await?;

@@ -121,14 +121,12 @@
   {
     "agent": {
       "agent": "claude",
-      "pooled": "claimed",
       "prompt": null
     },
     "post_setup": true,
     "setup": true,
     "waiting": {
       "agent": "claude",
-      "pooled": "waits",
       "prompt": null
     }
   }

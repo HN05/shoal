@@ -1,0 +1,208 @@
+use std::{collections::HashMap, time::Duration};
+
+use shoal_protocol::{hub::pool::Claimable, test_support::pooled_task};
+use shoal_schedule::{placement::snapshot::Capacity, priority::Priority};
+use tokio::time::Instant;
+
+use super::{Settle, has_room, next_claim, replayed_by, settle};
+use crate::{daemon::PooledStart, pool::claims::Step, time::UnixTime};
+use shoal_ids::space_ids::SpaceId;
+
+#[test]
+fn a_claim_whose_launch_waits_in_the_queue_stays() {
+    for step in [Step::Claimed, Step::Recorded] {
+        assert_eq!(
+            settle(step, Some(PooledStart::Queued)),
+            Settle::Keep,
+            "{step:?}"
+        );
+    }
+}
+
+#[test]
+fn a_claim_a_crash_cut_off_is_forgotten_for_its_grant_to_run_again() {
+    for start in [None, Some(PooledStart::Unqueued)] {
+        let settled = settle(Step::Claimed, start);
+        assert_eq!(settled, Settle::Forget, "{start:?}");
+    }
+}
+
+#[test]
+fn a_recorded_claim_whose_agent_started_or_launch_went_confirms_its_grant() {
+    let started = settle(Step::Claimed, Some(PooledStart::Started));
+    assert_eq!(started, Settle::Settled { recorded: true });
+    for start in [Some(PooledStart::Started), Some(PooledStart::Unqueued)] {
+        let settled = settle(Step::Recorded, start);
+        assert_eq!(settled, Settle::Settled { recorded: true }, "{start:?}");
+    }
+    let removed = settle(Step::Recorded, None);
+    assert_eq!(
+        removed,
+        Settle::Settled { recorded: false },
+        "a removed space keeps no number at the hub"
+    );
+}
+
+fn room(heavy_free: u32, heavy_waiting: u32) -> Capacity {
+    Capacity {
+        heavy_free,
+        heavy_waiting,
+        ..Capacity::default()
+    }
+}
+
+#[test]
+fn a_machine_claims_only_beside_the_heavy_work_it_has_waiting() {
+    assert!(has_room(&room(2, 1)));
+    assert!(!has_room(&room(1, 1)));
+    let paused = Capacity {
+        paused: Some(UnixTime::from_seconds(1)),
+        ..room(2, 0)
+    };
+    assert!(!has_room(&paused));
+}
+
+fn claimable(space: &str, priority: Option<Priority>, queued_at: i64, delay: u64) -> Claimable {
+    Claimable {
+        task: pooled_task(space, 3, "laptop", (priority, queued_at)),
+        delay_seconds: delay,
+    }
+}
+
+#[test]
+fn the_next_claim_is_the_highest_priority_then_the_longest_queued() {
+    let now = Instant::now();
+    let tasks = [
+        claimable("newer", None, 20, 0),
+        claimable("older", None, 10, 0),
+        claimable("urgent", Some(Priority::URGENT), 30, 0),
+    ];
+    let next = next_claim(&tasks, &HashMap::new(), now).unwrap();
+    assert_eq!(next.task.space.as_str(), "urgent");
+    let next = next_claim(&tasks[..2], &HashMap::new(), now).unwrap();
+    assert_eq!(next.task.space.as_str(), "older");
+}
+
+#[test]
+fn a_claim_waits_out_its_delay_from_when_the_machine_first_saw_it() {
+    let now = Instant::now();
+    let tasks = [claimable("pooled", None, 10, 15)];
+    let seen = HashMap::from([(tasks[0].task.space.clone(), now)]);
+    assert!(next_claim(&tasks, &seen, now).is_none());
+    let later = now + Duration::from_secs(15);
+    assert!(next_claim(&tasks, &seen, later).is_some());
+}
+
+#[test]
+fn a_granted_start_runs_unless_an_earlier_run_recorded_it_whole() {
+    use super::{Record, record};
+    assert_eq!(record(Step::Claimed, None), Record::Run);
+    assert_eq!(
+        record(Step::Claimed, Some(PooledStart::Unqueued)),
+        Record::Again
+    );
+    for start in [PooledStart::Queued, PooledStart::Started] {
+        assert_eq!(
+            record(Step::Claimed, Some(start)),
+            Record::Recorded,
+            "{start:?}"
+        );
+    }
+}
+
+#[test]
+fn a_replay_vouches_for_the_priority_the_pool_gave_its_start() {
+    use shoal_protocol::hub::routing::{Vouched, VouchedSpace};
+    let caller = Vouched::Space(VouchedSpace {
+        space: "coordinator".to_owned().into(),
+        everywhere: false,
+        permissions: shoal_protocol::config::permissions::Permissions::of_mode(
+            shoal_protocol::config::permissions::PermissionsConfig::KEY_DEFAULTS,
+        ),
+        granted: None,
+        read_only: false,
+        priority: Priority::NORMAL,
+        agent: None,
+        chat_modes: Vec::new(),
+    });
+    let priority = |caller: Vouched| match caller {
+        Vouched::Space(vouched) => Some(vouched.priority),
+        _ => None,
+    };
+    let raised = replayed_by(caller.clone(), Some(Priority::URGENT));
+    assert_eq!(priority(raised), Some(Priority::URGENT));
+    let lowered = replayed_by(caller.clone(), Some(Priority::LOW));
+    assert_eq!(
+        priority(lowered),
+        Some(Priority::NORMAL),
+        "it keeps its own"
+    );
+    assert_eq!(priority(replayed_by(caller, None)), Some(Priority::NORMAL));
+}
+
+#[test]
+fn a_launch_cancelled_after_it_was_recorded_stays_cancelled() {
+    use super::{Record, record};
+    let unqueued = record(Step::Recorded, Some(PooledStart::Unqueued));
+    assert_eq!(unqueued, Record::Recorded);
+    assert_eq!(record(Step::Recorded, None), Record::Recorded);
+}
+
+#[test]
+fn a_told_event_goes_past_pooled_spaces_to_the_nearest_recorded_one() {
+    use shoal_protocol::hub::pool::PoolEntry;
+    let pooled = |space: &str, parent: Option<&str>| {
+        let mut task = pooled_task(space, 7, "laptop", (None, 10));
+        task.parent = parent.map(|parent| parent.to_owned().into());
+        PoolEntry {
+            task,
+            pooled_at: UnixTime::from_seconds(10),
+            grant: None,
+        }
+    };
+    let id = |id: &str| SpaceId::from(id.to_owned());
+    let entries = [
+        pooled("b", Some("a")),
+        pooled("c", Some("b")),
+        pooled("top", None),
+    ];
+    assert_eq!(super::above_pool(&entries, &id("c")), Some(id("a")));
+    assert_eq!(super::above_pool(&entries, &id("a")), Some(id("a")));
+    assert_eq!(
+        super::above_pool(&entries, &id("top")),
+        None,
+        "space 0 takes it"
+    );
+}
+
+#[test]
+fn a_kept_cut_off_space_tells_how_its_agent_starts() {
+    use super::kept_notice;
+    let notice = kept_notice(7.into(), &"pooled".parse().unwrap());
+    assert!(notice.contains("shoal start --in 7"), "{notice}");
+}
+
+/// A cut-off claim stays while the hub still grants its start, which runs
+/// it again here.
+#[test]
+fn the_hub_holds_the_grants_it_lists() {
+    use super::Grants;
+    let (listed, other) = (
+        SpaceId::from("listed".to_owned()),
+        SpaceId::from("other".to_owned()),
+    );
+    let grants = Grants([listed.clone()].into());
+    assert!(grants.hold(&listed));
+    assert!(!grants.hold(&other), "a grant the hub dropped");
+}
+
+/// A claim at its first step whose launch or agent stands was recorded
+/// whole, though a crash came before its claim said so.
+#[test]
+fn a_claim_is_cut_off_only_without_a_launch_or_agent() {
+    use super::cut_off;
+    assert!(cut_off(None));
+    assert!(cut_off(Some(PooledStart::Unqueued)));
+    assert!(!cut_off(Some(PooledStart::Queued)));
+    assert!(!cut_off(Some(PooledStart::Started)));
+}

@@ -525,8 +525,7 @@
         "issue",
         "pr",
         "ci_run",
-        "setup",
-        "placement"
+        "setup"
       ],
       "type": "string"
     },
@@ -2674,6 +2673,9 @@
               "type": "null"
             }
           ]
+        },
+        "pooled": {
+          "type": "boolean"
         },
         "progress": {
           "anyOf": [

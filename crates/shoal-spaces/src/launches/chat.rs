@@ -67,8 +67,7 @@ impl Spaces {
                 let repository = (self.home_repository(daemon, &home).await?).context(
                     "a chat without a repository starts on no issue; name its repository",
                 )?;
-                // A chat its launch names needs no title from its issue.
-                let by_url = launch.name.is_some();
+                let by_url = shape.takes_unread_issue(launch);
                 let read = self.launch_issue(daemon, &issue, (&repository, by_url), caller);
                 Some(read.await?)
             }

@@ -5,6 +5,7 @@ use crate::model::Workspace;
 use shoal_protocol::launches::Launch;
 use shoal_protocol::launches::LaunchSource;
 use shoal_protocol::launches::SpaceChoice;
+use shoal_protocol::protocol::LaunchAnswer;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
@@ -81,7 +82,8 @@ async fn a_start_without_replace_is_refused_by_a_stopped_agent() {
             LaunchSource::Manual,
             Caller::root(),
         )
-        .await;
+        .await
+        .and_then(LaunchAnswer::launched);
 
     for refused in [checked.map(drop), launched.map(drop)] {
         assert!(
@@ -117,7 +119,8 @@ async fn a_replacing_start_discards_the_stopped_agent_and_queues_its_own() {
             LaunchSource::Manual,
             Caller::root(),
         )
-        .await;
+        .await
+        .and_then(LaunchAnswer::launched);
 
     assert_eq!(checked.map(|checked| checked.id), Some(workspace.id));
     assert!(launched.unwrap().entry.is_some());
@@ -141,7 +144,8 @@ async fn a_replacing_start_that_is_refused_keeps_the_stopped_agent() {
             LaunchSource::Manual,
             Caller::root(),
         )
-        .await;
+        .await
+        .and_then(LaunchAnswer::launched);
 
     assert!(refused.is_err(), "an unknown agent started");
     assert!(kept(&manager, &stopped).await);
@@ -199,7 +203,8 @@ async fn a_chat_in_the_worktree_replaces_nothing() {
             LaunchSource::Manual,
             Caller::root(),
         )
-        .await;
+        .await
+        .and_then(LaunchAnswer::launched);
 
     let refused = format!("{:#}", refused.expect_err("a chat replaced the agent"));
     assert!(refused.contains("--replace"), "{refused}");

@@ -47,3 +47,22 @@ fn a_repository_filter_keeps_another_machine_s_entries_by_origin() {
     assert!(!shoal.keeps_machine_entry(&listed(false, "shoal", None)));
     assert!(filter(None, None).keeps_machine_entry(&listed(false, "r7", None)));
 }
+
+#[test]
+fn a_repository_filter_keeps_pooled_starts_of_its_origin_alone() {
+    let pooled = |origin: &str| shoal_protocol::model::PooledEntry {
+        id: "pooled".to_owned().into(),
+        number: 7.into(),
+        name: "pooled".parse().unwrap(),
+        repository: Some(RepositoryOrigin {
+            origin: Some(origin.into()),
+            url: None,
+            name: "repo".into(),
+        }),
+    };
+    let filter = filter(Some("repo-a"), Some("example.com/a"));
+    assert!(filter.keeps_pooled(&pooled("example.com/a")));
+    assert!(!filter.keeps_pooled(&pooled("example.com/b")));
+    let unfiltered = super::super::listing::tests::filter(None, None);
+    assert!(unfiltered.keeps_pooled(&pooled("example.com/b")));
+}

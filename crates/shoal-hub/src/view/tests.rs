@@ -24,8 +24,16 @@ fn a_scope_reaches_the_spaces_below_it_through_other_machines() {
         listed("top", None),
         listed("loop", Some("loop")),
     ];
-    let reached = [SpaceId::from("mine".to_owned())].into();
-    let kept: Vec<String> = (below(spaces, &reached).into_iter())
+    let mut directory = Directory {
+        machines: Vec::new(),
+        spaces,
+        conflicts: Vec::new(),
+        repositories: Vec::new(),
+        kept: Vec::new(),
+        pooled: Vec::new(),
+    };
+    within_reach(&mut directory, &[SpaceId::from("mine".to_owned())].into());
+    let kept: Vec<String> = (directory.spaces.iter())
         .map(|listed| listed.space.id.to_string())
         .collect();
     assert_eq!(kept, ["child", "grandchild"]);
@@ -40,11 +48,42 @@ fn a_command_reaches_the_space_it_was_granted_and_those_below() {
         listed("below", Some("granted")),
         listed("sibling", Some("other")),
     ];
-    let reached = [SpaceId::from("granted".to_owned())].into();
-    let kept: Vec<String> = (below(spaces, &reached).into_iter())
+    let mut directory = Directory {
+        spaces,
+        ..Directory::default()
+    };
+    within_reach(
+        &mut directory,
+        &[SpaceId::from("granted".to_owned())].into(),
+    );
+    let kept: Vec<String> = (directory.spaces.iter())
         .map(|listed| listed.space.id.to_string())
         .collect();
     assert_eq!(kept, ["granted", "below"]);
+}
+
+#[test]
+fn a_scope_reaches_through_pooled_spaces_on_both_sides() {
+    let mut directory = Directory {
+        machines: Vec::new(),
+        spaces: vec![listed("running", Some("pooled-child"))],
+        conflicts: Vec::new(),
+        repositories: Vec::new(),
+        kept: Vec::new(),
+        pooled: vec![
+            listed("pooled-parent", Some("mine")),
+            listed("pooled-child", Some("pooled-parent")),
+        ],
+    };
+    within_reach(&mut directory, &[SpaceId::from("mine".to_owned())].into());
+    let ids = |listed: &[Listed]| -> Vec<String> {
+        listed
+            .iter()
+            .map(|listed| listed.space.id.to_string())
+            .collect()
+    };
+    assert_eq!(ids(&directory.pooled), ["pooled-parent", "pooled-child"]);
+    assert_eq!(ids(&directory.spaces), ["running"]);
 }
 
 #[test]
@@ -61,6 +100,10 @@ fn a_scope_sees_only_the_conflicts_over_the_spaces_it_reaches() {
         conflicts: vec![conflict("mine"), conflict("child"), conflict("other")],
         repositories: Vec::new(),
         kept: Vec::new(),
+        pooled: vec![
+            listed("pooled-child", Some("child")),
+            listed("pooled-other", Some("other")),
+        ],
     };
     let reached = [SpaceId::from("mine".to_owned())].into();
     within_reach(&mut directory, &reached);
@@ -68,4 +111,12 @@ fn a_scope_sees_only_the_conflicts_over_the_spaces_it_reaches() {
         .map(|conflict| conflict.space.to_string())
         .collect();
     assert_eq!(kept, ["mine", "child"]);
+    let pooled: Vec<String> = (directory.pooled.iter())
+        .map(|listed| listed.space.id.to_string())
+        .collect();
+    assert_eq!(
+        pooled,
+        ["pooled-child"],
+        "a pooled space is reached through its parent"
+    );
 }

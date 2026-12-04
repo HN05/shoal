@@ -441,13 +441,6 @@ A machine's queue waits only for its own spaces, so a start held on spaces of
 another machine goes to that machine by the rules of
 [Placement](hub.md#placement), which refuse blockers on several machines.
 
-A start that waits in the hub's [pool](hub.md#the-pool) waits behind a
-`placement` blocker, which holds its preparation as any blocker does. It
-clears once a machine claims the start: on its holder, the claim lets the
-launch go, to be admitted as any other launch. A blocker keeps the start's space with its number and
-links on its holder, where the commands that act on a waiting launch reach
-it, without a state of its own.
-
 ## Order
 
 The queue starts the work that gets the most done with the fewest agents
@@ -477,8 +470,9 @@ Each machine admits its own entries, so each keeps its own queue and the
 positions it gives them. A start the hub placed on another machine would
 otherwise vanish from its caller's view. `shoal queue` therefore lists every
 joined machine's queue, this machine's first, each entry with its machine. A
-start that waits in the hub's pool shows on its holder, blocked by
-`placement`, since it takes no machine's room until a claim.
+start that waits in the hub's [pool](hub.md#the-pool) is in no machine's
+queue until a claim, so the listing shows it after the machines' entries,
+with its space, as the hub's pool keeps it.
 
 A machine claims a pooled start only while its admission would start a heavy
 agent beside the heavy work waiting there, so a pooled start never passes the

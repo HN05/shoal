@@ -8,7 +8,7 @@ use shoal_protocol::hub::{
     Machine, Member, MemberKind,
     directory::{HubView, ListedRepository},
 };
-use shoal_protocol::model::{MachineEntry, QueueEntry, Queues, UnreachableQueue};
+use shoal_protocol::model::{MachineEntry, PooledEntry, QueueEntry, Queues, UnreachableQueue};
 use shoal_protocol::protocol::{Operation, QueueMethod};
 
 use crate::{Coordination, daemon::Daemon, scope::Caller, time::UnixTime};
@@ -43,7 +43,16 @@ impl Coordination {
             }));
         let answers = answers.await;
         let repositories = &view.directory.repositories;
-        Ok(listing(here, own, answers, repositories))
+        let mut queues = listing(here, own, answers, repositories);
+        queues.pooled = (view.directory.pooled.into_iter())
+            .map(|listed| PooledEntry {
+                id: listed.space.id,
+                number: listed.space.number,
+                name: listed.space.name,
+                repository: listed.space.repository,
+            })
+            .collect();
+        Ok(queues)
     }
 }
 

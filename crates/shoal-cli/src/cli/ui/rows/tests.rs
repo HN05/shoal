@@ -274,6 +274,23 @@ fn unreachable_queues_name_their_machine_and_why() {
 }
 
 #[test]
+fn a_pooled_start_lists_with_its_space_number_and_name() {
+    let queues = Queues {
+        pooled: vec![shoal_protocol::model::PooledEntry {
+            id: "pooled".to_owned().into(),
+            number: 7.into(),
+            name: "pooled".parse().unwrap(),
+            repository: None,
+        }],
+        ..Queues::default()
+    };
+    assert_eq!(
+        pooled_queue_lines(&queues),
+        ["pool: space 7 pooled waits for a machine with room"]
+    );
+}
+
+#[test]
 fn a_waiting_preparation_shows_what_its_agent_does_not() {
     let mut waiting = workspace("repo", "ui", "ui", WorkspaceState::Preparing);
     let status = ListStatus::of(&waiting);

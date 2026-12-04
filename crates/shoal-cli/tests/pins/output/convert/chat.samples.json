@@ -242,12 +242,6 @@
           "target": "target 5"
         },
         {
-          "kind": "placement",
-          "name": "Plan",
-          "reason": "reason 5",
-          "target": "target 5"
-        },
-        {
           "kind": "issue",
           "name": "laptop",
           "reason": "reason 1",
@@ -657,12 +651,6 @@
         },
         {
           "kind": "setup",
-          "name": "Plan",
-          "reason": "reason 5",
-          "target": "target 5"
-        },
-        {
-          "kind": "placement",
           "name": "Plan",
           "reason": "reason 5",
           "target": "target 5"

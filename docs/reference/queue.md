@@ -473,10 +473,6 @@ waits until all but one have merged and their workspaces are gone.
 `--base` and an existing `--branch` keep their own starting point. `--now` and
 `--focus` cannot wait for blockers.
 
-A start that waits in the hub's [pool](hub.md#the-pool) is blocked by
-`placement` until a machine claims it. That blocker is Shoal's own: no
-command adds or removes it.
-
 On a machine joined to a hub, a start held on spaces of another machine
 starts on that machine, as `--machine` would send it, and stacks there on a
 done blocker's branch. A start that cannot go there, such as one that
@@ -515,6 +511,10 @@ What holds an entry back is one of:
 The stagger between starts is too brief to show. A restore shows its agent,
 and a command its `shoal run` command.
 
+A start that waits in the hub's [pool](hub.md#the-pool) is in no machine's
+queue until one claims it. The listing names it after the entries, with its
+space's number and name.
+
 A machine that is offline, or does not answer within 5 seconds, is listed as
 unreachable, with why, after the entries. When the hub cannot be asked, the
 listing names that and lists this machine's entries alone.
@@ -530,7 +530,8 @@ without attaching to the agent it starts, or cancels it.
 `repository` for another machine's, with the `origin` and `name` that
 machine reports, and the `entry` itself. `unreachable` lists the machines
 without a listing, each with its `error`, and `hub_unreachable` says why the
-hub could not be asked.
+hub could not be asked. `pooled` lists the spaces of the starts that wait in
+the hub's pool.
 
 Each `entry` gives:
 
@@ -540,7 +541,7 @@ Each `entry` gives:
 - for a restore, its stopped `execution`; for a job, its `job` with its run;
   for a command, its `command`;
 - `blockers` while any remain, among them `its setup`, for the workspace it
-  opens, and `the hub's pool`, for a start that waits there;
+  opens;
 - `waits_for_update` for a restore of an idle agent;
 - `held_by`, with its `reason`:
   - `memory`, with `needed` and `left` bytes,
@@ -581,7 +582,10 @@ machine has not recorded yet, such as a chat's launch before it starts, is
 refused.
 
 `shoal queue cancel` removes a waiting entry, of this machine or, through
-the hub, of another. It selects the entry as `queue start` does. A cancelled restore stops the
+the hub, of another. It selects the entry as `queue start` does. Given the
+number or ID of a space that waits in the hub's pool, it takes the start out
+of the pool. Once a machine claimed the start, it refuses it, and `shoal rm`
+removes the space. A cancelled restore stops the
 waiting wrapper as `shoal stop` does, and leaves the agent for
 `shoal resume`. A cancelled command exits, naming the cancel. A cancelled
 seed build frees its task space's number and waits for the next check. `shoal stop` of a space also cancels the

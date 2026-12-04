@@ -284,13 +284,6 @@
       },
       "type": "object"
     },
-    "PooledRole": {
-      "enum": [
-        "waits",
-        "claimed"
-      ],
-      "type": "string"
-    },
     "Pushes": {
       "enum": [
         "deny",
@@ -361,16 +354,6 @@
         },
         "now": {
           "type": "boolean"
-        },
-        "pooled": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PooledRole"
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "prompt": {
           "type": [

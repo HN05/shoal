@@ -79,6 +79,26 @@ pub struct SpaceRemovalCheck {
     pub disposable_children: Vec<SpaceId>,
 }
 
+/// What a removal finds of a space: a machine's record, or a start that
+/// waits in the hub's pool, which goes with nothing to lose.
+#[derive(Debug)]
+pub enum RemovalChecked {
+    Space(Box<SpaceRemovalCheck>),
+    Pooled(Box<crate::hub::pool::PoolAnswer>),
+}
+
+impl TryFrom<crate::protocol::Body> for RemovalChecked {
+    type Error = anyhow::Error;
+
+    fn try_from(body: crate::protocol::Body) -> Result<Self> {
+        match body {
+            crate::protocol::Body::RemovalCheck(check) => Ok(Self::Space(check)),
+            crate::protocol::Body::PooledSpace(pooled) => Ok(Self::Pooled(pooled)),
+            body => Err(body.unexpected("RemovalCheck")),
+        }
+    }
+}
+
 impl SpaceRemovalCheck {
     /// Refuse to end a workspace while another lifecycle operation holds
     /// it; a preparing workspace without commands is one whose setup never

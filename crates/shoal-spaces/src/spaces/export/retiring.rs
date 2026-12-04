@@ -3,6 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
+use rusqlite::Connection;
 
 use super::worktree::checkpointed_work;
 use crate::{
@@ -11,6 +12,7 @@ use crate::{
     removal::{InspectionPolicy, NOTHING, UnsavedWork},
     stops::StopRequest,
 };
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
@@ -34,25 +36,45 @@ impl Spaces {
         Ok(opening(&record))
     }
 
-    /// Remove the record of a pooled start's space, which another machine
-    /// claimed or this one gives back: nothing of it stays for `shoal
-    /// restore`, since the start goes on from the hub's pool.
-    /// Its preparation may not have created a worktree yet, so it goes as
-    /// `shoal rm` removes it, which also refuses one whose setup runs.
-    pub async fn retire_pooled(&self, daemon: &dyn Daemon, space: &Space) -> Result<()> {
-        let removal = Removal::Manual {
-            unsaved: &NOTHING,
-            inspection: InspectionPolicy::GitOnly,
-            release_holds: false,
-            taking: None,
-            for_repository: false,
-            moved: None,
-            lives_on: true,
-        };
-        // The machine that runs the start now owns the assignees this one added.
-        daemon.assignees().hand_over_assignees(&space.id).await?;
-        self.remove_space(daemon, &space.id, removal).await?;
-        let id = space.id.clone();
+    /// Remove the record of a pooled start's space, which a crash cut off
+    /// before its launch was queued, so its claim records the start again:
+    /// nothing of it stays for `shoal restore`. Its preparation may not have
+    /// created a worktree yet, so it goes as `shoal rm` removes it, which
+    /// also removes the assignees its start added and refuses one whose
+    /// setup runs. It takes no space below it, and refuses one that has any.
+    pub async fn discard_cut_off_pooled(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
+        if self.find_space(id).await?.is_some() {
+            let removal = Removal::Manual {
+                unsaved: &NOTHING,
+                inspection: InspectionPolicy::GitOnly,
+                release_holds: false,
+                taking: Some(&[]),
+                for_repository: false,
+                moved: None,
+                lives_on: true,
+            };
+            // Reserved, the space takes no new launch: one queued before
+            // then, a running agent or a saved one keeps it, and the claim
+            // settles it as recorded.
+            let (guarded, records) = (id.clone(), self.records.clone());
+            let guard = move |db: &Connection| {
+                let started = records.queue().queued_agent(db, &guarded)?.is_some()
+                    || !records
+                        .executions()
+                        .running_agents(db, &guarded)?
+                        .is_empty()
+                    || !records.saved().of_space(db, &guarded)?.is_empty();
+                anyhow::ensure!(
+                    !started,
+                    "an agent of space {guarded} was started since its recording was cut off; the space stays"
+                );
+                Ok(())
+            };
+            self.remove_space_guarded(daemon, id, removal, guard)
+                .await?;
+        }
+        // A removal cut off after the space went still left this.
+        let id = id.clone();
         (self.store)
             .write(move |db| crate::restore::records::forget(db, &id))
             .await

@@ -13,11 +13,12 @@ use crate::{
         context::Context,
         ui::{self, Acting, Fallback},
     },
-    model::{RenamedSpace, SpacePlaces},
+    model::{self, RenamedSpace, SpacePlaces},
     protocol::ConfigTarget,
     sessions::Origin,
 };
 use shoal_ids::space_ids::SpaceNumber;
+use shoal_protocol::hub::pool::PoolAnswer;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::status::StatusAnswer;
@@ -111,9 +112,13 @@ async fn rename_space(
     space: SpaceSelector,
     name: SpaceName,
 ) -> Result<i32> {
-    let renamed = (crate::client::spaces::rename_space(space, name))
+    let renamed = match (crate::client::spaces::rename_space(space, name))
         .send(&ctx.paths)
-        .await?;
+        .await?
+    {
+        model::Renamed::Space(renamed) => *renamed,
+        model::Renamed::Pooled(pooled) => return renamed_pooled(ctx, *pooled),
+    };
     // The name is recorded; a place left with its old label only warns.
     if let Err(error) = relabel(ctx, &renamed).await {
         eprintln!(
@@ -126,6 +131,26 @@ async fn rename_space(
             "Renamed space {} {} to {}",
             space.number,
             renamed.previous_name,
+            &space.name
+        )
+    })?;
+    Ok(0)
+}
+
+/// A space that waits in the hub's pool has no places to relabel.
+fn renamed_pooled(ctx: &CommandContext<RenameArgs>, pooled: PoolAnswer) -> Result<i32> {
+    let previous = (pooled.previous_name.as_ref()).map_or_else(String::new, ToString::to_string);
+    let space = pooled.space.space;
+    let entry = shoal_protocol::model::PooledEntry {
+        id: space.id,
+        number: space.number,
+        name: space.name,
+        repository: space.repository,
+    };
+    ctx.show(entry, |space| {
+        outln!(
+            "Renamed space {} {previous} to {}",
+            space.number,
             &space.name
         )
     })?;

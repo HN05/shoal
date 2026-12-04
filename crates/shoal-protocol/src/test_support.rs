@@ -173,10 +173,7 @@ pub fn launches() -> Vec<crate::launches::Launch> {
         }),
         serde_json::json!({"permissions": narrowings[4]}),
         serde_json::json!({}),
-        serde_json::json!({
-            "pooled": {"space": {"id": "space-7", "number": 7}, "role": "claimed"},
-        }),
-        serde_json::json!({"pooled": {"role": "waits"}}),
+        serde_json::json!({"pooled": {"id": "space-7", "number": 7}}),
     ];
     (launches.into_iter())
         .map(|launch| serde_json::from_value(launch).unwrap())
@@ -204,4 +201,39 @@ pub fn permission_narrowings() -> Vec<serde_json::Value> {
         serde_json::json!({"issue_other_repositories": "propose", "push": "propose"}),
         serde_json::json!({"pr_open": "gate", "merge": "deny"}),
     ]
+}
+
+/// A pooled start of a new space `space`, numbered `number`, that the
+/// machine `caller` sent at `priority` when it queued it at `queued_at`.
+pub fn pooled_task(
+    space: &str,
+    number: u32,
+    caller: &str,
+    (priority, queued_at): (Option<shoal_schedule::priority::Priority>, i64),
+) -> crate::hub::pool::PooledTask {
+    use shoal_schedule::placement::snapshot::{Lifetime, Request};
+    crate::hub::pool::PooledTask {
+        space: space.to_owned().into(),
+        number: number.into(),
+        name: "pooled".parse().expect("a space name"),
+        parent: None,
+        repository: None,
+        issues: Vec::new(),
+        request: Request {
+            origin: Some("example.com/owner/repo".into()),
+            base: None,
+            agent: None,
+            lifetime: Lifetime::Lasting,
+            caller: caller.to_owned().into(),
+            parent: None,
+            skipped: Vec::new(),
+            origin_elsewhere: false,
+        },
+        priority,
+        queued_at: crate::time::UnixTime::from_seconds(queued_at),
+        work: crate::hub::pool::PooledWork::Start {
+            launch: Box::default(),
+            caller: crate::hub::routing::Vouched::User,
+        },
+    }
 }

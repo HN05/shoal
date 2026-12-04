@@ -11,7 +11,7 @@ mod operations;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 23,
+    version: 24,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: REBUILDS,
@@ -119,6 +119,11 @@ const MIGRATIONS: &[Migration] = &[
         23,
         include_str!("migrations/0023_known_tree_worktrees.sql"),
         Some(Step::Before(known_tree::nest_worktrees)),
+    ),
+    (
+        24,
+        include_str!("migrations/0024_pool_single_record.sql"),
+        None,
     ),
 ];
 

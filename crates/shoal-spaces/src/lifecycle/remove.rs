@@ -19,6 +19,7 @@ use crate::{
     {cleanup::Snapshot, space_processes::WorktreeTies},
 };
 use anyhow::{Context, Result, bail, ensure};
+use rusqlite::Connection;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
@@ -361,6 +362,19 @@ impl Spaces {
             .await
     }
 
+    /// [`Self::remove_space`], refused unless `guard` passes in a read made
+    /// once the space is reserved, before anything else: what the guard
+    /// reads then stays as it was while the removal goes on.
+    pub async fn remove_space_guarded(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        removal: Removal<'_>,
+        guard: impl FnOnce(&Connection) -> Result<()> + Send + 'static,
+    ) -> Result<SpaceRemoval> {
+        (self.remove_space_with(daemon, id, removal, guard, |_| Ok(()))).await
+    }
+
     /// Calls `checked` with the reserved space once it passes removal's
     /// first checks, before the removal changes anything. Its failure fails
     /// the removal.
@@ -371,7 +385,18 @@ impl Spaces {
         removal: Removal<'_>,
         checked: impl FnOnce(&Space) -> Result<()> + Send,
     ) -> Result<SpaceRemoval> {
-        let reservation = self.reserve_space(id, removal).await?;
+        (self.remove_space_with(daemon, id, removal, |_| Ok(()), checked)).await
+    }
+
+    async fn remove_space_with(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        removal: Removal<'_>,
+        guard: impl FnOnce(&Connection) -> Result<()> + Send + 'static,
+        checked: impl FnOnce(&Space) -> Result<()> + Send,
+    ) -> Result<SpaceRemoval> {
+        let reservation = self.reserve_space_guarded(id, removal, guard).await?;
         let space = reservation.space.clone();
         let replaced = reservation.replaced();
         match self
