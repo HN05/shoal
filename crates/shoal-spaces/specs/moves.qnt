@@ -43,10 +43,12 @@ module moveSteps {
   pure def claimStands(t: Ticket): bool = t != Fenced
 
   // Whether a settle finds that the destination has the space, and the
-  // ticket it leaves (`tickets::settled`).
-  pure def settleTicket(t: Ticket): (bool, Ticket) = match t {
+  // ticket it leaves (`tickets::settled`). A ticket no claim settled yet
+  // reads whether the destination `holds` the space, claimed or owned.
+  pure def settleTicket(t: Ticket, holds: bool): (bool, Ticket) = match t {
     | Claimed => (true, Claimed)
-    | _ => (false, Fenced)
+    | Fenced => (false, Fenced)
+    | Unsettled => if (holds) (true, Claimed) else (false, Fenced)
   }
 
   // Where the destination's import of the record stands: none, claiming
@@ -56,6 +58,10 @@ module moveSteps {
 
 module moves {
   import moveSteps.*
+
+  // Only the move's claim gives the destination the space here, and that
+  // claim settles its ticket, so a settle never finds it held otherwise.
+  pure val DESTINATION_HOLDS = false
 
   type State = {
     // The source's move and whether a claim of the running daemon carries
@@ -164,7 +170,7 @@ module moves {
   action settles = all {
     m.phase == Settling,
     m.claimed,
-    val settled = settleTicket(m.ticket)
+    val settled = settleTicket(m.ticket, DESTINATION_HOLDS)
     m' = if (settled._1) { ...m, phase: Delivered, ticket: settled._2 }
       else { ...staysHere, ticket: settled._2 },
   }
@@ -221,7 +227,7 @@ module moves {
     m.source == Record,
     m.phase == Settling,
     not(m.claimed),
-    val settled = settleTicket(m.ticket)
+    val settled = settleTicket(m.ticket, DESTINATION_HOLDS)
     m' = if (settled._1) { ...m, phase: NoMove, source: Gone, ticket: settled._2 }
       else { ...m, phase: NoMove, ticket: settled._2 },
   }

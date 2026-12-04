@@ -293,11 +293,13 @@ module machines {
 
   // The hub settles the move from its ticket (`settle_move`), for the
   // move's worker or for a restore of the record it moved
-  // (`settle_record_moves`), which a claim of its own carries.
+  // (`settle_record_moves`), which a claim of its own carries. A ticket no
+  // claim settled reads whether the directory lists the space at the
+  // destination, as after a takeover (`tickets::settle`).
   action settles(s: str): bool = all {
     val x = at(s)
     val key = (s, x.moveNumber)
-    val settled = settleTicket(hub.ticket.get(key))
+    val settled = settleTicket(hub.ticket.get(key), hub.listed == other(s))
     all {
       x.move == Settling,
       x.moveClaimed or x.here == Record,
@@ -1126,4 +1128,25 @@ module machines {
       .then(linkOpens("laptop"))
       .then(retires("laptop"))
       .expect(at("laptop").runs and at("desk").runs and at("laptop").unretired and invariants)
+
+  // A move whose answer was lost settles once the desk took the space
+  // over: the hub finds the space listed there, so the laptop's copy ends
+  // instead of running beside the desk's.
+  run aSettleAfterATakeoverEndsTheSourcesCopyTest =
+    init
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(moveStarts("laptop", 1, false))
+      .then(packs("laptop"))
+      .then(delivers("laptop"))
+      .then(hearsNothing("laptop"))
+      .then(linkDrops("laptop"))
+      .then(takesOver("desk"))
+      .then(agentResumes("desk"))
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .then(settles("laptop"))
+      .then(sourceEnds("laptop"))
+      .expect(at("laptop").here == Gone and hub.ticket.get(("laptop", 1)) == Claimed
+        and invariants)
 }
