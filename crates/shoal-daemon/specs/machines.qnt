@@ -34,14 +34,16 @@ module machines {
     link: bool,
     // The move of its copy to the other machine, its number, whether a
     // claim of the running daemon carries its step, which attempt recorded
-    // it, whether its package left, and whether its stream is on its way to
-    // the other machine, which takes it once.
+    // it, whether its package left, whether its stream is on its way to
+    // the other machine, which takes it once, and whether its packing
+    // stopped the agent, which comes back if the copy stays.
     move: MovePhase,
     moveNumber: int,
     moveClaimed: bool,
     moveOwner: int,
     sent: bool,
     streaming: bool,
+    stopped: bool,
     // Its import of the other machine's move, and the number of the move
     // whose ticket its claim carries.
     importing: Import,
@@ -83,7 +85,7 @@ module machines {
   pure val NO_COPY: Machine = {
     here: Gone, runs: false, restores: false, link: true,
     move: NoMove, moveNumber: 0, moveClaimed: false, moveOwner: 0, sent: false,
-    streaming: false, importing: NoImport, claimFor: 0, sending: false,
+    streaming: false, stopped: false, importing: NoImport, claimFor: 0, sending: false,
     handing: H::Idle, leaving: false, word: false, releasing: false,
     retireDue: false, unretired: false,
   }
@@ -131,11 +133,11 @@ module machines {
 
   // ---- Moves, from a source to the other machine (`shoal-spaces` moves)
 
-  // A copy whose move took nothing stays, with its agent's restore queued
-  // (`stays_here`).
+  // A copy whose move took nothing stays, with the restore of the agent
+  // its move stopped queued (`abandon_move`'s `stopped_since`).
   pure def staysHere(x: Machine): Machine = { ...x,
-    move: NoMove, moveClaimed: false,
-    restores: x.restores or (x.here == Live and not(x.runs)),
+    move: NoMove, moveClaimed: false, stopped: false,
+    restores: x.restores or x.stopped,
   }
 
   // An import records the space over a removal record no claim holds,
@@ -144,7 +146,8 @@ module machines {
   pure def receives(x: Machine): bool =
     x.here != Live and x.importing == NoImport and not(x.moveClaimed)
 
-  pure def replaced(x: Machine): Machine = { ...x, move: NoMove, sent: false, streaming: false }
+  pure def replaced(x: Machine): Machine =
+    { ...x, move: NoMove, sent: false, streaming: false, stopped: false }
 
   // Attempt `a` records the move of a copy this machine is not importing,
   // under a ticket of its own, waiting for its agent's turn or under its
@@ -165,6 +168,7 @@ module machines {
         moveOwner: a,
         sent: false,
         streaming: false,
+        stopped: false,
       }),
     }
   }
@@ -194,7 +198,7 @@ module machines {
       x.move == Packing,
       x.moveClaimed,
       x.here == Live,
-      machineBecomes(s, { ...x, runs: false, restores: false,
+      machineBecomes(s, { ...x, runs: false, restores: false, stopped: x.runs or x.restores,
         move: afterEvent(x.move, PackageWritten) }),
     }
   }
@@ -1336,5 +1340,13 @@ module machines {
     handedBackToTheLaptop
       .then(continued("desk", false))
       .expect(hub.handover.get("desk") == H::NO_HANDOVER and hub.listed == "desk" and invariants)
+
+  // The laptop's move, which the hand-over's copy starts and an attempt
+  // abandons before it packs, stopped no agent, so none comes back there.
+  run aFailedAttemptRestoresOnlyWhatItsMoveStoppedTest =
+    handedToTheDeskAndBackHere
+      .then(moveStarts("laptop", 1, false))
+      .then(attemptFails("laptop", 1))
+      .expect(not(at("laptop").restores) and not(at("laptop").runs) and invariants)
 
 }
