@@ -1,8 +1,8 @@
 //! The space a space argument selects where it names an issue or PR: the
 //! one space the daemon's lookup finds for the item, else one picked among
 //! those it finds.
-use anyhow::{Result, bail, ensure};
-use shoal_ids::space_ids::SpaceId;
+use anyhow::{Result, anyhow, bail, ensure};
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::{
     model::{FoundSpace, FoundSpaces},
     space_names::SpaceSelector,
@@ -107,7 +107,7 @@ async fn look_up_all(ctx: &Context, given: Vec<SpaceArg>, flags: ItemSpace) -> R
     }
     if looked_up.iter().any(Target::picks) {
         resolve_previous(ctx, &mut looked_up).await?;
-        check_numbers(ctx, &looked_up).await?;
+        check_numbers(ctx, &mut looked_up).await?;
     }
     Ok(looked_up)
 }
@@ -157,16 +157,12 @@ fn judge(targets: Vec<Target>, offers: &Offers, here: bool) -> Result<Vec<Target
                 Ok(Target::Item(item, Choice::Offered(offered)))
             }
             Target::Item(item, Choice::One(id)) => {
-                let shown = (!here || offers.judged(&id))
-                    .then(|| offers.shown(&id))
-                    .flatten();
-                match shown {
-                    Some(Shown::Taken) => Ok(Target::Item(item, Choice::One(id))),
-                    Some(Shown::Refused(reason)) => {
-                        bail!("{item} selects a space this command refuses: {reason}")
-                    }
-                    None => bail!("{item} selects no space this command takes"),
-                }
+                taken(&id, offers, here).map_err(|why| anyhow!("{item} selects {why}"))?;
+                Ok(Target::Item(item, Choice::One(id)))
+            }
+            Target::Numbered(number, id) => {
+                taken(&id, offers, here).map_err(|why| anyhow!("space {number} is {why}"))?;
+                Ok(Target::Numbered(number, id))
             }
             target => Ok(target),
         })
@@ -193,11 +189,15 @@ fn keep_among(targets: &mut [Target], among: &[SpaceId]) -> Result<()> {
     for target in targets.iter() {
         let taken = match target {
             Target::Item(_, Choice::Pick(found)) => !found.is_empty(),
-            Target::Item(_, Choice::One(id)) => among.contains(id),
-            _ => true,
+            Target::Item(_, Choice::One(id)) | Target::Numbered(_, id) => among.contains(id),
+            Target::Item(_, Choice::Offered(_)) | Target::Named(_) => true,
         };
-        if let Target::Item(item, _) = target {
-            ensure!(taken, "{item} selects no space this command takes");
+        match target {
+            Target::Item(item, _) => ensure!(taken, "{item} selects no space this command takes"),
+            Target::Numbered(number, _) => {
+                ensure!(taken, "space {number} is not a space this command takes")
+            }
+            Target::Named(_) => {}
         }
     }
     Ok(())
@@ -236,6 +236,7 @@ impl LookedUp {
     pub async fn selected(self, ctx: &Context) -> Result<SpaceSelector> {
         Ok(match self.0 {
             Target::Named(selector) => selector,
+            Target::Numbered(number, _) => SpaceSelector::Number(number),
             Target::Item(_, Choice::One(id)) => SpaceSelector::Id(id),
             Target::Item(item, Choice::Pick(found)) => {
                 SpaceSelector::Id(pick_among(ctx, &item, found).await?)
@@ -261,6 +262,8 @@ fn numbers(targets: &[Target]) -> Vec<SpaceSelector> {
 #[derive(Debug)]
 enum Target {
     Named(SpaceSelector),
+    /// A space named by number, which the daemon found as `SpaceId`.
+    Numbered(SpaceNumber, SpaceId),
     Item(SpaceItem, Choice),
 }
 
@@ -283,15 +286,37 @@ async fn resolve_previous(ctx: &Context, targets: &mut [Target]) -> Result<()> {
     Ok(())
 }
 
-/// Refuses a number among `targets` that selects no space. An ID is left
-/// to the command, since it may name a removed space, which restore takes,
-/// or a queued launch, which rm and stop take.
-async fn check_numbers(ctx: &Context, targets: &[Target]) -> Result<()> {
+/// Refuses a number among `targets` that selects no space, and keeps the
+/// ID of the space each other names, which a picker's command judges. An
+/// ID is left to the command, since it may name a removed space, which
+/// restore takes, or a queued launch, which rm and stop take.
+async fn check_numbers(ctx: &Context, targets: &mut [Target]) -> Result<()> {
     let numbers = numbers(targets);
-    if !numbers.is_empty() {
-        crate::client::spaces::select(&ctx.paths, numbers, Vec::new(), false).await?;
+    if numbers.is_empty() {
+        return Ok(());
+    }
+    let found = crate::client::spaces::select(&ctx.paths, numbers, Vec::new(), false).await?;
+    for target in targets {
+        if let Target::Named(SpaceSelector::Number(number)) = target
+            && let Some(space) = found.iter().find(|space| space.number() == *number)
+        {
+            *target = Target::Numbered(*number, space.id().clone());
+        }
     }
     Ok(())
+}
+
+/// Whether the command takes the space `id`, as `offers` judges it, or else
+/// why not.
+fn taken(id: &SpaceId, offers: &Offers, here: bool) -> std::result::Result<(), String> {
+    let shown = (!here || offers.judged(id))
+        .then(|| offers.shown(id))
+        .flatten();
+    match shown {
+        Some(Shown::Taken) => Ok(()),
+        Some(Shown::Refused(reason)) => Err(format!("a space this command refuses: {reason}")),
+        None => Err("not a space this command takes".to_owned()),
+    }
 }
 
 /// [`space_targets`] for a command whose pickers offer only the spaces

@@ -160,3 +160,15 @@ fn a_target_with_one_space_is_judged_beside_one_that_picks() {
     ];
     assert!(keep_among(&mut targets, &[id(52), id(53)]).is_err());
 }
+
+#[test]
+fn a_space_named_by_number_is_judged_beside_a_target_that_picks() {
+    let judged = HashMap::from([(id(52), Offer::Accepted), (id(53), Offer::Accepted)]);
+    let targets = vec![
+        Target::Item(pr(), Choice::Pick(vec![found(52), found(53)])),
+        Target::Numbered(SpaceNumber::new(60), id(60)),
+    ];
+    let error = judge(targets, &Offers::new(judged, None), true).unwrap_err();
+    let message = format!("{error:#}");
+    assert!(message.contains("space 60"), "{message}");
+}
