@@ -689,14 +689,15 @@ module machines {
   // The retirement of a linked machine that is not leaving: its copy of a
   // space claimed elsewhere goes, kept as a record `shoal restore` reopens,
   // and so does its package on the hub (`retire_space`, `Event::Retired`,
-  // `Change::Retired`). A removal refuses a space with a
-  // recorded move, so that copy stays, running beside the one that took it
-  // over, and the user hears of it; the hub asks again at the machine's
-  // next link (#4690).
+  // `Change::Retired`). A space no longer live here counts as retired
+  // (`found_spaces`). A removal refuses a live space with a recorded move,
+  // so that copy stays, running beside the one that took it over, and the
+  // user hears of it; the hub asks again at the machine's next link
+  // (#4690).
   action retires(m: str): bool = all {
     val x = at(m)
     val taken = hub.handover.get(m).state == H::Claimed
-    val ends = taken and x.move == NoMove
+    val ends = taken and (x.here != Live or x.move == NoMove)
     all {
       x.link,
       x.retireDue,
@@ -1349,4 +1350,19 @@ module machines {
       .then(attemptFails("laptop", 1))
       .expect(not(at("laptop").restores) and not(at("laptop").runs) and invariants)
 
+  // The laptop, offline while the desk took its space over, removed its
+  // copy and moved the record: its retirement counts the record as
+  // retired, which ends the takeover and drops the laptop's package.
+  run aRetirementCountsAMovingRecordAsRetiredTest =
+    init
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(linkDrops("laptop"))
+      .then(takesOver("desk"))
+      .then(removes("laptop"))
+      .then(moveStarts("laptop", 1, false))
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .expect(hub.handover.get("laptop") == H::NO_HANDOVER and hub.keptBy == NONE
+        and not(at("laptop").unretired) and at("laptop").move == Delivering and invariants)
 }
