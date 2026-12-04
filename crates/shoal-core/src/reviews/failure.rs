@@ -55,7 +55,7 @@ pub(crate) fn classify_envelope(raw: &Value) -> Option<FailureReason> {
 /// events, ignoring echoed prompts and tool output.
 pub(crate) fn classify_diagnostic(text: &str) -> Option<FailureReason> {
     text.lines().find_map(|line| {
-        let line = strip_colors(line);
+        let line = strip_escapes(line);
         let line = line.trim();
         match serde_json::from_str::<Value>(line) {
             Ok(event)
@@ -242,26 +242,63 @@ fn without_timestamp(line: &str) -> &str {
     }
 }
 
-/// `line` without ANSI color sequences.
-fn strip_colors(line: &str) -> String {
+/// `line` without its CSI and OSC escape sequences, such as colors, cursor
+/// moves and hyperlinks. Any other or unfinished sequence stays as it is.
+fn strip_escapes(line: &str) -> String {
     let mut plain = String::with_capacity(line.len());
     let mut rest = line;
-    while let Some(start) = rest.find("\x1b[") {
+    while let Some(start) = rest.find('\x1b') {
         plain.push_str(&rest[..start]);
-        let sequence = &rest[start + 2..];
-        let end = sequence
-            .find(|c: char| !c.is_ascii_digit() && c != ';')
-            .unwrap_or(sequence.len());
-        match sequence[end..].strip_prefix('m') {
-            Some(after) => rest = after,
+        let sequence = &rest[start + 1..];
+        match escape_length(sequence.as_bytes()) {
+            // A sequence ends at an ASCII byte, so the cut is a char boundary.
+            Some(length) => rest = &sequence[length..],
             None => {
-                plain.push_str("\x1b[");
+                plain.push('\x1b');
                 rest = sequence;
             }
         }
     }
     plain.push_str(rest);
     plain
+}
+
+/// The length of the whole CSI or OSC sequence that `sequence` holds after
+/// its `ESC`, if it holds one.
+fn escape_length(sequence: &[u8]) -> Option<usize> {
+    let (introducer, body) = sequence.split_first()?;
+    let length = match introducer {
+        b'[' => csi_length(body),
+        b']' => osc_length(body),
+        _ => None,
+    };
+    length.map(|length| length + 1)
+}
+
+/// A CSI body: parameter bytes, then intermediate bytes, then a final byte.
+fn csi_length(body: &[u8]) -> Option<usize> {
+    let parameters = body
+        .iter()
+        .take_while(|byte| (0x30..=0x3f).contains(*byte))
+        .count();
+    let intermediates = body[parameters..]
+        .iter()
+        .take_while(|byte| (0x20..=0x2f).contains(*byte))
+        .count();
+    let end = parameters + intermediates;
+    body.get(end)
+        .is_some_and(|byte| (0x40..=0x7e).contains(byte))
+        .then_some(end + 1)
+}
+
+/// An OSC body up to its `BEL` or `ESC \`. Any other `ESC` cancels the
+/// sequence, as in a terminal, and leaves it unfinished.
+fn osc_length(body: &[u8]) -> Option<usize> {
+    let end = body.iter().position(|byte| matches!(byte, 0x07 | 0x1b))?;
+    match body[end] {
+        0x07 => Some(end + 1),
+        _ => (body.get(end + 1) == Some(&b'\\')).then_some(end + 2),
+    }
 }
 
 /// Python's truthiness, which the bot's classification follows.

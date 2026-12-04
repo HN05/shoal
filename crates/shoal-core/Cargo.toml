@@ -63,6 +63,7 @@ uuid = { workspace = true, features = ["serde", "v4"] }
 [dev-dependencies]
 gix-index = "0.58"
 jsonschema.workspace = true
+proptest.workspace = true
 schemars.workspace = true
 shoal-forge = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }

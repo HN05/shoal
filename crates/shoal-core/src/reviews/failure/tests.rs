@@ -1,7 +1,9 @@
+use proptest::{collection::vec, prelude::*};
 use serde_json::json;
 use shoal_protocol::reviews::FailureReason;
 
 use super::*;
+use crate::test_support::properties::config;
 
 #[test]
 fn known_phrases_name_their_failure() {
@@ -94,4 +96,110 @@ fn diagnostics_count_error_lines_and_events_only() {
     );
     let echoed = "Reviewing the rate limit handling in src/api.rs";
     assert_eq!(classify_diagnostic(echoed), None);
+}
+
+#[test]
+fn diagnostics_read_lines_wrapped_in_escapes() {
+    let cleared = "\x1b[2K\x1b[1GError: Too many requests\x1b[?25h";
+    assert_eq!(classify_diagnostic(cleared), Some(FailureReason::RateLimit));
+    let event = r#"{"type":"error","message":"insufficient_quota"}"#;
+    let titled = format!("\x1b]0;codex\x07{event}\x1b]8;;\x1b\\");
+    assert_eq!(
+        classify_diagnostic(&titled),
+        Some(FailureReason::QuotaExhausted)
+    );
+}
+
+#[test]
+fn strip_escapes_removes_csi_sequences() {
+    for (line, plain) in [
+        ("\x1b[1;31mred\x1b[0m", "red"),
+        ("\x1b[2K\x1b[1Gline", "line"),
+        ("\x1b[?25lhidden\x1b[?25h", "hidden"),
+        ("\x1b[2 qcursor", "cursor"),
+    ] {
+        assert_eq!(strip_escapes(line), plain, "{line:?}");
+    }
+}
+
+#[test]
+fn strip_escapes_removes_osc_sequences() {
+    for (line, plain) in [
+        ("\x1b]8;;https://example.com\x07link\x1b]8;;\x07", "link"),
+        ("\x1b]0;title\x1b\\text", "text"),
+    ] {
+        assert_eq!(strip_escapes(line), plain, "{line:?}");
+    }
+}
+
+#[test]
+fn strip_escapes_keeps_unfinished_and_unknown_sequences() {
+    for line in [
+        "text\x1b[31",
+        "text\x1b[",
+        "text\x1b",
+        "text\x1b]0;title",
+        "\x1b]0;title\x1b[31m",
+        "\x1bctext",
+        "\x1b[31\u{e9}text",
+    ] {
+        let expected = line.replace("\x1b[31m", "");
+        assert_eq!(strip_escapes(line), expected, "{line:?}");
+    }
+}
+
+fn plain_text() -> impl Strategy<Value = String> {
+    vec(any::<char>().prop_filter("no ESC", |c| *c != '\x1b'), 0..24)
+        .prop_map(|chars| chars.into_iter().collect())
+}
+
+fn csi() -> impl Strategy<Value = String> {
+    (
+        vec(0x30u8..=0x3f, 0..4),
+        vec(0x20u8..=0x2f, 0..2),
+        0x40u8..=0x7e,
+    )
+        .prop_map(|(parameters, intermediates, last)| {
+            let body: Vec<u8> = [parameters, intermediates, vec![last]].concat();
+            format!("\x1b[{}", String::from_utf8(body).unwrap())
+        })
+}
+
+fn osc() -> impl Strategy<Value = String> {
+    let body = vec(
+        any::<char>().prop_filter("no terminator", |c| !matches!(c, '\x07' | '\x1b')),
+        0..12,
+    );
+    (body, any::<bool>()).prop_map(|(body, bell)| {
+        let terminator = if bell { "\x07" } else { "\x1b\\" };
+        format!("\x1b]{}{terminator}", body.into_iter().collect::<String>())
+    })
+}
+
+proptest! {
+    #![proptest_config(config())]
+
+    #[test]
+    fn strip_escapes_keeps_a_line_without_escapes(line in plain_text()) {
+        prop_assert_eq!(strip_escapes(&line), line);
+    }
+
+    /// Sequences between the pieces of a line leave the line itself.
+    #[test]
+    fn strip_escapes_leaves_the_line_between_sequences(
+        pieces in vec((plain_text(), prop_oneof![csi(), osc()]), 0..6),
+        last in plain_text(),
+    ) {
+        let wrapped: String = pieces
+            .iter()
+            .flat_map(|(text, sequence)| [text.as_str(), sequence.as_str()])
+            .chain([last.as_str()])
+            .collect();
+        let line: String = pieces
+            .iter()
+            .map(|(text, _)| text.as_str())
+            .chain([last.as_str()])
+            .collect();
+        prop_assert_eq!(strip_escapes(&wrapped), line);
+    }
 }
