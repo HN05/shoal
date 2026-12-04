@@ -2,8 +2,8 @@
 //! it, stopping once the daemon asked it to stop, then through the steps
 //! that record its reported exit, and unknown while no wrapper reports for
 //! it and the daemon cannot tell whether it runs.
-use anyhow::{Result, bail};
-use rusqlite::{Connection, params};
+use anyhow::{Context, Result, bail};
+use rusqlite::{Connection, OptionalExtension, params};
 use shoal_daemon_base::stops::StopRequest;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_store::Write;
@@ -11,6 +11,9 @@ use shoal_store::transitions::Transition;
 
 use super::stop_requests;
 use crate::state::ExecutionState;
+use decide::Stop;
+
+pub mod decide;
 
 shoal_store::lifecycle! {
     pub ExecutionLifecycle(ExecutionState) in executions.state by id: ExecutionId {
@@ -28,11 +31,8 @@ shoal_store::lifecycle! {
 /// A wrapper that reconnects to the daemon it left finds the phase it was
 /// in. Returns that phase.
 pub fn mark_reattached(tx: &Write<'_>, id: &ExecutionId) -> Result<ExecutionState> {
-    use ExecutionState::{Running, Stopping, Unknown};
-    let phase = match stop_requests::get(tx, id)? {
-        Some(_) => Stopping,
-        None => Running,
-    };
+    use ExecutionState::Unknown;
+    let phase = decide::reattached(stop_requests::get(tx, id)?.is_some());
     match ExecutionLifecycle::transition(tx, id, &[Unknown], phase)? {
         Transition::Moved => Ok(phase),
         Transition::Stale(Unknown) => bail!("execution {id} is unknown"),
@@ -47,13 +47,20 @@ pub fn mark_reattached(tx: &Write<'_>, id: &ExecutionId) -> Result<ExecutionStat
 /// execution is ending, so its stop waits for its end.
 pub fn record_stop(tx: &Write<'_>, id: &ExecutionId, request: &StopRequest) -> Result<bool> {
     use ExecutionState::{Running, Stopping};
-    match ExecutionLifecycle::transition(tx, id, &[Running], Stopping)? {
-        Transition::Moved | Transition::Stale(Stopping) => {
+    let phase = phase(tx, id)?;
+    match decide::stop(phase) {
+        Stop::Record => {
+            if phase == Some(Running)
+                && ExecutionLifecycle::transition(tx, id, &[Running], Stopping)?
+                    != Transition::Moved
+            {
+                bail!("execution {id} left running during its stop");
+            }
             stop_requests::put(tx, id, request)?;
             Ok(true)
         }
-        Transition::Stale(state) => Ok(state.completing()),
-        Transition::Gone => Ok(false),
+        Stop::AwaitEnd => Ok(true),
+        Stop::Nothing => Ok(false),
     }
 }
 
@@ -66,13 +73,8 @@ pub fn record_completion_step(
     id: &ExecutionId,
     step: ExecutionState,
 ) -> Result<()> {
-    use ExecutionState::{Finished, Running, Stopping, StoppingSurvivors, Verifying};
-    let from: &[ExecutionState] = match step {
-        Finished => &[Running, Stopping],
-        StoppingSurvivors => &[Finished],
-        Verifying => &[Running, Stopping, Finished, StoppingSurvivors],
-        _ => bail!("{step} is no completion step"),
-    };
+    let from = decide::completion_sources(step)
+        .with_context(|| format!("{step} is no completion step"))?;
     match ExecutionLifecycle::transition(tx, id, from, step)? {
         Transition::Moved | Transition::Gone => Ok(()),
         Transition::Stale(state) if state == step => Ok(()),
@@ -113,6 +115,15 @@ pub fn forget(tx: &Write<'_>, id: &ExecutionId, state: Option<ExecutionState>) -
         crate::turn_retry::store::execution_ended(tx, id)?;
     }
     Ok(deleted)
+}
+
+/// The phase execution `id` is in; none once it is forgotten.
+fn phase(db: &Connection, id: &ExecutionId) -> Result<Option<ExecutionState>> {
+    Ok(db
+        .query_row("SELECT state FROM executions WHERE id=?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()?)
 }
 
 /// Every phase in which a wrapper reports for the execution.
