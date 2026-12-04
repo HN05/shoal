@@ -11,6 +11,7 @@ use shoal_protocol::item_numbers::ItemNumber;
 #[derive(Debug, Default, Args)]
 pub struct ApprovalsArgs {
     /// Request number, such as 3.2; omit to choose a request.
+    #[arg(conflicts_with = "ItemSpace")]
     pub number: Option<ItemNumber>,
     /// List the requests and grants this space made or proposed, and the
     /// requests it decides.
@@ -19,16 +20,26 @@ pub struct ApprovalsArgs {
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Approve the recorded settings, or open a proposed issue or PR.
-    #[arg(long, group = "approval_action")]
+    #[arg(long, group = "approval_action", conflicts_with = "ItemSpace")]
     pub approve: bool,
     /// Deny the request.
-    #[arg(long, group = "approval_action")]
+    #[arg(long, group = "approval_action", conflicts_with = "ItemSpace")]
     pub deny: bool,
     /// Pass a request routed to this space up to the space above it or the user.
-    #[arg(long, group = "approval_action", requires = "number")]
+    #[arg(
+        long,
+        group = "approval_action",
+        requires = "number",
+        conflicts_with = "ItemSpace"
+    )]
     pub escalate: bool,
     /// Withdraw a request no longer needed.
-    #[arg(long, group = "approval_action", requires = "number")]
+    #[arg(
+        long,
+        group = "approval_action",
+        requires = "number",
+        conflicts_with = "ItemSpace"
+    )]
     pub withdraw: bool,
     /// Replace a proposed issue's or PR's title.
     #[arg(long, requires = "approve")]

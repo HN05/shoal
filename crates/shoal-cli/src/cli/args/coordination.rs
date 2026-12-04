@@ -359,7 +359,7 @@ pub struct AlertListArgs {
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Show the alerts of every recipient you may read: the user and each
     /// space your scope reaches.
-    #[arg(short = 'A', long)]
+    #[arg(short = 'A', long, conflicts_with = "ItemSpace")]
     pub all: bool,
     /// Show only unread alerts, oldest first.
     #[arg(short = 'u', long)]

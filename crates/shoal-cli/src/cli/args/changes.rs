@@ -93,10 +93,11 @@ pub struct BranchBaseArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("space_or_repo").args(["space", "pr", "issue", "repo"])))]
 pub struct BranchLsArgs {
     /// Space, a workspace or chat, whose repository to list; defaults to
     /// the current workspace or chat, or a picker.
-    #[arg(short = 's', long, conflicts_with = "repo")]
+    #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
@@ -111,13 +112,14 @@ pub struct BranchLsArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("space_or_repo").args(["space", "pr", "issue", "repo"])))]
 pub struct BranchDeleteArgs {
     /// Branches to delete, as `shoal branch ls` names them.
     #[arg(required = true, value_name = "BRANCH")]
     pub branches: Vec<String>,
     /// Space, a workspace or chat, whose repository to delete them in;
     /// defaults to the current workspace or chat, or a picker.
-    #[arg(short = 's', long, conflicts_with = "repo")]
+    #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
@@ -333,6 +335,7 @@ pub struct ReviewLsArgs {
 #[derive(Debug, Args)]
 pub struct ReviewCancelArgs {
     /// Review ID.
+    #[arg(conflicts_with = "ItemSpace")]
     pub id: Option<ReviewId>,
     /// Space, a workspace or chat, whose review to cancel; defaults to
     /// the current workspace or chat, or a picker.
@@ -635,7 +638,7 @@ pub struct ItemSelector {
     pub item: Option<crate::forge::items::reference::ItemInput>,
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or a picker.
-    #[arg(short = 's', long, conflicts_with = "repo")]
+    #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub repo: TargetRepo,

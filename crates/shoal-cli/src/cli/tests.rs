@@ -483,10 +483,25 @@ fn each_short_flag_stands_for_one_long_flag_everywhere() {
 const GROUPS_REFUSING_ITEMS: [&str; 1] = ["PostArgs"];
 
 #[test]
-fn a_post_in_a_thread_refuses_the_space_an_item_selects() {
-    let parse = |args: &[&str]| Cli::try_parse_from(["shoal", "send"].iter().chain(args));
-    assert!(parse(&["--pr", "21", "--wait", "3.1", "text"]).is_err());
-    assert!(parse(&["--pr", "21", "text"]).is_ok());
+fn the_item_flags_refuse_another_target_of_the_command() {
+    let parse = |args: &[&str]| Cli::try_parse_from(["shoal"].iter().chain(args));
+    for refused in [
+        &["send", "--pr", "21", "--wait", "3.1", "text"][..],
+        &["approvals", "--pr", "21", "--approve"],
+        &["branch", "delete", "--repo", "app", "--pr", "21", "main"],
+        &["ci", "run", "ci.yml", "--repo", "app", "--issue", "4117"],
+        &["files", "rm", "--all", "--issue", "4117", "--yes"],
+        &["alert", "list", "--all", "--issue", "4117"],
+    ] {
+        assert!(parse(refused).is_err(), "{refused:?} parsed");
+    }
+    for taken in [
+        &["send", "--pr", "21", "text"][..],
+        &["approvals", "--pr", "21"],
+        &["branch", "delete", "--pr", "21", "main"],
+    ] {
+        assert!(parse(taken).is_ok(), "{taken:?} was refused");
+    }
 }
 
 #[test]

@@ -294,7 +294,7 @@ pub struct AttachArgs {
     pub session: Option<String>,
     /// What an earlier release viewed on another machine, as JSON, which the
     /// installed release views again after an update.
-    #[arg(long, hide = true, value_parser = viewed_again, conflicts_with_all = ["workspace", "session"])]
+    #[arg(long, hide = true, value_parser = viewed_again, conflicts_with_all = ["workspace", "ItemSpace", "session"])]
     pub resume: Option<ViewedAgain>,
 }
 

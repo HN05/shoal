@@ -103,6 +103,7 @@ pub struct ListArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("space_or_repo").args(["space", "pr", "issue", "repo"])))]
 pub struct RunArgs {
     /// Workflow file or ID, such as ci.yml, a Bitbucket custom pipeline, or
     /// the web URL of a workflow or its file, also of another repository,
@@ -111,7 +112,7 @@ pub struct RunArgs {
     pub workflow: Option<String>,
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or else the picker unless a URL names the workflow.
-    #[arg(short = 's', long, conflicts_with = "repo")]
+    #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
