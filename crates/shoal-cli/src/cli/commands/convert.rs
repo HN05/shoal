@@ -46,7 +46,7 @@ pub(super) async fn to_workspace(
 ) -> Result<i32> {
     // A supplied branch fails before the space picker opens.
     if let Some(branch) = &branch.branch {
-        shoal_core::git::check_branch_name(branch)?;
+        shoal_refs::check_branch_name(branch)?;
     }
     let converting = to_workspace_request(mode.clone(), agent.clone());
     let space = ui::maybe_space_of(ctx, space).await?;

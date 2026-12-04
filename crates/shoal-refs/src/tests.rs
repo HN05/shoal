@@ -40,3 +40,13 @@ fn branches_and_commits_pad_to_a_columns_width() {
     let row = format!("{:8}|{:>4}|", BranchName::from("fix"), CommitId::from("ab"));
     assert_eq!(row, "fix     |  ab|");
 }
+
+#[test]
+fn a_branch_name_refuses_revision_syntax_and_takes_head() {
+    use super::check_branch_name;
+    assert!(check_branch_name("feature/login").is_ok());
+    assert!(check_branch_name("HEAD").is_ok());
+    for refused in ["@{-1}", "-x", "a..b", "a.lock", "a b", ""] {
+        assert!(check_branch_name(refused).is_err(), "{refused:?}");
+    }
+}

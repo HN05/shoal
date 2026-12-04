@@ -1,6 +1,7 @@
 //! Commit and branch name types, so a commit passed where a branch belongs
-//! does not compile. Neither validates the text it holds. A revision
-//! expression, such as `HEAD` or `origin/main`, is neither and stays text.
+//! does not compile, and the syntax of a branch name. Neither type validates
+//! the text it holds. A revision expression, such as `HEAD` or
+//! `origin/main`, is neither and stays text.
 
 macro_rules! text_ref {
     ($(#[$meta:meta])* $name:ident) => {
@@ -153,6 +154,50 @@ text_ref!(
     /// remote-tracking name such as `origin/main`.
     BranchName
 );
+
+/// A name [`check_branch_name`] refuses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidBranchName(pub String);
+
+impl std::fmt::Display for InvalidBranchName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = &self.0;
+        write!(
+            f,
+            "'{name}' is not a valid Git branch name; use a literal branch name"
+        )
+    }
+}
+
+impl std::error::Error for InvalidBranchName {}
+
+/// Refuse `name` unless it is a literal Git branch name, as `git
+/// check-ref-format --branch` checks one, without starting Git. Revision
+/// syntax such as `@{-1}` is refused rather than expanded, and the reserved
+/// `HEAD` is accepted, since a new branch takes its `HEAD-2` conflict
+/// spelling.
+pub fn check_branch_name(name: &str) -> Result<(), InvalidBranchName> {
+    match name == "HEAD" || is_branch_name(name) {
+        true => Ok(()),
+        false => Err(InvalidBranchName(name.to_owned())),
+    }
+}
+
+/// Whether `refs/heads/<name>` is a ref name Git accepts and `name` does not
+/// read as an option.
+fn is_branch_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && !name.ends_with('.')
+        && !name.contains("..")
+        && !name.contains("@{")
+        && !name
+            .bytes()
+            .any(|byte| byte.is_ascii_control() || b" ~^:?*[\\".contains(&byte))
+        && name.split('/').all(|component| {
+            !component.is_empty() && !component.starts_with('.') && !component.ends_with(".lock")
+        })
+}
 
 #[cfg(feature = "test-support")]
 pub mod test_support;
