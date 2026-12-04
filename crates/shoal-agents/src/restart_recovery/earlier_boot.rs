@@ -70,7 +70,7 @@ impl Agents {
                 },
             };
             let stopped = (record.agent.clone(), record.mode.clone());
-            let ended = save_ended(tx, (&space, &id), (place, &inherited), record)?;
+            let ended = save_ended(tx, (&space, &id), (place, &inherited), record, true)?;
             Ok((Some(stopped), ended))
         });
         if let Some((agent, mode)) = saved.await? {
@@ -133,10 +133,12 @@ impl Agents {
 }
 
 /// Save `record`, of the agent execution `id` ran in `space`, which ended
-/// without a stop that restores it, as a shutdown's stop saves it: stopped,
-/// with a request for the agent queue to restore it from a terminal that
-/// inherited `inherited`, unless no session to resume is known, which leaves
-/// it for `shoal resume`, in the place it ran, else `place`.
+/// without a stop that restores it, stopped in the place it ran, else
+/// `place`. When it `queues`, as one its machine going down ended, it is
+/// saved as a shutdown's stop saves it, with a request for the agent queue
+/// to restore it from a terminal that inherited `inherited`, unless no
+/// session to resume is known. Otherwise, as for one whose wrapper ended
+/// unreported, perhaps as its user quit it, it waits for `shoal resume`.
 pub(super) fn save_ended(
     tx: &shoal_store::Write<'_>,
     (space, id): (
@@ -145,6 +147,7 @@ pub(super) fn save_ended(
     ),
     (place, inherited): (Option<shoal_protocol::sessions::Origin>, &Environment),
     record: Record,
+    queues: bool,
 ) -> Result<FollowUps> {
     let record = Record {
         origin: record.origin.or(place),
@@ -152,7 +155,7 @@ pub(super) fn save_ended(
         ..record
     };
     let resumable = record.session.is_some() || (sessions::continued(tx, id)?.session).is_some();
-    let restore = match resumable {
+    let restore = match queues && resumable {
         true => Restore::Queue(detached_start_environment(
             record.origin.as_ref(),
             inherited,

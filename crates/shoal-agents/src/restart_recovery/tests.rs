@@ -349,11 +349,19 @@ async fn reconciliation_forgets_an_unstarted_execution_whose_wrapper_exited() {
         })
         .await
         .unwrap();
+    let workspace = &locked.workspace.id;
+    (locked.fixture.agents)
+        .seed_reported_session(workspace, &"started".into(), "session")
+        .await
+        .unwrap();
     let pending = reconcile_once(&locked.fixture).await;
     assert!(pending.waiting.is_empty() && !pending.unresolved);
     assert!(kept(&locked).await.is_empty());
     // The one that started its command saved nothing, so its agent is
-    // saved as its wrapper ended unreported; the other started none.
+    // saved as its wrapper ended unreported; the other started none. Its
+    // user may have quit it, so it waits for `shoal resume` even with a
+    // session to resume.
+    assert!(requested(&locked).await.is_empty());
     let started = record(&locked, "started").await.unwrap();
     assert_eq!(started.stage, Some(Stage::Stopped));
     assert_eq!(

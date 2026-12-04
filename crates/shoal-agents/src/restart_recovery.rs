@@ -23,8 +23,6 @@ use crate::state::ExecutionState;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_store;
 
-/// The stop reason of an agent whose wrapper ended without reporting its
-/// stop, which its restore tells it.
 /// How often to look again at wrappers that were alive during a pass.
 const WRAPPER_POLL_INTERVAL: Duration = Duration::from_secs(1);
 /// How long to wait before repeating a pass that failed.
@@ -306,7 +304,8 @@ impl Agents {
             let inherited = self.config.inherited().clone();
             (self.write_saved(move |tx| {
                 let ended = (place, &inherited);
-                let follow_ups = earlier_boot::save_ended(tx, (&space, &id), ended, record)?;
+                // Its wrapper ended unreported, perhaps as its user quit it.
+                let follow_ups = earlier_boot::save_ended(tx, (&space, &id), ended, record, false)?;
                 Ok(((), follow_ups))
             }))
             .await?;

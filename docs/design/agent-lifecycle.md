@@ -100,7 +100,8 @@ agent. `Control::Resume` carries the record the wrapper restores from.
 The daemon records the agent, its mode, narrowing, place and session as the
 agent runs. A wrapper that cannot reach the daemon therefore saves nothing:
 once its processes are proven stopped, reconciliation saves an agent whose
-wrapper ended unreported, as it saves an earlier boot's agents.
+wrapper ended unreported. It leaves that agent for `shoal resume`, since its
+user may have quit it.
 
 The session each running agent's hooks report is recorded in the transaction
 that records the report. A restored agent carries the session of the record

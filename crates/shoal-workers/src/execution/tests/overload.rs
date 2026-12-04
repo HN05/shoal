@@ -864,7 +864,9 @@ async fn an_agent_killed_from_outside_is_saved_for_its_restore() {
 }
 
 /// A shutdown terminates the wrapper and may kill it before it reports its
-/// agent's stop. Reconciliation saves the agent once its processes are gone.
+/// agent's stop. Reconciliation saves the agent once its processes are gone,
+/// for `shoal resume`: an end it cannot tell from its user quitting the
+/// agent brings nothing back on its own.
 #[tokio::test]
 async fn an_agent_whose_wrapper_ends_unreported_is_saved_by_reconciliation() {
     let (_root, manager, workspace, serving) = fixture().await;
@@ -924,12 +926,8 @@ async fn an_agent_whose_wrapper_ends_unreported_is_saved_by_reconciliation() {
         Some(shoal_protocol::agent_ends::EndCause::Unreported)
     );
     assert_eq!(record.session, Some("ending-session".into()));
-    // It comes back through the agent queue once its execution has ended.
-    let requested: Vec<_> = (manager.agents.restore_requests_of(&workspace.id).await)
-        .into_iter()
-        .map(|(id, _)| id)
-        .collect();
-    assert_eq!(requested, [execution.id]);
+    let requested = manager.agents.restore_requests_of(&workspace.id).await;
+    assert!(requested.is_empty(), "{requested:?}");
     serving.abort();
 }
 
