@@ -68,7 +68,7 @@ impl Agents {
                 read,
                 unreadable,
             } = read_space(&directory, &imported)?;
-            self.quarantine(&space, unreadable).await;
+            self.quarantine(&space, unreadable).await?;
             if read.is_empty() {
                 continue;
             }
@@ -91,21 +91,25 @@ impl Agents {
     /// Move the `unreadable` files of `space` to a quarantine under the
     /// state directory, outside every space, where its removal leaves them,
     /// and tell the user once where they went: Shoal restores none of them.
-    async fn quarantine(&self, space: &shoal_store::spaces::SpaceFacts, unreadable: Vec<PathBuf>) {
+    /// A file that cannot be moved fails the import, as the space would
+    /// otherwise lose it with nothing that keeps it.
+    async fn quarantine(
+        &self,
+        space: &shoal_store::spaces::SpaceFacts,
+        unreadable: Vec<PathBuf>,
+    ) -> Result<()> {
         if unreadable.is_empty() {
-            return;
+            return Ok(());
         }
         let quarantine = self.paths.state().join(QUARANTINE).join(space.id.as_str());
-        if let Err(error) = std::fs::create_dir_all(&quarantine) {
-            log!("quarantine {} not created: {error:#}", quarantine.display());
-        }
+        std::fs::create_dir_all(&quarantine)
+            .with_context(|| format!("create the quarantine {}", quarantine.display()))?;
         for path in &unreadable {
             let Some(name) = path.file_name() else {
                 continue;
             };
-            if let Err(error) = std::fs::rename(path, quarantine.join(name)) {
-                log!("unreadable {} not quarantined: {error:#}", path.display());
-            }
+            std::fs::rename(path, quarantine.join(name))
+                .with_context(|| format!("quarantine the unreadable {}", path.display()))?;
         }
         let message = format!(
             "{} saved work of {} that an earlier release wrote could not be read; Shoal cannot restore it and moved it to {}",
@@ -113,9 +117,10 @@ impl Agents {
             space.name,
             quarantine.display(),
         );
-        let about = About::space(&space.name.as_str().into(), &space.id);
+        let about = About::space(&space.name.clone().into(), &space.id);
         let alert = NewAlert::shoal(AlertKind::SavedWorkUnreadable, about, message);
         self.notifications.notify_user(alert).await;
+        Ok(())
     }
 
     /// Delete the imported files `read`, then forget the marks of those gone.

@@ -99,3 +99,20 @@ async fn a_file_an_earlier_import_took_is_deleted_not_imported_again() {
     let marks = fixture.agents.store.read(imported).await.unwrap();
     assert!(marks.is_empty(), "{marks:?}");
 }
+
+#[tokio::test]
+async fn a_file_that_cannot_be_quarantined_fails_the_import_and_stays() {
+    let fixture = Fixture::new().await;
+    let space = fixture.workspace("saved").await.id;
+    let directory = fixture.agents.paths.space_state(&space);
+    fs::create_dir_all(&directory).unwrap();
+    let unreadable = directory.join("unreadable.recovery.json");
+    fs::write(&unreadable, "not json").unwrap();
+    // A file where the quarantine's directory goes keeps it from being made.
+    fs::write(fixture.agents.paths.state().join(QUARANTINE), "").unwrap();
+
+    let imported = fixture.agents.import_saved_files().await;
+
+    assert!(imported.is_err(), "{imported:?}");
+    assert!(unreadable.is_file(), "{}", unreadable.display());
+}
