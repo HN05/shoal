@@ -108,7 +108,9 @@ impl Hub {
     /// never confirmed.
     async fn answer_own_unconfirmed(&self, own: &MemberId, call: Call) -> Result<Reply> {
         match call {
-            Call::Unconfirmed { spaces } => Ok(Reply::Unchosen(self.unchosen(own, spaces).await?)),
+            Call::Unconfirmed { spaces } => {
+                Ok(Reply::Unchosen(self.keep_unchosen(own, spaces).await?))
+            }
             call => Err(anyhow::anyhow!(
                 "its own machine asks the hub no {}",
                 call.name()

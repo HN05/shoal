@@ -15,26 +15,23 @@ impl Hub {
     /// Leave the space `id` before the word that it leaves goes: record the
     /// release as unconfirmed, since the word may reach the hub whatever its
     /// answer, then forget the space's restores, so it does not come back at
-    /// boot. A claim carries the step from the record to the cancelling, so
-    /// asking the hub about unconfirmed releases waits until the restores
-    /// went, while a crash between the two leaves the release unclaimed,
+    /// boot. The claim returned carries the step on until the release's
+    /// outcome is recorded, so asking the hub about unconfirmed releases
+    /// leaves this one to its answer, while a crash leaves it unclaimed,
     /// for that question to settle.
     pub(super) async fn leave_space(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
-    ) -> std::result::Result<(), String> {
+    ) -> std::result::Result<Claim, String> {
         let releasing = self.record_releasing(id).await?;
-        let cancelled = daemon.agents().cancel_restores(id).await;
-        if let Err(error) = releasing.release().await {
-            log!("hub: could not end the release of space {id}: {error:#}");
-        }
-        if let Err(error) = cancelled {
+        if let Err(error) = daemon.agents().cancel_restores(id).await {
             // Some restores may have gone before the cancelling failed.
             self.stays_after_leaving(daemon, id).await;
+            end_release(releasing, id).await;
             return Err(format!("its restores here stay: {error:#}"));
         }
-        Ok(())
+        Ok(releasing)
     }
 
     /// Record that the space `id` stays here, as `why` says.
@@ -117,5 +114,13 @@ impl Hub {
             log!("hub: could not read the spaces handed over: {error:#}");
             HashSet::new()
         })
+    }
+}
+
+/// End `releasing`, the claim on the release of the space `id`, once its
+/// outcome is recorded.
+pub(super) async fn end_release(releasing: Claim, id: &SpaceId) {
+    if let Err(error) = releasing.release().await {
+        log!("hub: could not end the release of space {id}: {error:#}");
     }
 }

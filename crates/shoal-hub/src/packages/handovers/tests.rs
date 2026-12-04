@@ -250,15 +250,35 @@ async fn the_hub_continues_a_released_space_from_its_record_as_after_a_restart()
 /// launch its agent and that has no other machine connected, and release
 /// it there.
 async fn keep_on_hub(hub: &Arc<Hub>) {
+    place_on_hub(hub).await;
+    (hub.hear_release(&member("laptop"), &space("plan")))
+        .await
+        .unwrap();
+}
+
+/// Have the laptop hand `plan` over where no machine can take it, so the
+/// hub places it on itself and waits for the laptop's release.
+async fn place_on_hub(hub: &Arc<Hub>) {
     let own = hub.own_member().await.unwrap();
     stand_in::describe(hub, &own, &[]);
     let (written, ended_stream) = hand_over(hub, ("plan", None), b"plan").await;
     ended_stream.unwrap();
     let destination: Option<Destination> = serde_json::from_slice(&written).unwrap();
     assert_eq!(destination, Some(Destination::Hub));
-    (hub.hear_release(&member("laptop"), &space("plan")))
-        .await
-        .unwrap();
+}
+
+#[tokio::test]
+async fn a_release_that_reaches_the_hub_after_it_answered_that_the_space_stays_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop"]).await;
+    report(&hub, "laptop", &["plan"]).await;
+    place_on_hub(&hub).await;
+    let (laptop, plan) = (member("laptop"), space("plan"));
+    // The laptop asks about a release whose word is still on its way.
+    let unchosen = hub.keep_unchosen(&laptop, vec![plan.clone()]).await;
+    assert_eq!(unchosen.unwrap(), std::slice::from_ref(&plan));
+    assert_eq!(state(&hub, "plan").await, None);
+    assert!(hub.hear_release(&laptop, &plan).await.is_err());
 }
 
 #[tokio::test]

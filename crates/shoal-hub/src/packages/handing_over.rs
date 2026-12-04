@@ -195,9 +195,10 @@ impl Hub {
             Ok(destination) => destination,
             Err(why) => return self.stays(&space.id, why).await,
         };
-        if let Err(why) = self.leave_space(daemon, &space.id).await {
-            return self.stays(&space.id, why).await;
-        }
+        let releasing = match self.leave_space(daemon, &space.id).await {
+            Ok(releasing) => releasing,
+            Err(why) => return self.stays(&space.id, why).await,
+        };
         let released = self.release(route, &space.id, deadline).await;
         if !matches!(released, Some(Ok(Reply::Delivered))) {
             log!(
@@ -211,6 +212,7 @@ impl Hub {
             Handed::Stayed(_) => self.stays_after_leaving(daemon, &space.id).await,
             Handed::Unconfirmed(_) => {}
         }
+        leaving::end_release(releasing, &space.id).await;
         handed
     }
 

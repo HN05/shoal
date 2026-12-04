@@ -336,7 +336,7 @@ impl Hub {
             }
             Call::Unconfirmed { spaces } => {
                 ensure_machine(member)?;
-                Reply::Unchosen(self.unchosen(&member.id, spaces).await?)
+                Reply::Unchosen(self.keep_unchosen(&member.id, spaces).await?)
             }
             Call::PackagesLacking => {
                 ensure_machine(member)?;

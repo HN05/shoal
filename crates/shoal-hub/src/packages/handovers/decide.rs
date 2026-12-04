@@ -25,7 +25,9 @@ pub(crate) enum Event {
     /// Its machine leaves it to the hub. `workspace` says how the hand-over
     /// of the workspace a chat follows stands, none once it ended.
     Released { workspace: Option<HandoverState> },
-    /// Its machine is back: its link opened or it stays after all.
+    /// Its machine is back: its link opened, it stays after all, or it asks
+    /// whether a release the hub never confirmed went. It keeps each space
+    /// the hub chose no machine for.
     Back,
     /// The hub asks `to` to continue it: the machine it placed it on, the
     /// one the workspace a chat follows went to, or the first that

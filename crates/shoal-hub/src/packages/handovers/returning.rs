@@ -1,6 +1,7 @@
-//! A machine that comes back on the hub, its link opened or it stays after
-//! all: the spaces it handed over that the hub chose no machine for stay
-//! on it, and it retires those taken over from it.
+//! A machine that comes back on the hub, its link opened, it stays after
+//! all, or it asks about the releases the hub never confirmed: the spaces
+//! it handed over that the hub chose no machine for stay on it, and it
+//! retires those taken over from it.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -21,27 +22,33 @@ use crate::{
 impl Hub {
     /// As the hub: those of the spaces `spaces` that `member` released
     /// without the hub's confirmation that are still its own, since the
-    /// hub chose no other machine for them.
-    pub(crate) async fn unchosen(
+    /// hub chose no other machine for them. Their hand-overs end in the
+    /// write that answers, so a release that reaches the hub later is
+    /// refused.
+    pub(crate) async fn keep_unchosen(
         &self,
         member: &MemberId,
         spaces: Vec<SpaceId>,
     ) -> Result<Vec<SpaceId>> {
         let member = member.clone();
-        (self.store)
-            .read(move |tx| {
-                let mut unchosen = Vec::new();
+        let (unchosen, ended) = (self.store)
+            .write(move |tx| {
+                let (mut unchosen, mut ended) = (Vec::new(), false);
                 for space in spaces {
-                    let recorded = records::of_space(tx, &member, &space)?;
-                    let standing = recorded.as_ref().map(|recorded| &recorded.standing);
-                    let listed_here = directory::owner(tx, &space)?.as_ref() == Some(&member);
-                    if decide::unchosen(standing, listed_here) {
+                    let (own, step) = keep_if_unchosen(tx, &member, &space)?;
+                    ended |= step == Step::Finish;
+                    if own {
                         unchosen.push(space);
                     }
                 }
-                Ok(unchosen)
+                Ok((unchosen, ended))
             })
-            .await
+            .await?;
+        // A space the hub kept for want of a machine is placed no longer.
+        if ended {
+            self.handovers.changed();
+        }
+        Ok(unchosen)
     }
 
     /// As the hub: hear from `member` that it stays after all, as once its
@@ -132,6 +139,21 @@ impl Hub {
         let about = About::named(None);
         (self.notify(daemon, about, AlertKind::HandoverFailed, message)).await;
     }
+}
+
+/// Whether the space `space`, which `member` released without the hub's
+/// confirmation, is still its own, and what the hand-over of it does as
+/// `member` keeps it: one the hub chose no machine for ends.
+fn keep_if_unchosen(tx: &Write<'_>, member: &MemberId, space: &SpaceId) -> Result<(bool, Step)> {
+    let recorded = records::of_space(tx, member, space)?;
+    let standing = recorded.as_ref().map(|recorded| &recorded.standing);
+    let listed_here = directory::owner(tx, space)?.as_ref() == Some(member);
+    let own = decide::unchosen(standing, listed_here);
+    let step = match recorded {
+        Some(_) => records::change(tx, (member, space), Event::Back)?,
+        None => Step::Unchanged,
+    };
+    Ok((own, step))
 }
 
 /// Record that `member` is back for each of its hand-overs, and return the
