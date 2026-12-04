@@ -1,7 +1,8 @@
 use super::fixture;
+use crate::daemon::executions::ExecutionKind;
 use crate::daemon::executions::stopping::*;
-use crate::daemon::executions::{Completing, ExecutionKind};
 use crate::daemon::scope::Caller;
+use crate::state::ExecutionState;
 use crate::{
     process::identity::{self as process},
     protocol::timing,
@@ -47,10 +48,11 @@ async fn stopping_still_bounds_a_wrapper_that_never_completes() -> Result<()> {
     let [still_running, verifying] = running.as_slice() else {
         bail!("expected two running executions");
     };
-    manager
+    let step = ExecutionState::Verifying;
+    (manager
         .agents
-        .executions()
-        .set_completing(&verifying.plan.id, Completing::Verifying);
+        .record_completion_step(&verifying.plan.id, step))
+    .await;
     tokio::time::pause();
     let started = Instant::now();
     let error = manager

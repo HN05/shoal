@@ -348,6 +348,34 @@ The stop reaches the wrapper only after its record commits.
 A workspace with several agents keeps the turn of the one that reported last.
 The others' turns are unknown, which counts as working.
 
+## Execution phases
+
+An execution's record names its phase, so a daemon restart reads how far its
+stop and its exit got:
+
+- `running`: a wrapper reports for it.
+- `stopping`: the daemon asked its wrapper to stop. The stop's request, with
+  its cause and what it saves, is recorded with this phase before the
+  wrapper hears of it, and stays until the execution's record goes.
+- `finished`, `stopping_survivors` and `verifying`: the wrapper reported its
+  exit, and the daemon begins to record it, stops what the command left
+  behind and scans for survivors, in turn. A stop that times out names the
+  step it waited on.
+- `unknown`: no wrapper reports for it.
+
+A starting daemon marks every other phase unknown, since no wrapper reports
+for it yet. A wrapper that reattaches returns to `stopping` when a stop
+request is recorded, and the daemon asks it again to stop, since the
+previous daemon may have gone before its stop arrived. A wrapper that
+already reported its exit ignores that stop and reports the exit again,
+which the daemon records as the stop's. Any other wrapper returns to
+`running`.
+
+A shutdown records no stop for a wrapper that detaches to reattach, so the
+next daemon leaves it running. A wrapper that stops with the daemon, as
+setup's and merge's do, is recorded as such when it registers, and an exit
+waits while one is connected.
+
 ## Unknown executions
 
 A record an earlier daemon left authorizes no signal. A reattaching wrapper

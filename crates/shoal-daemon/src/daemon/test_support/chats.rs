@@ -110,7 +110,7 @@ impl Manager {
         let (manager, space) = (self.clone(), chat.id.clone());
         tokio::spawn(async move {
             if started.stop.wait_for(|stop| *stop).await.is_ok() {
-                let request = manager.agents.executions().stop_request(&id).await;
+                let request = manager.agents.stop_request(&id).await;
                 if let Some(request) = request.filter(|request| request.saves(true)) {
                     use crate::execution::recovery::{self, RecordExt};
                     let stage = shoal_protocol::executions::Stage::Stopped;

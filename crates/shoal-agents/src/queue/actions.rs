@@ -327,12 +327,10 @@ impl Agents {
         entry: &QueueEntry,
         execution: &ExecutionId,
     ) -> Result<()> {
-        let stopped = self
-            .executions
-            .connections()
-            .await
-            .stop(execution, &StopRequest::queue_cancel())
-            .await?;
+        let connections = self.executions.connections().await;
+        let request = StopRequest::queue_cancel();
+        let stopped = (self.request_stop(&connections, execution, &request)).await?;
+        drop(connections);
         if stopped {
             self.forget_agent_stop(execution).await;
             return Ok(());

@@ -1,7 +1,7 @@
 //! The service over stand-ins for the rest of the daemon, which the tests
 //! of demos build. It does not stop or inspect executions, so tests of
 //! those live in `shoal-daemon`.
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context as _, Result};
@@ -9,6 +9,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::{Demo, Launch, Running};
 use shoal_protocol::scope_tokens::ScopeToken;
+use shoal_protocol::state::ExecutionState;
 use shoal_store::Store;
 use shoal_store::test_support::seeds;
 use tokio::sync::Notify;
@@ -55,7 +56,6 @@ impl Fixture {
         let recorded = Recorded(Arc::new(State {
             store: store.clone(),
             spaces: Mutex::default(),
-            completing: Mutex::default(),
             asked_to_stop: Mutex::default(),
             scope_tokens: Mutex::default(),
             ports: Mutex::default(),
@@ -140,9 +140,13 @@ impl Fixture {
         (self.recorded.0.ports.lock().unwrap()).insert(name.to_owned(), port);
     }
 
-    /// Say that `execution` is completing, as its wrapper's end does.
-    pub(crate) fn complete(&self, execution: &ExecutionId) {
-        (self.recorded.0.completing.lock().unwrap()).insert(execution.clone());
+    /// Record `execution` verifying its end, as its wrapper's end does.
+    pub(crate) async fn complete(&self, execution: &ExecutionId) {
+        let id = execution.clone();
+        (self.demos.store)
+            .write(move |tx| seeds::execution_state(tx, &id, ExecutionState::Verifying))
+            .await
+            .unwrap();
     }
 
     /// The executions asked to stop, whose wrappers all listen.
@@ -229,8 +233,6 @@ struct State {
     /// The store the executions' records are in.
     store: Store,
     spaces: Mutex<Vec<Space>>,
-    /// The executions a test says are completing.
-    completing: Mutex<HashSet<ExecutionId>>,
     /// The executions asked to stop.
     asked_to_stop: Mutex<Vec<ExecutionId>>,
     /// The scope token each demo's execution acts with.

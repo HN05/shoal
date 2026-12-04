@@ -30,14 +30,26 @@ const HUNG_PASSES: Duration = Duration::from_secs(300);
 /// the server while checking. Background readers cover requests, hooks and
 /// mutations; execution connections hold one only while their execution
 /// changes or their wrapper cannot reattach.
-pub(super) fn quiesce(manager: &Manager) -> Option<OwnedRwLockWriteGuard<()>> {
+pub(super) async fn quiesce(manager: &Manager) -> Option<OwnedRwLockWriteGuard<()>> {
     // Checked first too, so a connected execution does not hold operations
     // off for a moment on every attempt while it runs.
-    if manager.agents.executions().has_unattachable() {
+    if stops_with_daemon(manager).await {
         return None;
     }
     let guard = manager.gates.try_quiesce()?;
-    (!manager.agents.executions().has_unattachable()).then_some(guard)
+    (!stops_with_daemon(manager).await).then_some(guard)
+}
+
+/// Whether a connected execution would stop with the daemon. One that
+/// cannot be read holds the exit back, as one that would does.
+async fn stops_with_daemon(manager: &Manager) -> bool {
+    match manager.agents.spaces_stopping_with_daemon().await {
+        Ok(spaces) => !spaces.is_empty(),
+        Err(error) => {
+            log!("executions that stop with the daemon unreadable: {error:#}");
+            true
+        }
+    }
 }
 
 /// A daemon ready to exit: nothing its exit would cut off runs, and nothing
@@ -71,7 +83,7 @@ pub(super) async fn wait(
     let held_back = manager.gates.hold_back(exit);
     let (mut reported, mut passes_alone) = (None, None);
     loop {
-        if let Some(quiescence) = quiesce(manager) {
+        if let Some(quiescence) = quiesce(manager).await {
             return Ok(Some(Quiet {
                 quiescence: Some(manager.gates.keep_for_exit(quiescence)),
                 _held_back: held_back,

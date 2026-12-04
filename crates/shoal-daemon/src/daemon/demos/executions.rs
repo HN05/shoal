@@ -68,10 +68,6 @@ impl Spaces for Manager {
 }
 
 impl Executions for Manager {
-    fn completing(&self, execution: &ExecutionId) -> bool {
-        self.agents.executions().completing(execution).is_some()
-    }
-
     fn execution<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<Option<Execution>>> {
         Box::pin(self.agents.execution(id))
     }
@@ -107,7 +103,9 @@ impl Stops for Manager {
             let mut disconnected = Vec::new();
             for id in executions {
                 if connections.is_connected(&id) {
-                    let _ = connections.stop(&id, &request).await;
+                    let _ = (self.agents)
+                        .request_stop(&connections, &id, &request)
+                        .await;
                 } else {
                     disconnected.push(id);
                 }

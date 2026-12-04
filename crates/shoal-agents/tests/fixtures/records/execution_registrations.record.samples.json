@@ -3,5 +3,9 @@
     "agent_execution": "agent",
     "scope_token": "token"
   },
-  {}
+  {},
+  {
+    "scope_token": "token",
+    "stops_with_daemon": true
+  }
 ]

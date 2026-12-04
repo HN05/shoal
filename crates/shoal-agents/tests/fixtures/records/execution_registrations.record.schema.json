@@ -28,6 +28,9 @@
           "type": "null"
         }
       ]
+    },
+    "stops_with_daemon": {
+      "type": "boolean"
     }
   },
   "title": "Registration",

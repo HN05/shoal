@@ -1,15 +1,13 @@
 use super::*;
 use crate::daemon::operations::fake;
 use crate::daemon::scope::Caller;
-use crate::daemon::test_support::{manager, repository};
+use crate::daemon::test_support::{manager, repository, stopping_with_daemon};
 use crate::model::{Repository, Workspace};
 use crate::protocol::operations::{OperationKind, OperationSpec, Preparation};
 use crate::protocol::{ErrorCode, Work, WorkPlace};
 use crate::state::ExecutionState;
 use crate::state::WorkspaceState;
 use futures_util::FutureExt;
-use shoal_ids::execution_ids::ExecutionId;
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::test_support::seeds;
 use std::sync::Arc;
@@ -17,31 +15,29 @@ use std::sync::Arc;
 #[tokio::test]
 async fn restart_waits_for_background_work_and_executions_that_cannot_reattach() {
     let (_root, manager) = crate::daemon::test_support::manager().await;
-    assert!(quiesce(&manager).is_some());
+    assert!(quiesce(&manager).await.is_some());
     let operation = manager.gates.operation().await;
-    assert!(quiesce(&manager).is_none());
+    assert!(quiesce(&manager).await.is_none());
     drop(operation);
-    let quiet = quiesce(&manager).unwrap();
+    let quiet = quiesce(&manager).await.unwrap();
     assert!(manager.gates.try_operation().is_none());
     drop(quiet);
     // A restart leaves disconnected records as they are, including
     // commands from releases before reattachment.
-    manager
+    let workspace = manager
         .store
         .write(|db| {
             let workspace = seeds::ready_workspace(db, "repo", "workspace", "work")?;
             seeds::bare_execution(db, "legacy", &workspace.id, ExecutionState::Running)?;
-            seeds::bare_execution(db, "unknown", &workspace.id, ExecutionState::Unknown)
+            seeds::bare_execution(db, "unknown", &workspace.id, ExecutionState::Unknown)?;
+            Ok(workspace)
         })
         .await
         .unwrap();
-    assert!(quiesce(&manager).is_some());
+    assert!(quiesce(&manager).await.is_some());
     // Connected setup and merges stop with the daemon.
-    manager
-        .agents
-        .executions()
-        .mark_unattachable(&ExecutionId::from("setup"), &SpaceId::from("workspace"));
-    assert!(quiesce(&manager).is_none());
+    stopping_with_daemon(&manager, "setup", &workspace.id).await;
+    assert!(quiesce(&manager).await.is_none());
 }
 
 async fn registered(root: &std::path::Path, manager: &Manager) -> Repository {
@@ -93,9 +89,8 @@ async fn an_exit_names_each_workspace_it_would_cut_off_once() {
         .set_state(&removing.id, state, None)
         .await
         .unwrap();
-    let executions = &manager.agents.executions();
-    executions.mark_unattachable(&ExecutionId::from("setup"), &setting_up.id);
-    executions.mark_unattachable(&ExecutionId::from("merge"), &merging.id);
+    stopping_with_daemon(&manager, "setup", &setting_up.id).await;
+    stopping_with_daemon(&manager, "merge", &merging.id).await;
 
     let work = manager.work_an_exit_cuts_off().await.unwrap();
     assert_eq!(
@@ -179,8 +174,7 @@ async fn an_exit_that_does_not_wait_refuses_named_work_and_holds_nothing_back() 
     let (root, manager) = manager().await;
     let repository = registered(root.path(), &manager).await;
     let setting_up = workspace(&manager, &repository, "setting-up").await;
-    let executions = &manager.agents.executions();
-    executions.mark_unattachable(&ExecutionId::from("setup"), &setting_up.id);
+    stopping_with_daemon(&manager, "setup", &setting_up.id).await;
     let (mut client, wait) = waiting(&manager, ExitWhen::IfIdle);
     let blocked = [Work::Command {
         workspace: work_place(&setting_up),
@@ -235,8 +229,7 @@ async fn an_exit_waits_past_that_limit_for_work_it_names() {
         .write(|db| seeds::ready_workspace(db, "repo", "workspace", "work"))
         .await
         .unwrap();
-    let executions = &manager.agents.executions();
-    executions.mark_unattachable(&ExecutionId::from("setup"), &workspace.id);
+    stopping_with_daemon(&manager, "setup", &workspace.id).await;
     let (mut client, wait) = waiting(&manager, ExitWhen::Idle);
     let named = waits(&mut client).await;
     assert!(matches!(named[..], [Work::Command { .. }]), "{named:?}");

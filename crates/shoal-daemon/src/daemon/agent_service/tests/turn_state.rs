@@ -177,7 +177,7 @@ async fn workspaces_show_no_state_while_the_reporting_execution_is_unknown() {
 
     // A wrapper that reattaches brings its state back.
     (manager.store)
-        .write(|db| lifecycle::mark_running(db, &"agent".into()))
+        .write(|db| lifecycle::mark_reattached(db, &"agent".into()).map(drop))
         .await
         .unwrap();
     assert_eq!(

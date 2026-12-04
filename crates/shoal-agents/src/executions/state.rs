@@ -1,19 +1,18 @@
 //! What the daemon keeps in memory about executions while their wrappers are
 //! connected: the channel that stops each, the agents they run, the restarts
-//! that left their agent to a new wrapper, why the daemon asked them to stop,
-//! how far each reported exit has been recorded, and the scope tokens that
-//! act for them.
+//! that left their agent to a new wrapper, and the scope tokens that act for
+//! them. Why the daemon asked one to stop and how far its reported exit was
+//! recorded are phases of its record.
 //!
-//! Locks are taken in the order connections, agents, renewals, stop
-//! requests. Agents, renewals and stop requests are reached only through
-//! closures, which cannot await another lock, or through [`Connections`],
-//! which already holds the first.
+//! Locks are taken in the order connections, agents, renewals. Agents and
+//! renewals are reached only through closures, which cannot await another
+//! lock, or through [`Connections`], which already holds the first.
 use shoal_daemon_base::callers::Access;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{
         Mutex as StdMutex, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -23,34 +22,12 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use tokio::sync::{Mutex, MutexGuard, watch};
 
-use super::{ExecutionKind, StopRequest};
+use super::ExecutionKind;
 use crate::control::Agent;
 use crate::control::Renewals;
 use crate::control::forget_ended_renewals;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::callers::ScopedExecution;
-
-/// The step a connected execution's completion is on after its wrapper
-/// reported the exit, named when a stop times out waiting for it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Completing {
-    /// Waiting for the daemon to start recording the completion.
-    Reported,
-    /// Stopping the processes an exited command left behind.
-    StoppingSurvivors,
-    /// Scanning for processes the execution left behind.
-    Verifying,
-}
-
-impl std::fmt::Display for Completing {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Reported => "command exited, completion not recorded yet",
-            Self::StoppingSurvivors => "command exited, stopping its remaining processes",
-            Self::Verifying => "command exited, verifying that its processes stopped",
-        })
-    }
-}
 
 #[derive(Default)]
 pub struct Executions {
@@ -60,14 +37,6 @@ pub struct Executions {
     /// Restarts that start their agent in a new wrapper, by the execution
     /// the agent ran as, taken only with the agents lock held.
     renewals: StdMutex<Renewals>,
-    /// Why the daemon asked connected executions to stop.
-    stop_requests: Mutex<HashMap<ExecutionId, StopRequest>>,
-    /// Connected executions whose wrapper stops instead of reattaching when
-    /// the daemon shuts down.
-    unattachable: StdMutex<HashMap<ExecutionId, SpaceId>>,
-    /// Connected executions whose wrapper reported its exit, by the
-    /// completion step the daemon is on.
-    completing: StdMutex<HashMap<ExecutionId, Completing>>,
     /// Set once the daemon refuses new registrations.
     closed: AtomicBool,
     shutting_down: AtomicBool,
@@ -117,27 +86,19 @@ impl Executions {
         self.closed.store(true, Ordering::Relaxed);
     }
 
-    /// Before the daemon exits, refuse new registrations and ask every
-    /// connected execution to stop for `request`, returning the spaces of
-    /// those that stop instead of reattaching.
-    pub async fn shut_down(&self, request: StopRequest) -> HashSet<SpaceId> {
+    /// Before the daemon exits, refuse new registrations and mark it
+    /// shutting down, returning the connections lock, which a registration
+    /// under way released first.
+    pub async fn shut_down(&self) -> Connections<'_> {
         let connections = self.connections().await;
         self.closed.store(true, Ordering::Relaxed);
         self.shutting_down.store(true, Ordering::Relaxed);
-        for id in connections.senders.keys() {
-            let _ = connections.stop(id, &request).await;
-        }
-        self.unattachable_spaces().into_iter().collect()
+        connections
     }
 
     /// Set once shutdown starts asking executions to stop.
     pub fn shutting_down(&self) -> bool {
         self.shutting_down.load(Ordering::Relaxed)
-    }
-
-    /// Why the daemon asked a connected execution to stop, if it did.
-    pub async fn stop_request(&self, id: &ExecutionId) -> Option<StopRequest> {
-        self.stop_requests.lock().await.get(id).cloned()
     }
 
     /// Run `f` on the tracked agent of `id`, if there is one.
@@ -163,51 +124,6 @@ impl Executions {
         let mut agents = self.agents.lock().await;
         let mut renewals = self.renewals.lock().unwrap_or_else(PoisonError::into_inner);
         f(&mut agents, &mut renewals)
-    }
-
-    /// Record that a restart would stop this connected execution in `space`.
-    pub fn mark_unattachable(&self, id: &ExecutionId, space: &SpaceId) {
-        self.unattachable
-            .lock()
-            .expect("unattachable executions lock")
-            .insert(id.to_owned(), space.clone());
-    }
-
-    /// The space of each connected execution a restart would stop.
-    pub fn unattachable_spaces(&self) -> Vec<SpaceId> {
-        let unattachable = self
-            .unattachable
-            .lock()
-            .expect("unattachable executions lock");
-        unattachable.values().cloned().collect()
-    }
-
-    /// Whether a restart would stop a connected execution. Disconnected
-    /// records keep their state across it.
-    pub fn has_unattachable(&self) -> bool {
-        !self
-            .unattachable
-            .lock()
-            .expect("unattachable executions lock")
-            .is_empty()
-    }
-
-    /// Record the completion step a connected execution is on.
-    pub fn set_completing(&self, id: &ExecutionId, step: Completing) {
-        self.completing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(id.to_owned(), step);
-    }
-
-    /// The completion step of a connected execution whose wrapper reported
-    /// its exit.
-    pub fn completing(&self, id: &ExecutionId) -> Option<Completing> {
-        self.completing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(id)
-            .copied()
     }
 
     /// Bind a scope token to the execution it was issued to.
@@ -297,26 +213,25 @@ impl Connections<'_> {
         stop
     }
 
-    /// Ask the connected wrapper of `id` to stop for `request`, cancelling
-    /// what its agent's connection keeps for an automatic restore; the
-    /// request cancels its recorded stop. Returns whether the wrapper was
-    /// asked.
-    pub async fn stop(&self, id: &ExecutionId, request: &StopRequest) -> Result<bool> {
-        let Some(sender) = self.senders.get(id).filter(|sender| !sender.is_closed()) else {
-            return Ok(false);
-        };
+    /// The executions whose wrapper is connected and listening.
+    pub fn connected(&self) -> Vec<ExecutionId> {
+        (self.senders.iter())
+            .filter(|(_, sender)| !sender.is_closed())
+            .map(|(id, _)| id.to_owned())
+            .collect()
+    }
+
+    /// Ask the connected wrapper of `id` to stop for the request its record
+    /// keeps, cancelling what its agent's connection keeps for an automatic
+    /// restore; the request cancels its recorded protection stop.
+    pub async fn ask_to_stop(&self, id: &ExecutionId) -> Result<()> {
+        let sender = (self.senders.get(id)).context("execution is not connected")?;
         self.executions
             .with_agent(id, |agent| agent.cancel_recovery())
             .await;
-        self.executions
-            .stop_requests
-            .lock()
-            .await
-            .insert(id.to_owned(), request.clone());
         sender
             .send(true)
-            .context("execution disconnected during stop")?;
-        Ok(true)
+            .context("execution disconnected during stop")
     }
 
     /// Run `f` on every tracked agent, by execution.
@@ -339,16 +254,6 @@ impl Connections<'_> {
         self.senders.remove(id);
         let executions = self.executions;
         drop(self);
-        executions
-            .unattachable
-            .lock()
-            .expect("unattachable executions lock")
-            .remove(id);
-        executions
-            .completing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(id);
         let agent = executions
             .with_restarts(|agents, renewals| {
                 let agent = agents.remove(id).is_some();
@@ -356,7 +261,6 @@ impl Connections<'_> {
                 agent
             })
             .await;
-        executions.stop_requests.lock().await.remove(id);
         executions
             .scopes
             .lock()

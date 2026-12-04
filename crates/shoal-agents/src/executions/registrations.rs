@@ -1,13 +1,19 @@
 //! What an execution registered with that only shoal-agents reads: the scope
-//! token a command reattaches with, and the agent execution that ran it.
+//! token a command reattaches with, the agent execution that ran it, and
+//! whether its wrapper stops with the daemon.
+use std::collections::HashMap;
+
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_store::Write;
 use shoal_store::records::Json;
+
+use crate::state::ExecutionState;
 
 shoal_store::stored_record! {
     /// The scope token and agent execution an execution registered with.
@@ -17,8 +23,14 @@ shoal_store::stored_record! {
         Registration {
             scope_token: Some("token".into()),
             agent_execution: Some("agent".into()),
+            stops_with_daemon: false,
         },
         Registration::default(),
+        Registration {
+            scope_token: Some("token".into()),
+            agent_execution: None,
+            stops_with_daemon: true,
+        },
     ];
 }
 
@@ -32,6 +44,10 @@ pub struct Registration {
     /// The agent execution that ran the command.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_execution: Option<ExecutionId>,
+    /// Its wrapper stops instead of reattaching when the daemon exits, so
+    /// an exit waits for it while it is connected.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stops_with_daemon: bool,
 }
 
 /// Record `registration` for the execution `id`, unless it keeps nothing.
@@ -55,4 +71,26 @@ pub fn get(db: &Connection, id: &ExecutionId) -> Result<Registration> {
         )
         .optional()?;
     Ok(record.map(Json::into_inner).unwrap_or_default())
+}
+
+/// The executions in a connected phase whose wrapper stops with the
+/// daemon, with their spaces.
+pub fn stopping_with_daemon(db: &Connection) -> Result<HashMap<ExecutionId, SpaceId>> {
+    let mut statement = db.prepare_cached(
+        "SELECT e.id,e.space_id,r.record FROM executions e
+            JOIN execution_registrations r ON r.execution_id=e.id
+            WHERE e.state<>?1",
+    )?;
+    let rows = statement.query_map([ExecutionState::Unknown], |row| {
+        let registration = row.get::<_, Json<RegistrationRecord>>(2)?.into_inner();
+        Ok((row.get(0)?, row.get(1)?, registration.stops_with_daemon))
+    })?;
+    let mut stopping = HashMap::new();
+    for row in rows {
+        let (id, space, stops) = row?;
+        if stops {
+            stopping.insert(id, space);
+        }
+    }
+    Ok(stopping)
 }

@@ -12,7 +12,7 @@ mod typed_end_causes;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 11,
+    version: 12,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -56,6 +56,11 @@ const MIGRATIONS: &[Migration] = &[
         11,
         include_str!("migrations/0011_control_any_space.sql"),
         Some(Step::Fields(CONTROL_ANY_SPACE_FIELDS)),
+    ),
+    (
+        12,
+        include_str!("migrations/0012_execution_stop_requests.sql"),
+        None,
     ),
 ];
 

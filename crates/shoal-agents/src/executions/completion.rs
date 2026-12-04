@@ -10,6 +10,8 @@ use super::ExecutionKind;
 use crate::Agents;
 use crate::daemon::{Daemon, Records};
 use crate::follow_ups::FollowUps;
+use crate::log;
+use crate::state::ExecutionState;
 use shoal_daemon_base::signals::Wake;
 use shoal_protocol::approvals::Released;
 
@@ -23,6 +25,19 @@ pub struct Completed {
 }
 
 impl Agents {
+    /// Record that the connected execution `id` reached `step` of its
+    /// reported exit. A failure is logged, and the completion goes on: the
+    /// step only says how far it got.
+    pub async fn record_completion_step(&self, id: &ExecutionId, step: ExecutionState) {
+        let record_id = id.to_owned();
+        let recorded = (self.store)
+            .write(move |tx| super::lifecycle::record_completion_step(tx, &record_id, step))
+            .await;
+        if let Err(error) = recorded {
+            log!("execution {id} not recorded as {step}: {error:#}");
+        }
+    }
+
     pub async fn record_execution_completion(
         &self,
         id: &ExecutionId,

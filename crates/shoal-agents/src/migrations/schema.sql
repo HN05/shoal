@@ -186,6 +186,11 @@ CREATE TABLE agent_sessions (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
+CREATE TABLE execution_stop_requests (
+    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
 CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);
 
 CREATE INDEX reply_times_space ON reply_times(space_id, id);

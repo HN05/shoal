@@ -159,6 +159,25 @@ pub async fn last_sessions(
         .collect()
 }
 
+/// Record a connected execution `id` of the space `space` whose wrapper
+/// stops with the daemon, as a setup's or a merge's does.
+pub(crate) async fn stopping_with_daemon(manager: &Manager, id: &str, space: &SpaceId) {
+    use shoal_agents::executions::registrations::{self, Registration};
+    let (id, space) = (id.to_owned(), space.clone());
+    (manager.store)
+        .write(move |tx| {
+            let state = crate::state::ExecutionState::Running;
+            shoal_store::test_support::seeds::bare_execution(tx, &id, &space, state)?;
+            let registration = Registration {
+                stops_with_daemon: true,
+                ..Registration::default()
+            };
+            registrations::record(tx, &id.as_str().into(), registration)
+        })
+        .await
+        .unwrap();
+}
+
 /// Discard the stopped agent of the space `id`, as
 /// `shoal restore --discard-agent` does.
 pub(crate) async fn discard_agent(manager: &Manager, id: &SpaceId) {

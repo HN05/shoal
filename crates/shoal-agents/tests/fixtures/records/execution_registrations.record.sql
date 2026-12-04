@@ -3,3 +3,8 @@ INSERT INTO spaces(id,name) VALUES ('work','work');
 INSERT INTO executions(id,space_id,state) VALUES ('command','work','running'),('agent','work','running');
 INSERT INTO execution_registrations(execution_id,record)
     VALUES ('command','{"scope_token":"token","agent_execution":"agent"}'),('agent','{}');
+-- At agents migration 12, from which a registration records that its
+-- wrapper stops with the daemon:
+INSERT INTO executions(id,space_id,state) VALUES ('setup','work','running');
+INSERT INTO execution_registrations(execution_id,record)
+    VALUES ('setup','{"scope_token":"token","stops_with_daemon":true}');

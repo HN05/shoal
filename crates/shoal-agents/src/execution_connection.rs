@@ -24,7 +24,6 @@ use tokio::{
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::execution_recovery;
-use crate::executions::Completing;
 use crate::executions::ExecutionKind;
 use crate::executions::ReattachedExecution;
 use crate::executions::StopRequest;
@@ -45,6 +44,7 @@ use crate::protocol::Response;
 use crate::protocol::ScopeMemory;
 use crate::saved_agents::pauses::Halt;
 use crate::saved_agents::saving::PausedAgent;
+use crate::state::ExecutionState;
 use keepalive::keeping_alive;
 use registration::Registered;
 use shoal_daemon_base::callers::Caller;
@@ -358,9 +358,7 @@ async fn serve(
             return Ok(());
         }
         Ok(Ended::Finished(exit)) => {
-            agents
-                .executions
-                .set_completing(&execution.id, Completing::Reported);
+            (agents.record_completion_step(&execution.id, ExecutionState::Finished)).await;
             Ok(exit)
         }
         Err(error) => Err(error),
@@ -808,20 +806,23 @@ struct OverloadRecovery {
 /// Choose the control for a stop: an overload stop, a restart, a detach for
 /// a daemon shutdown the wrapper outlives, or the execution's stop request.
 async fn prepare_stop(agents: &Agents, stopping: Stopping<'_>) -> PreparedStop {
-    if let Some(protection) = agents.agent_overload(stopping.execution_id).await {
+    // A shutdown the wrapper outlives cancels its agent's protection stop,
+    // as a recorded stop request does.
+    let detaching = stopping.reattach && agents.executions.shutting_down();
+    if !detaching && let Some(protection) = agents.agent_overload(stopping.execution_id).await {
         return prepare_overload_stop(agents, stopping, protection).await;
     }
     if agents.restart_requested(stopping.execution_id).await {
         return prepare_restart();
     }
-    if stopping.reattach && agents.executions.shutting_down() {
+    if detaching {
         return PreparedStop {
             control: Control::Detach,
             recovery: None,
             cause: None,
         };
     }
-    let request = agents.executions.stop_request(stopping.execution_id).await;
+    let request = agents.stop_request(stopping.execution_id).await;
     PreparedStop {
         cause: request.as_ref().map(|request| request.cause.clone()),
         control: requested_stop(request, stopping),
@@ -955,9 +956,8 @@ async fn finish(
     let reported = daemon.demos().reported_end(&execution_id, code).await;
     // Setup instead fails on what it leaves running, and merge runs Git.
     let cleared = if kind == ExecutionKind::Command && result.is_ok() {
-        agents
-            .executions
-            .set_completing(&execution_id, Completing::StoppingSurvivors);
+        let step = ExecutionState::StoppingSurvivors;
+        agents.record_completion_step(&execution_id, step).await;
         agents.stop_exited_processes(daemon, &execution_id).await
     } else {
         None
@@ -965,9 +965,7 @@ async fn finish(
     // The record goes with the execution, so a start waiting on it learns
     // from the daemon that its command never ran.
     daemon.demos().demo_execution_ending(&execution_id).await;
-    agents
-        .executions
-        .set_completing(&execution_id, Completing::Verifying);
+    (agents.record_completion_step(&execution_id, ExecutionState::Verifying)).await;
     let complete = agents
         .finish_execution_scanned(daemon, execution_id.clone(), kind, reported, cleared)
         .await?;

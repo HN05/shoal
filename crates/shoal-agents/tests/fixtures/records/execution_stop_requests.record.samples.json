@@ -1,0 +1,35 @@
+[
+  {
+    "cause": {
+      "kind": "user_stop"
+    },
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "repair"
+    },
+    "handovers_held": true,
+    "save": "nothing"
+  },
+  {
+    "cause": {
+      "kind": "removal"
+    },
+    "save": "removed_agents"
+  },
+  {
+    "cause": {
+      "kind": "daemon_stop"
+    },
+    "save": "shutdown"
+  },
+  {
+    "cause": {
+      "kind": "conversion"
+    },
+    "handovers_held": true,
+    "keeps_place": true,
+    "save": "nothing"
+  }
+]

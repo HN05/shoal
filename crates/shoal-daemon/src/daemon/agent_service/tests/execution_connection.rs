@@ -175,7 +175,7 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
     ));
     let mut legacy = BufReader::new(client);
     let response: Response = read(&mut legacy).await;
-    assert!(manager.agents.executions().has_unattachable());
+    assert!(!(manager.agents.spaces_stopping_with_daemon().await.unwrap()).is_empty());
     let Body::Execution(plan) = response.body else {
         panic!("execution was not registered");
     };
@@ -223,7 +223,7 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
     ));
     bounded(executing).await.unwrap().unwrap();
     bounded(shutdown).await.unwrap();
-    assert!(!manager.agents.executions().has_unattachable());
+    assert!((manager.agents.spaces_stopping_with_daemon().await.unwrap()).is_empty());
     // The detached execution awaits reattachment; the stopped one is gone.
     let executions = manager
         .spaces
@@ -598,7 +598,7 @@ async fn an_exit_that_waits_refuses_commands_that_would_stop_with_it() {
         panic!("the command was registered");
     };
     assert_eq!(code, ErrorCode::Exiting);
-    assert!(!manager.agents.executions().has_unattachable());
+    assert!((manager.agents.spaces_stopping_with_daemon().await.unwrap()).is_empty());
     let _ = bounded(executing).await;
 
     // The setup of an operation the exit waits for still registers.
@@ -613,7 +613,7 @@ async fn an_exit_that_waits_refuses_commands_that_would_stop_with_it() {
         .unwrap();
     let (body, _client, executing) = register_unattachable(&manager, &workspace).await;
     assert!(matches!(body, Body::Execution(_)), "{body:?}");
-    assert!(manager.agents.executions().has_unattachable());
+    assert!(!(manager.agents.spaces_stopping_with_daemon().await.unwrap()).is_empty());
     executing.abort();
     crate::daemon::operations::fake::take(&operation).exit(0);
 }

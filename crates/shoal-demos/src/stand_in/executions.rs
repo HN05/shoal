@@ -14,10 +14,6 @@ use crate::{
 };
 
 impl Executions for Recorded {
-    fn completing(&self, execution: &ExecutionId) -> bool {
-        self.0.completing.lock().unwrap().contains(execution)
-    }
-
     fn execution<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<Option<Execution>>> {
         let id = id.to_owned();
         Box::pin((self.0.store).read(move |db| shoal_store::find_execution(db, &id)))

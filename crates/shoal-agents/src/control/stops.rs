@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use super::{Protection, ProtectionExt, restart};
 use crate::Agents;
 use crate::execution::recovery::{Record, RecordExt as _, Stage};
+use crate::executions::stop_requests;
 use crate::log;
 use crate::saved_agents::rows;
 use crate::state::AgentState;
@@ -248,11 +249,17 @@ impl Agents {
         let restarting = (self.executions)
             .with_agent(id, |agent| agent.restarts.current.is_some())
             .await;
-        if restarting != Some(false) || self.executions.stop_request(id).await.is_some() {
+        if restarting != Some(false) {
             return None;
         }
         let execution = id.to_owned();
-        let recorded = self.store.read(move |db| get(db, &execution)).await;
+        let recorded = self
+            .store
+            .read(move |db| match stop_requests::get(db, &execution)? {
+                Some(_) => Ok(None),
+                None => get(db, &execution),
+            })
+            .await;
         recorded.unwrap_or_else(|error| {
             log!("stop of execution {id} unreadable: {error:#}");
             None

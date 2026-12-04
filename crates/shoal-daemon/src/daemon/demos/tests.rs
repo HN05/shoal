@@ -196,12 +196,7 @@ async fn stopping_demos_asks_only_their_wrappers_to_stop() {
         .unwrap();
     assert!(*web.stop.borrow_and_update());
     assert!(!*tui.stop.borrow_and_update());
-    let request = manager
-        .agents
-        .executions()
-        .stop_request(&web.plan.id)
-        .await
-        .unwrap();
+    let request = manager.agents.stop_request(&web.plan.id).await.unwrap();
     assert_eq!(request.save, Save::Nothing);
 
     manager

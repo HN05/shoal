@@ -265,7 +265,8 @@ async fn a_stop_ends_a_new_sessions_wait_for_its_spaces_watches() {
     };
     let connections = manager.agents.executions().connections().await;
     let request = crate::daemon::executions::StopRequest::repair();
-    assert!(connections.stop(&id, &request).await.unwrap());
+    let stopping = manager.agents.request_stop(&connections, &id, &request);
+    assert!(stopping.await.unwrap());
     drop(connections);
     assert!(bounded(registering).await.unwrap());
     drop(gate);

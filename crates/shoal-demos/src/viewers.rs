@@ -163,7 +163,8 @@ impl Demos {
     ) -> Result<Starting> {
         let spawning = self.viewers.spawn_lock(&demo.execution_id);
         let _spawning = spawning.lock().await;
-        if daemon.executions().completing(&demo.execution_id) {
+        let execution = daemon.executions().execution(&demo.execution_id).await?;
+        if execution.is_some_and(|execution| execution.state.completing()) {
             let message = format!("demo {} is stopping", demo.launch.name);
             return Err(Refusal::new(Reason::NotReady, message).into());
         }

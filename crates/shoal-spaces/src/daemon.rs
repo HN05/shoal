@@ -1275,8 +1275,8 @@ pub trait ExecutionRecords: Send + Sync {
 
     fn forget_command_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
-    /// Marks the executions recorded as running when the daemon stopped as
-    /// interrupted.
+    /// Marks the executions recorded as connected when the daemon stopped
+    /// as interrupted.
     fn interrupt_executions(&self, tx: &Write<'_>) -> Result<()>;
 }
 

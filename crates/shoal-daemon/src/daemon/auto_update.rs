@@ -68,7 +68,7 @@ impl Update {
         if !self.executable.replaced() {
             return None;
         }
-        if let Some(quiescence) = exit_wait::quiesce(manager) {
+        if let Some(quiescence) = exit_wait::quiesce(manager).await {
             return Some(quiescence);
         }
         let now = Instant::now();

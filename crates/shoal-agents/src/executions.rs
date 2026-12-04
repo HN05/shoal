@@ -61,11 +61,12 @@ use tokio::sync::watch;
 pub mod registrations;
 pub mod reservation;
 pub mod state;
+pub mod stop_requests;
 
 pub use completion::agent_execution_space;
 pub use reservation::Reserved;
 pub use shoal_protocol::executions::ExecutionKind;
-pub use state::{Completing, Connections, Executions};
+pub use state::{Connections, Executions};
 pub use stopping::StopPolicy;
 pub use stopping::{Save, SpaceStop, StopRequest, UnprovenStop};
 
@@ -74,6 +75,17 @@ pub use stopping::{Save, SpaceStop, StopRequest, UnprovenStop};
 pub struct ReattachedExecution {
     pub space: Space,
     pub stop: watch::Receiver<bool>,
+}
+
+/// What a reattaching wrapper's execution record gives its connection.
+struct Reattachment {
+    space: SpaceId,
+    /// The agent execution whose process tree registered it.
+    agent_execution: Option<ExecutionId>,
+    narrowing: crate::config::permissions::PermissionsConfig,
+    /// The phase it is in again: stopping when the previous daemon asked it
+    /// to stop.
+    phase: ExecutionState,
 }
 
 /// The connection must retain the Git guard through execution completion.
@@ -102,6 +114,9 @@ pub struct ExecutionRequest {
     pub job: bool,
     /// Whether it pushes for the workspace, as Shoal's own Git operation.
     pub publish: bool,
+    /// Whether its wrapper stops instead of reattaching when the daemon
+    /// exits.
+    pub stops_with_daemon: bool,
 }
 
 #[derive(Default)]
@@ -129,6 +144,8 @@ struct ExecutionRecord {
     wrapper: Option<Identity>,
     demo: Option<Launch>,
     place: Option<ExecutionPlace>,
+    /// Its wrapper stops instead of reattaching when the daemon exits.
+    stops_with_daemon: bool,
 }
 
 impl ExecutionRecord {
@@ -377,6 +394,7 @@ impl Agents {
             agent,
             job,
             publish,
+            stops_with_daemon,
         } = request;
         let tier = tier::Runs {
             kind,
@@ -400,6 +418,7 @@ impl Agents {
             wrapper,
             demo,
             place,
+            stops_with_daemon,
         };
         let (space_id, preparation, registered) = self
             .register_unreserved(daemon, selector, record, caller, merge)
@@ -584,6 +603,7 @@ impl Agents {
             wrapper,
             demo,
             place,
+            stops_with_daemon,
         } = record;
         // A place's ownership moves only once no close claims it.
         let unclosed = crate::places::place_claim(place.iter().map(|place| &place.origin));
@@ -615,6 +635,7 @@ impl Agents {
                 let registration = registrations::Registration {
                     scope_token: reattach_token.cloned(),
                     agent_execution: agent_execution.clone(),
+                    stops_with_daemon,
                 };
                 registrations::record(tx, &id, registration)?;
                 if let Some(demo) = &demo {
@@ -959,8 +980,12 @@ impl Agents {
             !connections.is_connected(&request.execution),
             "execution is already connected"
         );
-        let (workspace_id, agent_execution, narrowing) =
-            self.authorize_reattachment(request).await?;
+        let Reattachment {
+            space: workspace_id,
+            agent_execution,
+            narrowing,
+            phase,
+        } = self.authorize_reattachment(request).await?;
         let space = daemon.spaces().space_by_id(&workspace_id).await?;
         // Before protection can know the agent again and save a new stop.
         // A wrapper awaiting a restore has received its stop.
@@ -1014,6 +1039,12 @@ impl Agents {
                 None => self.restart_undelivered(&request.execution).await,
             }
         }
+        // The previous daemon asked it to stop, which its wrapper may not
+        // have received; it ignores a stop once it reported its exit.
+        if phase == ExecutionState::Stopping {
+            let connections = self.executions.connections().await;
+            connections.ask_to_stop(&request.execution).await?;
+        }
         daemon.spaces().touch(&space.id).await;
         // The reports its hooks left while the daemon was away wait for it.
         self.follow_up(FollowUps::wake(Wake::LostReports));
@@ -1021,18 +1052,10 @@ impl Agents {
     }
 
     /// Check a reattaching wrapper against its execution record and the scope
-    /// token issued at launch, then mark the execution running, returning its
-    /// workspace ID and the agent execution whose process tree registered it.
-    /// The caller holds the connections lock until it connects the wrapper,
-    /// so no other wrapper connects in between.
-    async fn authorize_reattachment(
-        &self,
-        request: &Reattach,
-    ) -> Result<(
-        SpaceId,
-        Option<ExecutionId>,
-        crate::config::permissions::PermissionsConfig,
-    )> {
+    /// token issued at launch, then mark the execution connected again. The
+    /// caller holds the connections lock until it connects the wrapper, so
+    /// no other wrapper connects in between.
+    async fn authorize_reattachment(&self, request: &Reattach) -> Result<Reattachment> {
         let request = request.clone();
         self.store
             .write(move |tx| {
@@ -1041,6 +1064,7 @@ impl Agents {
                 let registrations::Registration {
                     scope_token: token,
                     agent_execution,
+                    ..
                 } = registrations::get(tx, &request.execution)?;
                 ensure!(
                     token.as_ref() == Some(&request.scope_token),
@@ -1050,8 +1074,13 @@ impl Agents {
                     reattaching_identity_matches(&execution, &request),
                     "execution process identity does not match its record"
                 );
-                lifecycle::mark_running(tx, &request.execution)?;
-                Ok((execution.space_id, agent_execution, execution.narrowing))
+                let phase = lifecycle::mark_reattached(tx, &request.execution)?;
+                Ok(Reattachment {
+                    space: execution.space_id,
+                    agent_execution,
+                    narrowing: execution.narrowing,
+                    phase,
+                })
             })
             .await
     }

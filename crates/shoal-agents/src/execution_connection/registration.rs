@@ -125,6 +125,7 @@ pub async fn register(
         agent: tracks_agent,
         job,
         publish,
+        stops_with_daemon: !reattach,
     };
     let begun = agents
         .begin_execution_placed(daemon, &space, Some(wrapper), kind, &caller, request)
@@ -146,9 +147,6 @@ pub async fn register(
             });
         }
     };
-    if !reattach {
-        (agents.executions).mark_unattachable(&plan.id, &plan.space.id);
-    }
     let skills = match agent.as_ref().filter(|_| tracks_agent) {
         Some(agent) => install_skills(daemon, agent, &space, &plan).await,
         None => None,

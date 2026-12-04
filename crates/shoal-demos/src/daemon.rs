@@ -44,8 +44,6 @@ pub trait Spaces: Send + Sync {
 /// The executions that run demos.
 #[interface]
 pub trait Executions: Send + Sync {
-    fn completing(&self, execution: &ExecutionId) -> bool;
-
     fn execution<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<Option<Execution>>>;
 
     /// The scope token the commands of the execution `id` act under.

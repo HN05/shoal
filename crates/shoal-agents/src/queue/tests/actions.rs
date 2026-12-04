@@ -153,7 +153,7 @@ async fn cancelling_a_restore_leaves_its_agent_stopped() {
     // Its wrapper stops waiting and keeps the recovery record.
     assert!(stop.has_changed().unwrap());
     assert!(!fixture.agents.agent_was_overloaded(execution).await);
-    let request = fixture.agents.executions().stop_request(execution).await;
+    let request = fixture.agents.stop_request(execution).await;
     assert!(request.is_some());
     assert!(fixture.agents.saved_record(execution).await.is_some());
 }

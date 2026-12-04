@@ -180,7 +180,8 @@ async fn a_restart_answers_with_the_spaces_of_the_work_it_cut_off() {
     assert_eq!(exited["data"]["stopped_work"], false, "{exited}");
     assert_eq!(exited["data"]["spaces"], serde_json::json!([]), "{exited}");
     // A wrapper of a release before reattachment stops with the daemon.
-    (manager.agents.executions()).mark_unattachable(&"cut-off-agent".into(), &chats[0].id);
+    crate::daemon::test_support::stopping_with_daemon(&manager, "cut-off-agent", &chats[0].id)
+        .await;
     let exited = restart().await;
     assert_eq!(exited["data"]["stopped_work"], true, "{exited}");
     assert_eq!(

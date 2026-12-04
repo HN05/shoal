@@ -108,9 +108,9 @@ async fn a_stop_request_cancels_the_recorded_stop() {
             .await
     );
     let connections = fixture.agents.executions().connections().await;
+    let request = StopRequest::queue_cancel();
     assert!(
-        connections
-            .stop(id, &StopRequest::queue_cancel())
+        (fixture.agents.request_stop(&connections, id, &request))
             .await
             .unwrap()
     );
@@ -161,9 +161,9 @@ async fn a_resume_after_a_stop_request_leaves_the_agent_stopped() {
             .await
     );
     let connections = fixture.agents.executions().connections().await;
+    let request = StopRequest::queue_cancel();
     assert!(
-        connections
-            .stop(id, &StopRequest::queue_cancel())
+        (fixture.agents.request_stop(&connections, id, &request))
             .await
             .unwrap()
     );
@@ -200,7 +200,7 @@ async fn a_load_stop_the_store_cannot_record_still_stops_the_agent() {
             .await
     );
     assert!(*execution.stop.borrow());
-    let request = fixture.agents.executions().stop_request(id).await.unwrap();
+    let request = fixture.agents.stop_request(id).await.unwrap();
     assert_eq!(request.save, crate::executions::Save::Everything);
 }
 

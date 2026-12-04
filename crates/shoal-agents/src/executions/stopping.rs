@@ -1,6 +1,6 @@
 //! Stopping executions: the stop policy and requests, and the operations
 //! that stop a workspace's executions, connected or disconnected.
-use super::Connections;
+use super::{Connections, lifecycle, registrations, stop_requests};
 use crate::Agents;
 use crate::fsutil::off_runtime;
 use crate::log;
@@ -23,7 +23,7 @@ use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use tokio::time::{Instant, sleep};
 
 use crate::daemon::Daemon;
@@ -40,12 +40,12 @@ pub struct SpaceStop {
     /// What becomes of its processes Shoal does not track.
     pub processes: UntrackedProcesses,
 }
-/// The workspaces with a running execution. One whose wrapper is gone is
+/// The workspaces with a connected execution. One whose wrapper is gone is
 /// left for `shoal stop <workspace>` rather than failing every bulk stop.
 fn running_workspaces(db: &rusqlite::Connection) -> Result<HashSet<SpaceId>> {
     Ok(db
-        .prepare("SELECT DISTINCT space_id FROM executions WHERE state=?1")?
-        .query_map([ExecutionState::Running], |row| row.get(0))?
+        .prepare("SELECT DISTINCT space_id FROM executions WHERE state<>?1")?
+        .query_map([ExecutionState::Unknown], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?)
 }
 
@@ -494,17 +494,85 @@ impl Agents {
     /// spaces of the executions that stopped.
     pub async fn stop_for_shutdown(&self) -> HashSet<SpaceId> {
         let deadline = Instant::now() + timing::WORKSPACE_STOP_TIMEOUT;
-        let stopping = self
-            .executions
-            .shut_down(StopRequest {
-                save: Save::Everything,
-                ..StopRequest::shutdown(EndCause::DaemonStop)
-            })
-            .await;
+        let request = StopRequest {
+            save: Save::Everything,
+            ..StopRequest::shutdown(EndCause::DaemonStop)
+        };
+        let stopping = self.ask_to_stop_for_shutdown(&request).await;
         while Instant::now() < deadline && self.executions.has_connections().await {
             sleep(timing::WORKSPACE_STOP_POLL_INTERVAL).await;
         }
         stopping
+    }
+
+    /// Refuse new registrations and ask every connected execution to stop:
+    /// one whose wrapper stops with the daemon for `request`, recorded as
+    /// any stop is, and the rest to detach, which leaves the next daemon no
+    /// stop to resume. Returns the spaces of those that stop.
+    async fn ask_to_stop_for_shutdown(&self, request: &StopRequest) -> HashSet<SpaceId> {
+        let connections = self.executions.shut_down().await;
+        let stopping = match self.store.read(registrations::stopping_with_daemon).await {
+            Ok(stopping) => stopping,
+            Err(error) => {
+                log!("executions that stop with the daemon unreadable: {error:#}");
+                HashMap::new()
+            }
+        };
+        for id in connections.connected() {
+            let asked = match stopping.contains_key(&id) {
+                true => self
+                    .request_stop(&connections, &id, request)
+                    .await
+                    .map(drop),
+                false => connections.ask_to_stop(&id).await,
+            };
+            if let Err(error) = asked {
+                log!("execution {id} not asked to stop for the shutdown: {error:#}");
+            }
+        }
+        stopping.into_values().collect()
+    }
+
+    /// The spaces of the connected executions whose wrapper stops with the
+    /// daemon instead of reattaching, which a daemon exit would cut off.
+    pub async fn spaces_stopping_with_daemon(&self) -> Result<HashSet<SpaceId>> {
+        let stopping = self.store.read(registrations::stopping_with_daemon).await?;
+        Ok(stopping.into_values().collect())
+    }
+
+    /// Ask the connected wrapper of `id` to stop for `request`, recording
+    /// the request with its stopping phase before the wrapper hears of it.
+    /// Returns whether the execution ends, so a stop waits for its end.
+    pub async fn request_stop(
+        &self,
+        connections: &Connections<'_>,
+        id: &ExecutionId,
+        request: &StopRequest,
+    ) -> Result<bool> {
+        if !connections.is_connected(id) {
+            return Ok(false);
+        }
+        let (record_id, recorded) = (id.to_owned(), request.clone());
+        let ends = (self.store)
+            .write(move |tx| lifecycle::record_stop(tx, &record_id, &recorded))
+            .await?;
+        if ends {
+            connections.ask_to_stop(id).await?;
+        }
+        Ok(ends)
+    }
+
+    /// The stop the daemon asked of execution `id`, if it asked one. One
+    /// the store cannot read is logged, and reads as none.
+    pub async fn stop_request(&self, id: &ExecutionId) -> Option<StopRequest> {
+        let execution = id.to_owned();
+        let request = (self.store)
+            .read(move |db| stop_requests::get(db, &execution))
+            .await;
+        request.unwrap_or_else(|error| {
+            log!("stop request of execution {id} unreadable: {error:#}");
+            None
+        })
     }
 
     pub async fn stop_disconnected(
@@ -686,7 +754,7 @@ impl Agents {
                 "timed out waiting for workspace processes to stop: {}",
                 waiting
                     .iter()
-                    .map(|execution| self.stop_progress(execution))
+                    .map(stop_progress)
                     .collect::<Vec<_>>()
                     .join("; ")
             );
@@ -710,7 +778,7 @@ impl Agents {
             ensure!(
                 Instant::now() < deadline,
                 "timed out waiting for the agent's wrapper to stop: {}",
-                self.stop_progress(execution)
+                stop_progress(execution)
             );
             sleep(timing::WORKSPACE_STOP_POLL_INTERVAL).await;
         }
@@ -719,7 +787,7 @@ impl Agents {
     /// Ask the connected wrapper of `id` to stop for `request`, cancelling
     /// its agent's automatic restore, unless `protected` keeps an agent that
     /// protection stopped waiting for its restore. Returns whether the
-    /// wrapper was asked.
+    /// execution ends, so the stop waits for its end.
     async fn stop_connected(
         &self,
         connections: &Connections<'_>,
@@ -733,19 +801,21 @@ impl Agents {
             }
             self.forget_agent_stop(id).await;
         }
-        connections.stop(id, request).await
+        self.request_stop(connections, id, request).await
     }
+}
 
-    /// How far a connected execution got towards stopping, so a stop that
-    /// timed out names the step it waited on.
-    fn stop_progress(&self, execution: &Execution) -> String {
-        let step = match self.executions.completing(&execution.id) {
-            Some(step) => step.to_string(),
-            None if execution.child.is_none() => "command not started".to_owned(),
-            None => "command still running".to_owned(),
-        };
-        format!("execution {}: {step}", execution.id)
-    }
+/// How far a connected execution got towards stopping, so a stop that timed
+/// out names the step it waited on.
+fn stop_progress(execution: &Execution) -> String {
+    let step = match execution.state {
+        ExecutionState::Finished => "command exited, completion not recorded yet",
+        ExecutionState::StoppingSurvivors => "command exited, stopping its remaining processes",
+        ExecutionState::Verifying => "command exited, verifying that its processes stopped",
+        _ if execution.child.is_none() => "command not started",
+        _ => "command still running",
+    };
+    format!("execution {}: {step}", execution.id)
 }
 
 /// Release the leases held in the space `id` named `name`, or by its agent,

@@ -49,9 +49,11 @@ async fn stopping_allows_the_child_stop_and_completion_budgets() -> Result<()> {
         result = &mut stopping => bail!("stop ended during valid completion work: {result:?}"),
         changed = running.stop.changed() => { changed?; }
     }
-    let id = running.plan.id.clone();
-    let executions = fixture.agents.executions();
-    executions.set_completing(&id, Completing::Verifying);
+    let verifying = ExecutionState::Verifying;
+    (fixture
+        .agents
+        .record_completion_step(&running.plan.id, verifying))
+    .await;
     (fixture.agents)
         .finish_execution_after_scan(
             daemon,
@@ -62,9 +64,30 @@ async fn stopping_allows_the_child_stop_and_completion_budgets() -> Result<()> {
         )
         .await?;
     stopping.await?;
-    // The recorded step goes with the connection.
-    assert_eq!(executions.completing(&id), None);
     Ok(())
+}
+
+/// Register a command in `workspace` whose wrapper stops with the daemon
+/// when `stops_with_daemon`, else reattaches.
+async fn command(
+    fixture: &Fixture,
+    workspace: &SpaceId,
+    stops_with_daemon: bool,
+) -> Result<StartedExecution> {
+    let request = ExecutionRequest {
+        stops_with_daemon,
+        ..ExecutionRequest::default()
+    };
+    (fixture.agents)
+        .begin_execution_placed(
+            &*fixture.daemon,
+            &SpaceSelector::id(workspace),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+            request,
+        )
+        .await
 }
 
 #[tokio::test]
@@ -72,28 +95,36 @@ async fn shutdown_stops_connected_executions_and_refuses_new_ones() {
     let fixture = Fixture::new().await;
     let daemon = &*fixture.daemon;
     let workspace = fixture.workspace("execution").await;
-    let begin = || {
-        (fixture.agents).begin_execution(
-            daemon,
-            workspace.id.as_str(),
-            None,
-            ExecutionKind::Command,
-            Caller::root(),
-        )
-    };
-    let mut running = begin().await.unwrap();
+    let mut running = command(&fixture, &workspace.id, true).await.unwrap();
     let id = running.plan.id.clone();
     let shutdown = tokio::spawn({
         let agents = fixture.agents.clone();
         async move { agents.stop_for_shutdown().await }
     });
     bounded(running.stop.wait_for(|stop| *stop)).await.unwrap();
-    let request = fixture.agents.executions().stop_request(&id).await;
+    let request = fixture.agents.stop_request(&id).await;
     assert!(request.is_some_and(|request| request.save == Save::Everything));
-    begin().await.unwrap_err();
+    command(&fixture, &workspace.id, true).await.unwrap_err();
     (fixture.agents)
         .finish_execution(daemon, id, ExecutionKind::Command, Some(0))
         .await
         .unwrap();
     bounded(shutdown).await.unwrap();
+}
+
+#[tokio::test]
+async fn shutdown_leaves_no_stop_for_a_wrapper_that_reattaches() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("execution").await;
+    let mut running = command(&fixture, &workspace.id, false).await.unwrap();
+    let id = running.plan.id.clone();
+    let shutdown = tokio::spawn({
+        let agents = fixture.agents.clone();
+        async move { agents.stop_for_shutdown().await }
+    });
+    bounded(running.stop.wait_for(|stop| *stop)).await.unwrap();
+    assert_eq!(fixture.agents.stop_request(&id).await, None);
+    fixture.agents.detach_execution(&id).await;
+    let stopping = bounded(shutdown).await.unwrap();
+    assert!(stopping.is_empty(), "{stopping:?}");
 }

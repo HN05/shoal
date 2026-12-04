@@ -551,7 +551,7 @@ pub async fn release_restore(agents: &Agents, execution_id: &ExecutionId) {
 
 /// How a stop, such as `shoal stop`, cancelled the restore.
 async fn requested_cancel(agents: &Agents, execution_id: &ExecutionId) -> Cancel {
-    Cancel::requested(agents.executions.stop_request(execution_id).await)
+    Cancel::requested(agents.stop_request(execution_id).await)
 }
 
 /// Resolves once a reload disables overload recovery, so a waiting agent

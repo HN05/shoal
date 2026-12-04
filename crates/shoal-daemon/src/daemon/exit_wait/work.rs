@@ -25,7 +25,7 @@ impl Manager {
         let operations = (self.operations.running().into_iter())
             .map(|entry| (entry.workspace.clone(), Some(entry.kind)));
         let commands =
-            (self.agents.executions().unattachable_spaces().into_iter()).map(|id| (id, None));
+            (self.agents.spaces_stopping_with_daemon().await?.into_iter()).map(|id| (id, None));
         for (id, operation) in operations.chain(commands) {
             if work.iter().any(|listed| working_in(listed) == Some(&id)) {
                 continue;

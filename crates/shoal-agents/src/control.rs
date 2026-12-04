@@ -1102,7 +1102,7 @@ impl Agents {
         log!("{name} stops for {cause} without automatic restore: {error:#}");
         let request = crate::executions::StopRequest::unrecorded(cause);
         let connections = self.executions.connections().await;
-        match connections.stop(&stopped.id, &request).await {
+        match self.request_stop(&connections, &stopped.id, &request).await {
             Ok(true) => {
                 stopped.recorded = false;
                 Some(stopped)
