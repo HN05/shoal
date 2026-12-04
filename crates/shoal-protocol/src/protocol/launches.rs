@@ -7,6 +7,7 @@ use shoal_ids::execution_ids::ExecutionId;
 
 use super::{Forwarding, Lifetime, Target, operations::StartedWorkspace};
 use crate::launches::{SpaceChoice, settling::Dialogue};
+use crate::space_names::SpaceSelector;
 use crate::{
     agents::Delivery,
     launches::Launch,
@@ -44,6 +45,17 @@ pub enum LaunchMethod {
         origin: Option<String>,
         files: Vec<crate::transcripts::SessionFile>,
     },
+    /// How the caller whose terminal reports `terminal` enters `workspace`,
+    /// which `launch` created without an agent, or reopened when `reused`.
+    /// Answers with [`super::Body::Placing`].
+    Entering {
+        workspace: SpaceSelector,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        reused: bool,
+        launch: Box<Launch>,
+        #[serde(default)]
+        terminal: crate::launches::placing::Terminal,
+    },
 }
 
 impl LaunchMethod {
@@ -54,7 +66,9 @@ impl LaunchMethod {
             Self::Launch { .. } => Lifetime::Open,
             // It takes the files the caller writes.
             Self::ReceiveSession { .. } => Lifetime::Open,
-            Self::Settle { .. } | Self::LaunchModes { .. } => Lifetime::Reply,
+            Self::Settle { .. } | Self::LaunchModes { .. } | Self::Entering { .. } => {
+                Lifetime::Reply
+            }
         }
     }
 }
@@ -146,7 +160,7 @@ impl From<StartedWorkspace> for Launched {
 impl LaunchMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::LaunchModes { .. } => true,
+            Self::LaunchModes { .. } | Self::Entering { .. } => true,
             // It registers the repository of a parent another machine runs.
             Self::Settle { .. } => false,
             Self::Launch { .. } | Self::ReceiveSession { .. } => false,
@@ -155,7 +169,7 @@ impl LaunchMethod {
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::LaunchModes { .. } => true,
+            Self::LaunchModes { .. } | Self::Entering { .. } => true,
             // It registers the repository of a parent another machine runs.
             Self::Settle { .. } => false,
             Self::Launch { .. } | Self::ReceiveSession { .. } => false,
@@ -168,9 +182,10 @@ impl LaunchMethod {
     /// creation stays with the caller.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::Launch { .. } | Self::Settle { .. } | Self::LaunchModes { .. } => {
-                Forwarding::Online
-            }
+            Self::Launch { .. }
+            | Self::Settle { .. }
+            | Self::LaunchModes { .. }
+            | Self::Entering { .. } => Forwarding::Online,
             Self::ReceiveSession { .. } => Forwarding::Duplex,
         }
     }
@@ -183,6 +198,7 @@ impl LaunchMethod {
                 Some(SpaceChoice::Space(space)) => Some(Target::Space(space)),
                 Some(SpaceChoice::Current) | None => None,
             },
+            Self::Entering { workspace, .. } => Some(Target::Space(workspace)),
             // The hub sends it to the machine a start goes to.
             Self::ReceiveSession { .. } => None,
         }

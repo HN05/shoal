@@ -320,7 +320,8 @@ fn launch_machine(
         LaunchMethod::Launch { launch }
         | LaunchMethod::Settle { launch, .. }
         | LaunchMethod::LaunchModes { launch } => launch,
-        LaunchMethod::ReceiveSession { .. } => return Ok(None),
+        // It goes to the machine of the workspace it enters.
+        LaunchMethod::ReceiveSession { .. } | LaunchMethod::Entering { .. } => return Ok(None),
     };
     let named = launch.machine.take().or(default);
     *method = serde_json::to_value(Operation::Launch(launching))?;

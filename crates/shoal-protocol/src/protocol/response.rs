@@ -298,6 +298,7 @@ response_bodies! {
     RenamedSpace(crate::model::RenamedSpace),
     Launched(super::Launched),
     Settling(crate::launches::settling::Settling),
+    Placing(crate::launches::placing::Placing),
     LaunchModes(crate::config::modes::ModeShapes),
     TrackedConfig(String),
     ConfigValue(crate::config::value::Resolved),

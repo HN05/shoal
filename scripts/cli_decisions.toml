@@ -21,6 +21,5 @@
 # Move the CLI's remaining decisions into the daemon.
 4343 = [
     "crates/shoal-cli/src/cli/agents/mod.rs",
-    "crates/shoal-cli/src/cli/commands/preparation/reports.rs",
     "crates/shoal-cli/src/cli/commands/review/start.rs",
 ]

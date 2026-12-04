@@ -16,13 +16,9 @@ use crate::{
     },
     client::preparation::{Preparing, Unprepared},
     model::QueueEntry,
-    protocol::{
-        ConfigTarget,
-        operations::{Prepared, StartedWorkspace},
-    },
+    protocol::operations::{Prepared, StartedWorkspace},
     state::QueueState,
 };
-use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::launches::Launch;
 use shoal_protocol::protocol::{Launched, Started};
 use shoal_protocol::space_names::SpaceSelector;
@@ -35,29 +31,11 @@ pub(in crate::cli::commands) async fn enter_created<C: Prints<starts::Started>>(
     launch: &Launch,
     started: &StartedWorkspace,
 ) -> Result<Option<i32>> {
-    // A new workspace's worktree may not exist yet, so its repository's
-    // settings place it, as they place a start's.
-    let workspace = &started.workspace;
-    let target = match started.reused {
-        true => ConfigTarget::Space(SpaceSelector::id(&workspace.id)),
-        false => ConfigTarget::Repository(workspace.repository().into()),
-    };
-    let settings = &shoal_workers::settings::of(&ctx.paths, target).await?;
+    let workspace = SpaceSelector::id(&started.workspace.id);
     let terminal = start::terminal(ctx, &StartOptions::default());
-    let mode = (launch.mode.clone()).unwrap_or(ModeName::DEFAULT);
-    let created = crate::launches::placing::Start {
-        launch,
-        mode: &mode,
-        agent: None,
-        issue_linked: false,
-    };
-    // A workspace's shell leaves nothing to the daemon's background start.
-    let calling = crate::launches::placing::Calling {
-        terminal: &terminal,
-        starts_in_its_terminal: !ctx.paths.is_scoped(),
-        background_refused: None,
-    };
-    let placing = crate::launches::placing::placing(settings, calling, created)?;
+    let entering = (workspace, started.reused);
+    let placing =
+        crate::client::launches::entering(&ctx.paths, entering, launch.clone(), terminal).await?;
     let Some(attach) = placing.attach else {
         return Ok(None);
     };

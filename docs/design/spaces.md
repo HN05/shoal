@@ -486,7 +486,9 @@ The new agent holds its own space's scope, never the caller's.
 The CLI parses the start and picks on a terminal what the daemon leaves open as
 it [settles the start](#settling-a-start). It
 adds what only its process knows, such as its directory, its environment and
-what its terminal reports, by which the daemon places the agent.
+what its terminal reports, by which the daemon places the agent. A creation
+without an agent asks the daemon, the same way, how its terminal enters the
+workspace it made.
 
 The CLI keeps what attaches a terminal: a start here, a focused start that
 opens its place beside the terminal and shows the preparation there, and an

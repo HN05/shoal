@@ -13,6 +13,7 @@ use shoal_protocol::{
     launches::{LaunchSource, SpaceChoice},
     space_names::SpaceSelector,
 };
+use shoal_spaces::launches::entering::Created;
 
 pub(super) async fn handle(
     manager: &std::sync::Arc<Manager>,
@@ -42,6 +43,21 @@ pub(super) async fn handle(
                 .requested_launch_modes(&**manager, &launch, caller)
                 .await?,
         ),
+        LaunchMethod::Entering {
+            workspace,
+            reused,
+            launch,
+            terminal,
+        } => {
+            let created = Created {
+                workspace: &workspace,
+                reused,
+                launch: &launch,
+                terminal: &terminal,
+            };
+            let entering = manager.spaces.entering(&**manager, created, caller);
+            Body::Placing(entering.await?)
+        }
         LaunchMethod::ReceiveSession { origin, files } => {
             let repository = match origin {
                 Some(origin) => Some(
@@ -73,6 +89,7 @@ impl Checked for LaunchMethod {
             Self::Launch { .. }
             | Self::Settle { .. }
             | Self::LaunchModes { .. }
+            | Self::Entering { .. }
             | Self::ReceiveSession { .. } => None,
         }
     }
@@ -103,6 +120,7 @@ impl Scoped for LaunchMethod {
                 }
             }
             LaunchMethod::LaunchModes { .. } => None,
+            LaunchMethod::Entering { workspace, .. } => Some(workspace),
             LaunchMethod::ReceiveSession { .. } => {
                 anyhow::ensure!(
                     caller.vouched.is_some(),
