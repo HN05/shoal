@@ -114,6 +114,9 @@ pub struct Connected {
     stopped: bool,
     /// What the stop the daemon sent names as its cause.
     stop_cause: Option<EndCause>,
+    /// The previous daemon asked the reattached wrapper to stop, which it
+    /// may report its exit for before this connection asks again.
+    stop_resumed: bool,
     /// Why Shoal cancelled on its own the automatic restore the wrapper
     /// waited for, which the agent's exit alert reports.
     restore_cancelled: Option<EndCause>,
@@ -285,6 +288,7 @@ pub async fn reattach(
         stopped: false,
         // A wrapper that reports its exit at once still ends for the stop
         // the previous daemon asked.
+        stop_resumed: stopping.is_some(),
         stop_cause: stopping.map(|request| request.cause),
         restore_cancelled: None,
         stop,
@@ -475,6 +479,7 @@ async fn relay(
         restores_unclaimed,
         stopped,
         stop_cause,
+        stop_resumed,
         restore_cancelled,
         stop,
         source,
@@ -580,8 +585,7 @@ async fn relay(
                 error,
                 memory: reported,
             } => {
-                // A stop's cause stands for a stop the previous daemon sent.
-                *stopped = sent_stop || stop_cause.is_some();
+                *stopped = sent_stop || *stop_resumed;
                 memory.finished(reported);
                 let exit = Exit {
                     code: exit_code,
@@ -724,6 +728,7 @@ async fn relay(
                         awaiting_started = true;
                         *resuming = true;
                         sent_stop = false;
+                        *stop_resumed = false;
                         let Resumed {
                             ports,
                             narrowing,

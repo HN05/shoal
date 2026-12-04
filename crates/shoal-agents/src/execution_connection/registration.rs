@@ -199,6 +199,7 @@ pub async fn register(
         restores_unclaimed,
         stopped: false,
         stop_cause: None,
+        stop_resumed: false,
         restore_cancelled: None,
         stop,
         records: RecordChange::of(&plan),
