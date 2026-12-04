@@ -29,9 +29,9 @@ Shoal parses the global file once. It deserializes `[machine]` and the
 repository schema from that parse strictly, each on its own. `serde(flatten)`
 would accept unknown keys and lose their error positions.
 
-`shoal-core` parses and resolves config files, so the CLI and the daemon read
-them alike. The protocol carries a target's repository layers as JSON that the
-caller reads. The daemon resolves what a launch needs.
+`shoal-core` parses and resolves config files, so the daemon and the processes
+Shoal starts read them alike. The protocol carries a target's repository layers
+as JSON that the caller reads. The daemon resolves what a launch needs.
 
 Within `shoal-core`, `config` assembles. Each module that a section
 configures, such as `secrets`, `triggers` or `proxy`, owns that section's types
@@ -70,8 +70,12 @@ running daemon to reload. The daemon replaces its snapshot only with a valid
 file, so running agents and leases stay as they are. An operation that combines
 global definitions with resolved settings reads both from one snapshot.
 
-The CLI reads the global files when it starts and agent settings on each
-command. It asks the daemon for a target's repository layers.
+A process Shoal starts, such as an agent's wrapper, reads the global files when
+it starts and asks the daemon for a target's repository layers. The CLI asks the
+daemon what a target's settings decide for its command, such as the command a
+name runs, an agent's abilities, the configured demos and every setting with
+its layer. It reads settings itself only for what its terminal needs, such as
+completion and its terminal host, as `scripts/cli_decisions.toml` lists.
 
 ## Repository config
 

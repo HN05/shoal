@@ -24,21 +24,59 @@ pub enum ConfigMethod {
         space: SpaceSelector,
         key: crate::config::value::ValueKey,
     },
+    /// What Shoal can do with the sessions of `agent` under the settings of
+    /// the space `space`. Answers with [`super::Body::AgentAbilities`].
+    AgentAbilities {
+        space: SpaceSelector,
+        agent: crate::agent::Agent,
+    },
+    /// What `name` runs under the target's settings. Answers with
+    /// [`super::Body::NamedCommand`].
+    NamedCommand { target: ConfigTarget, name: String },
+    /// The commands the target's settings configure. Answers with
+    /// [`super::Body::CommandDefinitions`].
+    Commands { target: ConfigTarget },
+    /// Every setting of the target with its layer. Answers with
+    /// [`super::Body::ConfigReport`].
+    Report { target: ConfigTarget },
+    /// The demos the settings of the space `space` configure. Answers with
+    /// [`super::Body::ConfiguredDemos`].
+    Demos { space: SpaceSelector },
+    /// The agents the settings of the space `space` know whose programs
+    /// `search_path`, the caller's, holds. Answers with
+    /// [`super::Body::InstalledAgents`].
+    InstalledAgents {
+        space: SpaceSelector,
+        search_path: String,
+    },
 }
 
 impl ConfigMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::TrackedConfig { .. } | Self::LayeredConfig { .. } => true,
+            Self::TrackedConfig { .. }
+            | Self::LayeredConfig { .. }
+            | Self::AgentAbilities { .. }
+            | Self::NamedCommand { .. }
+            | Self::Commands { .. }
+            | Self::Report { .. }
+            | Self::Demos { .. }
+            | Self::InstalledAgents { .. } => true,
             Self::ConfigValue { .. } => false,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::TrackedConfig { .. } | Self::LayeredConfig { .. } | Self::ConfigValue { .. } => {
-                true
-            }
+            Self::TrackedConfig { .. }
+            | Self::LayeredConfig { .. }
+            | Self::ConfigValue { .. }
+            | Self::AgentAbilities { .. }
+            | Self::NamedCommand { .. }
+            | Self::Commands { .. }
+            | Self::Report { .. }
+            | Self::Demos { .. }
+            | Self::InstalledAgents { .. } => true,
         }
     }
 }
@@ -47,7 +85,14 @@ impl ConfigMethod {
     /// A space's config is read on its machine.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::TrackedConfig { .. } | Self::LayeredConfig { .. } => Forwarding::Online,
+            Self::TrackedConfig { .. }
+            | Self::LayeredConfig { .. }
+            | Self::AgentAbilities { .. }
+            | Self::NamedCommand { .. }
+            | Self::Commands { .. }
+            | Self::Report { .. }
+            | Self::Demos { .. }
+            | Self::InstalledAgents { .. } => Forwarding::Online,
             // Asked by a process of this machine, whose daemon reads it.
             Self::ConfigValue { .. } => Forwarding::Never,
         }
@@ -57,10 +102,16 @@ impl ConfigMethod {
         match self {
             Self::TrackedConfig { space }
             | Self::ConfigValue { space, .. }
-            | Self::LayeredConfig {
-                target: ConfigTarget::Space(space),
-            } => Some(Target::Space(space)),
-            Self::LayeredConfig { .. } => None,
+            | Self::AgentAbilities { space, .. }
+            | Self::Demos { space }
+            | Self::InstalledAgents { space, .. } => Some(Target::Space(space)),
+            Self::LayeredConfig { target }
+            | Self::NamedCommand { target, .. }
+            | Self::Commands { target }
+            | Self::Report { target } => match target {
+                ConfigTarget::Space(space) => Some(Target::Space(space)),
+                ConfigTarget::Repository(_) | ConfigTarget::Global => None,
+            },
         }
     }
 }

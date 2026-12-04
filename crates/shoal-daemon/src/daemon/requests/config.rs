@@ -7,10 +7,12 @@ use anyhow::Result;
 use super::super::{
     Manager,
     answer::Answer,
+    config_answers,
     scope::{Caller, Scoped},
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{Body, ConfigMethod, ConfigTarget, RepositoryLayers};
+use shoal_core::config::{Config, Effective, repo::ConfigLayers};
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) async fn handle(
@@ -34,14 +36,66 @@ pub(super) async fn handle(
         ConfigMethod::ConfigValue { space, key } => {
             Body::ConfigValue(manager.config_value(&space, key, caller).await?)
         }
+        ConfigMethod::AgentAbilities { space, agent } => {
+            let settings = settings(manager, ConfigTarget::Space(space)).await?;
+            Body::AgentAbilities(config_answers::agent_abilities(&settings, &agent))
+        }
+        ConfigMethod::NamedCommand { target, name } => {
+            let settings = settings(manager, target).await?;
+            Body::NamedCommand(config_answers::named_command(&settings, &name))
+        }
+        ConfigMethod::Commands { target } => {
+            let (global, layers) = global_and_layers(manager, target).await?;
+            Body::CommandDefinitions(config_answers::command_definitions(&global, &layers)?)
+        }
+        ConfigMethod::Report { target } => {
+            let (global, layers) = global_and_layers(manager, target).await?;
+            Body::ConfigReport(config_answers::config_report(&global, &layers)?)
+        }
+        ConfigMethod::Demos { space } => {
+            let settings = settings(manager, ConfigTarget::Space(space)).await?;
+            Body::ConfiguredDemos(settings.into_settings().demos)
+        }
+        ConfigMethod::InstalledAgents { space, search_path } => {
+            let settings = settings(manager, ConfigTarget::Space(space)).await?;
+            let search_path = std::ffi::OsStr::new(&search_path);
+            Body::InstalledAgents(shoal_core::agents::installed_agents(&settings, search_path))
+        }
     }))
+}
+
+/// The settings of `target` over the daemon's global config, with the mode
+/// and rule files beside it.
+async fn settings(manager: &Arc<Manager>, target: ConfigTarget) -> Result<Effective> {
+    let repositories = &manager.repositories;
+    repositories
+        .target_settings_with_templates(&**manager, target)
+        .await
+}
+
+/// The global config file as it is on disk now, with its templates, and
+/// the repository layers of `target`, which a listing shows by layer.
+async fn global_and_layers(
+    manager: &Arc<Manager>,
+    target: ConfigTarget,
+) -> Result<(Config, ConfigLayers)> {
+    let repositories = &manager.repositories;
+    let layers = repositories.config_layers_for(&**manager, target).await?;
+    Ok((Config::load_with_templates(&manager.paths)?, layers))
 }
 
 impl Checked for ConfigMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::TrackedConfig { .. } | Self::ConfigValue { .. } => Some(TargetCheck::Space),
-            Self::LayeredConfig { .. } => None,
+            Self::TrackedConfig { .. }
+            | Self::ConfigValue { .. }
+            | Self::AgentAbilities { .. }
+            | Self::Demos { .. }
+            | Self::InstalledAgents { .. } => Some(TargetCheck::Space),
+            Self::LayeredConfig { .. }
+            | Self::NamedCommand { .. }
+            | Self::Commands { .. }
+            | Self::Report { .. } => None,
         }
     }
 }
@@ -53,29 +107,41 @@ impl Scoped for ConfigMethod {
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
-            // The settings of its own repository choose what it opens there.
-            ConfigMethod::LayeredConfig {
-                target: ConfigTarget::Repository(repository),
-            } => {
-                *repository = manager
-                    .coordination
-                    .own_repository(
-                        manager,
-                        caller,
-                        repository,
-                        "scoped processes read only their own repository's config",
-                    )
-                    .await?;
-                None
-            }
-            ConfigMethod::LayeredConfig {
-                target: ConfigTarget::Global,
-            } => None,
-            ConfigMethod::LayeredConfig {
-                target: ConfigTarget::Space(space),
-            }
-            | ConfigMethod::TrackedConfig { space }
-            | ConfigMethod::ConfigValue { space, .. } => Some(space),
+            ConfigMethod::LayeredConfig { target }
+            | ConfigMethod::NamedCommand { target, .. }
+            | ConfigMethod::Commands { target }
+            | ConfigMethod::Report { target } => scope_target(target, manager, caller).await?,
+            ConfigMethod::TrackedConfig { space }
+            | ConfigMethod::ConfigValue { space, .. }
+            | ConfigMethod::AgentAbilities { space, .. }
+            | ConfigMethod::Demos { space }
+            | ConfigMethod::InstalledAgents { space, .. } => Some(space),
         })
     }
+}
+
+/// The space `target` names, which the caller's scope must reach. The
+/// settings of its own repository choose what it opens there, so it reads
+/// only those of a repository.
+async fn scope_target<'a>(
+    target: &'a mut ConfigTarget,
+    manager: &Manager,
+    caller: &Caller,
+) -> Result<Option<&'a mut SpaceSelector>> {
+    Ok(match target {
+        ConfigTarget::Repository(repository) => {
+            *repository = manager
+                .coordination
+                .own_repository(
+                    manager,
+                    caller,
+                    repository,
+                    "scoped processes read only their own repository's config",
+                )
+                .await?;
+            None
+        }
+        ConfigTarget::Global => None,
+        ConfigTarget::Space(space) => Some(space),
+    })
 }
