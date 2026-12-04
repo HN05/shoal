@@ -112,8 +112,10 @@ impl Typed {
                 .cloned();
             let mut leaf = &matches;
             let mut path = Vec::new();
+            let mut ancestors = Vec::new();
             while let Some((name, child)) = leaf.subcommand() {
                 path.push(name);
+                ancestors.push(leaf);
                 leaf = child;
             }
             typed.workspace = space_value(leaf, "workspace").or_else(|| space_value(leaf, "space"));
@@ -124,7 +126,8 @@ impl Typed {
                 .or_else(|| leaf.try_get_many::<SpaceArg>("space").ok().flatten())
                 .map(|names| names.map(ToString::to_string).collect())
                 .unwrap_or_default();
-            typed.item_target = names_item(leaf);
+            typed.item_target =
+                names_item(leaf) || ancestors.iter().any(|m| names_item_globally(m));
             let selector = |id| (leaf.try_get_one::<SpaceSelector>(id).ok().flatten()).cloned();
             typed.copy = selector("copy");
             typed.parent = selector("parent");
@@ -236,6 +239,14 @@ fn names_item(matches: &clap::ArgMatches) -> bool {
         matches!(value, Some(SpaceArg::Item(_)))
     };
     item("space") || item("workspace") || matches.try_contains_id("ItemSpace").unwrap_or(false)
+}
+
+/// Whether a command group's `--pr` or `--issue`, which its subcommands
+/// take as global flags, names the space: a group's matches hold only its
+/// own arguments, so a subcommand's own `--issue` never shows there.
+fn names_item_globally(matches: &clap::ArgMatches) -> bool {
+    let given = |id: &str| matches.try_contains_id(id).unwrap_or(false);
+    given("pr") || given("issue")
 }
 
 /// The space the argument `id` selects by its own selector; an issue or PR

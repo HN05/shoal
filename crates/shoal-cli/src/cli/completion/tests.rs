@@ -1079,9 +1079,14 @@ fn a_space_named_by_an_issue_or_pr_completes_none_of_its_records() {
         "shoal files rm --space https://github.com/o/r/pull/42 "
     ));
     assert!(!item_target("shoal files rm --space 3 "));
+    // Lease commands take the flags for every kind, before or after it.
+    assert!(item_target("shoal release hold --pr 42 --name "));
+    assert!(item_target("shoal release --issue 7 hold --name "));
+    assert!(!item_target("shoal release hold --name "));
     assert!(!item_target("shoal files rm "));
     // An issue a command takes for itself names no space.
     assert!(!item_target("shoal create --issue 4 --checkpoint "));
+    assert!(!item_target("shoal start --pr 4 --issue "));
 }
 
 #[test]
