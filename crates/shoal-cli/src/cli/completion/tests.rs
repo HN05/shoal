@@ -7,6 +7,7 @@ use clap_complete::engine::CompletionCandidate;
 use super::{
     candidates::{
         agents, coordination, current_space, edits_space, leases, live, machines,
+        offers_own_issues,
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
     decorate::{Completion, Target, completion_of},
@@ -21,6 +22,7 @@ use crate::{
     protocol::{Operation, RemovalMethod},
 };
 use crate::{scoping::Scoping, workspace_context::WorkspaceContext};
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::demos::Running;
 use shoal_protocol::edits::Edit;
@@ -1019,4 +1021,29 @@ fn a_steps_blockers_complete_for_its_step() {
     assert_eq!(targets(Some(2)), ["step"]);
     assert!(targets(Some(1)).is_empty());
     assert!(targets(Some(3)).is_empty());
+}
+
+#[test]
+fn issues_complete_only_for_the_repository_the_command_targets() {
+    let named = |line: &str| {
+        let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+        let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
+        typed.repository.clone()
+    };
+    assert_eq!(
+        named("shoal create --repo other --issue "),
+        Some("other".into())
+    );
+    assert_eq!(named("shoal start other --issue "), Some("other".into()));
+    // An item's URL names no repository by name.
+    assert_eq!(
+        named("shoal start https://forge.example/o/r/pulls/3 --issue "),
+        None
+    );
+    assert_eq!(named("shoal create --issue "), None);
+    let own = RepositoryId::from("own");
+    let other = RepositoryId::from("other");
+    assert!(offers_own_issues(Some(&own), None));
+    assert!(offers_own_issues(Some(&own), Some(&own)));
+    assert!(!offers_own_issues(Some(&own), Some(&other)));
 }

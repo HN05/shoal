@@ -12,6 +12,7 @@ use crate::{
     model::{Space, Spaces, Workspace},
     workspace_context::{ScopeOrder, WorkspaceContext},
 };
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -113,7 +114,15 @@ impl Typed {
                 let space = edits_space(self.workspace.as_ref(), own_chat, scoping, &context);
                 coordination::edits(paths, space).await
             }
-            Target::LinkedIssues | Target::Holds | Target::AttachedFiles | Target::Blockers => {
+            Target::LinkedIssues => {
+                let space = self.space(&spaces, workspace).context("no current space")?;
+                let named = self.named_repository(paths).await?;
+                match offers_own_issues(space.repository_id(), named.as_ref()) {
+                    true => Ok(coordination::linked_issue_candidates(&space.links)),
+                    false => Ok(vec![]),
+                }
+            }
+            Target::Holds | Target::AttachedFiles | Target::Blockers => {
                 let space = self.space(&spaces, workspace).context("no current space")?;
                 space_records(paths, space, target, self.step).await
             }
@@ -141,6 +150,17 @@ impl Typed {
             }
             _ => self.lease_names(paths, workspace, target).await,
         }
+    }
+
+    /// The registered repository the command names, when it names one.
+    async fn named_repository(&self, paths: &CommandPaths) -> Result<Option<RepositoryId>> {
+        let Some(name) = self.repository.clone() else {
+            return Ok(None);
+        };
+        let selector = crate::repository::named_in(name, self.directory.as_deref())?;
+        let repositories = crate::client::repositories::list(paths).await?;
+        let repository = crate::repository::select(&repositories, selector).await?;
+        Ok(Some(repository.id.clone()))
     }
 
     /// The space a command that acts on the current space acts on.
@@ -185,6 +205,13 @@ pub(super) fn current_space<'a>(
     (spaces.iter()).find(|space| space.id == id)
 }
 
+/// Whether `--issue` offers the issues a space of the repository `own`
+/// links: they are that repository's, so not when the command names
+/// another.
+pub(super) fn offers_own_issues(own: Option<&RepositoryId>, named: Option<&RepositoryId>) -> bool {
+    named.is_none() || named == own
+}
+
 /// The space whose edits a bare number names, as the commands that take
 /// one resolve it: `typed`, else the caller's own chat or workspace, else
 /// the workspace `context` finds the current directory in; none leaves the
@@ -216,8 +243,7 @@ async fn space_records(
     match target {
         Target::Holds => leases::holds(paths, &space.id).await,
         Target::AttachedFiles => coordination::attached_files(paths, selector).await,
-        Target::Blockers => coordination::blockers(paths, selector, step).await,
-        _ => Ok(coordination::linked_issue_candidates(&space.links)),
+        _ => coordination::blockers(paths, selector, step).await,
     }
 }
 

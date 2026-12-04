@@ -32,8 +32,9 @@ pub(super) struct Typed {
     pub(super) pool: Option<String>,
     /// The step `--step` names, numbered from 1, whose blockers complete.
     pub(super) step: Option<usize>,
-    /// The repository `--repo` names, whose config completion reads instead
-    /// of the workspace's.
+    /// The repository the command names, by `--repo` or as `start`'s and
+    /// `create`'s first argument: config completion reads its config
+    /// instead of the workspace's, and `--issue` takes its issues.
     pub(super) repository: Option<String>,
     pub(super) all: bool,
     pub(super) restore: RestoreAction,
@@ -118,7 +119,7 @@ impl Typed {
             typed.copy = (leaf.try_get_one::<SpaceSelector>("copy").ok().flatten()).cloned();
             typed.pool = value(leaf, "pool");
             typed.step = leaf.try_get_one::<usize>("step").ok().flatten().copied();
-            typed.repository = value(leaf, "repository");
+            typed.repository = named_repository(leaf);
             typed.agent = (leaf.try_get_one::<Agent>("agent").ok().flatten())
                 .map(|agent| agent.name().to_owned());
             // The word being completed is the last value of its argument.
@@ -188,6 +189,19 @@ pub(super) fn typed_acting(words: &[OsString]) -> Option<Acting> {
     let matches = command.try_get_matches_from(typed).ok()?;
     let cli = crate::cli::Cli::from_arg_matches(&matches).ok()?;
     cli.command.as_ref().and_then(crate::cli::commands::acting)
+}
+
+/// The repository `matches` names: `--repo`, else a repository argument,
+/// which for `start` and `create` may instead be an item's URL.
+fn named_repository(matches: &clap::ArgMatches) -> Option<String> {
+    let start_target = || {
+        let mut raw = matches.try_get_raw("repository").ok().flatten()?;
+        let value = raw.next()?.to_str()?;
+        (!value.contains("://")).then(|| value.to_owned())
+    };
+    (value(matches, "repository_override"))
+        .or_else(|| value(matches, "repository"))
+        .or_else(start_target)
 }
 
 fn value(matches: &clap::ArgMatches, id: &str) -> Option<String> {
