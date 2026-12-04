@@ -156,18 +156,21 @@ impl Agents {
         .await
     }
 
-    /// Take the stopped commands of the existing space `selector` names that
-    /// no restore holds, for a resume without an agent to report them to its
-    /// user once: the daemon forgets them.
+    /// Take those of the stopped commands of `executions` in the existing
+    /// space `selector` names that no restore holds, for a resume without an
+    /// agent to report them to its user once: the daemon forgets them.
     pub async fn take_stopped_commands(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
+        executions: &[ExecutionId],
     ) -> Result<Vec<SavedCommand>> {
         let space = daemon.spaces().space(selector).await?;
+        let wanted = executions.to_vec();
         (self.write_saved(move |tx| {
             let commands: Vec<SavedEntry> = (rows::of_space(tx, &space.id)?.into_iter())
                 .filter(|entry| entry.kind() == SavedKind::Command && !entry.claimed)
+                .filter(|entry| wanted.contains(&entry.execution))
                 .collect();
             let taken: Vec<_> = commands
                 .iter()

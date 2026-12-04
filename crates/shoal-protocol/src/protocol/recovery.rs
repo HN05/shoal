@@ -51,10 +51,14 @@ pub enum RecoveryMethod {
         space: SpaceSelector,
         executions: Vec<ExecutionId>,
     },
-    /// Take the stopped commands of an existing space that no restore
-    /// holds, which the caller reports to its user once: the daemon answers
-    /// with them, in [`SavedPiece`]s of their JSON, and forgets them.
-    TakeCommands { space: SpaceSelector },
+    /// Take those of the stopped commands of `executions` in an existing
+    /// space that no restore holds, which the caller reports to its user
+    /// once: the daemon answers with them, in [`SavedPiece`]s of their JSON,
+    /// and forgets them.
+    TakeCommands {
+        space: SpaceSelector,
+        executions: Vec<ExecutionId>,
+    },
     /// What each visible space that saved anything saved, in brief.
     SavedSummaries,
     /// Inspect one workspace, or all, and with `options` repair what verifies.
@@ -121,7 +125,9 @@ impl RecoveryMethod {
             | Self::ReleaseSaved {
                 space: workspace, ..
             }
-            | Self::TakeCommands { space: workspace } => Some(Target::Space(workspace)),
+            | Self::TakeCommands {
+                space: workspace, ..
+            } => Some(Target::Space(workspace)),
             Self::Reconcile { workspace, .. } => workspace.as_ref().map(Target::Space),
             Self::SavedSummaries => None,
         }

@@ -90,10 +90,41 @@ async fn stopped_commands_are_taken_once() {
     .unwrap();
     let connector = daemon.connector();
 
-    let taken = take_commands(&connector, space.clone()).await.unwrap();
+    let named = vec![command];
+    let taken = (take_commands(&connector, space.clone(), named.clone()))
+        .await
+        .unwrap();
     let argv: Vec<_> = taken.iter().map(|taken| taken.argv.clone()).collect();
     assert_eq!(argv, [vec!["make".to_owned()]]);
-    assert!(take_commands(&connector, space).await.unwrap().is_empty());
+    let again = take_commands(&connector, space, named).await.unwrap();
+    assert!(again.is_empty(), "{again:?}");
+}
+
+/// A resume of one execution takes only its stopped command; the other's
+/// stays for a later resume.
+#[tokio::test]
+async fn a_resume_of_one_execution_takes_only_its_stopped_command() {
+    let daemon = TestDaemon::start().await;
+    let workspace = daemon.workspace("commands").await;
+    let space = SpaceSelector::id(&workspace.id);
+    let (picked, other) = (ExecutionId::from("picked"), ExecutionId::from("other"));
+    for (execution, argv) in [(&picked, "make"), (&other, "test")] {
+        (daemon.manager.agents)
+            .seed_stopped_command(&workspace.id, execution, &[argv])
+            .await
+            .unwrap();
+    }
+    let connector = daemon.connector();
+
+    let taken = (take_commands(&connector, space.clone(), vec![picked]))
+        .await
+        .unwrap();
+
+    let argv: Vec<_> = taken.iter().map(|taken| taken.argv.clone()).collect();
+    assert_eq!(argv, [vec!["make".to_owned()]]);
+    let left = read(&connector, space).await.unwrap();
+    let left: Vec<_> = left.commands.iter().map(|command| &command.id).collect();
+    assert_eq!(left, [&other]);
 }
 
 /// A claim whose claimant's process ended gives way to the next restore's,

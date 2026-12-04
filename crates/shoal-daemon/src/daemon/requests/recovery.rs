@@ -57,9 +57,9 @@ pub(super) async fn handle(
                 .await?;
             Body::Ok
         }
-        RecoveryMethod::TakeCommands { space } => {
+        RecoveryMethod::TakeCommands { space, executions } => {
             let commands = (manager.agents)
-                .take_stopped_commands(&**manager, &space)
+                .take_stopped_commands(&**manager, &space, &executions)
                 .await;
             return Ok(Answer::pages(pieces(commands), Body::SavedPieces));
         }
@@ -137,7 +137,7 @@ impl Scoped for RecoveryMethod {
             // `DiscardStoppedAgent` makes.
             RecoveryMethod::ClaimSaved { space, .. }
             | RecoveryMethod::ReleaseSaved { space, .. }
-            | RecoveryMethod::TakeCommands { space } => Some(
+            | RecoveryMethod::TakeCommands { space, .. } => Some(
                 (manager.coordination)
                     .stopped_below(manager, caller, space)
                     .await?,

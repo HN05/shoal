@@ -42,13 +42,15 @@ pub fn release(space: SpaceSelector, executions: Vec<ExecutionId>) -> Prepared<(
     Prepared::new(RecoveryMethod::ReleaseSaved { space, executions })
 }
 
-/// Take the stopped commands of the existing space `space` that no restore
-/// holds, which the daemon forgets, for this process to report them once.
+/// Take those of the stopped commands of `executions` in the existing space
+/// `space` that no restore holds, which the daemon forgets, for this process
+/// to report them once.
 pub async fn take_commands(
     daemon: &impl Daemon,
     space: SpaceSelector,
+    executions: Vec<ExecutionId>,
 ) -> Result<Vec<SavedCommand>> {
-    joined(daemon, RecoveryMethod::TakeCommands { space }).await
+    joined(daemon, RecoveryMethod::TakeCommands { space, executions }).await
 }
 
 /// The answer to `method`, which the daemon sends in pieces of its JSON.

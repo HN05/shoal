@@ -66,7 +66,7 @@ pub async fn choose(
     let recovery_id = execution.or_else(|| (saved.agents.len() == 1).then(|| &saved.agents[0].id));
     let active = active_executions(paths, &space, recovery_id).await?;
     if saved.agents.is_empty() {
-        let report = commands::report_taken(paths, resuming, &space).await?;
+        let report = commands::report_taken(paths, resuming, (&space, &saved.commands)).await?;
         return Ok(Choice::Commands(report));
     }
     let picked = picker::select_agent(resuming, &saved.agents, picker::agent_label)?;

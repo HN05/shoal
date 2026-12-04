@@ -10,16 +10,17 @@ use crate::{
     model::Space,
 };
 
-/// Take the stopped commands of `space` that no restore holds from the
-/// daemon and report them to the user once, as `resuming` tells them,
-/// without an agent to receive them.
+/// Take those of the stopped `commands` of `space` that no restore holds
+/// from the daemon and report them to the user once, as `resuming` tells
+/// them, without an agent to receive them.
 pub async fn report_taken(
     paths: &CommandPaths,
     resuming: &impl Resuming,
-    space: &Space,
+    (space, commands): (&Space, &[SavedCommand]),
 ) -> Result<StoppedCommands> {
     let selector = SpaceSelector::id(&space.id);
-    let commands = crate::client::saved::take_commands(paths, selector).await?;
+    let executions = commands.iter().map(|command| command.id.clone()).collect();
+    let commands = crate::client::saved::take_commands(paths, selector, executions).await?;
     let report = StoppedCommands {
         workspace: space.name.clone(),
         commands: (commands.iter())
