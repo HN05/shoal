@@ -289,7 +289,8 @@ module machines {
     }
   }
 
-  // The destination says it has the space (`ImportedMove::Arrived`).
+  // The destination says it has the space, opened or as the removed
+  // space's record it imported (`ImportedMove::Arrived`, `Recorded`).
   action hearsArrived(s: str): bool = all {
     val x = at(s)
     val d = at(other(s))
@@ -298,7 +299,7 @@ module machines {
       x.moveClaimed,
       serving(x),
       (d.importing == Stood and d.claimFor == x.moveNumber)
-        or (d.here == Live and ownTicket(s) == Claimed),
+        or (d.here != Gone and ownTicket(s) == Claimed),
       machineBecomes(s, { ...x, move: afterEvent(x.move, DestinationHas) }),
     }
   }
@@ -1262,8 +1263,8 @@ module machines {
       .then(delivers("laptop"))
       .then(destinationRecords("desk"))
       .then(destinationClaims("desk", true))
-      .then(hearsArrived("laptop"))
       .then(destinationOpens("desk"))
+      .then(hearsArrived("laptop"))
       .then(sourceEnds("laptop"))
       .expect(at("desk").here == Record and not(at("desk").runs) and hub.listed == NONE
         and at("laptop").here == Gone and invariants)
