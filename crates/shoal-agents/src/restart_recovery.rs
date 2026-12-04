@@ -314,8 +314,15 @@ impl Agents {
         self.keep_stopped_turn(&interrupted.execution.id, None)
             .await;
         let (id, records) = (interrupted.execution.id.clone(), self.records.clone());
-        let forgotten = (self.store)
-            .write(move |tx| forget_unknown_execution(tx, &*records, &id))
+        let forgotten = self
+            .write_saved(move |tx| {
+                let forgotten = forget_unknown_execution(tx, &*records, &id)?;
+                let released = match forgotten {
+                    Some(_) => crate::saved_agents::rows::release_with_execution(tx, &id)?,
+                    None => crate::follow_ups::FollowUps::default(),
+                };
+                Ok((forgotten, released))
+            })
             .await?;
         if let Some(Some(space)) = &forgotten {
             daemon.links().settle_agent(space);

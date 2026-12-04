@@ -26,7 +26,9 @@ pub use changes::{
     change_permission, clear_load_mark, clear_restore_request, keep_as_last_session, keep_turn,
     name_cancellation, request_restore,
 };
-pub use claims::{claim, claim_of, claims_in, refuse_claimed};
+pub use claims::{
+    claim, claim_of, claims_in, refuse_claimed, refuse_unclaimed, release_with_execution,
+};
 pub use forgetting::{discard_undelivered, forget, forget_last_sessions, forget_tracked};
 pub use saving::{Restore, save_agent, save_command, save_last_session};
 

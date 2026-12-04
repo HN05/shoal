@@ -167,6 +167,10 @@ CREATE TABLE agent_operations (
     created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+CREATE TABLE saved_file_imports (
+    path TEXT PRIMARY KEY
+);
+
 CREATE TABLE saved_work (
     execution_id TEXT PRIMARY KEY,
     space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,

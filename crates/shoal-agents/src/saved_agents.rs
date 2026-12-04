@@ -133,7 +133,9 @@ impl Agents {
 
     /// Forget the saved agents and stopped commands of `executions` in the
     /// existing space `selector` names, which a restore that runs without a
-    /// tracked wrapper took, releasing the claims on them.
+    /// tracked wrapper took, releasing the claims on them. Refuses one no
+    /// restore holds: only a restore takes what an agent saved, and
+    /// discarding it is a request of its own.
     pub async fn forget_restored_in(
         &self,
         daemon: &dyn Daemon,
@@ -142,7 +144,11 @@ impl Agents {
     ) -> Result<()> {
         let space = daemon.spaces().space(selector).await?;
         let executions = executions.to_vec();
-        (self.write_saved(move |tx| Ok(((), rows::forget(tx, &space.id, &executions)?)))).await
+        (self.write_saved(move |tx| {
+            rows::refuse_unclaimed(tx, &space.id, &executions)?;
+            Ok(((), rows::forget(tx, &space.id, &executions)?))
+        }))
+        .await
     }
 }
 

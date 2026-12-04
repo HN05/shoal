@@ -4,6 +4,12 @@
 -- imports the files at startup, so the rows that only listed them go.
 DROP TABLE saved_agents;
 
+-- Each file the import took, until it is deleted, so a file whose deletion
+-- failed is not imported again.
+CREATE TABLE saved_file_imports (
+    path TEXT PRIMARY KEY
+);
+
 CREATE TABLE saved_work (
     execution_id TEXT PRIMARY KEY,
     space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,

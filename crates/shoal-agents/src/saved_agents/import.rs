@@ -4,15 +4,17 @@
 //! imports them into the store and deletes them, so no other code reads
 //! them. Wrappers of earlier releases that write them later are not
 //! supported.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
+use rusqlite::Connection;
 use serde::Deserialize;
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
+use shoal_store::Write;
 
 use super::rows::{self, Restore};
 use super::sessions;
@@ -49,33 +51,81 @@ struct CommandFile {
 
 impl Agents {
     /// Import what each space's files saved into the store, deleting each
-    /// file once its rows commit. A file that cannot be read stays, logged.
+    /// file once its rows commit. The import marks each file it took in the
+    /// transaction of its rows, so a file whose deletion fails is deleted
+    /// again rather than imported again. A file that cannot be read stays,
+    /// logged.
     pub async fn import_saved_files(&self) -> Result<()> {
         let spaces = self.store.read(shoal_store::spaces::all_facts).await?;
+        let imported = self.store.read(imported).await?;
         for space in spaces {
             let directory = self.paths.space_state(&space.id);
-            let (saved, read) = read_space(&directory)?;
+            let (saved, read) = read_space(&directory, &imported)?;
             if read.is_empty() {
                 continue;
             }
-            let id = space.id.clone();
+            let (id, taken) = (space.id.clone(), read.clone());
             (self.write_saved(move |tx| {
                 let mut follow_ups = FollowUps::default();
                 for (execution, files) in saved {
                     follow_ups = follow_ups.and(import(tx, (&id, &execution), files)?);
                 }
+                mark_imported(tx, &taken)?;
                 Ok(((), follow_ups))
             }))
             .await
             .with_context(|| format!("import what space {} saved", space.id))?;
-            for path in read {
-                if let Err(error) = std::fs::remove_file(&path) {
-                    log!("imported {} not removed: {error:#}", path.display());
-                }
-            }
+            self.remove_imported(read).await;
         }
         Ok(())
     }
+
+    /// Delete the imported files `read`, then forget the marks of those gone.
+    async fn remove_imported(&self, read: Vec<PathBuf>) {
+        let removed: Vec<PathBuf> = (read.into_iter())
+            .filter(|path| match std::fs::remove_file(path) {
+                Ok(()) => true,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
+                Err(error) => {
+                    log!("imported {} not removed: {error:#}", path.display());
+                    false
+                }
+            })
+            .collect();
+        let forgotten = (self.store).write(move |tx| forget_imported(tx, &removed));
+        if let Err(error) = forgotten.await {
+            log!("marks of deleted imported files not forgotten: {error:#}");
+        }
+    }
+}
+
+/// The files an import took whose deletion has not been seen.
+fn imported(db: &Connection) -> Result<HashSet<String>> {
+    let mut statement = db.prepare("SELECT path FROM saved_file_imports")?;
+    let paths = statement.query_map([], |row| row.get(0))?;
+    Ok(paths.collect::<rusqlite::Result<_>>()?)
+}
+
+fn mark_imported(tx: &Write<'_>, paths: &[PathBuf]) -> Result<()> {
+    let mut insert =
+        tx.prepare_cached("INSERT OR IGNORE INTO saved_file_imports(path) VALUES (?1)")?;
+    for path in paths {
+        insert.execute([mark(path)])?;
+    }
+    Ok(())
+}
+
+fn forget_imported(tx: &Write<'_>, paths: &[PathBuf]) -> Result<()> {
+    let mut delete = tx.prepare_cached("DELETE FROM saved_file_imports WHERE path=?1")?;
+    for path in paths {
+        delete.execute([mark(path)])?;
+    }
+    Ok(())
+}
+
+/// The mark that names the file at `path`.
+fn mark(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
 }
 
 /// Write what `files` keep of `execution` in `space` as rows. Sessions
@@ -112,7 +162,12 @@ fn import(
 }
 
 /// What the files in `directory` saved, by execution, with each file read.
-fn read_space(directory: &Path) -> Result<(BTreeMap<ExecutionId, Files>, Vec<PathBuf>)> {
+/// A file an earlier import took, as `imported` marks it, is only listed
+/// as read, for its deletion.
+fn read_space(
+    directory: &Path,
+    imported: &HashSet<String>,
+) -> Result<(BTreeMap<ExecutionId, Files>, Vec<PathBuf>)> {
     let entries = match std::fs::read_dir(directory) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -127,7 +182,7 @@ fn read_space(directory: &Path) -> Result<(BTreeMap<ExecutionId, Files>, Vec<Pat
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        if name.ends_with(STAGED) {
+        if name.ends_with(STAGED) || imported.contains(&mark(&path)) {
             read.push(path);
             continue;
         }

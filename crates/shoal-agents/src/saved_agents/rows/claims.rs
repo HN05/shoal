@@ -55,6 +55,17 @@ pub fn claim_of(db: &Connection, execution: &ExecutionId) -> Result<Option<Claim
     Ok(read(db, execution)?.and_then(|saved| saved.claim))
 }
 
+/// Release the claim a restore in the wrapper of `execution` holds on what
+/// it saved, as the execution goes: its wrapper restores nothing more, even
+/// one that disconnected before its restore started.
+pub fn release_with_execution(tx: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
+    let Some(claim) = claim_of(tx, execution)? else {
+        return Ok(FollowUps::default());
+    };
+    let _ = claims::release(tx, claim)?;
+    Ok(FollowUps::wake(Wake::Claims))
+}
+
 /// Release, with what they saved, the claims the restores of `executions`
 /// hold.
 pub(super) fn release_all(tx: &Write<'_>, executions: &[ExecutionId]) -> Result<FollowUps> {
@@ -74,6 +85,21 @@ pub(super) fn release_all(tx: &Write<'_>, executions: &[ExecutionId]) -> Result<
         }
     }
     Ok(FollowUps::wake_if(released, Wake::Claims))
+}
+
+/// Refuse `executions` unless a restore holds what each saved in `space`.
+pub fn refuse_unclaimed(
+    db: &Connection,
+    space: &SpaceId,
+    executions: &[ExecutionId],
+) -> Result<()> {
+    for execution in executions {
+        let saved = read(db, execution)?.filter(|saved| saved.space == *space);
+        if !saved.is_some_and(|saved| saved.claim.is_some()) {
+            bail!("no restore holds what execution {execution} saved in {space}");
+        }
+    }
+    Ok(())
 }
 
 /// Refuse what `executions` saved while a restore holds any of it.

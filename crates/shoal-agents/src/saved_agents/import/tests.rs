@@ -61,3 +61,34 @@ async fn startup_imports_what_earlier_releases_saved_in_files_and_deletes_them()
         .collect();
     assert_eq!(left, ["unreadable.recovery.json"]);
 }
+
+#[tokio::test]
+async fn a_file_an_earlier_import_took_is_deleted_not_imported_again() {
+    let fixture = Fixture::new().await;
+    let space = fixture.workspace("saved").await.id;
+    let directory = fixture.agents.paths.space_state(&space);
+    fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("command.command.json");
+    fs::write(&path, r#"{"argv":["make","test"]}"#).unwrap();
+    // An earlier import took it, then failed to delete it, and its restore
+    // took the command since.
+    let taken = vec![path.clone()];
+    (fixture.agents.store)
+        .write(move |tx| mark_imported(tx, &taken))
+        .await
+        .unwrap();
+
+    fixture.agents.import_saved_files().await.unwrap();
+
+    assert!(
+        fixture
+            .agents
+            .saved_entries(&space)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(!path.exists());
+    let marks = fixture.agents.store.read(imported).await.unwrap();
+    assert!(marks.is_empty(), "{marks:?}");
+}
