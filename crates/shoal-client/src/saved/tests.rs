@@ -148,3 +148,37 @@ async fn a_claim_ends_with_the_process_that_took_it() {
 
     claim(&connector, space, execution, this()).await.unwrap();
 }
+
+/// Stopped commands a resume claimed and left, as its process ended
+/// before its agent started, go to the next resume that takes them.
+#[tokio::test]
+async fn a_dead_resumes_commands_go_to_the_next_resume() {
+    let daemon = TestDaemon::start().await;
+    let workspace = daemon.workspace("abandoned").await;
+    let space = SpaceSelector::id(&workspace.id);
+    let (agent, command) = (ExecutionId::from("stopped"), ExecutionId::from("command"));
+    let record = recovery::RecordExt::new(
+        &TrackedAgent::named("claude"),
+        None,
+        recovery::Stage::Stopped,
+        None,
+    );
+    let agents = &daemon.manager.agents;
+    (agents.seed_saved_record(&workspace.id, &agent, record, None))
+        .await
+        .unwrap();
+    (agents.seed_stopped_command(&workspace.id, &command, &["make"]))
+        .await
+        .unwrap();
+    let connector = daemon.connector();
+    claim(&connector, space.clone(), agent, ended())
+        .await
+        .unwrap();
+
+    let taken = take_commands(&connector, space, vec![command])
+        .await
+        .unwrap();
+
+    let argv: Vec<_> = taken.iter().map(|taken| taken.argv.clone()).collect();
+    assert_eq!(argv, [vec!["make".to_owned()]]);
+}

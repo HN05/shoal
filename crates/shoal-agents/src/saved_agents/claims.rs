@@ -131,6 +131,7 @@ impl Agents {
         space: &SpaceId,
         commands: &[SavedCommand],
     ) -> Result<Vec<Vec<String>>> {
+        self.release_abandoned_claims().await;
         let space = space.clone();
         let wanted: Vec<ExecutionId> = commands.iter().map(|command| command.id.clone()).collect();
         (self.write_saved(move |tx| {
@@ -166,6 +167,7 @@ impl Agents {
         executions: &[ExecutionId],
     ) -> Result<Vec<SavedCommand>> {
         let space = daemon.spaces().space(selector).await?;
+        self.release_abandoned_claims().await;
         let wanted = executions.to_vec();
         (self.write_saved(move |tx| {
             let commands: Vec<SavedEntry> = (rows::of_space(tx, &space.id)?.into_iter())
