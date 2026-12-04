@@ -1,0 +1,61 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "ListedParent": {
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "worktree": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RefWorktree"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "RefWorktree": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SpaceName": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "elsewhere": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ListedParent"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "title": "StoredParent",
+  "type": "object"
+}

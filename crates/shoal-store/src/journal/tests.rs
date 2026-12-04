@@ -3,6 +3,7 @@ use crate::test_support::migrated;
 use serde_json::Value;
 use shoal_protocol::model::{RefWorktree, SpaceRef};
 
+mod parents_elsewhere;
 mod triggers;
 
 /// A repository with the workspaces `base` and `work`, which builds on

@@ -1,0 +1,22 @@
+[
+  {},
+  {
+    "elsewhere": {
+      "name": "Plan the release"
+    }
+  },
+  {
+    "elsewhere": {
+      "name": "Fix login",
+      "worktree": {
+        "branch": "fix-login"
+      }
+    }
+  },
+  {
+    "elsewhere": {
+      "name": "Review a commit",
+      "worktree": {}
+    }
+  }
+]

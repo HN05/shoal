@@ -87,7 +87,7 @@ CREATE TABLE "workspaces" (
 
 CREATE TABLE "space_parents" (
     space_id TEXT PRIMARY KEY,
-    parent_id TEXT NOT NULL,
+    parent_id TEXT NOT NULL, record TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(record)),
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
 );
@@ -443,7 +443,7 @@ INSERT INTO "sqlite_sequence" VALUES ('repository_operations', 0);
 
 INSERT INTO "journal_pruned" VALUES (0);
 
-INSERT INTO "space_parents" VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000000');
+INSERT INTO "space_parents" VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000000', '{}');
 
 INSERT INTO "spaces" VALUES ('00000000-0000-0000-0000-000000000000', NULL, 0, NULL, NULL, NULL, 0, '{"name":"user","mode":"root","created_at":0,"hidden":true}', NULL);
 

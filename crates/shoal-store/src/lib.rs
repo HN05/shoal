@@ -14,6 +14,7 @@ mod migrations;
 pub mod narrowings;
 pub mod operations;
 pub mod origins;
+pub mod parent_records;
 mod ports;
 pub mod records;
 mod rows;
