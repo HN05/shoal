@@ -44,10 +44,12 @@ module machines {
     sent: bool,
     streaming: bool,
     stopped: bool,
-    // Its import of the other machine's move, and the number of the move
-    // whose ticket its claim carries.
+    // Its import of the other machine's move, the number of the move whose
+    // ticket its claim carries, and whether the move carries a removed
+    // space's record, which stays removed here.
     importing: Import,
     claimFor: int,
+    importsRecord: bool,
     // Whether a claim carries an upload of its package to the hub.
     sending: bool,
     // Its hand-over of the space, whether it is leaving, its word that it
@@ -85,7 +87,8 @@ module machines {
   pure val NO_COPY: Machine = {
     here: Gone, runs: false, restores: false, link: true,
     move: NoMove, moveNumber: 0, moveClaimed: false, moveOwner: 0, sent: false,
-    streaming: false, stopped: false, importing: NoImport, claimFor: 0, sending: false,
+    streaming: false, stopped: false, importing: NoImport, claimFor: 0, importsRecord: false,
+    sending: false,
     handing: H::Idle, leaving: false, word: false, releasing: false,
     retireDue: false, unretired: false,
   }
@@ -226,7 +229,8 @@ module machines {
       at(s).streaming,
       receives(x),
       becomes(mc.set(s, { ...at(s), streaming: false })
-          .set(d, { ...replaced(x), here: Record, importing: Claiming, claimFor: at(s).moveNumber }),
+          .set(d, { ...replaced(x), here: Record, importing: Claiming, claimFor: at(s).moveNumber,
+            importsRecord: at(s).here == Record }),
         hub),
     }
   }
@@ -240,7 +244,8 @@ module machines {
     MACHINES.exists(f => H::handedTo(hub.handover.get(f), d))
 
   // The hub takes the claim with the move's ticket, which lists the space
-  // there, or refuses it once the source settled, or while it hands the
+  // there unless it carries a removed space's record, or refuses it once
+  // the source settled, or while it hands the
   // space over to another machine (`ensure_not_handed_elsewhere`); its
   // answer may not come back. A refused claim forgets the record
   // (`record_import`, `claim_moved`).
@@ -252,22 +257,29 @@ module machines {
       x.importing == Claiming,
       serving(x),
       if (not(claimStands(t)) or handedElsewhere(d))
-        if (answered) machineBecomes(d, { ...x, here: Gone, importing: NoImport })
+        if (answered) machineBecomes(d, { ...x, here: Gone, importing: NoImport, importsRecord: false })
         else machineBecomes(d, x)
       else becomes(
         mc.set(d, { ...x, importing: if (answered) Stood else Claiming }),
-        { ...hub, ticket: hub.ticket.set(key, Claimed), listed: d }),
+        { ...hub, ticket: hub.ticket.set(key, Claimed),
+          listed: if (x.importsRecord) hub.listed else d }),
     }
   }
 
   // The import opens the space once its claim stood, and resumes its agent
-  // (`import_space`).
+  // (`import_space`). A removed space's record stays removed
+  // (`import_removed`), listed nowhere until a restore opens it.
   action destinationOpens(d: str): bool = all {
     val x = at(d)
     all {
       x.here == Record,
       x.importing == Stood,
-      machineBecomes(d, { ...x, here: Live, importing: NoImport, runs: true }),
+      machineBecomes(d, { ...x,
+        here: if (x.importsRecord) Record else Live,
+        runs: not(x.importsRecord),
+        importing: NoImport,
+        importsRecord: false,
+      }),
     }
   }
 
@@ -1028,7 +1040,7 @@ module machines {
       .expect(not(mayRestore("laptop")))
       .then(settles("laptop"))
       .then(sourceEnds("laptop"))
-      .expect(at("laptop").here == Gone and at("desk").here == Record and hub.listed == "desk"
+      .expect(at("laptop").here == Gone and at("desk").here == Record and hub.listed == NONE
         and invariants)
 
   // #3445: a hand-over continues on the desk, and the laptop retires its
@@ -1203,8 +1215,8 @@ module machines {
 
   // The laptop's record moved to the desk, which claimed it, while the
   // laptop's daemon restarted before it learned so. The desk moves the
-  // space back: the import replaces the record and forgets its move, so no
-  // settle of that move forgets the record that came back.
+  // record back: the import replaces the record and forgets its move, so
+  // no settle of that move forgets the record that came back.
   run aRecordAMoveBroughtBackOutlivesItsStaleSettleTest =
     init
       .then(removes("laptop"))
@@ -1216,17 +1228,35 @@ module machines {
       .then(hearsNothing("laptop"))
       .then(restarts("laptop"))
       .then(moveStarts("desk", 1, false))
-      .then(packs("desk"))
       .then(linkOpens("laptop"))
       .then(retires("laptop"))
       .then(delivers("desk"))
       .then(destinationRecords("laptop"))
       .expect(at("laptop").move == NoMove and invariants)
       .then(destinationClaims("laptop", true))
-      .then(destinationOpens("laptop"))
       .then(hearsArrived("desk"))
+      .then(destinationOpens("laptop"))
       .then(sourceEnds("desk"))
-      .expect(at("laptop").here == Live and hub.listed == "laptop" and invariants)
+      .expect(at("laptop").here == Record and at("desk").here == Gone and hub.listed == NONE
+        and invariants)
+
+  // A removed space's record moves to the desk and stays removed there,
+  // listed nowhere and with no agent, until a restore on the desk opens
+  // it.
+  run aMovedRecordStaysRemovedTest =
+    init
+      .then(removes("laptop"))
+      .then(moveStarts("laptop", 1, false))
+      .then(delivers("laptop"))
+      .then(destinationRecords("desk"))
+      .then(destinationClaims("desk", true))
+      .then(hearsArrived("laptop"))
+      .then(destinationOpens("desk"))
+      .then(sourceEnds("laptop"))
+      .expect(at("desk").here == Record and not(at("desk").runs) and hub.listed == NONE
+        and at("laptop").here == Gone and invariants)
+      .then(restores("desk"))
+      .expect(at("desk").here == Live and hub.listed == "desk" and invariants)
 
   // The laptop's copy, removed once the hub asked the desk to continue its
   // hand-over, gives the desk's move back no claim while that hand-over
