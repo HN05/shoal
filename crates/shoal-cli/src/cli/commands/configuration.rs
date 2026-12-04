@@ -17,8 +17,7 @@ use crate::{
         output::{Palette, Style},
         ui,
     },
-    client::connection::CommandPaths,
-    config::{Config, options::Entry, resolve::Stack},
+    config::options::Entry,
     config_file::edits::Change,
     protocol::ConfigTarget,
     scoping::Scoping,
@@ -193,7 +192,8 @@ pub(super) async fn show(
         Some(repository) => ConfigTarget::Repository(ui::repository_selector(repository)?),
         None => target(ctx, workspace).await?,
     };
-    let (entries, warnings) = report(&ctx.paths, target).await?;
+    let report = crate::client::config::report(&ctx.paths, target).await?;
+    let (entries, warnings) = (report.entries, report.warnings);
     for warning in warnings {
         eprintln!("warning: {warning}");
     }
@@ -255,17 +255,6 @@ async fn target(ctx: &Context, explicit: Option<SpaceSelector>) -> Result<Config
             ConfigTarget::Space(SpaceSelector::id(&picked))
         }
     })
-}
-
-async fn report(paths: &CommandPaths, target: ConfigTarget) -> Result<(Vec<Entry>, Vec<String>)> {
-    let layers = crate::client::config::config_layers(paths, target).await?;
-    let stack = Stack::new(&Config::load_with_templates(paths)?, &layers)?;
-    let mut warnings = stack.warnings().to_vec();
-    warnings.extend(
-        (layers.rejected_worktree_file.iter())
-            .map(|error| format!("the worktree's config file is ignored: {error}")),
-    );
-    Ok((stack.report()?, warnings))
 }
 
 pub(super) fn reading() -> Acting {
