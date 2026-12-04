@@ -27,6 +27,8 @@ module packageSteps {
   // is out of risk.
   pure def keepsListed(by: str, owner: str): bool = by == owner
 
+  pure def keepsRetired(by: str, retired: str): bool = by != retired
+
   // `arrived`: the state a package of machine `from` takes in place of the
   // one machine `by` sent, in `state`. A hand-over's package, and the later
   // ones of the same machine, stay handed over.
@@ -256,7 +258,7 @@ module packages {
     listed != m,
     copies' = copies.set(m, false),
     gained' = gained,
-    keptBy' = if (keptBy == m) NONE else keptBy,
+    keptBy' = if (keepsRetired(keptBy, m)) keptBy else NONE,
     version' = version, send' = send, sent' = sent, claimed' = claimed,
     uploads' = uploads, replies' = replies, listed' = listed, revoked' = revoked,
     keptVersion' = keptVersion, keptState' = keptState,

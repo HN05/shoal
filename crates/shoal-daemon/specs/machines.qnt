@@ -666,8 +666,9 @@ module machines {
   }
 
   // The retirement of a linked machine that is not leaving: its copy of a
-  // space claimed elsewhere goes, kept as a record `shoal restore` reopens
-  // (`retire_space`, `Event::Retired`). A removal refuses a space with a
+  // space claimed elsewhere goes, kept as a record `shoal restore` reopens,
+  // and so does its package on the hub (`retire_space`, `Event::Retired`,
+  // `Change::Retired`). A removal refuses a space with a
   // recorded move, so that copy stays, running beside the one that took it
   // over, and the user hears of it; the hub asks again at the machine's
   // next link (#4690).
@@ -685,7 +686,10 @@ module machines {
             runs: false, restores: false, handing: H::Idle, retireDue: false, unretired: false,
           }
           else { ...x, retireDue: false, unretired: taken }),
-        if (ends) { ...hub, handover: hub.handover.set(m, H::NO_HANDOVER) } else hub),
+        if (ends) { ...hub,
+          handover: hub.handover.set(m, H::NO_HANDOVER),
+          keptBy: if (P::keepsRetired(hub.keptBy, m)) hub.keptBy else NONE,
+        } else hub),
     }
   }
 
@@ -1202,4 +1206,29 @@ module machines {
       .then(hearsArrived("desk"))
       .then(sourceEnds("desk"))
       .expect(at("laptop").here == Live and hub.listed == "laptop" and invariants)
+
+  // The laptop retires its copy, which the desk took over, and the hub
+  // drops the laptop's package with it. Once the space moves back and the
+  // laptop goes away, no takeover goes by that obsolete package.
+  run aRetirementDropsItsMachinesPackageTest =
+    init
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(linkDrops("laptop"))
+      .then(takesOver("desk"))
+      .then(agentResumes("desk"))
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .expect(hub.keptBy == NONE and invariants)
+      .then(moveStarts("desk", 1, false))
+      .then(packs("desk"))
+      .then(delivers("desk"))
+      .then(destinationRecords("laptop"))
+      .then(destinationClaims("laptop", true))
+      .then(destinationOpens("laptop"))
+      .then(hearsArrived("desk"))
+      .then(sourceEnds("desk"))
+      .then(linkDrops("laptop"))
+      .then(takesOver("desk"))
+      .fail()
 }
