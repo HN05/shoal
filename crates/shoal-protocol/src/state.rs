@@ -46,10 +46,39 @@ impl WorkspaceState {
     }
 }
 
-states!(ExecutionState {
+states!(ExecutionState: Variants {
+    /// Its wrapper reports for it, and its command runs or waits to.
     Running => "running",
+    /// The daemon asked its wrapper to stop, for the request recorded
+    /// beside it.
+    Stopping => "stopping",
+    /// Its wrapper reported its exit, which the daemon has not begun to
+    /// record.
+    Finished => "finished",
+    /// Stopping the processes its exited command left behind.
+    StoppingSurvivors => "stopping_survivors",
+    /// Scanning for processes it left behind, before its end is recorded.
+    Verifying => "verifying",
+    /// No wrapper reports for it, and the daemon cannot tell whether it
+    /// runs.
     Unknown => "unknown",
 });
+
+impl ExecutionState {
+    /// Whether a wrapper reports for the execution: every phase but
+    /// unknown.
+    pub fn connected(self) -> bool {
+        self != Self::Unknown
+    }
+
+    /// Whether its wrapper reported its exit, which the daemon records.
+    pub fn completing(self) -> bool {
+        matches!(
+            self,
+            Self::Finished | Self::StoppingSurvivors | Self::Verifying
+        )
+    }
+}
 states!(QueueState {
     /// Waiting for a heavy slot.
     Queued => "queued",

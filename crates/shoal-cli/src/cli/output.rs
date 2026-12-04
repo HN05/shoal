@@ -246,8 +246,8 @@ impl Palette {
     pub fn execution_state(self, state: ExecutionState) -> String {
         self.paint(
             match state {
-                ExecutionState::Running => Style::Success,
                 ExecutionState::Unknown => Style::Warning,
+                _ => Style::Success,
             },
             state,
         )

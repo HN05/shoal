@@ -11,7 +11,7 @@ use crate::{
     fsutil::off_runtime,
     model::Workspace,
     process::{execution::Processes, identity as process},
-    state::{ExecutionState, WorkspaceState},
+    state::WorkspaceState,
     stops::StopRequest,
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -160,7 +160,7 @@ impl Spaces {
             .workspace_executions(&workspace.id)
             .await?
             .iter()
-            .any(|e| e.state == ExecutionState::Running);
+            .any(|e| e.state.connected());
         let quiescent = matches!(
             workspace.state,
             WorkspaceState::Ready | WorkspaceState::Failed

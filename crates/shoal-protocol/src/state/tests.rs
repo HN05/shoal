@@ -112,6 +112,10 @@ fn persisted_and_wire_states_are_compatible_and_reject_unknown_values() {
     }
     for (wire, state) in [
         ("running", ExecutionState::Running),
+        ("stopping", ExecutionState::Stopping),
+        ("finished", ExecutionState::Finished),
+        ("stopping_survivors", ExecutionState::StoppingSurvivors),
+        ("verifying", ExecutionState::Verifying),
         ("unknown", ExecutionState::Unknown),
     ] {
         assert_eq!(
@@ -140,5 +144,5 @@ fn persisted_and_wire_states_are_compatible_and_reject_unknown_values() {
             .is_err()
     );
     assert!(serde_json::from_str::<WorkspaceState>("\"unknown\"").is_err());
-    assert!(serde_json::from_str::<ExecutionState>("\"finished\"").is_err());
+    assert!(serde_json::from_str::<ExecutionState>("\"ready\"").is_err());
 }

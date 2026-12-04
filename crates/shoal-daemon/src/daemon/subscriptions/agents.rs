@@ -73,8 +73,8 @@ impl Agents {
 fn running(execution: &AgentExecution, space: &Space) -> AgentActivity {
     let (state, since) = match (execution.state, space.agent_state) {
         (ExecutionState::Unknown, _) => (ActivityState::Unconfirmed, None),
-        (ExecutionState::Running, Some(status)) => (turn(status.state), Some(status.since)),
-        (ExecutionState::Running, None) => (ActivityState::Running, None),
+        (_, Some(status)) => (turn(status.state), Some(status.since)),
+        (_, None) => (ActivityState::Running, None),
     };
     AgentActivity {
         state,

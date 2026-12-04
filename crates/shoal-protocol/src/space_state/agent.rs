@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::AgentRecords;
 use super::causes::SleepReason;
 use crate::agent_ends::EndCause;
-use crate::state::{AgentState, ExecutionState, QueueState};
+use crate::state::{AgentState, QueueState};
 
 shoal_states::states!(
     /// What a queued start of a space's agent starts.
@@ -95,7 +95,7 @@ impl AgentStage {
     /// An agent with an execution, or one Shoal did not launch: unknown while
     /// no execution has reattached since the daemon restarted.
     fn running(records: &AgentRecords) -> Self {
-        match records.untracked || records.executions.contains(&ExecutionState::Running) {
+        match records.untracked || records.executions.iter().any(|state| state.connected()) {
             true => Self::Running { turn: records.turn },
             false => Self::Unknown,
         }

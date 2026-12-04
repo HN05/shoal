@@ -14,7 +14,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use crate::{agent::Agent, model::Space, sessions::Origin, state::ExecutionState};
+use crate::{agent::Agent, model::Space, sessions::Origin};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transcripts::{ReportedSession, SpaceSessions};
 
@@ -242,7 +242,7 @@ fn saved_sessions(saved: &[SavedEntry]) -> Vec<ReportedSession> {
 }
 
 fn runs_agent(execution: &crate::model::Execution) -> bool {
-    execution.state == ExecutionState::Running && execution.child.is_some()
+    execution.state.connected() && execution.child.is_some()
 }
 
 #[cfg(test)]

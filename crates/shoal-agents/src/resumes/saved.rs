@@ -106,7 +106,7 @@ impl Agents {
                 continue;
             };
             ensure!(
-                execution.state != ExecutionState::Running || execution.stopped.is_some(),
+                !execution.state.connected() || execution.stopped.is_some(),
                 "the agent {} of {} is active; stop it before restoring",
                 session.id,
                 space.name

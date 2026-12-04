@@ -155,9 +155,9 @@ impl AgentExecution {
     /// runs, then one not known to, then a wrapper without one.
     fn weight(&self) -> u8 {
         match (self.state, self.started) {
-            (ExecutionState::Running, true) => 2,
             (ExecutionState::Unknown, _) => 1,
-            (ExecutionState::Running, false) => 0,
+            (_, true) => 2,
+            (_, false) => 0,
         }
     }
 }

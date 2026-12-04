@@ -19,7 +19,7 @@ use crate::{
     daemon::Daemon,
     log,
     model::AgentStatus,
-    state::{AgentState, ExecutionState},
+    state::AgentState,
     time::UnixTime,
     turn_state::TurnEnding,
 };
@@ -211,7 +211,7 @@ impl Agents {
         // agent its wrapper registers.
         let registered = found.agent.is_none() || self.agent_name(&execution).await.is_some();
         Ok(match found.state {
-            ExecutionState::Running if registered => Reporter::Runs,
+            state if state.connected() && registered => Reporter::Runs,
             _ => Reporter::Reattaching,
         })
     }

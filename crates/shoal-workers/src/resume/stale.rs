@@ -28,7 +28,7 @@ pub async fn reconcile(
         return Ok(());
     };
     ensure!(
-        execution.state != ExecutionState::Running || execution.stopped.is_some(),
+        !execution.state.connected() || execution.stopped.is_some(),
         "selected execution is active; stop it before restoring"
     );
     if execution.state != ExecutionState::Unknown {
