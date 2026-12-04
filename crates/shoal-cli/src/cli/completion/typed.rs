@@ -223,8 +223,12 @@ fn named_repository(matches: &clap::ArgMatches) -> Option<String> {
             .try_get_one::<StartTarget>("repository")
             .ok()
             .flatten()?;
-        match target {
-            StartTarget::Repository(name) | StartTarget::Number(name) => Some(name.clone()),
+        // A number names an issue, unless the start names its branch or
+        // issue another way, as the launch decides it.
+        let given = |id: &str| matches.try_contains_id(id).unwrap_or(false);
+        let names_branch = ["branch", "issue", "pr", "ci"].into_iter().any(given);
+        match target.clone().decided(names_branch).ok()? {
+            StartTarget::Repository(name) => Some(name),
             linked => linked
                 .linked_repository()
                 .map(|forge| forge.repository_url()),

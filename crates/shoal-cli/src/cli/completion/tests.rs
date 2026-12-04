@@ -1044,6 +1044,9 @@ fn issues_complete_only_for_the_repository_the_command_targets() {
         Some("https://github.com/o/b".into())
     );
     assert_eq!(named("shoal create --issue "), None);
+    // A number names an issue, unless the start names its issue another way.
+    assert_eq!(named("shoal start 42 --mode "), None);
+    assert_eq!(named("shoal start 42 --issue "), Some("42".into()));
     let own = RepositoryId::from("own");
     let other = RepositoryId::from("other");
     assert!(offers_own_issues(Some(&own), None));
