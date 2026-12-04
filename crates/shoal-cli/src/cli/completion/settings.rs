@@ -101,8 +101,10 @@ impl Typed {
         let read = runtime.block_on(live(async {
             let targets = self.config_target(paths).await?;
             let layers = crate::client::config::config_layers(paths, targets.config).await?;
+            // Triggers that do not resolve leave the global config's alone,
+            // and the layers read above for everything else.
             let triggers = match targets.triggers {
-                Some(repository) => Some(trigger_layers(paths, repository).await?),
+                Some(repository) => trigger_layers(paths, repository).await.ok(),
                 None => None,
             };
             anyhow::Ok((layers, triggers))
