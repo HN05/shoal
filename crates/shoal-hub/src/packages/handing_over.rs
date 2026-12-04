@@ -1,7 +1,7 @@
 //! A machine's side of its hand-over as its user walks away or pauses it,
-//! or as it sleeps once they walked away.
+//! or as it sleeps once they walked away: which spaces go, and each one's
+//! steps, which [`delivering`] sends and [`leaving`] records.
 use shoal_daemon_base::callers::Caller;
-use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;
@@ -27,6 +27,8 @@ use crate::{
 use decide::Event;
 
 pub(crate) mod decide;
+mod delivering;
+mod leaving;
 mod own;
 pub(crate) mod records;
 mod settling;
@@ -212,164 +214,6 @@ impl Hub {
         handed
     }
 
-    /// Where the hub sends `space`, once its final package reached the hub
-    /// on `route` by `deadline`; why it stays when it did not.
-    async fn placed_by(
-        &self,
-        daemon: &dyn Daemon,
-        route: &Route,
-        (space, within): (&Space, Option<&SpaceId>),
-        deadline: Instant,
-    ) -> std::result::Result<Destination, String> {
-        let handing = self.send_final_package(daemon, route, (space, within));
-        match tokio::time::timeout_at(deadline, handing).await {
-            Ok(Ok(Some(destination))) => Ok(destination),
-            Ok(Ok(None)) => Err("the hub has no start to place it by".to_owned()),
-            Ok(Err(error)) => {
-                log!("hub: could not hand space {} over: {error:#}", space.name);
-                Err(format!("{error:#}"))
-            }
-            Err(_) => Err("its package did not reach the hub in time".to_owned()),
-        }
-    }
-
-    /// Leave the space `id` before the word that it leaves goes: record the
-    /// release as unconfirmed, since the word may reach the hub whatever its
-    /// answer, then forget the space's restores, so it does not come back at
-    /// boot. A claim carries the step from the record to the cancelling, so
-    /// asking the hub about unconfirmed releases waits until the restores
-    /// went, while a crash between the two leaves the release unclaimed,
-    /// for that question to settle.
-    async fn leave_space(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-    ) -> std::result::Result<(), String> {
-        let releasing = self.record_releasing(id).await?;
-        let cancelled = daemon.agents().cancel_restores(id).await;
-        if let Err(error) = releasing.release().await {
-            log!("hub: could not end the release of space {id}: {error:#}");
-        }
-        if let Err(error) = cancelled {
-            // Some restores may have gone before the cancelling failed.
-            self.stays_after_leaving(daemon, id).await;
-            return Err(format!("its restores here stay: {error:#}"));
-        }
-        Ok(())
-    }
-
-    /// Record that the space `id` stays here, as `why` says.
-    async fn stays(&self, id: &SpaceId, why: String) -> Handed {
-        self.record_handing(id, Event::Stays).await;
-        Handed::Stayed(why)
-    }
-
-    /// Bring back what the space `id` saved, which stays here though this
-    /// machine left it, as the hub refused the release, then record that it
-    /// stays. A crash between the two leaves the release unconfirmed, which
-    /// the hub's answer settles.
-    async fn stays_after_leaving(&self, daemon: &dyn Daemon, id: &SpaceId) {
-        self.resume_left(daemon, id).await;
-        self.record_handing(id, Event::Stays).await;
-    }
-
-    /// Bring back what the space `id` saved, which this machine left and
-    /// keeps after all.
-    async fn resume_left(&self, daemon: &dyn Daemon, id: &SpaceId) {
-        if let Err(error) = daemon.agents().resume_space(id).await {
-            log!("hub: space {id} stays here, but did not resume: {error:#}");
-        }
-    }
-
-    /// Record that this machine tells the hub it leaves the space `id`
-    /// where the hub sends it.
-    async fn record_releasing(&self, id: &SpaceId) -> std::result::Result<Claim, String> {
-        let space = id.clone();
-        let wanted = Wanted::exclusive(ClaimKind::OperationStep, [id.as_str()]);
-        let recorded = self.claims.try_take_recorded(wanted, move |tx, claim| {
-            records::change(tx, &space, Event::Releasing)?;
-            records::claim(tx, &space, claim).map(Some)
-        });
-        match recorded.await {
-            Ok(Some((claim, ()))) => Ok(claim),
-            Ok(None) => Err("another step of its hand-over runs".to_owned()),
-            Err(error) => Err(format!(
-                "this machine could not record its release: {error:#}"
-            )),
-        }
-    }
-
-    /// Record what `event` does to the hand-over of the space `id`, which
-    /// goes on whether or not the record took.
-    pub(super) async fn record_handing(&self, id: &SpaceId, event: Event) {
-        let space = id.clone();
-        let recorded = self
-            .store
-            .write(move |tx| records::change(tx, &space, event));
-        if let Err(error) = recorded.await {
-            log!("hub: could not record the hand-over of space {id}: {error:#}");
-        }
-    }
-
-    /// The spaces a hand-over sent or sends, whose packages a sleep's or a
-    /// shutdown's announcement leaves to it; none when unreadable.
-    pub(super) async fn handed_spaces(&self) -> HashSet<SpaceId> {
-        let gone = self
-            .store
-            .read(|tx| records::spaces(tx, decide::gone))
-            .await;
-        gone.unwrap_or_else(|error| {
-            log!("hub: could not read the spaces handed over: {error:#}");
-            HashSet::new()
-        })
-    }
-
-    /// The spaces a hand-over may have sent to other machines, which a later
-    /// one leaves out until this machine is back; none when unreadable.
-    async fn went_spaces(&self) -> HashSet<SpaceId> {
-        let went = self
-            .store
-            .read(|tx| records::spaces(tx, decide::went))
-            .await;
-        went.unwrap_or_else(|error| {
-            log!("hub: could not read the spaces handed over: {error:#}");
-            HashSet::new()
-        })
-    }
-
-    /// Send the hub on `route` the final package of `space`, and return where
-    /// the hub sends it, none when no machine can take it. `within` names the
-    /// workspace a chat runs in.
-    async fn send_final_package(
-        &self,
-        daemon: &dyn Daemon,
-        route: &Route,
-        (space, within): (&Space, Option<&SpaceId>),
-    ) -> Result<Option<Destination>> {
-        match route {
-            Route::Link(calls) => self.hand_over_space(daemon, calls, (space, within)).await,
-            Route::Own(own) => self.hand_over_own(daemon, own, (space, within)).await,
-        }
-    }
-
-    /// Tell the hub on `route` that this machine leaves the space `id`
-    /// where the hub sends it, and the hub's answer, none when it did not
-    /// come by `deadline`.
-    async fn release(
-        &self,
-        route: &Route,
-        id: &SpaceId,
-        deadline: Instant,
-    ) -> Option<Result<Reply>> {
-        match route {
-            Route::Link(calls) => {
-                let release = calls.call(Call::Release { space: id.clone() });
-                tokio::time::timeout_at(deadline, release).await.ok()
-            }
-            Route::Own(own) => Some(self.release_own(own, id).await.map(|()| Reply::Delivered)),
-        }
-    }
-
     /// Tell the hub this machine stays after all, as once its shutdown was
     /// cancelled or its user came back or unpaused it. It is no longer at
     /// risk for a shutdown. The hub then has it retire the spaces other
@@ -391,55 +235,6 @@ impl Hub {
         }
         let ask = async |call| self.through_hub(call).await;
         self.settle_unconfirmed(daemon, ask).await;
-    }
-
-    /// Send the hub the final package of `space` over a stream of
-    /// `calls`, and where the hub sends the space, none where no machine
-    /// can take it.
-    async fn hand_over_space(
-        &self,
-        daemon: &dyn Daemon,
-        calls: &Calls,
-        (space, within): (&Space, Option<&SpaceId>),
-    ) -> Result<Option<Destination>> {
-        // Taken before the package, so a copy that changes after it differs.
-        let state = daemon.packages().package_state(space).await?;
-        let delivered = self.deliver_final_package(daemon, calls, (space, within));
-        // A regular upload the walk-away's risk woke goes first, so the final
-        // package arrives last. The hub keeps it whole, which a takeover goes
-        // by.
-        self.upload(&space.id, &state, delivered).await
-    }
-
-    /// Build the final package of `space` and write it up a stream of
-    /// `calls`, returning where the hub sends the space once it kept it.
-    async fn deliver_final_package(
-        &self,
-        daemon: &dyn Daemon,
-        calls: &Calls,
-        (space, within): (&Space, Option<&SpaceId>),
-    ) -> Result<Option<Destination>> {
-        let directory = tempfile::tempdir()?;
-        let file = directory.path().join("package.shoal");
-        let built_at = UnixTime::now();
-        let packaged = daemon.packages().write_package(space, &file).await?;
-        let start = daemon.packages().package_start(space, &packaged).await?;
-        let hand_over = |stream| Call::HandOver {
-            space: space.id.clone(),
-            built_at,
-            stream,
-            start,
-            within: within.cloned(),
-        };
-        let (mut answer, mut package) = calls.duplex(hand_over).await?;
-        package.write_file(&file).await?;
-        package.end(None).await;
-        self.record_handing(&space.id, Event::Delivered).await;
-        let mut written = Vec::new();
-        while let Some(bytes) = answer.next().await? {
-            written.extend(bytes);
-        }
-        Ok(serde_json::from_slice(&written)?)
     }
 }
 

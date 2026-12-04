@@ -1,0 +1,121 @@
+//! The steps of a space's hand-over this machine records before each one
+//! reaches the hub, with forgetting the space's restores once it leaves and
+//! bringing them back once it stays after all.
+use std::collections::HashSet;
+
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::packages::Handed;
+
+use super::decide::{self, Event};
+use super::records;
+use crate::{Hub, daemon::Daemon, log};
+
+impl Hub {
+    /// Leave the space `id` before the word that it leaves goes: record the
+    /// release as unconfirmed, since the word may reach the hub whatever its
+    /// answer, then forget the space's restores, so it does not come back at
+    /// boot. A claim carries the step from the record to the cancelling, so
+    /// asking the hub about unconfirmed releases waits until the restores
+    /// went, while a crash between the two leaves the release unclaimed,
+    /// for that question to settle.
+    pub(super) async fn leave_space(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> std::result::Result<(), String> {
+        let releasing = self.record_releasing(id).await?;
+        let cancelled = daemon.agents().cancel_restores(id).await;
+        if let Err(error) = releasing.release().await {
+            log!("hub: could not end the release of space {id}: {error:#}");
+        }
+        if let Err(error) = cancelled {
+            // Some restores may have gone before the cancelling failed.
+            self.stays_after_leaving(daemon, id).await;
+            return Err(format!("its restores here stay: {error:#}"));
+        }
+        Ok(())
+    }
+
+    /// Record that the space `id` stays here, as `why` says.
+    pub(super) async fn stays(&self, id: &SpaceId, why: String) -> Handed {
+        self.record_handing(id, Event::Stays).await;
+        Handed::Stayed(why)
+    }
+
+    /// Bring back what the space `id` saved, which stays here though this
+    /// machine left it, as the hub refused the release, then record that it
+    /// stays. A crash between the two leaves the release unconfirmed, which
+    /// the hub's answer settles.
+    pub(super) async fn stays_after_leaving(&self, daemon: &dyn Daemon, id: &SpaceId) {
+        self.resume_left(daemon, id).await;
+        self.record_handing(id, Event::Stays).await;
+    }
+
+    /// Bring back what the space `id` saved, which this machine left and
+    /// keeps after all.
+    pub(super) async fn resume_left(&self, daemon: &dyn Daemon, id: &SpaceId) {
+        if let Err(error) = daemon.agents().resume_space(id).await {
+            log!("hub: space {id} stays here, but did not resume: {error:#}");
+        }
+    }
+
+    /// Record that this machine tells the hub it leaves the space `id`
+    /// where the hub sends it.
+    pub(super) async fn record_releasing(
+        &self,
+        id: &SpaceId,
+    ) -> std::result::Result<Claim, String> {
+        let space = id.clone();
+        let wanted = Wanted::exclusive(ClaimKind::OperationStep, [id.as_str()]);
+        let recorded = self.claims.try_take_recorded(wanted, move |tx, claim| {
+            records::change(tx, &space, Event::Releasing)?;
+            records::claim(tx, &space, claim).map(Some)
+        });
+        match recorded.await {
+            Ok(Some((claim, ()))) => Ok(claim),
+            Ok(None) => Err("another step of its hand-over runs".to_owned()),
+            Err(error) => Err(format!(
+                "this machine could not record its release: {error:#}"
+            )),
+        }
+    }
+
+    /// Record what `event` does to the hand-over of the space `id`, which
+    /// goes on whether or not the record took.
+    pub(super) async fn record_handing(&self, id: &SpaceId, event: Event) {
+        let space = id.clone();
+        let recorded = self
+            .store
+            .write(move |tx| records::change(tx, &space, event));
+        if let Err(error) = recorded.await {
+            log!("hub: could not record the hand-over of space {id}: {error:#}");
+        }
+    }
+
+    /// The spaces a hand-over sent or sends, whose packages a sleep's or a
+    /// shutdown's announcement leaves to it; none when unreadable.
+    pub(in crate::packages) async fn handed_spaces(&self) -> HashSet<SpaceId> {
+        let gone = self
+            .store
+            .read(|tx| records::spaces(tx, decide::gone))
+            .await;
+        gone.unwrap_or_else(|error| {
+            log!("hub: could not read the spaces handed over: {error:#}");
+            HashSet::new()
+        })
+    }
+
+    /// The spaces a hand-over may have sent to other machines, which a later
+    /// one leaves out until this machine is back; none when unreadable.
+    pub(super) async fn went_spaces(&self) -> HashSet<SpaceId> {
+        let went = self
+            .store
+            .read(|tx| records::spaces(tx, decide::went))
+            .await;
+        went.unwrap_or_else(|error| {
+            log!("hub: could not read the spaces handed over: {error:#}");
+            HashSet::new()
+        })
+    }
+}
