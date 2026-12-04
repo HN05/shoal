@@ -15,7 +15,6 @@ use crate::{
         client,
         ui::{self, Fallback},
     },
-    config::Effective,
     forge::{
         IssueInput, PullRequest,
         items::{
@@ -24,10 +23,9 @@ use crate::{
         },
     },
     model::{LinkedItem, Repository, Space, Workspace},
-    protocol::{ConfigTarget, CreationOptions, ItemContext, operations::WorkspaceStart},
-    reviews::ReviewTarget,
+    protocol::{CreationOptions, ItemContext, operations::WorkspaceStart},
+    reviews::{ReviewTarget, ReviewerAsk, ReviewerRequest, ReviewerSettings, SettledReviewer},
 };
-use shoal_core::git;
 use shoal_protocol::launches::{Launch, StartTarget};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
@@ -183,9 +181,7 @@ async fn chat_pull(
 }
 
 /// Refuse an agent reviewer that could not review before a PR's workspace
-/// is opened or updated: the named agent, else the configured reviewer,
-/// without its review command or the templates `model` needs. Choosing
-/// whether to post, or having no manual review command, chooses an agent.
+/// is opened or updated, as the repository's settings settle it.
 async fn check_reviewer(
     ctx: &CommandContext<ReviewRunArgs>,
     repo: &Repository,
@@ -193,21 +189,32 @@ async fn check_reviewer(
     post: Option<bool>,
     model: &ModelChoice,
 ) -> Result<()> {
-    let target = ConfigTarget::Repository(repo.id.clone().into());
-    let settings = shoal_workers::settings::of(&ctx.paths, target).await?;
-    let agent = match reviewer {
-        Reviewer::Agent(agent) => agent.clone(),
-        Reviewer::Ask if post.is_some() || !settings.commands.contains_key(MANUAL) => None,
-        _ => return Ok(()),
-    };
-    let Some(agent) = agent.or_else(|| configured_reviewer(&settings)) else {
-        return Ok(());
-    };
-    crate::cli::agents::check_model(&settings, &agent, model)?;
-    crate::cli::agents::ensure_reviewer_available(&agent, &settings)
+    let settings = ReviewerSettings::Repository(repo.id.clone());
+    let request = reviewer.request(model, post, true);
+    crate::client::reviews::settle_reviewer(&ctx.paths, settings, request).await?;
+    Ok(())
 }
 
 impl Reviewer {
+    /// What a review run with `model`, `post` and, for a PR, `pull` asks of
+    /// this reviewer.
+    fn request(&self, model: &ModelChoice, post: Option<bool>, pull: bool) -> ReviewerRequest {
+        let reviewer = match self {
+            Reviewer::Ask => ReviewerAsk::Ask,
+            Reviewer::Manual => ReviewerAsk::Manual,
+            Reviewer::Agent(agent) => ReviewerAsk::Agent {
+                agent: agent.clone(),
+            },
+        };
+        ReviewerRequest {
+            reviewer,
+            model: model.clone(),
+            post,
+            pull,
+            search_path: crate::env::inherited_path().to_string_lossy().into_owned(),
+        }
+    }
+
     /// Whether the options alone choose an agent reviewer for `target`:
     /// `--agent`, `--model` or `--effort`, or choosing whether to post.
     fn chosen_agent(&self, target: &Target) -> bool {
@@ -395,7 +402,7 @@ async fn update_to_head(
 async fn run(
     ctx: &CommandContext<ReviewRunArgs>,
     workspace: Option<SpaceSelector>,
-    reviewer: Reviewer,
+    mut reviewer: Reviewer,
     subject: Subject,
     model: ModelChoice,
     args: Vec<OsString>,
@@ -403,94 +410,62 @@ async fn run(
     let reviewing = reviewing(&reviewer);
     let workspace = ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&reviewing));
     let workspace = workspace.await?;
-    let settings =
-        shoal_workers::settings::of(&ctx.paths, ConfigTarget::Space(workspace.clone())).await?;
-    let post = match &subject {
-        Subject::Changes => None,
-        Subject::Pull { post, .. } => *post,
+    let (post, pull) = match &subject {
+        Subject::Changes => (None, false),
+        Subject::Pull { post, .. } => (*post, true),
     };
-    let reviewer = match reviewer {
-        // Only an agent posts, so choosing whether to post chooses the agent.
-        Reviewer::Ask if post.is_some() => Reviewer::Agent(None),
-        Reviewer::Ask if !settings.commands.contains_key(MANUAL) => Reviewer::Agent(None),
-        Reviewer::Ask if ctx.interactive() => {
-            let agent =
-                configured_reviewer(&settings).map_or_else(|| "pick an agent".into(), String::from);
-            ui::pick_choice(
-                ctx,
-                "Review> ",
-                &[
-                    (Reviewer::Manual, &format!("Manual ({MANUAL} command)")),
-                    (Reviewer::Agent(None), &format!("Agent ({agent})")),
-                ],
-            )?
-        }
-        Reviewer::Ask => bail!("choose a reviewer with --manual or --agent <name>"),
-        reviewer => reviewer,
-    };
-    match reviewer {
-        Reviewer::Agent(agent) => {
-            ensure!(args.is_empty(), "{FORWARDED_ARGS}");
-            let target = subject.target(post.unwrap_or(settings.review.post));
-            queue(ctx, workspace, &settings, agent, model, target).await
-        }
-        _ => {
-            if matches!(subject, Subject::Pull { .. }) {
-                ensure_at_pull_head(ctx, &workspace).await?;
+    loop {
+        let settings = ReviewerSettings::Workspace(workspace.clone());
+        let request = reviewer.request(&model, post, pull);
+        let settled = crate::client::reviews::settle_reviewer(&ctx.paths, settings, request);
+        reviewer = match settled.await? {
+            SettledReviewer::Manual => {
+                let workspace = Some(workspace.clone());
+                return super::super::configured::run(ctx, MANUAL, workspace, false, args).await;
             }
-            super::super::configured::run(ctx, MANUAL, Some(workspace.clone()), false, args).await
-        }
+            SettledReviewer::Agent { agent, post } => {
+                ensure!(args.is_empty(), "{FORWARDED_ARGS}");
+                return queue(ctx, workspace, agent, model, subject.target(post)).await;
+            }
+            SettledReviewer::Choice { configured } => picked_reviewer(ctx, configured)?,
+            SettledReviewer::PickAgent { options } => {
+                match crate::cli::agents::pick_reviewer(ctx, options)? {
+                    Some(agent) => Reviewer::Agent(Some(agent)),
+                    None => return Ok(0),
+                }
+            }
+        };
     }
 }
 
-/// The review command reads the checkout, so a HEAD that moved past the PR head
-/// would review commits the PR does not have.
-async fn ensure_at_pull_head(
+/// The manual command or an agent, the `configured` one where the settings
+/// name one, as the user picks.
+fn picked_reviewer(
     ctx: &CommandContext<ReviewRunArgs>,
-    workspace: &SpaceSelector,
-) -> Result<()> {
-    let workspace = crate::client::workspaces::inspect(workspace.clone())
-        .send(&ctx.paths)
-        .await?
-        .workspace;
-    let Some(at) = workspace.at() else {
-        return Ok(());
-    };
-    let head = git::revision(&workspace.path, "HEAD", git::run).await?;
+    configured: Option<Agent>,
+) -> Result<Reviewer> {
     ensure!(
-        head.trim() == at.commit,
-        "workspace {} has commits of its own on top of the PR's head, which a manual review would include; review with an agent, or remove the workspace to open the PR again",
-        workspace.name
+        ctx.interactive(),
+        "choose a reviewer with --manual or --agent <name>"
     );
-    Ok(())
-}
-
-fn configured_reviewer(settings: &Effective) -> Option<Agent> {
-    settings
-        .review
-        .agent
-        .clone()
-        .or_else(|| settings.agent.default.clone())
+    let agent = configured.map_or_else(|| "pick an agent".into(), String::from);
+    ui::pick_choice(
+        ctx,
+        "Review> ",
+        &[
+            (Reviewer::Manual, &format!("Manual ({MANUAL} command)")),
+            (Reviewer::Agent(None), &format!("Agent ({agent})")),
+        ],
+    )
 }
 
 async fn queue(
     ctx: &CommandContext<ReviewRunArgs>,
     workspace: SpaceSelector,
-    settings: &Effective,
-    agent: Option<Agent>,
+    agent: Agent,
     model: ModelChoice,
     target: ReviewTarget,
 ) -> Result<i32> {
-    let agent = match agent.or_else(|| configured_reviewer(settings)) {
-        Some(agent) => agent,
-        None => match crate::cli::agents::pick_reviewer(ctx, settings)? {
-            Some(agent) => agent,
-            None => return Ok(0),
-        },
-    };
-    // Refused here, before the daemon queues a review it could not run.
-    crate::cli::agents::check_model(settings, &agent, &model)?;
-    crate::cli::agents::ensure_reviewer_available(&agent, settings)?;
     let review = crate::client::reviews::run(workspace.clone(), target, agent, model)
         .send(&ctx.paths)
         .await?;

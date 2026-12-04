@@ -19,20 +19,3 @@ fn enabled_turns_an_agent_off_and_happys_agents_on() {
     let on = settings("[agents.happy]\nenabled = true\n");
     assert!(agent_off(&on, &"happy-codex".into()).is_none());
 }
-
-#[test]
-fn a_reviewer_needs_only_its_review_command_installed() {
-    let config = crate::config::Config::from_toml(
-        "[agents.present]\ncommand = ['sh']\nreview = ['{prompt}']\n\
-         [agents.absent]\ncommand = ['no-such-reviewer']\nreview = ['{prompt}']\n",
-    )
-    .unwrap();
-    let settings = config.resolve(&Default::default()).unwrap();
-    ensure_reviewer_available(&"present".into(), &settings).unwrap();
-    let refused = ensure_reviewer_available(&"absent".into(), &settings).unwrap_err();
-    assert!(
-        refused.to_string().contains("no-such-reviewer"),
-        "{refused}"
-    );
-    assert!(ensure_reviewer_available(&"unknown".into(), &settings).is_err());
-}
