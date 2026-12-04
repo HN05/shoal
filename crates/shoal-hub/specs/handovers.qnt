@@ -34,6 +34,12 @@ module handoverSteps {
       NO_HANDOVER
     else h
 
+  // `decide_claim`'s refusal of `claimer`'s claim while the hub hands the
+  // space, released, to another machine (`ClaimRefused::HandedTo`).
+  pure def handedTo(h: Handover, claimer: str): bool =
+    (h.state == Released or h.state == Continuing or h.state == Importing)
+      and h.to != NONE and h.to != claimer
+
   // `decide_claim`, for a takeover: whether `claimer` takes over the space
   // whose hand-over from its machine stands as `h`, that machine
   // `connected` as its link is recorded. The claim of the machine the hub

@@ -227,10 +227,18 @@ module machines {
     }
   }
 
+  // Whether the hub hands the space, released, to a machine other than
+  // `d`. The code asks only the hand-over of the machine the directory
+  // lists the space under, which a claim does not change until its machine
+  // reports the space (#4696); the spec follows the design.
+  def handedElsewhere(d: str): bool =
+    MACHINES.exists(f => H::handedTo(hub.handover.get(f), d))
+
   // The hub takes the claim with the move's ticket, which lists the space
-  // there, or refuses it once the source settled; its answer may not come
-  // back. A refused claim forgets the record (`record_import`,
-  // `claim_moved`).
+  // there, or refuses it once the source settled, or while it hands the
+  // space over to another machine (`ensure_not_handed_elsewhere`); its
+  // answer may not come back. A refused claim forgets the record
+  // (`record_import`, `claim_moved`).
   action destinationClaims(d: str, answered: bool): bool = all {
     val x = at(d)
     val key = (other(d), x.claimFor)
@@ -238,7 +246,7 @@ module machines {
     all {
       x.importing == Claiming,
       serving(x),
-      if (not(claimStands(t)))
+      if (not(claimStands(t)) or handedElsewhere(d))
         if (answered) machineBecomes(d, { ...x, here: Gone, importing: NoImport })
         else machineBecomes(d, x)
       else becomes(
@@ -369,7 +377,9 @@ module machines {
 
   // `shoal restore` reopens a record whose move, if any, settled as kept
   // (`settle_record_moves`), and lists it here again unless another
-  // machine has it, which would make the restore a takeover.
+  // machine has it, which would make the restore a takeover. The spec
+  // counts a claim the hub took, as the design does, where the code reads
+  // only the directory's owner (#4696).
   def mayRestore(m: str): bool = and {
     at(m).here == Record,
     at(m).move == NoMove,
@@ -1206,6 +1216,31 @@ module machines {
       .then(hearsArrived("desk"))
       .then(sourceEnds("desk"))
       .expect(at("laptop").here == Live and hub.listed == "laptop" and invariants)
+
+  // The laptop's copy, removed once the hub asked the desk to continue its
+  // hand-over, gives the desk's move back no claim while that hand-over
+  // imports: the hub refuses it, and the laptop forgets the record the
+  // move brought.
+  run aMoveBackDuringAHandOversImportIsRefusedTest =
+    init
+      .then(begins("laptop"))
+      .then(uploadBegins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(leaves("laptop"))
+      .then(wordArrives("laptop", true))
+      .then(continues("laptop"))
+      .then(imports("laptop"))
+      .then(stays("laptop"))
+      .then(retires("laptop"))
+      .then(removes("laptop"))
+      .then(moveStarts("desk", 1, false))
+      .then(packs("desk"))
+      .then(delivers("desk"))
+      .then(destinationRecords("laptop"))
+      .then(destinationClaims("laptop", true))
+      .expect(at("laptop").here == Gone and hub.listed == "desk" and invariants)
+      .then(hearsRefused("desk"))
+      .expect(at("desk").here == Live and at("desk").restores and invariants)
 
   // The laptop retires its copy, which the desk took over, and the hub
   // drops the laptop's package with it. Once the space moves back and the
