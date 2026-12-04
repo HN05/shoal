@@ -128,6 +128,20 @@ async fn merged_workspace_is_removed_once_idle_whatever_its_assignment() {
 async fn saved_agents_do_not_hide_active_commands_from_merged_cleanup() {
     let f = Fixture::new().await;
     f.squash_merge();
+    let record = crate::execution::recovery::RecordExt::new(
+        &shoal_protocol::executions::TrackedAgent::named("claude"),
+        None,
+        crate::execution::recovery::Stage::Stopped,
+        None,
+    );
+    let saved = crate::execution::recovery::SavedEntry {
+        execution: "saved".into(),
+        saved_at: UnixTime::from_seconds(1),
+        restorer: shoal_protocol::executions::Restorer::User,
+        claimed: false,
+        value: crate::execution::recovery::SavedValue::Stopped(Box::new(record)),
+    };
+    f.manager.save_entry(&f.workspace.id, saved);
     let id = f.workspace.id.clone();
     f.manager
         .store

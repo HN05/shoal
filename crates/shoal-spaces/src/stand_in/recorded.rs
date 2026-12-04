@@ -47,6 +47,10 @@ pub(crate) struct State {
             (SpaceId, shoal_ids::agent_session_ids::AgentSessionId),
         >,
     >,
+    /// What each space saved for `shoal resume`, as a test saved it.
+    pub(super) saved: std::sync::Mutex<
+        std::collections::HashMap<SpaceId, Vec<shoal_core::execution::recovery::SavedEntry>>,
+    >,
     /// The removals the service holds.
     pub(super) removing: Removing,
     /// The service, which the settings of a selected space read it through.

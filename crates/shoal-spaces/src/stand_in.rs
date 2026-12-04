@@ -230,6 +230,7 @@ impl StandIn {
             connections: Default::default(),
             closed_places: Arc::clone(&closed_places),
             sessions: Default::default(),
+            saved: Default::default(),
             removing: removing.clone(),
             spaces: OnceLock::new(),
         }));
@@ -578,6 +579,16 @@ impl StandIn {
         }))
         .await
         .unwrap();
+    }
+
+    /// As the daemon saves `entry` of the space `id` for `shoal resume`.
+    pub(crate) fn save_entry(
+        &self,
+        id: &SpaceId,
+        entry: shoal_core::execution::recovery::SavedEntry,
+    ) {
+        let mut saved = self.supplied.recorded.saved.lock().unwrap();
+        saved.entry(id.clone()).or_default().push(entry);
     }
 
     /// As an agent's hooks report the session it continues.

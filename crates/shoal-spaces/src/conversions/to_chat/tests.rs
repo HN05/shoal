@@ -126,6 +126,29 @@ async fn the_worktree_goes_with_a_checkpoint_and_the_space_stays_a_chat() {
     .await
     .unwrap();
     let execution = ExecutionId::generate();
+    let carried_on = crate::execution::recovery::LastSession {
+        turn: None,
+        execution: execution.clone(),
+        agent: "claude".into(),
+        session: Some("s1".into()),
+        moved: false,
+        copied: None,
+        converted: false,
+        handoff: None,
+        origin: None,
+        stop: None,
+        model: Default::default(),
+        mode: crate::config::modes::ModeName::DEFAULT,
+        narrowing: Default::default(),
+    };
+    let saved = crate::execution::recovery::SavedEntry {
+        execution: execution.clone(),
+        saved_at: crate::time::UnixTime::from_seconds(1),
+        restorer: shoal_protocol::executions::Restorer::User,
+        claimed: false,
+        value: crate::execution::recovery::SavedValue::LastSession(Box::new(carried_on)),
+    };
+    manager.save_entry(&workspace.id, saved);
     let chat = ConvertedChat {
         agent: "claude".into(),
         execution,

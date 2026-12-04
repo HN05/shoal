@@ -1,5 +1,5 @@
-//! The saved agents of spaces, for the tests whose spaces saved none, with
-//! the sessions their running agents report.
+//! The saved agents of spaces, as tests save them, with the sessions their
+//! running agents report.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -13,21 +13,30 @@ use shoal_store::among::Among;
 use super::recorded::Recorded;
 use crate::daemon::SavedRecords;
 
-/// Spaces that saved no agent, whose running agents report the sessions
-/// the stand-in records.
+/// What spaces saved as the stand-in records it, whose running agents
+/// report the sessions the stand-in records.
 pub(crate) struct Unsaved(pub(crate) Recorded);
 
 impl SavedRecords for Unsaved {
-    fn of_space(&self, _: &Connection, _: &SpaceId) -> Result<Vec<SavedEntry>> {
-        Ok(Vec::new())
+    fn of_space(&self, _: &Connection, id: &SpaceId) -> Result<Vec<SavedEntry>> {
+        let saved = self.0.saved.lock().unwrap();
+        Ok(saved.get(id).cloned().unwrap_or_default())
     }
 
-    fn of_spaces(&self, _: &Connection, _: &Among) -> Result<HashMap<SpaceId, Vec<SavedEntry>>> {
-        Ok(HashMap::new())
+    fn of_spaces(
+        &self,
+        _: &Connection,
+        among: &Among,
+    ) -> Result<HashMap<SpaceId, Vec<SavedEntry>>> {
+        let saved = self.0.saved.lock().unwrap();
+        Ok((saved.iter())
+            .filter(|(id, _)| among.ids().contains(id))
+            .map(|(id, entries)| (id.clone(), entries.clone()))
+            .collect())
     }
 
     fn by_space(&self, _: &Connection) -> Result<HashMap<SpaceId, Vec<SavedEntry>>> {
-        Ok(HashMap::new())
+        Ok(self.0.saved.lock().unwrap().clone())
     }
 
     fn continued(&self, _: &Connection, execution: &ExecutionId) -> Result<Carried> {
