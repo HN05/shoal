@@ -37,14 +37,16 @@ pub(in crate::cli::commands) enum Asked {
         space: Option<SpaceArg>,
         name: String,
     },
-    /// Pick a space, then ask for its name.
-    Pick,
+    /// Ask for a name for the space an issue or PR selects, else for one
+    /// picked among every space.
+    Pick(Option<SpaceArg>),
     /// Ask the space's agent to name it.
     Request(Option<SpaceArg>),
 }
 
-/// A name renames the space. Without one, only a bare rename picks a space;
-/// otherwise its agent is asked. With --request a lone argument is the
+/// A name renames the space. Without one, a rename asks for the name, of
+/// the space --pr or --issue selects or else of one it picks; only --request
+/// asks the space's agent instead. With --request a lone argument is the
 /// space, which --pr and --issue refuse as they refuse the space argument.
 pub(in crate::cli::commands) fn asked(args: RenameArgs) -> Result<Asked> {
     let RenameArgs {
@@ -58,7 +60,7 @@ pub(in crate::cli::commands) fn asked(args: RenameArgs) -> Result<Asked> {
             space: by_item.or(space)?,
             name,
         },
-        (None, None, false) if by_item.is_empty() => Asked::Pick,
+        (None, None, false) => Asked::Pick(by_item.or(None)?),
         (space, name, _) => {
             let named = name.map(|name| SpaceArg::parse(&name)).transpose()?;
             Asked::Request(by_item.or(named.or(space))?)
@@ -80,8 +82,12 @@ pub(in crate::cli::commands) async fn rename(
 
 pub(in crate::cli::commands) async fn rename_picked(
     ctx: &CommandContext<RenameArgs>,
+    space: Option<SpaceArg>,
 ) -> Result<i32> {
-    let space = ui::pick_any_space(ctx, &renaming()).await?;
+    let space = match space {
+        Some(space) => ui::space_of(ctx, space).await?,
+        None => ui::pick_any_space(ctx, &renaming()).await?,
+    };
     let name = ask_name(ctx).await?;
     rename_space(ctx, space, name).await
 }

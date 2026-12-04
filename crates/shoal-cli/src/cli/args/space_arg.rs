@@ -133,11 +133,6 @@ impl ItemSpace {
         given
     }
 
-    /// Whether neither flag was given.
-    pub fn is_empty(&self) -> bool {
-        self.pr.is_none() && self.issue.is_none()
-    }
-
     fn item(self) -> Option<SpaceItem> {
         let item = |kind, input| SpaceItem { kind, input };
         (self.pr.map(|input| item(ItemKind::Pr, input)))

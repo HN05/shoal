@@ -32,7 +32,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SpaceCommand) -
             let ctx = ctx.typed(&args);
             match spaces::asked(args)? {
                 spaces::Asked::Rename { space, name } => spaces::rename(&ctx, space, name).await,
-                spaces::Asked::Pick => spaces::rename_picked(&ctx).await,
+                spaces::Asked::Pick(space) => spaces::rename_picked(&ctx, space).await,
                 spaces::Asked::Request(space) => spaces::request_name(&ctx, space).await,
             }
         }

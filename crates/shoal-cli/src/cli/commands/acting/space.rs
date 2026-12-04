@@ -8,19 +8,17 @@ pub(super) fn acting(command: &SpaceCommand) -> Option<Acting> {
     Some(match command {
         SpaceCommand::Open(_) => spaces::opening(),
         // As its dispatch reads it: a name renames the space, and without
-        // one only a bare rename picks one to rename; otherwise its agent
-        // is asked to name it.
+        // one a rename asks for the name; only --request asks its agent.
         SpaceCommand::Rename(RenameArgs {
             name: Some(_),
             request: false,
             ..
-        }) => spaces::renaming(),
-        SpaceCommand::Rename(RenameArgs {
+        })
+        | SpaceCommand::Rename(RenameArgs {
             space: None,
-            name: None,
             request: false,
-            by_item,
-        }) if by_item.is_empty() => spaces::renaming(),
+            ..
+        }) => spaces::renaming(),
         SpaceCommand::Rename(_) => spaces::asking(),
         SpaceCommand::Inbox(_)
         | SpaceCommand::List(_)

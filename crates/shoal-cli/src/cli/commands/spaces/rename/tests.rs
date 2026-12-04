@@ -34,7 +34,8 @@ fn a_flag_names_the_space_a_name_or_a_request_is_for() -> Result<()> {
         Asked::Request(item(PR))
     );
     assert_eq!(asked_of(&["--request", "3"])?, Asked::Request(item("3")));
-    assert_eq!(asked_of(&[])?, Asked::Pick);
+    assert_eq!(asked_of(&[])?, Asked::Pick(None));
+    assert_eq!(asked_of(&["--pr", PR])?, Asked::Pick(item(PR)));
     Ok(())
 }
 
