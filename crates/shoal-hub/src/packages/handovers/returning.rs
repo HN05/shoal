@@ -1,0 +1,149 @@
+//! A machine that comes back on the hub, its link opened or it stays after
+//! all: the spaces it handed over that the hub chose no machine for stay
+//! on it, and it retires those taken over from it.
+use std::sync::Arc;
+
+use anyhow::Result;
+use shoal_daemon_base::alerts::About;
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::alerts::AlertKind;
+use shoal_store::Write;
+
+use super::decide::{self, Event, Step};
+use super::records::{self, HandoverState};
+use crate::{
+    Hub,
+    daemon::Daemon,
+    directory, log,
+    members::{self, record::OpenLink},
+};
+
+impl Hub {
+    /// As the hub: those of the spaces `spaces` that `member` released
+    /// without the hub's confirmation that are still its own, since the
+    /// hub chose no other machine for them.
+    pub(crate) async fn unchosen(
+        &self,
+        member: &MemberId,
+        spaces: Vec<SpaceId>,
+    ) -> Result<Vec<SpaceId>> {
+        let member = member.clone();
+        (self.store)
+            .read(move |tx| {
+                let mut unchosen = Vec::new();
+                for space in spaces {
+                    let recorded = records::of_space(tx, &member, &space)?;
+                    let standing = recorded.as_ref().map(|recorded| &recorded.standing);
+                    let listed_here = directory::owner(tx, &space)?.as_ref() == Some(&member);
+                    if decide::unchosen(standing, listed_here) {
+                        unchosen.push(space);
+                    }
+                }
+                Ok(unchosen)
+            })
+            .await
+    }
+
+    /// As the hub: hear from `member` that it stays after all, as once its
+    /// shutdown was cancelled or its user came back. It is not dark, and
+    /// retires the spaces taken over from it now and each one claimed
+    /// later.
+    pub(crate) async fn hear_stay(self: &Arc<Self>, daemon: &dyn Daemon, member: &MemberId) {
+        self.hear_back(member).await;
+        if let Err(error) = self.record_back(daemon, member, None).await {
+            log!("hub: could not record that machine {member} stays: {error:#}");
+        }
+        self.retire_while_staying(member).await;
+    }
+
+    /// Record that `member` is back, its `link` opened or it stays after
+    /// all: it is no longer leaving, and keeps each space it handed over
+    /// that the hub chose no machine for, which the user hears of for a
+    /// space the hub kept.
+    pub(crate) async fn record_back(
+        &self,
+        daemon: &dyn Daemon,
+        member: &MemberId,
+        link: Option<OpenLink>,
+    ) -> Result<()> {
+        let id = member.clone();
+        let stay = (self.store)
+            .write(move |tx| {
+                match link {
+                    Some(link) => members::links::opened(tx, &id, link)?,
+                    None => members::links::set_leaving(tx, &id, false)?,
+                }
+                keep_spaces(tx, &id)
+            })
+            .await?;
+        self.handovers.changed();
+        for space in stay {
+            self.tell_kept_space_stays(daemon, &space, member).await;
+        }
+        Ok(())
+    }
+
+    /// Record whether `member` is leaving: it hands its spaces over, or it
+    /// stays after all.
+    pub(in crate::packages) async fn record_leaving(
+        &self,
+        member: &MemberId,
+        leaving: bool,
+    ) -> Result<()> {
+        let member = member.clone();
+        (self.store)
+            .write(move |tx| members::links::set_leaving(tx, &member, leaving))
+            .await
+    }
+
+    /// Whether `member` is leaving; so when the store cannot tell, which
+    /// retires nothing early.
+    pub(in crate::packages) async fn is_leaving(&self, member: &MemberId) -> bool {
+        let id = member.clone();
+        let leaving = self
+            .store
+            .read(move |tx| members::links::is_leaving(tx, &id));
+        leaving.await.unwrap_or_else(|error| {
+            log!("hub: could not read whether machine {member} is leaving: {error:#}");
+            true
+        })
+    }
+
+    /// Have `member` retire the spaces taken over from it now. While a
+    /// hand-over of it is under way or its link is down, it retires them once
+    /// its link opens.
+    pub(in crate::packages) async fn retire_while_staying(self: &Arc<Self>, member: &MemberId) {
+        if self.is_leaving(member).await {
+            return;
+        }
+        if let Some(calls) = self.links.calls(member) {
+            tokio::spawn((self.clone()).retire_taken_over(member.clone(), calls));
+        }
+    }
+
+    /// Tell the user that the space `id`, which the hub kept for want of a
+    /// machine, stays on `from`, which is back.
+    async fn tell_kept_space_stays(&self, daemon: &dyn Daemon, id: &SpaceId, from: &MemberId) {
+        let from = self.member_name(daemon, from).await;
+        let space = self.shown_space(id).await;
+        let message = format!(
+            "Space {space}, which machine {from} handed over, waited on the hub for a machine that can launch its agent; {from} is back, where shoal resume {space} continues it"
+        );
+        let about = About::named(None);
+        (self.notify(daemon, about, AlertKind::HandoverFailed, message)).await;
+    }
+}
+
+/// Record that `member` is back for each of its hand-overs, and return the
+/// spaces the hub kept for want of a machine that stay on it.
+fn keep_spaces(tx: &Write<'_>, member: &MemberId) -> Result<Vec<SpaceId>> {
+    let mut stay = Vec::new();
+    for recorded in records::of_member(tx, member)? {
+        let space = recorded.standing.handover.space.clone();
+        let step = records::change(tx, (member, &space), Event::Back)?;
+        if step == Step::Finish && recorded.standing.state == HandoverState::Released {
+            stay.push(space);
+        }
+    }
+    Ok(stay)
+}
