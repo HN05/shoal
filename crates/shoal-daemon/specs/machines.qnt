@@ -52,12 +52,15 @@ module machines {
     importsRecord: bool,
     // Whether a claim carries an upload of its package to the hub.
     sending: bool,
-    // Its hand-over of the space, whether it is leaving, its word that it
-    // releases the space on its way to the hub, and whether it waits for
-    // the hub's answer under the release's claim.
+    // Its hand-over of the space, whether it is leaving, the placement the
+    // hub answered its final package with, its word that it releases the
+    // space on its way to the hub with the placement it names, and whether
+    // it waits for the hub's answer under the release's claim.
     handing: H::MachineState,
     leaving: bool,
+    placedAs: int,
     word: bool,
+    wordFor: int,
     releasing: bool,
     // Whether the hub has yet to have it retire what was taken from it,
     // and whether its last retirement left the copy, which the user hears
@@ -70,8 +73,10 @@ module machines {
     listed: str,
     // The outcome of each move's ticket, by its source and number.
     ticket: (str, int) -> Ticket,
-    // The hand-over of the space from each machine.
+    // The hand-over of the space from each machine, and the number of the
+    // placements the hub made for each machine's hand-overs.
     handover: str -> H::Handover,
+    placements: str -> int,
     // The package the hub keeps: the machine that sent it, and its state.
     keptBy: str,
     keptState: P::KeptState,
@@ -89,7 +94,7 @@ module machines {
     move: NoMove, moveNumber: 0, moveClaimed: false, moveOwner: 0, sent: false,
     streaming: false, stopped: false, importing: NoImport, claimFor: 0, importsRecord: false,
     sending: false,
-    handing: H::Idle, leaving: false, word: false, releasing: false,
+    handing: H::Idle, leaving: false, placedAs: 0, word: false, wordFor: 0, releasing: false,
     retireDue: false, unretired: false,
   }
 
@@ -100,6 +105,7 @@ module machines {
       // Number 0 stands for no move, whose ticket nothing claims.
       ticket: tuples(MACHINES, 0.to(3)).mapBy(_ => Unsettled),
       handover: MACHINES.mapBy(_ => H::NO_HANDOVER),
+      placements: MACHINES.mapBy(_ => 0),
       keptBy: NONE,
       keptState: P::Kept,
       uploads: Set(),
@@ -504,6 +510,7 @@ module machines {
   action delivered(m: str, dest: str): bool = all {
     val x = at(m)
     val u = { from: m, handedOver: true }
+    val placement = hub.placements.get(m) + 1
     all {
       hub.uploads.contains(u),
       hub.listed == m,
@@ -511,8 +518,9 @@ module machines {
       serving(x),
       dest == NONE or (dest == other(m) and at(dest).link),
       hub.handover.get(m).state != H::Claimed,
-      becomes(mc.set(m, { ...x, sending: false, handing: H::Placing }), { ...hub,
+      becomes(mc.set(m, { ...x, sending: false, handing: H::Placing, placedAs: placement }), { ...hub,
         uploads: hub.uploads.exclude(Set(u)),
+        placements: hub.placements.set(m, placement),
         keptBy: m,
         keptState: P::arrivedState(hub.keptBy, hub.keptState, m, true),
         handover: hub.handover.set(m,
@@ -537,17 +545,21 @@ module machines {
     all {
       x.handing == H::Placing,
       machineBecomes(m, { ...x, handing: H::Unconfirmed, restores: false,
-        releasing: true, word: x.link }),
+        releasing: true, word: x.link, wordFor: x.placedAs }),
     }
   }
 
   // The word reaches the hub, which takes the release only while it waits
-  // for it (`Event::Released`). A machine that still waits hears the
-  // answer or not.
+  // for it (`Event::Released`), and only for the placement the word names.
+  // The hub calls each of a link's calls in a task of its own, so a word
+  // can arrive after the machine's later calls. The code's word names only
+  // the space (#4704); the spec follows the design. A machine that still
+  // waits hears the answer or not.
   action wordArrives(m: str, answered: bool): bool = all {
     val x = at(m)
     val h = hub.handover.get(m)
-    val taken = h.state == H::Placed or h.state == H::Kept
+    val taken = (h.state == H::Placed or h.state == H::Kept)
+      and x.wordFor == hub.placements.get(m)
     val heard = answered and x.releasing
     all {
       x.word,
@@ -1410,4 +1422,31 @@ module machines {
       .then(settles("laptop"))
       .expect(at("laptop").move == NoMove and at("laptop").restores
         and hub.ticket.get(("laptop", 1)) == Fenced and invariants)
+
+  // A release whose answer timed out arrives once the laptop asked, came
+  // back and handed the space over again: the hub refuses it for the new
+  // placement, so the laptop's agent resumes when that hand-over fails,
+  // and no machine continues the space.
+  run aLateReleaseLeavesALaterPlacementTest =
+    init
+      .then(begins("laptop"))
+      .then(uploadBegins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(leaves("laptop"))
+      .then(timesOut("laptop"))
+      .then(asks("laptop"))
+      .then(stays("laptop"))
+      .then(retires("laptop"))
+      .then(begins("laptop"))
+      .then(uploadBegins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(wordArrives("laptop", false))
+      .expect(hub.handover.get("laptop").state == H::Placed and invariants)
+      .then(packageFails("laptop"))
+      .then(stays("laptop"))
+      .then(retires("laptop"))
+      .then(agentResumes("laptop"))
+      .expect(at("laptop").runs and invariants)
+      .then(continues("laptop"))
+      .fail()
 }
