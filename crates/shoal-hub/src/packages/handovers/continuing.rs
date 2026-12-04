@@ -38,6 +38,15 @@ enum Next {
     Stop,
 }
 
+/// The claim on a step of the hand-over of `space` from `from`. It names
+/// the hub's record of it apart from the hand-over the machine `from`
+/// records of its own, whose steps hold the space's claim, so the hub's own
+/// machine, which runs both in one daemon, never holds one off the other.
+fn step_of(from: &MemberId, space: &SpaceId) -> Wanted {
+    let subject = format!("hand-over of {space} from {from}");
+    Wanted::exclusive(ClaimKind::OperationStep, [subject])
+}
+
 /// How long the hub waits for a machine to continue a space handed over,
 /// which may clone its repository and set its worktree up first.
 const CONTINUE_WITHIN: Duration = Duration::from_secs(30 * 60);
@@ -67,7 +76,7 @@ impl Hub {
             .filter(|recorded| !recorded.claimed && decide::carried_on(&recorded.standing));
         for recorded in waiting {
             let space = recorded.standing.handover.space.clone();
-            let wanted = Wanted::exclusive(ClaimKind::OperationStep, [space.as_str()]);
+            let wanted = step_of(&recorded.from, &space);
             let id = recorded.id;
             let claimed = (self.claims)
                 .try_take_recorded(wanted, move |tx, claim| {
