@@ -168,6 +168,17 @@ pub(crate) fn unchosen(standing: Option<&Standing>, listed_here: bool) -> bool {
     }
 }
 
+/// Whether a background task carries the hand-over `standing` on: one
+/// released, but a chat's, which its workspace moves on, or one whose
+/// continuation a call carries.
+pub(crate) fn carried_on(standing: &Standing) -> bool {
+    match standing.state {
+        HandoverState::Released => standing.handover.within.is_none(),
+        HandoverState::Continuing | HandoverState::Importing => true,
+        _ => false,
+    }
+}
+
 /// What the hand-over of a chat in the worktree of a workspace does once
 /// that workspace's hand-over from the same machine stands as `workspace`,
 /// none once it ended: the chat goes where the workspace went once another

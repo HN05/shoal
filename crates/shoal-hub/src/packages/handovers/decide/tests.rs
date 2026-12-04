@@ -215,4 +215,19 @@ fn a_release_never_confirmed_stays_its_machine_s_own_only_while_no_other_machine
     assert!(!super::unchosen(None, false));
 }
 
+#[test]
+fn a_task_carries_a_released_space_on_but_a_chat_which_its_workspace_moves() {
+    let carried = |state, within: Option<&str>| {
+        let mut standing = standing(state, Some("desk"));
+        standing.handover.within = within.map(|id| SpaceId::from(id.to_owned()));
+        carried_on(&standing)
+    };
+    assert!(carried(HandoverState::Released, None));
+    assert!(!carried(HandoverState::Released, Some("fix")));
+    assert!(carried(HandoverState::Continuing, Some("fix")));
+    assert!(carried(HandoverState::Importing, None));
+    assert!(!carried(HandoverState::Placed, None));
+    assert!(!carried(HandoverState::Claimed, None));
+}
+
 mod properties;

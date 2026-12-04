@@ -20,7 +20,7 @@ use shoal_schedule::placement::snapshot::Request;
 use shoal_store::records::Json;
 
 use super::{
-    decide::{Event, Standing, Step},
+    decide::{self, Event, Standing, Step},
     records::{self, HandoverState, Recorded},
 };
 use crate::{Hub, daemon::Daemon, kept_messages, log, packages::kept, session::unexpected};
@@ -50,8 +50,8 @@ impl Hub {
     /// follows, whose hand-over moves it on.
     async fn continue_released(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) -> Result<()> {
         let unclaimed = self.store.read(records::all).await?.into_iter();
-        let waiting =
-            unclaimed.filter(|recorded| !recorded.claimed && carried_on(&recorded.standing));
+        let waiting = unclaimed
+            .filter(|recorded| !recorded.claimed && decide::carried_on(&recorded.standing));
         for recorded in waiting {
             let space = recorded.standing.handover.space.clone();
             let wanted = Wanted::exclusive(ClaimKind::OperationStep, [space.as_str()]);
@@ -95,13 +95,9 @@ impl Hub {
             };
             let Standing { state, handover } = recorded.standing;
             match (state, handover.to) {
-                (HandoverState::Released, to) => {
-                    let to = match to {
-                        Some(to) => to,
-                        None => match self.place_when_room(daemon, (from, space)).await {
-                            Some(to) => to,
-                            None => return,
-                        },
+                (HandoverState::Released, placed) => {
+                    let Some(to) = self.machine_for(daemon, (from, space), placed).await else {
+                        return;
                     };
                     let chosen = self.record_handover((from, space), Event::Continue { to });
                     if let Err(error) = chosen.await {
@@ -133,6 +129,21 @@ impl Hub {
         (self.store)
             .read(move |tx| records::of_space(tx, &from, &space))
             .await
+    }
+
+    /// The machine that continues the space `space`, which `from` released:
+    /// the one the hub `placed` it on, or for a space the hub keeps, the
+    /// first that placement chooses.
+    async fn machine_for(
+        &self,
+        daemon: &dyn Daemon,
+        (from, space): (&MemberId, &SpaceId),
+        placed: Option<MemberId>,
+    ) -> Option<MemberId> {
+        match placed {
+            Some(placed) => Some(placed),
+            None => self.place_when_room(daemon, (from, space)).await,
+        }
     }
 
     /// The machine placement chooses for the space `space`, which `from`
@@ -288,16 +299,5 @@ impl Hub {
             Reply::Delivered => Ok(()),
             reply => Err(unexpected(reply)),
         }
-    }
-}
-
-/// Whether a background task carries the hand-over `standing` on: one
-/// released, but a chat's, which its workspace moves on, or one whose
-/// continuation a call carries.
-fn carried_on(standing: &Standing) -> bool {
-    match standing.state {
-        HandoverState::Released => standing.handover.within.is_none(),
-        HandoverState::Continuing | HandoverState::Importing => true,
-        _ => false,
     }
 }

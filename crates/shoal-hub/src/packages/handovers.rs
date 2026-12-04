@@ -59,7 +59,11 @@ impl Hub {
         let step = (self.store)
             .write(move |tx| records::change(tx, (&from, &space), event))
             .await?;
-        self.handovers.changed();
+        // Waking on a step that changed nothing would have its own waiter,
+        // such as a lost answer's, ask again at once.
+        if step != Step::Unchanged {
+            self.handovers.changed();
+        }
         Ok(step)
     }
 
