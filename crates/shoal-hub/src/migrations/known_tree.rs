@@ -15,19 +15,22 @@ pub(super) fn nest_worktrees(db: &Connection) -> Result<()> {
         return Ok(());
     };
     let mut tree: Value = serde_json::from_str(&tree).context("the known tree")?;
-    let spaces = (tree
-        .get_mut("spaces")
-        .and_then(Value::as_array_mut)
-        .into_iter())
-    .flatten();
-    for space in spaces.filter_map(Value::as_object_mut) {
-        nest(space);
-    }
+    nest_spaces(&mut tree);
     db.execute(
         "UPDATE hub_known_tree SET tree=?1 WHERE id=1",
         params![tree.to_string()],
     )?;
     Ok(())
+}
+
+/// Nest the worktree of each space of the known `tree`.
+fn nest_spaces(tree: &mut Value) {
+    let spaces = (tree.get_mut("spaces").and_then(Value::as_array_mut))
+        .into_iter()
+        .flatten();
+    for space in spaces.filter_map(Value::as_object_mut) {
+        nest(space);
+    }
 }
 
 /// Move the branch of a space with a worktree under `worktree`, dropping

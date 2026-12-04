@@ -67,6 +67,21 @@ fn a_workspace_and_a_space_without_a_worktree_read_back_as_they_were() {
     assert_eq!(chat.agent, Some("claude".into()));
 }
 
+/// A worktree that fails to decode, or lacks a field it always gives, is
+/// refused rather than read as a space without one.
+#[test]
+fn a_malformed_worktree_is_refused() {
+    let workspace = serde_json::to_value(workspace("w1")).unwrap();
+    let mut unknown = workspace.clone();
+    unknown["state"] = "melting".into();
+    let mut partial = workspace;
+    partial.as_object_mut().unwrap().remove("path");
+    for (case, json) in [("unknown state", unknown), ("no path", partial)] {
+        let read = serde_json::from_value::<Space>(json);
+        assert!(read.is_err(), "{case}: {read:?}");
+    }
+}
+
 /// A space without a repository reads back without one, and a worktree
 /// without a repository is refused.
 #[test]

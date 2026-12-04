@@ -367,6 +367,7 @@ mod repository_part {
     use super::{RepositoryId, RepositoryPart, Worktree};
     use schemars::JsonSchema;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use serde_json::{Map, Value};
 
     /// The schema of a space's repository, which may have a worktree.
     #[derive(JsonSchema)]
@@ -401,12 +402,29 @@ mod repository_part {
         repository_id: Option<RepositoryId>,
     }
 
-    /// What a space's JSON gives of its repository.
+    /// What a space's JSON gives of its repository: its ID, beside the
+    /// fields its worktree has, if it has one, among the space's others.
     #[derive(Deserialize)]
     struct Read {
         repository_id: Option<RepositoryId>,
         #[serde(flatten)]
-        worktree: Option<Worktree>,
+        fields: Map<String, Value>,
+    }
+
+    /// The fields only a worktree has and always gives, any of which makes
+    /// the space's JSON hold one.
+    const WORKTREE_FIELDS: [&str; 3] = ["path", "state", "checkout"];
+
+    /// The worktree `fields` give; none where they give none of its own.
+    /// A worktree that fails to decode is refused, never taken as absent.
+    fn worktree(fields: Map<String, Value>) -> serde_json::Result<Option<Worktree>> {
+        if !WORKTREE_FIELDS
+            .iter()
+            .any(|field| fields.contains_key(*field))
+        {
+            return Ok(None);
+        }
+        serde_json::from_value(Value::Object(fields)).map(Some)
     }
 
     #[derive(Serialize)]
@@ -427,8 +445,9 @@ mod repository_part {
     pub fn deserialize<'de, R: RepositoryPart, D: Deserializer<'de>>(d: D) -> Result<R, D::Error> {
         let Read {
             repository_id,
-            worktree,
+            fields,
         } = Read::deserialize(d)?;
+        let worktree = worktree(fields).map_err(serde::de::Error::custom)?;
         R::from_parts(repository_id, worktree).map_err(serde::de::Error::custom)
     }
 }
