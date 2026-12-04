@@ -14,6 +14,7 @@
     "mode": "worker",
     "model": "opus",
     "narrowing": {
+      "control_any_space": "propose",
       "merge": "gate",
       "push": "propose"
     },

@@ -41,7 +41,11 @@ pub(super) fn queued() -> Vec<StoredQueued> {
         entry: full_entry.clone(),
         plan: super::super::plans::tests::plans().remove(0),
         env: [("TERM".to_owned(), "xterm".to_owned())].into(),
-        narrowing: [("merge".to_owned(), "direct".to_owned())].into(),
+        narrowing: [
+            ("control_any_space".to_owned(), "propose".to_owned()),
+            ("merge".to_owned(), "direct".to_owned()),
+        ]
+        .into(),
         issue_labels: vec!["bug".into()],
         source: Some(StoredSource::Trigger {
             name: "nightly".into(),

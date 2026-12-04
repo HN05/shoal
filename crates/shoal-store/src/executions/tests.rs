@@ -20,7 +20,7 @@ pub(super) fn executions() -> Vec<StoredExecution> {
                     "data": {"socket": "/run/zmx"}, "owned": true,
                     "instance": "16435:1795721037", "nested": {"host": "herdr"}}},
             "agent": "claude", "model": "opus", "effort": "high", "mode": "worker",
-            "narrowing": {"merge": "gate", "push": "propose"},
+            "narrowing": {"control_any_space": "propose", "merge": "gate", "push": "propose"},
         },
         {},
         {

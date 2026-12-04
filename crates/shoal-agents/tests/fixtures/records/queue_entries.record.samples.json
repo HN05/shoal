@@ -98,6 +98,7 @@
     ],
     "kind": "launch",
     "narrowing": {
+      "control_any_space": "propose",
       "merge": "direct"
     },
     "plan": {
