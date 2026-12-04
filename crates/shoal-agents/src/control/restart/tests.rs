@@ -675,3 +675,36 @@ async fn a_stop_cancels_a_restart_between_its_wrappers() {
         assert!(fixture.agents.saved_record(id).await.is_some());
     }
 }
+
+/// A wrapper whose end the daemon could not verify may reattach, so its
+/// restart keeps its options for it.
+#[tokio::test]
+async fn an_unverified_end_keeps_the_restart_for_the_wrapper_that_reattaches() {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = workspace(&fixture).await;
+    let execution = fixture
+        .agents
+        .begin_execution(
+            &*fixture.daemon,
+            workspace.id.as_str(),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    let id = execution.plan.id.clone();
+    track(&fixture, &workspace, &id, "claude", true).await;
+    let change = Some(PermissionChange::assigned("push=direct").unwrap());
+    let _answer = request(&fixture, &workspace, &id, true, change.clone()).await;
+    let issue = Some("PID 7 survives".to_owned());
+    let command = ExecutionKind::Command;
+    let (_, follow_ups) = (fixture.agents)
+        .record_execution_completion(&id, command, Some(0), issue)
+        .await
+        .unwrap();
+    fixture.agents.follow_up(follow_ups);
+    let kept = fixture.agents.restart_under_way(&id).await.unwrap();
+    assert_eq!(kept.restart.change, change);
+    assert!(kept.restart.in_place);
+}

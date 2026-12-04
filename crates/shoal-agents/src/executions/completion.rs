@@ -217,15 +217,16 @@ pub fn agent_execution_space(tx: &Connection, id: &ExecutionId) -> Result<Option
 
 /// Retain unverified executions for recovery; only verified completion deletes
 /// the record, together with any demo it owns and the claim its restore
-/// held. A restart under way that no new wrapper continues ends with it. An
-/// unverified end wakes the reconciliation of stopped agents, and an agent's
-/// end what watches agents.
+/// held, and a restart under way that no new wrapper continues. An unverified
+/// end keeps the restart for the wrapper that reattaches. It wakes the
+/// reconciliation of stopped agents, and an agent's end what watches agents.
 fn record_execution_end(tx: &Write<'_>, id: &ExecutionId, complete: bool) -> Result<FollowUps> {
     let agent = agent_execution_space(tx, id)?.is_some();
-    let mut follow_ups = crate::restarts::record::execution_ended(tx, id)?;
+    let mut follow_ups = FollowUps::default();
     if complete {
         super::lifecycle::forget(tx, id, None)?;
-        follow_ups = (follow_ups).and(crate::saved_agents::rows::release_with_execution(tx, id)?);
+        follow_ups = crate::saved_agents::rows::release_with_execution(tx, id)?
+            .and(crate::restarts::record::execution_ended(tx, id)?);
     } else {
         super::lifecycle::mark_unknown(tx, id)?;
     }
