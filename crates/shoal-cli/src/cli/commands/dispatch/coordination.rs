@@ -40,8 +40,7 @@ pub(in crate::cli::commands) async fn run(
                 remove: args.remove_blocker,
                 step: args.step,
             };
-            let space = ui::maybe_space_of(&ctx, args.space).await?;
-            progress::run(&ctx, space, args.status, args.steps, blocker).await
+            progress::run(&ctx, args.space, args.status, args.steps, blocker).await
         }
         CoordinationCommand::Sleep(args) => {
             let ctx = ctx.typed(&args);
@@ -89,7 +88,7 @@ async fn send_args(ctx: Context, args: SendArgs) -> Result<i32> {
     let recipients = match repository {
         Some(repository) => send::Recipients::Repository(repository),
         None if all => send::Recipients::All,
-        None => send::Recipients::Space(ui::maybe_space_of(&ctx, space).await?),
+        None => send::Recipients::Space(space),
     };
     match sending {
         send::Sending::Alert(message) => {
@@ -134,7 +133,7 @@ async fn files_args(ctx: Context, mut args: FilesArgs) -> Result<i32> {
     match args.command.take() {
         Some(FilesCommand::Add(add)) => {
             let ctx = ctx.typed(&add);
-            let space = ui::given_space(&ctx, add.space, add.by_item).await?;
+            let space = add.by_item.or(add.space)?;
             match add.from {
                 Some(from) => {
                     let from = ui::space_of(&ctx, from).await?;

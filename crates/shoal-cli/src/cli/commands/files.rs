@@ -1,5 +1,6 @@
 //! `shoal files`.
 use crate::cli::args::coordination::{FilesAddArgs, FilesArgs, FilesCpArgs, FilesRmArgs};
+use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::ui::Acting;
 use crate::cli::{
     context::CommandContext,
@@ -103,11 +104,12 @@ async fn kept_here(ctx: &Context, files: Vec<AttachedFile>) -> Result<Vec<Attach
 /// Each file is checked before a workspace is picked.
 pub(super) async fn add<C: Prints<Vec<AttachedFile>>>(
     ctx: &CommandContext<C>,
-    space: Option<SpaceSelector>,
+    space: Option<SpaceArg>,
     files: Vec<String>,
 ) -> Result<i32> {
     let files = super::send::attachments(&files)?;
     let adding = adding();
+    let space = ui::maybe_space_of(ctx, space).await?;
     let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&adding)).await?;
     let added = crate::client::files::add(space.clone(), files)
         .send(&ctx.paths)
@@ -120,12 +122,13 @@ pub(super) async fn add<C: Prints<Vec<AttachedFile>>>(
 pub(super) async fn add_from(
     ctx: &CommandContext<FilesAddArgs>,
     from: SpaceSelector,
-    space: Option<SpaceSelector>,
+    space: Option<SpaceArg>,
     names: Vec<String>,
     ids: Vec<i64>,
 ) -> Result<i32> {
     check_selected(ctx, &from, &names, &ids).await?;
     let adding = adding_from();
+    let space = ui::maybe_space_of(ctx, space).await?;
     let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&adding)).await?;
     let added = crate::client::files::add_from(from, space, names, ids)
         .send(&ctx.paths)

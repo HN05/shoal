@@ -7,14 +7,13 @@ use crate::cli::{
     },
     commands::{inbox, listing, log, spaces},
     context::Context,
-    ui,
 };
 use shoal_protocol::model::HiddenSpaces;
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: SpaceCommand) -> Result<i32> {
     match command {
         SpaceCommand::Open(args) => {
-            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            let space = args.by_item.or(args.space)?;
             spaces::open(&ctx, space, args.app, args.args).await
         }
         SpaceCommand::Inbox(args) => {

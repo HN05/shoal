@@ -1,4 +1,5 @@
 //! `shoal open`.
+use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::ui::Acting;
 use crate::cli::{args::space::OpenArgs, leaf::LeafCommand};
 use crate::client::output::Text;
@@ -27,7 +28,7 @@ impl LeafCommand for OpenArgs {
 
 pub(in crate::cli::commands) async fn open(
     ctx: &Context,
-    space: Option<SpaceSelector>,
+    space: Option<SpaceArg>,
     name: Option<DesktopApp>,
     args: Vec<OsString>,
 ) -> Result<i32> {
@@ -35,6 +36,7 @@ pub(in crate::cli::commands) async fn open(
     if let Some(name) = name {
         shoal_workers::launch::ensure_opens(agents::app(name), &args)?;
     }
+    let space = ui::maybe_space_of(ctx, space).await?;
     let selector = ui::select_space(
         ctx,
         space,

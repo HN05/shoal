@@ -45,7 +45,7 @@ pub(super) async fn run(ctx: Context, mut args: DemoArgs) -> Result<i32> {
         }
         Some(DemoCommand::Start(args)) => {
             let ctx = ctx.typed(&args);
-            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            let workspace = args.by_item.or(args.workspace)?;
             let overrides = shoal_protocol::demos::Overrides {
                 preset: args.preset,
                 scheme: args.scheme,

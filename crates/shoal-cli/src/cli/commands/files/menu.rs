@@ -42,7 +42,7 @@ pub(super) async fn choose(
     match resolve_action(picked.action, &picked.id)? {
         FileAction::Add => {
             let path = ui::input(ctx, "File to add")?;
-            add(ctx, Some(space), vec![path]).await
+            add(ctx, Some(space.into()), vec![path]).await
         }
         FileAction::Print => print(ctx, picked_file(files, &picked.id)?).await,
         FileAction::PrintPath => {

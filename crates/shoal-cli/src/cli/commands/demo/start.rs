@@ -1,4 +1,5 @@
 //! `shoal demo start`.
+use crate::cli::args::space_arg::SpaceArg;
 use std::ffi::OsString;
 
 use anyhow::{Result, anyhow};
@@ -25,7 +26,7 @@ impl LeafCommand for DemoStartArgs {
 
 pub(super) async fn start(
     ctx: &CommandContext<DemoStartArgs>,
-    workspace: Option<SpaceSelector>,
+    workspace: Option<SpaceArg>,
     name: Option<String>,
     overrides: Overrides,
     queue: bool,
@@ -35,6 +36,7 @@ pub(super) async fn start(
     // Before a picker opens; the daemon checks them again.
     overrides.validate()?;
     let command = arguments(command)?;
+    let workspace = ui::maybe_space_of(ctx, workspace).await?;
     let id = ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&starting())).await?;
     let workspace = crate::client::workspaces::inspect(id)
         .send(&ctx.paths)

@@ -1,6 +1,7 @@
 //! `shoal send`: an alert, or with a thread's number a post in that thread (see
 //! [`super::threads`]).
 use crate::cli::args::coordination::SendArgs;
+use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use crate::client::output::alerts::Delivered;
 use std::path::{Path, PathBuf};
@@ -21,7 +22,6 @@ use shoal_protocol::{
     alerts::{ReachedSpace, RefusedSpace, Sent},
     files::NewFile,
     protocol::AlertTarget,
-    space_names::SpaceSelector,
     threads::ThreadNumber,
 };
 
@@ -86,7 +86,7 @@ fn sending_of(args: Vec<String>, post: &PostArgs, given: &Given) -> Result<Sendi
 pub(super) enum Recipients {
     /// The agent of the named space, else the coordinator of the caller's
     /// own, or for the user's terminal the current or a picked space's.
-    Space(Option<SpaceSelector>),
+    Space(Option<SpaceArg>),
     All,
     /// Every agent of the named repository's workspaces and chats, else the
     /// current one's or a picked one's.
@@ -143,9 +143,12 @@ pub(super) async fn send_in_chat(
 async fn target(ctx: &Context, recipients: Recipients, acting: &Acting) -> Result<AlertTarget> {
     Ok(match recipients {
         Recipients::Space(None) if super::alerts::in_own_space(ctx) => AlertTarget::Up,
-        Recipients::Space(space) => AlertTarget::Space {
-            space: ui::select_space(ctx, space, Fallback::CurrentDirectory(acting)).await?,
-        },
+        Recipients::Space(space) => {
+            let space = ui::maybe_space_of(ctx, space).await?;
+            AlertTarget::Space {
+                space: ui::select_space(ctx, space, Fallback::CurrentDirectory(acting)).await?,
+            }
+        }
         Recipients::All => AlertTarget::All { repository: None },
         Recipients::Repository(repository) => AlertTarget::All {
             repository: Some(chosen_repository(ctx, repository).await?),

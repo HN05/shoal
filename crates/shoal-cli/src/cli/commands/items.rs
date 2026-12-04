@@ -156,8 +156,10 @@ pub(super) async fn pr(ctx: Context, command: PrCommand) -> Result<i32> {
         PrCommand::Ls(args) => list(&ctx.typed(&args), pr, args.list).await,
         PrCommand::Open(args) => {
             let ctx = ctx.typed(&args);
+            // Before a picker asks which space an issue or PR selects.
+            let options = pull_options(args.pull)?;
             let workspace = ui::maybe_space_of(&ctx, args.workspace).await?;
-            open_pr(&ctx, workspace, pull_options(args.pull)?).await
+            open_pr(&ctx, workspace, options).await
         }
         PrCommand::Revert(args) => revert::revert(&ctx.typed(&args), args.item, args.revert).await,
         PrCommand::Edit(args) => {

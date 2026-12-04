@@ -1,5 +1,6 @@
 //! `shoal progress`.
 use crate::cli::args::coordination::ProgressArgs;
+use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use std::io::Read;
 
@@ -37,7 +38,7 @@ impl LeafCommand for ProgressArgs {
 
 pub(super) async fn run(
     ctx: &CommandContext<ProgressArgs>,
-    space: Option<SpaceSelector>,
+    space: Option<SpaceArg>,
     status: Option<String>,
     steps: bool,
     blocker: BlockerFlags,
@@ -46,6 +47,7 @@ pub(super) async fn run(
     let acting = reporting(status.is_some() || steps || blocks);
     let mut changes = changes(status, steps)?;
     changes.extend(blocker_change(blocker)?);
+    let space = ui::maybe_space_of(ctx, space).await?;
     let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&acting)).await?;
     let progress = match changes.is_empty() {
         true => progress::get(space).send(&ctx.paths).await?,
