@@ -828,5 +828,79 @@
       "sender": "space",
       "seq": 1010
     }
+  ],
+  [
+    {
+      "created_at": 1795900120,
+      "id": 5,
+      "kind": "agent_stopped",
+      "message": "message 2",
+      "read": true,
+      "sender": "shoal",
+      "seq": 1005
+    },
+    {
+      "created_at": 1795900180,
+      "id": 6,
+      "kind": "agent_resumed",
+      "message": "message 3",
+      "read": false,
+      "sender": "user",
+      "seq": 1006
+    },
+    {
+      "created_at": 1795900240,
+      "id": 7,
+      "kind": "saved_work_unreadable",
+      "message": "message 4",
+      "read": true,
+      "sender": "space",
+      "seq": 1007
+    },
+    {
+      "created_at": 1795900300,
+      "id": 8,
+      "kind": "move_finished",
+      "message": "message 5",
+      "read": false,
+      "sender": "shoal",
+      "seq": 1008
+    },
+    {
+      "created_at": 1795900360,
+      "id": 9,
+      "kind": "space_moved",
+      "message": "message 6",
+      "read": true,
+      "sender": "user",
+      "seq": 1009
+    },
+    {
+      "created_at": 1795900420,
+      "id": 10,
+      "kind": "workspace_removed",
+      "message": "message 7",
+      "read": false,
+      "sender": "space",
+      "seq": 1010
+    },
+    {
+      "created_at": 1795900480,
+      "id": 11,
+      "kind": "workspace_done",
+      "message": "message 8",
+      "read": true,
+      "sender": "shoal",
+      "seq": 1011
+    },
+    {
+      "created_at": 1795900540,
+      "id": 12,
+      "kind": "space_blocked",
+      "message": "message 9",
+      "read": false,
+      "sender": "user",
+      "seq": 1012
+    }
   ]
 ]

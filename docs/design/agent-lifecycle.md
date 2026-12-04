@@ -117,7 +117,9 @@ holds its claim until its execution goes.
 Startup imports the files earlier releases saved under each space's state
 directory, then deletes them. It marks each file it took in the transaction of
 its rows, so a file it failed to delete is deleted again, never imported
-twice. A wrapper of an earlier release that an upgrade
+twice. A file it cannot read goes to a quarantine under the state directory,
+outside every space, so the space's removal leaves it, and the user hears
+where. Shoal restores nothing from it. A wrapper of an earlier release that an upgrade
 left running is not supported: what it writes later is not read, so an agent
 whose session ended under it, without a stop from the daemon, starts anew.
 

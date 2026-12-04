@@ -23,6 +23,7 @@ use crate::execution::recovery::{Carried, LastSession, Record, valid_session};
 use crate::follow_ups::FollowUps;
 use crate::log;
 use crate::paths::StateFiles as _;
+use shoal_daemon_base::alerts::{About, AlertKind, NewAlert};
 
 const RECORD: &str = ".recovery.json";
 const REQUEST: &str = ".restore-request.json";
@@ -31,6 +32,8 @@ const SESSION: &str = ".session";
 const LAST_SESSION: &str = ".last-session.json";
 const CARRIED: &str = ".carried.json";
 const STAGED: &str = ".last-session.json.staged";
+/// Where, under the state directory, unreadable files go, by space.
+const QUARANTINE: &str = "unimported";
 
 /// What one execution saved in a space's files.
 #[derive(Default)]
@@ -53,14 +56,19 @@ impl Agents {
     /// Import what each space's files saved into the store, deleting each
     /// file once its rows commit. The import marks each file it took in the
     /// transaction of its rows, so a file whose deletion fails is deleted
-    /// again rather than imported again. A file that cannot be read stays,
-    /// logged.
+    /// again rather than imported again. A file that cannot be read goes to
+    /// a quarantine outside every space, which the user hears of.
     pub async fn import_saved_files(&self) -> Result<()> {
         let spaces = self.store.read(shoal_store::spaces::all_facts).await?;
         let imported = self.store.read(imported).await?;
         for space in spaces {
             let directory = self.paths.space_state(&space.id);
-            let (saved, read) = read_space(&directory, &imported)?;
+            let SpaceFiles {
+                saved,
+                read,
+                unreadable,
+            } = read_space(&directory, &imported)?;
+            self.quarantine(&space, unreadable).await;
             if read.is_empty() {
                 continue;
             }
@@ -78,6 +86,36 @@ impl Agents {
             self.remove_imported(read).await;
         }
         Ok(())
+    }
+
+    /// Move the `unreadable` files of `space` to a quarantine under the
+    /// state directory, outside every space, where its removal leaves them,
+    /// and tell the user once where they went: Shoal restores none of them.
+    async fn quarantine(&self, space: &shoal_store::spaces::SpaceFacts, unreadable: Vec<PathBuf>) {
+        if unreadable.is_empty() {
+            return;
+        }
+        let quarantine = self.paths.state().join(QUARANTINE).join(space.id.as_str());
+        if let Err(error) = std::fs::create_dir_all(&quarantine) {
+            log!("quarantine {} not created: {error:#}", quarantine.display());
+        }
+        for path in &unreadable {
+            let Some(name) = path.file_name() else {
+                continue;
+            };
+            if let Err(error) = std::fs::rename(path, quarantine.join(name)) {
+                log!("unreadable {} not quarantined: {error:#}", path.display());
+            }
+        }
+        let message = format!(
+            "{} saved work of {} that an earlier release wrote could not be read; Shoal cannot restore it and moved it to {}",
+            unreadable.len(),
+            space.name,
+            quarantine.display(),
+        );
+        let about = About::space(&space.name.as_str().into(), &space.id);
+        let alert = NewAlert::shoal(AlertKind::SavedWorkUnreadable, about, message);
+        self.notifications.notify_user(alert).await;
     }
 
     /// Delete the imported files `read`, then forget the marks of those gone.
@@ -161,13 +199,20 @@ fn import(
     Ok(follow_ups)
 }
 
-/// What the files in `directory` saved, by execution, with each file read.
-/// A file an earlier import took, as `imported` marks it, is only listed
-/// as read, for its deletion.
-fn read_space(
-    directory: &Path,
-    imported: &HashSet<String>,
-) -> Result<(BTreeMap<ExecutionId, Files>, Vec<PathBuf>)> {
+/// What a space's files saved.
+#[derive(Default)]
+struct SpaceFiles {
+    /// What each execution saved.
+    saved: BTreeMap<ExecutionId, Files>,
+    /// Each file read, which goes once its rows commit.
+    read: Vec<PathBuf>,
+    unreadable: Vec<PathBuf>,
+}
+
+/// What the files in `directory` saved, by execution. A file an earlier
+/// import took, as `imported` marks it, is only listed as read, for its
+/// deletion.
+fn read_space(directory: &Path, imported: &HashSet<String>) -> Result<SpaceFiles> {
     let entries = match std::fs::read_dir(directory) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -175,27 +220,29 @@ fn read_space(
         }
         Err(error) => return Err(error.into()),
     };
-    let mut saved: BTreeMap<ExecutionId, Files> = BTreeMap::new();
-    let mut read = Vec::new();
+    let mut files = SpaceFiles::default();
     for entry in entries {
         let path = entry?.path();
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
         if name.ends_with(STAGED) || imported.contains(&mark(&path)) {
-            read.push(path);
+            files.read.push(path);
             continue;
         }
         let Some((execution, suffix)) = split(name) else {
             continue;
         };
-        let files = saved.entry(execution.clone()).or_default();
-        match read_file(&path, &execution, suffix, files) {
-            Ok(()) => read.push(path),
-            Err(error) => log!("saved file {} not imported: {error:#}", path.display()),
+        let saved = files.saved.entry(execution.clone()).or_default();
+        match read_file(&path, &execution, suffix, saved) {
+            Ok(()) => files.read.push(path),
+            Err(error) => {
+                log!("saved file {} not imported: {error:#}", path.display());
+                files.unreadable.push(path);
+            }
         }
     }
-    Ok((saved, read))
+    Ok(files)
 }
 
 /// The execution a saved file's `name` names, with its suffix.

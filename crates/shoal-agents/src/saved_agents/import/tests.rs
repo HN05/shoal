@@ -59,7 +59,14 @@ async fn startup_imports_what_earlier_releases_saved_in_files_and_deletes_them()
     let left: Vec<_> = (fs::read_dir(&directory).unwrap())
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect();
-    assert_eq!(left, ["unreadable.recovery.json"]);
+    assert!(left.is_empty(), "{left:?}");
+    // The file it cannot read goes outside the space, which a removal
+    // would delete it with.
+    let quarantined = (fixture.agents.paths.state())
+        .join(QUARANTINE)
+        .join(space.as_str())
+        .join("unreadable.recovery.json");
+    assert!(quarantined.is_file(), "{}", quarantined.display());
 }
 
 #[tokio::test]

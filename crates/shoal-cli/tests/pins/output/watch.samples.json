@@ -1860,5 +1860,112 @@
         "url": "https://git.example.com/owner/repo/pulls/21"
       }
     ]
+  },
+  {
+    "alerts": [
+      {
+        "created_at": 1795900240,
+        "id": 7,
+        "kind": "agent_exited",
+        "message": "message 4",
+        "read": true,
+        "sender": "space",
+        "seq": 1007
+      },
+      {
+        "created_at": 1795900300,
+        "id": 8,
+        "kind": "agent_stopped",
+        "message": "message 5",
+        "read": false,
+        "sender": "shoal",
+        "seq": 1008
+      },
+      {
+        "created_at": 1795900360,
+        "id": 9,
+        "kind": "agent_resumed",
+        "message": "message 6",
+        "read": true,
+        "sender": "user",
+        "seq": 1009
+      },
+      {
+        "created_at": 1795900420,
+        "id": 10,
+        "kind": "saved_work_unreadable",
+        "message": "message 7",
+        "read": false,
+        "sender": "space",
+        "seq": 1010
+      },
+      {
+        "created_at": 1795900480,
+        "id": 11,
+        "kind": "move_finished",
+        "message": "message 8",
+        "read": true,
+        "sender": "shoal",
+        "seq": 1011
+      },
+      {
+        "created_at": 1795900540,
+        "id": 12,
+        "kind": "space_moved",
+        "message": "message 9",
+        "read": false,
+        "sender": "user",
+        "seq": 1012
+      },
+      {
+        "created_at": 1795900600,
+        "id": 13,
+        "kind": "workspace_removed",
+        "message": "message 10",
+        "read": true,
+        "sender": "space",
+        "seq": 1013
+      },
+      {
+        "created_at": 1795900660,
+        "id": 14,
+        "kind": "workspace_done",
+        "message": "message 11",
+        "read": false,
+        "sender": "shoal",
+        "seq": 1014
+      }
+    ],
+    "superseded": true,
+    "timed_out": true,
+    "updates": [
+      {
+        "check": {
+          "name": "laptop",
+          "result": "cancelled"
+        },
+        "kind": "merged",
+        "message": "message 4",
+        "url": "https://git.example.com/owner/repo/pulls/18"
+      },
+      {
+        "check": {
+          "name": "Plan",
+          "result": "action_required"
+        },
+        "kind": "reopened",
+        "message": "message 5",
+        "url": "https://git.example.com/owner/repo/pulls/19"
+      },
+      {
+        "check": {
+          "name": "fix-login",
+          "result": "stale"
+        },
+        "kind": "edited",
+        "message": "message 6",
+        "url": "https://git.example.com/owner/repo/pulls/20"
+      }
+    ]
   }
 ]

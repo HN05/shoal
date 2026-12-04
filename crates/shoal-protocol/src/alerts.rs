@@ -34,6 +34,9 @@ states!(AlertKind: Variants {
     AgentResumed => "agent_resumed",
     /// A daemon restart left a stopped agent's processes uncertain.
     RecoveryBlocked => "recovery_blocked",
+    /// Saved work an earlier release wrote could not be read, and was
+    /// moved aside.
+    SavedWorkUnreadable => "saved_work_unreadable",
     /// A move ended where no command followed it to its end: one Shoal
     /// finished after its worker went, or one that waited for the turn of
     /// the agent it stops.
