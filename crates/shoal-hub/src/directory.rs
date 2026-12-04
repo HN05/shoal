@@ -15,6 +15,7 @@ use shoal_protocol::hub::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
+use crate::follow_ups::FollowUps;
 use crate::packages::handovers::claims;
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 
@@ -66,11 +67,11 @@ impl Hub {
     ) -> Result<Numbering> {
         let member = member.clone();
         let reported = reported_spaces(&report);
-        let (conflicts, overlaps, numbering, arrived) = (self.store)
+        let (conflicts, overlaps, numbering, arrivals) = (self.store)
             .write(move |tx| {
                 numbers::reserve_held(tx, &member, &held.reserved)?;
                 let conflicts = records::apply(tx, &member, report)?;
-                let arrived = claims::record_arrivals(tx, &member, &reported)?;
+                let arrivals = claims::record_arrivals(tx, &member, &reported)?;
                 if let Some(repositories) = &repositories {
                     repositories::replace(tx, &member, repositories)?;
                 }
@@ -80,12 +81,10 @@ impl Hub {
                 let (listed, _) = records::read(tx)?;
                 let overlaps = overlaps::due_overlaps(tx, &listed, &reported, UnixTime::now())?;
                 let numbering = numbers::kept_for(tx, &member)?;
-                Ok((conflicts, overlaps, numbering, arrived))
+                Ok((conflicts, overlaps, numbering, arrivals))
             })
             .await?;
-        if arrived {
-            self.handovers.changed();
-        }
+        self.follow_up(arrivals);
         // A space that ended, or whose ID another machine took over, takes
         // its package with it.
         self.delete_ended_packages().await;
@@ -127,28 +126,30 @@ impl Hub {
         let (member, id, ticket) = (member.clone(), id.clone(), ticket.cloned());
         let run = self.claims.run().as_str().to_owned();
         let own = self.own_member().await?;
-        let claimed = self
+        let (claimed, follow_ups) = self
             .store
             .write(move |tx| {
                 if let Some(ticket) = &ticket {
                     tickets::record_claim(tx, &member, &id, ticket)?;
                 }
-                match takeover {
+                let follow_ups = match takeover {
                     true => {
                         let connected = claims::Connected {
                             run: &run,
                             own: &own,
                         };
-                        claims::record_takeover(tx, &id, &member, connected)?;
+                        claims::record_takeover(tx, &id, &member, connected)?
                     }
-                    false => claims::ensure_not_handed_elsewhere(tx, &id, &member)?,
-                }
+                    false => {
+                        claims::ensure_not_handed_elsewhere(tx, &id, &member)?;
+                        FollowUps::default()
+                    }
+                };
                 records::claim(tx, &member, &id)?;
-                numbers::keep_for_claim(tx, &member, &id)
+                Ok((numbers::keep_for_claim(tx, &member, &id)?, follow_ups))
             })
             .await?;
-        // A takeover ends the wait for room of a space the hub kept.
-        self.handovers.changed();
+        self.follow_up(follow_ups);
         Ok(claimed)
     }
 

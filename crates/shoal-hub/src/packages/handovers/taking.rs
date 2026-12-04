@@ -3,6 +3,7 @@
 //! space.
 use std::sync::Arc;
 
+use crate::follow_ups::FollowUps;
 use anyhow::{Result, anyhow};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{packages::Destination, placement::Decision};
@@ -121,10 +122,10 @@ impl Hub {
         let handover = Handover::placed(space, within, destination)?;
         let (from, space) = (from.clone(), space.clone());
         let placed = Event::Placed { handover };
-        (self.store)
-            .write(move |tx| records::change(tx, (&from, &space), placed).map(drop))
+        let (_, follow_ups) = (self.store)
+            .write(move |tx| records::change(tx, (&from, &space), placed))
             .await?;
-        self.handovers.changed();
+        self.follow_up(follow_ups);
         Ok(())
     }
 
@@ -134,17 +135,17 @@ impl Hub {
     /// `member` and took the release of that workspace.
     pub(crate) async fn hear_release(&self, member: &MemberId, id: &SpaceId) -> Result<()> {
         let (member, id) = (member.clone(), id.clone());
-        (self.store)
+        let follow_ups = (self.store)
             .write(move |tx| record_release(tx, &member, &id))
             .await?;
-        self.handovers.changed();
+        self.follow_up(follow_ups);
         Ok(())
     }
 }
 
 /// Record that `from` releases the space `id`, after the workspace a chat
 /// follows, as the store records that workspace's hand-over.
-fn record_release(tx: &Write<'_>, from: &MemberId, id: &SpaceId) -> Result<()> {
+fn record_release(tx: &Write<'_>, from: &MemberId, id: &SpaceId) -> Result<FollowUps> {
     let recorded = records::of_space(tx, from, id)?;
     let within = recorded.and_then(|recorded| recorded.standing.handover.within);
     let workspace = match within {
@@ -152,8 +153,8 @@ fn record_release(tx: &Write<'_>, from: &MemberId, id: &SpaceId) -> Result<()> {
         None => None,
     };
     let workspace = workspace.map(|workspace| workspace.standing.state);
-    records::change(tx, (from, id), Event::Released { workspace })?;
-    records::follow_workspace(tx, from, id)
+    let (_, released) = records::change(tx, (from, id), Event::Released { workspace })?;
+    Ok(released.and(records::follow_workspace(tx, from, id)?))
 }
 
 /// Write on `out` where a space handed over goes, as `placed` says, and

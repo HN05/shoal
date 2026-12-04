@@ -69,7 +69,7 @@ async fn take_over_from_linked_laptop(hub: &Hub, handed: bool) -> Result<()> {
             run: &run,
             own: &own,
         };
-        record_takeover(tx, &plan, &desk, connected)
+        record_takeover(tx, &plan, &desk, connected).map(drop)
     });
     taken.await
 }

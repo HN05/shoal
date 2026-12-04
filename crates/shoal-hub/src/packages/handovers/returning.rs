@@ -12,6 +12,7 @@ use shoal_store::Write;
 
 use super::decide::{self, Event, Step};
 use super::records::{self, HandoverState};
+use crate::follow_ups::FollowUps;
 use crate::{
     Hub,
     daemon::Daemon,
@@ -31,23 +32,20 @@ impl Hub {
         spaces: Vec<SpaceId>,
     ) -> Result<Vec<SpaceId>> {
         let member = member.clone();
-        let (unchosen, ended) = (self.store)
+        let (unchosen, follow_ups) = (self.store)
             .write(move |tx| {
-                let (mut unchosen, mut ended) = (Vec::new(), false);
+                let (mut unchosen, mut follow_ups) = (Vec::new(), FollowUps::default());
                 for space in spaces {
-                    let (own, step) = keep_if_unchosen(tx, &member, &space)?;
-                    ended |= step == Step::Finish;
+                    let (own, kept) = keep_if_unchosen(tx, &member, &space)?;
+                    follow_ups = follow_ups.and(kept);
                     if own {
                         unchosen.push(space);
                     }
                 }
-                Ok((unchosen, ended))
+                Ok((unchosen, follow_ups))
             })
             .await?;
-        // A space the hub kept for want of a machine is placed no longer.
-        if ended {
-            self.handovers.changed();
-        }
+        self.follow_up(follow_ups);
         Ok(unchosen)
     }
 
@@ -74,7 +72,7 @@ impl Hub {
         link: Option<OpenLink>,
     ) -> Result<()> {
         let id = member.clone();
-        let stay = (self.store)
+        let (stay, follow_ups) = (self.store)
             .write(move |tx| {
                 match link {
                     Some(link) => members::links::opened(tx, &id, link)?,
@@ -83,7 +81,7 @@ impl Hub {
                 keep_spaces(tx, &id)
             })
             .await?;
-        self.handovers.changed();
+        self.follow_up(follow_ups);
         for space in stay {
             self.tell_kept_space_stays(daemon, &space, member).await;
         }
@@ -142,30 +140,35 @@ impl Hub {
 }
 
 /// Whether the space `space`, which `member` released without the hub's
-/// confirmation, is still its own, and what the hand-over of it does as
-/// `member` keeps it: one the hub chose no machine for ends.
-fn keep_if_unchosen(tx: &Write<'_>, member: &MemberId, space: &SpaceId) -> Result<(bool, Step)> {
+/// confirmation, is still its own, recording that `member` keeps it: the
+/// hand-over of one the hub chose no machine for ends.
+fn keep_if_unchosen(
+    tx: &Write<'_>,
+    member: &MemberId,
+    space: &SpaceId,
+) -> Result<(bool, FollowUps)> {
     let recorded = records::of_space(tx, member, space)?;
     let standing = recorded.as_ref().map(|recorded| &recorded.standing);
     let listed_here = directory::owner(tx, space)?.as_ref() == Some(member);
     let own = decide::unchosen(standing, listed_here);
-    let step = match recorded {
-        Some(_) => records::change(tx, (member, space), Event::Back)?,
-        None => Step::Unchanged,
+    let follow_ups = match recorded {
+        Some(_) => records::change(tx, (member, space), Event::Back)?.1,
+        None => FollowUps::default(),
     };
-    Ok((own, step))
+    Ok((own, follow_ups))
 }
 
 /// Record that `member` is back for each of its hand-overs, and return the
 /// spaces the hub kept for want of a machine that stay on it.
-fn keep_spaces(tx: &Write<'_>, member: &MemberId) -> Result<Vec<SpaceId>> {
-    let mut stay = Vec::new();
+fn keep_spaces(tx: &Write<'_>, member: &MemberId) -> Result<(Vec<SpaceId>, FollowUps)> {
+    let (mut stay, mut follow_ups) = (Vec::new(), FollowUps::default());
     for recorded in records::of_member(tx, member)? {
         let space = recorded.standing.handover.space.clone();
-        let step = records::change(tx, (member, &space), Event::Back)?;
+        let (step, back) = records::change(tx, (member, &space), Event::Back)?;
+        follow_ups = follow_ups.and(back);
         if step == Step::Finish && recorded.standing.state == HandoverState::Released {
             stay.push(space);
         }
     }
-    Ok(stay)
+    Ok((stay, follow_ups))
 }

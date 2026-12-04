@@ -14,6 +14,7 @@ use shoal_store::operations::{self, Operation, OperationId};
 use shoal_store::transitions::Transition;
 
 use super::decide::{Event, Standing, Step, decide, follow};
+use crate::follow_ups::FollowUps;
 use crate::kept_messages::{self, Kept as KeptMessage};
 use crate::operations::{MachineOperation, MachineOperationKind, MachineOperations};
 use shoal_store::records::Json;
@@ -152,7 +153,7 @@ pub(crate) fn record_claimed(tx: &Write<'_>, (from, space): (&MemberId, &SpaceId
             ..Handover::of(space)
         },
     };
-    apply(tx, (from, space), None, &Step::Record(claimed)).unwrap();
+    let _ = apply(tx, (from, space), None, &Step::Record(claimed)).unwrap();
 }
 
 /// A hand-over as its operation's row holds it.
@@ -212,20 +213,20 @@ pub(crate) fn of_space(
 }
 
 /// Decide what `event` does to the hand-over of `space` from `from`,
-/// record it, and return it.
+/// record it, and return it with what follows.
 pub(crate) fn change(
     tx: &Write<'_>,
     (from, space): (&MemberId, &SpaceId),
     event: Event,
-) -> Result<Step> {
+) -> Result<(Step, FollowUps)> {
     let recorded = of_space(tx, from, space)?;
     let step = decide(
         space,
         recorded.as_ref().map(|recorded| &recorded.standing),
         event,
     )?;
-    apply(tx, (from, space), recorded.as_ref(), &step)?;
-    Ok(step)
+    let follow_ups = apply(tx, (from, space), recorded.as_ref(), &step)?;
+    Ok((step, follow_ups))
 }
 
 /// Record `step` of the hand-over of `space` from `from`, which stood as
@@ -236,43 +237,65 @@ pub(crate) fn apply(
     (from, space): (&MemberId, &SpaceId),
     recorded: Option<&Recorded>,
     step: &Step,
-) -> Result<()> {
-    write_step(tx, (from, space), recorded, step)?;
+) -> Result<FollowUps> {
+    let mut follow_ups = write_step(tx, (from, space), recorded, step)?;
     let workspace = match step {
-        Step::Unchanged => return Ok(()),
+        Step::Unchanged => return Ok(follow_ups),
         Step::Record(after) | Step::Replace(after) => Some(after),
         Step::Finish => None,
     };
     let Some(event) = follow(workspace) else {
-        return Ok(());
+        return Ok(follow_ups);
     };
     for chat in of_member(tx, from)? {
         let handover = &chat.standing.handover;
         if handover.within.as_ref() == Some(space) {
-            change(tx, (from, &handover.space.clone()), event.clone())?;
+            let (_, followed) = change(tx, (from, &handover.space.clone()), event.clone())?;
+            follow_ups = follow_ups.and(followed);
         }
     }
-    Ok(())
+    Ok(follow_ups)
 }
 
 /// Have the chat `chat`, which `from` released, follow the workspace whose
 /// worktree it runs in, as that workspace's hand-over stands now: a chat
 /// released after its workspace went or stayed goes or stays at once.
-pub(crate) fn follow_workspace(tx: &Write<'_>, from: &MemberId, chat: &SpaceId) -> Result<()> {
+pub(crate) fn follow_workspace(
+    tx: &Write<'_>,
+    from: &MemberId,
+    chat: &SpaceId,
+) -> Result<FollowUps> {
     let within = of_space(tx, from, chat)?.and_then(|chat| chat.standing.handover.within);
     let Some(workspace) = within else {
-        return Ok(());
+        return Ok(FollowUps::default());
     };
     let workspace = of_space(tx, from, &workspace)?;
-    if let Some(event) = follow(workspace.as_ref().map(|workspace| &workspace.standing)) {
-        change(tx, (from, chat), event)?;
+    match follow(workspace.as_ref().map(|workspace| &workspace.standing)) {
+        Some(event) => Ok(change(tx, (from, chat), event)?.1),
+        None => Ok(FollowUps::default()),
     }
-    Ok(())
 }
 
 /// Record `step` of the hand-over of `space` from `from`, which stood as
-/// `recorded`.
+/// `recorded`. A step that changed it wakes the work that waits on the
+/// hand-overs.
 fn write_step(
+    tx: &Write<'_>,
+    (from, space): (&MemberId, &SpaceId),
+    recorded: Option<&Recorded>,
+    step: &Step,
+) -> Result<FollowUps> {
+    match (step, recorded) {
+        (Step::Unchanged, _) | (Step::Finish, None) => return Ok(FollowUps::default()),
+        _ => {}
+    }
+    record_step(tx, (from, space), recorded, step)?;
+    Ok(FollowUps::handovers())
+}
+
+/// Record `step`, which changes the hand-over of `space` from `from`,
+/// which stood as `recorded`.
+fn record_step(
     tx: &Write<'_>,
     (from, space): (&MemberId, &SpaceId),
     recorded: Option<&Recorded>,

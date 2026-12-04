@@ -20,10 +20,11 @@ async fn a_retired_takeover_goes_with_the_machine_s_package_and_the_others_wait(
     }
     let laptop = MemberId::from("laptop".to_owned());
     let retired = vec![SpaceId::from("plan".to_owned())];
-    (hub.store)
+    let follow_ups = (hub.store)
         .write(move |tx| forget_retired(tx, &laptop, &retired))
         .await
         .unwrap();
+    hub.follow_up(follow_ups);
     hub.delete_ended_packages().await;
     let laptop = MemberId::from("laptop".to_owned());
     let waiting = (hub.store)

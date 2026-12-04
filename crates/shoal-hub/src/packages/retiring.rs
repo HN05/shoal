@@ -3,6 +3,7 @@
 use shoal_store::Write;
 use std::sync::Arc;
 
+use crate::follow_ups::FollowUps;
 use anyhow::Result;
 use shoal_daemon_base::alerts::About;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
@@ -64,9 +65,10 @@ impl Hub {
             reply => return Err(unexpected(reply)),
         };
         let member = member.clone();
-        (self.store)
+        let follow_ups = (self.store)
             .write(move |tx| forget_retired(tx, &member, &retired))
             .await?;
+        self.follow_up(follow_ups);
         self.delete_ended_packages().await;
         Ok(())
     }
@@ -157,12 +159,14 @@ fn unretired_message(space: &Space, error: &anyhow::Error) -> String {
 
 /// Forget the takeovers of the spaces `member` `retired`, and its packages
 /// of them.
-fn forget_retired(tx: &Write<'_>, member: &MemberId, retired: &[SpaceId]) -> Result<()> {
+fn forget_retired(tx: &Write<'_>, member: &MemberId, retired: &[SpaceId]) -> Result<FollowUps> {
+    let mut follow_ups = FollowUps::default();
     for space in retired {
-        handovers::change(tx, (member, space), Event::Retired)?;
+        let (_, forgot) = handovers::change(tx, (member, space), Event::Retired)?;
+        follow_ups = follow_ups.and(forgot);
         kept::change(tx, space, Change::Retired(member))?;
     }
-    Ok(())
+    Ok(follow_ups)
 }
 
 #[cfg(test)]

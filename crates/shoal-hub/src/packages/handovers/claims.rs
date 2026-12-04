@@ -8,9 +8,10 @@ use rusqlite::Connection;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_store::Write;
 
-use super::decide::{ClaimRefused, Event, Step, decide_claim};
+use super::decide::{ClaimRefused, Event, decide_claim};
 use super::records::{self as handovers, HandoverState};
 use crate::directory::{self, takeovers};
+use crate::follow_ups::FollowUps;
 use crate::members;
 
 /// What tells the machines that count as connected: those with a link the
@@ -40,7 +41,7 @@ pub(crate) fn record_takeover(
     id: &SpaceId,
     claimer: &MemberId,
     connected: Connected<'_>,
-) -> Result<()> {
+) -> Result<FollowUps> {
     let Some((owner, _)) = takeovers::owners_package(tx, id)? else {
         bail!("the hub keeps no package of space {id} to take it over from");
     };
@@ -57,25 +58,25 @@ pub(crate) fn record_takeover(
 
 /// Record that `member` reported each of the spaces `reported` that the
 /// directory now lists under it: the import of each that it claimed as the
-/// hub asked ended there, as its answer would say. Returns whether a
-/// hand-over moved on. Written with the listing that drops the hub's
-/// package, so the hub asks again after a lost answer only while it keeps
-/// the package to import.
+/// hub asked ended there, as its answer would say. Written with the
+/// listing that drops the hub's package, so the hub asks again after a
+/// lost answer only while it keeps the package to import.
 pub(crate) fn record_arrivals(
     tx: &Write<'_>,
     member: &MemberId,
     reported: &HashSet<SpaceId>,
-) -> Result<bool> {
-    let mut moved = false;
+) -> Result<FollowUps> {
+    let mut follow_ups = FollowUps::default();
     for recorded in handovers::all(tx)? {
         let space = &recorded.standing.handover.space;
         if !reported.contains(space) || directory::owner(tx, space)?.as_ref() != Some(member) {
             continue;
         }
         let arrived = Event::Arrived { on: member.clone() };
-        moved |= handovers::change(tx, (&recorded.from, space), arrived)? != Step::Unchanged;
+        let (_, arrival) = handovers::change(tx, (&recorded.from, space), arrived)?;
+        follow_ups = follow_ups.and(arrival);
     }
-    Ok(moved)
+    Ok(follow_ups)
 }
 
 /// Refuse `claimer`'s claim of the space `id`, which takes nothing over,
@@ -132,10 +133,12 @@ pub(crate) fn taken_over_from(tx: &Connection, id: &SpaceId, member: &MemberId) 
 
 /// Forget the spaces `member` handed over or that were taken over from it,
 /// as once the hub revoked it.
-pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
+pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<FollowUps> {
+    let mut follow_ups = FollowUps::default();
     for recorded in handovers::of_member(tx, member)? {
         let space = recorded.standing.handover.space;
-        handovers::change(tx, (member, &space), Event::Revoked)?;
+        let (_, forgot) = handovers::change(tx, (member, &space), Event::Revoked)?;
+        follow_ups = follow_ups.and(forgot);
     }
-    Ok(())
+    Ok(follow_ups)
 }

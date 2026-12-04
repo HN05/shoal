@@ -454,7 +454,7 @@ impl Hub {
         let calls = Calls::new(channel.sender(), format!("{} {}", member.kind, member.name));
         registration.serve_calls(calls.clone());
         // A hand-over that waits to ask this member again can now reach it.
-        self.handovers.changed();
+        self.follow_up(crate::follow_ups::FollowUps::handovers());
         tokio::spawn((self.clone()).tell_name_since_welcome(member.clone()));
         tokio::spawn((self.clone()).keep_delivering(
             daemon.clone(),

@@ -446,7 +446,7 @@ impl Hub {
     ) -> Result<Revoked> {
         let own = self.hub_identity().await?.public.clone();
         let selector = selector.to_owned();
-        let revoked = self
+        let (revoked, follow_ups) = self
             .store
             .write(move |tx| {
                 let member = members::select(tx, &selector, &own)?;
@@ -461,14 +461,15 @@ impl Hub {
                 directory::forget(tx, &member.id)?;
                 alerts::forget(tx, &member.id)?;
                 super::queue::forget(tx, &member.id)?;
-                crate::packages::handovers::claims::forget(tx, &member.id)?;
+                let follow_ups = crate::packages::handovers::claims::forget(tx, &member.id)?;
                 packages::forget_dark(tx, &member.id)?;
                 packages::revoked(tx, &member.id)?;
                 super::pool::forget(tx, &member.id)?;
                 let fetched = super::value_fetches::of(tx, &member.id)?;
-                Ok(Revoked { member, fetched })
+                Ok((Revoked { member, fetched }, follow_ups))
             })
             .await?;
+        self.follow_up(follow_ups);
         if caller != Some(&revoked.member.id) {
             self.links.stop(&revoked.member.id);
         }
@@ -481,17 +482,20 @@ impl Hub {
     /// open for the reply, and the member then closes it.
     async fn release_member(&self, id: &MemberId) -> Result<()> {
         let member = id.clone();
-        self.store
+        let follow_ups = self
+            .store
             .write(move |tx| {
                 members::revoke(tx, &member)?;
                 directory::forget(tx, &member)?;
                 alerts::forget(tx, &member)?;
                 super::queue::forget(tx, &member)?;
-                crate::packages::handovers::claims::forget(tx, &member)?;
+                let follow_ups = crate::packages::handovers::claims::forget(tx, &member)?;
                 packages::forget_dark(tx, &member)?;
-                packages::revoked(tx, &member)
+                packages::revoked(tx, &member)?;
+                Ok(follow_ups)
             })
             .await?;
+        self.follow_up(follow_ups);
         self.alerts_dropped(id);
         self.delete_ended_packages().await;
         Ok(())
