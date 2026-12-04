@@ -48,6 +48,10 @@ pub(super) async fn run(ctx: Context, kind: Option<CleanupKind>, args: CleanupAr
         }
         Some(CleanupKind::Spaces(spaces)) => {
             let ctx = ctx.typed(&spaces);
+            // An unknown repository is refused before a picker asks for a space.
+            if let Some(repo) = &args.repo {
+                super::items::named_repository(&ctx, repo).await?;
+            }
             let named = ui::given_spaces_here(&ctx, spaces.spaces, spaces.by_item).await?;
             let spaces = match named.is_empty() {
                 true => Pick::All,
