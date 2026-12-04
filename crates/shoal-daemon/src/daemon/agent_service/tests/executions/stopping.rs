@@ -152,3 +152,51 @@ async fn a_disconnected_stop_leaves_an_agent_wrapper_its_process_started() -> Re
     assert!(left.iter().all(|execution| execution.id != id));
     Ok(())
 }
+
+/// A stop of an agent whose wrapper went without saving it, as while it
+/// reattached to a restarting daemon, saves the agent for `shoal resume`
+/// before its execution goes.
+#[tokio::test]
+async fn a_disconnected_stop_saves_its_agent_for_resume() -> Result<()> {
+    let (_root, manager, workspace) = fixture("true").await;
+    let started = manager
+        .agents
+        .begin_execution(
+            &*manager,
+            workspace.id.as_str(),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+        )
+        .await?;
+    let id = started.plan.id.clone();
+    let recorded = id.clone();
+    (manager.store)
+        .write(move |db| {
+            shoal_agents::executions::records::update(db, &recorded, |record| {
+                record.agent = Some("claude".into())
+            })?;
+            Ok(())
+        })
+        .await?;
+    let execution = (manager.spaces.workspace_executions(&workspace.id).await?)
+        .into_iter()
+        .find(|execution| execution.id == id)
+        .context("the agent's execution")?;
+
+    (manager.agents)
+        .stop_disconnected(&*manager, &execution, StopPolicy::Acknowledged)
+        .await?;
+
+    let saved = manager
+        .agents
+        .saved_record(&id)
+        .await
+        .context("its saved agent")?;
+    assert_eq!(saved.agent, "claude");
+    assert_eq!(
+        saved.cause,
+        Some(shoal_protocol::agent_ends::EndCause::UserStop)
+    );
+    Ok(())
+}

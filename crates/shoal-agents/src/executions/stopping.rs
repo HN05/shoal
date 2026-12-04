@@ -552,6 +552,9 @@ impl Agents {
             self.ensure_directory_unused(daemon, &execution.space_id)
                 .await?;
         }
+        // Its wrapper is gone and saved nothing, so the stop saves its agent
+        // for `shoal resume` before the execution goes.
+        (self.save_unreported_stop(execution, &EndCause::UserStop)).await?;
         self.forget_execution(daemon, &execution.id).await
     }
 

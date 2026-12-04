@@ -292,23 +292,46 @@ impl Agents {
         }))
     }
 
+    /// Save the agent `execution` ran, which a stop for `cause` ended
+    /// without its wrapper reporting it, for `shoal resume`, unless it saved
+    /// something already.
+    pub(crate) async fn save_unreported_stop(
+        &self,
+        execution: &Execution,
+        cause: &EndCause,
+    ) -> Result<()> {
+        if self.saved_of(&execution.id).await?.is_some() {
+            return Ok(());
+        }
+        match self.unsaved_agent_record(execution, cause).await? {
+            Some(record) => self.save_for_resume(execution, record).await,
+            None => Ok(()),
+        }
+    }
+
+    /// Save `record` of the agent `execution` ran, whose wrapper ended
+    /// without saving it, for `shoal resume` alone: the daemon cannot tell
+    /// that end from its user quitting the agent.
+    async fn save_for_resume(&self, execution: &Execution, record: Record) -> Result<()> {
+        let (space, id) = (execution.space_id.clone(), execution.id.clone());
+        let place = execution.origin.clone();
+        let inherited = self.config.inherited().clone();
+        (self.write_saved(move |tx| {
+            let ended = (place, &inherited);
+            let follow_ups = earlier_boot::save_ended(tx, (&space, &id), ended, record, false)?;
+            Ok(((), follow_ups))
+        }))
+        .await
+    }
+
     async fn forget_stopped_agent(
         &self,
         daemon: &dyn Daemon,
         interrupted: &Interrupted,
     ) -> Result<()> {
         if !interrupted.saved {
-            let execution = &interrupted.execution;
-            let (space, id) = (execution.space_id.clone(), execution.id.clone());
-            let (place, record) = (execution.origin.clone(), interrupted.record.clone());
-            let inherited = self.config.inherited().clone();
-            (self.write_saved(move |tx| {
-                let ended = (place, &inherited);
-                // Its wrapper ended unreported, perhaps as its user quit it.
-                let follow_ups = earlier_boot::save_ended(tx, (&space, &id), ended, record, false)?;
-                Ok(((), follow_ups))
-            }))
-            .await?;
+            let record = interrupted.record.clone();
+            self.save_for_resume(&interrupted.execution, record).await?;
         }
         self.keep_stopped_turn(&interrupted.execution.id, None)
             .await;
