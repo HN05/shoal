@@ -81,13 +81,21 @@ class RenumberTests(unittest.TestCase):
                 "-- At migration 378, which adds it:\n"
                 'include_str!("migrations/0378_b.sql")\n'
                 "-- At migration 300, 377 rows: 377\n")
-        renumbered = numbers.renumbered_citations(text, {377: 380, 378: 381})
+        renumbered = numbers.renumbered_citations(text, {"core": {377: 380, 378: 381}}, "core")
         self.assertEqual(renumbered,
                          "//! Migrations 380 and 381: a column.\n"
                          "migrate_until(&mut db, 380)?;\nmigrated_to(381)?;\n"
                          "-- At migration 381, which adds it:\n"
                          'include_str!("migrations/0381_b.sql")\n'
                          "-- At migration 300, 380 rows: 377\n")
+
+    def test_a_citation_that_names_its_schema_takes_that_schema_s_number(self):
+        schemas = {"core": {2: 4}, "hub": {2: 3}, "daemon-base": {}}
+        text = ("-- At hub migration 2\n-- At core migration 2\n-- At migration 2\n"
+                "-- At daemon-base migration 2\nmigrate_to(&mut db, &SCHEMA, 2)?;\n")
+        self.assertEqual(numbers.renumbered_citations(text, schemas, "hub"),
+                         "-- At hub migration 3\n-- At core migration 4\n-- At migration 3\n"
+                         "-- At daemon-base migration 2\nmigrate_to(&mut db, &SCHEMA, 3)?;\n")
 
 
 class MergeTests(unittest.TestCase):

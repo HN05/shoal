@@ -580,11 +580,15 @@ with a migration sample one set, so every JSON column has its pin.
 
 Each migration takes the next number of its schema, so two branches that
 each add one to the same schema conflict. `scripts/renumber_migrations.py`
-rebases a branch onto the default branch instead of `git rebase`: it numbers
-the branch's core migrations after the default branch's latest, merges the
-migration list, and writes `schema.sql` anew in each commit that changes the
-migrations. It refuses a branch that changed one of the default branch's
-migrations, or whose migrations are not the list's tail.
+rebases a branch onto the default branch instead of `git rebase`, for every
+schema the branch adds migrations to. It numbers the branch's migrations of
+each schema after the default branch's latest of that schema, merges each
+migration list, and writes a schema's `schema.sql` anew in each commit that
+changes its migrations. A number a file cites follows its migration: the
+schema the citation names, as in `-- At hub migration 23`, else that of the
+package the file lies in, else core's. The script refuses a branch that
+changed one of the default branch's migrations, or whose migrations are not
+the tail of their list.
 
 One floor release records the version of each schema. The store refuses,
 unchanged, a database below a schema's floor, naming the release to start

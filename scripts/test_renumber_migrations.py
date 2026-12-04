@@ -6,24 +6,30 @@ import tempfile
 import unittest
 
 import isolated_git
-from test_migration_numbers import listing
+from test_migration_numbers import listing, schema_listing
 
 SCRIPT = Path(__file__).resolve().parent / "renumber_migrations.py"
-LIST = "crates/shoal-store/src/migrations.rs"
-DIRECTORY = "crates/shoal-store/src/migrations"
-CITING = "crates/shoal-store/src/migrations/tests/branch.rs"
+STORE = "crates/shoal-store"
+HUB = "crates/shoal-hub"
+LIST = f"{STORE}/src/migrations.rs"
+DIRECTORY = f"{STORE}/src/migrations"
+HUB_LIST = f"{HUB}/src/migrations.rs"
+HUB_DIRECTORY = f"{HUB}/src/migrations"
+CITING = f"{DIRECTORY}/tests/branch.rs"
 
-# Stands in for cargo's schema test: the schema is the migrations' files in
-# list order, which `SHOAL_WRITE_SCHEMA` writes and a plain run checks.
+# Stands in for cargo's schema test of the package `-p` names: the schema is
+# the migrations' files in list order, which `SHOAL_WRITE_SCHEMA` writes and
+# a plain run checks.
 FAKE_CARGO = f"""#!{sys.executable}
 import os, re, sys
-listed = open("{LIST}").read()
+package = "crates/" + sys.argv[sys.argv.index("-p") + 1]
+listed = open(package + "/src/migrations.rs").read()
 schema = "\\n".join(re.findall(r'include_str!\\("migrations/([^"]+)"\\)', listed)) + "\\n"
+generated = package + "/src/migrations/schema.sql"
 if os.environ.get("SHOAL_WRITE_SCHEMA"):
-    open("{DIRECTORY}/schema.sql", "w").write(schema)
-sys.exit(0 if open("{DIRECTORY}/schema.sql").read() == schema else 1)
+    open(generated, "w").write(schema)
+sys.exit(0 if open(generated).read() == schema else 1)
 """
-
 
 class RenumberTests(unittest.TestCase):
     def setUp(self):
@@ -44,6 +50,7 @@ class RenumberTests(unittest.TestCase):
         for name, value in (("user.name", "Test"), ("user.email", "test@example.com")):
             self.git("config", name, value)
         self.write("Cargo.toml", '[workspace.package]\nedition = "2024"\n')
+        self.write_schema(HUB, [], name="hub")
         self.commit_migrations([(1, "a")], "Add migration 1")
         self.git("checkout", "-q", "-b", "branch")
         self.git("checkout", "-q", "main")
@@ -60,14 +67,26 @@ class RenumberTests(unittest.TestCase):
     def read(self, path):
         return (self.repository / path).read_text()
 
-    def commit_migrations(self, migrations, message, extra=None):
-        """Commit a list of (number, name) migrations, their files and the
-        schema they make, with `extra` files."""
-        self.write(LIST, listing([(number, name, "None") for number, name in migrations]))
-        for number, name in migrations:
-            self.write(f"{DIRECTORY}/{number:04d}_{name}.sql", f"-- {name}\n")
-        self.write(f"{DIRECTORY}/schema.sql",
-                   "".join(f"{number:04d}_{name}.sql\n" for number, name in migrations))
+    def write_schema(self, package, migrations, name="core"):
+        """Write the list of (number, name) migrations of the schema
+        `package` declares, their files and the schema they make."""
+        entries = [(number, migration, "None") for number, migration in migrations]
+        self.write(f"{package}/src/migrations.rs",
+                   listing(entries) if name == "core" else schema_listing(name, entries))
+        for number, migration in migrations:
+            self.write(f"{package}/src/migrations/{number:04d}_{migration}.sql",
+                       f"-- {migration}\n")
+        self.write(f"{package}/src/migrations/schema.sql",
+                   "".join(f"{number:04d}_{migration}.sql\n" for number, migration in migrations)
+                   or "\n")
+
+    def commit_migrations(self, migrations, message, extra=None, hub=None):
+        """Commit core's list of (number, name) migrations, and the hub's
+        when given, with their files, the schemas they make and `extra`
+        files."""
+        self.write_schema(STORE, migrations)
+        if hub is not None:
+            self.write_schema(HUB, hub, name="hub")
         for path, text in (extra or {}).items():
             self.write(path, text)
         self.git("add", "-A")
@@ -105,6 +124,51 @@ class RenumberTests(unittest.TestCase):
         # Each commit holds the schema its migrations make.
         self.assertEqual(self.git("show", f"HEAD~1:{DIRECTORY}/schema.sql"),
                          self.read(f"{DIRECTORY}/schema.sql"))
+
+    def test_a_branch_adding_to_core_and_the_hub_renumbers_each_in_its_own_sequence(self):
+        self.commit_migrations([(1, "a")], "Add the hub's first migration", hub=[(2, "a")])
+        self.git("branch", "-f", "branch")
+        self.commit_migrations([(1, "a"), (2, "main"), (3, "later")], "Add main's migrations",
+                               hub=[(2, "a"), (3, "main")])
+        self.git("checkout", "-q", "branch")
+        hub_citing = f"{HUB_DIRECTORY}/tests/branch.rs"
+        self.commit_migrations(
+            [(1, "a"), (2, "branch")], "Add the branch's migrations", hub=[(2, "a"), (3, "branch")],
+            extra={hub_citing: "//! Migration 3: the hub's.\nmigrate_to(&mut db, &SCHEMA, 3)?;\n",
+                   CITING: "-- At migration 2\n-- At hub migration 3\n"})
+
+        result = self.renumber("main")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD~1"), self.git("rev-parse", "main"))
+        self.assertEqual(self.read(LIST), listing([(1, "a", "None"), (2, "main", "None"),
+                                                   (3, "later", "None"), (4, "branch", "None")]))
+        self.assertEqual(self.read(HUB_LIST),
+                         schema_listing("hub", [(2, "a", "None"), (3, "main", "None"),
+                                                (4, "branch", "None")]))
+        self.assertEqual(self.read(f"{DIRECTORY}/schema.sql"),
+                         "0001_a.sql\n0002_main.sql\n0003_later.sql\n0004_branch.sql\n")
+        self.assertEqual(self.read(f"{HUB_DIRECTORY}/schema.sql"),
+                         "0002_a.sql\n0003_main.sql\n0004_branch.sql\n")
+        self.assertEqual(self.read(f"{HUB_DIRECTORY}/0004_branch.sql"), "-- branch\n")
+        self.assertEqual(self.read(hub_citing),
+                         "//! Migration 4: the hub's.\nmigrate_to(&mut db, &SCHEMA, 4)?;\n")
+        self.assertEqual(self.read(CITING), "-- At migration 4\n-- At hub migration 4\n")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_a_subsystem_list_that_starts_empty_takes_both_sides_first_migrations(self):
+        self.commit_migrations([(1, "a")], "Add the hub's first migration", hub=[(2, "main")])
+        self.git("checkout", "-q", "branch")
+        self.commit_migrations([(1, "a")], "Add the branch's hub migration", hub=[(2, "branch")])
+
+        result = self.renumber("main")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.read(HUB_LIST),
+                         schema_listing("hub", [(2, "main", "None"), (3, "branch", "None")]))
+        self.assertEqual(self.read(f"{HUB_DIRECTORY}/schema.sql"),
+                         "0002_main.sql\n0003_branch.sql\n")
+        self.assertFalse((self.repository / f"{HUB_DIRECTORY}/0002_branch.sql").exists())
 
     def test_a_migration_takes_the_file_another_of_the_branch_leaves(self):
         self.commit_migrations([(1, "a"), (2, "main")], "Add main's migration")

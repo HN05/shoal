@@ -22,12 +22,14 @@ REBUILDS = re.compile(r"^(?:const REBUILDS: &\[i64\] =|    rebuilds:)(\s*&\[([\d
 NAME = re.compile(r'^    name: "([\w-]+)",$', re.M)
 INCLUDE = re.compile(r'include_str!\("([^"]+)"\)')
 FILE = re.compile(r"\b(\d{4})_(\w+\.sql)\b")
-# A number a sentence names as a migration: "Migration 377", "migrations
-# 371 and 372", "-- At migration 380".
-PROSE = re.compile(r"\b([Mm]igrations?\s+)(\d+(?:(?:,\s*|,?\s+and\s+)\d+)*)\b")
+# A number a sentence names as a migration, after the name of its schema
+# where it gives one: "Migration 377", "migrations 371 and 372",
+# "-- At hub migration 23".
+PROSE = re.compile(
+    r"\b(?:([a-z][\w-]*)(\s+))?([Mm]igrations?\s+)(\d+(?:(?:,\s*|,?\s+and\s+)\d+)*)\b")
 # A test that migrates to a version: `migrate_until(&mut db, 377)`,
-# `migrated_to(377)`.
-CALL = re.compile(r"\b(migrat\w*\((?:\s*&mut\s+\w+\s*,)?\s*)(\d+)(\s*\))")
+# `migrate_to(&mut db, &SCHEMA, 23)`, `migrated_to(377)`.
+CALL = re.compile(r"\b(migrat\w*\((?:\s*&mut\s+\w+\s*,)?(?:\s*&[\w:]+\s*,)?\s*)(\d+)(\s*\))")
 NUMBER = re.compile(r"\d+")
 
 # What stands for each numbered region of the list, the same on every side
@@ -176,16 +178,26 @@ def renamed_file(path: str, numbers: Mapping[int, int]) -> str:
     return FILE.sub(rename, path)
 
 
-def renumbered_citations(text: str, numbers: Mapping[int, int]) -> str:
-    """`text` with each migration it cites by number or file name, and that
-    `numbers` maps, taking its new number."""
-    def mapped(digits: str) -> str:
+def renumbered_citations(text: str, schemas: Mapping[str, Mapping[int, int]],
+                         default: str) -> str:
+    """`text` with each migration it cites by number or file name taking its
+    new number. `schemas` maps the name of every schema to its renumbering,
+    empty for one that keeps its numbers. A citation that names no schema
+    cites `default`'s."""
+    own = schemas[default]
+
+    def mapped(digits: str, numbers: Mapping[int, int]) -> str:
         return str(numbers.get(int(digits), int(digits)))
 
-    text = renamed_file(text, numbers)
-    text = PROSE.sub(lambda m: m.group(1) + NUMBER.sub(lambda n: mapped(n.group(0)), m.group(2)),
-                     text)
-    return CALL.sub(lambda m: m.group(1) + mapped(m.group(2)) + m.group(3), text)
+    def prose(match: re.Match) -> str:
+        name, space, word, cited = match.groups()
+        numbers = schemas[name] if name in schemas else own
+        cited = NUMBER.sub(lambda n: mapped(n.group(0), numbers), cited)
+        return (f"{name}{space}" if name else "") + word + cited
+
+    text = renamed_file(text, own)
+    text = PROSE.sub(prose, text)
+    return CALL.sub(lambda m: m.group(1) + mapped(m.group(2), own) + m.group(3), text)
 
 
 def merged(base: str, ours: str, theirs: str, merge_text: MergeText,
