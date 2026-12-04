@@ -89,11 +89,11 @@ async fn item_space(ctx: &Context, item: &SpaceItem) -> Result<SpaceId> {
     match choice(item, found.spaces, ctx.interactive())? {
         Choice::One(id) => Ok(id),
         Choice::Pick(spaces) => {
-            let offers = match &ctx.acting {
-                Some(acting) => Offers::of(ctx, acting).await,
-                None => Offers::default(),
+            let (offers, here) = match &ctx.acting {
+                Some(acting) => (Offers::of(ctx, acting).await, acting.acts_here()),
+                None => (Offers::default(), false),
             };
-            let offered = offered(spaces, &offers);
+            let offered = offered(spaces, &offers, here);
             ensure!(
                 !offered.is_empty(),
                 "{item} selects no space this command takes"
@@ -142,9 +142,16 @@ fn choice(item: &SpaceItem, mut spaces: Vec<FoundSpace>, interactive: bool) -> R
 
 /// The spaces among `spaces` a picker offers, as the daemons judge them by
 /// the command's request: those it takes first, then those it refuses, with
-/// the reason. Those without what it acts on are left out.
-fn offered(spaces: Vec<FoundSpace>, offers: &Offers) -> Vec<(FoundSpace, Option<String>)> {
+/// the reason. Those without what it acts on are left out, and for a
+/// command that acts `here`, in its own process, those of other machines,
+/// which this machine's daemon does not judge.
+fn offered(
+    spaces: Vec<FoundSpace>,
+    offers: &Offers,
+    here: bool,
+) -> Vec<(FoundSpace, Option<String>)> {
     let mut offered: Vec<_> = (spaces.into_iter())
+        .filter(|space| !here || offers.judged(&space.id))
         .filter_map(|space| match offers.shown(&space.id)? {
             Shown::Taken => Some((space, None)),
             Shown::Refused(reason) => Some((space, Some(reason.to_owned()))),

@@ -71,7 +71,7 @@ fn the_picker_leaves_out_spaces_without_what_the_command_acts_on_and_lists_refus
         (id(61), Offer::Accepted),
     ]);
     let spaces = vec![found(52), found(60), found(61), found(70)];
-    let offered = offered(spaces, &Offers::new(judged, None));
+    let offered = offered(spaces, &Offers::new(judged, None), false);
     let numbers: Vec<String> = (offered.iter())
         .map(|(space, _)| space.number.to_string())
         .collect();
@@ -88,4 +88,14 @@ fn the_picker_offers_each_space_by_its_id() {
     let entries = entries(&spaces, Palette::stderr(true));
     let ids: Vec<&str> = entries.iter().map(|(id, _)| id.as_str()).collect();
     assert_eq!(ids, ["space-52", "space-60"]);
+}
+
+#[test]
+fn a_command_that_acts_here_is_offered_only_the_spaces_this_machine_judged() {
+    let judged = HashMap::from([(id(52), Offer::Accepted)]);
+    let offered = offered(vec![found(52), found(60)], &Offers::new(judged, None), true);
+    let numbers: Vec<String> = (offered.iter())
+        .map(|(space, _)| space.number.to_string())
+        .collect();
+    assert_eq!(numbers, ["52"]);
 }

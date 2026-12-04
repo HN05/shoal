@@ -66,6 +66,12 @@ impl Offers {
         Self { judged, elsewhere }
     }
 
+    /// Whether a daemon judged `space`. A command that acts on this
+    /// machine's spaces has only this machine's daemon judge them.
+    pub(super) fn judged(&self, space: &SpaceId) -> bool {
+        self.judged.contains_key(space)
+    }
+
     /// How a picker shows `space`; `None` leaves it out. A space no daemon
     /// judged, as while its machine cannot be asked, is offered.
     pub(super) fn shown(&self, space: &SpaceId) -> Option<Shown<'_>> {
