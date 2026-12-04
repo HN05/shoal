@@ -194,6 +194,9 @@ pub struct Agent {
     /// When Shoal last started typing into its terminal, which makes the
     /// keys it reads then Shoal's, not the user's.
     pub typed_at: Option<crate::time::UnixTime>,
+    /// The stop asked of it that the store could not record, as on a full
+    /// disk, which its wrapper hears all the same. A restart forgets it.
+    pub unrecorded_stop: Option<crate::executions::StopRequest>,
 }
 
 impl Agent {
@@ -391,6 +394,7 @@ impl Agents {
             update_hold: None,
             restarts: Default::default(),
             typed_at: None,
+            unrecorded_stop: None,
         };
         connections
             .with_agents(|agents| agents.insert(id.clone(), agent))
@@ -427,6 +431,7 @@ impl Agents {
             update_hold: None,
             restarts: Default::default(),
             typed_at: None,
+            unrecorded_stop: None,
         };
         (self.executions)
             .with_agents(|agents| agents.insert(id.clone(), agent))
@@ -1102,7 +1107,17 @@ impl Agents {
         log!("{name} stops for {cause} without automatic restore: {error:#}");
         let request = crate::executions::StopRequest::unrecorded(cause);
         let connections = self.executions.connections().await;
-        match self.request_stop(&connections, &stopped.id, &request).await {
+        let asked = match self.request_stop(&connections, &stopped.id, &request).await {
+            Err(error) if connections.is_connected(&stopped.id) => {
+                log!("{name} stops without its stop recorded: {error:#}");
+                (self.executions)
+                    .with_agent(&stopped.id, |agent| agent.unrecorded_stop = Some(request))
+                    .await;
+                connections.ask_to_stop(&stopped.id).await.map(|()| true)
+            }
+            asked => asked,
+        };
+        match asked {
             Ok(true) => {
                 stopped.recorded = false;
                 Some(stopped)

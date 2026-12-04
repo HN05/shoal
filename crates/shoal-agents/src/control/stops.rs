@@ -246,10 +246,14 @@ impl Agents {
     /// delivered before it refuses the restart, so a record beside it is
     /// one that lost and goes.
     pub async fn agent_overload(&self, id: &ExecutionId) -> Option<Protection> {
-        let restarting = (self.executions)
-            .with_agent(id, |agent| agent.restarts.current.is_some())
+        // A stop the store could not record cancels it, as a recorded one
+        // does.
+        let superseded = (self.executions)
+            .with_agent(id, |agent| {
+                agent.restarts.current.is_some() || agent.unrecorded_stop.is_some()
+            })
             .await;
-        if restarting != Some(false) {
+        if superseded != Some(false) {
             return None;
         }
         let execution = id.to_owned();

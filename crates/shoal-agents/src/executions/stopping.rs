@@ -562,17 +562,25 @@ impl Agents {
         Ok(ends)
     }
 
-    /// The stop the daemon asked of execution `id`, if it asked one. One
-    /// the store cannot read is logged, and reads as none.
+    /// The stop the daemon asked of execution `id`, if it asked one: the
+    /// one recorded, else one its agent keeps since the store could not
+    /// record it. One the store cannot read is logged, and reads as none.
     pub async fn stop_request(&self, id: &ExecutionId) -> Option<StopRequest> {
         let execution = id.to_owned();
         let request = (self.store)
             .read(move |db| stop_requests::get(db, &execution))
             .await;
-        request.unwrap_or_else(|error| {
+        let recorded = request.unwrap_or_else(|error| {
             log!("stop request of execution {id} unreadable: {error:#}");
             None
-        })
+        });
+        match recorded {
+            Some(request) => Some(request),
+            None => (self.executions)
+                .with_agent(id, |agent| agent.unrecorded_stop.clone())
+                .await
+                .flatten(),
+        }
     }
 
     pub async fn stop_disconnected(

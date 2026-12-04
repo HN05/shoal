@@ -205,6 +205,33 @@ async fn a_load_stop_the_store_cannot_record_still_stops_the_agent() {
 }
 
 #[tokio::test]
+async fn a_load_stop_the_store_cannot_record_at_all_still_stops_the_agent() {
+    let fixture = Arc::new(Fixture::new().await);
+    let execution = idle_agent(&fixture).await;
+    let id = &execution.plan.id;
+    // The store refuses the stop's record and its request, as on a full
+    // disk.
+    fixture
+        .agents
+        .store
+        .write(|db| {
+            db.execute_batch("DROP TABLE agent_stops; DROP TABLE execution_stop_requests")?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(
+        fixture
+            .agents
+            .stop_for_overload(&*fixture.daemon, crate::overload::Pressure::Memory)
+            .await
+    );
+    assert!(*execution.stop.borrow());
+    let request = fixture.agents.stop_request(id).await.unwrap();
+    assert_eq!(request.save, crate::executions::Save::Everything);
+}
+
+#[tokio::test]
 async fn a_stop_recorded_beside_a_restart_leaves_the_restart_its_stop() {
     let fixture = Arc::new(Fixture::new().await);
     let execution = idle_agent(&fixture).await;
