@@ -20,9 +20,10 @@ const PACKED: [EntryClass; 2] = [EntryClass::Journal, EntryClass::Edit];
 
 const DAY: i64 = 24 * 60 * 60;
 
-/// The bytes of bodies a block takes before a day's next entry starts
-/// another. A smaller block costs a read of a few entries less to
-/// decompress; a larger one compresses little better.
+/// The bytes a block's entries take, as [`Packed::encoded_size`] counts
+/// them, before a day's next entry starts another. A smaller block costs a
+/// read of a few entries less to decompress; a larger one compresses little
+/// better.
 pub(super) const FILLED_AT: usize = 4 << 20;
 
 /// The entries of one stream on one UTC day, which one write packs.
@@ -72,13 +73,12 @@ pub(super) fn packed_before(now: UnixTime) -> UnixTime {
 }
 
 /// `entries`, in sequence order, split into blocks: each takes entries
-/// until the next would take its bodies past [`FILLED_AT`], and at least
-/// one.
+/// until the next would take it past [`FILLED_AT`], and at least one.
 pub(super) fn split(entries: Vec<Packed>) -> Vec<Vec<Packed>> {
     let mut blocks: Vec<Vec<Packed>> = Vec::new();
     let mut filled = 0;
     for entry in entries {
-        let size = entry.body.len();
+        let size = entry.encoded_size();
         match blocks.last_mut() {
             Some(block) if filled + size <= FILLED_AT => block.push(entry),
             _ => {

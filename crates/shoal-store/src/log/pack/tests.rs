@@ -85,16 +85,21 @@ fn packing_stops_at_the_start_of_the_day_the_resume_window_begins_in() {
     assert_eq!(packed_before(at(30 * DAY - 1)), at(28 * DAY));
 }
 
-/// An entry whose body takes `size` bytes.
+/// An entry of a thread that takes `size` bytes in a block, as
+/// [`Packed::encoded_size`] counts them, or more when its header alone
+/// takes more.
 fn sized(sequence: i64, size: usize) -> Packed {
-    Packed {
+    let mut entry = Packed {
         sequence: Sequence::new(sequence),
-        at: at(0),
+        at: at(NOW),
         kind: None,
         key: None,
-        thread: None,
-        body: ByteBuf::from(vec![0; size]),
-    }
+        thread: Some(i64::MAX),
+        body: ByteBuf::new(),
+    };
+    let header = entry.encoded_size();
+    entry.body = ByteBuf::from(vec![0; size.saturating_sub(header)]);
+    entry
 }
 
 /// The sequence numbers of each of `blocks`.
@@ -122,8 +127,57 @@ fn an_entry_past_a_block_s_size_takes_a_block_of_its_own() {
     );
 }
 
+#[test]
+fn many_small_entries_fill_blocks_by_their_headers_too() -> Result<()> {
+    let entries: Vec<Packed> = (1..=100_000).map(|sequence| sized(sequence, 0)).collect();
+
+    let blocks = split(entries);
+
+    assert!(blocks.len() > 1, "{} blocks", blocks.len());
+    for block in &blocks {
+        let encoded = rmp_serde::to_vec_named(block)?.len();
+        assert!(
+            encoded <= FILLED_AT,
+            "{} entries encode to {encoded}",
+            block.len()
+        );
+    }
+    Ok(())
+}
+
+/// Any entry a block might hold.
+fn any_entry() -> impl Strategy<Value = Packed> {
+    let text = proptest::option::of("[a-z_]{0,40}");
+    let body = proptest::collection::vec(any::<u8>(), 0..300);
+    (
+        any::<i64>(),
+        any::<i64>(),
+        text.clone(),
+        text,
+        proptest::option::of(any::<i64>()),
+        body,
+    )
+        .prop_map(|(sequence, at, kind, key, thread, body)| Packed {
+            sequence: Sequence::new(sequence),
+            at: UnixTime::from_seconds(at),
+            kind,
+            key,
+            thread,
+            body: ByteBuf::from(body),
+        })
+}
+
 proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
+
+    #[test]
+    fn a_block_encodes_to_no_more_than_its_entries_count(
+        entries in proptest::collection::vec(any_entry(), 1..8),
+    ) {
+        let counted: usize = entries.iter().map(Packed::encoded_size).sum();
+        let encoded = rmp_serde::to_vec_named(&entries).unwrap().len();
+        prop_assert!(encoded <= counted, "{encoded} bytes, counted {counted}");
+    }
 
     #[test]
     fn blocks_hold_every_entry_in_order_and_fill_only_to_their_size(
@@ -136,7 +190,7 @@ proptest! {
         let flat: Vec<i64> = split_sequences(&blocks).concat();
         prop_assert_eq!(flat, (1..=sizes.len() as i64).collect::<Vec<_>>());
         for block in &blocks {
-            let filled: usize = block.iter().map(|entry| entry.body.len()).sum();
+            let filled: usize = block.iter().map(Packed::encoded_size).sum();
             prop_assert!(!block.is_empty());
             prop_assert!(block.len() == 1 || filled <= FILLED_AT, "{} entries fill {filled}", block.len());
         }

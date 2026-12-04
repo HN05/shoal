@@ -13,11 +13,16 @@ use super::{
 };
 use crate::Write;
 
-/// The most bytes a block's frame holds once decompressed. A block takes
-/// entries until the next would take it past [`super::pack::FILLED_AT`],
-/// so a larger one holds a single entry: a body of at most
-/// [`bodies::LARGEST`], with a header far smaller.
+/// The most bytes a block's frame holds once decompressed, which a write
+/// refuses to pass and a read refuses to allocate. A block takes entries
+/// until the next would take it past [`super::pack::FILLED_AT`], so a
+/// larger one holds a single entry: a body of at most [`bodies::LARGEST`],
+/// with a header far smaller.
 const LARGEST: usize = 2 * bodies::LARGEST;
+
+/// The most bytes an entry's MessagePack takes in a block beyond its body,
+/// kind and key: the field names, the numbers and the lengths.
+const HEADER_BYTES: usize = 96;
 
 /// The entries of one space and class, which a block holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +44,14 @@ pub(super) struct Packed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thread: Option<i64>,
     pub body: ByteBuf,
+}
+
+impl Packed {
+    /// The most bytes the entry takes in a block before compression.
+    pub(super) fn encoded_size(&self) -> usize {
+        let text = |text: &Option<String>| text.as_ref().map_or(0, String::len);
+        self.body.len() + text(&self.kind) + text(&self.key) + HEADER_BYTES
+    }
 }
 
 /// A block as its row keeps it.
@@ -195,6 +208,11 @@ impl Framed {
         let dictionary = (dictionaries::current(class))
             .with_context(|| format!("no dictionary compresses {class} entries"))?;
         let packed = rmp_serde::to_vec_named(entries).context("encode a change log block")?;
+        anyhow::ensure!(
+            packed.len() <= LARGEST,
+            "a change log block of {} bytes is larger than a read accepts",
+            packed.len()
+        );
         let at = entries.iter().map(|entry| entry.at);
         Ok(Self {
             first: first.sequence,
