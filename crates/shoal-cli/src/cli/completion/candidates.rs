@@ -226,7 +226,7 @@ pub(super) fn launch_repository(
     }
     for selector in launch.into_iter().flatten() {
         // Space 0, the top level, has no repository.
-        if selector.selects(&SpaceId::root(), SpaceNumber::from(0)) {
+        if selector.selects(&SpaceId::root(), SpaceNumber::new(0)) {
             continue;
         }
         let space = (spaces.iter())
