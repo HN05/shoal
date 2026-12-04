@@ -196,9 +196,9 @@ pub(super) async fn pr(ctx: Context, command: PrCommand) -> Result<i32> {
         }
         PrCommand::Resolve(args) => {
             let ctx = ctx.typed(&args);
-            let yes = args.confirmation.yes;
-            let action = resolve(&ctx, &args.item, args.comment, args.body, yes).await?;
-            act(&ctx, args.item, pr, action, "Thread resolved").await
+            let (mut item, yes) = (args.item, args.confirmation.yes);
+            let action = resolve(&ctx, &mut item, args.comment, args.body, yes).await?;
+            act(&ctx, item, pr, action, "Thread resolved").await
         }
         PrCommand::Unresolve(args) => {
             let ctx = ctx.typed(&args);

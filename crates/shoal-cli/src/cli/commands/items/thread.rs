@@ -1,4 +1,5 @@
 //! `shoal pr reply`, `resolve` and `unresolve`.
+use crate::cli::args::space_arg::SpaceArg;
 use anyhow::{Context as _, Result, ensure};
 
 use super::{content::read_body, item_target};
@@ -21,16 +22,21 @@ pub(super) fn reply(comment: CommentId, body: BodyArgs) -> Result<Action> {
 }
 
 /// Resolving the thread of `comment`, after replying with the body given.
-/// Without one, it first asks unless `confirmed`.
+/// Without one, it first asks unless `confirmed`. The space an issue or PR
+/// selects is resolved once in `item`, so the action uses the space the
+/// question read.
 pub(super) async fn resolve(
     ctx: &Context,
-    item: &ItemSelector,
+    item: &mut ItemSelector,
     comment: CommentId,
     body: BodyArgs,
     confirmed: bool,
 ) -> Result<Action> {
     let reply = read_body(body)?;
     if reply.is_none() && !confirmed {
+        item.space = ui::maybe_space_of(ctx, item.space.take())
+            .await?
+            .map(SpaceArg::from);
         confirm_unanswered(ctx, item, comment).await?;
     }
     Ok(thread(comment, reply, Some(true)))
