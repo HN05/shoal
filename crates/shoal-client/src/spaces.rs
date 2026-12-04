@@ -148,3 +148,6 @@ pub fn status(space: SpaceSelector) -> Prepared<StatusAnswer> {
 pub fn enter(space: SpaceSelector) -> Prepared<Box<Space>> {
     Prepared::new(SpaceMethod::EnterSpace { space })
 }
+
+#[cfg(test)]
+mod tests;

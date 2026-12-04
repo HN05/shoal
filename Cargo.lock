@@ -3352,6 +3352,7 @@ name = "shoal-client"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "proptest",
  "schemars",
  "serde",
  "serde_json",

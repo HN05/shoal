@@ -7,7 +7,8 @@ use shoal_refs::test_support::commit;
 
 use crate::{
     item_numbers::ItemNumber,
-    model::{Completion, HandedBack},
+    model::{Completion, HandedBack, Head, Space, SpaceTask, StartingCommit},
+    state::WorkspaceState,
 };
 
 /// Any completion, with a few files handed back at most.
@@ -31,6 +32,47 @@ pub fn item_number() -> impl Strategy<Value = ItemNumber> {
     (any::<u32>(), any::<u32>()).prop_map(|(space, item)| ItemNumber {
         space: SpaceNumber::new(space),
         item,
+    })
+}
+
+/// Any space of the four a record holds: one without a repository, one in a
+/// repository without a worktree, a task's space, and one with a worktree,
+/// on a branch or at a commit, in any state.
+pub fn space() -> impl Strategy<Value = Space> {
+    let path = std::path::Path::new("/work/space");
+    prop_oneof![
+        Just(super::chat("root", None, "orchestrate", path)),
+        Just(super::chat("talk", Some("repo"), "chat", path)),
+        Just(SpaceTask::SeedBuild).prop_map(move |task| {
+            let mut space = super::chat("seed", Some("repo"), "worker", path);
+            space.instead.task = Some(task);
+            space
+        }),
+        worktree_space(),
+    ]
+}
+
+/// A space with a worktree, whose head, state and setup vary.
+fn worktree_space() -> impl Strategy<Value = Space> {
+    let head = prop_oneof![
+        "[a-z]{1,8}".prop_map(|branch| Head::Branch(branch.as_str().into())),
+        commit().prop_map(|commit| Head::Commit(StartingCommit {
+            commit,
+            made_for: None,
+        })),
+    ];
+    let state = proptest::sample::select(WorkspaceState::ALL);
+    let builds_on = option::of(1..1000_u64);
+    (head, state, any::<bool>(), builds_on).prop_map(|(head, state, setup_skipped, builds_on)| {
+        let path = std::path::Path::new("/work/fix");
+        let mut workspace = super::workspace("fix", "repo", "fix", path);
+        let worktree = &mut workspace.repository.worktree;
+        (worktree.head, worktree.state) = (head, state);
+        (worktree.setup_skipped, worktree.builds_on) = (
+            setup_skipped,
+            builds_on.map(crate::forge::numbers::PullNumber::new),
+        );
+        Space::from(workspace)
     })
 }
 
