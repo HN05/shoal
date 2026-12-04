@@ -528,6 +528,9 @@ restart at its step. One that reattaches still running the agent, without the
 stop, lets the restart begin again. A restart whose wrapper finished before
 the previous daemon started the new wrapper gets one from the next.
 
+`crates/shoal-agents/specs/restarts.qnt` models these steps across daemon
+restarts.
+
 Lists, status and `shoal restart --cancel` take only a restart not begun yet.
 
 ### A newer restart
