@@ -1035,10 +1035,14 @@ fn issues_complete_only_for_the_repository_the_command_targets() {
         Some("other".into())
     );
     assert_eq!(named("shoal start other --issue "), Some("other".into()));
-    // An item's URL names no repository by name.
+    // A repository's URL or an item's link names its repository.
     assert_eq!(
-        named("shoal start https://forge.example/o/r/pulls/3 --issue "),
-        None
+        named("shoal create https://github.com/o/b --issue "),
+        Some("https://github.com/o/b".into())
+    );
+    assert_eq!(
+        named("shoal start https://github.com/o/b/pull/3 --issue "),
+        Some("https://github.com/o/b".into())
     );
     assert_eq!(named("shoal create --issue "), None);
     let own = RepositoryId::from("own");

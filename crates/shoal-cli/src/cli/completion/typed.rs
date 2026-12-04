@@ -16,6 +16,7 @@ use crate::{
     agent::Agent, cli::ui::Acting, client::connection::CommandPaths, env, paths::Paths,
     scoping::Scoping,
 };
+use shoal_protocol::launches::StartTarget;
 use shoal_protocol::space_names::SpaceSelector;
 
 #[derive(Default)]
@@ -192,12 +193,20 @@ pub(super) fn typed_acting(words: &[OsString]) -> Option<Acting> {
 }
 
 /// The repository `matches` names: `--repo`, else a repository argument,
-/// which for `start` and `create` may instead be an item's URL.
+/// which for `start` and `create` is a target that names it, as a
+/// repository's name or URL or an item's link does.
 fn named_repository(matches: &clap::ArgMatches) -> Option<String> {
     let start_target = || {
-        let mut raw = matches.try_get_raw("repository").ok().flatten()?;
-        let value = raw.next()?.to_str()?;
-        (!value.contains("://")).then(|| value.to_owned())
+        let target = matches
+            .try_get_one::<StartTarget>("repository")
+            .ok()
+            .flatten()?;
+        match target {
+            StartTarget::Repository(name) | StartTarget::Number(name) => Some(name.clone()),
+            linked => linked
+                .linked_repository()
+                .map(|forge| forge.repository_url()),
+        }
     };
     (value(matches, "repository_override"))
         .or_else(|| value(matches, "repository"))
