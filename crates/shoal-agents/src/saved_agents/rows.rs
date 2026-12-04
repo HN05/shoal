@@ -189,17 +189,17 @@ fn executions_in(
 
 /// Those of `executions` whose saved work in `space` an agent's start may
 /// take: what a restore claimed, what a restore the agent queue holds
-/// restores, and, for a start whose caller may restore the space, what no
-/// claim holds, as long as an agent saved so still has the `narrowing` the
-/// start runs with. A start names no other's, as only a restore takes
-/// saved work. Refuses an unclaimed agent whose permissions changed since
-/// its restore read them, as once a daemon restart released the claim:
-/// that change waits for the next resume.
+/// restores, and, for a start whose caller may restore the space, what
+/// no claim holds (`unclaimed`). A start names no other's, as only a
+/// restore takes saved work. Refuses a saved agent whose permissions are
+/// no longer the `narrowing` the starting agent runs with, as once a
+/// daemon restart released its claim and a change landed before another
+/// resume claimed it again: that change waits for the next resume.
 pub fn restored_by_start(
     db: &Connection,
     space: &SpaceId,
     executions: &[ExecutionId],
-    unclaimed: Option<&PermissionsConfig>,
+    (narrowing, unclaimed): (Option<&PermissionsConfig>, bool),
 ) -> Result<Vec<ExecutionId>> {
     let queued = crate::queue::store::restoring(db)?;
     let queues = |execution: &ExecutionId| {
@@ -211,14 +211,10 @@ pub fn restored_by_start(
         let Some(saved) = read(db, execution)?.filter(|saved| saved.space == *space) else {
             continue;
         };
-        if saved.claim.is_some() || queues(execution) {
-            taken.push(execution.clone());
+        if !(saved.claim.is_some() || queues(execution) || unclaimed) {
             continue;
         }
-        let Some(narrowing) = unclaimed else {
-            continue;
-        };
-        if let Some(agent) = saved.agent() {
+        if let (Some(agent), Some(narrowing)) = (saved.agent(), narrowing) {
             ensure!(
                 agent.narrowing == *narrowing,
                 "the permissions of what execution {execution} saved changed since its restore read them"

@@ -342,18 +342,23 @@ fn a_start_takes_only_what_a_restore_holds() -> Result<()> {
     let _ = claim(&tx, &DaemonRun::new(), &claimed)?;
 
     let named = [claimed.clone(), unclaimed.clone()];
-    let held = restored_by_start(&tx, &space, &named, None)?;
+    let held = restored_by_start(&tx, &space, &named, (None, false))?;
     assert_eq!(held, std::slice::from_ref(&claimed));
     // A start whose caller may restore the space takes what no claim holds,
     // as once a daemon restart released its resume's claim, while its
     // permissions are the ones the start runs with.
     let same = PermissionsConfig::default();
     assert_eq!(
-        restored_by_start(&tx, &space, &named, Some(&same))?,
+        restored_by_start(&tx, &space, &named, (Some(&same), true))?,
         [claimed, unclaimed.clone()]
     );
     let change = PermissionChange::assigned("push=direct")?;
     let _ = change_permission(&tx, &unclaimed, &change)?;
-    assert!(restored_by_start(&tx, &space, &named, Some(&same)).is_err());
+    assert!(restored_by_start(&tx, &space, &named, (Some(&same), true)).is_err());
+    // A claimed one is checked too, as another resume may have claimed it
+    // after the change.
+    let claimed_again = [unclaimed.clone()];
+    let _ = claim(&tx, &DaemonRun::new(), &unclaimed)?;
+    assert!(restored_by_start(&tx, &space, &claimed_again, (Some(&same), false)).is_err());
     Ok(())
 }
