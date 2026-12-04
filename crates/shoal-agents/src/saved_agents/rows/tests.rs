@@ -343,3 +343,26 @@ fn an_execution_that_goes_releases_the_claim_its_restore_held() -> Result<()> {
     assert!(!kept[0].claimed);
     Ok(())
 }
+
+#[test]
+fn a_start_takes_only_what_a_restore_holds() -> Result<()> {
+    let mut db = migrated_with(crate::migrations::TESTED)?;
+    let tx = write(&mut db)?;
+    let space = SpaceId::from("space");
+    seeds::bare_space(&tx, &space)?;
+    let (claimed, unclaimed) = (ExecutionId::from("claimed"), ExecutionId::from("unclaimed"));
+    for execution in [&claimed, &unclaimed] {
+        let _ = save_agent(
+            &tx,
+            (&space, execution),
+            record(Stage::Stopped, None),
+            None,
+            at(1),
+        )?;
+    }
+    let _ = claim(&tx, &DaemonRun::new(), &claimed)?;
+
+    let named = [claimed.clone(), unclaimed];
+    assert_eq!(restored_by_start(&tx, &space, &named)?, [claimed]);
+    Ok(())
+}

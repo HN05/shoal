@@ -146,6 +146,15 @@ impl Agents {
         .await
     }
 
+    /// Claim what `execution` saved, as a restore does before its agent
+    /// starts.
+    pub async fn claim_saved_for_test(&self, execution: &ExecutionId) -> Result<()> {
+        let (run, execution) = (self.claims.run().clone(), execution.clone());
+        (self.store)
+            .write(move |tx| rows::claim(tx, &run, &execution).map(drop))
+            .await
+    }
+
     /// Forget what `executions` saved, as a restore that took it does.
     pub async fn forget_saved_for_test(&self, executions: &[ExecutionId]) -> Result<()> {
         for execution in executions {

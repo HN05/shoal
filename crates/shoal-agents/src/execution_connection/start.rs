@@ -141,6 +141,7 @@ async fn record_child(
     let (killed, follow_ups) = (agents.store)
         .write(move |tx| {
             crate::executions::record_child(tx, &*records, &execution, identity, group_id)?;
+            let restored_from = rows::restored_by_start(tx, &space, &restored_from)?;
             let mut killed = false;
             for restored in &restored_from {
                 killed |= crate::oom_kills::count_saved_kill(tx, &space, restored)?;

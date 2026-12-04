@@ -648,6 +648,8 @@ async fn exit_before_reporting(
     ));
     let mut wrapper_side = BufReader::new(client);
     let _: Response = protocol::read_buffered(&mut wrapper_side).await.unwrap();
+    // The restore that starts it claimed it first.
+    manager.agents.claim_saved_for_test(&saved).await.unwrap();
     let started = ExecutionEvent::Started {
         child: None,
         group_id: wrapper.pid,

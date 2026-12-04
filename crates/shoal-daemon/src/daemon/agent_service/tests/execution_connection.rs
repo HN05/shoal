@@ -818,6 +818,8 @@ async fn running_agent_from(
             .seed_saved_json(&workspace.id, &stopped, record))
         .await
         .unwrap();
+        // The restore that starts it claimed it first.
+        manager.agents.claim_saved_for_test(&stopped).await.unwrap();
         restored_from.push(stopped);
     }
     let started = ExecutionEvent::Started {
