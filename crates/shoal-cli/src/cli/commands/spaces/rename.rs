@@ -29,6 +29,43 @@ impl LeafCommand for RenameArgs {
     type Output = Renamed;
 }
 
+/// What `shoal rename`'s arguments ask for.
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate::cli::commands) enum Asked {
+    /// Name the space given, else the one this runs in.
+    Rename {
+        space: Option<SpaceArg>,
+        name: String,
+    },
+    /// Pick a space, then ask for its name.
+    Pick,
+    /// Ask the space's agent to name it.
+    Request(Option<SpaceArg>),
+}
+
+/// A name renames the space. Without one, only a bare rename picks a space;
+/// otherwise its agent is asked. With --request a lone argument is the
+/// space, which --pr and --issue refuse as they refuse the space argument.
+pub(in crate::cli::commands) fn asked(args: RenameArgs) -> Result<Asked> {
+    let RenameArgs {
+        space,
+        by_item,
+        name,
+        request,
+    } = args;
+    Ok(match (space, name, request) {
+        (space, Some(name), false) => Asked::Rename {
+            space: by_item.or(space)?,
+            name,
+        },
+        (None, None, false) if by_item.is_empty() => Asked::Pick,
+        (space, name, _) => {
+            let named = name.map(|name| SpaceArg::parse(&name)).transpose()?;
+            Asked::Request(by_item.or(named.or(space))?)
+        }
+    })
+}
+
 pub(in crate::cli::commands) async fn rename(
     ctx: &CommandContext<RenameArgs>,
     space: Option<SpaceArg>,
@@ -199,3 +236,6 @@ async fn chosen_space(
     }
     ui::select_space(ctx, space, Fallback::CurrentDirectory(acting)).await
 }
+
+#[cfg(test)]
+mod tests;

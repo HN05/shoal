@@ -1,10 +1,7 @@
 use anyhow::Result;
 
 use crate::cli::{
-    args::{
-        space::{RenameArgs, SpaceCommand},
-        space_arg::SpaceArg,
-    },
+    args::space::SpaceCommand,
     commands::{inbox, listing, log, spaces},
     context::Context,
 };
@@ -33,21 +30,10 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SpaceCommand) -
         SpaceCommand::Log(args) => log::run(&ctx.typed(&args), args).await,
         SpaceCommand::Rename(args) => {
             let ctx = ctx.typed(&args);
-            let RenameArgs {
-                space,
-                by_item,
-                name,
-                request,
-            } = args;
-            match (by_item.or(space)?, name, request) {
-                (space, Some(name), false) => spaces::rename(&ctx, space, name).await,
-                (None, None, false) => spaces::rename_picked(&ctx).await,
-                // Otherwise only --request leaves out the name, and its single
-                // argument takes the name's place.
-                (space, name, _) => {
-                    let named = name.map(|name| SpaceArg::parse(&name)).transpose()?;
-                    spaces::request_name(&ctx, named.or(space)).await
-                }
+            match spaces::asked(args)? {
+                spaces::Asked::Rename { space, name } => spaces::rename(&ctx, space, name).await,
+                spaces::Asked::Pick => spaces::rename_picked(&ctx).await,
+                spaces::Asked::Request(space) => spaces::request_name(&ctx, space).await,
             }
         }
     }
