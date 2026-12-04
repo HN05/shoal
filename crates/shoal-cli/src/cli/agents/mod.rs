@@ -14,24 +14,6 @@ use shoal_workers::launch::desktop::{self, App};
 
 pub(in crate::cli) use crate::agents::{installed, names};
 
-/// The agent a start runs under `settings`: the one `named`, else
-/// `agent.default`, else the one a picker picks on a terminal. Without
-/// either, a start off a terminal names none, which the daemon refuses.
-pub(in crate::cli) fn start_agent(
-    ctx: &Context,
-    settings: &Effective,
-    named: Option<Agent>,
-) -> Result<Option<Agent>> {
-    match named.or(settings.agent.default.clone()) {
-        Some(agent) => {
-            ensure_available(&agent, settings, &ctx.env)?;
-            Ok(Some(agent))
-        }
-        None if ctx.interactive() => pick_installed_agent(ctx, settings),
-        None => Ok(None),
-    }
-}
-
 /// Refuse a `model` that the launch of `agent` under `settings` cannot pass
 /// on.
 pub(in crate::cli) fn check_model(
@@ -41,14 +23,6 @@ pub(in crate::cli) fn check_model(
 ) -> Result<()> {
     let resolved = crate::agents::resolve_model(settings, agent, model.clone());
     crate::agents::check_model(settings, agent, &resolved)
-}
-
-/// The picker standing in for a missing `agent.default`: the agents whose
-/// programs are installed.
-fn pick_installed_agent(ctx: &Context, settings: &Effective) -> Result<Option<Agent>> {
-    let search_path = crate::env::inherited_path();
-    let installed = |name: &Agent| installed(name, &settings.launchers, search_path);
-    pick_agent(ctx, settings, installed, None)
 }
 
 /// The picker standing in for a missing reviewer: the agents with a review

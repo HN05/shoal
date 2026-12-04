@@ -8,14 +8,14 @@ use super::start;
 use crate::{
     cli::{args::service::ConfigSetupArgs, context::Context, ui},
     config::{Config, modes},
-    protocol::ConfigTarget,
 };
 use shoal_protocol::launches::{Launch, Setup};
 use shoal_protocol::space_names::SpaceName;
 
-/// The packaged default config is written first when there is none, once the
-/// agent is settled. The chat starts at once, focused beside this terminal
-/// unless `--here`, since the user works with it straight away.
+/// The packaged default config is written first when there is none, and the
+/// daemon settles the agent as it settles every start's. The chat starts at
+/// once, focused beside this terminal unless `--here`, since the user works
+/// with it straight away.
 impl crate::cli::leaf::LeafCommand for ConfigSetupArgs {
     const PATH: &'static [&'static str] = &["config", "setup"];
     type Output = crate::client::output::starts::Started;
@@ -25,19 +25,12 @@ pub(super) async fn start(
     ctx: &CommandContext<ConfigSetupArgs>,
     mut args: ConfigSetupArgs,
 ) -> Result<i32> {
-    // Chosen before the config is written, so a refused agent leaves none.
-    let settings = shoal_workers::settings::of(&ctx.paths, ConfigTarget::Global).await?;
-    let agent = crate::cli::agents::start_agent(ctx, &settings, args.agent.take())?;
-    let model = std::mem::take(&mut args.model).into();
-    if let Some(agent) = &agent {
-        crate::cli::agents::check_model(&settings, agent, &model)?;
-    }
     let config = installed_config(ctx)?;
     let launch = Launch {
         setup: Some(Setup::Config),
         name: Some(SpaceName::derive(modes::ModeName::SETUP.as_str(), "chat")),
-        agent,
-        model,
+        agent: args.agent.take(),
+        model: std::mem::take(&mut args.model).into(),
         prompt: Some(subject(&config)),
         task: start::launch_args(args.args)?,
         directory: ui::current_directory()?,
