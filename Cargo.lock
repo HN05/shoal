@@ -3948,6 +3948,7 @@ version = "0.26.0"
 dependencies = [
  "anyhow",
  "base64",
+ "proptest",
  "rmp-serde",
  "rusqlite",
  "schemars",

@@ -140,3 +140,5 @@ fn a_value_rename_changes_the_value_and_the_items_that_match() -> Result<()> {
     assert_eq!(updated(&db)?, [0, 1]);
     Ok(())
 }
+
+mod properties;

@@ -36,6 +36,7 @@ tokio = { workspace = true, features = ["rt", "sync"] }
 zstd.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
 # The store's own tests build `test_support`, which counts statements.
 rusqlite = { workspace = true, features = ["trace"] }
 shoal-core = { workspace = true, features = ["test-support"] }
