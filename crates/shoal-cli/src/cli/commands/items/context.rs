@@ -1,5 +1,6 @@
 //! Where an item command that needs only a repository runs: a workspace, or a
 //! registered checkout.
+use crate::cli::args::space_arg::SpaceArg;
 use anyhow::{Context as _, Result, ensure};
 
 use crate::{
@@ -147,7 +148,7 @@ async fn picked_repository(ctx: &Context) -> Result<ItemContext> {
 /// since `--link` assigns the issue to one.
 pub(in crate::cli::commands) async fn select_open_context(
     ctx: &Context,
-    space: Option<SpaceSelector>,
+    space: Option<SpaceArg>,
     repo: Option<String>,
     acting: &Acting,
 ) -> Result<RepoTarget> {
@@ -164,6 +165,7 @@ pub(in crate::cli::commands) async fn select_open_context(
             repository: repo,
         });
     }
+    let space = ui::maybe_space_of(ctx, space).await?;
     let context = select_space_item_context(ctx, space, None, acting).await?;
     Ok(RepoTarget {
         context: Some(context),

@@ -1,5 +1,6 @@
 //! `shoal convert`.
 use crate::cli::args::create::{ConvertAgentArgs, ConvertChatArgs, ConvertWorkspaceArgs};
+use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::{context::CommandContext, leaf::Prints};
 use anyhow::{Context as _, Result};
 use shoal_refs::BranchName;
@@ -38,7 +39,7 @@ impl crate::cli::leaf::LeafCommand for ConvertAgentArgs {
 
 pub(super) async fn to_workspace(
     ctx: &CommandContext<ConvertWorkspaceArgs>,
-    space: Option<SpaceSelector>,
+    space: Option<SpaceArg>,
     branch: BranchArgs,
     mode: Option<ModeName>,
     agent: AgentChange,
@@ -48,6 +49,7 @@ pub(super) async fn to_workspace(
         shoal_core::git::check_branch_name(branch)?;
     }
     let converting = to_workspace_request(mode.clone(), agent.clone());
+    let space = ui::maybe_space_of(ctx, space).await?;
     let chat = ui::select_space(ctx, space, own_space(ctx, &converting)).await?;
     let issue = match &branch.issue {
         Some(input) => Some(load_issue(ctx, &chat, input).await?),

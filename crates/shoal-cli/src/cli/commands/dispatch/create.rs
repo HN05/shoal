@@ -16,8 +16,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: CreateCommand) 
             ConvertCommand::Workspace(args) => {
                 let ctx = ctx.typed(&args);
                 let change = args.carrying.change(args.agent);
-                let space = ui::maybe_space_of(&ctx, args.space).await?;
-                convert::to_workspace(&ctx, space, args.branch, args.mode, change).await
+                convert::to_workspace(&ctx, args.space, args.branch, args.mode, change).await
             }
             ConvertCommand::Chat(args) => {
                 let ctx = ctx.typed(&args);

@@ -243,8 +243,7 @@ pub(super) async fn issue(ctx: Context, command: IssueCommand) -> Result<i32> {
                 milestone: args.milestone,
                 attachments,
             };
-            let space = ui::maybe_space_of(&ctx, args.space).await?;
-            open_issue(&ctx, space, new, args.repo, args.link).await
+            open_issue(&ctx, args.space, new, args.repo, args.link).await
         }
         IssueCommand::Edit(args) => {
             let ctx = ctx.typed(&args);
