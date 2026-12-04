@@ -62,8 +62,12 @@ impl Agents for Unsaved {
         Agents::ensure_replaceable(&Absent, space)
     }
 
-    fn discard_replaced_agent<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>> {
-        Agents::discard_replaced_agent(&Absent, space)
+    fn hand_over_agent<'a>(
+        &'a self,
+        space: &'a Space,
+        taking: crate::execution::recovery::LastSession,
+    ) -> BoxFuture<'a, Result<()>> {
+        Agents::hand_over_agent(&Absent, space, taking)
     }
 
     fn forget_last_sessions<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {

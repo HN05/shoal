@@ -5,7 +5,7 @@ use anyhow::{Result, bail};
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::execution::recovery::SavedKind;
+use crate::execution::recovery::{LastSession, SavedKind};
 use crate::model::Space;
 use crate::refusal::{Reason, Refusal};
 use shoal_daemon_base::callers::Caller;
@@ -53,11 +53,16 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         replacement: Replacement,
+        taking: Option<LastSession>,
     ) -> Result<()> {
         self.retire_asleep_restores(replacement.restores).await?;
         let selector = SpaceSelector::id(&replacement.space.id);
-        if !self.saved_work(daemon, &selector).await?.is_empty() {
-            self.discard_stopped_agent(daemon, &selector, None).await?;
+        match taking {
+            Some(taking) => (self.hand_over_stopped_agent(daemon, &selector, taking)).await?,
+            None if !self.saved_work(daemon, &selector).await?.is_empty() => {
+                self.discard_stopped_agent(daemon, &selector, None).await?;
+            }
+            None => {}
         }
         // An asleep agent's restore leaves the queue once its record goes.
         self.forget_resolved_restores().await
@@ -65,12 +70,20 @@ impl Agents {
 
     /// Discard the stopped or asleep agent of `space` as a launch that
     /// replaces it does, without queueing one: first stop the wrappers that
-    /// wait to restore it, then hold the queue gate while it goes.
-    pub async fn discard_replaced_worker(&self, daemon: &dyn Daemon, space: &Space) -> Result<()> {
+    /// wait to restore it, then hold the queue gate while it goes. With
+    /// `taking`, save it as the space's last session in the transaction that
+    /// discards the agent.
+    pub async fn discard_replaced_worker(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+        taking: Option<LastSession>,
+    ) -> Result<()> {
         self.stop_asleep_wrappers(daemon, space).await?;
         let _gate = self.claim_admission().await?;
         let replacement = self.plan_replacement(space).await?;
-        self.replace_stopped_worker(daemon, replacement).await
+        self.replace_stopped_worker(daemon, replacement, taking)
+            .await
     }
 
     /// Refuse the scoped `caller` a launch that `replaces` the stopped

@@ -129,6 +129,45 @@ async fn a_switch_to_the_tool_the_space_runs_is_refused() {
     assert!(!restore_queued(&manager, &workspace.id).await);
 }
 
+/// A switch that cannot save the agent taking over discards nothing, as
+/// it saves it in the transaction that discards the agent leaving, so the
+/// space keeps that one to resume.
+#[tokio::test]
+async fn a_switch_that_cannot_save_the_new_agent_keeps_the_old_one() {
+    let (root, manager) = manager().await;
+    manager.publish_config(global_config(TOOLS));
+    let workspace = stopped_workspace(root.path(), &manager).await;
+    // The store refuses the new agent's row, as it does once the disk is
+    // full.
+    (manager.store)
+        .write(|tx| {
+            tx.execute_batch(
+                "CREATE TRIGGER refuse BEFORE INSERT ON saved_work
+                 BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END",
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+
+    let switching = (manager.spaces).convert_agent(
+        &*manager,
+        &selector,
+        None,
+        to("codex", None),
+        Caller::root(),
+    );
+    switching.await.unwrap_err();
+
+    let last = only_last_session(&manager, &workspace.id).await;
+    assert_eq!(
+        (last.agent.name(), last.session.as_ref().map(|s| s.as_str())),
+        ("claude", Some("s1"))
+    );
+    assert!(!restore_queued(&manager, &workspace.id).await);
+}
+
 #[tokio::test]
 async fn a_stopped_agents_work_goes_over_at_once_from_copies_of_its_sessions() {
     let (root, manager) = manager().await;

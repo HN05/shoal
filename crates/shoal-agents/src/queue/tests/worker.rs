@@ -25,7 +25,7 @@ async fn replace(fixture: &Fixture, space: &Space) -> anyhow::Result<()> {
     let agents = &fixture.agents;
     let _gate = agents.claim_admission().await.unwrap();
     let replacement = agents.plan_replacement(space).await?;
-    (agents.replace_stopped_worker(&*fixture.daemon, replacement)).await
+    (agents.replace_stopped_worker(&*fixture.daemon, replacement, None)).await
 }
 
 /// Whether `refused` refuses a worker for the stopped agent it would

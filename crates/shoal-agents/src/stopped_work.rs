@@ -7,7 +7,7 @@ pub use shoal_protocol::executions::DiscardedAgent;
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::execution::recovery::{Saved, SavedExt as _};
+use crate::execution::recovery::{LastSession, Saved, SavedExt as _};
 use crate::model::Space;
 use crate::protocol::SavedAgent;
 use shoal_daemon_base::callers::Caller;
@@ -93,7 +93,7 @@ impl Agents {
             "no stopped agents or commands for this {}",
             space.kind()
         );
-        let executions = self.forget_saved(&space, &saved).await?;
+        let executions = self.forget_saved(&space, &saved, None).await?;
         Ok(DiscardedAgent {
             space: space.name.clone(),
             executions,
@@ -124,7 +124,7 @@ impl Agents {
         };
         let executions = match saved.is_empty() {
             true => Vec::new(),
-            false => self.forget_saved(&space, &saved).await?,
+            false => self.forget_saved(&space, &saved, None).await?,
         };
         if let Some(launch) = &launch {
             self.drop_failed_launch(&launch.id).await?;
@@ -139,7 +139,12 @@ impl Agents {
     /// Forget what `saved` keeps of `space`, refusing a stopped agent whose
     /// execution is still recorded and anything a restore holds, and return
     /// the executions forgotten.
-    async fn forget_saved(&self, space: &Space, saved: &Saved) -> Result<Vec<ExecutionId>> {
+    async fn forget_saved(
+        &self,
+        space: &Space,
+        saved: &Saved,
+        then: Option<LastSession>,
+    ) -> Result<Vec<ExecutionId>> {
         self.release_abandoned_claims().await;
         let executions = self.space_executions(&space.id).await?;
         for agent in &saved.agents {
@@ -151,11 +156,32 @@ impl Agents {
         }
         let (id, ids) = (space.id.clone(), saved.execution_ids());
         (self.write_saved(move |tx| {
-            crate::saved_agents::rows::refuse_claimed(tx, &ids)?;
-            let follow_ups = crate::saved_agents::rows::forget(tx, &id, &ids)?;
+            use crate::saved_agents::rows;
+            rows::refuse_claimed(tx, &ids)?;
+            let mut follow_ups = rows::forget(tx, &id, &ids)?;
+            if let Some(last) = then {
+                let now = crate::time::UnixTime::now();
+                follow_ups = follow_ups.and(rows::save_last_session(tx, &id, last, now)?);
+            }
             Ok((ids, follow_ups))
         }))
         .await
+    }
+
+    /// Discard what the space `selector` names saved, as
+    /// [`Self::discard_stopped_agent`] does, and save `taking` as its last
+    /// session in the same transaction, so a failure discards nothing.
+    pub(crate) async fn hand_over_stopped_agent(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        taking: LastSession,
+    ) -> Result<()> {
+        let space = daemon.spaces().space(selector).await?;
+        let saved = self.saved(&space.id).await?;
+        self.forget_saved(&space, &saved, Some(taking))
+            .await
+            .map(drop)
     }
 
     /// Make `change` to the permissions each of the stopped agents and

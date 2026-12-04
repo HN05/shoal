@@ -119,10 +119,9 @@ impl Spaces {
         })
     }
 
-    /// Stops and discards the leaving agent, then puts `taking` in its place.
-    /// Only saving its last session and recording the handoff follow the
-    /// discard, so the space is left without an agent only when the store
-    /// fails.
+    /// Stops and discards the leaving agent, putting `taking` in its place in
+    /// the transaction that discards it, so a failure keeps the leaving one.
+    /// Only recording the handoff follows.
     async fn carry_out_handoff(
         &self,
         daemon: &dyn Daemon,
@@ -134,8 +133,7 @@ impl Spaces {
             taking,
             sides,
         } = handoff;
-        self.retire_leaving(daemon, &space).await?;
-        daemon.agents().save_last_session(&space.id, taking).await?;
+        self.retire_leaving(daemon, &space, taking).await?;
         if let Some((from, to)) = sides {
             let space = space.id;
             (self.store)
@@ -145,15 +143,20 @@ impl Spaces {
         Ok(execution)
     }
 
-    /// Keeps nothing of it, and discards what a stop saved of it, so the
-    /// agent taking over is the space's only one.
-    async fn retire_leaving(&self, daemon: &dyn Daemon, space: &crate::model::Space) -> Result<()> {
+    /// Keeps nothing of it, and discards what a stop saved of it, so
+    /// `taking`, saved with the discard, is the space's only agent.
+    async fn retire_leaving(
+        &self,
+        daemon: &dyn Daemon,
+        space: &crate::model::Space,
+        taking: LastSession,
+    ) -> Result<()> {
         let request = StopRequest::handoff();
         (daemon
             .stops()
             .stop_space_agent_executions(&space.id, &request))
         .await?;
-        daemon.agents().discard_replaced_agent(space).await
+        daemon.agents().hand_over_agent(space, taking).await
     }
 
     /// Each with the tool the space's settings give it.

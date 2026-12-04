@@ -155,7 +155,7 @@ impl Agents {
             return self.ensure_takes_worker(space).await;
         }
         let replacement = self.check_replacement(space, launch).await?;
-        self.replace_stopped_worker(daemon, replacement).await
+        self.replace_stopped_worker(daemon, replacement, None).await
     }
 
     /// Plan the replacement of the stopped or asleep agent of `space` by

@@ -430,8 +430,14 @@ pub trait Agents: Send + Sync {
     fn ensure_replaceable<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>>;
 
     /// Discards the agent's last sessions and stopped commands too, and
-    /// refuses an agent that runs or waits in the agent queue.
-    fn discard_replaced_agent<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>>;
+    /// saves `taking` as the space's last session in the transaction that
+    /// discards them, so a failure keeps the agent that leaves. Refuses an
+    /// agent that runs or waits in the agent queue.
+    fn hand_over_agent<'a>(
+        &'a self,
+        space: &'a Space,
+        taking: LastSession,
+    ) -> BoxFuture<'a, Result<()>>;
 
     /// A new agent or a finished assignment replaces them.
     fn forget_last_sessions<'a>(&'a self, workspace_id: &'a SpaceId) -> BoxFuture<'a, ()>;
