@@ -238,11 +238,15 @@ async fn a_stop_recorded_beside_a_restart_leaves_the_restart_its_stop() {
     let id = &execution.plan.id;
     // A restart signals the wrapper, then a protection stop commits its
     // record before its delivery finds the restart.
-    (fixture.agents.executions())
-        .with_agent(id, |agent| {
-            agent.restarts.current = Some(crate::control::restart::Restart::new(false, None, None));
-        })
-        .await;
+    let space = (fixture.agents.executions())
+        .with_agent(id, |agent| agent.workspace_id.clone())
+        .await
+        .unwrap();
+    let begun = id.clone();
+    let _ = (fixture.agents.store)
+        .write(move |tx| crate::restarts::record::reattached(tx, &space, &begun))
+        .await
+        .unwrap();
     let protection = Protection::load(crate::overload::Pressure::Memory);
     assert!(
         fixture

@@ -12,7 +12,7 @@ use shoal_store::Write;
 use shoal_store::records::Json;
 use std::collections::HashMap;
 
-use super::{Protection, ProtectionExt, restart};
+use super::{Protection, ProtectionExt};
 use crate::Agents;
 use crate::execution::recovery::{Record, RecordExt as _, Stage};
 use crate::executions::stop_requests;
@@ -249,9 +249,7 @@ impl Agents {
         // A stop the store could not record cancels it, as a recorded one
         // does.
         let superseded = (self.executions)
-            .with_agent(id, |agent| {
-                agent.restarts.current.is_some() || agent.unrecorded_stop.is_some()
-            })
+            .with_agent(id, |agent| agent.unrecorded_stop.is_some())
             .await;
         if superseded != Some(false) {
             return None;
@@ -259,9 +257,13 @@ impl Agents {
         let execution = id.to_owned();
         let recorded = self
             .store
-            .read(move |db| match stop_requests::get(db, &execution)? {
-                Some(_) => Ok(None),
-                None => get(db, &execution),
+            .read(move |db| {
+                let restarting = crate::restarts::record::under_way(db, &execution)?.is_some();
+                match stop_requests::get(db, &execution)? {
+                    Some(_) => Ok(None),
+                    None if restarting => Ok(None),
+                    None => get(db, &execution),
+                }
             })
             .await;
         recorded.unwrap_or_else(|error| {
@@ -304,6 +306,22 @@ impl Agents {
         self.store.write(move |tx| resume(tx, &execution)).await
     }
 
+    /// Forget the stop of the agent of `id`, which its wrapper resumes for
+    /// its restart, with its turn state, and record that the restart's
+    /// options are applied.
+    pub async fn resume_restarted(&self, id: &ExecutionId) -> Result<()> {
+        let execution = id.to_owned();
+        let follow_ups = (self.store)
+            .write(move |tx| {
+                resume(tx, &execution)?;
+                let event = crate::restarts::decide::Event::Resume;
+                crate::restarts::record::step(tx, &execution, &event)
+            })
+            .await?;
+        self.follow_up(follow_ups);
+        Ok(())
+    }
+
     /// Forget the stop of the agent of `id`, as when it runs again or its
     /// restore is cancelled.
     pub async fn forget_agent_stop(&self, id: &ExecutionId) {
@@ -322,11 +340,7 @@ impl Agents {
     pub async fn deliver_stop(&self, id: &ExecutionId, handoff: Handoff<'_>) -> Result<bool> {
         let stopping = (self.executions)
             .with_agent(id, |agent| {
-                anyhow::ensure!(
-                    agent.running() && agent.restarts.current.is_none(),
-                    "{} is already stopping",
-                    agent.name
-                );
+                anyhow::ensure!(agent.running(), "{} is already stopping", agent.name);
                 Ok((agent.workspace_id.clone(), agent.tracked()))
             })
             .await
@@ -335,7 +349,7 @@ impl Agents {
         let sent = self
             .executions
             .with_agent(id, |agent| {
-                if !agent.running() || agent.restarts.current.is_some() {
+                if !agent.running() {
                     return Sent::Overtaken(agent.name.clone());
                 }
                 // The monitor holds an operation, so no update can take the lock.
@@ -357,26 +371,6 @@ impl Agents {
                 anyhow::bail!("the agent disconnected")
             }
         }
-    }
-
-    /// The restart the daemon recorded and began for the agent of `id`,
-    /// which stays recorded until the agent's restore applies it, as the
-    /// agent's wrapper continues it.
-    async fn begun_restart(
-        &self,
-        id: &ExecutionId,
-    ) -> Option<(
-        crate::model::AgentRestart,
-        shoal_store::operations::OperationId,
-    )> {
-        let execution = id.to_owned();
-        let begun = (self.store)
-            .read(move |tx| crate::restarts::record::begun(tx, &execution))
-            .await;
-        begun.unwrap_or_else(|error| {
-            log!("recorded restart of execution {id} not read: {error:#}");
-            None
-        })
     }
 
     /// Save the recovery `handoff` of the agent of `id`, which runs as
@@ -425,17 +419,7 @@ impl Agents {
     /// wrapper.
     pub async fn await_agent_restore(&self, id: &ExecutionId, protection: Protection) {
         if protection.is_restart() {
-            let (restart, generation) = match self.begun_restart(id).await {
-                Some((restart, generation)) => (restart, Some(generation)),
-                None => Default::default(),
-            };
-            self.executions
-                .with_agent(id, |agent| {
-                    let restart =
-                        restart::Restart::new(restart.in_place, restart.change, generation);
-                    agent.restarts.current = Some(restart);
-                })
-                .await;
+            self.continue_reattached_restart(id).await;
             return;
         }
         let execution = id.to_owned();

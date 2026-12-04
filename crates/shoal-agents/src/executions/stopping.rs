@@ -542,7 +542,8 @@ impl Agents {
 
     /// Ask the connected wrapper of `id` to stop for `request`, recording
     /// the request with its stopping phase before the wrapper hears of it.
-    /// Returns whether the execution ends, so a stop waits for its end.
+    /// The request cancels a restart of its agent. Returns whether the
+    /// execution ends, so a stop waits for its end.
     pub async fn request_stop(
         &self,
         connections: &Connections<'_>,
@@ -553,9 +554,13 @@ impl Agents {
             return Ok(false);
         }
         let (record_id, recorded) = (id.to_owned(), request.clone());
-        let ends = (self.store)
-            .write(move |tx| lifecycle::record_stop(tx, &record_id, &recorded))
+        let (ends, follow_ups) = (self.store)
+            .write(move |tx| {
+                let ends = lifecycle::record_stop(tx, &record_id, &recorded)?;
+                Ok((ends, crate::restarts::record::cancel(tx, &record_id)?))
+            })
             .await?;
+        self.follow_up(follow_ups);
         if ends {
             connections.ask_to_stop(id).await?;
         }

@@ -8,6 +8,9 @@
       ],
       "type": "string"
     },
+    "Agent": {
+      "type": "string"
+    },
     "Allowed": {
       "enum": [
         "deny",
@@ -246,6 +249,9 @@
       ],
       "type": "string"
     },
+    "QueueEntryId": {
+      "type": "string"
+    },
     "RestartRecord": {
       "properties": {
         "asked_by": {
@@ -261,8 +267,24 @@
         "execution": {
           "$ref": "#/$defs/ExecutionId"
         },
+        "renewal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StoredRenewal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "restart": {
           "$ref": "#/$defs/StoredRestart"
+        },
+        "waits": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -273,6 +295,33 @@
     },
     "SpaceId": {
       "type": "string"
+    },
+    "StoredRenewal": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "earlier": {
+          "items": {
+            "$ref": "#/$defs/ExecutionId"
+          },
+          "type": "array"
+        },
+        "entry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueueEntryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "agent"
+      ],
+      "type": "object"
     },
     "StoredRestart": {
       "properties": {

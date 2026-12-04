@@ -1,6 +1,7 @@
 //! What an execution registered with that only shoal-agents reads: the scope
-//! token a command reattaches with, the agent execution that ran it, and
-//! whether its wrapper stops with the daemon.
+//! token a command reattaches with, the agent execution that ran it, whether
+//! its wrapper stops with the daemon, and the executions its agent ran as
+//! before restarts started it in new wrappers.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -24,12 +25,19 @@ shoal_store::stored_record! {
             scope_token: Some("token".into()),
             agent_execution: Some("agent".into()),
             stops_with_daemon: false,
+            restarted_from: Vec::new(),
         },
         Registration::default(),
         Registration {
             scope_token: Some("token".into()),
             agent_execution: None,
             stops_with_daemon: true,
+            restarted_from: Vec::new(),
+        },
+        Registration {
+            scope_token: Some("token".into()),
+            restarted_from: vec!["first".into(), "second".into()],
+            ..Registration::default()
         },
     ];
 }
@@ -48,6 +56,10 @@ pub struct Registration {
     /// an exit waits for it while it is connected.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stops_with_daemon: bool,
+    /// The executions its agent ran as before restarts started it in new
+    /// wrappers, the earliest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub restarted_from: Vec<ExecutionId>,
 }
 
 /// Record `registration` for the execution `id`, unless it keeps nothing.
@@ -59,6 +71,44 @@ pub fn record(tx: &Write<'_>, id: &ExecutionId, registration: Registration) -> R
         )?;
     }
     Ok(())
+}
+
+/// Record that the agent of the execution `id` ran as `restarted_from`
+/// before restarts started it in new wrappers.
+pub fn record_restarted_from(
+    tx: &Write<'_>,
+    id: &ExecutionId,
+    restarted_from: Vec<ExecutionId>,
+) -> Result<()> {
+    let registration = Registration {
+        restarted_from,
+        ..get(tx, id)?
+    };
+    tx.execute(
+        "INSERT INTO execution_registrations(execution_id,record) VALUES (?1,?2)
+            ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
+        params![id, Json::<RegistrationRecord>::new(registration)],
+    )?;
+    Ok(())
+}
+
+/// The executions each recorded agent execution ran as before restarts
+/// started its agent in new wrappers, for those a restart started.
+pub fn restarted_from(db: &Connection) -> Result<HashMap<ExecutionId, Vec<ExecutionId>>> {
+    let mut statement =
+        db.prepare_cached("SELECT execution_id,record FROM execution_registrations")?;
+    let rows = statement.query_map([], |row| {
+        let registration = row.get::<_, Json<RegistrationRecord>>(1)?.into_inner();
+        Ok((row.get(0)?, registration.restarted_from))
+    })?;
+    let mut restarted = HashMap::new();
+    for row in rows {
+        let (id, from): (ExecutionId, Vec<ExecutionId>) = row?;
+        if !from.is_empty() {
+            restarted.insert(id, from);
+        }
+    }
+    Ok(restarted)
 }
 
 /// What the execution `id` registered with.

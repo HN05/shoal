@@ -2,8 +2,10 @@
 //! change's writer returns and [`Agents::follow_up`] runs after the commit.
 //! See `docs/design/daemon.md#transactions`.
 use shoal_daemon_base::signals::{Wake, Wakes};
+use shoal_store::operations::OperationId;
 
 use crate::Agents;
+use crate::restarts::answers::Answer;
 
 /// The follow-ups of one or more changes.
 #[must_use]
@@ -13,6 +15,8 @@ pub struct FollowUps {
     /// Wake the agent queue's dispatcher: a slot may have freed or a
     /// launch may go.
     queue: bool,
+    /// Answer the requests for each restart, by its generation.
+    answers: Vec<(OperationId, Answer)>,
 }
 
 impl FollowUps {
@@ -30,6 +34,14 @@ impl FollowUps {
         }
     }
 
+    /// Answer the requests for the restart of `generation`.
+    pub fn answer(generation: OperationId, answer: Answer) -> Self {
+        Self {
+            answers: vec![(generation, answer)],
+            ..Self::default()
+        }
+    }
+
     /// `wake` when `changed`, else none.
     pub fn wake_if(changed: bool, wake: Wake) -> Self {
         match changed {
@@ -40,9 +52,12 @@ impl FollowUps {
 
     /// `self`'s follow-ups and `later`'s.
     pub fn and(self, later: Self) -> Self {
+        let mut answers = self.answers;
+        answers.extend(later.answers);
         Self {
             wakes: self.wakes | later.wakes,
             queue: self.queue || later.queue,
+            answers,
         }
     }
 }
@@ -53,6 +68,9 @@ impl Agents {
         self.signals.wake(follow_ups.wakes);
         if follow_ups.queue {
             self.agent_queue.wake();
+        }
+        for (generation, answer) in &follow_ups.answers {
+            self.restarts.answers.answer(*generation, answer);
         }
     }
 }

@@ -8,3 +8,8 @@ INSERT INTO execution_registrations(execution_id,record)
 INSERT INTO executions(id,space_id,state) VALUES ('setup','work','running');
 INSERT INTO execution_registrations(execution_id,record)
     VALUES ('setup','{"scope_token":"token","stops_with_daemon":true}');
+-- From which a restarted agent's registration records the executions it ran
+-- as before:
+INSERT INTO executions(id,space_id,state) VALUES ('restarted','work','running');
+INSERT INTO execution_registrations(execution_id,record)
+    VALUES ('restarted','{"scope_token":"token","restarted_from":["first","second"]}');

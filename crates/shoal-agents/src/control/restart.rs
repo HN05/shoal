@@ -1,29 +1,31 @@
-//! `shoal restart` in the daemon. `docs/design/agent-lifecycle.md` says how a
-//! restart runs.
+//! `shoal restart` in the daemon: each step of an agent's restart, which its
+//! record keeps. `docs/design/agent-lifecycle.md` says how a restart runs.
 use crate::control::ProtectionExt;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
-use tokio::sync::oneshot;
+use std::collections::HashSet;
 
-use super::{Agent, stops};
-use crate::config::permissions::PermissionChange;
+use super::stops;
 use crate::execution::recovery::{Record, RecordExt as _, Stage};
+use crate::follow_ups::FollowUps;
 use crate::log;
 use crate::model::Protection;
 use crate::model::RunningAgent;
+use crate::restarts::answers::Receiver;
+use crate::restarts::decide::Event;
+use crate::restarts::record::{self, Recorded, Taken, UnderWay};
+use crate::restarts::steps::RestartState;
 use crate::state::AgentState;
 use crate::turn_state;
 use shoal_core::sessions::Origin;
+use shoal_daemon_base::claims::ClaimId;
 use shoal_store;
+use shoal_store::Write;
 use shoal_store::operations::OperationId;
 
 pub mod renewal;
-pub mod state;
 use crate::Agents;
-use renewal::Renewal;
-pub use renewal::{Renewals, forget_ended as forget_ended_renewals};
-pub use state::{Outcome, Restart, Restarts, restarted};
 
 /// The protection stop of an agent, with what a message selects its space
 /// by.
@@ -38,18 +40,26 @@ impl Agents {
         // Before the records, so an agent tracked meanwhile shows with what
         // its tracking left recorded, such as a stop a reattach forgot.
         let connections = self.executions.connections().await;
-        let (executions, reported, stops) = (self.store)
+        let (executions, reported, stops, renewals, restarted) = (self.store)
             .read(|db| {
-                let executions = shoal_store::all_executions(db)?;
-                Ok((executions, turn_state::reported_turns(db)?, stops::all(db)?))
+                Ok((
+                    shoal_store::all_executions(db)?,
+                    turn_state::reported_turns(db)?,
+                    stops::all(db)?,
+                    record::renewals(db)?,
+                    crate::executions::registrations::restarted_from(db)?,
+                ))
             })
             .await?;
+        let renewing: HashSet<&ExecutionId> =
+            renewals.iter().map(|renewal| &renewal.execution).collect();
+        let restarted_from = |id: &ExecutionId| restarted.get(id).cloned().unwrap_or_default();
         Ok(connections
-            .with_restarts(|agents, renewals| {
+            .with_agents(|agents| {
                 let mut listed: Vec<RunningAgent> = executions
                     .into_iter()
                     // Listed below as the restart left it.
-                    .filter(|execution| !renewal::starting(renewals, &execution.id))
+                    .filter(|execution| !renewing.contains(&execution.id))
                     .filter_map(|execution| {
                         let agent = agents.get(&execution.id);
                         // Its record names the agent of a reattaching wrapper.
@@ -65,14 +75,24 @@ impl Agents {
                             interrupted: agent.is_some()
                                 && reported.get(&execution.id).is_some_and(|turn| turn.1),
                             stopped: agent.and(stops.get(&execution.id).cloned()),
-                            restarted_from: renewal::earlier(renewals, &execution.id),
+                            restarted_from: restarted_from(&execution.id),
                             execution: execution.id,
                             space_id: execution.space_id,
                             origin: execution.origin,
                         })
                     })
                     .collect();
-                listed.extend(renewal::handed_over(renewals));
+                listed.extend(renewals.iter().map(|renewal| RunningAgent {
+                    execution: renewal.execution.clone(),
+                    space_id: renewal.space_id.clone(),
+                    agent: Some(renewal.agent.normalized()),
+                    restorable: true,
+                    state: None,
+                    interrupted: false,
+                    origin: None,
+                    stopped: None,
+                    restarted_from: renewal.earlier.clone(),
+                }));
                 listed
             })
             .await)
@@ -87,62 +107,94 @@ impl Agents {
         &self,
         execution: &ExecutionId,
         in_place: bool,
-        change: Option<PermissionChange>,
+        change: Option<crate::config::permissions::PermissionChange>,
     ) -> Result<Option<Origin>> {
-        let answer = (self.begin_restart(execution, in_place, change, None)).await?;
-        restarted(answer.answers()?).await
+        let space_id = (self.executions)
+            .with_agent(execution, |agent| agent.workspace_id.clone())
+            .await
+            .with_context(|| format!("no connected agent runs execution {execution}"))?;
+        let recorded = Recorded {
+            space_id,
+            execution: execution.to_owned(),
+            restart: crate::model::AgentRestart {
+                in_place,
+                change,
+                ..Default::default()
+            },
+            asked_by: None,
+            begun: false,
+        };
+        let answer = self.request_restart(&recorded, None, None).await?;
+        crate::restarts::answers::restarted(answer.answers()?).await
     }
 
-    /// Ask the agent's wrapper to stop it for a restart, or join the restart
-    /// under way, unless that settled how it starts the agent already. `id`
-    /// may name an execution the agent ran as before a restart started it
-    /// in a new wrapper. The restart carries out the recorded restart of
-    /// `generation` if any, whose record its restore forgets.
-    pub async fn begin_restart(
+    /// Restart the agent that runs as the execution of `recorded`, which
+    /// `claim` carries out, or have the restart under way take the request,
+    /// unless it settled how it starts the agent already. The restart of
+    /// `generation`, which the daemon kept for it, begins, or else a new
+    /// record. It is recorded as begun before the agent's wrapper hears of
+    /// it, so a wrapper that reattaches to a later daemon continues it; one
+    /// that does not begin ends again.
+    pub async fn request_restart(
         &self,
-        id: &ExecutionId,
-        in_place: bool,
-        change: Option<PermissionChange>,
+        recorded: &Recorded,
         generation: Option<OperationId>,
+        claim: Option<ClaimId>,
     ) -> Result<Requested> {
-        let current = (self.executions)
-            .with_restarts(|_, renewals| renewal::current(renewals, id))
-            .await;
-        let stopped = self.agent_stop(&current).await;
-        let turn = self.reported_turn(&current).await;
-        // Save the handoff before the stop, so a wrapper that dies stopping
-        // the agent leaves it for `shoal resume`.
-        let handoff = self
-            .save_restart_handoff(&current, stopped.as_ref(), turn)
+        let id = &recorded.execution;
+        let stopped = self.agent_stop(id).await;
+        let (request, answers) = (recorded.clone(), self.restarts.answers.clone());
+        let (taken, follow_ups) = (self.store)
+            .write(move |tx| record::request(tx, &request, generation, claim, &answers))
             .await?;
-        let requested = self
-            .executions
-            .with_restarts(|agents, renewals| {
-                let id = renewal::current(renewals, id);
-                if let Some(Renewal::Starting(_)) = renewals.get(&id) {
-                    return Ok((Requested::Settled, false));
+        self.follow_up(follow_ups);
+        let (generation, answer) = match taken {
+            Taken::Begun(generation, answer) => (generation, answer),
+            Taken::Joined(answer) => return Ok(Requested::Answers(answer)),
+            Taken::Settled => return Ok(Requested::Settled),
+        };
+        match self.stop_for_restart(id, stopped).await {
+            Ok(()) => Ok(Requested::Answers(answer)),
+            Err(error) => {
+                let reason = format!("{error:#}");
+                let ended = (self.store).write(move |tx| record::fail(tx, generation, &reason));
+                match ended.await {
+                    Ok(follow_ups) => self.follow_up(follow_ups),
+                    Err(error) => log!("restart of execution {id} not ended: {error:#}"),
                 }
-                // A stop of an agent that runs again meanwhile shows only on
-                // its stop channel.
-                let stopped = stopped.filter(|_| id == current);
-                let agent = agents.get_mut(&id).map(|agent| (agent, stopped));
-                self.stop_for_restart(&id, agent, in_place, change, generation)
-            })
-            .await;
-        match requested {
-            Ok((requested, true)) => Ok(requested),
-            failed => {
-                if handoff {
-                    self.discard_restart_handoff(&current).await;
-                }
-                failed.map(|(requested, _)| requested)
+                Err(error)
             }
         }
     }
 
+    /// Stop the agent of `id`, which the protection stop `stopped` stopped
+    /// if any, for its restart, saving its handoff first, so a wrapper that
+    /// dies stopping the agent leaves it for `shoal resume`.
+    async fn stop_for_restart(&self, id: &ExecutionId, stopped: Option<AgentStop>) -> Result<()> {
+        let turn = self.reported_turn(id).await;
+        let handoff = (self.save_restart_handoff(id, stopped.as_ref(), turn)).await?;
+        let sent = (self.executions)
+            .with_agent(id, |agent| {
+                ensure!(
+                    agent.recover,
+                    "{} has no command to resume its session; configure its [agents.<name>] resume_command",
+                    agent.name
+                );
+                agent.ensure_not_stopped(stopped.as_ref())?;
+                (agent.stop.send(true)).map_err(|_| anyhow!("{} disconnected", agent.name))
+            })
+            .await
+            .with_context(|| format!("no connected agent runs execution {id}"))
+            .flatten();
+        if sent.is_err() && handoff {
+            self.discard_restart_handoff(id).await;
+        }
+        sent
+    }
+
     /// Save the record of the agent of `id`, which `stopped` stopped and
     /// last reported `turn`, before a restart stops it, unless it saved one
-    /// already or no restart of it can begin. Whether it saved one.
+    /// already or nothing resumes its session. Whether it saved one.
     async fn save_restart_handoff(
         &self,
         id: &ExecutionId,
@@ -151,8 +203,7 @@ impl Agents {
     ) -> Result<bool> {
         let restartable = (self.executions)
             .with_agent(id, |agent| {
-                let begins = agent.restarts.current.is_none() && agent.recover;
-                begins.then(|| (agent.workspace_id.clone(), agent.tracked()))
+                (agent.recover).then(|| (agent.workspace_id.clone(), agent.tracked()))
             })
             .await
             .flatten();
@@ -162,7 +213,7 @@ impl Agents {
         let id = id.clone();
         let saved = self.write_saved(move |tx| {
             if crate::saved_agents::rows::of_execution(tx, &id)?.is_some() {
-                return Ok((false, crate::follow_ups::FollowUps::default()));
+                return Ok((false, FollowUps::default()));
             }
             let cause = Protection::restart().cause;
             let record = Record {
@@ -189,44 +240,6 @@ impl Agents {
         }
     }
 
-    /// Stop `agent`, the agent of `id` with the protection stop that
-    /// stopped it if any, for a restart, `in_place` or in a new wrapper,
-    /// starting it with `change` made when given and carrying out the
-    /// recorded restart of `generation`, or join the restart under way,
-    /// which then does so, unless it settled already. Whether it began a
-    /// restart of its own.
-    fn stop_for_restart(
-        &self,
-        id: &ExecutionId,
-        agent: Option<(&mut Agent, Option<AgentStop>)>,
-        in_place: bool,
-        change: Option<PermissionChange>,
-        generation: Option<OperationId>,
-    ) -> Result<(Requested, bool)> {
-        let (agent, stopped) =
-            agent.with_context(|| format!("no connected agent runs execution {id}"))?;
-        if let Some(restart) = &mut agent.restarts.current {
-            return Ok(match restart.merge(in_place, change, generation) {
-                true => (Requested::Answers(restart.answer()), false),
-                false => (Requested::Settled, false),
-            });
-        }
-        ensure!(
-            agent.recover,
-            "{} has no command to resume its session; configure its [agents.<name>] resume_command",
-            agent.name
-        );
-        agent.ensure_not_stopped(stopped.as_ref())?;
-        let mut restart = Restart::new(in_place, change, generation);
-        let answer = restart.answer();
-        agent.restarts.current = Some(restart);
-        if agent.stop.send(true).is_err() {
-            agent.restarts.current = None;
-            anyhow::bail!("{} disconnected", agent.name);
-        }
-        Ok((Requested::Answers(answer), true))
-    }
-
     /// The protection stop of the agent `id`, if any, with what a refusal
     /// to restart it selects its space by.
     async fn agent_stop(&self, id: &ExecutionId) -> Option<AgentStop> {
@@ -237,36 +250,51 @@ impl Agents {
         Some((protection, self.shown_space(&space).await))
     }
 
-    /// Whether a restart of `id` has not resumed its agent yet; after the
-    /// resume, a record left behind belongs to the wrapper that restores it.
-    pub async fn restart_before_resume(&self, id: &ExecutionId) -> bool {
-        self.executions
-            .with_agent(id, |agent| {
-                agent
-                    .restarts
-                    .current
-                    .as_ref()
-                    .is_some_and(|restart| !restart.resumed)
-            })
-            .await
-            .unwrap_or(false)
+    /// The restart under way of the agent that runs as `id`, or ran as it
+    /// before a new wrapper took it over. One the store cannot read is
+    /// logged, and reads as none.
+    pub async fn restart_under_way(&self, id: &ExecutionId) -> Option<UnderWay> {
+        let execution = id.to_owned();
+        let read = (self.store)
+            .read(move |db| record::under_way(db, &execution))
+            .await;
+        read.unwrap_or_else(|error| {
+            log!("restart of execution {id} unreadable: {error:#}");
+            None
+        })
     }
 
-    /// Forget the restarts the daemon recorded and began for the agent of
-    /// `id` whose options its restore applies now.
-    pub async fn forget_applied_restart(&self, id: &ExecutionId) -> Result<()> {
-        let applied = (self.executions)
-            .with_agent(id, |agent| {
-                (agent.restarts.current.as_ref()).map(|restart| restart.generations().to_vec())
-            })
-            .await
-            .flatten()
-            .unwrap_or_default();
-        let follow_ups = (self.store)
-            .write(move |tx| crate::restarts::record::applied(tx, &applied))
-            .await?;
-        self.follow_up(follow_ups);
-        Ok(())
+    /// Whether the restart under way of `id` is at one of `states`.
+    async fn restart_at(&self, id: &ExecutionId, states: &[RestartState]) -> bool {
+        (self.restart_under_way(id).await)
+            .is_some_and(|under_way| states.contains(&under_way.state))
+    }
+
+    /// Whether a restart stops the agent of `id`, or stopped it and has not
+    /// resumed it yet; after the resume, a record left behind belongs to
+    /// the wrapper that restores it.
+    pub async fn restart_requested(&self, id: &ExecutionId) -> bool {
+        (self.restart_at(id, &[RestartState::Begun, RestartState::Settled])).await
+    }
+
+    /// Continue the restart of the agent of `id`, whose wrapper reattached
+    /// waiting for the restart's restore: as the restart the daemon recorded
+    /// and began says, or else in a new wrapper.
+    pub async fn continue_reattached_restart(&self, id: &ExecutionId) {
+        let space = (self.executions)
+            .with_agent(id, |agent| agent.workspace_id.clone())
+            .await;
+        let Some(space) = space else {
+            return;
+        };
+        let execution = id.to_owned();
+        let continued = (self.store)
+            .write(move |tx| record::reattached(tx, &space, &execution))
+            .await;
+        match continued {
+            Ok(follow_ups) => self.follow_up(follow_ups),
+            Err(error) => log!("restart of reattached execution {id} not recorded: {error:#}"),
+        }
     }
 
     /// Let the restart the daemon recorded and began for the agent of `id`
@@ -275,7 +303,7 @@ impl Agents {
     pub async fn restart_undelivered(&self, id: &ExecutionId) {
         let execution = id.to_owned();
         let reset = (self.store)
-            .write(move |tx| crate::restarts::record::undelivered(tx, &execution))
+            .write(move |tx| record::undelivered(tx, &execution))
             .await;
         match reset {
             Ok(follow_ups) => self.follow_up(follow_ups),
@@ -291,78 +319,77 @@ impl Agents {
             .unwrap_or(false)
     }
 
-    /// Whether `shoal restart` is restarting the agent of `id`.
-    pub async fn restart_requested(&self, id: &ExecutionId) -> bool {
-        self.executions
-            .with_agent(id, |agent| agent.restarts.current.is_some())
-            .await
-            .unwrap_or(false)
-    }
-
     /// Settle how the restart of `id` starts the agent again, which a newer
-    /// request no longer changes, returning whether in its wrapper.
-    pub async fn settle_restart(&self, id: &ExecutionId) -> bool {
-        self.executions
-            .with_agent(id, |agent| {
-                agent.restarts.current.as_mut().is_some_and(Restart::settle)
-            })
-            .await
-            .unwrap_or(false)
+    /// request no longer changes, returning whether in its wrapper, and
+    /// what it changes in the permissions the agent was given.
+    pub async fn settle_restart(
+        &self,
+        id: &ExecutionId,
+    ) -> Result<(bool, Option<crate::config::permissions::PermissionChange>)> {
+        let execution = id.to_owned();
+        let settled = (self.store)
+            .write(move |tx| record::settle(tx, &execution))
+            .await?;
+        let (restart, follow_ups) = settled.context("the restart was cancelled")?;
+        self.follow_up(follow_ups);
+        Ok((restart.in_place, restart.change))
     }
 
     /// What the restart under way of the agent of `id` changes in the
     /// permissions it was given.
     #[cfg(any(test, feature = "test-support"))]
-    pub async fn restart_change(&self, id: &ExecutionId) -> Option<PermissionChange> {
-        (self.executions)
-            .with_agent(id, |agent| {
-                agent.restarts.current.as_ref()?.change().cloned()
-            })
-            .await
-            .flatten()
+    pub async fn restart_change(
+        &self,
+        id: &ExecutionId,
+    ) -> Option<crate::config::permissions::PermissionChange> {
+        self.restart_under_way(id).await?.restart.change
     }
 
     /// Whether a restart of the agent of `id` is under way, in its wrapper
     /// or for a new one.
     pub async fn restarting(&self, id: &ExecutionId) -> bool {
-        self.restart_requested(id).await || self.restart_continues_elsewhere(id).await
+        self.restart_under_way(id).await.is_some()
     }
 
     /// Leave the restart of `id`, whose agent's processes stopped, to a new
-    /// wrapper, which starts the agent once this one finished, with the
-    /// change the restart makes to the permissions it was given, which its
-    /// wrapper's record takes now. The restart is kept apart from the agent
-    /// from now on, while the execution is still recorded, so something
-    /// always shows the agent to a stop.
-    pub async fn hand_over_restart(&self, id: &ExecutionId) -> Result<()> {
-        self.save_restart_change(id).await?;
-        self.executions
-            .with_restarts(|agents, renewals| {
-                let agent = agents.get_mut(id).context("the restart was cancelled")?;
-                let renewal = agent.hand_over().context("the restart was cancelled")?;
-                renewals.insert(id.to_owned(), renewal);
-                Ok(())
-            })
-            .await
-    }
-
-    /// Give the record of `id`, whose agent restarts in its wrapper, the
-    /// change the restart makes to the permissions it was given, which
-    /// that wrapper restores it under.
-    pub async fn give_restart_change(&self, id: &ExecutionId) -> Result<()> {
-        self.save_restart_change(id).await
-    }
-
-    /// Make the change the restart of the agent of `id`, settled by now,
-    /// makes to the permissions it was given in the record it restores
-    /// from.
-    async fn save_restart_change(&self, id: &ExecutionId) -> Result<()> {
-        let change = (self.executions)
-            .with_agent(id, |agent| {
-                agent.restarts.current.as_ref()?.change().cloned()
-            })
+    /// wrapper, which starts the agent once this one finished, with
+    /// `change`, which the restart makes to the permissions it was given and
+    /// its wrapper's record takes now. The restart lists the agent from now
+    /// on, while the execution is still recorded, so something always shows
+    /// the agent to a stop.
+    pub async fn hand_over_restart(
+        &self,
+        id: &ExecutionId,
+        change: Option<crate::config::permissions::PermissionChange>,
+    ) -> Result<()> {
+        self.give_restart_change(id, change).await?;
+        let agent = (self.executions)
+            .with_agent(id, |agent| agent.name.clone())
             .await
             .context("the restart was cancelled")?;
+        let execution = id.to_owned();
+        let follow_ups = (self.store)
+            .write(move |tx| {
+                let mut earlier = crate::executions::registrations::get(tx, &execution)?;
+                let earlier = std::mem::take(&mut earlier.restarted_from);
+                record::step(tx, &execution, &Event::HandOver(&agent, &earlier))
+            })
+            .await?;
+        self.follow_up(follow_ups);
+        ensure!(
+            self.restart_continues_elsewhere(id).await,
+            "the restart was cancelled"
+        );
+        Ok(())
+    }
+
+    /// Make `change`, which the restart of the agent of `id` makes to the
+    /// permissions it was given, in the record it restores from.
+    pub async fn give_restart_change(
+        &self,
+        id: &ExecutionId,
+        change: Option<crate::config::permissions::PermissionChange>,
+    ) -> Result<()> {
         let (Some(change), id) = (change, id.clone()) else {
             return Ok(());
         };
@@ -379,34 +406,21 @@ impl Agents {
 
     /// Whether a new wrapper starts the agent of `id` again for its restart.
     pub async fn restart_continues_elsewhere(&self, id: &ExecutionId) -> bool {
-        self.executions
-            .with_restarts(|_, renewals| renewal::starting(renewals, id))
-            .await
+        self.restart_at(id, &[RestartState::Renewing]).await
     }
 
     /// The wrapper of `id` started its child: once a restart resumed the
     /// agent, that child is the restarted agent, which runs in the
     /// wrapper's place.
     pub async fn agent_started(&self, id: &ExecutionId) {
-        if !self.restart_resumed(id).await {
+        if !self.restart_at(id, &[RestartState::Resumed]).await {
             return;
         }
         let place = self.execution_place(id).await;
-        self.answer_restart(id, Restart::resumed, Ok(place)).await;
-    }
-
-    /// Whether a restart of `id` resumed its agent.
-    async fn restart_resumed(&self, id: &ExecutionId) -> bool {
-        self.executions
-            .with_agent(id, |agent| {
-                agent
-                    .restarts
-                    .current
-                    .as_ref()
-                    .is_some_and(Restart::resumed)
-            })
-            .await
-            .unwrap_or(false)
+        (self.restart_step(id, move |tx, execution| {
+            record::step(tx, execution, &Event::Started(place.as_ref()))
+        }))
+        .await;
     }
 
     /// The place the wrapper of `id` registered in a terminal host; none
@@ -429,7 +443,10 @@ impl Agents {
 
     /// The restart of `id` ends without the agent running again.
     pub async fn fail_restart(&self, id: &ExecutionId, reason: String) {
-        self.answer_restart(id, |_| true, Err(reason)).await;
+        (self.restart_step(id, move |tx, execution| {
+            record::step(tx, execution, &Event::Failed(&reason))
+        }))
+        .await;
     }
 
     /// The restart of `id` waits for the stopped agent's processes to exit
@@ -437,39 +454,35 @@ impl Agents {
     /// requests are answered with that now, and later ones at once, while the
     /// restart continues.
     pub async fn restart_waits(&self, id: &ExecutionId, issue: &str) {
-        let answers = self
-            .executions
-            .with_agent(id, |agent| {
-                let restart = agent.restarts.current.as_mut()?;
-                restart.waits = Some(issue.to_owned());
-                Some(std::mem::take(&mut restart.answers))
-            })
-            .await
-            .flatten();
-        for done in answers.into_iter().flatten() {
-            // The request may have gone with its client.
-            let _ = done.send(Err(RestartWaits(issue.to_owned()).into()));
-        }
+        let issue = issue.to_owned();
+        (self.restart_step(id, move |tx, execution| {
+            record::step(tx, execution, &Event::Waits(&issue))
+        }))
+        .await;
     }
 
-    /// Answer the restart of `id` with `outcome` if `ends` says it ended.
-    async fn answer_restart(
+    /// Record a step of the restart of `id` with `step`; a failure is
+    /// logged, and leaves the restart where its record says it stands.
+    async fn restart_step(
         &self,
         id: &ExecutionId,
-        ends: impl FnOnce(&Restart) -> bool,
-        outcome: Outcome,
+        step: impl FnOnce(&Write<'_>, &ExecutionId) -> Result<FollowUps> + Send + 'static,
     ) {
-        self.executions
-            .with_agent(id, |agent| agent.restarts.finish_if(ends, &outcome))
-            .await;
+        let execution = id.to_owned();
+        let stepped = self.store.write(move |tx| step(tx, &execution)).await;
+        match stepped {
+            Ok(follow_ups) => self.follow_up(follow_ups),
+            Err(error) => log!("restart of execution {id} not recorded: {error:#}"),
+        }
     }
 }
 
 /// What a request for an agent's restart began.
 pub enum Requested {
     /// The agent restarts, alone or with the restart under way, answering
-    /// once it runs again, which [`restarted`] reads.
-    Answers(oneshot::Receiver<Result<Option<Origin>>>),
+    /// once it runs again, which [`restarted`](crate::restarts::answers::restarted)
+    /// reads.
+    Answers(Receiver),
     /// The restart under way settled how it starts the agent already, which
     /// runs again before another restart can begin.
     Settled,
@@ -479,7 +492,7 @@ impl Requested {
     /// What answers once the agent runs again, refusing a restart that has
     /// to wait for the one under way.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn answers(self) -> Result<oneshot::Receiver<Result<Option<Origin>>>> {
+    pub fn answers(self) -> Result<Receiver> {
         match self {
             Self::Answers(answer) => Ok(answer),
             Self::Settled => anyhow::bail!("the restart under way started the agent already"),

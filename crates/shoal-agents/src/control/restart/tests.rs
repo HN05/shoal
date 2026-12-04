@@ -19,6 +19,31 @@ async fn workspace(fixture: &Arc<Fixture>) -> Workspace {
     fixture.workspace("agents").await
 }
 
+/// Ask to restart the agent of `workspace` that runs as `id`, `in_place`
+/// with `change`, as a request the daemon took does.
+async fn request(
+    fixture: &Fixture,
+    workspace: &Workspace,
+    id: &ExecutionId,
+    in_place: bool,
+    change: Option<PermissionChange>,
+) -> Requested {
+    let recorded = crate::restarts::record::Recorded {
+        space_id: workspace.id.clone(),
+        execution: id.clone(),
+        restart: crate::model::AgentRestart {
+            in_place,
+            change,
+            ..Default::default()
+        },
+        asked_by: None,
+        begun: false,
+    };
+    (fixture.agents.request_restart(&recorded, None, None))
+        .await
+        .unwrap()
+}
+
 async fn track(
     fixture: &Arc<Fixture>,
     workspace: &Workspace,
@@ -273,11 +298,12 @@ async fn a_restart_answers_once_the_agent_runs_again_or_with_why_not() {
             .unwrap()
     );
     assert!(!*stop.borrow_and_update());
-    assert!(fixture.agents.restart_requested(&id).await);
+    assert!(!fixture.agents.restart_requested(&id).await);
+    assert!(fixture.agents.restarting(&id).await);
     fixture.agents.agent_started(&id).await;
     // It answers with the place of the wrapper that runs the agent.
     assert_eq!(restarting.await.unwrap().unwrap(), Some(place));
-    assert!(!fixture.agents.restart_requested(&id).await);
+    assert!(!fixture.agents.restarting(&id).await);
     assert!(
         fixture
             .agents
@@ -342,7 +368,7 @@ async fn a_restart_waiting_for_processes_answers_at_once_and_still_resumes() {
             .unwrap()
     );
     fixture.agents.agent_started(&id).await;
-    assert!(!fixture.agents.restart_requested(&id).await);
+    assert!(!fixture.agents.restarting(&id).await);
 }
 
 #[tokio::test]
@@ -370,11 +396,7 @@ async fn a_second_request_joins_the_restart_in_progress() {
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
     // Registered before the agent starts again, which answers it.
-    let second = fixture
-        .agents
-        .begin_restart(&id, true, None, None)
-        .await
-        .unwrap()
+    let second = (request(&fixture, &workspace, &id, true, None).await)
         .answers()
         .unwrap();
     // The agent's start answers both, and leaves it running.
@@ -388,7 +410,7 @@ async fn a_second_request_joins_the_restart_in_progress() {
     fixture.agents.agent_started(&id).await;
     first.await.unwrap().unwrap();
     second.await.unwrap().unwrap();
-    assert!(!fixture.agents.restart_requested(&id).await);
+    assert!(!fixture.agents.restarting(&id).await);
 }
 
 #[tokio::test]
@@ -408,11 +430,7 @@ async fn a_failed_restart_answers_with_why() {
         .unwrap();
     let id = execution.plan.id.clone();
     track(&fixture, &workspace, &id, "claude", true).await;
-    let failed = fixture
-        .agents
-        .begin_restart(&id, true, None, None)
-        .await
-        .unwrap()
+    let failed = (request(&fixture, &workspace, &id, true, None).await)
         .answers()
         .unwrap();
     fixture
@@ -421,7 +439,7 @@ async fn a_failed_restart_answers_with_why() {
         .await;
     let error = failed.await.unwrap().unwrap_err();
     assert_eq!(format!("{error}"), "automatic restore failed");
-    assert!(!fixture.agents.restart_requested(&id).await);
+    assert!(!fixture.agents.restarting(&id).await);
 }
 
 #[tokio::test]
@@ -441,20 +459,18 @@ async fn a_cancelled_restart_answers_that_it_was() {
         .unwrap();
     let id = execution.plan.id.clone();
     track(&fixture, &workspace, &id, "claude", true).await;
-    let cancelled = fixture
-        .agents
-        .begin_restart(&id, true, None, None)
-        .await
-        .unwrap()
+    let cancelled = (request(&fixture, &workspace, &id, true, None).await)
         .answers()
         .unwrap();
-    fixture
-        .agents
-        .executions()
-        .with_agent(&id, |agent| agent.cancel_recovery())
-        .await;
+    let connections = fixture.agents.executions().connections().await;
+    let stop = crate::executions::StopRequest::manual();
+    (fixture.agents.request_stop(&connections, &id, &stop))
+        .await
+        .unwrap();
+    drop(connections);
     let error = cancelled.await.unwrap().unwrap_err();
     assert!(format!("{error}").contains("cancelled"), "{error}");
+    assert!(!fixture.agents.restarting(&id).await);
 }
 
 #[tokio::test]
@@ -523,27 +539,16 @@ async fn a_newer_request_joins_the_restart_until_it_settles_merging_its_change()
         Some(PermissionChange::combined(&changes))
     };
     let first = change(&["push=propose", "issue_open=propose"]);
-    fixture
-        .agents
-        .begin_restart(&id, false, first, None)
-        .await
-        .unwrap();
+    request(&fixture, &workspace, &id, false, first).await;
     // The newer request wins on a key both set, and on how it restarts.
-    let joined = fixture
-        .agents
-        .begin_restart(&id, true, change(&["push=direct"]), None);
-    assert!(matches!(joined.await.unwrap(), Requested::Answers(_)));
-    assert_eq!(
-        fixture.agents.restart_change(&id).await,
-        change(&["issue_open=propose", "push=direct"])
-    );
+    let joined = request(&fixture, &workspace, &id, true, change(&["push=direct"]));
+    assert!(matches!(joined.await, Requested::Answers(_)));
+    let merged = change(&["issue_open=propose", "push=direct"]);
+    assert_eq!(fixture.agents.restart_change(&id).await, merged);
     // Once the wrapper settled it, a newer request waits for the agent to run.
-    assert!(fixture.agents.settle_restart(&id).await);
-    let later = fixture
-        .agents
-        .begin_restart(&id, false, None, None)
-        .await
-        .unwrap();
+    let settled = fixture.agents.settle_restart(&id).await.unwrap();
+    assert_eq!(settled, (true, merged));
+    let later = request(&fixture, &workspace, &id, false, None).await;
     assert!(matches!(later, Requested::Settled));
 }
 
@@ -563,10 +568,15 @@ async fn hand_over(
     });
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
-    fixture.agents.hand_over_restart(id).await.unwrap();
+    let (in_place, change) = fixture.agents.settle_restart(id).await.unwrap();
+    assert!(!in_place);
+    fixture.agents.hand_over_restart(id, change).await.unwrap();
     // A stop sees the restart before the execution's record goes, so no
     // moment shows it neither.
-    let renewing = fixture.agents.renewing_workspaces().await;
+    let renewing = (fixture.agents.store)
+        .read(crate::restarts::record::renewing_spaces)
+        .await
+        .unwrap();
     assert!(renewing.contains(&workspace.id), "{renewing:?}");
     let command = ExecutionKind::Command;
     let complete = (fixture.agents)

@@ -501,17 +501,31 @@ restart that waits for the agent's turn to end or for its place in the
 machine's line of sequential restarts. A failure with no request left to
 answer reaches the coordinator that asked, or else the user.
 
-The daemon records a restart as begun before it stops the agent, at once or
-when the watcher acts on it. The record then stays until the agent's restore
-applies its options. That happens when the wrapper resumes the agent in place
-or a new wrapper registers it. The record stays while the restart waits for
-the stopped agent's processes too. Each wrapper that reattaches to a later
-daemon meanwhile continues the restart with them. One that reattaches still
-running the agent, without the stop, lets the restart begin again.
+The record names the step the restart stands at, written in the
+transaction of that step:
 
-The restart under way carries the records whose options it took, and its
-restore forgets only those. A restart recorded after it settled stays for
-the agent it starts.
+- `waiting`: it waits for the agent's turn to end, for its place in the line
+  or for the restart under way.
+- `begun`: the daemon recorded it before it stopped the agent, at once or
+  when the watcher acts on it.
+- `settled`: the agent's wrapper took how, and with what permissions, it
+  starts the agent.
+- `renewing`: the wrapper finished, and a new wrapper starts the agent. The
+  record names the agent, and the agent queue entry that starts the new
+  wrapper once the daemon admits it.
+- `resumed`: the wrapper resumed the agent in place, or the new wrapper
+  registered it, applying the restart's options.
+
+The restart ends once the agent runs, or when it fails or a stop cancels it.
+While it waits for the stopped agent's processes, its record says what keeps
+them from being proven ended, which a request that joins it hears at once.
+
+The record outlives the daemon, which keeps in memory only the requests that
+wait for a restart. A daemon that takes over carries the restart out from its
+record. A wrapper that reattaches waiting to restore the agent continues the
+restart at its step. One that reattaches still running the agent, without the
+stop, lets the restart begin again. A restart whose wrapper finished before
+the previous daemon started the new wrapper gets one from the next.
 
 Lists, status and `shoal restart --cancel` take only a restart not begun yet.
 
@@ -521,9 +535,9 @@ A newer request supersedes the earlier one as if that ran to its end first.
 Permission changes merge key by key, the newer winning. When and how come from
 the newer.
 
-A restart under way takes the newer request until its wrapper settles how, and
-with what permissions, it starts the agent. After that, the daemon records the
-newer one, and it runs once the agent does.
+A restart under way takes the newer request into its record until its wrapper
+settles how, and with what permissions, it starts the agent. After that, the
+daemon records the newer one, and it runs once the agent does.
 
 An agent between its wrappers is listed as the execution it ran as. One a new
 wrapper runs is listed with the executions it ran as.

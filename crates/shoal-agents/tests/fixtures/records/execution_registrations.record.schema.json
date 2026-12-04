@@ -19,6 +19,12 @@
         }
       ]
     },
+    "restarted_from": {
+      "items": {
+        "$ref": "#/$defs/ExecutionId"
+      },
+      "type": "array"
+    },
     "scope_token": {
       "anyOf": [
         {

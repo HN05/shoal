@@ -115,5 +115,28 @@
     "asked_by": "asker",
     "execution": "run-asked",
     "restart": {}
+  },
+  {
+    "execution": "run-waits",
+    "restart": {},
+    "waits": "PID 7 survives"
+  },
+  {
+    "execution": "run-handed",
+    "renewal": {
+      "agent": "claude"
+    },
+    "restart": {}
+  },
+  {
+    "execution": "run-renewed",
+    "renewal": {
+      "agent": "codex",
+      "earlier": [
+        "run-first"
+      ],
+      "entry": "entry-1"
+    },
+    "restart": {}
   }
 ]

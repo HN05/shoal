@@ -110,7 +110,8 @@ impl Agents {
                 let demo = crate::sessions::pending::record_demo(tx, &*records, &ended, &hosts)?;
                 let agent_space = record_agent_end(tx, &*records, &ended)?;
                 let follow_ups = record_execution_end(tx, &ended, true)?;
-                Ok((demo, agent_space, follow_ups))
+                let lost = crate::restarts::record::wrapper_lost(tx, &ended)?;
+                Ok((demo, agent_space, follow_ups.and(lost)))
             })
             .await?;
         self.follow_up(follow_ups);
@@ -216,14 +217,15 @@ pub fn agent_execution_space(tx: &Connection, id: &ExecutionId) -> Result<Option
 
 /// Retain unverified executions for recovery; only verified completion deletes
 /// the record, together with any demo it owns and the claim its restore
-/// held. An unverified end wakes the reconciliation of stopped agents, and
-/// an agent's end what watches agents.
+/// held. A restart under way that no new wrapper continues ends with it. An
+/// unverified end wakes the reconciliation of stopped agents, and an agent's
+/// end what watches agents.
 fn record_execution_end(tx: &Write<'_>, id: &ExecutionId, complete: bool) -> Result<FollowUps> {
     let agent = agent_execution_space(tx, id)?.is_some();
-    let mut follow_ups = FollowUps::default();
+    let mut follow_ups = crate::restarts::record::execution_ended(tx, id)?;
     if complete {
         super::lifecycle::forget(tx, id, None)?;
-        follow_ups = crate::saved_agents::rows::release_with_execution(tx, id)?;
+        follow_ups = (follow_ups).and(crate::saved_agents::rows::release_with_execution(tx, id)?);
     } else {
         super::lifecycle::mark_unknown(tx, id)?;
     }

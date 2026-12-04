@@ -43,9 +43,8 @@ pub mod marked_turns;
 pub mod restart;
 pub mod stop_order;
 pub mod stops;
+pub use restart::Requested;
 pub use restart::RestartWaits;
-pub use restart::{Renewals, forget_ended_renewals};
-pub use restart::{Requested, restarted};
 pub use stops::recorded as stop_recorded;
 
 /// Operations on the client type [`Protection`] that only the `shoal` command uses.
@@ -189,8 +188,6 @@ pub struct Agent {
     /// Holds back a daemon update from the stop until the execution's
     /// connection takes over, so an update waits for the restore.
     update_hold: Option<OwnedRwLockReadGuard<()>>,
-    /// The `shoal restart` of it in progress and those that ended.
-    pub restarts: restart::Restarts,
     /// When Shoal last started typing into its terminal, which makes the
     /// keys it reads then Shoal's, not the user's.
     pub typed_at: Option<crate::time::UnixTime>,
@@ -212,10 +209,9 @@ impl Agent {
     }
 
     /// Cancel what the agent's connection keeps for its restore; the
-    /// caller forgets its recorded stop.
+    /// caller forgets its recorded stop and its restart.
     pub fn cancel_recovery(&mut self) {
         self.update_hold = None;
-        self.restarts.cancel();
     }
 
     /// Refuse another stop of the agent: protection `stopped` it and it
@@ -232,11 +228,7 @@ impl Agent {
                 protection.wakes(),
             );
         }
-        anyhow::ensure!(
-            !*self.stop.borrow() && self.restarts.current.is_none(),
-            "{} is already stopping",
-            self.name
-        );
+        anyhow::ensure!(!*self.stop.borrow(), "{} is already stopping", self.name);
         Ok(())
     }
 
@@ -392,7 +384,6 @@ impl Agents {
             recover,
             stop: stop.clone(),
             update_hold: None,
-            restarts: Default::default(),
             typed_at: None,
             unrecorded_stop: None,
         };
@@ -429,7 +420,6 @@ impl Agents {
             recover: false,
             stop,
             update_hold: None,
-            restarts: Default::default(),
             typed_at: None,
             unrecorded_stop: None,
         };
@@ -660,13 +650,12 @@ impl Agents {
         // The agent's turns count again before it runs, and it reports its
         // own.
         let protected = self.agent_overload(id).await.is_some();
-        let restart_requested = self.restart_requested(id).await;
-        if protected || restart_requested {
+        let restarting = self.restart_requested(id).await;
+        if restarting {
+            // Its wrapper resumes it in place with the restart's options.
+            self.resume_restarted(id).await?;
+        } else if protected {
             self.forget_resumed_stop(id).await?;
-        }
-        // Its wrapper resumes it in place with the restart's options.
-        if restart_requested {
-            self.forget_applied_restart(id).await?;
         }
         let stop = connections
             .stop_channel(id)
@@ -676,12 +665,6 @@ impl Agents {
                 let agent = agents
                     .get_mut(id)
                     .ok_or_else(|| anyhow::anyhow!("agent no longer exists"))?;
-                let restarting = agent
-                    .restarts
-                    .current
-                    .as_mut()
-                    .map(restart::Restart::resume)
-                    .is_some();
                 if !protected && !restarting {
                     return Ok(None);
                 }

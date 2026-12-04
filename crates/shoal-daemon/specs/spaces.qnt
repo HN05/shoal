@@ -998,7 +998,8 @@ module spaces {
   // every lifecycle operation it left in a workspace is failed, except a
   // preparation that waits with nothing started (quarantine.rs); a chat,
   // which has no worktree, stays. An automatic restore that was starting
-  // goes back to the queue; a launch's start goes on.
+  // goes back to the queue; a launch's start goes on, and so does a restart,
+  // whose record keeps its steps (`restarts::record`).
   pure def quarantined(chat: bool, p: Presence): Presence =
     if (chat) (if (isRemoving(p) or p == Restoring) Ready else p)
     else match p {
@@ -1021,6 +1022,7 @@ module spaces {
       taskSpaces: st.taskSpaces.set(m, 0),
       agent: st.agent.keys().mapBy(s =>
         if (st.agentAt.get(s) != m) agentOf(s)
+        else if (agentOf(s) == Restarting) Restarting
         else if (runs(agentOf(s))) Unknown
         else if (agentOf(s) == RestoreStarting(ByDaemon) and st.recoveryRestore.get(s))
           RestoreQueued(ByDaemon)

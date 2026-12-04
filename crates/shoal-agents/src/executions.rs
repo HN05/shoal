@@ -639,6 +639,7 @@ impl Agents {
                     scope_token: reattach_token.cloned(),
                     agent_execution: agent_execution.clone(),
                     stops_with_daemon,
+                    restarted_from: Vec::new(),
                 };
                 registrations::record(tx, &id, registration)?;
                 if let Some(demo) = &demo {

@@ -1,22 +1,19 @@
 //! What the daemon keeps in memory about executions while their wrappers are
-//! connected: the channel that stops each, the agents they run, the restarts
-//! that left their agent to a new wrapper, and the scope tokens that act for
-//! them. Why the daemon asked one to stop and how far its reported exit was
-//! recorded are phases of its record.
+//! connected: the channel that stops each, the agents they run, and the
+//! scope tokens that act for them. Why the daemon asked one to stop, how far
+//! its reported exit was recorded and how far a restart of its agent got are
+//! records of the store.
 //!
-//! Locks are taken in the order connections, agents, renewals. Agents and
-//! renewals are reached only through closures, which cannot await another
-//! lock, or through [`Connections`], which already holds the first.
+//! Locks are taken in the order connections, agents. Agents are reached only
+//! through closures, which cannot await another lock, or through
+//! [`Connections`], which already holds the first.
 use shoal_daemon_base::callers::Access;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use std::{
     collections::HashMap,
-    sync::{
-        Mutex as StdMutex, PoisonError,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 use anyhow::{Context, Result, ensure};
@@ -24,8 +21,6 @@ use tokio::sync::{Mutex, MutexGuard, watch};
 
 use super::ExecutionKind;
 use crate::control::Agent;
-use crate::control::Renewals;
-use crate::control::forget_ended_renewals;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::callers::ScopedExecution;
 
@@ -34,9 +29,6 @@ pub struct Executions {
     /// Connected executions and the channel that asks their wrapper to stop.
     connections: Mutex<HashMap<ExecutionId, watch::Sender<bool>>>,
     agents: Mutex<HashMap<ExecutionId, Agent>>,
-    /// Restarts that start their agent in a new wrapper, by the execution
-    /// the agent ran as, taken only with the agents lock held.
-    renewals: StdMutex<Renewals>,
     /// Set once the daemon refuses new registrations.
     closed: AtomicBool,
     shutting_down: AtomicBool,
@@ -113,17 +105,6 @@ impl Executions {
     /// Run `f` on every tracked agent, by execution.
     pub async fn with_agents<R>(&self, f: impl FnOnce(&mut HashMap<ExecutionId, Agent>) -> R) -> R {
         f(&mut *self.agents.lock().await)
-    }
-
-    /// Run `f` on every tracked agent and every restart that starts its
-    /// agent in a new wrapper.
-    pub async fn with_restarts<R>(
-        &self,
-        f: impl FnOnce(&mut HashMap<ExecutionId, Agent>, &mut Renewals) -> R,
-    ) -> R {
-        let mut agents = self.agents.lock().await;
-        let mut renewals = self.renewals.lock().unwrap_or_else(PoisonError::into_inner);
-        f(&mut agents, &mut renewals)
     }
 
     /// Bind a scope token to the execution it was issued to.
@@ -239,27 +220,14 @@ impl Connections<'_> {
         self.executions.with_agents(f).await
     }
 
-    /// Run `f` on every tracked agent and every restart that starts its
-    /// agent in a new wrapper.
-    pub async fn with_restarts<R>(
-        &self,
-        f: impl FnOnce(&mut HashMap<ExecutionId, Agent>, &mut Renewals) -> R,
-    ) -> R {
-        self.executions.with_restarts(f).await
-    }
-
     /// Drop the connection of `id`, then, without the lock, what the daemon
     /// kept for it, returning whether it ran an agent.
     pub async fn disconnect(mut self, id: &ExecutionId) -> bool {
         self.senders.remove(id);
         let executions = self.executions;
         drop(self);
-        let agent = executions
-            .with_restarts(|agents, renewals| {
-                let agent = agents.remove(id).is_some();
-                forget_ended_renewals(renewals, agents);
-                agent
-            })
+        let agent = (executions)
+            .with_agents(|agents| agents.remove(id).is_some())
             .await;
         executions
             .scopes

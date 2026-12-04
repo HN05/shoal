@@ -846,15 +846,16 @@ async fn prepare_stop(agents: &Agents, stopping: Stopping<'_>) -> PreparedStop {
     if !detaching && let Some(protection) = agents.agent_overload(stopping.execution_id).await {
         return prepare_overload_stop(agents, stopping, protection).await;
     }
-    if agents.restart_requested(stopping.execution_id).await {
-        return prepare_restart();
-    }
+    // A restart's record outlives a detach, so the next daemon continues it.
     if detaching {
         return PreparedStop {
             control: Control::Detach,
             recovery: None,
             cause: None,
         };
+    }
+    if agents.restart_requested(stopping.execution_id).await {
+        return prepare_restart();
     }
     let request = agents.stop_request(stopping.execution_id).await;
     PreparedStop {
@@ -976,7 +977,7 @@ async fn finish(
         None
     };
     // A restart whose stop the agent never took saved a handoff for nothing.
-    let restarting = agent.is_some() && agents.restart_before_resume(&execution_id).await;
+    let restarting = agent.is_some() && agents.restart_requested(&execution_id).await;
     let renewed = agent.is_some() && agents.restart_continues_elsewhere(&execution_id).await;
     // Its last session keeps the turn it ended in, which goes with its record.
     let turn = match agent {

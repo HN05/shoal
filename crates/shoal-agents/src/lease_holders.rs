@@ -15,11 +15,13 @@ impl Agents {
     /// waits in the agent queue or starts, and one a restart starts in a
     /// new wrapper.
     pub async fn agent_spaces(&self) -> Result<HashSet<SpaceId>> {
-        // The restarts first: one that ends meanwhile has queued its
-        // restore, which the records read after hold.
-        let mut spaces = self.renewing_workspaces().await;
-        spaces.extend(self.store.read(recorded_agent_spaces).await?);
-        Ok(spaces)
+        (self.store)
+            .read(|db| {
+                let mut spaces = crate::restarts::record::renewing_spaces(db)?;
+                spaces.extend(recorded_agent_spaces(db)?);
+                Ok(spaces)
+            })
+            .await
     }
 
     /// The spaces whose agent is asleep, each with when its harness

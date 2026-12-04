@@ -1,7 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
 use shoal_daemon_base::callers::Caller;
-use shoal_daemon_base::signals::Wake;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -273,7 +272,14 @@ async fn a_restart_waiting_for_the_turn_is_recorded_until_the_turn_ends() {
         .unwrap();
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
-    assert!(fixture.agents.settle_restart(&execution.plan.id).await);
+    assert!(
+        fixture
+            .agents
+            .settle_restart(&execution.plan.id)
+            .await
+            .unwrap()
+            .0
+    );
     // It stays recorded until it ends, for a daemon that takes over
     // meanwhile, and the watcher does not act on it again.
     assert_eq!(recorded(&fixture).await.len(), 1);
@@ -500,7 +506,7 @@ async fn a_sequential_restart_answers_once_in_the_line_which_restarts_its_agent(
 /// Start the fixture agent of `id` again, as its wrapper does once it
 /// stopped.
 async fn run_again(fixture: &Fixture, id: &ExecutionId) {
-    fixture.agents.settle_restart(id).await;
+    fixture.agents.settle_restart(id).await.unwrap();
     assert!(
         fixture
             .agents
@@ -580,7 +586,7 @@ async fn a_request_after_the_restart_settled_restarts_the_agent_again_once_it_ru
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
     let id = execution.plan.id.clone();
-    assert!(fixture.agents.settle_restart(&id).await);
+    assert!(fixture.agents.settle_restart(&id).await.unwrap().0);
     let second = request(in_place.clone());
     // The second waits for the agent the first starts, recorded in place
     // of the first's begun record.
@@ -685,7 +691,7 @@ async fn the_end_of_a_recorded_restart_keeps_an_identical_newer_one() {
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
     let id = execution.plan.id.clone();
-    assert!(fixture.agents.settle_restart(&id).await);
+    assert!(fixture.agents.settle_restart(&id).await.unwrap().0);
     // The same request again, once the first settled, restarts the agent
     // again after it runs.
     (fixture
@@ -725,7 +731,14 @@ async fn a_request_whose_restart_went_with_its_space_is_answered() {
     let _first = request();
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
-    assert!(fixture.agents.settle_restart(&execution.plan.id).await);
+    assert!(
+        fixture
+            .agents
+            .settle_restart(&execution.plan.id)
+            .await
+            .unwrap()
+            .0
+    );
     // It waits for the agent the first starts. Its record is in the store
     // before it waits for it, so the test waits for the request itself: a
     // pass that ran in between would miss it.
@@ -760,48 +773,73 @@ fn recorded_for(execution: &str) -> Recorded {
     }
 }
 
+/// Begin `recorded` in `tx`, which `claim` carries out, returning its
+/// generation.
+fn begin_recorded(
+    tx: &shoal_store::Write<'_>,
+    recorded: &Recorded,
+    claim: Option<shoal_daemon_base::claims::ClaimId>,
+) -> anyhow::Result<shoal_store::operations::OperationId> {
+    let answers = super::answers::Answers::default();
+    match record::request(tx, recorded, None, claim, &answers)? {
+        (record::Taken::Begun(generation, _), _) => Ok(generation),
+        (taken, _) => anyhow::bail!("expected the restart begun, not {taken:?}"),
+    }
+}
+
 #[tokio::test]
-async fn a_recorded_restart_follows_its_agent_to_a_new_execution() {
+async fn a_restart_follows_its_agent_to_the_new_wrapper_with_the_restart_kept_for_it() {
+    use super::decide::Event;
+    use crate::state::ExecutionState;
     let fixture = Arc::new(Fixture::new().await);
-    let old = recorded_for("old");
-    let kept = fixture
+    let (old, entry) = (
+        recorded_for("old"),
+        shoal_ids::queue_entry_ids::QueueEntryId::generate(),
+    );
+    let kept = Recorded {
+        restart: AgentRestart::default(),
+        ..old.clone()
+    };
+    let (restarted_from, follow_ups) = fixture
         .agents
         .store
         .write(move |tx| {
             shoal_store::test_support::seeds::bare_space(tx, &old.space_id)?;
-            let kept = record::keep(tx, &old)?;
-            let followed = record::follow(tx, &"old".into(), &"new".into(), &[])?;
-            Ok(kept.and(followed))
-        })
-        .await
-        .unwrap();
-    // The watcher of turn ends acts on a restart kept for later.
-    assert_eq!(kept, FollowUps::wake(Wake::Agents));
-    assert_eq!(recorded(&fixture).await, [recorded_for("new")]);
-}
-
-#[tokio::test]
-async fn the_new_wrapper_of_a_begun_restart_applies_it() {
-    let fixture = Arc::new(Fixture::new().await);
-    let old = recorded_for("old");
-    let deciding = shoal_daemon_base::claims::Wanted::exclusive(
-        shoal_daemon_base::claims::ClaimKind::RestartDecision,
-        [old.space_id.as_str()],
-    );
-    let deciding = fixture.agents.claims.take(deciding).await.unwrap();
-    let claim = deciding.id();
-    let follow_ups = fixture
-        .agents
-        .store
-        .write(move |tx| {
-            let (generation, begun) = record::put_begun(tx, &old, claim)?;
-            let followed = record::follow(tx, &"old".into(), &"new".into(), &[generation])?;
-            Ok(begun.and(followed))
+            let space = &old.space_id;
+            shoal_store::test_support::seeds::bare_execution(
+                tx,
+                "new",
+                space,
+                ExecutionState::Running,
+            )?;
+            begin_recorded(tx, &old, None)?;
+            let _ = record::settle(tx, &old.execution)?;
+            let _ = record::step(tx, &old.execution, &Event::HandOver(&"claude".into(), &[]))?;
+            let _ = record::step(tx, &old.execution, &Event::Starts(&entry))?;
+            let _ = record::keep(tx, &kept)?;
+            let registered = record::registered(tx, &entry, &"new".into())?;
+            let registration = crate::executions::registrations::get(tx, &"new".into())?;
+            Ok((registration.restarted_from, registered))
         })
         .await
         .unwrap();
     assert_eq!(follow_ups, FollowUps::default());
-    assert!(recorded(&fixture).await.is_empty());
+    assert_eq!(restarted_from, [ExecutionId::from("old")]);
+    let under_way = Recorded {
+        begun: true,
+        ..recorded_for("new")
+    };
+    let kept = Recorded {
+        restart: AgentRestart::default(),
+        ..recorded_for("new")
+    };
+    assert_eq!(recorded(&fixture).await, [under_way, kept]);
+    let started = (fixture.agents.store)
+        .write(|tx| record::step(tx, &"new".into(), &Event::Started(None)))
+        .await
+        .unwrap();
+    assert_ne!(started, FollowUps::default());
+    assert_eq!(recorded(&fixture).await.len(), 1);
 }
 
 #[tokio::test]
@@ -820,7 +858,7 @@ async fn a_begun_restart_records_the_claim_that_carries_it_out() {
             .store
             .write(move |tx| {
                 shoal_store::test_support::seeds::bare_space(tx, &old.space_id)?;
-                let (generation, _) = record::put_begun(tx, &old, claim)?;
+                let generation = begin_recorded(tx, &old, Some(claim))?;
                 let operation = shoal_store::operations::get::<
                     crate::agent_operations::AgentOperations,
                 >(tx, generation)?;
@@ -832,36 +870,40 @@ async fn a_begun_restart_records_the_claim_that_carries_it_out() {
 }
 
 #[tokio::test]
-async fn a_restore_forgets_only_the_restarts_it_applied() {
+async fn a_begun_restart_takes_the_restart_kept_for_its_agent() {
     let fixture = Arc::new(Fixture::new().await);
-    let newer = recorded_for("old");
-    let deciding = shoal_daemon_base::claims::Wanted::exclusive(
-        shoal_daemon_base::claims::ClaimKind::RestartDecision,
-        [newer.space_id.as_str()],
-    );
-    let deciding = fixture.agents.claims.take(deciding).await.unwrap();
-    let claim = deciding.id();
-    let begun = newer.clone();
-    let follow_ups = fixture
+    let begun = recorded_for("old");
+    let change = PermissionChange::assigned("push=direct").unwrap();
+    let kept = Recorded {
+        restart: AgentRestart {
+            change: Some(change.clone()),
+            ..Default::default()
+        },
+        ..begun.clone()
+    };
+    let taken = fixture
         .agents
         .store
         .write(move |tx| {
             shoal_store::test_support::seeds::bare_space(tx, &begun.space_id)?;
-            let (older, _) = record::put_begun(tx, &begun, claim)?;
-            // A newer restart begins before the older one's restore
-            // applies, and that restore took none of its options.
-            let (_, replaced) = record::put_begun(tx, &begun, claim)?;
-            let applied = record::applied(tx, &[older])?;
-            Ok(replaced.and(applied))
+            begin_recorded(tx, &begun, None)?;
+            let (generation, _) = record::put(tx, &kept)?;
+            let answers = super::answers::Answers::default();
+            let (taken, _) = record::request(tx, &kept, Some(generation), None, &answers)?;
+            Ok(matches!(taken, record::Taken::Joined(_)))
         })
         .await
         .unwrap();
-    assert_eq!(follow_ups, FollowUps::default());
-    let begun = Recorded {
+    assert!(taken);
+    let joined = Recorded {
         begun: true,
-        ..newer
+        restart: AgentRestart {
+            change: Some(change),
+            ..Default::default()
+        },
+        ..recorded_for("old")
     };
-    assert_eq!(recorded(&fixture).await, [begun]);
+    assert_eq!(recorded(&fixture).await, [joined]);
 }
 
 #[tokio::test]
@@ -1118,13 +1160,15 @@ async fn a_restart_waiting_for_processes_keeps_its_options_through_takeovers() {
         );
         assert!(recorded(&fixture).await[0].begun);
     }
-    assert!(fixture.agents.settle_restart(id).await);
+    assert!(fixture.agents.settle_restart(id).await.unwrap().0);
     let resumed = fixture
         .agents
         .resume_agent_execution(daemon, id, None)
         .await;
     assert!(resumed.unwrap());
     assert!(!*wrapper.unwrap().borrow());
+    // It ends once the agent it resumed runs.
+    fixture.agents.agent_started(id).await;
     assert!(recorded(&fixture).await.is_empty());
 }
 
@@ -1157,7 +1201,7 @@ async fn a_restart_begun_at_once_keeps_its_options_through_a_takeover() {
     take_over(&fixture, &request).await;
     let id = &request.execution;
     assert_eq!(fixture.agents.restart_change(id).await, Some(change));
-    assert!(fixture.agents.settle_restart(id).await);
+    assert!(fixture.agents.settle_restart(id).await.unwrap().0);
 }
 
 #[tokio::test]
@@ -1189,7 +1233,7 @@ async fn a_restart_under_way_keeps_the_options_of_a_request_it_took_through_a_ta
     let id = &request.execution;
     let merged = PermissionChange::then(Some(earlier), Some(newer));
     assert_eq!(fixture.agents.restart_change(id).await, merged);
-    assert!(fixture.agents.settle_restart(id).await);
+    assert!(fixture.agents.settle_restart(id).await.unwrap().0);
 }
 
 #[tokio::test]

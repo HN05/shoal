@@ -297,8 +297,10 @@ impl Setbacks {
 }
 
 /// Restore an agent `shoal restart` stopped once its processes are proven
-/// stopped, here or in a new wrapper, answering the restart when it does
-/// neither.
+/// stopped, here or in a new wrapper, ending the restart when it does
+/// neither. A requested stop ended it already, unless it is the shutdown's
+/// that leaves it to the next daemon; a new wrapper carries on one that this
+/// wrapper handed over.
 async fn restart(
     resumes: Resumes<'_>,
     controls: &Controls,
@@ -308,7 +310,10 @@ async fn restart(
 ) -> Result<Action> {
     let (agents, execution_id) = (resumes.agents, resumes.execution_id);
     let action = restart_once_stopped(resumes, controls, incoming, stop, notices).await;
-    if let Ok(Action::Stop(cancel)) = &action {
+    if let Ok(Action::Stop(cancel)) = &action
+        && !cancel.requested
+        && cancel.cause != Some(EndCause::RestartsElsewhere)
+    {
         let reason = (cancel.cause.as_ref())
             .map_or_else(|| "the restart was cancelled".into(), ToString::to_string);
         agents.fail_restart(execution_id, reason).await;
@@ -353,22 +358,28 @@ async fn restart_once_stopped(
     let resume = async {
         ready?;
         agents.verify_restore_space(daemon, workspace_id).await?;
-        if agents.settle_restart(execution_id).await {
-            agents.give_restart_change(execution_id).await?;
+        let (in_place, change) = agents.settle_restart(execution_id).await?;
+        if in_place {
+            agents.give_restart_change(execution_id, change).await?;
             resumes.resume(None).await
         } else {
-            hand_over(agents, execution_id).await
+            hand_over(agents, execution_id, change).await
         }
     }
     .await;
     Ok(resume.unwrap_or_else(restore_failed))
 }
 
-/// Finish the wrapper of a restarted agent, keeping its record, which a new
-/// wrapper restores once this one finished. A wrapper of any release
-/// finishes on the stop that cancels its restore.
-async fn hand_over(agents: &Agents, execution_id: &ExecutionId) -> Result<Action> {
-    agents.hand_over_restart(execution_id).await?;
+/// Finish the wrapper of a restarted agent, keeping its record with
+/// `change` made to its permissions, which a new wrapper restores once this
+/// one finished. A wrapper of any release finishes on the stop that cancels
+/// its restore.
+async fn hand_over(
+    agents: &Agents,
+    execution_id: &ExecutionId,
+    change: Option<crate::config::permissions::PermissionChange>,
+) -> Result<Action> {
+    agents.hand_over_restart(execution_id, change).await?;
     Ok(Action::Stop(Cancel::because(EndCause::RestartsElsewhere)))
 }
 

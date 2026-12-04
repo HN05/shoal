@@ -7,5 +7,12 @@
   {
     "scope_token": "token",
     "stops_with_daemon": true
+  },
+  {
+    "restarted_from": [
+      "first",
+      "second"
+    ],
+    "scope_token": "token"
   }
 ]

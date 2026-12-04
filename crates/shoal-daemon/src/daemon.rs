@@ -325,6 +325,16 @@ pub async fn run(
     spawn_supervised(
         &mut background,
         &manager,
+        "interrupted restarts",
+        |manager| async move {
+            (manager.agents)
+                .continue_interrupted_renewals(&*manager)
+                .await;
+        },
+    );
+    spawn_supervised(
+        &mut background,
+        &manager,
         "interrupted repository removals",
         |manager| async move { manager.repositories.resume_removals(&*manager).await },
     );

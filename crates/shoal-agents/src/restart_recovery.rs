@@ -340,7 +340,8 @@ impl Agents {
             .write_saved(move |tx| {
                 let forgotten = forget_unknown_execution(tx, &*records, &id)?;
                 let released = match forgotten {
-                    Some(_) => crate::saved_agents::rows::release_with_execution(tx, &id)?,
+                    Some(_) => crate::saved_agents::rows::release_with_execution(tx, &id)?
+                        .and(crate::restarts::record::wrapper_lost(tx, &id)?),
                     None => crate::follow_ups::FollowUps::default(),
                 };
                 Ok((forgotten, released))

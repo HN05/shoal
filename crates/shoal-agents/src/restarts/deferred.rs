@@ -7,19 +7,17 @@ use std::{collections::HashSet, sync::Arc};
 use anyhow::Result;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
-use tokio::sync::oneshot;
 
+use super::answers::{Receiver, restarted};
 use super::{Waiter, answer_all, record::Recorded};
 use crate::Agents;
 use crate::agent::Agent;
 use crate::control::Requested;
-use crate::control::restarted;
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
 use crate::log;
 use crate::model::RestartOutcome;
 use crate::model::RunningAgent;
-use shoal_core::sessions::Origin;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::notifications::About;
 use shoal_daemon_base::signals::Wake;
@@ -44,7 +42,7 @@ type Acting = (Recorded, OperationId, Vec<Waiter>, Begun, Claim);
 /// What acting on a recorded restart began.
 enum Begun {
     /// The agent restarts, answering once it runs again.
-    Restarting(Agent, oneshot::Receiver<Result<Option<Origin>>>),
+    Restarting(Agent, Receiver),
     /// What the daemon did instead.
     Ended(Result<RestartOutcome>),
 }
@@ -94,7 +92,7 @@ impl Agents {
             return Ok(Standing::Gone);
         }
         // A wrapper reconnecting to a restarted daemon brings its agent
-        // back, and a begun restart goes on until its restore applies it.
+        // back, and a begun restart goes on until the agent runs again.
         if recorded.begun || theirs.iter().all(|agent| agent.agent.is_none()) {
             return Ok(Standing::Waits);
         }
@@ -112,8 +110,7 @@ impl Agents {
     /// when it fails and none is left to answer. The restart stays recorded
     /// until it ends, so a daemon that exits meanwhile leaves it to the next,
     /// and one that waits for the stopped agent's processes goes on, begun,
-    /// until the agent's restore applies its options. Whether the agent runs
-    /// again.
+    /// until the agent runs again. Whether the agent runs again.
     pub async fn act_on_restart(&self, daemon: &dyn Daemon, id: &SpaceId) -> bool {
         let (recorded, generation, waiting, begun, acting) =
             match self.begin_recorded_restart(daemon, id).await {
@@ -181,49 +178,20 @@ impl Agents {
                 return Ok(None);
             }
             Ok((agent, execution)) => {
-                self.record_begun(generation, &acting).await?;
-                let restart = recorded.restart.clone();
-                match self
-                    .begin_restart(
-                        &execution,
-                        restart.in_place,
-                        restart.change,
-                        Some(generation),
-                    )
-                    .await
-                {
+                let request = Recorded {
+                    execution,
+                    ..recorded.clone()
+                };
+                let claim = Some(acting.id());
+                match (self.request_restart(&request, Some(generation), claim)).await {
                     Ok(Requested::Answers(answer)) => Begun::Restarting(agent, answer),
-                    Ok(Requested::Settled) => {
-                        self.record_not_begun(generation).await?;
-                        return Ok(None);
-                    }
+                    Ok(Requested::Settled) => return Ok(None),
                     Err(error) => Begun::Ended(Err(error)),
                 }
             }
         };
         let waiting = self.restarts.take_waiters(id);
         Ok(Some((recorded, generation, waiting, begun, acting)))
-    }
-
-    /// Record that `acting` carries out the restart of `generation`, which
-    /// stops the agent next.
-    async fn record_begun(&self, generation: OperationId, acting: &Claim) -> Result<()> {
-        let claim = acting.id();
-        let follow_ups = (self.store)
-            .write(move |tx| super::record::begin(tx, generation, claim))
-            .await?;
-        self.follow_up(follow_ups);
-        Ok(())
-    }
-
-    /// Record that the restart of `generation` stopped no agent, as the
-    /// restart under way settled how the agent starts first.
-    async fn record_not_begun(&self, generation: OperationId) -> Result<()> {
-        let follow_ups = (self.store)
-            .write(move |tx| super::record::not_begun(tx, generation))
-            .await?;
-        self.follow_up(follow_ups);
-        Ok(())
     }
 
     /// Whether `execution`, which a restart of the space of `recorded` picks

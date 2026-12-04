@@ -28,3 +28,13 @@ INSERT INTO agent_operations(subject,kind,state,record)
     VALUES ('space-7','restart','waiting','{"execution":"run-7","restart":{}}');
 INSERT INTO agent_operations(subject,kind,state,record)
     VALUES ('space-8','restart','waiting','{"asked_by":"asker","execution":"run-asked","restart":{}}');
+-- At agents migration 12, from which a restart records its steps: one that
+-- waits for the stopped agent's processes, and ones a new wrapper starts.
+INSERT INTO spaces(id,record)
+    VALUES ('space-9','{}'), ('space-10','{}'), ('space-11','{}');
+INSERT INTO agent_operations(subject,kind,state,record)
+    VALUES ('space-9','restart','begun','{"execution":"run-waits","restart":{},"waits":"PID 7 survives"}');
+INSERT INTO agent_operations(subject,kind,state,record)
+    VALUES ('space-10','restart','renewing','{"execution":"run-handed","renewal":{"agent":"claude"},"restart":{}}');
+INSERT INTO agent_operations(subject,kind,state,record)
+    VALUES ('space-11','restart','renewing','{"execution":"run-renewed","renewal":{"agent":"codex","earlier":["run-first"],"entry":"entry-1"},"restart":{}}');
