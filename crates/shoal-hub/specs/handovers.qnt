@@ -5,8 +5,10 @@
 // copies of the space. Each action names the decision it models:
 // `handovers/decide.rs` on the hub and `handing_over/decide.rs` on the
 // machine, both in `crates/shoal-hub/src/packages`.
-module handovers {
-  pure val MACHINES = Set("laptop", "desk", "server")
+
+// The closed sets of a hand-over's states and the hub's decisions over them,
+// which the composed machines spec imports.
+module handoverSteps {
   // No machine: the hub keeps the space for want of one.
   pure val NONE = ""
 
@@ -22,6 +24,36 @@ module handovers {
   // The hand-over of the space from one machine, as the hub records it: its
   // state and the machine that continues it.
   type Handover = { state: HubState, to: str }
+
+  pure val NO_HANDOVER = { state: NoHandover, to: NONE }
+
+  // `Event::Back`: a machine that is back keeps each space the hub chose
+  // no machine for, and the hand-over ends.
+  pure def back(h: Handover): Handover =
+    if (h.state == Placed or h.state == Kept or (h.state == Released and h.to == NONE))
+      NO_HANDOVER
+    else h
+
+  // `decide_claim`, for a takeover: whether `claimer` takes over the space
+  // whose hand-over from its machine stands as `h`, that machine
+  // `connected` as its link is recorded. The claim of the machine the hub
+  // asked to continue it is `imports`.
+  pure def claimTakes(h: Handover, claimer: str, connected: bool): bool =
+    if ((h.state == Released or h.state == Continuing or h.state == Importing)
+      and h.to != NONE) false
+    else not(connected)
+
+  // `unchosen`: whether a space released without the hub's answer is still
+  // its machine's own, which the hub chose no other machine for.
+  pure def unchosen(h: Handover, listedHere: bool): bool =
+    if (h.state == NoHandover) listedHere
+    else h.state == Placed or h.state == Kept or (h.state == Released and h.to == NONE)
+}
+
+module handovers {
+  import handoverSteps.*
+
+  pure val MACHINES = Set("laptop", "desk", "server")
 
   // The machine the directory lists the space under.
   var listed: str
@@ -48,8 +80,6 @@ module handovers {
   var word: str -> bool
   var releasing: str -> bool
 
-  pure val NO_HANDOVER = { state: NoHandover, to: NONE }
-
   action init = all {
     listed' = "laptop",
     copies' = MACHINES.mapBy(m => m == "laptop"),
@@ -63,30 +93,6 @@ module handovers {
     word' = MACHINES.mapBy(_ => false),
     releasing' = MACHINES.mapBy(_ => false),
   }
-
-  // ---- The hub's decisions (`handovers/decide.rs`)
-
-  // `Event::Back`: a machine that is back keeps each space the hub chose
-  // no machine for, and the hand-over ends.
-  pure def back(h: Handover): Handover =
-    if (h.state == Placed or h.state == Kept or (h.state == Released and h.to == NONE))
-      NO_HANDOVER
-    else h
-
-  // `decide_claim`, for a takeover: whether `claimer` takes over the space
-  // whose hand-over from its machine stands as `h`, that machine
-  // `connected` as its link is recorded. The claim of the machine the hub
-  // asked to continue it is `imports`.
-  pure def claimTakes(h: Handover, claimer: str, connected: bool): bool =
-    if ((h.state == Released or h.state == Continuing or h.state == Importing)
-      and h.to != NONE) false
-    else not(connected)
-
-  // `unchosen`: whether a space released without the hub's answer is still
-  // its machine's own, which the hub chose no other machine for.
-  pure def unchosen(h: Handover, listedHere: bool): bool =
-    if (h.state == NoHandover) listedHere
-    else h.state == Placed or h.state == Kept or (h.state == Released and h.to == NONE)
 
   // ---- The machine that hands the space over (`handing_over/decide.rs`)
 

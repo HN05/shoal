@@ -3,7 +3,40 @@
 // the uploads under way, and the package the hub keeps. Each action names
 // the decision it models: `sending/decide.rs` on a machine and
 // `kept/decide.rs` on the hub, both in `crates/shoal-hub/src/packages`.
+
+// The closed sets of a package's states and the decisions over them, which
+// the composed machines spec imports.
+module packageSteps {
+  // Where sending the space's packages stands on a machine (`SendState`).
+  type Send = Current | Changed | Sending | Retrying
+
+  // How the hub keeps the package (`KeptState`).
+  type KeptState = Kept | HandedOver
+
+  // `Event::Looked`: a send under way stays; a copy the hub's package holds
+  // is current; any other changed, or still retrying. A send no claim
+  // carries out was cut off.
+  pure def looked(state: Send, isClaimed: bool, isSent: bool): Send =
+    if (state == Sending and isClaimed) Sending
+    else if (isSent) Current
+    else if (state == Retrying) Retrying
+    else Changed
+
+  // `keeps`: whether the hub keeps the package once the directory lists the
+  // space under `owner`, its machine retired or was revoked, or reported it
+  // is out of risk.
+  pure def keepsListed(by: str, owner: str): bool = by == owner
+
+  // `arrived`: the state a package of machine `from` takes in place of the
+  // one machine `by` sent, in `state`. A hand-over's package, and the later
+  // ones of the same machine, stay handed over.
+  pure def arrivedState(by: str, state: KeptState, from: str, handedOver: bool): KeptState =
+    if (handedOver or (by == from and state == HandedOver)) HandedOver else Kept
+}
+
 module packages {
+  import packageSteps.*
+
   pure val MACHINES = Set("laptop", "desk")
   // No machine: the space ended, or the hub keeps no package.
   pure val NONE = ""
@@ -11,12 +44,6 @@ module packages {
   pure val LAST = 3
   // No package of the space reached the hub.
   pure val UNSENT = -1
-
-  // Where sending the space's packages stands on a machine (`SendState`).
-  type Send = Current | Changed | Sending | Retrying
-
-  // How the hub keeps the package (`KeptState`).
-  type KeptState = Kept | HandedOver
 
   // An upload under way: the machine that sends it, which of that
   // machine's copies it began on, the version it holds and whether a
@@ -76,15 +103,6 @@ module packages {
     uploads' = uploads, replies' = replies, listed' = listed, revoked' = revoked,
     keptBy' = keptBy, keptVersion' = keptVersion, keptState' = keptState,
   }
-
-  // `Event::Looked`: a send under way stays; a copy the hub's package holds
-  // is current; any other changed, or still retrying. A send no claim
-  // carries out was cut off.
-  pure def looked(state: Send, isClaimed: bool, isSent: bool): Send =
-    if (state == Sending and isClaimed) Sending
-    else if (isSent) Current
-    else if (state == Retrying) Retrying
-    else Changed
 
   action look(m: str): bool = all {
     copies.get(m),
@@ -166,16 +184,6 @@ module packages {
 
   // ---- The hub (`kept/decide.rs`)
 
-  // `keeps`: whether the hub keeps the package once the directory lists the
-  // space under `owner`, its machine retired or was revoked, or reported it
-  // is out of risk.
-  pure def keepsListed(by: str, owner: str): bool = by == owner
-
-  // `arrived`: the state a package takes. A hand-over's package, and the
-  // later ones of the same machine, stay handed over.
-  pure def arrivedState(by: str, state: KeptState, u: Upload): KeptState =
-    if (u.handedOver or (by == u.from and state == HandedOver)) HandedOver else Kept
-
   // An upload arrives whole: the hub keeps it while the directory lists the
   // space under its machine and holds nothing newer of it, and refuses it
   // otherwise.
@@ -186,7 +194,7 @@ module packages {
     all {
       keptBy' = if (accepted) u.from else keptBy,
       keptVersion' = if (accepted) u.version else keptVersion,
-      keptState' = if (accepted) arrivedState(keptBy, keptState, u) else keptState,
+      keptState' = if (accepted) arrivedState(keptBy, keptState, u.from, u.handedOver) else keptState,
       uploads' = uploads.exclude(Set(u)),
       replies' = replies.union(Set({ machine: u.from, copy: u.copy, version: u.version, kept: accepted })),
     },

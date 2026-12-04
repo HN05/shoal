@@ -4,8 +4,12 @@
 // leaves of them. Each action names the code whose decision it models.
 
 // The closed sets of the move's states and the decisions over them, which
-// the spaces spec imports.
+// the spaces and machines specs import.
 module moveSteps {
+  // Where a space is on one machine: running, kept as a removal record, or
+  // gone.
+  type Here = Live | Record | Gone
+
   // How far the source's move got (`MovePhase`, whose `Waiting` this calls
   // `WaitingForTurn`, since the spaces spec's agents wait too); `NoMove`
   // stands for no operation of kind `move`.
@@ -52,10 +56,6 @@ module moveSteps {
 
 module moves {
   import moveSteps.*
-
-  // Where a space is on one machine: running, kept as a removal record, or
-  // gone.
-  type Here = Live | Record | Gone
 
   type State = {
     // The source's move and whether a claim of the running daemon carries
