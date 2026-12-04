@@ -238,10 +238,11 @@ impl Hub {
                 space,
                 from,
                 departure,
+                claimed,
             } => {
                 daemon
                     .packages()
-                    .continue_handed_over(&space, &from, departure)
+                    .continue_handed_over(&space, &from, (departure, claimed))
                     .await?;
                 Ok(Reply::Delivered)
             }

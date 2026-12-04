@@ -70,6 +70,7 @@ fn a_machine_that_is_back_keeps_each_space_no_machine_was_chosen_for() {
     let chosen = [
         (HandoverState::Released, Some("desk")),
         (HandoverState::Continuing, Some("desk")),
+        (HandoverState::Importing, Some("desk")),
         (HandoverState::Claimed, Some("desk")),
     ];
     for (state, to) in chosen {
@@ -95,19 +96,46 @@ fn a_space_kept_on_the_hub_continues_on_the_machine_chosen_later_unless_it_staye
 }
 
 #[test]
-fn a_space_that_did_not_continue_stays_unless_its_claim_went_through() {
-    let continuing = || Some(standing(HandoverState::Continuing, Some("desk")));
-    let ended = |answered, claimed| after(continuing(), Event::Continued { answered, claimed });
-    assert_eq!(ended(false, false), None);
-    assert_eq!(ended(true, true), Some(HandoverState::Claimed));
-    // A claim whose answer was lost may still be importing, so the hub asks
-    // again before the chats in its worktree follow it.
-    assert_eq!(ended(false, true), Some(HandoverState::Continuing));
-    // An answer proves the claim, though the space since left its claimer.
-    assert_eq!(ended(true, false), Some(HandoverState::Claimed));
-    // A chat whose workspace stayed stays too.
-    let released = Some(standing(HandoverState::Released, Some("desk")));
-    assert_eq!(after(released, Event::Failed), None);
+fn a_continue_call_ends_by_its_answer_and_by_whether_the_machine_claimed_the_space() {
+    let ended = |state, answered| {
+        after(
+            Some(standing(state, Some("desk"))),
+            Event::Continued { answered },
+        )
+    };
+    assert_eq!(
+        ended(HandoverState::Importing, true),
+        Some(HandoverState::Claimed)
+    );
+    // An import the claim began may still run, so the hub asks again.
+    assert_eq!(
+        ended(HandoverState::Importing, false),
+        Some(HandoverState::Importing)
+    );
+    // Without a claim, the space stays where it is.
+    assert_eq!(ended(HandoverState::Continuing, false), None);
+}
+
+#[test]
+fn a_chat_goes_where_its_workspace_went_and_stays_where_it_stayed() {
+    let chat = || {
+        let mut chat = standing(HandoverState::Released, None);
+        chat.handover.within = Some(SpaceId::from("fix".to_owned()));
+        Some(chat)
+    };
+    let workspace = |state| Some(standing(state, Some("desk")));
+    let claimed = workspace(HandoverState::Claimed);
+    let event = follow(claimed.as_ref()).unwrap();
+    let Step::Record(followed) = decide(&plan(), chat().as_ref(), event).unwrap() else {
+        panic!("the chat does not follow its workspace");
+    };
+    assert_eq!(followed.state, HandoverState::Continuing);
+    assert_eq!(followed.handover.to, Some(member("desk")));
+    // A workspace whose continuation goes on keeps its chat waiting.
+    let importing = workspace(HandoverState::Importing);
+    assert!(follow(importing.as_ref()).is_none());
+    // A workspace that stayed keeps its chat with it.
+    assert_eq!(after(chat(), follow(None).unwrap()), None);
 }
 
 #[test]
@@ -126,9 +154,12 @@ fn a_claim_takes_a_space_over_only_while_its_machine_is_away_or_handed_it_to_the
     );
     assert_eq!(claim(None, "desk", true), Err(ClaimRefused::Connected));
     // The machine the hub asked to continue it, while the one it left is
-    // still connected: the space stays continuing until that call ends.
+    // still connected, which then imports it.
     let continuing = Some(standing(HandoverState::Continuing, Some("desk")));
-    assert_eq!(claim(continuing.clone(), "desk", true), Ok(Step::Unchanged));
+    assert_eq!(
+        claimed(claim(continuing.clone(), "desk", true)),
+        (HandoverState::Importing, Some(member("desk")))
+    );
     assert_eq!(
         claim(continuing, "server", false),
         Err(ClaimRefused::HandedTo(member("desk")))
@@ -150,8 +181,10 @@ fn a_claim_takes_a_space_over_only_while_its_machine_is_away_or_handed_it_to_the
         (HandoverState::Claimed, Some(member("server")))
     );
     // A repeated claim changes nothing.
-    let taken = Some(standing(HandoverState::Claimed, Some("desk")));
-    assert_eq!(claim(taken, "desk", true), Ok(Step::Unchanged));
+    for state in [HandoverState::Importing, HandoverState::Claimed] {
+        let taken = Some(standing(state, Some("desk")));
+        assert_eq!(claim(taken, "desk", true), Ok(Step::Unchanged));
+    }
 }
 
 #[test]
@@ -174,37 +207,12 @@ fn a_release_never_confirmed_stays_its_machine_s_own_only_while_no_other_machine
     assert!(unchosen(HandoverState::Released, None));
     assert!(!unchosen(HandoverState::Released, Some("desk")));
     assert!(!unchosen(HandoverState::Continuing, Some("desk")));
+    assert!(!unchosen(HandoverState::Importing, Some("desk")));
     assert!(!unchosen(HandoverState::Claimed, Some("desk")));
     // Once the hand-over ended, the directory tells: it stayed, or it
     // continued elsewhere and the other machine's claim moved it.
     assert!(super::unchosen(None, true));
     assert!(!super::unchosen(None, false));
-}
-
-#[test]
-fn a_chat_follows_its_workspace_once_the_machine_that_claimed_it_reopened_it() {
-    let laptop = member("laptop");
-    let went = |state: Option<HandoverState>, owner: Option<&str>| {
-        let standing = state.map(|state| standing(state, Some("desk")));
-        workspace_went(standing.as_ref(), owner.map(member), &laptop)
-    };
-    assert_eq!(
-        went(Some(HandoverState::Continuing), Some("laptop")),
-        Went::Pending
-    );
-    // Claimed, but the import has not reported it reopened yet.
-    assert_eq!(
-        went(Some(HandoverState::Claimed), Some("laptop")),
-        Went::Pending
-    );
-    assert_eq!(
-        went(Some(HandoverState::Claimed), Some("desk")),
-        Went::To(member("desk"))
-    );
-    // Once the hand-over ended, the directory says where it is.
-    assert_eq!(went(None, Some("desk")), Went::To(member("desk")));
-    assert_eq!(went(None, Some("laptop")), Went::Stayed);
-    assert_eq!(went(None, None), Went::Stayed);
 }
 
 mod properties;

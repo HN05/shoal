@@ -1,6 +1,5 @@
 //! What the directory tells of a space taken over: the machine it lists
-//! the space under with the package the hub keeps of it, and whether a
-//! machine claimed it.
+//! the space under, with the package the hub keeps of it.
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
@@ -19,10 +18,4 @@ pub(crate) fn owners_package(
     };
     let built_at = crate::packages::built_at_of(tx, id, &owner)?;
     Ok(built_at.map(|built_at| (owner, built_at)))
-}
-
-/// Whether `member` claimed the space `id`, or the directory lists the
-/// space under it once its claim's import reported it.
-pub(crate) fn taken_by(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {
-    Ok(owner(tx, id)?.as_ref() == Some(member) || super::records::claimed_by(tx, id, member)?)
 }

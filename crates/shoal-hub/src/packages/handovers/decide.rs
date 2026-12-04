@@ -31,14 +31,14 @@ pub(crate) enum Event {
     /// one the workspace a chat follows went to, or the first that
     /// placement chose for a space it kept.
     Continue { to: MemberId },
-    /// The call that asked the chosen machine to continue it ended: it
-    /// `answered` that the space continues there, which proves its claim,
-    /// or not, and the machine `claimed` the space or not, as the directory
-    /// says.
-    Continued { answered: bool, claimed: bool },
-    /// It continues on no other machine, as the workspace a chat follows
-    /// stayed.
-    Failed,
+    /// The call that asked the chosen machine to continue it ended, with
+    /// its answer that the space continues there, or without one.
+    Continued { answered: bool },
+    /// The workspace a chat follows went to `to`, which continues the chat
+    /// too.
+    Followed { to: MemberId },
+    /// The workspace a chat follows stayed, and so does the chat.
+    Stayed,
     /// The machine it left retired its copy.
     Retired,
     /// The hub revoked the machine it left.
@@ -63,7 +63,7 @@ pub(crate) enum Step {
 /// from a machine, none before one started. Refuses a placement or a
 /// release the hand-over does not allow.
 pub(crate) fn decide(space: &SpaceId, standing: Option<&Standing>, event: Event) -> Result<Step> {
-    use HandoverState::{Claimed, Continuing, Kept, Placed, Released};
+    use HandoverState::{Claimed, Continuing, Importing, Kept, Placed, Released};
     let state = standing.map(|standing| standing.state);
     let to = standing.and_then(|standing| standing.handover.to.as_ref());
     Ok(match event {
@@ -78,7 +78,9 @@ pub(crate) fn decide(space: &SpaceId, standing: Option<&Standing>, event: Event)
             match state {
                 None => Step::Record(placed),
                 Some(Placed | Kept) => Step::Replace(placed),
-                Some(Released | Continuing) => bail!("space {space} is handed over already"),
+                Some(Released | Continuing | Importing) => {
+                    bail!("space {space} is handed over already")
+                }
                 Some(Claimed) => bail!("another machine took space {space} over from this machine"),
             }
         }
@@ -98,17 +100,25 @@ pub(crate) fn decide(space: &SpaceId, standing: Option<&Standing>, event: Event)
             Some(Released) => Step::Record(moved(space, standing, Continuing, Some(&chosen))),
             _ => Step::Unchanged,
         },
-        // A claim whose answer was lost may still be importing, so the
-        // hub asks the machine again rather than let chats follow it.
-        // An answered call proves the claim, though the space may since
-        // have left the machine that claimed it.
-        Event::Continued { answered, claimed } => match (state, answered, claimed) {
-            (Some(Continuing), true, _) => Step::Record(moved(space, standing, Claimed, to)),
-            (Some(Continuing), false, true) => Step::Unchanged,
-            (Some(Continuing), false, false) => Step::Finish,
+        // A machine answers once its import ended, which its claim began,
+        // so an answer moves the space there. One that claimed it without
+        // answering is asked again; one that did not claim it has it not.
+        Event::Continued { answered } => match (state, answered) {
+            (Some(Continuing | Importing), true) => {
+                Step::Record(moved(space, standing, Claimed, to))
+            }
+            (Some(Continuing), false) => Step::Finish,
             _ => Step::Unchanged,
         },
-        Event::Failed => match state {
+        Event::Followed { to: workspace_went } => match state {
+            Some(Released)
+                if standing.is_some_and(|standing| standing.handover.within.is_some()) =>
+            {
+                Step::Record(moved(space, standing, Continuing, Some(&workspace_went)))
+            }
+            _ => Step::Unchanged,
+        },
+        Event::Stayed => match state {
             Some(Released) => Step::Finish,
             _ => Step::Unchanged,
         },
@@ -158,41 +168,18 @@ pub(crate) fn unchosen(standing: Option<&Standing>, listed_here: bool) -> bool {
     }
 }
 
-/// Where the workspace a chat follows went, as the chat's continuation
-/// reads it.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Went {
-    /// To this machine, which reopened it.
-    To(MemberId),
-    /// Nowhere: it stays on the machine it would have left.
-    Stayed,
-    /// Not yet known: its hand-over goes on, or the machine that claimed it
-    /// has not reopened it yet.
-    Pending,
-}
-
-/// Where the workspace a chat follows went, whose hand-over from `from`
-/// stands as `standing`, none once it ended, and which the directory lists
-/// under `owner`. A claimed workspace went once the directory lists it
-/// under its claimer, which reopened it, since the chat opens only in its
-/// worktree there.
-pub(crate) fn workspace_went(
-    standing: Option<&Standing>,
-    owner: Option<MemberId>,
-    from: &MemberId,
-) -> Went {
-    match standing {
-        Some(standing) if standing.state == HandoverState::Claimed => {
-            match (owner, standing.handover.to.as_ref()) {
-                (Some(owner), Some(to)) if &owner == to => Went::To(owner),
-                _ => Went::Pending,
-            }
+/// What the hand-over of a chat in the worktree of a workspace does once
+/// that workspace's hand-over from the same machine stands as `workspace`,
+/// none once it ended: the chat goes where the workspace went once another
+/// machine has it, and stays once it stayed.
+pub(crate) fn follow(workspace: Option<&Standing>) -> Option<Event> {
+    match workspace {
+        Some(workspace) if workspace.state == HandoverState::Claimed => {
+            let to = workspace.handover.to.clone()?;
+            Some(Event::Followed { to })
         }
-        Some(_) => Went::Pending,
-        None => match owner {
-            Some(owner) if &owner != from => Went::To(owner),
-            _ => Went::Stayed,
-        },
+        Some(_) => None,
+        None => Some(Event::Stayed),
     }
 }
 
@@ -218,17 +205,24 @@ pub(crate) fn decide_claim(
     claimer: &MemberId,
     connected: bool,
 ) -> Result<Step, ClaimRefused> {
-    use HandoverState::{Claimed, Continuing, Released};
+    use HandoverState::{Claimed, Continuing, Importing, Released};
     let state = standing.map(|standing| standing.state);
     let to = standing.and_then(|standing| standing.handover.to.as_ref());
     match (state, to) {
-        // The space stays continuing until the call that asked the claimer
-        // to continue it ends, which the chats in its worktree wait for.
-        (Some(Continuing), Some(to)) if to == claimer => return Ok(Step::Unchanged),
-        (Some(Released | Continuing), Some(to)) if to != claimer => {
+        // The claim of the machine the hub asked to continue it, which then
+        // imports it.
+        (Some(Continuing), Some(to)) if to == claimer => {
+            return Ok(Step::Record(moved(
+                space,
+                standing,
+                Importing,
+                Some(claimer),
+            )));
+        }
+        (Some(Released | Continuing | Importing), Some(to)) if to != claimer => {
             return Err(ClaimRefused::HandedTo(to.clone()));
         }
-        (Some(Claimed), Some(to)) if to == claimer => return Ok(Step::Unchanged),
+        (Some(Importing | Claimed), Some(to)) if to == claimer => return Ok(Step::Unchanged),
         _ if connected => return Err(ClaimRefused::Connected),
         _ => {}
     }

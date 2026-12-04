@@ -370,7 +370,7 @@ async fn a_placement_after_the_machine_s_link_opened_again_sends_its_space_nowhe
 }
 
 #[tokio::test]
-async fn a_claim_whose_answer_was_lost_goes_through_once_its_machine_reports_the_space() {
+async fn a_claim_whose_answer_was_lost_is_asked_again_as_claimed() {
     let root = tempfile::tempdir().unwrap();
     let hub = hub(&root, "", &["laptop", "desk"]).await;
     report(&hub, "laptop", &["plan"]).await;
@@ -382,12 +382,34 @@ async fn a_claim_whose_answer_was_lost_goes_through_once_its_machine_reports_the
     (hub.record_space_claim(&desk, &plan, (None, true)))
         .await
         .unwrap();
-    let lost = hub.record_continued((&laptop, &plan), &desk, false).await;
+    let lost = Event::Continued { answered: false };
+    let lost = hub.record_handover((&laptop, &plan), lost).await;
     assert_eq!(lost.unwrap(), Step::Unchanged);
-    assert_eq!(state(&hub, "plan").await, Some(HandoverState::Continuing));
-    // Its import reports the space once it reopened it there.
-    report(&hub, "desk", &["plan"]).await;
-    let reported = hub.record_continued((&laptop, &plan), &desk, false).await;
-    assert!(matches!(reported.unwrap(), Step::Record(_)));
-    assert_eq!(state(&hub, "plan").await, Some(HandoverState::Claimed));
+    assert_eq!(state(&hub, "plan").await, Some(HandoverState::Importing));
+    // Asked again, the desk hears it claimed the space already.
+    let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let link = crate::test_support::answering({
+        let asked = asked.clone();
+        move |call| {
+            asked.lock().unwrap().push(call);
+            shoal_protocol::hub::link::Reply::Delivered
+        }
+    });
+    let registration = hub.links.register(&desk, "desk").unwrap();
+    registration.serve_calls(link.opener.clone());
+    keep_continuing(&hub);
+    let claimed = tokio::time::timeout(HANG, async {
+        while state(&hub, "plan").await != Some(HandoverState::Claimed) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    claimed.await.unwrap();
+    let asked = asked.lock().unwrap();
+    assert!(
+        matches!(
+            asked.as_slice(),
+            [shoal_protocol::hub::link::Call::Continue { claimed: true, .. }]
+        ),
+        "{asked:?}"
+    );
 }

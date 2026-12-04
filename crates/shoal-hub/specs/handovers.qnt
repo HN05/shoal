@@ -13,7 +13,7 @@ module handovers {
   // Where a space that leaves a machine stands on the hub
   // (`HandoverState`), none before a hand-over or takeover and once it
   // ended.
-  type HubState = NoHandover | Placed | Kept | Released | Continuing | Claimed
+  type HubState = NoHandover | Placed | Kept | Released | Continuing | Importing | Claimed
 
   // Where handing the space over stands on its machine (`HandingState`),
   // idle while none runs.
@@ -23,11 +23,8 @@ module handovers {
   // state and the machine that continues it.
   type Handover = { state: HubState, to: str }
 
-  // The machine the directory lists the space under, and the one whose
-  // claim it holds, which the directory lists once its import reports the
-  // space it reopened.
+  // The machine the directory lists the space under.
   var listed: str
-  var claimant: str
   // Which machines have a copy, and whose copy keeps its restores, so its
   // agents come back there.
   var copies: str -> bool
@@ -47,7 +44,6 @@ module handovers {
 
   action init = all {
     listed' = "laptop",
-    claimant' = NONE,
     copies' = MACHINES.mapBy(m => m == "laptop"),
     restores' = MACHINES.mapBy(m => m == "laptop"),
     link' = MACHINES.mapBy(_ => true),
@@ -66,13 +62,13 @@ module handovers {
       NO_HANDOVER
     else h
 
-  // `decide_claim`: whether `claimer` takes over the space whose hand-over
-  // from its machine stands as `h`, that machine `connected` as its link
-  // is recorded.
+  // `decide_claim`, for a takeover: whether `claimer` takes over the space
+  // whose hand-over from its machine stands as `h`, that machine
+  // `connected` as its link is recorded. The claim of the machine the hub
+  // asked to continue it is `imports`.
   pure def claimTakes(h: Handover, claimer: str, connected: bool): bool =
-    if (h.state == Continuing and h.to == claimer) true
-    else if ((h.state == Released or h.state == Continuing)
-      and h.to != NONE and h.to != claimer) false
+    if ((h.state == Released or h.state == Continuing or h.state == Importing)
+      and h.to != NONE) false
     else not(connected)
 
   // `unchosen`: whether a space released without the hub's answer is still
@@ -88,7 +84,6 @@ module handovers {
   // whose agents come back. The hub hears the machine is leaving as the
   // package arrives.
   action begins(m: str): bool = all {
-    claimant' = claimant,
     listed == m,
     copies.get(m),
     restores.get(m),
@@ -103,7 +98,6 @@ module handovers {
   // `Event::Delivered`: the package reached the hub, which places the
   // space on a connected machine or keeps it (`Event::Placed`).
   action delivered(m: str, dest: str): bool = all {
-    claimant' = claimant,
     handing.get(m) == Packaging,
     link.get(m),
     if (dest == NONE) true else dest != m and link.get(dest),
@@ -117,7 +111,6 @@ module handovers {
   // `Event::Stays` before any release went: the package did not reach the
   // hub or the hub had nowhere to send it. The restores stay.
   action packageFails(m: str): bool = all {
-    claimant' = claimant,
     handing.get(m) == Packaging or handing.get(m) == Placing,
     handing' = handing.set(m, Stayed),
     listed' = listed, copies' = copies, restores' = restores, link' = link,
@@ -130,7 +123,6 @@ module handovers {
   // keeps no restore unless the hub refused it (`Event::Confirmed`,
   // `Event::Stays`).
   action releases(m: str, reached: bool, answered: bool): bool = all {
-    claimant' = claimant,
     handing.get(m) == Placing,
     val h = handover.get(m)
     val taken = reached and link.get(m) and (h.state == Placed or h.state == Kept)
@@ -148,7 +140,6 @@ module handovers {
   // machine forgets each hand-over but an unconfirmed one, and the hub keeps
   // it what it chose no machine for, and has it retire what went.
   action stays(m: str): bool = all {
-    claimant' = claimant,
     link.get(m),
     handing' = handing.set(m, if (handing.get(m) == Unconfirmed) Unconfirmed else Idle),
     leaving' = leaving.set(m, false),
@@ -161,7 +152,6 @@ module handovers {
   // its unconfirmed release, and a space still its own gets its restores
   // back.
   action asks(m: str): bool = all {
-    claimant' = claimant,
     link.get(m),
     handing.get(m) == Unconfirmed,
     val own = unchosen(handover.get(m), listed == m)
@@ -174,7 +164,6 @@ module handovers {
   // ---- Links
 
   action linkDrops(m: str): bool = all {
-    claimant' = claimant,
     link.get(m),
     link' = link.set(m, false),
     listed' = listed, copies' = copies, restores' = restores, leaving' = leaving,
@@ -184,7 +173,6 @@ module handovers {
   // The hub records the link as it opens, in one write with the decision
   // that the machine is back, before the link retires what was taken over.
   action linkOpens(m: str): bool = all {
-    claimant' = claimant,
     not(link.get(m)),
     link' = link.set(m, true),
     leaving' = leaving.set(m, false),
@@ -196,7 +184,6 @@ module handovers {
   // The hub restarts: every link ends with its run, and what its store
   // recorded stays, from which it resumes.
   action hubRestarts: bool = all {
-    claimant' = claimant,
     link' = MACHINES.mapBy(_ => false),
     listed' = listed, copies' = copies, restores' = restores, leaving' = leaving,
     retireDue' = retireDue, handover' = handover, handing' = handing,
@@ -207,7 +194,6 @@ module handovers {
   // goes (`Event::Retired`), and with the space its own record of handing
   // it over.
   action retires(m: str): bool = all {
-    claimant' = claimant,
     link.get(m),
     retireDue.get(m),
     not(leaving.get(m)),
@@ -227,7 +213,6 @@ module handovers {
   // `Event::Continue`: the machine the hub placed it on, or for a space it
   // kept, the first connected one placement chooses.
   action continues(from: str, dest: str): bool = all {
-    claimant' = claimant,
     val h = handover.get(from)
     all {
       h.state == Released,
@@ -241,58 +226,47 @@ module handovers {
   }
 
   // The chosen machine claims the space, which the hub allows though the
-  // machine it leaves is connected (`decide_claim`), and imports it. The
-  // hand-over stays continuing until the call that asked it ends.
+  // machine it leaves is connected (`decide_claim`), in the write that
+  // records it importing, and imports it.
   action imports(from: str): bool = all {
     val h = handover.get(from)
     all {
       h.state == Continuing,
       link.get(h.to),
       not(copies.get(h.to)),
-      claimant == NONE,
-      claimant' = h.to,
+      handover' = handover.set(from, { state: Importing, to: h.to }),
       copies' = copies.set(h.to, true),
       restores' = restores.set(h.to, true),
+      listed' = h.to,
     },
-    listed' = listed, handover' = handover, link' = link, leaving' = leaving,
-    retireDue' = retireDue, handing' = handing,
+    link' = link, leaving' = leaving, retireDue' = retireDue, handing' = handing,
   }
 
-  // The claimer's import reports the space it reopened, and the directory
-  // lists the space there.
-  action reports: bool = all {
-    claimant != NONE,
-    listed' = claimant,
-    claimant' = NONE,
-    copies' = copies, restores' = restores, handover' = handover, link' = link,
-    leaving' = leaving, retireDue' = retireDue, handing' = handing,
-  }
+
 
   // `Event::Continued`: the call that asked the chosen machine ended, its
-  // answer `answered` or lost. A claim it answered, or that the claimer's
-  // report proves, moves the space there, and the machine it left retires
-  // its copy at once unless it is still leaving. A claim whose answer was
-  // lost and that no report proves yet waits for that report. Without a
+  // answer `answered` or lost. An answer, which comes once the import its
+  // claim began ended, moves the space there, and the machine it left
+  // retires its copy at once unless it is still leaving. A claim whose
+  // answer was lost stays importing, for the hub to ask again. Without a
   // claim, the space stays where it is.
   action continued(from: str, answered: bool): bool = all {
     val h = handover.get(from)
-    val reported = listed == h.to
-    val claimed = reported or claimant == h.to
-    val went = claimed and (answered or reported)
+    val went = h.state == Importing and answered
     all {
-      h.state == Continuing,
-      // A machine answers only once it imported, so claimed, the space.
-      answered implies claimed,
+      h.state == Continuing or h.state == Importing,
+      // A machine answers only once it claimed and imported the space.
+      answered implies h.state == Importing,
       handover' = if (went) handover.set(from, { state: Claimed, to: h.to })
-        else if (claimed) handover
+        else if (h.state == Importing) handover
         else handover.set(from, NO_HANDOVER),
-      claimant' = claimant,
       retireDue' = if (went and link.get(from) and not(leaving.get(from)))
         retireDue.set(from, true) else retireDue,
     },
     copies' = copies, restores' = restores, listed' = listed, link' = link,
     leaving' = leaving, handing' = handing,
   }
+
 
   // ---- Takeovers
 
@@ -309,11 +283,9 @@ module handovers {
       claimTakes(h, dest, link.get(owner)),
       copies' = copies.set(dest, true),
       restores' = restores.set(dest, true),
-      claimant == NONE,
       listed' = dest,
       handover' = handover.set(owner, { state: Claimed, to: dest }),
     },
-    claimant' = claimant,
     link' = link, leaving' = leaving, retireDue' = retireDue, handing' = handing,
   }
 
@@ -335,7 +307,6 @@ module handovers {
       continues(m, dest),
       imports(m),
       continued(m, answered),
-      reports,
       takesOver(m),
     },
     hubRestarts,
@@ -351,8 +322,8 @@ module handovers {
   // one taken over from it, which that machine retires once the call that
   // continued it elsewhere ended.
   val anUnlistedCopyRetires = MACHINES.forall(m =>
-    (copies.get(m) and m != listed and m != claimant) implies
-      (handover.get(m).state == Claimed or handover.get(m).state == Continuing))
+    (copies.get(m) and m != listed) implies
+      (handover.get(m).state == Claimed or handover.get(m).state == Importing))
 
   // #3842: once a linked machine that is not leaving retired what was
   // taken over, no copy of it runs on two machines, so a takeover never
@@ -360,8 +331,7 @@ module handovers {
   // retires once the call that continued it ends.
   val noCopyOutlivesARetirement = MACHINES.forall(m =>
     (link.get(m) and not(leaving.get(m)) and not(retireDue.get(m)))
-      implies not(copies.get(m) and m != listed and m != claimant
-        and handover.get(m).state != Continuing))
+      implies not(copies.get(m) and m != listed and handover.get(m).state != Importing))
 
   // A space its machine left, or may have left, keeps no restore there.
   val aReleaseDropsTheRestore = MACHINES.forall(m =>
@@ -417,7 +387,6 @@ module handovers {
       .then(releases("laptop", true, true))
       .then(continues("laptop", "desk"))
       .then(imports("laptop"))
-      .then(reports)
       .then(continued("laptop", true))
       .expect(listed == "desk" and copies.get("laptop") and not(restores.get("laptop")))
       .then(stays("laptop"))
@@ -458,30 +427,29 @@ module handovers {
       .then(continues("laptop", "desk"))
       .then(linkDrops("laptop"))
       .then(imports("laptop"))
-      .then(reports)
       .then(continued("laptop", true))
       .then(linkOpens("laptop"))
       .then(asks("laptop"))
       .then(retires("laptop"))
       .expect(not(restores.get("laptop")) and not(copies.get("laptop")) and invariants)
 
-  // A chat follows its workspace only once the call that continued the
-  // workspace ended: the workspace's claim leaves it continuing.
-  run aClaimLeavesTheHandOverContinuingUntilItsCallEndsTest =
+  // The chosen machine's claim records its import, which only its answer
+  // ends, so the chats in the workspace's worktree wait for that answer.
+  run aClaimImportsUntilItsCallAnswersTest =
     init
       .then(begins("laptop"))
       .then(delivered("laptop", "desk"))
       .then(releases("laptop", true, true))
       .then(continues("laptop", "desk"))
       .then(imports("laptop"))
-      .then(reports)
-      .expect(handover.get("laptop").state == Continuing and listed == "desk" and invariants)
+      .expect(handover.get("laptop").state == Importing and listed == "desk" and invariants)
       .then(continued("laptop", true))
       .expect(handover.get("laptop").state == Claimed)
 
-  // A claim whose answer was lost keeps the hand-over continuing, so the
-  // chats in its worktree wait, until the claimer's report proves it.
-  run aClaimWhoseAnswerWasLostGoesThroughByItsReportTest =
+  // A claim whose answer was lost stays importing, and the hub asks that
+  // machine again, which answers once the space is there. A call without a
+  // claim leaves the space where it is.
+  run aClaimWhoseAnswerWasLostIsAskedAgainTest =
     init
       .then(begins("laptop"))
       .then(delivered("laptop", "desk"))
@@ -489,10 +457,18 @@ module handovers {
       .then(continues("laptop", "desk"))
       .then(imports("laptop"))
       .then(continued("laptop", false))
-      .expect(handover.get("laptop").state == Continuing and invariants)
-      .then(reports)
-      .then(continued("laptop", false))
+      .expect(handover.get("laptop").state == Importing and invariants)
+      .then(continued("laptop", true))
       .expect(handover.get("laptop").state == Claimed and invariants)
+
+  run aCallWithoutAClaimLeavesTheSpaceTest =
+    init
+      .then(begins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(releases("laptop", true, true))
+      .then(continues("laptop", "desk"))
+      .then(continued("laptop", false))
+      .expect(handover.get("laptop") == NO_HANDOVER and listed == "laptop" and invariants)
 
   // A machine that died after its placement and before its release keeps
   // no other machine from taking the space over from the hub's package.
@@ -515,7 +491,6 @@ module handovers {
       .then(releases("laptop", true, true))
       .then(continues("laptop", "desk"))
       .then(imports("laptop"))
-      .then(reports)
       .then(linkDrops("laptop"))
       .then(linkOpens("laptop"))
       .then(retires("laptop"))
@@ -534,7 +509,6 @@ module handovers {
       .then(linkOpens("desk"))
       .then(continues("laptop", "desk"))
       .then(imports("laptop"))
-      .then(reports)
       .then(continued("laptop", true))
       .expect(listed == "desk" and handover.get("laptop").state == Claimed and invariants)
 }

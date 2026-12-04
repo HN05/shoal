@@ -18,15 +18,12 @@ use shoal_protocol::{
 };
 use shoal_schedule::placement::snapshot::Request;
 use shoal_store::records::Json;
-use tokio::sync::watch;
 
 use super::{
-    decide::{Event, Standing, Step, Went, workspace_went},
+    decide::{Event, Standing, Step},
     records::{self, HandoverState, Recorded},
 };
-use crate::{
-    Hub, daemon::Daemon, directory, kept_messages, log, packages::kept, session::unexpected,
-};
+use crate::{Hub, daemon::Daemon, kept_messages, log, packages::kept, session::unexpected};
 
 /// How long the hub waits for a machine to continue a space handed over,
 /// which may clone its repository and set its worktree up first.
@@ -49,14 +46,12 @@ impl Hub {
     }
 
     /// Start continuing, in the background, each space released to the hub
-    /// whose step no claim carries out.
+    /// whose step no claim carries out. A chat waits for the workspace it
+    /// follows, whose hand-over moves it on.
     async fn continue_released(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) -> Result<()> {
         let unclaimed = self.store.read(records::all).await?.into_iter();
-        let waiting = unclaimed.filter(|recorded| {
-            let state = recorded.standing.state;
-            !recorded.claimed
-                && matches!(state, HandoverState::Released | HandoverState::Continuing)
-        });
+        let waiting =
+            unclaimed.filter(|recorded| !recorded.claimed && carried_on(&recorded.standing));
         for recorded in waiting {
             let space = recorded.standing.handover.space.clone();
             let wanted = Wanted::exclusive(ClaimKind::OperationStep, [space.as_str()]);
@@ -98,11 +93,15 @@ impl Hub {
                     return log!("hub: could not read the hand-over of space {space}: {error:#}");
                 }
             };
-            let to = recorded.standing.handover.to.clone();
-            match (recorded.standing.state, to) {
-                (HandoverState::Released, _) => {
-                    let Some(to) = self.machine_to_continue(daemon, &recorded).await else {
-                        return;
+            let Standing { state, handover } = recorded.standing;
+            match (state, handover.to) {
+                (HandoverState::Released, to) => {
+                    let to = match to {
+                        Some(to) => to,
+                        None => match self.place_when_room(daemon, (from, space)).await {
+                            Some(to) => to,
+                            None => return,
+                        },
                     };
                     let chosen = self.record_handover((from, space), Event::Continue { to });
                     if let Err(error) = chosen.await {
@@ -111,12 +110,17 @@ impl Hub {
                         );
                     }
                 }
-                (HandoverState::Continuing, Some(to)) => {
-                    if self.continue_on(daemon, (from, space), &to).await {
-                        self.await_report(daemon, (from, space), &to, &mut changes)
-                            .await;
+                (HandoverState::Continuing | HandoverState::Importing, Some(to)) => {
+                    let claimed = state == HandoverState::Importing;
+                    if !self
+                        .continue_on(daemon, (from, space), (&to, claimed))
+                        .await
+                    {
+                        return;
                     }
-                    return;
+                    if changes.changed().await.is_err() {
+                        return;
+                    }
                 }
                 _ => return,
             }
@@ -131,78 +135,15 @@ impl Hub {
             .await
     }
 
-    /// The machine that continues the space `recorded` released: the one
-    /// the hub placed it on, the one the workspace a chat follows went to,
-    /// or for a space the hub keeps, the first that placement chooses. None
-    /// once it stays on the machine it left.
-    async fn machine_to_continue(
+    /// The machine placement chooses for the space `space`, which `from`
+    /// released and the hub keeps since no machine could take it, placing
+    /// it again as each machine reports its capacity. None once its machine
+    /// is back, which keeps it, or another took it over.
+    async fn place_when_room(
         &self,
         daemon: &dyn Daemon,
-        recorded: &Recorded,
+        (from, space): (&MemberId, &SpaceId),
     ) -> Option<MemberId> {
-        let handover = &recorded.standing.handover;
-        match (&handover.within, &handover.to) {
-            (Some(workspace), _) => self.where_workspace_went(recorded, workspace).await,
-            (None, Some(to)) => Some(to.clone()),
-            (None, None) => self.place_when_room(daemon, recorded).await,
-        }
-    }
-
-    /// The machine that the workspace a chat follows, which `recorded`
-    /// released, went to, once that machine reopened it: the one whose
-    /// claim the workspace's hand-over records, once the directory lists the
-    /// workspace there, which the import reports once it reopened it; or,
-    /// once that hand-over ended, the one the directory lists it under.
-    /// None once the workspace stayed, and so does the chat.
-    async fn where_workspace_went(
-        &self,
-        recorded: &Recorded,
-        workspace: &SpaceId,
-    ) -> Option<MemberId> {
-        let (from, space) = (&recorded.from, &recorded.standing.handover.space);
-        let mut changes = self.handovers.watch();
-        loop {
-            let (handed, owner) = match self.handover_and_owner(from, workspace).await {
-                Ok(read) => read,
-                Err(error) => {
-                    log!("hub: could not read where workspace {workspace} went: {error:#}");
-                    return None;
-                }
-            };
-            match workspace_went(handed.as_ref(), owner, from) {
-                Went::To(to) => return Some(to),
-                Went::Stayed => {
-                    self.hear_handover(from, space, Event::Failed).await;
-                    return None;
-                }
-                Went::Pending => changes.changed().await.ok()?,
-            }
-        }
-    }
-
-    /// The hand-over of `workspace` from `from`, with the machine the
-    /// directory lists it under, read together.
-    async fn handover_and_owner(
-        &self,
-        from: &MemberId,
-        workspace: &SpaceId,
-    ) -> Result<(Option<Standing>, Option<MemberId>)> {
-        let (from, workspace) = (from.clone(), workspace.clone());
-        (self.store)
-            .read(move |tx| {
-                let handed = records::of_space(tx, &from, &workspace)?;
-                let owner = directory::owner(tx, &workspace)?;
-                Ok((handed.map(|handed| handed.standing), owner))
-            })
-            .await
-    }
-
-    /// The machine placement chooses for the space `recorded` released,
-    /// which the hub keeps since no machine could take it, placing it again
-    /// as each machine reports its capacity. None once its machine is back,
-    /// which keeps it, or another took it over.
-    async fn place_when_room(&self, daemon: &dyn Daemon, recorded: &Recorded) -> Option<MemberId> {
-        let (from, space) = (&recorded.from, &recorded.standing.handover.space);
         let start = match self.kept_start(space).await {
             Ok(start) => start,
             Err(error) => {
@@ -249,70 +190,32 @@ impl Hub {
     }
 
     /// Have the machine `to` continue the space `space`, which the machine
-    /// `from` handed over. When it does not, the space stays on `from` and
-    /// the user hears of it. When it does while `from` stays, `from`
-    /// retires its copy. Returns whether `to` claimed it without answering,
-    /// so the hub asks it again.
+    /// `from` handed over and which `to` `claimed` already or not. When it
+    /// does, `from` retires its copy, unless it is still leaving. When it
+    /// does not, the space stays on `from` and the user hears of it.
+    /// Returns whether `to` claimed it without answering, so the hub asks it
+    /// again.
     async fn continue_on(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         (from, space): (&MemberId, &SpaceId),
-        to: &MemberId,
+        (to, claimed): (&MemberId, bool),
     ) -> bool {
         let departure = Departure::HandedOver;
         let continued = self
-            .ask_to_continue(daemon, space, (from, to), departure)
+            .ask_to_continue(daemon, space, (from, to), (departure, claimed))
             .await;
         let answered = continued.is_ok();
-        let error = continued.err();
-        let recorded = self.record_continued((from, space), to, answered).await;
-        self.after_continued(daemon, (from, space), to, (recorded, error))
-            .await
-    }
-
-    /// Wait until `to`, which claimed the space `space` without answering,
-    /// reports it, which proves it reopened it there, or its claim goes.
-    /// A machine asked again for a space it has would refuse it, so the
-    /// hub waits for the report instead.
-    async fn await_report(
-        self: &Arc<Self>,
-        daemon: &dyn Daemon,
-        (from, space): (&MemberId, &SpaceId),
-        to: &MemberId,
-        changes: &mut watch::Receiver<u64>,
-    ) {
-        loop {
-            if changes.changed().await.is_err() {
-                return;
-            }
-            let recorded = self.record_continued((from, space), to, false).await;
-            if !self
-                .after_continued(daemon, (from, space), to, (recorded, None))
-                .await
-            {
-                return;
-            }
-        }
-    }
-
-    /// Act on what the end of the call asking `to` to continue the space
-    /// `space` recorded, failing with `error` or not: retire `from`'s copy
-    /// once the space went, or tell the user it stays. Returns whether the
-    /// hub waits for `to`'s report.
-    async fn after_continued(
-        self: &Arc<Self>,
-        daemon: &dyn Daemon,
-        (from, space): (&MemberId, &SpaceId),
-        to: &MemberId,
-        (recorded, error): (Result<Step>, Option<anyhow::Error>),
-    ) -> bool {
-        match recorded {
+        let recorded = self.record_handover((from, space), Event::Continued { answered });
+        match recorded.await {
             Ok(Step::Record(_)) => {
                 self.retire_after_continuing(daemon, from).await;
                 false
             }
             Ok(Step::Finish) => {
-                let error = error.unwrap_or_else(|| anyhow!("it did not claim the space"));
+                let error = continued
+                    .err()
+                    .unwrap_or_else(|| anyhow!("it did not answer"));
                 self.tell_not_continued(daemon, (from, space), to, &error)
                     .await;
                 false
@@ -344,35 +247,6 @@ impl Hub {
         (self.notify(daemon, about, AlertKind::HandoverFailed, message)).await;
     }
 
-    /// Record that the call asking `to` to continue the space `space`, which
-    /// `from` handed over, ended, `answered` or not, as the directory says
-    /// whether `to` claimed it. A report of the space that lists it under
-    /// `to`, which comes once `to` reopened it, proves the claim as an
-    /// answer does.
-    pub(in crate::packages) async fn record_continued(
-        &self,
-        (from, space): (&MemberId, &SpaceId),
-        to: &MemberId,
-        answered: bool,
-    ) -> Result<Step> {
-        let (from, space, to) = (from.clone(), space.clone(), to.clone());
-        let step = (self.store)
-            .write(move |tx| {
-                let claimed = directory::takeovers::taken_by(tx, &space, &to)?;
-                let reported = directory::owner(tx, &space)?.as_ref() == Some(&to);
-                let answered = answered || reported;
-                let continued = Event::Continued { answered, claimed };
-                records::change(tx, (&from, &space), continued)
-            })
-            .await?;
-        // An unchanged one waits for another change, so a machine that
-        // keeps failing its answer is not asked again at once.
-        if step != Step::Unchanged {
-            self.handovers.changed();
-        }
-        Ok(step)
-    }
-
     /// Have `from`, which a space it handed over left, retire the spaces
     /// taken over from it, unless it is still leaving: here for the hub's
     /// own machine, else over its link.
@@ -387,20 +261,21 @@ impl Hub {
     }
 
     /// Ask the machine `to` to continue the space `id`, which leaves the
-    /// machine `from` for `departure`, answering the call here for the
-    /// hub's own.
+    /// machine `from` for `departure` and which `to` `claimed` already or
+    /// not, answering the call here for the hub's own.
     pub(in crate::packages) async fn ask_to_continue(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         (from, to): (&MemberId, &MemberId),
-        departure: Departure,
+        (departure, claimed): (Departure, bool),
     ) -> Result<()> {
         let from = self.hub_machine(daemon, from).await?.name;
         let call = Call::Continue {
             space: id.clone(),
             from,
             departure,
+            claimed,
         };
         let reply = if to == &self.own_member().await? {
             self.answer_hub_call(daemon, call).await?
@@ -413,5 +288,16 @@ impl Hub {
             Reply::Delivered => Ok(()),
             reply => Err(unexpected(reply)),
         }
+    }
+}
+
+/// Whether a background task carries the hand-over `standing` on: one
+/// released, but a chat's, which its workspace moves on, or one whose
+/// continuation a call carries.
+fn carried_on(standing: &Standing) -> bool {
+    match standing.state {
+        HandoverState::Released => standing.handover.within.is_none(),
+        HandoverState::Continuing | HandoverState::Importing => true,
+        _ => false,
     }
 }

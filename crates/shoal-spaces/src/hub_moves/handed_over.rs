@@ -1,6 +1,8 @@
 //! Continuing here a space another machine handed over as it shut down, or
 //! that the hub took over from a machine that slept, from the package the
 //! hub keeps of it. See `docs/design/hub.md`.
+use std::{path::Path, time::Duration};
+
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
@@ -17,16 +19,47 @@ use crate::{
     transfer::{Claim, ImportedMove},
 };
 
+/// How long a chat waits for the workspace whose worktree it runs in to
+/// arrive here, about as long as the hub waits for the chat to continue.
+const ARRIVAL_WITHIN: Duration = Duration::from_secs(30 * 60);
+
 impl Spaces {
-    /// Queues its agents' restores. An import whose claim the hub took is
-    /// this machine's space even when it then fails to open, which the user
-    /// hears of here. Any other failure leaves the space on `from`.
+    /// Continue here the space `id`, which left the machine named `from`
+    /// for `departure`, from the package the hub keeps of it, and queue its
+    /// agents' restores. Asked again for a space it `claimed` already, as
+    /// once the hub lost its answer, it answers once the space is here and
+    /// prepared; it imports the space again only while it is not here.
     pub async fn continue_handed_over(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         from: &str,
-        departure: Departure,
+        (departure, claimed): (Departure, bool),
+    ) -> Result<()> {
+        if claimed && let Some(here) = self.find_space(id).await? {
+            return self.wait_until_prepared(&here).await;
+        }
+        let imported = self.import_handed_over(daemon, id, (from, departure)).await;
+        // An import an earlier ask began may have brought it meanwhile.
+        match (imported, claimed) {
+            (Err(error), true) => match self.find_space(id).await? {
+                Some(here) => self.wait_until_prepared(&here).await,
+                None => Err(error),
+            },
+            (imported, _) => imported,
+        }
+    }
+
+    /// Import the space `id`, which left the machine named `from` for
+    /// `departure`, from the package the hub keeps of it. An import whose
+    /// claim the hub took is this machine's space even when it then fails
+    /// to open, which the user hears of here. Any other failure leaves the
+    /// space on `from`.
+    async fn import_handed_over(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        (from, departure): (&str, Departure),
     ) -> Result<()> {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("package.shoal");
@@ -65,21 +98,33 @@ impl Spaces {
     }
 
     /// Wait until the workspace in whose worktree the chat the package
-    /// `file` holds ran is prepared here, when it is here: an import or a
-    /// takeover that brought it may still run its setup, and a chat opens
-    /// only in a ready workspace.
-    async fn wait_for_the_workspace_of(&self, file: &std::path::Path) -> Result<()> {
-        let mut input = std::io::BufReader::new(std::fs::File::open(file)?);
-        let manifest = crate::transfer::read_manifest(&mut input)?;
-        let RemovedKind::Chat { chat } = &manifest.space.record.kind else {
+    /// `file` holds ran is here and prepared, which the hub sends before the
+    /// chat, since a chat opens only in a ready workspace. Its import or a
+    /// takeover may still be under way.
+    async fn wait_for_the_workspace_of(&self, file: &Path) -> Result<()> {
+        let Some(workspace) = chat_workspace(file)? else {
             return Ok(());
         };
-        let Some(workspace) = &chat.workspace else {
-            return Ok(());
+        let here = self.wait_until_here(&workspace).await?;
+        self.wait_until_prepared(&here).await
+    }
+
+    /// The space `id` once it is here, which an import brings, for at most
+    /// [`ARRIVAL_WITHIN`].
+    async fn wait_until_here(&self, id: &SpaceId) -> Result<Space> {
+        let arrived = async {
+            // Subscribe before reading, so a change in between still wakes.
+            let mut changed = self.store.watch_changes();
+            loop {
+                if let Some(here) = self.find_space(id).await? {
+                    return Ok(here);
+                }
+                changed.changed().await?;
+            }
         };
-        match self.find_space(&workspace.id).await? {
-            Some(here) => self.wait_until_prepared(&here).await,
-            None => Ok(()),
+        match tokio::time::timeout(ARRIVAL_WITHIN, arrived).await {
+            Ok(arrived) => arrived,
+            Err(_) => bail!("workspace {id}, whose worktree the chat runs in, did not arrive here"),
         }
     }
 
@@ -97,6 +142,17 @@ impl Spaces {
         }
         Ok(())
     }
+}
+
+/// The workspace whose worktree the chat the package `file` holds ran in,
+/// none for any other space.
+fn chat_workspace(file: &Path) -> Result<Option<SpaceId>> {
+    let mut input = std::io::BufReader::new(std::fs::File::open(file)?);
+    let manifest = crate::transfer::read_manifest(&mut input)?;
+    Ok(match manifest.space.record.kind {
+        RemovedKind::Chat { chat } => chat.workspace.map(|workspace| workspace.id),
+        _ => None,
+    })
 }
 
 #[cfg(test)]

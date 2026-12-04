@@ -36,11 +36,7 @@ fn a_hand_over_moves_through_its_recorded_states_until_its_copy_is_retired() {
     assert_eq!(of_member(&tx, &laptop).unwrap().len(), 1);
     change(&tx, (&laptop, &plan), Event::Retired).unwrap();
     assert_eq!(state(&tx, "plan"), Some(HandoverState::Continuing));
-    let claimed = Event::Continued {
-        answered: true,
-        claimed: true,
-    };
-    change(&tx, (&laptop, &plan), claimed).unwrap();
+    change(&tx, (&laptop, &plan), Event::Continued { answered: true }).unwrap();
     assert_eq!(state(&tx, "plan"), Some(HandoverState::Claimed));
     change(&tx, (&laptop, &plan), Event::Retired).unwrap();
     assert_eq!(state(&tx, "plan"), None);
@@ -70,4 +66,58 @@ fn a_destination_reads_back_as_the_hub_wrote_it() {
     assert_eq!(handover.to, None);
     assert_eq!(handover.within, Some(space("fix")));
     assert_eq!(handover.destination().unwrap(), Some(Destination::Hub));
+}
+
+/// Record the laptop's hand-over of `space`, placed on the desk, following
+/// the workspace `within`, and released.
+fn released(tx: &Write<'_>, space: &SpaceId, within: Option<&SpaceId>) {
+    let laptop = member("laptop");
+    let handover = Handover {
+        to: Some(member("desk")),
+        within: within.cloned(),
+        ..Handover::of(space)
+    };
+    change(tx, (&laptop, space), Event::Placed { handover }).unwrap();
+    let released = Event::Released { workspace: None };
+    change(tx, (&laptop, space), released).unwrap();
+}
+
+#[test]
+fn the_chats_in_a_workspace_s_worktree_go_where_it_went_in_the_write_that_claims_it() {
+    let mut db = with_machines(&["laptop"]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let (laptop, fix, talk) = (member("laptop"), space("fix"), space("talk"));
+    released(&tx, &fix, None);
+    released(&tx, &talk, Some(&fix));
+    change(&tx, (&laptop, &fix), Event::Continue { to: member("desk") }).unwrap();
+    assert_eq!(state(&tx, "talk"), Some(HandoverState::Released));
+    change(&tx, (&laptop, &fix), Event::Continued { answered: true }).unwrap();
+    assert_eq!(state(&tx, "fix"), Some(HandoverState::Claimed));
+    assert_eq!(state(&tx, "talk"), Some(HandoverState::Continuing));
+}
+
+#[test]
+fn the_chats_in_a_workspace_s_worktree_stay_once_it_stayed() {
+    let mut db = with_machines(&["laptop"]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let (laptop, fix, talk) = (member("laptop"), space("fix"), space("talk"));
+    released(&tx, &fix, None);
+    released(&tx, &talk, Some(&fix));
+    change(&tx, (&laptop, &fix), Event::Continue { to: member("desk") }).unwrap();
+    change(&tx, (&laptop, &fix), Event::Continued { answered: false }).unwrap();
+    assert_eq!(state(&tx, "fix"), None);
+    assert_eq!(state(&tx, "talk"), None);
+}
+
+#[test]
+fn a_chat_released_once_its_workspace_went_follows_it_at_once() {
+    let mut db = with_machines(&["laptop"]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let (laptop, fix, talk) = (member("laptop"), space("fix"), space("talk"));
+    released(&tx, &fix, None);
+    change(&tx, (&laptop, &fix), Event::Continue { to: member("desk") }).unwrap();
+    change(&tx, (&laptop, &fix), Event::Continued { answered: true }).unwrap();
+    released(&tx, &talk, Some(&fix));
+    follow_workspace(&tx, &laptop, &talk).unwrap();
+    assert_eq!(state(&tx, "talk"), Some(HandoverState::Continuing));
 }

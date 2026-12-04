@@ -161,7 +161,11 @@ fn handed_to(
     let recorded = super::handovers::records::of_space(tx, owner, space)?;
     Ok(recorded.is_some_and(|recorded| {
         let standing = recorded.standing;
-        standing.state == HandoverState::Continuing && standing.handover.to.as_ref() == Some(taker)
+        let continuing = matches!(
+            standing.state,
+            HandoverState::Continuing | HandoverState::Importing
+        );
+        continuing && standing.handover.to.as_ref() == Some(taker)
     }))
 }
 

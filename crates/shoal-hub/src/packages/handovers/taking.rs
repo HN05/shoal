@@ -152,7 +152,8 @@ fn record_release(tx: &Write<'_>, from: &MemberId, id: &SpaceId) -> Result<()> {
         None => None,
     };
     let workspace = workspace.map(|workspace| workspace.standing.state);
-    records::change(tx, (from, id), Event::Released { workspace }).map(drop)
+    records::change(tx, (from, id), Event::Released { workspace })?;
+    records::follow_workspace(tx, from, id)
 }
 
 /// Write on `out` where a space handed over goes, as `placed` says, and

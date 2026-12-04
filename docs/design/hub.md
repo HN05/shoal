@@ -744,7 +744,8 @@ walks away under `keep_awake = "handover"`, as it sleeps once they did, or as
 they pause it. The
 [save-first stop](power.md#the-save-first-stop) runs first. Once it ends, the
 machine sends the final package of each space at once, one stream each, with
-the start its agent would make.
+the start its agent would make. A space whose package did not arrive keeps
+its place.
 
 The hub keeps each package that arrives whole, as it keeps any. It places the
 space by its own profile, as it places a start, among the other connected
@@ -767,7 +768,62 @@ word went unanswered keeps no restore, since the space may have gone. Once its
 link opens again, it asks the hub about each such space. A space the hub chose
 no other machine for is still its own and resumes, as `shoal resume` brings it
 back, and the user hears of it. A space that went elsewhere retires, as after
-any takeover. Nothing waits for an import.
+any takeover.
+
+A chat in a workspace's worktree follows the workspace to the same machine,
+since it opens only in that worktree. It is released after the workspace, and
+continues once the workspace's hand-over is claimed. The machine that
+continues the chat first waits until the workspace is there and prepared.
+
+The chosen machine's claim stands though the machine the space came from may
+still be connected. That machine forgets the space's restores, so the space
+does not come back at boot. It retires its copy once its user is back or its
+link opens, as after any takeover.
+
+### The hub's record of a hand-over
+
+The hub records each space that leaves a machine, handed over or taken over,
+as one state, an operation of its operations table of machines whose subject
+is the machine the space leaves:
+
+- **placed**: the hub placed it on a machine, wrote that back, and waits for
+  the release;
+- **kept**: the hub keeps it for want of a machine, wrote that back, and
+  waits for the release;
+- **released**: its machine released it, and the hub continues it on the
+  machine it placed it on, or places it again as each machine reports its
+  capacity. A chat waits here for the workspace it follows;
+- **continuing**: the hub asked the chosen machine to continue it;
+- **importing**: that machine claimed it, in the write that records this
+  state, and imports it;
+- **claimed**: another machine has it, so the machine it left retires its
+  copy.
+
+A pure decision moves the state on each placement, release, return, claim,
+answer and retirement, and each step is recorded before the effect it starts
+on another machine. The machine the hub asks to continue a space answers once
+its import ended. Its answer moves the hand-over from importing to claimed.
+When the answer is lost, an importing hand-over has the hub ask that machine
+again, saying it claimed the space already, and the machine answers once the
+space is there and prepared. A continuing one, which no claim reached, ends,
+and the space stays where it was. A restart of the hub resumes each released,
+continuing or importing space from its state, since no claim of the new daemon
+run carries its step.
+
+The write that moves a workspace's hand-over to claimed moves the chats that
+wait in its worktree to continuing on the same machine. The write that ends
+it otherwise ends theirs, and they stay with it.
+
+A takeover without a hand-over, by `shoal restore` or
+[after going dark](#takeover-after-going-dark), starts in claimed. A placement
+its machine never released holds no takeover back once that machine is away.
+The operation ends once the machine the space left retires its copy, once that
+machine is back before the hub chose another, or once the chosen machine does
+not continue it. It outlives the space's listing, so a machine retires its
+copy though the space ended elsewhere meanwhile. Whether a machine is leaving
+is a field of its member record.
+
+### The machine's record of a hand-over
 
 The machine records each space's hand-over as one state, an operation of its
 operations table, before each step that reaches the hub:
@@ -776,13 +832,18 @@ operations table, before each step that reaches the hub:
   starts;
 - **placing**: the package reached the hub, which places the space;
 - **unconfirmed**: the machine says it leaves the space, recorded before the
-  word goes, and the hub has not confirmed it. A claim carries the step from
-  this record to forgetting the space's restores, and asking the hub about
-  an unconfirmed release waits until no claim carries it, so a resume never
-  precedes the cancelling. A crash between the two leaves the release for
-  that question. A release the hub refuses gets its restores back;
+  word goes, and the hub has not confirmed it;
 - **released**: the hub confirmed the release;
 - **stayed**: the space stays here.
+
+The machine forgets a space's restores only after it recorded the release as
+unconfirmed, and keeps that record until the space either resumes or is known
+to have gone. So every space whose restores it forgot has a record that brings
+them back. A claim carries the step from the record to the forgetting, and
+asking the hub about an unconfirmed release waits until no claim carries it,
+so a resume never precedes the forgetting. A release the hub refuses resumes
+its space before the machine records that it stayed. The hub's own machine
+settles its unconfirmed releases as it unpauses.
 
 A later hand-over leaves out a space that is released or unconfirmed, and
 tries one that stayed or that a restart cut off before its release. A
@@ -793,61 +854,6 @@ user is back, the machine forgets each hand-over but an unconfirmed one.
 links the hub records, as [the spec](states.md#the-spec) describes for specs.
 Its invariants say that the space is never lost, that a copy on a machine it
 left retires, and that no copy outlives its machine's retirement.
-
-A chat in a workspace's worktree follows the workspace to the same machine. It
-is released and continued after the workspace, since it opens only in that
-worktree.
-
-The chosen machine's claim stands though the machine the space came from may
-still be connected. That machine forgets the space's restores, so the space
-does not come back at boot. It retires its copy once its user is back or its
-link opens, as after any takeover.
-
-A space whose package did not arrive keeps its place.
-
-The hub records each space that leaves a machine, handed over or taken over,
-as one state, an operation of its operations table of machines whose subject
-is the machine the space leaves:
-
-- **placed**: the hub placed it on a machine, wrote that back, and waits for
-  the release;
-- **kept**: the hub keeps it for want of a machine, wrote that back, and
-  waits for the release;
-- **released**: its machine released it, and the hub continues it after the
-  workspace a chat follows, or places it again as each machine reports its
-  capacity;
-- **continuing**: the hub asked the chosen machine to continue it, which may
-  claim it while the machine it leaves is connected, until that call ends;
-- **claimed**: another machine claimed it, so the machine it left retires
-  its copy.
-
-A chat in a workspace's worktree follows the workspace once the call that
-continued the workspace ended, since the import prepares the worktree after
-its claim. It goes to the machine that claimed the workspace once the
-directory lists the workspace there, as the import reports once it reopened
-it.
-
-A claim whose answer was lost keeps the hand-over continuing until the
-claiming machine's report lists the space there, which comes once it reopened
-the space and proves the claim as an answer does. The hub never asks that
-machine again, since it would refuse a space it has. A machine asked to
-continue a chat whose workspace it already has, as after a direct takeover of
-that workspace, waits until the workspace is prepared.
-
-A placement its machine never released holds no other machine back: once
-that machine is away, a takeover goes ahead as it would without one.
-
-A takeover without a hand-over, by `shoal restore` or
-[after going dark](#takeover-after-going-dark), starts in **claimed**. The
-operation ends once the machine the space left retires its copy, once that
-machine is back before the hub chose another, or once the chosen machine does
-not continue it. Whether a machine is leaving is a field of its member record.
-Each step is recorded before the effect it starts on another machine, and a
-pure decision moves the state on each placement, release, return, claim and
-retirement. A restart of the hub resumes each released or continuing space
-from its state, since no claim of the new daemon run carries its step. The
-hand-over outlives the space's listing, so a machine retires its copy though
-the space ended elsewhere meanwhile.
 
 ## Shutdown
 

@@ -502,11 +502,15 @@ pub enum Call {
     /// The hub's call to the machine its placement chose for the space
     /// `space`, which leaves the machine named `from` for `departure`: it
     /// continues the space from the package the hub keeps of it. Answered
-    /// with [`Reply::Delivered`] once the space continues there.
+    /// with [`Reply::Delivered`] once the space continues there. `claimed`
+    /// says the machine claimed the space already, as an earlier call whose
+    /// answer was lost began, so it answers once the space is prepared.
     Continue {
         space: SpaceId,
         from: String,
         departure: super::packages::Departure,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        claimed: bool,
     },
     /// The directory of every machine's spaces. Answered with
     /// [`Reply::Directory`].

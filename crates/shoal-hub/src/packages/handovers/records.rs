@@ -13,7 +13,7 @@ use shoal_store::Write;
 use shoal_store::operations::{self, Operation, OperationId};
 use shoal_store::transitions::Transition;
 
-use super::decide::{Event, Standing, Step, decide};
+use super::decide::{Event, Standing, Step, decide, follow};
 use crate::kept_messages::{self, Kept as KeptMessage};
 use crate::operations::{MachineOperation, MachineOperationKind, MachineOperations};
 use shoal_store::records::Json;
@@ -29,15 +29,20 @@ shoal_states::states! {
         /// it.
         Kept => "kept",
         /// Its machine released it. The hub continues it on the machine it
-        /// placed it on, after the workspace a chat follows, or else places
-        /// it again as each machine reports its capacity.
+        /// placed it on, or else places it again as each machine reports its
+        /// capacity. A chat waits here until the workspace whose worktree it
+        /// runs in is claimed, and goes where that workspace went.
         Released => "released",
-        /// The hub asked the machine it chose to continue it, which may
-        /// claim it while the machine it leaves is connected. It stays here
-        /// until that call ends, which the chats in its worktree wait for.
+        /// The hub asked the machine it chose to continue it, which has not
+        /// claimed it.
         Continuing => "continuing",
-        /// Another machine claimed it, so the machine it left retires its
-        /// copy.
+        /// The machine the hub asked to continue it claimed it, which the
+        /// machine it leaves may still be connected for, and imports it.
+        /// Only the answer that the import ended moves it on, so a lost one
+        /// has the hub ask that machine again.
+        Importing => "importing",
+        /// Another machine claimed it and has it, so the machine it left
+        /// retires its copy.
         Claimed => "claimed",
     }
 }
@@ -49,7 +54,8 @@ shoal_store::lifecycle! {
         Placed => Released, Claimed;
         Kept => Released, Claimed;
         Released => Continuing, Claimed;
-        Continuing => Claimed;
+        Continuing => Importing, Claimed;
+        Importing => Claimed;
     }
     schema = crate::SCHEMA;
 }
@@ -222,8 +228,50 @@ pub(crate) fn change(
 }
 
 /// Record `step` of the hand-over of `space` from `from`, which stood as
-/// `recorded`.
+/// `recorded`, and what it does to the chats in its worktree that follow
+/// it from the same machine, in the same write.
 pub(crate) fn apply(
+    tx: &Write<'_>,
+    (from, space): (&MemberId, &SpaceId),
+    recorded: Option<&Recorded>,
+    step: &Step,
+) -> Result<()> {
+    write_step(tx, (from, space), recorded, step)?;
+    let workspace = match step {
+        Step::Unchanged => return Ok(()),
+        Step::Record(after) | Step::Replace(after) => Some(after),
+        Step::Finish => None,
+    };
+    let Some(event) = follow(workspace) else {
+        return Ok(());
+    };
+    for chat in of_member(tx, from)? {
+        let handover = &chat.standing.handover;
+        if handover.within.as_ref() == Some(space) {
+            change(tx, (from, &handover.space.clone()), event.clone())?;
+        }
+    }
+    Ok(())
+}
+
+/// Have the chat `chat`, which `from` released, follow the workspace whose
+/// worktree it runs in, as that workspace's hand-over stands now: a chat
+/// released after its workspace went or stayed goes or stays at once.
+pub(crate) fn follow_workspace(tx: &Write<'_>, from: &MemberId, chat: &SpaceId) -> Result<()> {
+    let within = of_space(tx, from, chat)?.and_then(|chat| chat.standing.handover.within);
+    let Some(workspace) = within else {
+        return Ok(());
+    };
+    let workspace = of_space(tx, from, &workspace)?;
+    if let Some(event) = follow(workspace.as_ref().map(|workspace| &workspace.standing)) {
+        change(tx, (from, chat), event)?;
+    }
+    Ok(())
+}
+
+/// Record `step` of the hand-over of `space` from `from`, which stood as
+/// `recorded`.
+fn write_step(
     tx: &Write<'_>,
     (from, space): (&MemberId, &SpaceId),
     recorded: Option<&Recorded>,

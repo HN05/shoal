@@ -55,7 +55,8 @@ async fn only_the_machine_the_hub_s_own_handed_a_space_to_takes_it_over_until_it
     (hub.record_space_claim(&desk, &plan, (None, true)))
         .await
         .unwrap();
-    (hub.record_continued((&own, &plan), &desk, true))
+    let answered = Event::Continued { answered: true };
+    (hub.record_handover((&own, &plan), answered))
         .await
         .unwrap();
     // Unpaused, the hub retires its copy and forgets the takeover.

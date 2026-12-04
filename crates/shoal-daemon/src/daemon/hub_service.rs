@@ -448,9 +448,9 @@ impl Packages for Manager {
         &'a self,
         id: &'a SpaceId,
         from: &'a str,
-        departure: shoal_protocol::hub::packages::Departure,
+        continued: (shoal_protocol::hub::packages::Departure, bool),
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.spaces.continue_handed_over(self, id, from, departure))
+        Box::pin(self.spaces.continue_handed_over(self, id, from, continued))
     }
 }
 

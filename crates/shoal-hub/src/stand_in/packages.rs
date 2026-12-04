@@ -49,7 +49,7 @@ impl Packages for ContinuesNone {
         &'a self,
         _: &'a SpaceId,
         _: &'a str,
-        _: Departure,
+        _: (Departure, bool),
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { bail!("the stand-in daemon continues no spaces") })
     }

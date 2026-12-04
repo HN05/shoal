@@ -83,8 +83,6 @@ impl Hub {
         // A space that ended, or whose ID another machine took over, takes
         // its package with it.
         self.delete_ended_packages().await;
-        // A chat whose workspace a claimer reopened follows it once listed.
-        self.handovers.changed();
         self.alert_conflicts(daemon, conflicts).await?;
         self.alert_overlaps(daemon, overlaps).await?;
         Ok(numbering)

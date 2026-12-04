@@ -242,7 +242,8 @@ impl Hub {
         };
         let mut went = Vec::new();
         for (id, label) in group.spaces.iter().zip(&labels) {
-            let continued = self.ask_to_continue(daemon, id, (from, &decision.machine), WENT_DARK);
+            let continuing = (WENT_DARK, false);
+            let continued = self.ask_to_continue(daemon, id, (from, &decision.machine), continuing);
             if let Err(error) = continued.await {
                 log!("hub: space {id} of dark machine {from} did not continue: {error:#}");
                 let failed = (from, &decision.machine);

@@ -406,12 +406,14 @@ pub trait Packages: Send + Sync {
 
     /// Continue here the space `id`, which left the machine named `from`
     /// for `departure`, from the package the hub keeps of it: import it
-    /// under its ID, taking it over, and queue its agents' restores.
+    /// under its ID, taking it over, and queue its agents' restores. Once
+    /// this machine `claimed` it already, it answers once the space is
+    /// prepared here.
     fn continue_handed_over<'a>(
         &'a self,
         id: &'a SpaceId,
         from: &'a str,
-        departure: Departure,
+        continued: (Departure, bool),
     ) -> BoxFuture<'a, Result<()>>;
 }
 
