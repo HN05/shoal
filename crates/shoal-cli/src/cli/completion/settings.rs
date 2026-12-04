@@ -150,17 +150,30 @@ impl Typed {
     /// that of the space the command acts on, else the registered
     /// checkout's the shell is in.
     async fn config_target(&self, paths: &CommandPaths) -> anyhow::Result<ConfigTargets> {
-        if let Some(repository) = self.repository_selector()? {
-            return Ok(ConfigTargets {
-                config: ConfigTarget::Repository(repository.clone()),
-                triggers: Some(repository),
-            });
+        if let Some(targets) = self.named_targets()? {
+            return Ok(targets);
         }
         let spaces = crate::client::spaces::list(paths).await?;
         match self.config_space(&spaces) {
             Some(space) => Ok(space_targets(space, self.converting_to_chat)),
             None => self.checkout_targets(paths).await,
         }
+    }
+
+    /// The targets the line decides without the daemon: the repository
+    /// `--repo` names, or the global config alone where an issue or PR
+    /// names the space, which only the daemon's item lookup resolves.
+    pub(super) fn named_targets(&self) -> anyhow::Result<Option<ConfigTargets>> {
+        if let Some(repository) = self.repository_selector()? {
+            return Ok(Some(ConfigTargets {
+                config: ConfigTarget::Repository(repository.clone()),
+                triggers: Some(repository),
+            }));
+        }
+        Ok(self.item_target.then_some(ConfigTargets {
+            config: ConfigTarget::Global,
+            triggers: None,
+        }))
     }
 
     /// The space the command acts on, as commands find it, else the

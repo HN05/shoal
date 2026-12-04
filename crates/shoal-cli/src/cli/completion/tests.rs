@@ -1224,3 +1224,17 @@ fn a_conversion_completes_from_the_space_it_converts() {
     assert_eq!(typed("shoal convert chat --mode "), (true, true));
     assert_eq!(typed("shoal start --mode "), (false, false));
 }
+
+#[test]
+fn a_space_named_by_an_issue_or_pr_completes_only_the_global_config() {
+    let targets = |line: &str| {
+        let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+        let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
+        format!("{:?}", typed.named_targets().unwrap())
+    };
+    assert_eq!(
+        targets("shoal demo start --pr 42 "),
+        "Some(ConfigTargets { config: Global, triggers: None })"
+    );
+    assert_eq!(targets("shoal demo start "), "None");
+}
