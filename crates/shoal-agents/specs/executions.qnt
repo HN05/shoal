@@ -22,6 +22,12 @@ module executions {
   var wrapper: Wrapper
   // Whether its wrapper is connected to the running daemon.
   var connected: bool
+  // Whether the connection knows of a stop it ends for: one it sent, or
+  // one it resumes for a reattached wrapper (`stop_resumed`).
+  var connectionStop: bool
+  // Whether a stop may have reached the wrapper: sent, or recorded before
+  // a restart. Nothing clears it.
+  var stopReached: bool
   var ended: End
 
   action init = all {
@@ -29,6 +35,8 @@ module executions {
     stopRecorded' = false,
     wrapper' = Runs,
     connected' = true,
+    connectionStop' = false,
+    stopReached' = false,
     ended' = NotEnded,
   }
 
@@ -41,6 +49,7 @@ module executions {
     phase' = Stopping,
     stopRecorded' = true,
     wrapper' = wrapper, connected' = connected, ended' = ended,
+    connectionStop' = connectionStop, stopReached' = stopReached,
   }
 
   // The connection sends the stop to a wrapper that runs its command
@@ -50,6 +59,8 @@ module executions {
     phase == Stopping,
     wrapper == Runs,
     wrapper' = StopsCommand,
+    connectionStop' = true,
+    stopReached' = true,
     phase' = phase, stopRecorded' = stopRecorded, connected' = connected, ended' = ended,
   }
 
@@ -58,6 +69,7 @@ module executions {
     wrapper == Runs or wrapper == StopsCommand,
     wrapper' = Reported,
     phase' = phase, stopRecorded' = stopRecorded, connected' = connected, ended' = ended,
+    connectionStop' = connectionStop, stopReached' = stopReached,
   }
 
   // The connection reads the wrapper's exit report, which it sends again
@@ -68,6 +80,7 @@ module executions {
     phase == Running or phase == Stopping,
     phase' = Finished,
     stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected, ended' = ended,
+    connectionStop' = connectionStop, stopReached' = stopReached,
   }
 
   // `finish` stops the command's survivors, then scans for them.
@@ -75,17 +88,19 @@ module executions {
     phase == Finished,
     phase' = StoppingSurvivors,
     stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected, ended' = ended,
+    connectionStop' = connectionStop, stopReached' = stopReached,
   }
 
   action verify = all {
     phase == Finished or phase == StoppingSurvivors,
     phase' = Verifying,
     stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected, ended' = ended,
+    connectionStop' = connectionStop, stopReached' = stopReached,
   }
 
   // A verified end forgets the execution with its stop request and
-  // acknowledges the wrapper. The end is a stop when a stop was asked of
-  // it, as a reattached connection starts with that stop's cause.
+  // acknowledges the wrapper. The end is a stop when the connection knows
+  // of one (`finish`).
   action complete = all {
     connected,
     phase == Verifying,
@@ -93,7 +108,9 @@ module executions {
     stopRecorded' = false,
     wrapper' = Ended,
     connected' = connected,
-    ended' = if (stopRecorded) Stopped else Exited,
+    connectionStop' = connectionStop,
+    stopReached' = stopReached,
+    ended' = if (connectionStop) Stopped else Exited,
   }
 
   // The daemon stops without waiting for the wrapper; the next one marks
@@ -103,6 +120,8 @@ module executions {
     phase != Gone and phase != Unknown,
     phase' = Unknown,
     connected' = false,
+    connectionStop' = false,
+    stopReached' = (stopReached or stopRecorded),
     stopRecorded' = stopRecorded, wrapper' = wrapper, ended' = ended,
   }
 
@@ -113,6 +132,8 @@ module executions {
     wrapper != Ended,
     phase' = if (stopRecorded) Stopping else Running,
     connected' = true,
+    connectionStop' = stopRecorded,
+    stopReached' = stopReached,
     stopRecorded' = stopRecorded, wrapper' = wrapper, ended' = ended,
   }
 
@@ -134,11 +155,12 @@ module executions {
   // The wrapper hears of a stop only once it is recorded.
   val stopRecordedBeforeDelivery = wrapper == StopsCommand implies stopRecorded
 
-  // An execution asked to stop ends as stopped, never as a voluntary exit.
-  val askedStopsEndAsStops = ended == Exited implies not(stopRecorded)
+  // An execution a stop may have reached ends as stopped, never as a
+  // voluntary exit, across restarts too.
+  val reachedStopsEndAsStops = ended == Exited implies not(stopReached)
 
   val invariants = stoppingHasItsRequest and stopRecordedBeforeDelivery
-    and askedStopsEndAsStops
+    and reachedStopsEndAsStops
 
   // A restart before the stop reached the wrapper: the new daemon asks the
   // reattached wrapper again.
