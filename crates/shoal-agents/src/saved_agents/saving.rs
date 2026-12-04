@@ -1,9 +1,11 @@
 //! Saving what a wrapper reports it stopped: its paused agent, with what
 //! brings it back, and a command a pause stopped.
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::report_ids::ReportId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::{Restorer, TrackedAgent};
 use shoal_protocol::time::UnixTime;
+use shoal_store::applied_reports::apply_once;
 use std::collections::BTreeMap;
 
 use anyhow::Result;
@@ -91,13 +93,21 @@ impl Agents {
         &self,
         space: &SpaceId,
         execution: &ExecutionId,
-        argv: Vec<String>,
+        (argv, report): (Vec<String>, ReportId),
     ) -> Result<()> {
         let (space, execution) = (space.clone(), execution.clone());
+        // A report sent again after a lost answer keeps nothing more, even
+        // once a resume took the command it kept.
         (self.write_saved(move |tx| {
             let key = (&space, &execution);
-            Ok(((), rows::save_command(tx, key, argv, UnixTime::now())?))
+            let saved = apply_once(tx, &report, |tx| {
+                rows::save_command(tx, key, argv, UnixTime::now())
+            })?;
+            Ok(((), saved.unwrap_or_default()))
         }))
         .await
     }
 }
+
+#[cfg(test)]
+mod tests;

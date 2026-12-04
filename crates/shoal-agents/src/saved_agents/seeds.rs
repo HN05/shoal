@@ -107,7 +107,9 @@ impl Agents {
         argv: &[&str],
     ) -> Result<()> {
         let argv = argv.iter().map(|arg| (*arg).to_owned()).collect();
-        self.save_stopped_command(space, execution, argv).await
+        let report = shoal_ids::report_ids::ReportId::generate();
+        self.save_stopped_command(space, execution, (argv, report))
+            .await
     }
 
     /// Record `session` as the one the hooks of the agent `execution` runs

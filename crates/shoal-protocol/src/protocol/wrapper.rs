@@ -130,10 +130,14 @@ pub enum ExecutionEvent {
         environment: BTreeMap<String, String>,
     },
     /// A pause stopped the command `argv`, which `shoal resume` reports
-    /// instead of running it again. The daemon answers [`Control::Saved`]
-    /// once it kept it, and the wrapper sends it again after a reattach
-    /// until then: keeping it again changes nothing.
-    CommandStopped { argv: Vec<String> },
+    /// instead of running it again. The daemon answers
+    /// [`Control::CommandKept`] once it kept it, or [`Control::CommandNotKept`],
+    /// and the wrapper sends it again after a reattach until then: the
+    /// daemon keeps a `report` once.
+    CommandStopped {
+        argv: Vec<String>,
+        report: shoal_ids::report_ids::ReportId,
+    },
     /// The user woke the agent whose restore the wrapper waits for: start
     /// that restore now, whatever the limits. Ignored while no restore of it
     /// waits.
@@ -252,6 +256,12 @@ pub enum Control {
     /// names the wrapper.
     Saved {
         restorer: crate::executions::Restorer,
+    },
+    /// The daemon kept the stopped command for `shoal resume`.
+    CommandKept,
+    /// The daemon could not keep the stopped command, for `error`.
+    CommandNotKept {
+        error: String,
     },
     /// What the exited child left is stopped and the worktree is still the
     /// recorded one, so the wrapper may start its next run.

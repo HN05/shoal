@@ -592,15 +592,17 @@ async fn relay(
             // A wake that crossed the restore it asks for, or reached a
             // wrapper no restore waits for, has nothing left to start.
             ExecutionEvent::Wake => {}
-            ExecutionEvent::CommandStopped { argv } => {
-                if let Err(error) = agents
-                    .save_stopped_command(&space.id, execution_id, argv)
-                    .await
-                {
-                    crate::log!("stopped command of {execution_id} not kept: {error:#}");
-                }
-                let restorer = shoal_protocol::executions::Restorer::User;
-                controls.send(&Control::Saved { restorer }).await?;
+            ExecutionEvent::CommandStopped { argv, report } => {
+                let kept = agents.save_stopped_command(&space.id, execution_id, (argv, report));
+                let answer = match kept.await {
+                    Ok(()) => Control::CommandKept,
+                    Err(error) => {
+                        crate::log!("stopped command of {execution_id} not kept: {error:#}");
+                        let error = format!("{error:#}");
+                        Control::CommandNotKept { error }
+                    }
+                };
+                controls.send(&answer).await?;
             }
             // A wrapper whose session ended as the daemon resumed its agent
             // leaves the restore to the agent queue all the same.
