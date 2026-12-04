@@ -45,6 +45,7 @@ shoal_store::lifecycle! {
         Begun => Waiting, Settled, Resumed;
         Settled => Renewing, Resumed;
         Renewing => Resumed;
+        Resumed => Settled;
     }
     schema = crate::SCHEMA;
 }

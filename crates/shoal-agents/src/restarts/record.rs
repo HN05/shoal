@@ -495,20 +495,17 @@ fn put_begun(db: &Write<'_>, recorded: &Recorded) -> Result<FollowUps> {
 
 /// Continue the restart of the agent that runs as `execution` in the space
 /// `space_id`, whose wrapper reattached waiting for the restart's restore:
-/// the one under way, or else, when none stopped the agent or the resume
-/// it recorded never reached the wrapper, one in a new wrapper.
+/// the one under way, settled again when the resume it recorded never
+/// reached the wrapper, or else, when none stopped the agent, one in a new
+/// wrapper.
 pub fn reattached(
     tx: &Write<'_>,
     space_id: &SpaceId,
     execution: &ExecutionId,
 ) -> Result<FollowUps> {
-    let ended = match under_way_of(tx, execution)? {
-        Some(restart) if matches!(restart.state, RestartState::Begun | RestartState::Settled) => {
-            return Ok(FollowUps::default());
-        }
-        Some(restart) => change(tx, &restart, &Event::Ended)?,
-        None => FollowUps::default(),
-    };
+    if let Some(restart) = under_way_of(tx, execution)? {
+        return change(tx, &restart, &Event::Unresumed);
+    }
     let recorded = Recorded {
         space_id: space_id.to_owned(),
         execution: execution.to_owned(),
@@ -516,7 +513,7 @@ pub fn reattached(
         asked_by: None,
         begun: false,
     };
-    Ok(ended.and(put_begun(tx, &recorded)?))
+    put_begun(tx, &recorded)
 }
 
 /// Decides how `event` changes the restart under way of the agent that

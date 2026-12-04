@@ -35,6 +35,9 @@ pub enum Event<'a> {
     Starts(&'a QueueEntryId),
     /// The agent's wrapper resumes it with the restart's options.
     Resume,
+    /// The agent's wrapper reattached still waiting to restore the agent:
+    /// the resume never reached it.
+    Unresumed,
     /// The new wrapper registered the agent as this execution, applying
     /// the restart's options.
     Registered(&'a ExecutionId),
@@ -145,6 +148,8 @@ pub fn decide(state: RestartState, record: &RestartRecord, event: &Event<'_>) ->
         (Begun | Settled, Event::Resume) => {
             Decision::next(Next::Move(Resumed)).with_record(record.resumed())
         }
+        // The wrapper settled how it starts the agent already.
+        (Resumed, Event::Unresumed) => Decision::next(Next::Move(Settled)),
         (Renewing, Event::Registered(to)) => {
             Decision::next(Next::Move(Resumed)).with_record(record.following(to).resumed())
         }
@@ -165,7 +170,9 @@ pub fn decide(state: RestartState, record: &RestartRecord, event: &Event<'_>) ->
         | (Waiting | Begun | Renewing | Resumed, Event::HandOver(..))
         | (Waiting | Begun | Settled | Renewing | Resumed, Event::Starts(_))
         | (Waiting | Begun | Settled | Resumed, Event::Registered(_))
-        | (Waiting | Begun | Settled | Renewing, Event::Started(_)) => Decision::stay(),
+        | (Waiting | Begun | Settled | Renewing, Event::Started(_) | Event::Unresumed) => {
+            Decision::stay()
+        }
     }
 }
 

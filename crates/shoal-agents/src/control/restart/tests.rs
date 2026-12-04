@@ -708,3 +708,48 @@ async fn an_unverified_end_keeps_the_restart_for_the_wrapper_that_reattaches() {
     assert_eq!(kept.restart.change, change);
     assert!(kept.restart.in_place);
 }
+
+/// A wrapper that reattaches still waiting to restore the agent never
+/// received the resume the restart recorded, so the restart settles again
+/// with its options and still answers its request.
+#[tokio::test]
+async fn a_resume_that_never_reached_the_wrapper_settles_the_restart_again() {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = workspace(&fixture).await;
+    let execution = fixture
+        .agents
+        .begin_execution(
+            &*fixture.daemon,
+            workspace.id.as_str(),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    let id = execution.plan.id.clone();
+    track(&fixture, &workspace, &id, "claude", true).await;
+    let change = Some(PermissionChange::assigned("push=direct").unwrap());
+    let answer = (request(&fixture, &workspace, &id, true, change.clone()).await)
+        .answers()
+        .unwrap();
+    fixture.agents.settle_restart(&id).await.unwrap();
+    let resumed = fixture
+        .agents
+        .resume_agent_execution(&*fixture.daemon, &id, None);
+    assert!(resumed.await.unwrap());
+
+    fixture.agents.continue_reattached_restart(&id).await;
+    let settled = fixture.agents.restart_under_way(&id).await.unwrap();
+    assert_eq!(settled.state, crate::restarts::steps::RestartState::Settled);
+    assert_eq!(
+        fixture.agents.settle_restart(&id).await.unwrap(),
+        (true, change)
+    );
+    let resumed = fixture
+        .agents
+        .resume_agent_execution(&*fixture.daemon, &id, None);
+    assert!(resumed.await.unwrap());
+    fixture.agents.agent_started(&id).await;
+    crate::restarts::answers::restarted(answer).await.unwrap();
+}

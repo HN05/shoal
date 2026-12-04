@@ -32,6 +32,7 @@ fn every_move_a_decision_makes_is_a_step_of_the_restart() {
         Event::HandOver(&agent, &[]),
         Event::Starts(&entry),
         Event::Resume,
+        Event::Unresumed,
         Event::Registered(&new),
         Event::Started(None),
         Event::Followed(&new),
@@ -122,6 +123,14 @@ fn a_settled_restart_resumes_in_its_wrapper_or_goes_to_a_new_one() {
     assert_eq!(handed.record, Some(record().handed_over(&agent, &earlier)));
     // Only a settled restart goes to a new wrapper.
     assert_eq!(next(Begun, Event::HandOver(&agent, &earlier)), Next::Stay);
+}
+
+#[test]
+fn a_resume_that_never_reached_the_wrapper_leaves_the_restart_settled() {
+    assert_eq!(next(Resumed, Event::Unresumed), Next::Move(Settled));
+    for state in [Waiting, Begun, Settled, Renewing] {
+        assert_eq!(next(state, Event::Unresumed), Next::Stay, "{state}");
+    }
 }
 
 #[test]

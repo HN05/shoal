@@ -100,16 +100,26 @@ module restarts {
     record' = record, fresh' = fresh, outcome' = outcome,
   }
 
-  // `Event::Resume`: the wrapper resumes the agent in place.
+  // `Event::Resume`: the daemon records that the wrapper resumes the agent
+  // in place, then sends the resume.
   action resumeInPlace = all {
     record == Connected,
     old == OldPaused,
     stage == Settled,
     inPlace,
     stage' = Resumed,
+    old' = old, inPlace' = inPlace, startRecorded' = startRecorded, starts' = starts,
+    record' = record, fresh' = fresh, outcome' = outcome,
+  }
+
+  action deliverResume = all {
+    record == Connected,
+    old == OldPaused,
+    stage == Resumed,
+    inPlace,
     old' = OldResumes,
-    inPlace' = inPlace, startRecorded' = startRecorded, starts' = starts, record' = record,
-    fresh' = fresh, outcome' = outcome,
+    stage' = stage, inPlace' = inPlace, startRecorded' = startRecorded, starts' = starts,
+    record' = record, fresh' = fresh, outcome' = outcome,
   }
 
   // `Event::Started` of the wrapper that resumed the agent.
@@ -202,13 +212,15 @@ module restarts {
   }
 
   // `record::reattached`: a wrapper that waits to restore the agent
-  // continues a begun or settled restart, or else one in a new wrapper.
+  // continues the restart under way, settled again when the resume never
+  // reached it, or else one in a new wrapper.
   action reattachWaiting = all {
     record == Unknown,
     old == OldPaused,
     record' = Connected,
-    stage' = if (stage == Begun or stage == Settled) stage else Begun,
-    inPlace' = if (stage == Begun or stage == Settled) inPlace else false,
+    stage' = if (stage == Resumed) Settled else if (stage == NoRestart or stage == Waiting) Begun
+      else stage,
+    inPlace' = if (stage == NoRestart or stage == Waiting) false else inPlace,
     startRecorded' = startRecorded, starts' = starts, old' = old, fresh' = fresh,
     outcome' = outcome,
   }
@@ -252,6 +264,7 @@ module restarts {
     pause,
     settle,
     resumeInPlace,
+    deliverResume,
     oldStartsAgent,
     handOver,
     oldFinishes,
@@ -298,6 +311,23 @@ module restarts {
       .then(reattachWaiting)
       .then(all { assert(stage == Begun and inPlace), settle })
       .then(resumeInPlace)
+      .then(deliverResume)
+      .then(oldStartsAgent)
+      .expect(outcome == Ran and invariants)
+
+  // A daemon restart after the resume was recorded but before it reached
+  // the wrapper: the restart settles again and keeps its place.
+  run aResumeThatNeverArrivedSettlesAgainTest =
+    init
+      .then(beginAt(true))
+      .then(deliver)
+      .then(pause)
+      .then(settle)
+      .then(resumeInPlace)
+      .then(daemonRestarts)
+      .then(reattachWaiting)
+      .then(all { assert(stage == Settled and inPlace), resumeInPlace })
+      .then(deliverResume)
       .then(oldStartsAgent)
       .expect(outcome == Ran and invariants)
 
