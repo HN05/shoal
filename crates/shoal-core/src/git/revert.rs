@@ -128,6 +128,9 @@ async fn run_in(repo: &Path, profile: &[(String, String)], command: Vec<OsString
     for (key, value) in profile {
         git.arg("-c").arg(format!("{key}={value}"));
     }
+    // Git takes the last `-c` for a key, so a profile's `core.hooksPath`
+    // would undo the isolated command's.
+    git.args(["-c", "core.hooksPath=/dev/null"]);
     // Each command begins with Git's program, which `command` names.
     git.args(command.iter().skip(1));
     let output = git::bounded(git).capture().await?;

@@ -264,12 +264,15 @@ async fn the_commit_takes_the_profile_and_skips_hooks() {
     let merge = Merge::of(&repo, &merged(&head(&repo), &commits))
         .await
         .unwrap();
-    // A hook that refuses every commit, which the revert never runs.
-    let hook = repo.join(".git/hooks/pre-commit");
-    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    // A hook that refuses every commit, which the revert never runs, even
+    // where the profile names its directory.
+    let hooks = repo.join(".git/profile-hooks");
+    fs::create_dir_all(&hooks).unwrap();
+    let hook = hooks.join("pre-commit");
     fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
     fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let profile = [
+        ("core.hooksPath".to_owned(), hooks.display().to_string()),
         ("user.name".to_owned(), "Profile".to_owned()),
         ("user.email".to_owned(), "profile@example.com".to_owned()),
     ];
