@@ -8,12 +8,16 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
+from release_metadata import release_assets
+
 publish = importlib.import_module("publish-assets")
 
 RELEASE = {"id": 9, "tag_name": "v0.2.0", "draft": False, "body": "## Changes\n- Fix workspace cleanup",
            "assets": [{"id": 41, "name": "old.tar.gz"}, {"id": 42, "name": "other.txt"}]}
 COMPLETE = dict(RELEASE, assets=RELEASE["assets"] + [{"id": 43, "name": "SHA256SUMS"}])
 SHA = "a" * 40
+FORGEJO = {"RELEASE_API_URL": "https://forge/api/v1/", "RELEASE_REPOSITORY": "HN05/shoal",
+           "RELEASE_AUTOMATION_TOKEN": "forge-token"}
 
 
 class PublishAssetsTests(unittest.TestCase):
@@ -26,9 +30,7 @@ class PublishAssetsTests(unittest.TestCase):
         return paths
 
     def test_partial_forgejo_upload_is_replaced_whole_with_manifest_last(self):
-        env = {"RELEASE_API_URL": "https://forge/api/v1/", "RELEASE_REPOSITORY": "HN05/shoal",
-               "RELEASE_AUTOMATION_TOKEN": "forge-token"}
-        with tempfile.TemporaryDirectory() as root, patch.dict(publish.os.environ, env), \
+        with tempfile.TemporaryDirectory() as root, patch.dict(publish.os.environ, FORGEJO), \
                 patch.object(publish, "request", side_effect=[RELEASE, None, None, None, None]) as request:
             publish.forgejo("v0.2.0", self.files(root, "SHA256SUMS", "old.tar.gz", "new.tar.gz"))
             calls = request.call_args_list
@@ -43,15 +45,61 @@ class PublishAssetsTests(unittest.TestCase):
             self.assertIn(b'name="attachment"; filename="new.tar.gz"', body)
             self.assertIn(b"binary new.tar.gz", body)
 
-    def test_complete_asset_set_is_left_alone_and_manifest_is_required(self):
-        env = {"RELEASE_API_URL": "https://forge/api/v1/", "RELEASE_REPOSITORY": "HN05/shoal",
-               "RELEASE_AUTOMATION_TOKEN": "forge-token"}
-        with tempfile.TemporaryDirectory() as root, patch.dict(publish.os.environ, env), \
+    def test_complete_asset_set_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(publish.os.environ, FORGEJO), \
                 patch.object(publish, "request", side_effect=[COMPLETE]) as request:
             publish.forgejo("v0.2.0", self.files(root, "SHA256SUMS", "old.tar.gz", "new.tar.gz"))
             self.assertEqual(request.call_count, 1)
-        with self.assertRaises(ValueError):
-            publish.plan([Path("shoal.tar.gz")], [])
+
+    def test_a_platform_upload_replaces_only_its_own_names(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(publish.os.environ, FORGEJO), \
+                patch.object(publish, "request", side_effect=[RELEASE, None, None]) as request:
+            publish.forgejo("v0.2.0", self.files(root, "other.txt"))
+            calls = request.call_args_list
+            self.assertEqual(calls[1].args[0], "https://forge/api/v1/repos/HN05/shoal/releases/9/assets/42")
+            self.assertEqual(calls[1].kwargs, {"method": "DELETE"})
+            self.assertEqual(calls[2].args[0].rsplit("=", 1)[1], "other.txt")
+            self.assertEqual(request.call_count, 3)
+
+    @staticmethod
+    def release_with(names):
+        return dict(RELEASE, assets=[{"id": index, "name": name, "browser_download_url": f"https://dl/{name}"}
+                                     for index, name in enumerate(names)])
+
+    def test_checksums_attach_the_manifest_of_every_asset(self):
+        names = sorted(release_assets("0.2.0"))
+        release = self.release_with(reversed(names))
+        with tempfile.TemporaryDirectory() as root, patch.dict(publish.os.environ, FORGEJO), \
+                patch.object(publish, "sha256", side_effect=lambda url, token: url[-64:].rjust(64, "0")), \
+                patch.object(publish, "request", side_effect=[release, release, None]) as request:
+            publish.checksums("v0.2.0", Path(root))
+            manifest = (Path(root) / "SHA256SUMS").read_text()
+            upload = request.call_args_list[2]
+            self.assertTrue(upload.args[0].endswith("assets?name=SHA256SUMS"))
+            self.assertIn(manifest.encode(), upload.args[3])
+        self.assertEqual(manifest.splitlines(),
+                         [f"{f'https://dl/{name}'[-64:].rjust(64, '0')}  {name}" for name in names])
+
+    def test_checksums_wait_for_every_asset_and_refuse_others(self):
+        names = sorted(release_assets("0.2.0"))
+        for case, release, message in [
+            ("missing", self.release_with(names[1:]), f"the release lacks {names[0]}"),
+            ("unexpected", self.release_with([*names, "shoal-v0.1.0-linux-arm64"]),
+             "does not publish: shoal-v0.1.0-linux-arm64"),
+        ]:
+            with self.subTest(case), tempfile.TemporaryDirectory() as root, \
+                    patch.dict(publish.os.environ, FORGEJO), \
+                    patch.object(publish, "request", side_effect=[release]) as request:
+                with self.assertRaisesRegex(ValueError, message):
+                    publish.checksums("v0.2.0", Path(root))
+                self.assertEqual(request.call_count, 1)
+
+    def test_checksums_leave_a_complete_release_alone(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(publish.os.environ, FORGEJO), \
+                patch.object(publish, "request", side_effect=[COMPLETE]) as request:
+            publish.checksums("v0.2.0", Path(root))
+            self.assertEqual(request.call_count, 1)
+            self.assertFalse((Path(root) / "SHA256SUMS").exists())
 
     def test_github_creates_release_after_mirror_and_uploads(self):
         env = {"RELEASE_REPOSITORY": "HN05/shoal", "RELEASE_TOKEN_GITHUB": "gh-token",
