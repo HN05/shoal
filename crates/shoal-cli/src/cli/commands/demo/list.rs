@@ -4,17 +4,14 @@ use std::collections::BTreeMap;
 use anyhow::Result;
 
 use super::lookup::{running, scope};
-use crate::client::output::demo::Listing;
-use crate::{
-    cli::{
-        args::sessions::DemoLsArgs,
-        context::CommandContext,
-        leaf::LeafCommand,
-        output::{Palette, Style},
-        ui,
-    },
-    protocol::ConfigTarget,
+use crate::cli::{
+    args::sessions::DemoLsArgs,
+    context::CommandContext,
+    leaf::LeafCommand,
+    output::{Palette, Style},
+    ui,
 };
+use crate::client::output::demo::Listing;
 use shoal_protocol::demos::Preset;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -30,13 +27,7 @@ pub(super) async fn list(
     let workspace = scope(ctx, workspace).await?;
     let configured = match &workspace {
         Some(workspace) => {
-            shoal_workers::settings::of(
-                &ctx.paths,
-                ConfigTarget::Space(SpaceSelector::id(&workspace.id)),
-            )
-            .await?
-            .into_settings()
-            .demos
+            crate::client::config::demos(&ctx.paths, SpaceSelector::id(&workspace.id)).await?
         }
         None => BTreeMap::new(),
     };

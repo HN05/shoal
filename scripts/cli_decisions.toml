@@ -24,7 +24,6 @@
     "crates/shoal-cli/src/cli/commands/adopt.rs",
     "crates/shoal-cli/src/cli/commands/config_setup.rs",
     "crates/shoal-cli/src/cli/commands/contribute.rs",
-    "crates/shoal-cli/src/cli/commands/demo/list.rs",
     "crates/shoal-cli/src/cli/commands/items/revert.rs",
     "crates/shoal-cli/src/cli/commands/menu/execute.rs",
     "crates/shoal-cli/src/cli/commands/preparation/reports.rs",
