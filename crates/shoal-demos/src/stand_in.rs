@@ -1,7 +1,7 @@
 //! The service over stand-ins for the rest of the daemon, which the tests
 //! of demos build. It does not stop or inspect executions, so tests of
 //! those live in `shoal-daemon`.
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context as _, Result};
@@ -9,7 +9,6 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::{Demo, Launch, Running};
 use shoal_protocol::scope_tokens::ScopeToken;
-use shoal_protocol::state::ExecutionState;
 use shoal_store::Store;
 use shoal_store::test_support::seeds;
 use tokio::sync::Notify;
@@ -57,6 +56,7 @@ impl Fixture {
             store: store.clone(),
             spaces: Mutex::default(),
             asked_to_stop: Mutex::default(),
+            verifying: Mutex::default(),
             scope_tokens: Mutex::default(),
             ports: Mutex::default(),
             configured: Mutex::default(),
@@ -140,13 +140,9 @@ impl Fixture {
         (self.recorded.0.ports.lock().unwrap()).insert(name.to_owned(), port);
     }
 
-    /// Record `execution` verifying its end, as its wrapper's end does.
-    pub(crate) async fn complete(&self, execution: &ExecutionId) {
-        let id = execution.clone();
-        (self.demos.store)
-            .write(move |tx| seeds::execution_state(tx, &id, ExecutionState::Verifying))
-            .await
-            .unwrap();
+    /// Say that `execution` verifies its end, as its wrapper's end does.
+    pub(crate) fn complete(&self, execution: &ExecutionId) {
+        (self.recorded.0.verifying.lock().unwrap()).insert(execution.clone());
     }
 
     /// The executions asked to stop, whose wrappers all listen.
@@ -235,6 +231,9 @@ struct State {
     spaces: Mutex<Vec<Space>>,
     /// The executions asked to stop.
     asked_to_stop: Mutex<Vec<ExecutionId>>,
+    /// The executions a test says verify their end, whatever their record
+    /// holds.
+    verifying: Mutex<HashSet<ExecutionId>>,
     /// The scope token each demo's execution acts with.
     scope_tokens: Mutex<HashMap<ExecutionId, ScopeToken>>,
     /// The ports reserved, by name.

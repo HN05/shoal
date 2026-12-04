@@ -202,15 +202,6 @@ pub fn execution(db: &Connection, execution: &Execution) -> Result<()> {
     Ok(())
 }
 
-/// Move the execution `id` to `state`, as its lifecycle does.
-pub fn execution_state(db: &Connection, id: &ExecutionId, state: ExecutionState) -> Result<()> {
-    db.execute(
-        "UPDATE executions SET state=?2 WHERE id=?1",
-        params![id, state],
-    )?;
-    Ok(())
-}
-
 /// Delete the execution `id`'s records, as its finish does.
 pub fn ended_execution(db: &Connection, id: &ExecutionId) -> Result<()> {
     db.execute("DELETE FROM executions WHERE id=?1", [id])?;
