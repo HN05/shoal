@@ -6,7 +6,7 @@ use std::{collections::BTreeSet, ffi::OsStr};
 use anyhow::Context as _;
 
 use super::{
-    candidates::{current_space, live},
+    candidates::{current_space, live, own_space},
     typed::Typed,
 };
 use crate::model::{Space, Spaces};
@@ -164,12 +164,18 @@ impl Typed {
     }
 
     /// The space the command acts on, as commands find it, else the
-    /// current one while a typed space is incomplete or unknown.
+    /// current one while a typed space is incomplete or unknown. A scoped
+    /// caller converts its own space, whatever directory it is in.
     fn config_space<'a>(&self, spaces: &'a Spaces) -> Option<&'a Space> {
         let workspaces = spaces.clone().into_workspaces();
         let context = WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
-        let here = context.resolve(None, self.workspace_scoping(), ScopeOrder::AfterDirectory);
         let own_chat = crate::env::own_chat(&self.env);
+        if self.converting && crate::env::inherited_scope(&self.env).is_some() {
+            let scoping = self.workspace_scoping();
+            let own = own_space(self.workspace.as_ref(), own_chat, scoping, &context)?;
+            return (spaces.iter()).find(|space| own.selects(&space.id, space.number));
+        }
+        let here = context.resolve(None, self.workspace_scoping(), ScopeOrder::AfterDirectory);
         current_space(self.workspace.as_ref(), own_chat.clone(), spaces, here)
             .or_else(|| current_space(None, own_chat, spaces, here))
     }

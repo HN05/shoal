@@ -114,7 +114,7 @@ impl Typed {
                     WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
                 let own_chat = crate::env::own_chat(&self.env);
                 let scoping = self.workspace_scoping();
-                let space = edits_space(self.workspace.as_ref(), own_chat, scoping, &context);
+                let space = own_space(self.workspace.as_ref(), own_chat, scoping, &context);
                 coordination::edits(paths, space).await
             }
             Target::LinkedIssues => {
@@ -246,11 +246,12 @@ pub(super) fn offers_own_issues(own: Option<&RepositoryId>, named: Option<&Repos
     named.is_none() || named == own
 }
 
-/// The space whose edits a bare number names, as the commands that take
-/// one resolve it: `typed`, else the caller's own chat or workspace, else
-/// the workspace `context` finds the current directory in; none leaves the
-/// daemon to take the caller's own.
-pub(super) fn edits_space(
+/// The space a command acts on that falls back to the caller's own, as a
+/// bare edit number or a scoped caller's conversion does: `typed`, else
+/// the caller's own chat or workspace, else the workspace `context` finds
+/// the current directory in; none leaves the daemon to take the caller's
+/// own.
+pub(super) fn own_space(
     typed: Option<&SpaceSelector>,
     own_chat: Option<SpaceId>,
     scoping: Scoping,

@@ -6,8 +6,8 @@ use clap_complete::engine::CompletionCandidate;
 
 use super::{
     candidates::{
-        agents, coordination, current_space, edits_space, launch_repository, leases, live,
-        machines, offers_own_issues,
+        agents, coordination, current_space, launch_repository, leases, live, machines,
+        offers_own_issues, own_space,
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
     decorate::{Completion, Target, completion_of},
@@ -933,7 +933,7 @@ fn edits_complete_in_the_space_their_commands_resolve() {
     let in_child = WorkspaceContext::from_directory(&workspaces, Some(&root.join("child/src")));
     let space = |typed: Option<&str>, chat: Option<&str>, scoping| {
         let typed = typed.map(|typed| SpaceSelector::parse(typed).unwrap());
-        edits_space(typed.as_ref(), chat.map(SpaceId::from), scoping, &in_child)
+        own_space(typed.as_ref(), chat.map(SpaceId::from), scoping, &in_child)
             .map(|space| space.to_string())
     };
     // A scoped agent's bare numbers name its own workspace, not the
@@ -1208,4 +1208,16 @@ fn a_contributions_tracked_triggers_never_complete() {
         ["nightly"]
     );
     assert_eq!(triggers(None), ["nightly"]);
+}
+
+#[test]
+fn a_conversion_completes_from_the_space_it_converts() {
+    let typed = |line: &str| {
+        let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+        let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
+        (typed.converting, typed.converting_to_chat)
+    };
+    assert_eq!(typed("shoal convert agent codex --mode "), (true, false));
+    assert_eq!(typed("shoal convert chat --mode "), (true, true));
+    assert_eq!(typed("shoal start --mode "), (false, false));
 }

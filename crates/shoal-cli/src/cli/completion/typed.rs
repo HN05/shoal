@@ -31,6 +31,9 @@ pub(super) struct Typed {
     /// Whether an issue or PR names the space the command acts on, which
     /// only the daemon's item lookup resolves.
     pub(super) item_target: bool,
+    /// Whether the command converts a space, which for a scoped caller
+    /// is its own before the directory's.
+    pub(super) converting: bool,
     /// Whether the command converts a workspace to a chat, whose modes
     /// are its repository's checkout's.
     pub(super) converting_to_chat: bool,
@@ -129,6 +132,7 @@ impl Typed {
                 .or_else(|| leaf.try_get_many::<SpaceArg>("space").ok().flatten())
                 .map(|names| names.map(ToString::to_string).collect())
                 .unwrap_or_default();
+            typed.converting = path.first() == Some(&"convert");
             typed.converting_to_chat = path == ["convert", "chat"];
             typed.item_target =
                 names_item(leaf) || ancestors.iter().any(|m| names_item_globally(m));
