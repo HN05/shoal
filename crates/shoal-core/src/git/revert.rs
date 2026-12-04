@@ -1,5 +1,5 @@
 //! Undo a merged PR's merge on a worktree's branch with `git revert`.
-use std::{ffi::OsString, path::Path};
+use std::{collections::BTreeMap, ffi::OsString, path::Path};
 
 use anyhow::{Context, Result, ensure};
 use shoal_refs::CommitId;
@@ -83,18 +83,27 @@ pub enum Reverted {
     Conflicts(Vec<String>),
 }
 
+/// What a revert's Git commands take from the workspace, as a publish's
+/// commands do, such as the identity the commit records.
+#[derive(Debug, Default)]
+pub struct Publishing {
+    /// The workspace's configured `[env]`.
+    pub environment: BTreeMap<String, OsString>,
+    /// The settings of its `agent.git_profile`.
+    pub profile: Vec<(String, String)>,
+}
+
 /// Revert `merge` in the worktree at `repo` and commit the result with
-/// `message`, abandoning a revert that conflicts. Each Git command takes the
-/// `profile` settings, such as the identity the commit records. Changes to
-/// tracked files, such as a setup's, would join the revert, so they refuse
-/// it, as does a revert that changes nothing.
+/// `message`, abandoning a revert that conflicts. Each Git command runs as
+/// `publishing` says. Changes to tracked files, such as a setup's, would join
+/// the revert, so they refuse it, as does a revert that changes nothing.
 pub async fn revert(
     repo: &Path,
     merge: &Merge,
     message: &str,
-    profile: &[(String, String)],
+    publishing: &Publishing,
 ) -> Result<Reverted> {
-    let run = |command| run_in(repo, profile, command);
+    let run = |command| run_in(repo, publishing, command);
     ensure!(
         !has_tracked_changes(repo).await?,
         "the worktree has changes to tracked files, which the revert would include"
@@ -120,12 +129,13 @@ pub async fn revert(
 }
 
 /// The exit code of `command`, a Git command that changes the worktree at
-/// `repo` under the `profile` settings, whose failure a conflict may
-/// explain. It runs without hooks: one that calls Shoal would wait on the
-/// reservation the revert holds.
-async fn run_in(repo: &Path, profile: &[(String, String)], command: Vec<OsString>) -> Result<i32> {
+/// `repo` as `publishing` says, whose failure a conflict may explain. It runs
+/// without hooks: one that calls Shoal would wait on the reservation the
+/// revert holds.
+async fn run_in(repo: &Path, publishing: &Publishing, command: Vec<OsString>) -> Result<i32> {
     let mut git = git::isolated_command(repo);
-    for (key, value) in profile {
+    crate::env::apply_configured(&mut git, &publishing.environment);
+    for (key, value) in &publishing.profile {
         git.arg("-c").arg(format!("{key}={value}"));
     }
     // Git takes the last `-c` for a key, so a profile's `core.hooksPath`

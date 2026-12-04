@@ -35,6 +35,7 @@ async fn revert_cases() {
     conflicting_reverts_report_their_paths_and_abort_cleanly().await;
     changes_to_tracked_files_refuse_the_revert().await;
     the_commit_takes_the_profile_and_skips_hooks().await;
+    the_commit_takes_the_configured_environment().await;
 }
 
 /// A repository whose `topic` branch adds `a` and then `b` to `main`, which
@@ -83,7 +84,7 @@ fn merged<'a>(merge_commit: &'a CommitId, commits: &'a [CommitId]) -> Merged<'a>
 }
 
 async fn reverted(repo: &Path, merge: &Merge, message: &str) -> Result<Reverted> {
-    revert(repo, merge, message, &[]).await
+    revert(repo, merge, message, &Publishing::default()).await
 }
 
 async fn merge_commits_revert_against_their_first_parent() {
@@ -276,16 +277,46 @@ async fn the_commit_takes_the_profile_and_skips_hooks() {
     let hook = hooks.join("pre-commit");
     fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
     fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    let profile = [
-        ("core.hooksPath".to_owned(), hooks.display().to_string()),
-        ("user.name".to_owned(), "Profile".to_owned()),
-        ("user.email".to_owned(), "profile@example.com".to_owned()),
-    ];
-    let outcome = revert(&repo, &merge, "Revert", &profile).await.unwrap();
+    let publishing = Publishing {
+        profile: vec![
+            ("core.hooksPath".to_owned(), hooks.display().to_string()),
+            ("user.name".to_owned(), "Profile".to_owned()),
+            ("user.email".to_owned(), "profile@example.com".to_owned()),
+        ],
+        ..Publishing::default()
+    };
+    let outcome = revert(&repo, &merge, "Revert", &publishing).await.unwrap();
     assert_eq!(outcome, Reverted::Committed);
     assert_eq!(
         git(&repo, &["log", "-1", "--format=%an <%ae>"]),
         "Profile <profile@example.com>\n"
+    );
+}
+
+async fn the_commit_takes_the_configured_environment() {
+    let (_root, repo) = with_topic();
+    let commits = topic_commits(&repo);
+    git(&repo, &["merge", "--no-ff", "-m", "Merge topic", "topic"]);
+    let merge = Merge::of(&repo, &merged(&head(&repo), &commits))
+        .await
+        .unwrap();
+    let identity = [
+        ("GIT_AUTHOR_NAME", "Env"),
+        ("GIT_AUTHOR_EMAIL", "env@example.com"),
+        ("GIT_COMMITTER_NAME", "Env"),
+        ("GIT_COMMITTER_EMAIL", "env@example.com"),
+    ];
+    let publishing = Publishing {
+        environment: (identity.into_iter())
+            .map(|(name, value)| (name.to_owned(), OsString::from(value)))
+            .collect(),
+        ..Publishing::default()
+    };
+    let outcome = revert(&repo, &merge, "Revert", &publishing).await.unwrap();
+    assert_eq!(outcome, Reverted::Committed);
+    assert_eq!(
+        git(&repo, &["log", "-1", "--format=%an <%ae> %cn <%ce>"]),
+        "Env <env@example.com> Env <env@example.com>\n"
     );
 }
 
