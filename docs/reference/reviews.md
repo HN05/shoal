@@ -104,8 +104,8 @@ reviewer's output.
 The [`review` rule](modes.md#local-review-instructions) gives the instructions. Each review also receives
 the workspace's earlier reviews as context. Each earlier review comes with the
 threads of its findings, each with its posts and outcome. A finding resolved
-`fixed` also lists the files that the changes
-[attributed to it](threads.md#agents-changes) touched. The review of a PR also
+`fixed` also lists the files that the edits
+[attributed to it](threads.md#agents-edits) touched. The review of a PR also
 receives the PR's description, conversation and reviews.
 
 The reviewer checks every finding resolved `fixed`. When the problem is still
@@ -181,7 +181,7 @@ a workspace cancels its review and deletes its reviews.
 ### Resolve findings
 
 ```sh
-shoal thread switch 3.4         # Changes from now on are for the finding
+shoal thread switch 3.4         # Edits from now on are for the finding
 shoal send 3.4 'It only happens on empty input'  # The reviewer answers in the thread
 shoal thread resolve 3.4 false-positive --reason 'The caller checks the length'
 shoal thread resolve 3.4 --undo
@@ -199,7 +199,7 @@ resolve` and one outcome with its data:
 | `duplicate` | Another thread makes the same point | `--of <thread>` |
 | `withdrawn` | It no longer applies | `--reason`, optional |
 
-Fix a finding after `shoal thread switch` to its thread. The changes made then
+Fix a finding after `shoal thread switch` to its thread. The edits made then
 belong to the thread, and the next review checks the finding against them.
 
 A finding that needs your decision stays unresolved while the agent asks you in

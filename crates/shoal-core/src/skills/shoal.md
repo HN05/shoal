@@ -687,7 +687,7 @@ shoal review ls                     # Reviews, newest first, with unresolved fin
 shoal view review [<id>]
 shoal watch review [<id>]
 shoal review cancel [<id>]
-shoal thread switch 3.1             # Your changes from now on fix finding 3.1
+shoal thread switch 3.1             # Your edits from now on fix finding 3.1
 shoal send 3.6 "Only on empty input?"  # The reviewer answers in the thread
 shoal thread resolve 3.1 fixed
 shoal thread resolve 3.2 false-positive --reason "The caller checks the length"
@@ -711,7 +711,7 @@ The holder resolves a finding's thread with `thread resolve` and an outcome,
 or posts in it with `send`. The reviewer answers there, from the workspace's
 latest commit. Later reviews of the repository receive each `false-positive`
 finding's title, path and reason, and skip that claim while the reason holds.
-The next review checks each `fixed` finding against the changes made for its
+The next review checks each `fixed` finding against the edits made for its
 thread. When the problem remains, it reopens the thread with a post saying
 why.
 
@@ -794,7 +794,7 @@ message goes unsent.
 shoal thread open "<name>" [--space <space>] [--kind question|request] [--code PATH[:FIRST-LAST]] \
   [--body T | --body-file F] [--severity blocker|should-fix|nit]
 shoal send <thread> "<text>" [--choice A --choice B --recommend A --reason R | --ui FILE] \
-  [--attach FILE] [--code PATH[:FIRST-LAST]] [--changes 12,14] [--body-file F] [--wait]
+  [--attach FILE] [--code PATH[:FIRST-LAST]] [--edits 12,14] [--body-file F] [--wait]
 shoal send <thread> --action <ID> [--value KEY=VALUE]  # Answer the other side's surface
 shoal send <thread> --in-chat        # Your turn's final message is the post
 shoal thread forward <thread> [--space <space>] [--note "<text>"] [--unlink]
@@ -868,36 +868,36 @@ waiting threads fill the inbox. `shoal done`, and removal, close the threads
 the space opened or holds, and tell the other side. `done --undo` and a
 restore reopen them.
 
-## Changes
+## Edits
 
 ```sh
-shoal thread switch <thread>         # Your changes from now on are for it; --none for none
-shoal changes [--thread <thread>]    # Your latest changes, numbered, with their threads
-shoal changes claim 12 14 [--thread <thread>]
-shoal changes unclaim 11
+shoal thread switch <thread>         # Your edits from now on are for it; --none for none
+shoal edits [--thread <thread>]      # Your latest edits, numbered, with their threads
+shoal edits claim 12 14 [--thread <thread>]
+shoal edits unclaim 11
 shoal thread add <thread> 12 14      # Into that thread, out of any other
 shoal thread remove <thread> 12
 shoal diff --thread <thread> [--since <post>]
 ```
 
-Shoal records what your tools change in your worktree. Each hunk is a change,
+Shoal records what your tools change in your worktree. Each hunk is an edit,
 numbered in your space's own sequence. An edit tool's hunks are yours. A
 command's hunks are yours, unless the user edited the same file while it ran,
 which makes them `mixed`. What changed between your tool calls is someone
-else's. A generated, binary or large file is one change without hunks.
+else's. A generated, binary or large file is one edit without hunks.
 
-`thread switch` sends your changes, and mixed ones, to an open thread your
+`thread switch` sends your edits, and mixed ones, to an open thread your
 space opened or holds, of any kind. That lasts until the next switch, or until
 the thread is resolved. Editors show the thread as `working`.
 
-After a command, Shoal lists the mixed changes it left. `claim` makes changes
+After a command, Shoal lists the mixed edits it left. `claim` makes edits
 yours, with `--thread` for that thread. `unclaim` makes them someone else's,
 for no thread.
 
-`view thread` shows the changes made for a thread between its posts. A post's
-alert sums up the changes since the sender's last post. `diff --thread`
+`view thread` shows the edits made for a thread between its posts. A post's
+alert sums up the edits since the sender's last post. `diff --thread`
 prints them, and `--since` those since a post, as `view thread` numbers them.
-`send --changes` points a post at changes, as `--code` points at code.
+`send --edits` points a post at edits, as `--code` points at code.
 
 ## Files
 

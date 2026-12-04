@@ -1,12 +1,12 @@
 # Threads
 
-This file says what the `thread` and `changes` commands do.
+This file says what the `thread` and `edits` commands do.
 
 ```sh
 shoal thread open "<name>" [--kind question|request] [--space S] [--code PATH[:FIRST-LAST]]...
   [--body T | --body-file F] [--severity blocker|should-fix|nit]
 shoal send <thread> "<text>" [--ui FILE | --choice C... [--recommend C --reason R]] [--attach FILE]...
-  [--code PATH[:FIRST-LAST]]... [--changes N[,N]...] [--wait]
+  [--code PATH[:FIRST-LAST]]... [--edits N[,N]...] [--wait]
 shoal send <thread> --body-file F    # The text from a file
 shoal send <thread> --action ID [--value KEY=VALUE]...  # Answer the other side's surface
 shoal send <thread> --in-chat        # The turn's final message in the chat is the post
@@ -15,15 +15,15 @@ shoal thread resolve <thread> <outcome> [--of <thread> | --reason R]
 shoal thread resolve <thread> --undo
 shoal thread list [--space S] [--state open|resolved|all] [-p]
 shoal thread switch [<thread> | --none] [--space S]
-shoal thread add <thread> <change>... [--space S]
-shoal thread remove <thread> <change>... [--space S]
+shoal thread add <thread> <edit>... [--space S]
+shoal thread remove <thread> <edit>... [--space S]
 shoal view thread <thread>
 shoal link thread <S.N> related
 shoal unlink thread <S.N>
 ```
 
-[Alerts, threads and changes](../design/coordination.md) in the design says
-why threads and changes work as they do.
+[Alerts, threads and edits](../design/coordination.md) in the design says
+why threads and edits work as they do.
 
 ## Parties and kinds
 
@@ -122,8 +122,8 @@ catalog's `catalogId` when it names none. A `Text` takes Markdown. An image
 names a file sent with `--attach` by its file name: an `Image`'s literal `url`,
 or one in Markdown, in a `Text` or in the data model. A `Text` a function
 builds, such as `formatString`, takes no bracket outside a whole image in its
-own text or the data it joins, since Shoal cannot see what it joins. Code and changes stay
-`--code` and `--changes`.
+own text or the data it joins, since Shoal cannot see what it joins. Code and edits stay
+`--code` and `--edits`.
 
 Shoal refuses a surface that:
 
@@ -250,11 +250,11 @@ ref per space. A version stays until its references go with their thread.
 `commit` and `state`. A place is a `path`, `lines` counted from 0 with `end`
 excluded, and a `blob`.
 
-### Point at changes
+### Point at edits
 
-`--changes` takes a list of [change](#agents-changes) numbers and points the
-post at those changes. It moves no change between threads. The other side
-receives each as `Change N: path:first-last`, with its hunk where its code is
+`--edits` takes a list of [edit](#agents-edits) numbers and points the
+post at those edits. It moves no edit between threads. The other side
+receives each as `Edit N: path:first-last`, with its hunk where its code is
 now, cut at 2 KiB.
 
 ### Post from the chat
@@ -392,27 +392,27 @@ something else resolved since stays resolved.
 - `kind`, `name`, `opener` and `holder`,
 - `posts`, each with its `side`, `sender`, `space`, `text`, `ui`, the surface
   it offers, `answer`, with the `post` it answers, the `action` and its
-  `values`, `files`, `code`, `changes`, `in_chat` and the holder it
+  `values`, `files`, `code`, `edits`, `in_chat` and the holder it
   `forwarded_to`,
 - `resolution`, with its `outcome`, its data, `by`, `by_space` and
   `resolved_at`,
 - `working`, whether its holder's agent has switched to it,
-- `changes`.
+- `edits`.
 
-## Agents' changes
+## Agents' edits
 
 ```sh
-shoal changes [--thread <thread> | --space S]   # Latest changes, numbered, with their threads
-shoal changes claim <change>... [--thread <thread>] [--space S]
-shoal changes unclaim <change>... [--space S]
+shoal edits [--thread <thread> | --space S]   # Latest edits, numbered, with their threads
+shoal edits claim <edit>... [--thread <thread>] [--space S]
+shoal edits unclaim <edit>... [--space S]
 shoal diff --thread <thread> [--since <post>]
 ```
 
 ### Recording
 
-Shoal records what a workspace's agent changes in its worktree, when the agent
+Shoal records the edits a workspace's agent makes in its worktree, when the agent
 has Shoal's hooks: Claude Code or Codex. It leaves out files Git ignores.
-Agents without the hooks, and chats, record no changes.
+Agents without the hooks, and chats, record no edits.
 
 Claude Code's Edit, Write and MultiEdit pass their patch. Its hunks are the
 agent's. A hunk is mixed where the file no longer holds the lines where the
@@ -427,9 +427,9 @@ time Git takes to hash the worktree's unsaved files.
   ran.
 - What changed since the agent's previous tool call is someone else's.
 
-### A change
+### An edit
 
-A change is one hunk of a file. It records:
+An edit is one hunk of a file. It records:
 
 - its path,
 - its lines in the version it made, which the space's ref keeps as it keeps
@@ -438,50 +438,50 @@ A change is one hunk of a file. It records:
 - who made it: `agent`, `mixed` or `others`,
 - the agent's turn.
 
-A generated, binary or large file is one change with its size and no hunks.
+A generated, binary or large file is one edit with its size and no hunks.
 A generated file is one the repository marks `linguist-generated` in
-`.gitattributes`, and a large one is over 1 MiB. Such a change counts in no
+`.gitattributes`, and a large one is over 1 MiB. Such an edit counts in no
 size and is never asked about. It shows as `generated`, `binary` or `large`.
 
-Changes are numbered in their space's own sequence, apart from threads and
-approval requests, and keep their number. A bare number names a change of
-your own space, or of `--space`. `S.N` names change `N` of the space
+Edits are numbered in their space's own sequence, apart from threads and
+approval requests, and keep their number. A bare number names an edit of
+your own space, or of `--space`. `S.N` names edit `N` of the space
 numbered `S`.
 
-A change's lines follow its code as a reference's do, also once it is
+An edit's lines follow its code as a reference's do, also once it is
 committed.
 
-### Claim mixed changes
+### Claim mixed edits
 
-After a command leaves mixed changes, the hook's context lists them. It asks
+After a command leaves mixed edits, the hook's context lists them. It asks
 you to `claim` those you made and `unclaim` the others. Nothing waits on the
-answer, and a change left unanswered stays `mixed`.
+answer, and an edit left unanswered stays `mixed`.
 
-- `claim` makes changes the agent's. `--thread` puts them in that thread.
-- `unclaim` makes changes someone else's, in no thread.
+- `claim` makes edits the agent's. `--thread` puts them in that thread.
+- `unclaim` makes edits someone else's, in no thread.
 
-`shoal changes` lists your space's latest 200 changes, or with `--thread`
+`shoal edits` lists your space's latest 200 edits, or with `--thread`
 that thread's. Each shows who made it, where it is now, its size and its
 thread.
 
-### Changes for a thread
+### Edits for a thread
 
-`shoal thread switch <thread>` sends your changes from then on to an open
+`shoal thread switch <thread>` sends your edits from then on to an open
 thread your space takes part in, as its opener's space or its holder, of any
 kind. The switch lasts until the next switch or until the thread is resolved.
-Your own changes and mixed ones go to the thread, and someone else's to none.
+Your own edits and mixed ones go to the thread, and someone else's to none.
 
-- `--none` sends your changes to no thread.
+- `--none` sends your edits to no thread.
 - Without a thread or `--none`, the command prints the current thread, or on a
   terminal picks an open one.
 
 A thread delivered to your agent reminds it to switch before working on it.
 Editors show a thread `working` while its holder's agent has switched to it.
 
-A change belongs to at most one thread. `thread add` puts changes into a
+An edit belongs to at most one thread. `thread add` puts edits into a
 thread and out of any other. `thread remove` takes them out.
 
-### A thread's changes
+### A thread's edits
 
 Between its posts, a thread's history shows one entry per turn and agent, with
 the files it changed for the thread and their size. `view thread` numbers the
@@ -489,7 +489,7 @@ posts. The entries take at most 8 KiB, which the posts leave room for. Once
 they would take more, the oldest sum up their files without naming them, and
 then merge.
 
-A post's alert sums up the changes made for the thread since the sender's
+A post's alert sums up the edits made for the thread since the sender's
 previous post, such as `3 files changed, +40 −12`. It names the
 `shoal diff --thread <thread> --since <post>` that prints them:
 
@@ -498,17 +498,17 @@ previous post, such as `3 files changed, +40 −12`. It names the
 
 The diff is cut at 32 KiB.
 
-`--json` gives each change's `number`, `space`, `author`, `kind`, `made_at`,
+`--json` gives each edit's `number`, `space`, `author`, `kind`, `made_at`,
 `turn`, `execution`, `thread`, `original` and `latest` places, `state`,
 `added`, `removed` and `size`. A diff adds `before`, `removed_lines` and
 `added_lines`.
 
-An editor reads the same changes through `shoal-client`, and reports the files
+An editor reads the same edits through `shoal-client`, and reports the files
 you edit.
 
 ### Expiry
 
-A change in a thread goes with the thread. A change in no thread, that no post
+An edit in a thread goes with the thread. An edit in no thread, that no post
 points at, expires after
 [`[cleanup.restore] retention_days`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#cleanup),
 as checkpoints do.

@@ -178,7 +178,7 @@ sets the baseline. Watch acknowledgements do not affect this stream.
 
 The same poll queues each change on the space's watch cursor and wakes a
 running watch. An agent thus receives activity without watching for it, as
-[Alerts, threads and changes](coordination.md) says.
+[Alerts, threads and edits](coordination.md) says.
 
 ### Reads
 

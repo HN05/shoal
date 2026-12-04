@@ -1,7 +1,7 @@
-# Alerts, threads and changes
+# Alerts, threads and edits
 
 This file covers `shoal-coordination`'s alerts, threads, attached files and the
-record of what agents change. [Alerts](../reference/alerts.md),
+record of agents' edits. [Alerts](../reference/alerts.md),
 [Threads](../reference/threads.md) and [Attached files](../reference/files.md)
 say what each command does; this file gives the reasons.
 
@@ -326,7 +326,7 @@ new state with a new post.
 
 A surface uses only the components of A2UI's basic catalog, so every app
 renders every surface. Its images name files attached to the post. Code and
-changes stay on the post as `--code` and `--changes`, which Shoal follows as
+edits stay on the post as `--code` and `--edits`, which Shoal follows as
 code moves.
 
 The daemon checks a surface when its post arrives, and refuses one it cannot
@@ -445,15 +445,15 @@ from keeping any other, and fail every expiry pass.
 As references go with their threads, the expiry pass rewrites the ref. It
 prunes the objects as checkpoint expiry does.
 
-## Agents' changes
+## Agents' edits
 
-### Why Shoal records changes
+### Why Shoal records edits
 
-Shoal records what the agents it runs change. A thread thus shows the code its
+Shoal records the edits of the agents it runs. A thread thus shows the code its
 work changed, a review reads per request, and editors read one record, also
 after they restart.
 
-Shoal attributes changes itself, and the agent corrects what it cannot tell.
+Shoal attributes edits itself, and the agent corrects what it cannot tell.
 Detecting the writing process instead needs root, or an Apple entitlement on
 macOS. Library injection misses the system binaries that shell commands use.
 
@@ -477,44 +477,44 @@ Shoal writes it through a temporary index, as it writes a checkpoint.
 What changed between the two snapshots is the agent's. It is mixed in a file an
 editor reported the user edited meanwhile.
 
-Each space keeps one snapshot, which its next change is diffed against. An edit
+Each space keeps one snapshot, which its next edit is diffed against. An edit
 tool's version updates it. What changed between the agent's tool calls, such as
 the user's edits or a formatter's, is thus someone else's. While one command
-runs, every change is that command's.
+runs, every edit is that command's.
 
-### A change
+### An edit
 
-A change is one hunk. Changes are numbered in a sequence of their space's own,
+An edit is one hunk, with its author. Edits are numbered in a sequence of their space's own,
 apart from `S.N`, so an agent can correct one after its turn.
 
-A generated, binary or large file is one change without hunks. It counts in no
+A generated, binary or large file is one edit without hunks. It counts in no
 size and is never asked about.
 
-A change's lines follow its code through the same mapping references take. They
-stay valid once the agent commits the change.
+An edit's lines follow its code through the same mapping references take. They
+stay valid once the agent commits the edit.
 
 ### Authorship
 
-Most changes belong to no thread, so authorship is its own group of commands:
-`shoal changes` lists, claims and unclaims changes. After a command, the hook
-lists the mixed changes it left and asks once. Nothing waits on the answer.
+Most edits belong to no thread, so authorship is its own group of commands:
+`shoal edits` lists, claims and unclaims edits. After a command, the hook
+lists the mixed edits it left and asks once. Nothing waits on the answer.
 
-### Changes for a thread
+### Edits for a thread
 
 The agent says which thread its work is for with `thread switch`. A request can
 take several turns, and Shoal cannot infer the thread from the posts it
 delivered. A switch lasts until the next one or until the thread is resolved.
 
-A change belongs to at most one thread: an open one its space takes part in, of
+An edit belongs to at most one thread: an open one its space takes part in, of
 any kind.
 
 A thread's history shows an entry per turn and agent between its posts. A
-post's alert sums up the changes since the sender's last post. A post may point
-at changes as it points at code, which moves nothing between threads.
+post's alert sums up the edits since the sender's last post. A post may point
+at edits as it points at code, which moves nothing between threads.
 
 ### Expiry
 
-Changes in a thread go with the thread. The others expire as checkpoints do.
+Edits in a thread go with the thread. The others expire as checkpoints do.
 
 ## Posting from the chat
 
@@ -693,7 +693,7 @@ could not say which file it names.
 ## The crate's boundary
 
 The `Coordination` service sends, routes, reads and withdraws alerts. It keeps
-threads with their posts, code references and the changes agents make for
+threads with their posts, code references and the edits agents make for
 them. It records approval requests and routes each to the party that
 decides it. It computes a space's permissions and grants, and resolves the
 caller a scope token stands for and the spaces its scope reaches.

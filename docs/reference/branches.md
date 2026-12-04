@@ -305,7 +305,7 @@ refresh a copy only from a source their scope reaches, as they copy.
 
 ```sh
 shoal diff                 # The current workspace, otherwise a picker
-shoal diff --thread 3.4    # The changes agents made for a thread
+shoal diff --thread 3.4    # The edits agents made for a thread
 ```
 
 `shoal diff` runs native `git diff`, so your pager and external diff apply. It
@@ -320,7 +320,7 @@ with that commit. A missing or unrelated base is an error.
 
 A chat's agent runs `shoal diff` as a plain process in the worktree, since its
 scope reads the workspace but runs nothing there. `--thread` prints a thread's
-[changes](threads.md#agents-changes) instead.
+[edits](threads.md#agents-edits) instead.
 
 ### A workspace on another machine
 
