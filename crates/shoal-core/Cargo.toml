@@ -32,6 +32,7 @@ jiff = "1"
 # The pins read a type's schema and check samples against it.
 jsonschema = { workspace = true, optional = true }
 libc.workspace = true
+percent-encoding.workspace = true
 plist = "1"
 # The configuration every property test runs with.
 proptest = { workspace = true, optional = true }

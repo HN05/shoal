@@ -3413,6 +3413,7 @@ dependencies = [
  "jiff 1.0.0",
  "jsonschema",
  "libc",
+ "percent-encoding",
  "plist",
  "proptest",
  "schemars",

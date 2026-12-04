@@ -18,6 +18,7 @@ futures-util = { version = "0.3", default-features = false, features = ["std", "
 hex = "0.4"
 jsonschema = { version = "0.63", default-features = false }
 libc = "0.2"
+percent-encoding = "2"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 quay-core = { path = "crates/quay-core" }
 rmp-serde = "1"

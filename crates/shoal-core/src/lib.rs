@@ -26,6 +26,7 @@ pub mod installed;
 pub mod launches;
 pub mod named_commands;
 pub mod paths;
+pub mod percent;
 pub mod placeholders;
 pub mod presets;
 pub mod process;

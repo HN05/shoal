@@ -95,18 +95,10 @@ struct Listed {
 /// project, whichever it is.
 fn listing_path() -> String {
     let filters = format!(r#"{{"label":["{PROJECT_LABEL}"]}}"#);
-    format!("/containers/json?filters={}", percent_encoded(&filters))
-}
-
-/// `text` as a URL's query value.
-fn percent_encoded(text: &str) -> String {
-    let unreserved = |byte: u8| byte.is_ascii_alphanumeric() || b"-._~".contains(&byte);
-    (text.bytes())
-        .map(|byte| match unreserved(byte) {
-            true => char::from(byte).to_string(),
-            false => format!("%{byte:02X}"),
-        })
-        .collect()
+    format!(
+        "/containers/json?filters={}",
+        shoal_core::percent::encoded(filters.as_bytes())
+    )
 }
 
 /// The IDs of the containers of `listed` that Compose labelled `project`.

@@ -105,21 +105,8 @@ fn macos_without_arguments(args: &[OsString]) -> Result<()> {
 /// `open`'s argument: the link that starts a Claude Code session in
 /// `directory`.
 fn new_session(directory: &Path, _args: Vec<OsString>) -> Vec<OsString> {
-    let folder = percent_encode(directory.as_os_str().as_bytes());
+    let folder = shoal_core::percent::encoded(directory.as_os_str().as_bytes());
     vec![format!("claude://code/new?folder={folder}").into()]
-}
-
-/// `bytes` with every byte but the URL-unreserved ones percent-encoded.
-fn percent_encode(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .map(|&byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                char::from(byte).to_string()
-            }
-            _ => format!("%{byte:02X}"),
-        })
-        .collect()
 }
 
 /// Hand `space` to desktop `app` with `args`, untracked, in the directory
