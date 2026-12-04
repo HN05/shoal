@@ -138,6 +138,14 @@ module machines {
     restores: x.restores or (x.here == Live and not(x.runs)),
   }
 
+  // An import records the space over a removal record no claim holds,
+  // which forgets what that record's own move did (`record_import`), and
+  // refuses a space that is live here (`ensure_not_here`).
+  pure def receives(x: Machine): bool =
+    x.here != Live and x.importing == NoImport and not(x.moveClaimed)
+
+  pure def replaced(x: Machine): Machine = { ...x, move: NoMove, sent: false, streaming: false }
+
   // Attempt `a` records the move of a copy this machine is not importing,
   // under a ticket of its own, waiting for its agent's turn or under its
   // worker's claim at once (`records::insert`, `records::wait`). The other
@@ -206,17 +214,15 @@ module machines {
   }
 
   // The destination records the space as removed and that it claims it,
-  // before the claim (`record_import`), from the stream that reached it. It
-  // refuses a space it has (`ensure_not_here`).
+  // before the claim, from the stream that reached it.
   action destinationRecords(d: str): bool = all {
     val x = at(d)
     val s = other(d)
     all {
       at(s).streaming,
-      x.here == Gone,
-      x.importing == NoImport,
+      receives(x),
       becomes(mc.set(s, { ...at(s), streaming: false })
-          .set(d, { ...x, here: Record, importing: Claiming, claimFor: at(s).moveNumber }),
+          .set(d, { ...replaced(x), here: Record, importing: Claiming, claimFor: at(s).moveNumber }),
         hub),
     }
   }
@@ -587,9 +593,8 @@ module machines {
     all {
       h.state == H::Continuing,
       serving(x),
-      x.here == Gone,
-      x.importing == NoImport,
-      becomes(mc.set(h.to, { ...x, here: Live, restores: true }), { ...hub,
+      receives(x),
+      becomes(mc.set(h.to, { ...replaced(x), here: Live, restores: true }), { ...hub,
         listed: h.to,
         handover: hub.handover.set(from, { state: H::Importing, to: h.to }),
       }),
@@ -648,13 +653,12 @@ module machines {
     all {
       owner != NONE,
       d != owner,
-      x.here == Gone,
-      x.importing == NoImport,
+      receives(x),
       serving(x),
       hub.keptBy == owner,
       hub.uploads.forall(u => u.from != owner),
       H::claimTakes(hub.handover.get(owner), d, at(owner).link),
-      becomes(mc.set(d, { ...x, here: Live, restores: true }), { ...hub,
+      becomes(mc.set(d, { ...replaced(x), here: Live, restores: true }), { ...hub,
         listed: d,
         handover: hub.handover.set(owner, { state: H::Claimed, to: d }),
       }),
@@ -1149,4 +1153,53 @@ module machines {
       .then(sourceEnds("laptop"))
       .expect(at("laptop").here == Gone and hub.ticket.get(("laptop", 1)) == Claimed
         and invariants)
+
+  // The desk moves the space back to the laptop, whose retirement kept a
+  // record of it: the import replaces that record.
+  run aMoveBackReplacesTheRetiredRecordTest =
+    init
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(linkDrops("laptop"))
+      .then(takesOver("desk"))
+      .then(agentResumes("desk"))
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .then(moveStarts("desk", 1, false))
+      .then(packs("desk"))
+      .then(delivers("desk"))
+      .then(destinationRecords("laptop"))
+      .then(destinationClaims("laptop", true))
+      .then(destinationOpens("laptop"))
+      .then(hearsArrived("desk"))
+      .then(sourceEnds("desk"))
+      .expect(at("laptop").here == Live and at("desk").here == Gone and hub.listed == "laptop"
+        and invariants)
+
+  // The laptop's record moved to the desk, which claimed it, while the
+  // laptop's daemon restarted before it learned so. The desk moves the
+  // space back: the import replaces the record and forgets its move, so no
+  // settle of that move forgets the record that came back.
+  run aRecordAMoveBroughtBackOutlivesItsStaleSettleTest =
+    init
+      .then(removes("laptop"))
+      .then(moveStarts("laptop", 1, false))
+      .then(delivers("laptop"))
+      .then(destinationRecords("desk"))
+      .then(destinationClaims("desk", true))
+      .then(destinationOpens("desk"))
+      .then(hearsNothing("laptop"))
+      .then(restarts("laptop"))
+      .then(moveStarts("desk", 1, false))
+      .then(packs("desk"))
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .then(delivers("desk"))
+      .then(destinationRecords("laptop"))
+      .expect(at("laptop").move == NoMove and invariants)
+      .then(destinationClaims("laptop", true))
+      .then(destinationOpens("laptop"))
+      .then(hearsArrived("desk"))
+      .then(sourceEnds("desk"))
+      .expect(at("laptop").here == Live and hub.listed == "laptop" and invariants)
 }
