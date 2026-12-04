@@ -23,7 +23,6 @@ use crate::{
     model::{ReadyMarks, Relation, ReviewMark},
     protocol::{ItemContext, RepoTarget},
 };
-use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
 pub(super) async fn select(
@@ -257,6 +256,11 @@ pub(super) async fn watch(
     resumed: bool,
 ) -> Result<i32> {
     let selection = items.selection()?;
+    // An unknown repository is refused before a picker asks for the space.
+    let repository = match repo {
+        Some(repo) => Some(super::items::named_repository(ctx, &repo).await?.id),
+        None => None,
+    };
     let watching = watching();
     let space = ui::select_space(
         ctx,
@@ -264,25 +268,12 @@ pub(super) async fn watch(
         ui::Fallback::CurrentDirectory(&watching),
     );
     let space = space.await?;
-    let (context, repository) = watch_context(ctx, &space, repo.as_deref()).await?;
-    let selection = resolve_kind(ctx, context.into(), selection).await?;
-    spaces::watch_items(ctx, space, selection, repository, timeout, resumed).await
-}
-
-async fn watch_context(
-    ctx: &Context,
-    space: &SpaceSelector,
-    repo: Option<&str>,
-) -> Result<(ItemContext, Option<RepositoryId>)> {
-    let repository = match repo {
-        Some(repo) => Some(super::items::named_repository(ctx, repo).await?.id),
-        None => None,
-    };
     let context = ItemContext::Space {
         space: space.clone(),
         repository: repository.clone(),
     };
-    Ok((context, repository))
+    let selection = resolve_kind(ctx, context.into(), selection).await?;
+    spaces::watch_items(ctx, space, selection, repository, timeout, resumed).await
 }
 
 pub(super) async fn ready(ctx: &CommandContext<ReadyArgs>, items: ItemArgs) -> Result<i32> {
