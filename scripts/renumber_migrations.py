@@ -27,12 +27,13 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import tomllib
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Dict, List, Optional
 
 import migration_numbers as numbers
-from migration_numbers import MigrationList
+from migration_numbers import Format, MigrationList
 
 STORE = "crates/shoal-store"
 LIST = f"{STORE}/src/migrations.rs"
@@ -77,10 +78,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="go on with a rebase this script stopped")
     arguments = parser.parse_args(argv)
     os.chdir(git("rev-parse", "--show-toplevel"))
+    format = rustfmt(workspace_edition())
     try:
         if not arguments.resume:
-            start(plan(arguments.upstream))
-        return finish_rebase(resumed=arguments.resume)
+            start(plan(arguments.upstream), format)
+        return finish_rebase(format, resumed=arguments.resume)
     except NotStarted as failure:
         print(f"renumber_migrations: {failure}", file=sys.stderr)
         return 1
@@ -154,13 +156,13 @@ def check_commits(commits: List[str], base_latest: int, renumbering: Dict[int, i
                           "branch later drops: squash it away first")
 
 
-def start(planned: Plan) -> None:
+def start(planned: Plan, format: Format) -> None:
     """Renumber the branch's commits, then start the rebase onto the
     upstream."""
     if planned.renames:
         described = ", ".join(f"{old} → {new}" for old, new in planned.renumbering.items())
         print(f"Renumbering the branch's migrations: {described}")
-        tip = rewritten_branch(planned)
+        tip = rewritten_branch(planned, format)
         git("reset", "--keep", tip)
         print(f"The branch was {planned.head}; `git reset --keep {planned.head}` restores it.")
     status = rebase(["--onto", planned.upstream, "--exec", schema_step(),
@@ -170,19 +172,19 @@ def start(planned: Plan) -> None:
                          f"`git reset --keep {planned.head}` restores the branch")
 
 
-def rewritten_branch(planned: Plan) -> str:
+def rewritten_branch(planned: Plan, format: Format) -> str:
     """The branch's commits rewritten with the plan's numbers, as the new
     tip; the worktree and refs stay as they are."""
     parent = planned.base
     with tempfile.TemporaryDirectory() as directory:
         index = {**os.environ, "GIT_INDEX_FILE": str(Path(directory) / "index")}
         for commit in planned.commits:
-            tree = renumbered_tree(commit, planned, index)
+            tree = renumbered_tree(commit, planned, index, format)
             parent = recommitted(commit, tree, parent)
     return parent
 
 
-def renumbered_tree(commit: str, planned: Plan, index: Dict[str, str]) -> str:
+def renumbered_tree(commit: str, planned: Plan, index: Dict[str, str], format: Format) -> str:
     """The tree of `commit` with the branch's migrations renumbered in each
     file the branch changed by then."""
     git("read-tree", commit, env=index)
@@ -191,7 +193,7 @@ def renumbered_tree(commit: str, planned: Plan, index: Dict[str, str]) -> str:
     removals, additions = [], []
     for mode, blob, path in changed_blobs(planned.base, commit):
         content = git_bytes("cat-file", "blob", blob)
-        renumbered = renumbered_file(path, content, planned.renumbering)
+        renumbered = renumbered_file(path, content, planned.renumbering, format)
         new_path = renamed_path(path, planned.renumbering)
         if renumbered == content and new_path == path:
             continue
@@ -213,20 +215,21 @@ def renamed_path(path: str, renumbering: Dict[int, int]) -> str:
     return numbers.renamed_file(path, renumbering)
 
 
-def renumbered_file(path: str, content: bytes, renumbering: Dict[int, int]) -> bytes:
+def renumbered_file(path: str, content: bytes, renumbering: Dict[int, int],
+                    format: Format) -> bytes:
     """`content` of `path` with the branch's migration numbers renumbered;
     a file that is not UTF-8 stays as it is."""
     try:
         text = content.decode()
     except UnicodeDecodeError:
         return content
-    cited = numbers.renumbered_citations(text, renumbering)
-    if path == LIST:
-        # The list's own regions come from the parsed list, so that no
-        # number is renumbered twice.
-        listed = replace(numbers.parse(text), text=cited)
-        cited = numbers.renumbered(listed, renumbering).render()
-    return cited.encode()
+    if path != LIST:
+        return numbers.renumbered_citations(text, renumbering).encode()
+    # The list's own regions come from the parsed list, so that no number is
+    # renumbered twice.
+    listed = numbers.parse(text)
+    cited = replace(listed, text=numbers.renumbered_citations(listed.text, renumbering))
+    return numbers.renumbered(cited, renumbering).render(format).encode()
 
 
 def changed_blobs(base: str, commit: str) -> List[tuple]:
@@ -272,7 +275,7 @@ def schema_step() -> str:
             f"git commit --quiet --amend --no-edit -- {SCHEMA}; }}; }}")
 
 
-def finish_rebase(resumed: bool) -> int:
+def finish_rebase(format: Format, resumed: bool) -> int:
     """Go on with the rebase until it ends, merging the migration list and
     `schema.sql` wherever they conflict. Stop at any other conflict, and at
     a stop without one, such as a failed schema step, unless the user
@@ -283,7 +286,7 @@ def finish_rebase(resumed: bool) -> int:
             print("The rebase stopped: fix what its output names, then run "
                   f"`{CONTINUE}`.", file=sys.stderr)
             return 1
-        left = unresolved(conflicts)
+        left = unresolved(conflicts, format)
         if left:
             print("The rebase stopped at conflicts outside the migration list:\n  "
                   + "\n  ".join(left)
@@ -294,11 +297,11 @@ def finish_rebase(resumed: bool) -> int:
     return 0
 
 
-def unresolved(conflicts: List[str]) -> List[str]:
+def unresolved(conflicts: List[str], format: Format) -> List[str]:
     """Resolve the migration list and `schema.sql` among `conflicts`, and
     return the conflicts left to the user."""
     left = list(conflicts)
-    if LIST in left and merge_list():
+    if LIST in left and merge_list(format):
         left.remove(LIST)
     if SCHEMA in left:
         # The schema step writes it anew once the commit is made.
@@ -308,12 +311,12 @@ def unresolved(conflicts: List[str]) -> List[str]:
     return left
 
 
-def merge_list() -> bool:
+def merge_list(format: Format) -> bool:
     """Resolve the conflicted migration list from its three sides, whose
     migrations no longer share numbers; False leaves it to the user."""
     sides = [git("show", f":{stage}:{LIST}", strip=False) for stage in (1, 2, 3)]
     try:
-        text = numbers.merged(*sides, merge_text=merged_text)
+        text = numbers.merged(*sides, merge_text=merged_text, format=format)
     except (numbers.Conflict, numbers.Unreadable) as problem:
         print(f"{LIST}: {problem}", file=sys.stderr)
         return False
@@ -333,6 +336,23 @@ def merged_text(base: str, ours: str, theirs: str) -> Optional[str]:
         merged = subprocess.run(["git", "merge-file", "-p", *paths], capture_output=True,
                                 text=True)
     return merged.stdout if merged.returncode == 0 else None
+
+
+def workspace_edition() -> str:
+    """The Rust edition the workspace's packages share, which rustfmt lays
+    their files out by."""
+    manifest = tomllib.loads(Path("Cargo.toml").read_text())
+    return manifest["workspace"]["package"]["edition"]
+
+
+def rustfmt(edition: str) -> Format:
+    def format(text: str) -> str:
+        result = subprocess.run(["rustfmt", "--edition", edition], input=text,
+                                capture_output=True, text=True)
+        if result.returncode != 0:
+            raise SystemExit(f"rustfmt failed:\n{result.stderr.strip()}")
+        return result.stdout
+    return format
 
 
 def migration_list(commit: str) -> MigrationList:

@@ -36,11 +36,14 @@ class RenumberTests(unittest.TestCase):
         (tools / "cargo").chmod(0o755)
         self.repository = self.root / "repository"
         self.repository.mkdir()
+        # rustup finds its toolchains from the HOME the fixture replaces.
         self.environment = isolated_git.environment(
-            self.root, PATH=f"{tools}{os.pathsep}{os.environ['PATH']}")
+            self.root, PATH=f"{tools}{os.pathsep}{os.environ['PATH']}",
+            RUSTUP_HOME=os.environ.get("RUSTUP_HOME", str(Path.home() / ".rustup")))
         self.git("init", "-q", "-b", "main")
         for name, value in (("user.name", "Test"), ("user.email", "test@example.com")):
             self.git("config", name, value)
+        self.write("Cargo.toml", '[workspace.package]\nedition = "2024"\n')
         self.commit_migrations([(1, "a")], "Add migration 1")
         self.git("checkout", "-q", "-b", "branch")
         self.git("checkout", "-q", "main")
