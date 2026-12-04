@@ -130,7 +130,9 @@ pub enum ExecutionEvent {
         environment: BTreeMap<String, String>,
     },
     /// A pause stopped the command `argv`, which `shoal resume` reports
-    /// instead of running it again.
+    /// instead of running it again. The daemon answers [`Control::Saved`]
+    /// once it kept it, and the wrapper sends it again after a reattach
+    /// until then: keeping it again changes nothing.
     CommandStopped { argv: Vec<String> },
     /// The user woke the agent whose restore the wrapper waits for: start
     /// that restore now, whatever the limits. Ignored while no restore of it

@@ -258,7 +258,7 @@ pub(super) async fn record_stopped_command(
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| anyhow::anyhow!("an argument is not valid UTF-8"));
     let sent = match argv {
-        Ok(argv) => link.send(&ExecutionEvent::CommandStopped { argv }).await,
+        Ok(argv) => report_stopped_command(link, &ExecutionEvent::CommandStopped { argv }).await,
         Err(error) => Err(error),
     };
     match sent {
@@ -268,6 +268,21 @@ pub(super) async fn record_stopped_command(
             plan.space.number
         ),
         Err(error) => eprintln!("warning: cannot record stopped command: {error:#}"),
+    }
+}
+
+/// Send `report` until the daemon says it kept it, again after each
+/// reattach: a write an armed link lost to a disconnect returned no error.
+async fn report_stopped_command(link: &mut Link, report: &ExecutionEvent) -> Result<()> {
+    use super::link::Received;
+    link.send(report).await?;
+    loop {
+        match link.recv().await? {
+            Received::Control(crate::protocol::Control::Saved { .. }) => return Ok(()),
+            Received::Detached => {}
+            Received::Reattached => link.send(report).await?,
+            Received::Control(_) => anyhow::bail!("unexpected control before the command was kept"),
+        }
     }
 }
 

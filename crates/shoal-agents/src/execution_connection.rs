@@ -599,6 +599,8 @@ async fn relay(
                 {
                     crate::log!("stopped command of {execution_id} not kept: {error:#}");
                 }
+                let restorer = shoal_protocol::executions::Restorer::User;
+                controls.send(&Control::Saved { restorer }).await?;
             }
             // A wrapper whose session ended as the daemon resumed its agent
             // leaves the restore to the agent queue all the same.
