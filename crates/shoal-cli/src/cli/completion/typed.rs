@@ -28,6 +28,9 @@ pub(super) struct Typed {
     /// The state directory `--state-dir` names, else the environment.
     pub(super) state: Option<PathBuf>,
     pub(super) workspace: Option<SpaceSelector>,
+    /// Whether an issue or PR names the space the command acts on, which
+    /// only the daemon's item lookup resolves.
+    pub(super) item_target: bool,
     /// The workspace `--copy` names, whose checkpoints `--checkpoint` takes.
     pub(super) copy: Option<SpaceSelector>,
     pub(super) pool: Option<String>,
@@ -117,6 +120,7 @@ impl Typed {
                 .or_else(|| leaf.try_get_many::<SpaceArg>("space").ok().flatten())
                 .map(|names| names.map(ToString::to_string).collect())
                 .unwrap_or_default();
+            typed.item_target = names_item(leaf);
             typed.copy = (leaf.try_get_one::<SpaceSelector>("copy").ok().flatten()).cloned();
             typed.pool = value(leaf, "pool");
             typed.step = leaf.try_get_one::<usize>("step").ok().flatten().copied();
@@ -215,6 +219,16 @@ fn named_repository(matches: &clap::ArgMatches) -> Option<String> {
 
 fn value(matches: &clap::ArgMatches, id: &str) -> Option<String> {
     matches.try_get_one::<String>(id).ok().flatten().cloned()
+}
+
+/// Whether `matches` name their space by an issue or PR: in the space
+/// argument, or with `--pr` or `--issue` in its place.
+fn names_item(matches: &clap::ArgMatches) -> bool {
+    let item = |id: &str| {
+        let value = matches.try_get_one::<SpaceArg>(id).ok().flatten();
+        matches!(value, Some(SpaceArg::Item(_)))
+    };
+    item("space") || item("workspace") || matches.try_contains_id("ItemSpace").unwrap_or(false)
 }
 
 /// The space the argument `id` selects by its own selector; an issue or PR

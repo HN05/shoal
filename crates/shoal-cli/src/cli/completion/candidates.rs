@@ -106,6 +106,9 @@ impl Typed {
                 self.live_spaces(paths, &workspaces, target).await
             }
             Target::ResumeSpaces => spaces::resumable(paths, workspaces).await,
+            // An issue or PR names another space than the current one, which
+            // only the daemon's item lookup resolves.
+            _ if self.item_target => Ok(vec![]),
             Target::Edits => {
                 let context =
                     WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());

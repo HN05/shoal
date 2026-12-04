@@ -1067,3 +1067,19 @@ fn triggers_complete_from_the_repositorys_config_not_a_worktrees() {
     let settings = with_repository_triggers(worktree, &global, &layer("triage"));
     assert_eq!(settings.names.triggers, ["nightly", "triage"]);
 }
+
+#[test]
+fn a_space_named_by_an_issue_or_pr_completes_none_of_its_records() {
+    let item_target = |line: &str| {
+        let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+        Typed::of(&crate::cli::Cli::command(), &words, Default::default()).item_target
+    };
+    assert!(item_target("shoal files rm --pr 42 "));
+    assert!(item_target(
+        "shoal files rm --space https://github.com/o/r/pull/42 "
+    ));
+    assert!(!item_target("shoal files rm --space 3 "));
+    assert!(!item_target("shoal files rm "));
+    // An issue a command takes for itself names no space.
+    assert!(!item_target("shoal create --issue 4 --checkpoint "));
+}
