@@ -158,6 +158,17 @@ async fn a_disconnected_stop_leaves_an_agent_wrapper_its_process_started() -> Re
 /// before its execution goes.
 #[tokio::test]
 async fn a_disconnected_stop_saves_its_agent_for_resume() -> Result<()> {
+    disconnected_stop_saves_its_agent(StopPolicy::Acknowledged).await
+}
+
+/// A removal's stop saves it too, so the removal record keeps it for
+/// `shoal restore`.
+#[tokio::test]
+async fn a_disconnected_removal_saves_its_agent_for_the_removal_record() -> Result<()> {
+    disconnected_stop_saves_its_agent(StopPolicy::ForRemoval).await
+}
+
+async fn disconnected_stop_saves_its_agent(policy: StopPolicy) -> Result<()> {
     let (_root, manager, workspace) = fixture("true").await;
     let started = manager
         .agents
@@ -185,7 +196,7 @@ async fn a_disconnected_stop_saves_its_agent_for_resume() -> Result<()> {
         .context("the agent's execution")?;
 
     (manager.agents)
-        .stop_disconnected(&*manager, &execution, StopPolicy::Acknowledged)
+        .stop_disconnected(&*manager, &execution, policy)
         .await?;
 
     let saved = manager
