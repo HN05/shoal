@@ -9,25 +9,9 @@ from typing import NamedTuple
 from urllib.parse import urlparse
 from urllib.request import urlopen
 
-from release_metadata import (commit_id, manifest_version, tag_version, verified_tag_commit,
+from release_metadata import (app_archive, binary_asset, commit_id, manifest_version, release_assets,
+                              release_targets, tag_version, verified_tag_commit,
                               version_parts as release_version)
-
-
-TARGETS_FILE = Path(__file__).parents[1] / ".forgejo/scripts/release-targets.txt"
-
-
-def release_targets():
-    return [tuple(line.split()) for line in TARGETS_FILE.read_text().splitlines()]
-
-
-def binary_asset(version, platform):
-    """The bare binary, which `shoal update` of a downloaded binary reads."""
-    return f"shoal-v{version}-{platform}"
-
-
-def app_archive(version, platform):
-    """The archive holding a macOS platform's Shoal.app."""
-    return f"shoal-v{version}-{platform}-app.tar.gz"
 
 
 def formula_asset(version, platform, platform_os):
@@ -35,14 +19,6 @@ def formula_asset(version, platform, platform_os):
     if platform_os == "macos":
         return app_archive(version, platform)
     return binary_asset(version, platform)
-
-
-def release_assets(version):
-    """Every asset a release publishes besides its checksums."""
-    binaries = {binary_asset(version, platform) for _, platform, _, _ in release_targets()}
-    apps = {app_archive(version, platform)
-            for _, platform, platform_os, _ in release_targets() if platform_os == "macos"}
-    return binaries | apps
 
 
 def release_checksums(manifest, assets):

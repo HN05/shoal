@@ -1,10 +1,14 @@
-"""Shared validation and error handling for the release scripts."""
+"""Shared validation, asset names and error handling for the release scripts.
+
+The macOS release job runs these with macOS's own Python 3.9."""
 import json
+from pathlib import Path
 import re
 from urllib.error import HTTPError
 
 STABLE_VERSION = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
 STABLE_TAG = re.compile("v" + STABLE_VERSION)
+TARGETS_FILE = Path(__file__).parents[1] / ".forgejo/scripts/release-targets.txt"
 
 
 def http_error_message(error: HTTPError):
@@ -85,3 +89,27 @@ def pull_branch(pr, repository, number):
             and head.get("repo", {}).get("full_name") == repository):
         return head.get("label", "")
     return branch
+
+
+def release_targets():
+    """Each release target's row: the Rust target, the asset platform, and the
+    Homebrew OS and architecture selectors."""
+    return [tuple(line.split()) for line in TARGETS_FILE.read_text().splitlines()]
+
+
+def binary_asset(version, platform):
+    """The bare binary, which `shoal update` of a downloaded binary reads."""
+    return f"shoal-v{version}-{platform}"
+
+
+def app_archive(version, platform):
+    """The archive holding a macOS platform's Shoal.app."""
+    return f"shoal-v{version}-{platform}-app.tar.gz"
+
+
+def release_assets(version):
+    """Every asset a release publishes besides its checksums."""
+    binaries = {binary_asset(version, platform) for _, platform, _, _ in release_targets()}
+    apps = {app_archive(version, platform)
+            for _, platform, platform_os, _ in release_targets() if platform_os == "macos"}
+    return binaries | apps

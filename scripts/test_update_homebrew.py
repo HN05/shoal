@@ -5,6 +5,8 @@ import re
 import tempfile
 from unittest.mock import patch
 
+import release_metadata
+
 spec = spec_from_file_location("updater", Path(__file__).with_name("update-homebrew.py"))
 updater = module_from_spec(spec)
 spec.loader.exec_module(updater)
@@ -135,7 +137,7 @@ end
         with tempfile.TemporaryDirectory() as root:
             table = Path(root) / "targets.txt"
             table.write_text("custom-target custom-platform linux arm\n")
-            with patch.object(updater, "TARGETS_FILE", table):
+            with patch.object(release_metadata, "TARGETS_FILE", table):
                 manifest = "c" * 64 + "  shoal-v0.2.0-custom-platform"
                 result = updater.update_formula(self.formula, "0.2.0", "a" * 40, manifest)
                 self.assertIn('  on_linux do\n    on_arm do\n', result)
