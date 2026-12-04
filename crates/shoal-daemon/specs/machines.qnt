@@ -1,0 +1,1043 @@
+// One space on two machines joined to a hub, as moves, packages on the hub,
+// hand-overs and takeovers carry it between them, through link drops,
+// daemon restarts and restarts of the hub. Each operation's own spec checks
+// its states in detail; this one models each operation where it meets the
+// others, the space's copies and agent, the hub's directory and records and
+// the links, with the decisions those specs declare. docs/design/states.md
+// says what it checks.
+module machines {
+  import moveSteps.* from "../../shoal-spaces/specs/moves"
+  import packageSteps as P from "../../shoal-hub/specs/packages"
+  import handoverSteps as H from "../../shoal-hub/specs/handovers"
+
+  pure val MACHINES = Set("laptop", "desk")
+  // No machine: the directory lists the space under none, or the hub keeps
+  // no package of it.
+  pure val NONE = H::NONE
+
+  pure def other(m: str): str = if (m == "laptop") "desk" else "laptop"
+
+  // A package on its way to the hub, and whether a hand-over sends it.
+  type Upload = { from: str, handedOver: bool }
+
+  // What one machine records of the space, and its link.
+  type Machine = {
+    here: Here,
+    // Whether its agent runs, or comes back once nothing holds it.
+    runs: bool,
+    restores: bool,
+    // The link to the hub, as the hub records it.
+    link: bool,
+    // The move of its copy to the other machine, whether a claim of the
+    // running daemon carries its step, which attempt recorded it, whether
+    // its package left, and whether its stream is on its way to the other
+    // machine, which takes it once.
+    move: MovePhase,
+    moveClaimed: bool,
+    moveOwner: int,
+    sent: bool,
+    streaming: bool,
+    // Its import of the other machine's move.
+    importing: Import,
+    // Whether a claim carries an upload of its package to the hub.
+    sending: bool,
+    // Its hand-over of the space, whether it is leaving, its word that it
+    // releases the space on its way to the hub, and whether it waits for
+    // the hub's answer under the release's claim.
+    handing: H::MachineState,
+    leaving: bool,
+    word: bool,
+    releasing: bool,
+    // Whether the hub has yet to have it retire what was taken from it,
+    // and whether its last retirement left the copy, which the user hears
+    // runs on both machines.
+    retireDue: bool,
+    unretired: bool,
+  }
+
+  type Hub = {
+    listed: str,
+    // The outcome of the ticket of each machine's move, by its source.
+    ticket: str -> Ticket,
+    // The hand-over of the space from each machine.
+    handover: str -> H::Handover,
+    // The package the hub keeps: the machine that sent it, and its state.
+    keptBy: str,
+    keptState: P::KeptState,
+    uploads: Set[Upload],
+  }
+
+  var mc: str -> Machine
+  var hub: Hub
+  // Whether the space ended: removed, and its last record forgotten.
+  var ended: bool
+
+  // A linked machine without a copy of the space.
+  pure val NO_COPY: Machine = {
+    here: Gone, runs: false, restores: false, link: true,
+    move: NoMove, moveClaimed: false, moveOwner: 0, sent: false, streaming: false,
+    importing: NoImport, sending: false,
+    handing: H::Idle, leaving: false, word: false, releasing: false,
+    retireDue: false, unretired: false,
+  }
+
+  action init = all {
+    mc' = MACHINES.mapBy(m => if (m == "laptop") { ...NO_COPY, here: Live, runs: true } else NO_COPY),
+    hub' = {
+      listed: "laptop",
+      ticket: MACHINES.mapBy(_ => Unsettled),
+      handover: MACHINES.mapBy(_ => H::NO_HANDOVER),
+      keptBy: NONE,
+      keptState: P::Kept,
+      uploads: Set(),
+    },
+    ended' = false,
+  }
+
+  def at(m: str): Machine = mc.get(m)
+
+  // A step that changes the machines and the hub, and ends nothing.
+  action becomes(machines: str -> Machine, h: Hub): bool = all {
+    mc' = machines,
+    hub' = h,
+    ended' = ended,
+  }
+
+  action machineBecomes(m: str, x: Machine): bool = becomes(mc.set(m, x), hub)
+
+  // Whether the hub serves the machine's requests: its link is up, and its
+  // retirement of what was taken from it, which runs first, is done.
+  pure def serving(x: Machine): bool = x.link and not(x.retireDue)
+
+  // A machine's hand-over leaves it free for a move or a removal.
+  pure def handsNothing(x: Machine): bool =
+    not(x.leaving) and (x.handing == H::Idle or x.handing == H::Stayed)
+
+  // The hub drops the package it keeps unless the directory lists its
+  // space under the machine that sent it (`kept::listed`).
+  def keptOnceListed(owner: str): str =
+    if (P::keepsListed(hub.keptBy, owner)) hub.keptBy else NONE
+
+  // ---- Moves, from a source to the other machine (`shoal-spaces` moves)
+
+  // A copy whose move took nothing stays, with its agent's restore queued
+  // (`stays_here`).
+  pure def staysHere(x: Machine): Machine = { ...x,
+    move: NoMove, moveClaimed: false,
+    restores: x.restores or (x.here == Live and not(x.runs)),
+  }
+
+  // Attempt `a` records the move of a copy this machine is not importing,
+  // waiting for its agent's turn or under its worker's claim at once
+  // (`records::insert`, `records::wait`). An import of the space's earlier
+  // move to the other machine ends first, since its claim carries that
+  // move's ticket.
+  action moveStarts(s: str, a: int, waits: bool): bool = all {
+    val x = at(s)
+    all {
+      x.move == NoMove,
+      x.here != Gone,
+      x.importing == NoImport,
+      handsNothing(x),
+      at(other(s)).importing == NoImport,
+      becomes(mc.set(s, { ...x,
+        move: if (x.here == Record) Delivering else if (waits) WaitingForTurn else Packing,
+        moveClaimed: not(waits),
+        moveOwner: a,
+        sent: false,
+        streaming: false,
+      }), { ...hub, ticket: hub.ticket.set(s, Unsettled) }),
+    }
+  }
+
+  // An attempt that fails abandons only the move it recorded
+  // (`abandon_move`).
+  action attemptFails(s: str, a: int): bool = all {
+    val x = at(s)
+    all {
+      x.move != NoMove,
+      x.moveOwner == a,
+      not(mayHaveLeft(x.move)),
+      machineBecomes(s, staysHere(x)),
+    }
+  }
+
+  action turnEnds(s: str): bool = all {
+    at(s).move == WaitingForTurn,
+    machineBecomes(s, { ...at(s), move: Packing, moveClaimed: true }),
+  }
+
+  // The worker stops the agents and writes the package
+  // (`export_moving_space`).
+  action packs(s: str): bool = all {
+    val x = at(s)
+    all {
+      x.move == Packing,
+      x.moveClaimed,
+      x.here == Live,
+      machineBecomes(s, { ...x, runs: false, restores: false,
+        move: afterEvent(x.move, PackageWritten) }),
+    }
+  }
+
+  // The package streams to the destination through the hub
+  // (`deliver_package`).
+  action delivers(s: str): bool = all {
+    val x = at(s)
+    all {
+      x.move == Delivering,
+      x.moveClaimed,
+      not(x.sent),
+      serving(x),
+      serving(at(other(s))),
+      machineBecomes(s, { ...x, sent: true, streaming: true }),
+    }
+  }
+
+  // The destination records the space as removed and that it claims it,
+  // before the claim (`record_import`), from the stream that reached it. It
+  // refuses a space it has (`ensure_not_here`).
+  action destinationRecords(d: str): bool = all {
+    val x = at(d)
+    val s = other(d)
+    all {
+      at(s).streaming,
+      x.here == Gone,
+      x.importing == NoImport,
+      becomes(mc.set(s, { ...at(s), streaming: false })
+          .set(d, { ...x, here: Record, importing: Claiming }), hub),
+    }
+  }
+
+  // The hub takes the claim with the move's ticket, which lists the space
+  // there, or refuses it once the source settled; its answer may not come
+  // back. A refused claim forgets the record (`record_import`,
+  // `claim_moved`).
+  action destinationClaims(d: str, answered: bool): bool = all {
+    val x = at(d)
+    val t = hub.ticket.get(other(d))
+    all {
+      x.importing == Claiming,
+      serving(x),
+      if (not(claimStands(t)))
+        if (answered) machineBecomes(d, { ...x, here: Gone, importing: NoImport })
+        else machineBecomes(d, x)
+      else becomes(
+        mc.set(d, { ...x, importing: if (answered) Stood else Claiming }),
+        { ...hub, ticket: hub.ticket.set(other(d), Claimed), listed: d }),
+    }
+  }
+
+  // The import opens the space once its claim stood, and resumes its agent
+  // (`import_space`).
+  action destinationOpens(d: str): bool = all {
+    val x = at(d)
+    all {
+      x.here == Record,
+      x.importing == Stood,
+      machineBecomes(d, { ...x, here: Live, importing: NoImport, runs: true }),
+    }
+  }
+
+  // The destination says it has the space (`ImportedMove::Arrived`).
+  action hearsArrived(s: str): bool = all {
+    val x = at(s)
+    val d = at(other(s))
+    all {
+      x.move == Delivering,
+      x.moveClaimed,
+      serving(x),
+      d.importing == Stood or (d.here == Live and hub.ticket.get(s) == Claimed),
+      machineBecomes(s, { ...x, move: afterEvent(x.move, DestinationHas) }),
+    }
+  }
+
+  // The destination took none of it, which ends its stream.
+  action hearsRefused(s: str): bool = all {
+    val x = at(s)
+    val d = at(other(s))
+    all {
+      x.move == Delivering,
+      x.moveClaimed,
+      x.sent,
+      serving(x),
+      d.importing == NoImport,
+      hub.ticket.get(s) != Claimed,
+      machineBecomes(s, { ...staysHere(x), sent: false, streaming: false }),
+    }
+  }
+
+  // Its answer never came (`records::settling`).
+  action hearsNothing(s: str): bool = all {
+    val x = at(s)
+    all {
+      x.move == Delivering,
+      x.moveClaimed,
+      machineBecomes(s, { ...x, move: afterEvent(x.move, ArrivalUnknown) }),
+    }
+  }
+
+  // The hub settles the move from its ticket (`settle_move`), for the
+  // move's worker or for a restore of the record it moved
+  // (`settle_record_moves`), which a claim of its own carries.
+  action settles(s: str): bool = all {
+    val x = at(s)
+    val settled = settleTicket(hub.ticket.get(s))
+    all {
+      x.move == Settling,
+      x.moveClaimed or x.here == Record,
+      serving(x),
+      becomes(
+        mc.set(s, if (settled._1) { ...x, move: Delivered } else staysHere(x)),
+        { ...hub, ticket: hub.ticket.set(s, settled._2) }),
+    }
+  }
+
+  // The source ends the space once the destination has it
+  // (`end_moved_space`), or forgets the record it moved.
+  action sourceEnds(s: str): bool = all {
+    val x = at(s)
+    all {
+      x.move == Delivered,
+      x.moveClaimed or x.here == Record,
+      machineBecomes(s, { ...x, move: NoMove, moveClaimed: false, here: Gone,
+        runs: false, restores: false }),
+    }
+  }
+
+  // The worker ends with its step done or not.
+  action moveWorkerEnds(s: str): bool = all {
+    at(s).moveClaimed,
+    machineBecomes(s, { ...at(s), moveClaimed: false }),
+  }
+
+  // The daemon finishes a move no claim carries from its state
+  // (`finish_interrupted_moves`).
+  action sweeps(s: str): bool = all {
+    val x = at(s)
+    all {
+      not(x.moveClaimed),
+      holdsAgents(x.move),
+      machineBecomes(s, { ...x,
+        moveClaimed: true,
+        move: if (x.move == Delivering and x.sent) afterEvent(x.move, ArrivalUnknown)
+          else if (x.move == Delivering) afterEvent(x.move, NothingLeft)
+          else x.move,
+      }),
+    }
+  }
+
+  // ---- Removal and restore
+
+  // The machine removes its copy to a record. Its report ends the space's
+  // listing there, with the package the hub keeps, so it reports over a
+  // link the hub holds.
+  action removes(m: str): bool = all {
+    val x = at(m)
+    all {
+      x.here == Live,
+      x.move == NoMove,
+      handsNothing(x),
+      hub.listed != m or serving(x),
+      becomes(mc.set(m, { ...x, here: Record, runs: false, restores: false }),
+        if (hub.listed == m) { ...hub, listed: NONE, keptBy: keptOnceListed(NONE) } else hub),
+    }
+  }
+
+  // `shoal restore` reopens a record whose move, if any, settled as kept
+  // (`settle_record_moves`), and lists it here again unless another
+  // machine has it, which would make the restore a takeover.
+  def mayRestore(m: str): bool = and {
+    at(m).here == Record,
+    at(m).move == NoMove,
+    at(m).importing == NoImport,
+    serving(at(m)),
+    hub.listed == NONE or hub.listed == m,
+  }
+
+  action restores(m: str): bool = all {
+    mayRestore(m),
+    becomes(mc.set(m, { ...at(m), here: Live, restores: true }), { ...hub, listed: m }),
+  }
+
+  // Retention forgets a record the directory no longer lists. The space
+  // ends once the hub lists it nowhere and keeps no package of it; a copy
+  // left on a machine it was taken over from retires there.
+  action expires(m: str): bool = all {
+    val x = at(m)
+    val last = hub.listed == NONE and hub.keptBy == NONE
+    all {
+      x.here == Record,
+      x.move == NoMove,
+      x.importing == NoImport,
+      hub.listed != m,
+      mc' = mc.set(m, { ...x, here: Gone }),
+      hub' = hub,
+      ended' = (ended or last),
+    }
+  }
+
+  // ---- Packages on the hub (`shoal-hub` packages)
+
+  // A send is recorded, with its upload's claim, before its stream starts.
+  // A hand-over sends its final package as it packages the space.
+  action uploadBegins(m: str): bool = all {
+    val x = at(m)
+    all {
+      x.here == Live,
+      serving(x),
+      not(x.sending),
+      becomes(mc.set(m, { ...x, sending: true }),
+        { ...hub, uploads: hub.uploads.union(Set({
+          from: m, handedOver: x.handing == H::Packaging,
+        })) }),
+    }
+  }
+
+  // An upload arrives whole, which the hub keeps while the directory lists
+  // the space under its machine and refuses otherwise. A hand-over's
+  // package it keeps places the space instead, as `delivered` does.
+  action uploadArrives(u: Upload): bool = all {
+    val accepted = hub.listed == u.from
+    all {
+      hub.uploads.contains(u),
+      not(u.handedOver and accepted),
+      becomes(mc.set(u.from, { ...at(u.from), sending: false }), { ...hub,
+        uploads: hub.uploads.exclude(Set(u)),
+        keptBy: if (accepted) u.from else hub.keptBy,
+        keptState: if (accepted) P::arrivedState(hub.keptBy, hub.keptState, u.from, false)
+          else hub.keptState,
+      }),
+    }
+  }
+
+  // A machine out of risk keeps no package on the hub, but for one a
+  // hand-over sent (`Change::NotAtRisk`).
+  action outOfRisk(m: str): bool = all {
+    hub.keptBy == m,
+    hub.keptState == P::Kept,
+    becomes(mc, { ...hub, keptBy: NONE }),
+  }
+
+  // ---- Hand-overs (`shoal-hub` hand-overs)
+
+  // `Event::Begin`, as its user walks away, recorded before the final
+  // package goes: its agents stop, and come back if the space stays.
+  action begins(m: str): bool = all {
+    val x = at(m)
+    all {
+      hub.listed == m,
+      x.here == Live,
+      x.runs or x.restores,
+      serving(x),
+      x.move == NoMove,
+      x.handing == H::Idle or x.handing == H::Stayed,
+      machineBecomes(m, { ...x, handing: H::Packaging, leaving: true, runs: false,
+        restores: true }),
+    }
+  }
+
+  // `Event::Delivered`: the final package reached the hub, which keeps it
+  // and places the space on the other machine while it is connected, or
+  // keeps it for want of one (`Event::Placed`).
+  action delivered(m: str, dest: str): bool = all {
+    val x = at(m)
+    val u = { from: m, handedOver: true }
+    all {
+      hub.uploads.contains(u),
+      hub.listed == m,
+      x.handing == H::Packaging,
+      serving(x),
+      dest == NONE or (dest == other(m) and at(dest).link),
+      hub.handover.get(m).state != H::Claimed,
+      becomes(mc.set(m, { ...x, sending: false, handing: H::Placing }), { ...hub,
+        uploads: hub.uploads.exclude(Set(u)),
+        keptBy: m,
+        keptState: P::arrivedState(hub.keptBy, hub.keptState, m, true),
+        handover: hub.handover.set(m,
+          { state: if (dest == NONE) H::Kept else H::Placed, to: dest }),
+      }),
+    }
+  }
+
+  // `Event::Stays` before any release went.
+  action packageFails(m: str): bool = all {
+    val x = at(m)
+    all {
+      x.handing == H::Packaging or x.handing == H::Placing,
+      machineBecomes(m, { ...x, handing: H::Stayed }),
+    }
+  }
+
+  // `Event::Releasing`, recorded before the word goes, under the release's
+  // claim: the copy keeps no restore.
+  action leaves(m: str): bool = all {
+    val x = at(m)
+    all {
+      x.handing == H::Placing,
+      machineBecomes(m, { ...x, handing: H::Unconfirmed, restores: false,
+        releasing: true, word: x.link }),
+    }
+  }
+
+  // The word reaches the hub, which takes the release only while it waits
+  // for it (`Event::Released`). A machine that still waits hears the
+  // answer or not.
+  action wordArrives(m: str, answered: bool): bool = all {
+    val x = at(m)
+    val h = hub.handover.get(m)
+    val taken = h.state == H::Placed or h.state == H::Kept
+    val heard = answered and x.releasing
+    all {
+      x.word,
+      serving(x),
+      becomes(
+        mc.set(m, { ...x,
+          word: false,
+          handing: if (heard) (if (taken) H::ReleasedHere else H::Stayed) else x.handing,
+          restores: x.restores or (heard and not(taken)),
+          releasing: x.releasing and not(heard),
+        }),
+        if (taken) { ...hub, handover: hub.handover.set(m, { state: H::Released, to: h.to }) }
+        else hub),
+    }
+  }
+
+  // The answer did not come in time, and the release's claim ends.
+  action timesOut(m: str): bool = all {
+    at(m).releasing,
+    machineBecomes(m, { ...at(m), releasing: false }),
+  }
+
+  // `Event::Back`, and the hub's stay (`hear_stay`).
+  action stays(m: str): bool = all {
+    val x = at(m)
+    all {
+      x.link,
+      x.leaving or x.handing != H::Idle,
+      becomes(mc.set(m, { ...x,
+        handing: if (x.handing == H::Unconfirmed) H::Unconfirmed else H::Idle,
+        leaving: false,
+        retireDue: true,
+      }), { ...hub, handover: hub.handover.set(m, H::back(hub.handover.get(m))) }),
+    }
+  }
+
+  // `Event::Answered`: the machine asks about an unconfirmed release no
+  // claim waits on, and a space still its own gets its restores back.
+  action asks(m: str): bool = all {
+    val x = at(m)
+    val h = hub.handover.get(m)
+    all {
+      serving(x),
+      x.handing == H::Unconfirmed,
+      not(x.releasing),
+      becomes(mc.set(m, { ...x,
+        handing: H::Idle,
+        restores: x.restores or H::unchosen(h, hub.listed == m),
+      }), { ...hub, handover: hub.handover.set(m, H::back(h)) }),
+    }
+  }
+
+  // `Event::Continue`: the machine the hub placed it on, or for a space it
+  // kept, the other machine once connected.
+  action continues(from: str): bool = all {
+    val h = hub.handover.get(from)
+    val dest = other(from)
+    all {
+      h.state == H::Released,
+      if (h.to == NONE) at(dest).link else h.to == dest,
+      becomes(mc, { ...hub,
+        handover: hub.handover.set(from, { state: H::Continuing, to: dest }) }),
+    }
+  }
+
+  // The chosen machine claims the space in the write that records it
+  // importing, which lists it there, and imports it.
+  action imports(from: str): bool = all {
+    val h = hub.handover.get(from)
+    val x = at(h.to)
+    all {
+      h.state == H::Continuing,
+      serving(x),
+      x.here == Gone,
+      x.importing == NoImport,
+      becomes(mc.set(h.to, { ...x, here: Live, restores: true }), { ...hub,
+        listed: h.to,
+        handover: hub.handover.set(from, { state: H::Importing, to: h.to }),
+      }),
+    }
+  }
+
+  // `Event::Continued`: the call that asked the chosen machine ended, its
+  // answer lost or not. An answer moves the space there, and the machine
+  // it left retires its copy once linked and back.
+  action continued(from: str, answered: bool): bool = all {
+    val h = hub.handover.get(from)
+    val went = h.state == H::Importing and answered
+    val x = at(from)
+    all {
+      h.state == H::Continuing or h.state == H::Importing,
+      answered implies h.state == H::Importing,
+      becomes(
+        if (went and x.link and not(x.leaving)) mc.set(from, { ...x, retireDue: true }) else mc,
+        { ...hub, handover:
+          if (went) hub.handover.set(from, { state: H::Claimed, to: h.to })
+          else if (h.state == H::Importing) hub.handover
+          else hub.handover.set(from, H::NO_HANDOVER) }),
+    }
+  }
+
+  // `record_arrivals`: the listed machine reports the space as its own,
+  // which drops the package another machine sent (`kept::listed`) and ends
+  // the import of a hand-over to it.
+  action reports(m: str): bool = all {
+    val x = at(m)
+    val f = other(m)
+    val importing = hub.handover.get(f).state == H::Importing and hub.handover.get(f).to == m
+    all {
+      hub.listed == m,
+      x.here == Live,
+      serving(x),
+      becomes(
+        if (importing and at(f).link and not(at(f).leaving))
+          mc.set(f, { ...at(f), retireDue: true }) else mc,
+        { ...hub,
+          keptBy: keptOnceListed(m),
+          handover: if (importing) hub.handover.set(f, { state: H::Claimed, to: m })
+            else hub.handover,
+        }),
+    }
+  }
+
+  // ---- Takeovers
+
+  // `d` takes the space over from the package the hub keeps of its listed
+  // machine, whose recorded link the write reads (`decide_claim`), and
+  // which uploads nothing of it.
+  action takesOver(d: str): bool = all {
+    val owner = hub.listed
+    val x = at(d)
+    all {
+      owner != NONE,
+      d != owner,
+      x.here == Gone,
+      x.importing == NoImport,
+      serving(x),
+      hub.keptBy == owner,
+      hub.uploads.forall(u => u.from != owner),
+      H::claimTakes(hub.handover.get(owner), d, at(owner).link),
+      becomes(mc.set(d, { ...x, here: Live, restores: true }), { ...hub,
+        listed: d,
+        handover: hub.handover.set(owner, { state: H::Claimed, to: d }),
+      }),
+    }
+  }
+
+  // The retirement of a linked machine that is not leaving: its copy of a
+  // space claimed elsewhere goes, kept as a record `shoal restore` reopens
+  // (`retire_space`, `Event::Retired`). A removal refuses a space with a
+  // recorded move, so that copy stays, running beside the one that took it
+  // over, and the user hears of it; the hub asks again at the machine's
+  // next link (#4690).
+  action retires(m: str): bool = all {
+    val x = at(m)
+    val taken = hub.handover.get(m).state == H::Claimed
+    val ends = taken and x.move == NoMove
+    all {
+      x.link,
+      x.retireDue,
+      not(x.leaving),
+      becomes(
+        mc.set(m, if (ends) { ...x,
+            here: if (x.here == Gone) Gone else Record,
+            runs: false, restores: false, handing: H::Idle, retireDue: false, unretired: false,
+          }
+          else { ...x, retireDue: false, unretired: taken }),
+        if (ends) { ...hub, handover: hub.handover.set(m, H::NO_HANDOVER) } else hub),
+    }
+  }
+
+  // ---- The agent
+
+  // A queued restore runs once no move or hand-over holds the agent.
+  action agentResumes(m: str): bool = all {
+    val x = at(m)
+    all {
+      x.restores,
+      x.here == Live,
+      not(holdsAgents(x.move)),
+      not(x.leaving),
+      machineBecomes(m, { ...x, runs: true, restores: false }),
+    }
+  }
+
+  // ---- Links and restarts
+
+  // A link that ends breaks a move's stream, which with two machines runs
+  // to or from it.
+  pure def breaksStreams(machines: str -> Machine): str -> Machine =
+    MACHINES.mapBy(n => { ...machines.get(n), streaming: false })
+
+  // The link drops, which fails the machine's uploads and loses its word.
+  action linkDrops(m: str): bool = all {
+    at(m).link,
+    becomes(breaksStreams(mc.set(m, { ...at(m), link: false, sending: false, word: false })),
+      { ...hub, uploads: hub.uploads.filter(u => u.from != m) }),
+  }
+
+  // The hub records the link as it opens, with the decision that the
+  // machine is back, before the link retires what was taken over.
+  action linkOpens(m: str): bool = all {
+    not(at(m).link),
+    becomes(mc.set(m, { ...at(m), link: true, leaving: false, retireDue: true }),
+      { ...hub, handover: hub.handover.set(m, H::back(hub.handover.get(m))) }),
+  }
+
+  // The machine's daemon restarts: startup releases the claims of its
+  // earlier run, and its link ends with it. Agents keep running.
+  action restarts(m: str): bool = all {
+    becomes(breaksStreams(mc.set(m, { ...at(m),
+      link: false, moveClaimed: false, sending: false, word: false, releasing: false,
+    })), { ...hub, uploads: hub.uploads.filter(u => u.from != m) }),
+  }
+
+  // The hub restarts: every link ends with its run, and what its store
+  // recorded stays.
+  action hubRestarts: bool = all {
+    becomes(MACHINES.mapBy(m => { ...at(m),
+      link: false, sending: false, word: false, streaming: false,
+    }), { ...hub, uploads: Set() }),
+  }
+
+  // ---- Every event
+
+  // The events of one operation, or of the links. The simulator picks a
+  // group, then one of its events, so each operation moves on as often as
+  // the failures that interrupt it.
+  action moving(m: str, a: int, flag: bool): bool = any {
+    moveStarts(m, a, flag),
+    attemptFails(m, a),
+    turnEnds(m),
+    packs(m),
+    delivers(m),
+    hearsArrived(m),
+    hearsRefused(m),
+    hearsNothing(m),
+    settles(m),
+    sourceEnds(m),
+    moveWorkerEnds(m),
+    sweeps(m),
+  }
+
+  action importing(m: str, flag: bool): bool = any {
+    destinationRecords(m),
+    destinationClaims(m, flag),
+    destinationOpens(m),
+  }
+
+  action living(m: str): bool = any {
+    removes(m),
+    restores(m),
+    expires(m),
+    agentResumes(m),
+  }
+
+  action packaging(m: str): bool = any {
+    uploadBegins(m),
+    all { hub.uploads != Set(), nondet u = hub.uploads.oneOf() uploadArrives(u) },
+    outOfRisk(m),
+  }
+
+  action handingOver(m: str, dest: str, flag: bool): bool = any {
+    begins(m),
+    delivered(m, dest),
+    packageFails(m),
+    leaves(m),
+    wordArrives(m, flag),
+    timesOut(m),
+    stays(m),
+    asks(m),
+  }
+
+  action continuing(m: str, flag: bool): bool = any {
+    continues(m),
+    imports(m),
+    continued(m, flag),
+    reports(m),
+  }
+
+  action takingOver(m: str): bool = any {
+    takesOver(m),
+    retires(m),
+  }
+
+  action failing(m: str): bool = any {
+    linkDrops(m),
+    linkOpens(m),
+    restarts(m),
+    hubRestarts,
+  }
+
+  action step = {
+    nondet m = MACHINES.oneOf()
+    nondet a = Set(1, 2).oneOf()
+    nondet flag = Bool.oneOf()
+    nondet dest = MACHINES.union(Set(NONE)).oneOf()
+    any {
+      moving(m, a, flag),
+      importing(m, flag),
+      living(m),
+      packaging(m),
+      handingOver(m, dest, flag),
+      continuing(m, flag),
+      takingOver(m),
+      failing(m),
+    }
+  }
+
+  // ---- Rules that hold in every state
+
+  // The machines that a claim the hub took names, while that claim's
+  // import has not ended: a move's ticket and a hand-over's import.
+  def claimants: Set[str] = MACHINES.filter(d =>
+    (hub.ticket.get(other(d)) == Claimed and at(d).importing != NoImport)
+      or MACHINES.exists(f =>
+        hub.handover.get(f).state == H::Importing and hub.handover.get(f).to == d))
+
+  // The hub names at most one owner of the space: each claim it took names
+  // the machine its directory lists the space under.
+  val hubNamesOneOwner = claimants.forall(d => d == hub.listed)
+
+  // At most one machine runs the space's agent: the one the directory
+  // lists it under. A machine the hub cannot reach, or that has yet to
+  // retire what was taken from it, may run a copy until it does, and so
+  // may one whose retirement failed, as its user hears.
+  val oneMachineRunsTheAgent = MACHINES.forall(m =>
+    (at(m).runs and serving(at(m)) and not(at(m).unretired)) implies hub.listed == m)
+
+  // A space that has not ended is on some machine, live or as a record
+  // `shoal restore` reopens, or in a package the hub keeps.
+  val neverLost = ended or hub.keptBy != NONE or MACHINES.exists(m => at(m).here != Gone)
+
+  // The machine the directory lists the space under has it.
+  val theListedMachineHasTheSpace = hub.listed != NONE implies at(hub.listed).here != Gone
+
+  val invariants = and {
+    hubNamesOneOwner,
+    oneMachineRunsTheAgent,
+    neverLost,
+    theListedMachineHasTheSpace,
+  }
+
+  // ---- Scenarios: each finding of #3842, where the operations meet
+
+  // The laptop's package reaches the hub, which keeps it.
+  pure val LAPTOPS_PACKAGE = { from: "laptop", handedOver: false }
+
+  // #3272: an attempt that fails abandons no move another attempt recorded.
+  run aFailedAttemptLeavesAnotherMoveTest =
+    init
+      .then(moveStarts("laptop", 1, false))
+      .then(attemptFails("laptop", 2))
+      .fail()
+
+  // #3313: the desk records the space before it claims it, so a claim whose
+  // answer was lost, and the desk's restart, keep the record, which the
+  // repeated claim finds claimed. The space is on the desk throughout.
+  run aClaimWhoseAnswerWasLostKeepsTheRecordTest =
+    init
+      .then(moveStarts("laptop", 1, false))
+      .then(packs("laptop"))
+      .then(delivers("laptop"))
+      .then(destinationRecords("desk"))
+      .then(destinationClaims("desk", false))
+      .then(restarts("desk"))
+      .then(hearsNothing("laptop"))
+      .then(settles("laptop"))
+      .then(sourceEnds("laptop"))
+      .expect(at("laptop").here == Gone and at("desk").here == Record
+        and hub.listed == "desk" and invariants)
+      .then(linkOpens("desk"))
+      .then(retires("desk"))
+      .then(destinationClaims("desk", true))
+      .then(destinationOpens("desk"))
+      .expect(at("desk").runs and invariants)
+
+  // #3313: a source that settled first fences the ticket, so the claim that
+  // comes later forgets the desk's record and the laptop's agent comes back.
+  run aClaimAfterTheSettleLeavesTheSpaceAtItsSourceTest =
+    init
+      .then(moveStarts("laptop", 1, false))
+      .then(packs("laptop"))
+      .then(delivers("laptop"))
+      .then(destinationRecords("desk"))
+      .then(hearsNothing("laptop"))
+      .then(settles("laptop"))
+      .then(destinationClaims("desk", true))
+      .then(agentResumes("laptop"))
+      .expect(at("desk").here == Gone and at("laptop").runs and hub.listed == "laptop"
+        and invariants)
+
+  // #3352 and #3842's race: an owner whose link opened before the
+  // takeover's write keeps the space, since the write reads the recorded
+  // link.
+  run aTakeoverAfterTheOwnersReconnectIsRefusedTest =
+    init
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(linkDrops("laptop"))
+      .then(linkOpens("laptop"))
+      .then(takesOver("desk"))
+      .fail()
+
+  // #3352 and #3842's race: a takeover recorded while the owner was dark
+  // is what the owner's link retires first, before it serves anything
+  // else, so the owner's copy stops and stays as a record.
+  run aTakeoverBeforeTheOwnersReconnectRetiresItsCopyTest =
+    init
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(linkDrops("laptop"))
+      .then(takesOver("desk"))
+      .then(agentResumes("desk"))
+      .expect(at("laptop").runs and at("desk").runs and invariants)
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .expect(at("laptop").here == Record and not(at("laptop").runs) and invariants)
+
+  // #3352: the laptop's package goes once the machine its space moved to
+  // reports it.
+  run aPackageGoesOnceItsSpaceMovedTest =
+    init
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(moveStarts("laptop", 1, false))
+      .then(packs("laptop"))
+      .then(delivers("laptop"))
+      .then(destinationRecords("desk"))
+      .then(destinationClaims("desk", true))
+      .then(destinationOpens("desk"))
+      .then(reports("desk"))
+      .then(hearsArrived("laptop"))
+      .then(sourceEnds("laptop"))
+      .expect(hub.keptBy == NONE and at("laptop").here == Gone and invariants)
+
+  // #3352: the package a takeover went by goes once the machine that took
+  // the space over reports it, so no later takeover goes by it.
+  run aPackageGoesOnceItsSpaceIsTakenOverTest =
+    init
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(linkDrops("laptop"))
+      .then(takesOver("desk"))
+      .then(reports("desk"))
+      .expect(hub.keptBy == NONE and invariants)
+
+  // #3393: while a claim carries the move's step, the sweep leaves it.
+  run theSweepLeavesAMoveItsClaimCarriesTest =
+    init
+      .then(moveStarts("laptop", 1, false))
+      .then(packs("laptop"))
+      .then(delivers("laptop"))
+      .then(sweeps("laptop"))
+      .fail()
+
+  // #3393: a restart releases the claim, and the sweep settles an import
+  // that may have happened instead of starting over.
+  run aSweepAfterARestartSettlesTheMoveTest =
+    init
+      .then(moveStarts("laptop", 1, false))
+      .then(packs("laptop"))
+      .then(delivers("laptop"))
+      .then(restarts("laptop"))
+      .then(sweeps("laptop"))
+      .expect(at("laptop").move == Settling and at("laptop").moveClaimed)
+
+  // #3423: a removed space's record, moved with its arrival unknown, never
+  // reopens before the hub settles its move, which here finds the desk has
+  // it.
+  run aRecordWhoseArrivalIsUnknownSettlesBeforeItsRestoreTest =
+    init
+      .then(removes("laptop"))
+      .then(moveStarts("laptop", 1, false))
+      .then(delivers("laptop"))
+      .then(destinationRecords("desk"))
+      .then(destinationClaims("desk", false))
+      .then(hearsNothing("laptop"))
+      .then(restarts("laptop"))
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .expect(not(mayRestore("laptop")))
+      .then(settles("laptop"))
+      .then(sourceEnds("laptop"))
+      .expect(at("laptop").here == Gone and at("desk").here == Record and hub.listed == "desk"
+        and invariants)
+
+  // #3445: a hand-over continues on the desk, and the laptop retires its
+  // copy once its user is back, never while it is leaving, so a cancelled
+  // shutdown leaves the space running on one machine.
+  run aHandOverRetiresOnceItsMachineStaysTest =
+    init
+      .then(begins("laptop"))
+      .then(uploadBegins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(leaves("laptop"))
+      .then(wordArrives("laptop", true))
+      .then(continues("laptop"))
+      .then(imports("laptop"))
+      .then(continued("laptop", true))
+      .then(agentResumes("desk"))
+      .expect(at("laptop").here == Live and at("desk").runs and invariants)
+      .then(stays("laptop"))
+      .then(retires("laptop"))
+      .expect(at("laptop").here == Record and not(at("laptop").runs) and invariants)
+
+  // #3445: a release the hub refused, since the laptop came back first,
+  // keeps the space and its restore, and its agent comes back.
+  run aRefusedReleaseKeepsTheRestoreTest =
+    init
+      .then(begins("laptop"))
+      .then(uploadBegins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(linkDrops("laptop"))
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .then(leaves("laptop"))
+      .then(wordArrives("laptop", true))
+      .then(agentResumes("laptop"))
+      .expect(at("laptop").runs and hub.listed == "laptop" and invariants)
+
+  // A restart of the hub keeps the hand-over it recorded, which goes on
+  // once the desk's link opens, and the desk's report drops the package.
+  run aHubRestartResumesAHandOverTest =
+    init
+      .then(begins("laptop"))
+      .then(uploadBegins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(leaves("laptop"))
+      .then(wordArrives("laptop", true))
+      .then(hubRestarts)
+      .then(linkOpens("desk"))
+      .then(retires("desk"))
+      .then(continues("laptop"))
+      .then(imports("laptop"))
+      .then(continued("laptop", true))
+      .then(reports("desk"))
+      .expect(hub.listed == "desk" and hub.keptBy == NONE and invariants)
+
+  // #4690: a move recorded while its machine was dark keeps that machine's
+  // copy from retiring once the link opens, so both machines run the
+  // space's agent until the next link.
+  run aMoveKeepsATakenOverCopyUntilTheNextLinkTest =
+    init
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(moveStarts("laptop", 1, false))
+      .then(linkDrops("laptop"))
+      .then(takesOver("desk"))
+      .then(agentResumes("desk"))
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .expect(at("laptop").runs and at("desk").runs and at("laptop").unretired and invariants)
+}

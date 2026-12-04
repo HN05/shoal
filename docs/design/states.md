@@ -127,6 +127,23 @@ proposals, pushes, conversions and merge runs are left out.
 machines, as [moves](moves.md#the-spec) says, and the spaces spec imports its
 states and decisions.
 
+`crates/shoal-daemon/specs/machines.qnt` composes the operations that carry a
+space between machines: moves, packages on the hub, hand-overs and takeovers.
+It models one space on two machines and the hub, through link drops, daemon
+restarts and restarts of the hub. Each operation's own spec checks its states
+in detail. The composed spec imports their states and decisions, and models
+each operation where it meets the others: the space's copies and agent, the
+hub's directory, claims and package, and the links. Its invariants are these:
+
+- Every claim the hub took names the machine its directory lists.
+- At most one machine the hub serves runs the space's agent, apart from a copy
+  whose retirement failed, which its user hears of.
+- A space that has not ended is on a machine, live or as a record
+  `shoal restore` reopens, or in a package the hub keeps.
+
+The liveness rules of these operations, such as every move ending, wait for
+[#4116](https://git.henriknordvik.com/HN05/shoal/issues/4116).
+
 Each spec sits in the `specs/` directory of the crate whose decisions it
 models. A spec that spans subsystems lives in `shoal-daemon`, as a test
 across subsystems does: the spaces spec spans agents, spaces and removal. A

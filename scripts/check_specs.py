@@ -15,7 +15,9 @@ from affected_packages import changed_paths
 # A spec's tests are its runs whose names end in `Test`.
 TESTS = re.compile(r"^\s*run\s+\w+Test\b", re.MULTILINE)
 INVARIANTS = re.compile(r"^\s*val\s+invariants\b", re.MULTILINE)
-SIMULATION = ["--max-steps", "40", "--max-samples", "20000"]
+# A trace long enough for a composed spec's operations to end between the
+# failures that interrupt them.
+SIMULATION = ["--max-steps", "80", "--max-samples", "20000"]
 # Quint's strings, comments, words and other characters, strings first so
 # that a comment marker inside a string stays part of it.
 TOKEN = re.compile(r'"[^"]*"|//[^\n]*|/\*.*?\*/|\w+|\S', re.DOTALL)
