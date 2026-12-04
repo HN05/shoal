@@ -17,19 +17,27 @@ HUB_LIST = f"{HUB}/src/migrations.rs"
 HUB_DIRECTORY = f"{HUB}/src/migrations"
 CITING = f"{DIRECTORY}/tests/branch.rs"
 
-# Stands in for cargo's schema test of the package `-p` names: the schema is
+# Stands in for cargo's schema test of the package `-p` names: a schema is
 # the migrations' files in list order, which `SHOAL_WRITE_SCHEMA` writes and
-# a plain run checks.
+# a plain run checks. As the real test does, a schema beside core's checks
+# core's too.
 FAKE_CARGO = f"""#!{sys.executable}
 import os, re, sys
+
+def written(package):
+    listed = open(package + "/src/migrations.rs").read()
+    return "\\n".join(re.findall(r'include_str!\\("migrations/([^"]+)"\\)', listed)) + "\\n"
+
+def generated(package):
+    return package + "/src/migrations/schema.sql"
+
 package = "crates/" + sys.argv[sys.argv.index("-p") + 1]
-listed = open(package + "/src/migrations.rs").read()
-schema = "\\n".join(re.findall(r'include_str!\\("migrations/([^"]+)"\\)', listed)) + "\\n"
-generated = package + "/src/migrations/schema.sql"
 if os.environ.get("SHOAL_WRITE_SCHEMA"):
-    open(generated, "w").write(schema)
-sys.exit(0 if open(generated).read() == schema else 1)
+    open(generated(package), "w").write(written(package))
+checked = {{package, "{STORE}"}}
+sys.exit(0 if all(open(generated(each)).read() == written(each) for each in checked) else 1)
 """
+
 
 class RenumberTests(unittest.TestCase):
     def setUp(self):

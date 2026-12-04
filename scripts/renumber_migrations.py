@@ -111,7 +111,8 @@ class Plan:
     # Every schema the branch's head declares.
     renumberings: List[Renumbering]
     # Every schema the branch's head or the upstream declares, whose
-    # generated schema the rebase writes anew.
+    # generated schema the rebase writes anew, core's first: the check of
+    # another schema's also compares core's.
     schemas: List[Schema]
 
     @property
@@ -165,7 +166,7 @@ def plan(upstream: str) -> Plan:
     renumberings = [renumbering_of(schema, base, head, upstream_commit, commits)
                     for schema in declared]
     schemas = sorted(set(declared) | set(schemas_at(upstream_commit)),
-                     key=lambda schema: schema.package)
+                     key=lambda schema: (schema.package != CORE, schema.package))
     return Plan(upstream_commit, base, head, commits, renumberings, schemas)
 
 
