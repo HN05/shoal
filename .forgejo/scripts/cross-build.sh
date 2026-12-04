@@ -25,7 +25,10 @@ export CARGO_ZIGBUILD_ZIG_PATH="$script_dir/zig-wrapper.py"
 case "$target:$(uname -s)" in
   *-apple-darwin:Linux)
     # Expose Zig's bundled macOS headers and libSystem stub in SDK layout so
-    # rustc can locate it without xcrun. This SDK supplies no Apple frameworks.
+    # rustc can locate it without xcrun. Zig bundles no Apple frameworks, so
+    # the SDK takes stubs that export only the symbols Shoal's dependencies
+    # reference. A link that reports an undefined Security or CoreFoundation
+    # symbol needs it added to the framework's .tbd.
     # `zig env` prints ZON, one field per line.
     zig_lib=$("$CI_ZIG_BINARY" env | sed -n 's/^ *\.lib_dir = "\(.*\)",$/\1/p')
     zig_lib=$(cd "${zig_lib:?zig env printed no lib_dir}" && pwd -P)
@@ -34,6 +37,10 @@ case "$target:$(uname -s)" in
     ln -sfn "$zig_lib/libc/include/any-darwin-any" "$sdk/usr/include"
     ln -sfn "$zig_lib/libc/darwin" "$sdk/usr/lib"
     ln -sfn "$zig_lib/libc/darwin/SDKSettings.json" "$sdk/SDKSettings.json"
+    for framework in CoreFoundation Security; do
+      mkdir -p "$sdk/System/Library/Frameworks/$framework.framework"
+      ln -sfn "$script_dir/$framework.tbd" "$sdk/System/Library/Frameworks/$framework.framework/$framework.tbd"
+    done
     export SDKROOT="$(cd "$sdk" && pwd)"
     ;;
 esac

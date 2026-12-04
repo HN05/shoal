@@ -189,7 +189,7 @@ jobs:
           curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/scripts/release_metadata.py" -o release_metadata.py
           sh checkout-release.sh
           # Build helpers follow the workflow commit when resuming an older tag.
-          for helper in cross-build.sh release-targets.txt sign-macos.sh zig-wrapper.py; do
+          for helper in cross-build.sh release-targets.txt sign-macos.sh zig-wrapper.py CoreFoundation.tbd Security.tbd; do
             curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/$helper" -o "$helper"
             chmod +x "$helper"
           done

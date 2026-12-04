@@ -121,7 +121,8 @@ class CrossBuildTests(unittest.TestCase):
                         capture_output=True, text=True, check=False,
                     )
                     expected = args if tool not in ("cc", "c++") else [
-                        tool, "-Wl,-O1", "-O3", "input with spaces.o", "-Wl,-O2", "-L/another library",
+                        tool, "-Wl,-O1", "-O3", "input with spaces.o", "-Wl,-O2",
+                        "-F/test sdk/System/Library/Frameworks", "-L/another library",
                     ]
                     self.assertEqual(json.loads(result.stdout), expected)
                     self.assertEqual(result.stderr, "tool warning\n")
@@ -176,6 +177,9 @@ class CrossBuildTests(unittest.TestCase):
                         self.assertEqual((sdk / "usr/include/stdio.h").read_text(), "bundled header")
                         self.assertEqual((sdk / "usr/lib/libSystem.tbd").read_text(), "bundled stub")
                         self.assertEqual(json.loads((sdk / "SDKSettings.json").read_text())["MinimalDisplayName"], "15.1")
+                        for framework in ("CoreFoundation", "Security"):
+                            stub = sdk / f"System/Library/Frameworks/{framework}.framework/{framework}.tbd"
+                            self.assertEqual(stub.read_text(), (SCRIPTS / f"{framework}.tbd").read_text())
                         headerpad = "-C link-arg=-Wl,-headerpad_max_install_names"
                         self.assertEqual(build["rustflags"],
                                          headerpad if rustflags is None else f"{rustflags} {headerpad}")

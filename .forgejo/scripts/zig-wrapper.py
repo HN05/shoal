@@ -7,11 +7,9 @@ import sys
 
 args = sys.argv[1:]
 if args and args[0] in ("cc", "c++") and (sdk := os.environ.get("SDKROOT")):
-    # Zig prefixes even absolute Cargo library paths with --sysroot and warns
-    # that the bundled SDK has no Frameworks directory. Let Zig find its
-    # bundled SDK itself; rustc still sees SDKROOT.
-    args = [arg for arg in args if arg not in (
-        f"--sysroot={sdk}", f"-L{sdk}/usr/lib", f"-F{sdk}/System/Library/Frameworks",
-    )]
+    # Zig prefixes even absolute Cargo library paths with --sysroot. Let Zig
+    # find its bundled libSystem itself; rustc still sees SDKROOT, and -F
+    # still finds the framework stubs cross-build.sh puts in the SDK.
+    args = [arg for arg in args if arg not in (f"--sysroot={sdk}", f"-L{sdk}/usr/lib")]
 zig = os.environ["CI_ZIG_BINARY"]
 os.execv(zig, [zig, *args])
