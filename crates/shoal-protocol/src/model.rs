@@ -57,7 +57,7 @@ pub use removal::{
 };
 pub use repositories::{
     Contribution, LocalConfigEdit, MovedRepository, Repository, RepositoryMoves, RepositoryRemoval,
-    RepositoryRemovalPreview, SpaceWork, WorktreeWork,
+    RepositoryRemovalPreview, SpaceWork, WorktreeRepository, WorktreeWork,
 };
 pub use restarts::{AgentRestart, RestartOutcome, RestartWait};
 pub use resumes::{AgentResume, ResumeOutcome};

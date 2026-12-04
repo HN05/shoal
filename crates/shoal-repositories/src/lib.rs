@@ -33,6 +33,7 @@ pub mod sync;
 #[cfg(feature = "test-support")]
 mod test_support;
 mod uses;
+pub mod worktree_owner;
 
 pub struct Repositories {
     store: Store,

@@ -13,7 +13,7 @@ use shoal_protocol::{
     model::{
         Branch, BranchTarget, CheckoutSync, Contribution, KeptBranch, LocalConfigEdit,
         MovedRepository, Repository, RepositoryMoves, RepositoryRemoval, RepositoryRemovalPreview,
-        SyncedRepository,
+        SyncedRepository, WorktreeRepository,
     },
     protocol::RepositoryMethod,
     repository::Selector,
@@ -48,6 +48,15 @@ pub async fn register(
         shared,
     };
     request(daemon, method).await
+}
+
+/// The registered repository the worktree at `path`, outside Shoal,
+/// belongs to, or those the caller picks among.
+pub async fn worktree_repository(
+    daemon: &impl Daemon,
+    path: PathBuf,
+) -> Result<WorktreeRepository> {
+    request(daemon, RepositoryMethod::WorktreeRepository { path }).await
 }
 
 /// Register a fork of `source` to contribute to, or the repository already

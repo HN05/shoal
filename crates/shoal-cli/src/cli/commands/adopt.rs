@@ -2,7 +2,7 @@
 use shoal_ids::repository_ids::RepositoryId;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Result, ensure};
 
 use super::recovery::reconcile;
 use crate::{
@@ -14,10 +14,9 @@ use crate::{
         output::{Palette, Style},
         shell, ui,
     },
-    model::Workspace,
+    model::{Workspace, WorktreeRepository},
     repository,
 };
-use shoal_core::git;
 use shoal_protocol::recovery::{DirectoryState, ReconcileOptions};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -127,48 +126,23 @@ async fn reclaim(ctx: &CommandContext<AdoptArgs>, workspace: Workspace) -> Resul
     Ok(0)
 }
 
-/// The registered repository whose checkout owns the worktree at `path`,
-/// otherwise the only one sharing its origin remote, otherwise one chosen
-/// interactively.
+/// The registered repository the daemon finds the worktree at `path`
+/// belongs to, otherwise one chosen interactively among those it offers.
 async fn worktree_repository(ctx: &Context, path: &Path) -> Result<RepositoryId> {
-    let mut repos = crate::client::repositories::list(&ctx.paths).await?;
-    let common = git::common_dir(path)
-        .await
-        .with_context(|| format!("{} is not a Git worktree", path.display()))?;
-    for repo in &repos {
-        // Checkouts may keep their Git directory elsewhere; an unreadable one owns nothing.
-        if git::common_dir(&repo.path)
-            .await
-            .is_ok_and(|dir| dir == common)
-        {
-            return Ok(repo.id.clone());
-        }
-    }
-    if let Some(remote) = repository::identity(&path.to_string_lossy()).await? {
-        let mut matches = Vec::new();
-        for repo in &repos {
-            // An unreadable registration cannot share the remote.
-            if repository::identity(&repo.source)
-                .await
-                .ok()
-                .flatten()
-                .as_ref()
-                == Some(&remote)
-            {
-                matches.push(repo.clone());
-            }
-        }
-        match matches.as_slice() {
-            [repo] => return Ok(repo.id.clone()),
-            [] => {}
-            _ => repos = matches,
-        }
-    }
+    let found = crate::client::repositories::worktree_repository(&ctx.paths, path.to_owned());
+    let candidates = match found.await? {
+        WorktreeRepository::Owner(repository) => return Ok(repository),
+        WorktreeRepository::Candidates(candidates) => candidates,
+    };
     ensure!(
         ctx.interactive(),
         "cannot infer the repository of {}; pass --repo <repository>",
         path.display()
     );
-    let picked = ui::pick(ctx, "Repository> ", ui::repository_choices(repos).await)?;
+    let picked = ui::pick(
+        ctx,
+        "Repository> ",
+        ui::repository_choices(candidates).await,
+    )?;
     Ok(picked.into())
 }

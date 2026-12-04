@@ -46,6 +46,17 @@ pub struct Contribution {
     pub fork: Option<String>,
 }
 
+/// The registered repository a worktree outside Shoal belongs to.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WorktreeRepository {
+    /// The one whose checkout owns it, or the only one sharing its origin.
+    Owner(RepositoryId),
+    /// Those the caller picks among: the ones sharing its origin, else
+    /// every one it sees.
+    Candidates(Vec<Repository>),
+}
+
 /// A saved edit of a repository's local config and the backup it kept.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct LocalConfigEdit {

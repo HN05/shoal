@@ -16,6 +16,7 @@ const REQUESTS: &[&str] = &[
     // Repositories.
     r#""list_repositories""#,
     r#""repositories_elsewhere""#,
+    r#"{"worktree_repository":{"path":"/work/fix"}}"#,
     r#"{"register_repository":{"source":"app","name":null,"path":null,"shared":true}}"#,
     r#"{"register_contribution":{"source":"https://forge.example/team/app","name":"app","agent":"codex"}}"#,
     r#"{"hold_contribution":{"repository":"r1"}}"#,

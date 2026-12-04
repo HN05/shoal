@@ -31,6 +31,12 @@ pub enum RepositoryMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         agent: Option<crate::agent::Agent>,
     },
+    /// The registered repository the worktree at `path`, outside Shoal,
+    /// belongs to, among those the caller sees. Answers with
+    /// [`super::Body::WorktreeRepository`].
+    WorktreeRepository {
+        path: std::path::PathBuf,
+    },
     /// Keep a contribution from cleanup while the connection stays open, as
     /// its registration did before the daemon restarted.
     HoldContribution {
@@ -129,6 +135,7 @@ impl RepositoryMethod {
             // It takes the bundle the caller writes.
             Self::ReceiveCommits { .. } => Lifetime::Open,
             Self::ListRepositories
+            | Self::WorktreeRepository { .. }
             | Self::RepositoriesElsewhere
             | Self::RegisterRepository { .. }
             | Self::RenameRepository { .. }
@@ -152,7 +159,10 @@ impl RepositoryMethod {
 impl RepositoryMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ListRepositories | Self::ListBranches { .. } | Self::KeptBranches { .. } => true,
+            Self::ListRepositories
+            | Self::WorktreeRepository { .. }
+            | Self::ListBranches { .. }
+            | Self::KeptBranches { .. } => true,
             Self::RepositoriesElsewhere
             | Self::RegisterRepository { .. }
             | Self::RegisterContribution { .. }
@@ -176,6 +186,7 @@ impl RepositoryMethod {
     pub(super) fn repeatable(&self) -> bool {
         match self {
             Self::ListRepositories
+            | Self::WorktreeRepository { .. }
             | Self::ListBranches { .. }
             | Self::KeptBranches { .. }
             | Self::RepositoriesElsewhere
@@ -209,6 +220,7 @@ impl RepositoryMethod {
                 Forwarding::Online
             }
             Self::ListRepositories
+            | Self::WorktreeRepository { .. }
             | Self::RepositoriesElsewhere
             | Self::RegisterRepository { .. }
             | Self::RegisterContribution { .. }
@@ -232,6 +244,7 @@ impl RepositoryMethod {
         match self {
             Self::ReceiveCommits { .. }
             | Self::ListRepositories
+            | Self::WorktreeRepository { .. }
             | Self::RepositoriesElsewhere
             | Self::RegisterRepository { .. }
             | Self::RegisterContribution { .. }

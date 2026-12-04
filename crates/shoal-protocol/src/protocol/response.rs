@@ -265,6 +265,7 @@ response_bodies! {
     RepositoriesElsewhere(Option<crate::hub::directory::HubView>),
     Repository(Repository),
     Contribution(crate::model::Contribution),
+    WorktreeRepository(crate::model::WorktreeRepository),
     LocalConfigPath(std::path::PathBuf),
     ChatRoot(chats::ChatRoot),
     LocalConfigEdit(crate::model::LocalConfigEdit),

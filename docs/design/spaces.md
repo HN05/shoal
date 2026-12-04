@@ -724,7 +724,9 @@ Adoption takes ownership of an existing linked worktree in place. It keeps the
 worktree's files and Git settings, and records the workspace ready without
 setup or hooks. [Adopting a
 worktree](../reference/workspaces.md#adopting-a-worktree) says which worktrees
-it accepts. The workspace takes normal cleanup ownership.
+it accepts. The workspace takes normal cleanup ownership. Without a named
+repository, the daemon finds the one whose checkout owns the worktree, else the
+only one sharing its origin, and otherwise offers those the caller picks among.
 
 Reopening an adopted workspace verifies its record. Adoption cannot repair a
 moved managed worktree. It repairs one whose metadata was replaced only by

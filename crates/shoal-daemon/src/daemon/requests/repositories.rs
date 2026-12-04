@@ -33,6 +33,15 @@ pub(super) async fn handle(
                 .visible_repositories(&**manager, caller)
                 .await?,
         ),
+        RepositoryMethod::WorktreeRepository { path } => {
+            let coordination = &manager.coordination;
+            let visible = coordination
+                .visible_repositories(&**manager, caller)
+                .await?;
+            Body::WorktreeRepository(
+                shoal_repositories::worktree_owner::worktree_repository(&path, visible).await?,
+            )
+        }
         RepositoryMethod::RepositoriesElsewhere => Body::RepositoriesElsewhere(
             manager
                 .coordination
@@ -245,6 +254,7 @@ async fn administered_repository(
             }
         }
         RepositoryMethod::ListRepositories
+        | RepositoryMethod::WorktreeRepository { .. }
         | RepositoryMethod::RepositoriesElsewhere
         | RepositoryMethod::RegisterRepository { .. }
         | RepositoryMethod::RegisterContribution { .. }
@@ -262,6 +272,7 @@ impl Checked for RepositoryMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
             Self::ListRepositories
+            | Self::WorktreeRepository { .. }
             | Self::RepositoriesElsewhere
             | Self::RegisterRepository { .. }
             | Self::RegisterContribution { .. }
@@ -294,7 +305,9 @@ impl Scoped for RepositoryMethod {
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
         let repository = match self {
-            RepositoryMethod::ListRepositories | RepositoryMethod::RepositoriesElsewhere => {
+            RepositoryMethod::ListRepositories
+            | RepositoryMethod::WorktreeRepository { .. }
+            | RepositoryMethod::RepositoriesElsewhere => {
                 return Ok(None);
             }
             // A start's commits, which another machine carries for a start
