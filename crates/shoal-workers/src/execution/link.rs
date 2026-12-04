@@ -191,7 +191,7 @@ impl Link {
         match &mut self.connection {
             Connection::Attached(attached) => {
                 let sent = protocol::write(&mut attached.writer, event).await;
-                if armed { Ok(()) } else { sent }
+                surfaced(sent, armed)
             }
             Connection::Reattaching(_) if armed => Ok(()),
             Connection::Reattaching(_) => bail!("daemon disconnected"),
@@ -368,3 +368,16 @@ async fn attempt(
     <()>::try_from(body).map_err(|error| Refused(format!("{error:#}")))?;
     Ok(Some(Attached::new(reader, writer, status.clone())))
 }
+
+/// What a write's caller hears of it. An armed link leaves a failed write
+/// to its reader, which notices the disconnect; a frame too large to send
+/// is no disconnect, so its caller hears of it whatever the link.
+fn surfaced(sent: Result<()>, armed: bool) -> Result<()> {
+    match sent {
+        Err(error) if armed && error.downcast_ref::<protocol::FrameTooLarge>().is_none() => Ok(()),
+        sent => sent,
+    }
+}
+
+#[cfg(test)]
+mod tests;
