@@ -138,17 +138,19 @@ impl Scoped for RecoveryMethod {
             RecoveryMethod::Checkpoint { workspace, .. }
             | RecoveryMethod::Checkpoints { workspace, .. }
             | RecoveryMethod::RestoreCheckpoint { workspace, .. }
-            | RecoveryMethod::Saved { space: workspace }
-            | RecoveryMethod::Restored {
-                space: workspace, ..
-            }
-            | RecoveryMethod::ClaimSaved {
-                space: workspace, ..
-            }
-            | RecoveryMethod::ReleaseSaved {
-                space: workspace, ..
-            }
-            | RecoveryMethod::TakeCommands { space: workspace } => Some(workspace),
+            | RecoveryMethod::Saved { space: workspace } => Some(workspace),
+            // The steps of a resume, which restores the agents of the spaces
+            // below the caller's as `ResumeAgent` does: taking a space's own
+            // stopped agent this way would discard it past the check
+            // `DiscardStoppedAgent` makes.
+            RecoveryMethod::Restored { space, .. }
+            | RecoveryMethod::ClaimSaved { space, .. }
+            | RecoveryMethod::ReleaseSaved { space, .. }
+            | RecoveryMethod::TakeCommands { space } => Some(
+                (manager.coordination)
+                    .stopped_below(manager, caller, space)
+                    .await?,
+            ),
             RecoveryMethod::Reconcile { workspace, .. } => workspace.as_mut(),
             RecoveryMethod::SavedSummaries => None,
         })

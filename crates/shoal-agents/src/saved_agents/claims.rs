@@ -112,10 +112,15 @@ impl Agents {
     /// Release `held` through the claims' release, which tries a release
     /// the store refuses again, as `docs/design/daemon.md#claims` says.
     async fn release_claims(&self, held: impl IntoIterator<Item = ClaimId>) -> Result<()> {
+        // Each claim's release goes on to retry on its own, so one that
+        // fails holds back none of the others.
+        let mut failed = None;
         for claim in held {
-            self.claims.release_recorded(claim).await?;
+            if let Err(error) = self.claims.release_recorded(claim).await {
+                failed.get_or_insert(error);
+            }
         }
-        Ok(())
+        failed.map_or(Ok(()), Err)
     }
 
     /// Take those of the stopped `commands` of `space` that no restore
