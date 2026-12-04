@@ -67,10 +67,12 @@ pub(super) async fn handle(
             source,
             name,
             agent,
+            search_path,
         } => {
             // Refused before the connection, which a clone holds.
             let settings = manager.repositories.space_settings_in(None).await?;
-            contributions::check_agent(&settings, agent.as_ref())?;
+            let search_path = std::ffi::OsStr::new(&search_path);
+            contributions::check_agent(&settings, agent.as_ref(), search_path)?;
             let manager = manager.clone();
             return Ok(Answer::connection(move |stream, request_id, guard| {
                 contributions::register(stream, request_id, manager, (source, name), guard)

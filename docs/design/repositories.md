@@ -162,9 +162,10 @@ honour that setting.
 An existing registration never becomes a contribution, since its checkout is
 the user's own.
 
-The registration refuses the agent the contribution starts before it clones,
-when that agent is off or no command starts it. Only the global settings can
-name it then; the start checks it again under the repository's.
+The registration refuses the agent the contribution starts before it forks or
+clones, when that agent is off, no command starts it, or the caller's `PATH`
+lacks its programs. Only the global settings can name it then; the start checks
+it again under the repository's.
 
 ### Removal
 

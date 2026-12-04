@@ -18,7 +18,7 @@ const REQUESTS: &[&str] = &[
     r#""repositories_elsewhere""#,
     r#"{"worktree_repository":{"path":"/work/fix"}}"#,
     r#"{"register_repository":{"source":"app","name":null,"path":null,"shared":true}}"#,
-    r#"{"register_contribution":{"source":"https://forge.example/team/app","name":"app","agent":"codex"}}"#,
+    r#"{"register_contribution":{"source":"https://forge.example/team/app","name":"app","agent":"codex","search_path":"/usr/bin:/bin"}}"#,
     r#"{"hold_contribution":{"repository":"r1"}}"#,
     r#"{"receive_commits":{"origin":"https://forge.example/team/app","commit":"0123456789abcdef0123456789abcdef01234567","branch":"main"}}"#,
     r#"{"rename_repository":{"repository":{"value":".","path":"/work/app"},"name":"web"}}"#,

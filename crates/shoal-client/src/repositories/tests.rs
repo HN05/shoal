@@ -21,7 +21,10 @@ async fn a_contribution_hold_resumes_after_the_daemon_closes_the_registration() 
     let listener = UnixListener::bind(&paths.socket)?;
     let registering = tokio::spawn({
         let paths = paths.clone();
-        async move { register_contribution(&paths, "https://forge.example/a/b".into(), None).await }
+        async move {
+            let source = "https://forge.example/a/b".into();
+            register_contribution(&paths, source, None, "/usr/bin".as_ref()).await
+        }
     });
     let (mut stream, _) = bounded(listener.accept()).await?;
     let request: Request = protocol::read(&mut stream).await?;

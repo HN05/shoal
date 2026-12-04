@@ -23,13 +23,15 @@ pub enum RepositoryMethod {
     /// Clone a repository URL for `shoal contribute`, then keep the
     /// contribution from cleanup while the connection stays open. The
     /// `agent` the contribution starts, which only the global settings can
-    /// name before the clone exists, is refused first. Answers with
+    /// name before the clone exists, is refused first, as is one whose
+    /// programs the caller's `search_path` lacks. Answers with
     /// [`super::Body::Contribution`].
     RegisterContribution {
         source: String,
         name: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         agent: Option<crate::agent::Agent>,
+        search_path: String,
     },
     /// The registered repository the worktree at `path`, outside Shoal,
     /// belongs to, among those the caller sees. Answers with

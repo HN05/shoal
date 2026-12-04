@@ -60,14 +60,15 @@ pub(super) async fn contribute(
     super::start::run(ctx, start).await
 }
 
-/// The daemon refuses an unknown `agent` before it registers, which may
-/// fork and clone. A repository registered otherwise needs no hold.
+/// The daemon refuses an `agent` that cannot start here before it
+/// registers, which may fork and clone. A repository registered otherwise needs no hold.
 async fn register(
     ctx: &Context,
     source: String,
     agent: Option<Agent>,
 ) -> Result<(Repository, Option<ContributionHold>)> {
-    let registering = repositories::register_contribution(&ctx.paths, source, agent);
+    let search_path = crate::env::inherited_path();
+    let registering = repositories::register_contribution(&ctx.paths, source, agent, search_path);
     let (contribution, hold) = ctx
         .progress("Registering contribution", registering)
         .await?;

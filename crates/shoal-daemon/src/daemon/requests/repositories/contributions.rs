@@ -3,6 +3,8 @@
 //! keeps the contribution from cleanup until the client hangs up.
 use std::sync::Arc;
 
+use std::ffi::OsStr;
+
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use tokio::net::UnixStream;
@@ -40,13 +42,18 @@ pub(in crate::daemon) async fn register(
 }
 
 /// Refuse the `agent` a contribution starts, under the global `settings`,
-/// when it is off or no command starts it. Whether its programs are
-/// installed is the start's to check, on the machine that runs it.
-pub(in crate::daemon) fn check_agent(settings: &Effective, agent: Option<&Agent>) -> Result<()> {
-    match agent {
-        Some(agent) => shoal_core::agents::ensure_known(agent, settings),
-        None => Ok(()),
-    }
+/// when it is off, no command starts it, or `search_path`, the caller's,
+/// lacks its programs. The start checks the session host it runs in.
+pub(in crate::daemon) fn check_agent(
+    settings: &Effective,
+    agent: Option<&Agent>,
+    search_path: &OsStr,
+) -> Result<()> {
+    let Some(agent) = agent else {
+        return Ok(());
+    };
+    shoal_core::agents::ensure_known(agent, settings)?;
+    shoal_core::agents::ensure_installed_on(agent, settings, None, search_path)
 }
 
 /// `repository` with the fork its branches push to, which a contribution

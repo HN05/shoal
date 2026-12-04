@@ -60,16 +60,19 @@ pub async fn worktree_repository(
 }
 
 /// Register a fork of `source` to contribute to, or the repository already
-/// registered for it, which cleanup keeps while the hold lives.
+/// registered for it, which cleanup keeps while the hold lives. `agent`'s
+/// programs must be on `search_path`, the caller's.
 pub async fn register_contribution(
     daemon: &(impl Daemon + Clone + Send + 'static),
     source: String,
     agent: Option<Agent>,
+    search_path: &std::ffi::OsStr,
 ) -> Result<(Contribution, ContributionHold)> {
     let method = RepositoryMethod::RegisterContribution {
         source,
         name: None,
         agent,
+        search_path: search_path.to_string_lossy().into_owned(),
     };
     let (stream, body) = open(daemon, method).await?;
     let contribution = Contribution::try_from(body.into_result()?)?;
