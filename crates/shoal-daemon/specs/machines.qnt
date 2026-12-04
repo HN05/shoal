@@ -228,9 +228,10 @@ module machines {
   }
 
   // Whether the hub hands the space, released, to a machine other than
-  // `d`. The code asks only the hand-over of the machine the directory
-  // lists the space under, which a claim does not change until its machine
-  // reports the space (#4696); the spec follows the design.
+  // `d`, which refuses every claim of `d`. The code asks only the
+  // hand-over of the machine the directory lists the space under, which a
+  // claim does not change until its machine reports the space (#4696); the
+  // spec follows the design.
   def handedElsewhere(d: str): bool =
     MACHINES.exists(f => H::handedTo(hub.handover.get(f), d))
 
@@ -598,7 +599,8 @@ module machines {
   }
 
   // The chosen machine claims the space in the write that records it
-  // importing, which lists it there, and imports it.
+  // importing, which lists it there, and imports it, unless another
+  // hand-over still takes the space elsewhere.
   action imports(from: str): bool = all {
     val h = hub.handover.get(from)
     val x = at(h.to)
@@ -606,6 +608,7 @@ module machines {
       h.state == H::Continuing,
       serving(x),
       receives(x),
+      not(handedElsewhere(h.to)),
       becomes(mc.set(h.to, { ...replaced(x), here: Live, restores: true }), { ...hub,
         listed: h.to,
         handover: hub.handover.set(from, { state: H::Importing, to: h.to }),
@@ -658,7 +661,8 @@ module machines {
 
   // `d` takes the space over from the package the hub keeps of its listed
   // machine, whose recorded link the write reads (`decide_claim`), and
-  // which uploads nothing of it.
+  // which uploads nothing of it, unless a hand-over takes the space to
+  // another machine.
   action takesOver(d: str): bool = all {
     val owner = hub.listed
     val x = at(d)
@@ -670,6 +674,7 @@ module machines {
       hub.keptBy == owner,
       hub.uploads.forall(u => u.from != owner),
       H::claimTakes(hub.handover.get(owner), d, at(owner).link),
+      not(handedElsewhere(d)),
       becomes(mc.set(d, { ...replaced(x), here: Live, restores: true }), { ...hub,
         listed: d,
         handover: hub.handover.set(owner, { state: H::Claimed, to: d }),
@@ -1224,17 +1229,7 @@ module machines {
   // imports: the hub refuses it, and the laptop forgets the record the
   // move brought.
   run aMoveBackDuringAHandOversImportIsRefusedTest =
-    init
-      .then(begins("laptop"))
-      .then(uploadBegins("laptop"))
-      .then(delivered("laptop", "desk"))
-      .then(leaves("laptop"))
-      .then(wordArrives("laptop", true))
-      .then(continues("laptop"))
-      .then(imports("laptop"))
-      .then(stays("laptop"))
-      .then(retires("laptop"))
-      .then(removes("laptop"))
+    handedToTheDeskAndRemovedHere
       .then(moveStarts("desk", 1, false))
       .then(packs("desk"))
       .then(delivers("desk"))
@@ -1290,4 +1285,44 @@ module machines {
       .then(retires("laptop"))
       .then(restores("laptop"))
       .expect(hub.listed == "laptop" and at("laptop").here == Live and invariants)
+
+  // The laptop hands the space to the desk, which imports it, and then
+  // removes its own copy, which the hand-over left it.
+  run handedToTheDeskAndRemovedHere =
+    init
+      .then(begins("laptop"))
+      .then(uploadBegins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(leaves("laptop"))
+      .then(wordArrives("laptop", true))
+      .then(continues("laptop"))
+      .then(imports("laptop"))
+      .then(stays("laptop"))
+      .then(retires("laptop"))
+      .then(removes("laptop"))
+
+  // The laptop's record takes nothing over from the desk's package while
+  // the hand-over to the desk imports.
+  run aTakeoverDuringAHandOversImportIsRefusedTest =
+    handedToTheDeskAndRemovedHere
+      .then(uploadBegins("desk"))
+      .then(uploadArrives({ from: "desk", handedOver: false }))
+      .then(linkDrops("desk"))
+      .then(takesOver("laptop"))
+      .fail()
+
+  // The desk hands the space back to the laptop before the first
+  // hand-over's import ended: the laptop does not claim it, and the second
+  // hand-over ends with the space on the desk.
+  run aHandOverBackDuringAHandOversImportIsRefusedTest =
+    handedToTheDeskAndRemovedHere
+      .then(begins("desk"))
+      .then(uploadBegins("desk"))
+      .then(delivered("desk", "laptop"))
+      .then(leaves("desk"))
+      .then(wordArrives("desk", true))
+      .then(continues("desk"))
+      .expect(handedElsewhere("laptop") and invariants)
+      .then(continued("desk", false))
+      .expect(hub.handover.get("desk") == H::NO_HANDOVER and hub.listed == "desk" and invariants)
 }
