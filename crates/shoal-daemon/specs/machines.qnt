@@ -348,7 +348,8 @@ module machines {
   }
 
   // The daemon finishes a move no claim carries from its state
-  // (`finish_interrupted_moves`).
+  // (`finish_interrupted_moves`, `finish_from`): one that delivers to the
+  // other machine settles at the hub, whether or not its package left.
   action sweeps(s: str): bool = all {
     val x = at(s)
     all {
@@ -356,9 +357,7 @@ module machines {
       holdsAgents(x.move),
       machineBecomes(s, { ...x,
         moveClaimed: true,
-        move: if (x.move == Delivering and x.sent) afterEvent(x.move, ArrivalUnknown)
-          else if (x.move == Delivering) afterEvent(x.move, NothingLeft)
-          else x.move,
+        move: afterEvent(x.move, ArrivalUnknown),
       }),
     }
   }
@@ -1365,4 +1364,20 @@ module machines {
       .then(retires("laptop"))
       .expect(hub.handover.get("laptop") == H::NO_HANDOVER and hub.keptBy == NONE
         and not(at("laptop").unretired) and at("laptop").move == Delivering and invariants)
+
+  // The laptop's daemon restarts after its move packed and before the
+  // package left: the sweep settles the move at the hub, which fences its
+  // ticket, so the space stays with the agent the move stopped restored.
+  run aSweepSettlesAMoveWhosePackageNeverLeftTest =
+    init
+      .then(moveStarts("laptop", 1, false))
+      .then(packs("laptop"))
+      .then(restarts("laptop"))
+      .then(sweeps("laptop"))
+      .expect(at("laptop").move == Settling)
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .then(settles("laptop"))
+      .expect(at("laptop").move == NoMove and at("laptop").restores
+        and hub.ticket.get(("laptop", 1)) == Fenced and invariants)
 }

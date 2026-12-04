@@ -16,14 +16,13 @@ module moveSteps {
   type MovePhase = NoMove | WaitingForTurn | Packing | Delivering | Settling | Delivered
 
   // What happens to the source's move (`records::decide::Event`).
-  type MoveEvent = PackageWritten | DestinationHas | NothingLeft | ArrivalUnknown
+  type MoveEvent = PackageWritten | DestinationHas | ArrivalUnknown
 
   // The move's next phase for `e` at `p`, or `p` itself when the decision
   // stays or refuses (`decide`).
   pure def afterEvent(p: MovePhase, e: MoveEvent): MovePhase = match e {
     | PackageWritten => if (p == Packing) Delivering else p
     | DestinationHas => if (p == Packing or p == Delivering or p == Settling) Delivered else p
-    | NothingLeft => if (p == Delivering) Packing else p
     | ArrivalUnknown => if (p == Delivering) Settling else p
   }
 
@@ -198,17 +197,15 @@ module moves {
   }
 
   // The daemon finishes a move no claim carries from its state
-  // (`finish_interrupted_moves`, `finish_locked`): an import that may have
-  // happened is settled at the hub.
+  // (`finish_interrupted_moves`, `finish_from`): a move that delivers
+  // settles at the hub, whether or not its package left.
   def maySweep: bool = not(m.claimed) and holdsAgents(m.phase)
 
   action sweeps = all {
     maySweep,
     m' = { ...m,
       claimed: true,
-      phase: if (m.phase == Delivering and m.sent) afterEvent(m.phase, ArrivalUnknown)
-        else if (m.phase == Delivering) afterEvent(m.phase, NothingLeft)
-        else m.phase,
+      phase: afterEvent(m.phase, ArrivalUnknown),
     },
   }
 
