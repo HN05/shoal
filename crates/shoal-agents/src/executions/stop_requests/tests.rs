@@ -4,18 +4,24 @@ use super::*;
 use crate::state::ExecutionState;
 
 /// The rows the pin stores: each kind of save, a stop within the
-/// hand-overs and one that keeps the agent's place.
+/// hand-overs, one that keeps the agent's place, and a stop for each cause.
 pub(super) fn samples() -> Vec<StoredStopRequest> {
-    [
+    let mut requests = vec![
         StopRequest::manual(),
         StopRequest::repair(),
         StopRequest::restorable_removal(),
         StopRequest::shutdown(EndCause::DaemonStop),
         StopRequest::conversion(),
-    ]
-    .iter()
-    .map(|request| StoredStopRequest::of(request).into_inner())
-    .collect()
+    ];
+    let causes = shoal_protocol::test_support::end_causes::samples();
+    requests.extend(
+        causes
+            .into_iter()
+            .map(|cause| StopRequest::requested(cause, Save::Everything)),
+    );
+    (requests.iter())
+        .map(|request| StoredStopRequest::of(request).into_inner())
+        .collect()
 }
 
 #[test]

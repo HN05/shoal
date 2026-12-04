@@ -179,6 +179,46 @@
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
         "state": "unknown",
         "wrapper": null
+      },
+      {
+        "child": null,
+        "effort": "effort 1",
+        "group_id": 4,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f92",
+        "model": "model 1",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "state": "stopping",
+        "wrapper": null
+      },
+      {
+        "child": null,
+        "effort": "effort 1",
+        "group_id": 4,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f93",
+        "model": "model 1",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "state": "finished",
+        "wrapper": null
+      },
+      {
+        "child": null,
+        "effort": "effort 1",
+        "group_id": 4,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f94",
+        "model": "model 1",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "state": "stopping_survivors",
+        "wrapper": null
+      },
+      {
+        "child": null,
+        "effort": "effort 1",
+        "group_id": 4,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f95",
+        "model": "model 1",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "state": "verifying",
+        "wrapper": null
       }
     ],
     "issue_states": [

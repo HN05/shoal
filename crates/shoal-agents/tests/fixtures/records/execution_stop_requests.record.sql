@@ -1,15 +1,94 @@
 -- Rows as agents migration 12, which made the table, wrote them: a stop of
--- each kind of save, within the hand-overs and keeping the agent's place.
+-- each kind of save, within the hand-overs, keeping the agent's place,
+-- and one for each cause.
 INSERT INTO spaces(id,record) VALUES ('space-0','{}');
-INSERT INTO executions(id,space_id,state)
-    VALUES ('stop-0','space-0','stopping'),
-        ('stop-1','space-0','stopping'),
-        ('stop-2','space-0','stopping'),
-        ('stop-3','space-0','stopping'),
-        ('stop-4','space-0','stopping');
-INSERT INTO execution_stop_requests(execution_id,record)
-    VALUES ('stop-0','{"cause":{"kind":"user_stop"},"save":"everything"}'),
-        ('stop-1','{"cause":{"kind":"repair"},"save":"nothing","handovers_held":true}'),
-        ('stop-2','{"cause":{"kind":"removal"},"save":"removed_agents"}'),
-        ('stop-3','{"cause":{"kind":"daemon_stop"},"save":"shutdown"}'),
-        ('stop-4','{"cause":{"kind":"conversion"},"save":"nothing","handovers_held":true,"keeps_place":true}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-0','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-0','{"cause":{"kind":"user_stop"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-1','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-1','{"cause":{"kind":"repair"},"handovers_held":true,"save":"nothing"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-2','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-2','{"cause":{"kind":"removal"},"save":"removed_agents"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-3','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-3','{"cause":{"kind":"daemon_stop"},"save":"shutdown"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-4','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-4','{"cause":{"kind":"conversion"},"handovers_held":true,"keeps_place":true,"save":"nothing"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-5','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-5','{"cause":{"kind":"idle_sleep"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-6','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-6','{"cause":{"kind":"making_room"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-7','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-7','{"cause":{"kind":"blocked"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-8','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-8','{"cause":{"kind":"rate_limited"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-9','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-9','{"cause":{"kind":"turn_retry"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-10','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-10','{"cause":{"kind":"pressure","load":"memory"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-11','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-11','{"cause":{"kind":"pressure","load":"cpu"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-12','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-12','{"cause":{"free_bytes":1073741824,"kind":"disk_space","path":"/home","resume_gib":5,"stop_gib":2},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-13','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-13','{"cause":{"kind":"restart"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-14','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-14','{"cause":{"cause":{"kind":"pressure","load":"memory"},"kind":"unrecorded"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-15','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-15','{"cause":{"kind":"user_stop"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-16','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-16','{"cause":{"kind":"restore_cancelled"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-17','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-17','{"cause":{"kind":"moving"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-18','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-18','{"cause":{"kind":"taken_over"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-19','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-19','{"cause":{"kind":"repair"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-20','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-20','{"cause":{"kind":"conversion"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-21','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-21','{"cause":{"kind":"handoff"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-22','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-22','{"cause":{"kind":"removal"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-23','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-23','{"cause":{"kind":"shutdown"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-24','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-24','{"cause":{"kind":"daemon_stop"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-25','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-25','{"cause":{"kind":"walked_away"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-26','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-26','{"cause":{"kind":"machine_sleep"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-27','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-27','{"cause":{"kind":"machine_pause"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-28','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-28','{"cause":{"kind":"machine_down"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-29','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-29','{"cause":{"kind":"unreported"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-30','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-30','{"cause":{"kind":"signal","reached":"wrapper","signal":"SIGHUP"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-31','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-31','{"cause":{"kind":"signal","reached":"agent","signal":"SIGTERM"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-32','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-32','{"cause":{"kind":"signal","reached":"agent","signal":"SIGKILL"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-33','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-33','{"cause":{"kind":"oom_kill"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-34','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-34','{"cause":{"error":"execution run-1 is unknown","kind":"refused"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-35','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-35','{"cause":{"kind":"recovery_disabled"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-36','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-36','{"cause":{"error":"the session is gone","kind":"restore_failed"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-37','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-37','{"cause":{"kind":"work_done"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-38','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-38','{"cause":{"kind":"restarts_elsewhere"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-39','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-39','{"cause":{"kind":"demo_stop"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-40','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-40','{"cause":{"kind":"demo_replaced","name":"web"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-41','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-41','{"cause":{"kind":"job_run_finished"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-42','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-42','{"cause":{"kind":"job_untaken"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-43','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-43','{"cause":{"cause":{"kind":"user_stop"},"kind":"job_rerun"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-44','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-44','{"cause":{"kind":"unknown"},"save":"everything"}');

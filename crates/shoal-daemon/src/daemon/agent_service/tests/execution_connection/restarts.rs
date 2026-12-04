@@ -9,8 +9,12 @@ use crate::process::identity::Identity;
 use crate::state::ExecutionState;
 
 /// A command that runs in a new workspace, with this test's process as its
-/// wrapper and child, which the daemon asked to stop for `shoal stop`.
-async fn stopping(manager: &Manager, root: &std::path::Path) -> (Workspace, ExecutionPlan) {
+/// wrapper and a child that already exited, which the daemon asked to stop
+/// for `shoal stop`. Returns its child too.
+async fn stopping(
+    manager: &Manager,
+    root: &std::path::Path,
+) -> (Workspace, ExecutionPlan, Identity) {
     let path = repository(root, "repo");
     let repo = (manager.repositories)
         .register(path.to_str().unwrap().into(), None, None)
@@ -21,6 +25,7 @@ async fn stopping(manager: &Manager, root: &std::path::Path) -> (Workspace, Exec
         .await
         .unwrap();
     let wrapper = own_process();
+    let child = exited_child().await;
     let started = manager
         .agents
         .begin_execution(
@@ -34,7 +39,7 @@ async fn stopping(manager: &Manager, root: &std::path::Path) -> (Workspace, Exec
         .unwrap();
     let id = started.plan.id.clone();
     (manager.agents)
-        .record_execution_child(id.clone(), Some(wrapper.clone()), wrapper.pid)
+        .record_execution_child(id.clone(), Some(child.clone()), child.pid)
         .await
         .unwrap();
     let connections = manager.agents.executions().connections().await;
@@ -42,7 +47,24 @@ async fn stopping(manager: &Manager, root: &std::path::Path) -> (Workspace, Exec
     let asked = (manager.agents).request_stop(&connections, &id, &request);
     assert!(asked.await.unwrap());
     drop(connections);
-    (workspace, started.plan)
+    (workspace, started.plan, child)
+}
+
+/// The identity of a process in a group of its own that has exited, which
+/// leaves its execution nothing to stop or verify.
+async fn exited_child() -> Identity {
+    let mut child = tokio::process::Command::new("sleep")
+        .arg("60")
+        .process_group(0)
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let identity = crate::process::identity::capture(child.id().unwrap())
+        .unwrap()
+        .unwrap();
+    child.kill().await.unwrap();
+    child.wait().await.unwrap();
+    identity
 }
 
 fn own_process() -> Identity {
@@ -58,12 +80,13 @@ async fn state(manager: &Manager, workspace: &Workspace, plan: &ExecutionPlan) -
     execution.expect("the execution is recorded").state
 }
 
-/// Reattach this test's process as the wrapper of `plan`, running `agent`
-/// when it names one, to `manager`, returning the wrapper's side of the
-/// connection and its task.
+/// Reattach this test's process as the wrapper of `plan`, whose child is
+/// `child`, running `agent` when it names one, to `manager`, returning the
+/// wrapper's side of the connection and its task.
 async fn reattached(
     manager: &Arc<Manager>,
     plan: &ExecutionPlan,
+    child: &Identity,
     agent: Option<&str>,
 ) -> (BufReader<UnixStream>, tokio::task::JoinHandle<Result<()>>) {
     let wrapper = own_process();
@@ -83,8 +106,8 @@ async fn reattached(
             model: Default::default(),
             execution: plan.id.clone(),
             wrapper: wrapper.clone(),
-            child: Some(wrapper.clone()),
-            group_id: wrapper.pid,
+            child: Some(child.clone()),
+            group_id: child.pid,
             scope_token: plan.scope_token.clone(),
             agent: agent.map(Into::into),
             recover: false,
@@ -125,7 +148,7 @@ async fn report_exit(wrapper_side: &mut BufReader<UnixStream>) {
 #[tokio::test]
 async fn a_daemon_restart_while_stopping_resumes_the_recorded_stop() {
     let (root, manager) = manager().await;
-    let (workspace, plan) = stopping(&manager, root.path()).await;
+    let (workspace, plan, child) = stopping(&manager, root.path()).await;
     assert_eq!(
         state(&manager, &workspace, &plan).await,
         ExecutionState::Stopping
@@ -136,7 +159,7 @@ async fn a_daemon_restart_while_stopping_resumes_the_recorded_stop() {
         state(&reopened, &workspace, &plan).await,
         ExecutionState::Unknown
     );
-    let (mut wrapper_side, reattaching) = reattached(&reopened, &plan, None).await;
+    let (mut wrapper_side, reattaching) = reattached(&reopened, &plan, &child, None).await;
 
     // The new daemon asks the wrapper again for the stop `shoal stop` asked.
     match read(&mut wrapper_side).await {
@@ -191,7 +214,7 @@ async fn saved_for_stop(manager: &Manager, workspace: &Workspace, plan: &Executi
 #[tokio::test]
 async fn a_daemon_restart_while_verifying_ends_the_agent_for_the_recorded_stop() {
     let (root, manager) = manager().await;
-    let (workspace, plan) = stopping(&manager, root.path()).await;
+    let (workspace, plan, child) = stopping(&manager, root.path()).await;
     saved_for_stop(&manager, &workspace, &plan).await;
     for step in [ExecutionState::Finished, ExecutionState::Verifying] {
         (manager.agents.record_completion_step(&plan.id, step)).await;
@@ -202,7 +225,8 @@ async fn a_daemon_restart_while_verifying_ends_the_agent_for_the_recorded_stop()
     );
 
     let reopened = restart(&manager).await;
-    let (mut wrapper_side, reattaching) = reattached(&reopened, &plan, Some("claude")).await;
+    let (mut wrapper_side, reattaching) =
+        reattached(&reopened, &plan, &child, Some("claude")).await;
     assert_eq!(
         state(&reopened, &workspace, &plan).await,
         ExecutionState::Stopping
@@ -223,10 +247,11 @@ async fn a_daemon_restart_while_verifying_ends_the_agent_for_the_recorded_stop()
 #[tokio::test]
 async fn an_exit_the_recorded_stop_never_reached_stays_the_agents_own() {
     let (root, manager) = manager().await;
-    let (workspace, plan) = stopping(&manager, root.path()).await;
+    let (workspace, plan, child) = stopping(&manager, root.path()).await;
 
     let reopened = restart(&manager).await;
-    let (mut wrapper_side, reattaching) = reattached(&reopened, &plan, Some("claude")).await;
+    let (mut wrapper_side, reattaching) =
+        reattached(&reopened, &plan, &child, Some("claude")).await;
     // Its agent exited on its own before the stop reached it, so it
     // ignores the stop sent again and saved nothing for it: its session
     // stays for `shoal resume`.

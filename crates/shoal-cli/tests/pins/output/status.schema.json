@@ -3018,6 +3018,10 @@
     "ExecutionState": {
       "enum": [
         "running",
+        "stopping",
+        "finished",
+        "stopping_survivors",
+        "verifying",
         "unknown"
       ],
       "type": "string"
