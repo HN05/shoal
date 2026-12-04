@@ -6,6 +6,7 @@ use std::{collections::BTreeSet, ffi::OsStr};
 use anyhow::Context as _;
 
 use super::{candidates::live, typed::Typed};
+use crate::model::{Space, Spaces};
 use crate::{
     agent::Agent,
     ai,
@@ -124,8 +125,8 @@ struct ConfigTargets {
 
 impl Typed {
     /// Whose config completion reads: the repository `--repo` names, else
-    /// the typed or current workspace's, else the registered checkout's
-    /// the shell is in.
+    /// the typed chat's or the typed or current workspace's, else the
+    /// registered checkout's the shell is in.
     async fn config_target(&self, paths: &CommandPaths) -> anyhow::Result<ConfigTargets> {
         if let Some(repository) = self.repository_target()? {
             return Ok(ConfigTargets {
@@ -133,7 +134,16 @@ impl Typed {
                 triggers: None,
             });
         }
-        let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
+        let spaces = crate::client::spaces::list(paths).await?;
+        // The daemon reads a chat's config from its repository's checkout,
+        // whose triggers it runs too.
+        if let Some(chat) = typed_chat(self.workspace.as_ref(), &spaces) {
+            return Ok(ConfigTargets {
+                config: ConfigTarget::Space(SpaceSelector::id(&chat.id)),
+                triggers: None,
+            });
+        }
+        let workspaces = spaces.into_workspaces();
         let context = WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
         let workspace = context
             .resolve(
@@ -178,6 +188,16 @@ impl Typed {
         let selector = crate::repository::named_in(repository, self.directory.as_deref())?;
         Ok(Some(ConfigTarget::Repository(selector)))
     }
+}
+
+/// The chat among `spaces` that `typed` selects, whose config is not a
+/// workspace's.
+pub(super) fn typed_chat<'a>(
+    typed: Option<&SpaceSelector>,
+    spaces: &'a Spaces,
+) -> Option<&'a Space> {
+    let typed = typed?;
+    (spaces.iter()).find(|space| space.is_chat() && typed.selects(&space.id, space.number))
 }
 
 pub(super) fn layered_settings(global: &Config, layers: &ConfigLayers) -> Settings {

@@ -11,7 +11,7 @@ use super::{
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
     decorate::{Completion, Target, completion_of},
-    settings::{layered_settings, with_repository_triggers},
+    settings::{layered_settings, typed_chat, with_repository_triggers},
     typed::{RestoreAction, Typed, typed_acting, up_to_cursor},
     values::{Fixed, permission_assignments},
 };
@@ -1140,4 +1140,22 @@ fn a_launchs_issues_belong_to_the_repository_its_spaces_name() {
         (two.clone(), None)
     );
     assert_eq!(typed("shoal start --in 2 --issue "), (None, two));
+}
+
+#[test]
+fn a_typed_chat_completes_from_its_own_config() {
+    let root = std::path::Path::new("/work");
+    let here = shoal_protocol::test_support::workspace("here", "a", "here", &root.join("a"));
+    let spaces = Spaces(vec![
+        shoal_protocol::test_support::space(&here),
+        shoal_protocol::test_support::chat("elsewhere", Some("b"), "chat", &root.join("b")),
+    ]);
+    let chat = |id: &str| {
+        let typed = SpaceSelector::id(&SpaceId::from(id));
+        typed_chat(Some(&typed), &spaces).map(|space| space.id.to_string())
+    };
+    assert_eq!(chat("elsewhere"), Some("elsewhere".into()));
+    // A workspace's config is read as a workspace's.
+    assert_eq!(chat("here"), None);
+    assert!(typed_chat(None, &spaces).is_none());
 }
