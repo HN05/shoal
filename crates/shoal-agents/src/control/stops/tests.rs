@@ -121,6 +121,27 @@ async fn a_stop_request_cancels_the_recorded_stop() {
     assert_eq!(fixture.agents.agent_overload(id).await, None);
 }
 
+/// An update waits from a protection stop until the agent's wrapper paused
+/// it, which the stop's handoff shows while its wrapper is connected.
+#[tokio::test]
+async fn a_stop_its_wrapper_has_not_paused_for_holds_an_exit_back() {
+    let fixture = Arc::new(Fixture::new().await);
+    let execution = idle_agent(&fixture).await;
+    let cut_off = || fixture.agents.spaces_an_exit_cuts_off();
+    assert!(cut_off().await.unwrap().is_empty());
+    assert!(
+        fixture
+            .agents
+            .stop_for_overload(&*fixture.daemon, crate::overload::Pressure::Memory)
+            .await
+    );
+    let (space, _) = (fixture.agents.saved_of(&execution.plan.id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(cut_off().await.unwrap(), [space].into_iter().collect());
+}
+
 #[tokio::test]
 async fn a_stop_that_loses_leaves_the_winners_handoff() {
     let fixture = Arc::new(Fixture::new().await);

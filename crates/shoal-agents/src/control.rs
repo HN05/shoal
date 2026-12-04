@@ -13,7 +13,7 @@ use std::{
     collections::{HashMap, HashSet},
     time::{Duration, Instant},
 };
-use tokio::sync::{OwnedRwLockReadGuard, watch};
+use tokio::sync::watch;
 
 use crate::Agents;
 use crate::capacity::Activity;
@@ -185,9 +185,6 @@ pub struct Agent {
     started: Instant,
     recover: bool,
     stop: watch::Sender<bool>,
-    /// Holds back a daemon update from the stop until the execution's
-    /// connection takes over, so an update waits for the restore.
-    update_hold: Option<OwnedRwLockReadGuard<()>>,
     /// When Shoal last started typing into its terminal, which makes the
     /// keys it reads then Shoal's, not the user's.
     pub typed_at: Option<crate::time::UnixTime>,
@@ -206,12 +203,6 @@ impl Agent {
             narrowing: self.narrowing,
             new_session: false,
         }
-    }
-
-    /// Cancel what the agent's connection keeps for its restore; the
-    /// caller forgets its recorded stop and its restart.
-    pub fn cancel_recovery(&mut self) {
-        self.update_hold = None;
     }
 
     /// Refuse another stop of the agent: protection `stopped` it and it
@@ -383,7 +374,6 @@ impl Agents {
                 .unwrap_or_else(Instant::now),
             recover,
             stop: stop.clone(),
-            update_hold: None,
             typed_at: None,
             unrecorded_stop: None,
         };
@@ -419,7 +409,6 @@ impl Agents {
             started: Instant::now(),
             recover: false,
             stop,
-            update_hold: None,
             typed_at: None,
             unrecorded_stop: None,
         };
@@ -669,7 +658,6 @@ impl Agents {
                     return Ok(None);
                 }
                 stop.send(false)?;
-                agent.update_hold = None;
                 agent.started = Instant::now();
                 anyhow::Ok(Some((
                     agent.name.clone(),
@@ -701,14 +689,6 @@ impl Agents {
             )
             .await;
         Ok(true)
-    }
-
-    /// The guard a protection stop took for the execution's connection.
-    pub async fn take_update_hold(&self, id: &ExecutionId) -> Option<OwnedRwLockReadGuard<()>> {
-        self.executions
-            .with_agent(id, |agent| agent.update_hold.take())
-            .await
-            .flatten()
     }
 
     /// Queue the automatic restore of the protection-stopped agent `id`.

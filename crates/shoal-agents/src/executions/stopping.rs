@@ -533,11 +533,18 @@ impl Agents {
         stopping.into_values().collect()
     }
 
-    /// The spaces of the connected executions whose wrapper stops with the
-    /// daemon instead of reattaching, which a daemon exit would cut off.
-    pub async fn spaces_stopping_with_daemon(&self) -> Result<HashSet<SpaceId>> {
-        let stopping = self.store.read(registrations::stopping_with_daemon).await?;
-        Ok(stopping.into_values().collect())
+    /// The spaces of the connected executions a daemon exit would cut off:
+    /// a wrapper that stops with the daemon instead of reattaching, and one
+    /// whose agent a stop asked it to pause that it has not paused yet, so
+    /// an update waits for the agent's restore.
+    pub async fn spaces_an_exit_cuts_off(&self) -> Result<HashSet<SpaceId>> {
+        (self.store)
+            .read(|db| {
+                let stopping = registrations::stopping_with_daemon(db)?.into_values();
+                let pausing = crate::saved_agents::rows::pausing(db)?.into_values();
+                Ok(stopping.chain(pausing).collect())
+            })
+            .await
     }
 
     /// Ask the connected wrapper of `id` to stop for `request`, recording

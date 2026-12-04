@@ -536,8 +536,9 @@ async fn relay(
                             *stop_cause = cause;
                             if let Some(recovery) = recovery {
                                 recovering = recovery.recovering;
-                                if unattachable.is_none() {
-                                    *unattachable = recovery.update_hold;
+                                // An update waits for the restore.
+                                if recovering && unattachable.is_none() {
+                                    *unattachable = agents.gates.try_owned_operation();
                                 }
                             }
                             sent_halt = Halt::sent(&control);
@@ -832,9 +833,6 @@ struct PreparedStop {
 /// Whether an overload stop's agent waits to be restored.
 struct OverloadRecovery {
     recovering: bool,
-    /// The update hold protection took, passed to the connection only while
-    /// the agent recovers so an update waits for the restore.
-    update_hold: Option<OwnedRwLockReadGuard<()>>,
 }
 
 /// Choose the control for a stop: an overload stop, a restart, a detach for
@@ -844,7 +842,7 @@ async fn prepare_stop(agents: &Agents, stopping: Stopping<'_>) -> PreparedStop {
     // as a recorded stop request does.
     let detaching = stopping.reattach && agents.executions.shutting_down();
     if !detaching && let Some(protection) = agents.agent_overload(stopping.execution_id).await {
-        return prepare_overload_stop(agents, stopping, protection).await;
+        return prepare_overload_stop(agents, stopping, protection);
     }
     // A restart's record outlives a detach, so the next daemon continues it.
     if detaching {
@@ -866,8 +864,8 @@ async fn prepare_stop(agents: &Agents, stopping: Stopping<'_>) -> PreparedStop {
 }
 
 /// Stop an overloaded agent, recovering it when the execution and current
-/// policy allow. A stop without recovery releases protection's update hold.
-async fn prepare_overload_stop(
+/// policy allow.
+fn prepare_overload_stop(
     agents: &Agents,
     stopping: Stopping<'_>,
     protection: Protection,
@@ -876,10 +874,6 @@ async fn prepare_overload_stop(
     let recovering = stopping.recover
         && (!protection.follows_overload_recovery()
             || agents.config.current().machine.overload.recovery.enabled);
-    let update_hold = agents
-        .take_update_hold(stopping.execution_id)
-        .await
-        .filter(|_| recovering);
     PreparedStop {
         cause: Some(protection.cause.clone()),
         control: Control::OverloadStop {
@@ -887,10 +881,7 @@ async fn prepare_overload_stop(
             reason: protection.cause.to_string(),
             protection,
         },
-        recovery: Some(OverloadRecovery {
-            recovering,
-            update_hold,
-        }),
+        recovery: Some(OverloadRecovery { recovering }),
     }
 }
 
@@ -905,10 +896,7 @@ fn prepare_restart() -> PreparedStop {
             reason: protection.cause.to_string(),
             protection,
         },
-        recovery: Some(OverloadRecovery {
-            recovering: true,
-            update_hold: None,
-        }),
+        recovery: Some(OverloadRecovery { recovering: true }),
     }
 }
 

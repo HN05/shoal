@@ -115,6 +115,21 @@ fn saved_stage(stage: Option<Stage>) -> SavedStage {
     }
 }
 
+/// The executions in a connected phase whose agent a stop saved before its
+/// wrapper paused it, with their spaces.
+pub fn pausing(db: &Connection) -> Result<HashMap<ExecutionId, SpaceId>> {
+    let mut statement = db.prepare_cached(
+        "SELECT e.id,e.space_id FROM executions e
+            JOIN saved_work w ON w.execution_id=e.id
+            WHERE e.state<>?1 AND w.stage=?2",
+    )?;
+    let rows = statement.query_map(
+        params![crate::state::ExecutionState::Unknown, SavedStage::Stopping],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// What the space saved: its stopped agents, then its last sessions, then
 /// its stopped commands.
 pub fn of_space(db: &Connection, space: &SpaceId) -> Result<Vec<SavedEntry>> {

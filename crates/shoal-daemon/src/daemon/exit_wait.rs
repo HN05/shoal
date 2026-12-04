@@ -25,28 +25,28 @@ const POLL_INTERVAL: Duration = Duration::from_millis(200);
 /// within its own limit, needs no margin here.
 const HUNG_PASSES: Duration = Duration::from_secs(300);
 
-/// Background operations held off, when none is in progress and no
-/// connected execution would stop with the daemon. Admission is paused in
-/// the server while checking. Background readers cover requests, hooks and
-/// mutations; execution connections hold one only while their execution
-/// changes or their wrapper cannot reattach.
+/// Background operations held off, when none is in progress and the exit
+/// would cut off no connected execution, as their records say. Admission is
+/// paused in the server while checking. Background readers cover requests,
+/// hooks and mutations; execution connections hold one only while their
+/// execution changes or their wrapper cannot reattach.
 pub(super) async fn quiesce(manager: &Manager) -> Option<OwnedRwLockWriteGuard<()>> {
     // Checked first too, so a connected execution does not hold operations
     // off for a moment on every attempt while it runs.
-    if stops_with_daemon(manager).await {
+    if cuts_off_executions(manager).await {
         return None;
     }
     let guard = manager.gates.try_quiesce()?;
-    (!stops_with_daemon(manager).await).then_some(guard)
+    (!cuts_off_executions(manager).await).then_some(guard)
 }
 
-/// Whether a connected execution would stop with the daemon. One that
-/// cannot be read holds the exit back, as one that would does.
-async fn stops_with_daemon(manager: &Manager) -> bool {
-    match manager.agents.spaces_stopping_with_daemon().await {
+/// Whether the exit would cut off a connected execution. Records that
+/// cannot be read hold the exit back, as such an execution does.
+async fn cuts_off_executions(manager: &Manager) -> bool {
+    match manager.agents.spaces_an_exit_cuts_off().await {
         Ok(spaces) => !spaces.is_empty(),
         Err(error) => {
-            log!("executions that stop with the daemon unreadable: {error:#}");
+            log!("executions an exit cuts off unreadable: {error:#}");
             true
         }
     }

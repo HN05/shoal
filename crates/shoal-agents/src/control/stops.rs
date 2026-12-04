@@ -334,9 +334,9 @@ impl Agents {
     /// Send the stop recorded for the agent of `id` to its wrapper, unless
     /// something else stops it meanwhile, such as `shoal restart`, saving
     /// its `handoff` first, so a wrapper terminated before it reports the
-    /// stop can still be resumed, and holding back a daemon update until the
-    /// wrapper's connection takes over. A stop that another stop overtakes
-    /// leaves the handoff to it. Whether the handoff was saved.
+    /// stop can still be resumed. A daemon update waits while the handoff
+    /// awaits the wrapper's pause. A stop that another stop overtakes leaves
+    /// the handoff to it. Whether the handoff was saved.
     pub async fn deliver_stop(&self, id: &ExecutionId, handoff: Handoff<'_>) -> Result<bool> {
         let stopping = (self.executions)
             .with_agent(id, |agent| {
@@ -352,8 +352,6 @@ impl Agents {
                 if !agent.running() {
                     return Sent::Overtaken(agent.name.clone());
                 }
-                // The monitor holds an operation, so no update can take the lock.
-                agent.update_hold = self.gates.try_owned_operation();
                 match agent.stop.send(true) {
                     Ok(()) => Sent::Delivered,
                     Err(_) => Sent::Disconnected,

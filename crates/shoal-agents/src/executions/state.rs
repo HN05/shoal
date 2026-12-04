@@ -203,13 +203,9 @@ impl Connections<'_> {
     }
 
     /// Ask the connected wrapper of `id` to stop for the request its record
-    /// keeps, cancelling what its agent's connection keeps for an automatic
-    /// restore; the request cancels its recorded protection stop.
+    /// keeps; the request cancels its recorded protection stop.
     pub async fn ask_to_stop(&self, id: &ExecutionId) -> Result<()> {
         let sender = (self.senders.get(id)).context("execution is not connected")?;
-        self.executions
-            .with_agent(id, |agent| agent.cancel_recovery())
-            .await;
         sender
             .send(true)
             .context("execution disconnected during stop")
