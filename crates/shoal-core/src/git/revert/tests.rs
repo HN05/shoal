@@ -36,6 +36,7 @@ async fn revert_cases() {
     changes_to_tracked_files_refuse_the_revert().await;
     the_commit_takes_the_profile_and_skips_hooks().await;
     the_commit_takes_the_configured_environment().await;
+    a_failed_commit_says_what_git_printed().await;
 }
 
 /// A repository whose `topic` branch adds `a` and then `b` to `main`, which
@@ -317,6 +318,31 @@ async fn the_commit_takes_the_configured_environment() {
     assert_eq!(
         git(&repo, &["log", "-1", "--format=%an <%ae> %cn <%ce>"]),
         "Env <env@example.com> Env <env@example.com>\n"
+    );
+}
+
+async fn a_failed_commit_says_what_git_printed() {
+    let (_root, repo) = with_topic();
+    let commits = topic_commits(&repo);
+    git(&repo, &["merge", "--no-ff", "-m", "Merge topic", "topic"]);
+    let merge = Merge::of(&repo, &merged(&head(&repo), &commits))
+        .await
+        .unwrap();
+    // A profile that signs with a program that does not exist.
+    let publishing = Publishing {
+        profile: vec![
+            ("commit.gpgSign".to_owned(), "true".to_owned()),
+            ("gpg.program".to_owned(), "/nonexistent/gpg".to_owned()),
+        ],
+        ..Publishing::default()
+    };
+    let error = revert(&repo, &merge, "Revert", &publishing)
+        .await
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("git commit failed: ")
+            && error.to_string().contains("/nonexistent/gpg"),
+        "{error}"
     );
 }
 

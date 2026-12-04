@@ -108,31 +108,58 @@ pub async fn revert(
         !has_tracked_changes(repo).await?,
         "the worktree has changes to tracked files, which the revert would include"
     );
-    if run(merge.revert_command()).await? != 0 {
+    let reverted = run(merge.revert_command()).await?;
+    if !reverted.succeeded {
         let conflicts = conflicted_paths(repo).await?;
-        ensure!(!conflicts.is_empty(), "git revert failed");
         ensure!(
-            run(abort_command()).await? == 0,
-            "git revert --abort failed"
+            !conflicts.is_empty(),
+            "git revert failed{}",
+            reverted.printed()
         );
+        run(abort_command())
+            .await?
+            .ensure_succeeded("git revert --abort")?;
         return Ok(Reverted::Conflicts(conflicts));
     }
     ensure!(
         has_staged_changes(repo).await?,
         "the base branch no longer has the merge's changes, so there is nothing to revert"
     );
-    ensure!(
-        run(commit_command(message)).await? == 0,
-        "git commit failed"
-    );
+    run(commit_command(message))
+        .await?
+        .ensure_succeeded("git commit")?;
     Ok(Reverted::Committed)
 }
 
-/// The exit code of `command`, a Git command that changes the worktree at
-/// `repo` as `publishing` says, whose failure a conflict may explain. It runs
+/// How a Git command that changes the worktree ended.
+struct Ran {
+    succeeded: bool,
+    stderr: Vec<u8>,
+}
+
+impl Ran {
+    /// Refuse a failed run of `what`, with what Git printed, such as why it
+    /// could not sign or name the commit.
+    fn ensure_succeeded(&self, what: &str) -> Result<()> {
+        ensure!(self.succeeded, "{what} failed{}", self.printed());
+        Ok(())
+    }
+
+    /// What Git printed to stderr, bounded, saying so when it printed
+    /// nothing.
+    fn printed(&self) -> String {
+        match crate::subprocess::diagnostic(&self.stderr).trim() {
+            "" => " and printed nothing to stderr".to_owned(),
+            diagnostic => format!(": {diagnostic}"),
+        }
+    }
+}
+
+/// How `command`, a Git command that changes the worktree at `repo` as
+/// `publishing` says, ended; a conflict may explain its failure. It runs
 /// without hooks: one that calls Shoal would wait on the reservation the
 /// revert holds.
-async fn run_in(repo: &Path, publishing: &Publishing, command: Vec<OsString>) -> Result<i32> {
+async fn run_in(repo: &Path, publishing: &Publishing, command: Vec<OsString>) -> Result<Ran> {
     let mut git = git::isolated_command(repo);
     crate::env::apply_configured(&mut git, &publishing.environment);
     for (key, value) in &publishing.profile {
@@ -144,7 +171,10 @@ async fn run_in(repo: &Path, publishing: &Publishing, command: Vec<OsString>) ->
     // Each command begins with Git's program, which `command` names.
     git.args(command.iter().skip(1));
     let output = git::bounded(git).capture().await?;
-    Ok(output.status.code().unwrap_or(-1))
+    Ok(Ran {
+        succeeded: output.status.success(),
+        stderr: output.stderr,
+    })
 }
 
 fn commit_command(message: &str) -> Vec<OsString> {
