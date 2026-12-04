@@ -272,8 +272,10 @@ impl Agents {
     async fn restarted_now(&self, begun: BegunNow) -> Result<RestartOutcome> {
         let outcome = agent::outcome(begun.agent, restarted(begun.answer).await);
         if undelivered(&outcome) {
-            let _deciding = self.claim_restart_decision(&begun.space).await?;
+            let deciding = self.claim_restart_decision(&begun.space).await?;
             let answer = self.restarts.wait_for_recorded(&begun.space, begun.waiting);
+            // The daemon begins the restart again under this claim.
+            drop(deciding);
             return recorded_outcome(answer).await;
         }
         answer_all(begun.waiting, &outcome);
