@@ -116,9 +116,20 @@ fn before_a_picker_only_the_spaces_named_by_number_are_checked() {
 #[test]
 fn a_command_without_a_request_picks_among_the_spaces_it_lists() {
     let mut targets = [Target::Item(pr(), Choice::Pick(vec![found(52), found(60)]))];
-    keep_among(&mut targets, &[id(60)]);
+    keep_among(&mut targets, &[id(60)]).unwrap();
     let [Target::Item(_, Choice::Pick(kept))] = &targets else {
         panic!("the target no longer picks");
     };
     assert_eq!(*kept, [found(60)]);
+}
+
+#[test]
+fn a_target_the_command_takes_none_of_is_refused_before_any_picker() {
+    let mut targets = [
+        Target::Item(pr(), Choice::Pick(vec![found(52), found(53)])),
+        Target::Item(pr(), Choice::Pick(vec![found(60), found(61)])),
+    ];
+    let error = keep_among(&mut targets, &[id(52), id(53)]).unwrap_err();
+    let message = format!("{error:#}");
+    assert!(message.contains("PR 21"), "{message}");
 }

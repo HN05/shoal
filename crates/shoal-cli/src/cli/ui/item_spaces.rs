@@ -93,7 +93,7 @@ async fn look_up_among(
 ) -> Result<Vec<Target>> {
     let mut looked_up = look_up_all(ctx, given, flags).await?;
     if looked_up.iter().any(Target::picks) {
-        keep_among(&mut looked_up, &among().await?);
+        keep_among(&mut looked_up, &among().await?)?;
     }
     Ok(looked_up)
 }
@@ -137,13 +137,23 @@ async fn selected_all(ctx: &Context, looked_up: Vec<Target>) -> Result<Vec<Space
     Ok(spaces)
 }
 
-/// Leaves only the spaces in `among` of those each target's picker offers.
-fn keep_among(targets: &mut [Target], among: &[SpaceId]) {
-    for target in targets {
+/// Leaves only the spaces in `among` of those each target's picker offers,
+/// refusing a target left with none before any picker opens.
+fn keep_among(targets: &mut [Target], among: &[SpaceId]) -> Result<()> {
+    for target in targets.iter_mut() {
         if let Target::Item(_, Choice::Pick(found)) = target {
             found.retain(|space| among.contains(&space.id));
         }
     }
+    for target in targets.iter() {
+        if let Target::Item(item, Choice::Pick(found)) = target {
+            ensure!(
+                !found.is_empty(),
+                "{item} selects no space this command takes"
+            );
+        }
+    }
+    Ok(())
 }
 
 /// A space argument whose issue or PR the daemon has looked up. It picks
