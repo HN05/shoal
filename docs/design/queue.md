@@ -1,7 +1,8 @@
 # Agent queue
 
 This file covers the agent queue: admission under the machine's limits,
-restores, blockers and the order `shoal-schedule` gives its entries. [Agent
+restores, blockers, the order `shoal-schedule` gives its entries and the spec
+that models its launches. [Agent
 queue](../reference/queue.md) says what the queue does and what `shoal queue`
 and `shoal priority` show; this file gives the reasons.
 
@@ -578,3 +579,22 @@ starving. Only new workspaces move, since other work's branch already exists.
 Each waiting entry carries what held it back at the last admission pass, so a
 wait never goes unexplained. The stagger is too brief to report. The work an
 entry waits for shows as its blockers, apart from what held it back.
+
+## The spec
+
+`crates/shoal-agents/specs/queue.qnt` models the launches of a few spaces on
+one machine in Quint, as [The spec](states.md#the-spec) says of specs. It
+models each step that waits on another process as an action of its own:
+admission, the worker's spawn, its hold, its place, the agent's registration
+and the worker's failure, with daemon restarts between any two. Its
+invariants are these:
+
+- Admission fills no more heavy slots than `max_heavy_agents`, and only `--now`
+  starts past it.
+- At most one agent takes each launch over.
+- A cancelled launch never starts an agent.
+- No launch starts while it has a blocker.
+
+The order among the entries admission may start is the policy's, a pure
+function over the snapshot that keeps its property tests, so the spec leaves
+it open. It leaves out restores, one-shot runs and CI jobs.
