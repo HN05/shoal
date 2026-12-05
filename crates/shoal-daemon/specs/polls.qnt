@@ -129,8 +129,8 @@ module polls {
   pure def takesRead(s: State, m: str, by: str): bool =
     m != by and s.connected.contains(m) and (s.follows.contains(m) or polling(s, m))
 
-  pure def sentTo(queue: str -> List[News], to: Set[str], news: News): str -> List[News] =
-    queue.keys().mapBy(m => if (to.contains(m)) queue.get(m).append(news) else queue.get(m))
+  pure def sentTo(queue: str -> List[News], receivers: Set[str], news: News): str -> List[News] =
+    queue.keys().mapBy(m => if (receivers.contains(m)) queue.get(m).append(news) else queue.get(m))
 
   // `State::forget_unfollowed`: the hub keeps no read of an item that no
   // connected machine follows.
