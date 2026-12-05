@@ -126,6 +126,18 @@ Repeating the decision it holds changes nothing. A decided request becomes
 outdated once the commit it binds moves on. Outdating one already outdated or
 withdrawn leaves it as it is.
 
+### The spec
+
+`crates/shoal-coordination/specs/approvals.qnt` models one space's requests
+from the command that records them to the use their approval lets, as
+[the spec](states.md#the-spec) says of each machine whose bugs come from the
+order of its steps. It tries the command, new commits, the gate, the parent's
+and the user's decisions, escalation, withdrawal, an approved push's worker and
+daemon crashes in any order. Its invariants state that an approval lets its
+command proceed once, only at the commit it binds, and only from a party that
+may give it, and that nothing decides a request while a push the daemon knows
+of runs for it.
+
 ### A record that does not decode
 
 A list of approval requests leaves out a request whose stored record does not
