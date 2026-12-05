@@ -3,6 +3,10 @@
 use crate::paths::StateFiles;
 use crate::{fsutil::descriptors::set_inherited, paths::Paths, process::identity};
 use anyhow::{Context, Result, ensure};
+use rustix::{
+    io::Errno,
+    process::{WaitOptions, waitpid},
+};
 use std::{
     fs::{self, File},
     os::{
@@ -114,19 +118,17 @@ pub fn exec(path: &Path, paths: &Paths, listener: &UnixListener, lock: &File) ->
 
 /// Wait for the child `pid` to exit and reap it.
 fn reap(pid: u32) {
-    let Ok(pid) = libc::pid_t::try_from(pid) else {
+    let Some(pid) = crate::process::pid(pid) else {
         return;
     };
     loop {
-        let mut status = 0;
-        // SAFETY: waitpid writes only the status, which outlives the call.
-        if unsafe { libc::waitpid(pid, &mut status, 0) } == pid {
-            return;
-        }
-        let error = std::io::Error::last_os_error();
-        if error.kind() != std::io::ErrorKind::Interrupted {
-            eprintln!("warning: could not reap inherited child {pid}: {error}");
-            return;
+        match waitpid(Some(pid), WaitOptions::empty()) {
+            Err(Errno::INTR) => {}
+            Ok(_) => return,
+            Err(error) => {
+                eprintln!("warning: could not reap inherited child {pid}: {error}");
+                return;
+            }
         }
     }
 }

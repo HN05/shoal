@@ -4,6 +4,7 @@ use super::marks::{
 };
 use super::platform::parent;
 use super::*;
+use rustix::process::{WaitId, WaitIdOptions};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::processes::UniqueId;
 use std::collections::HashMap;
@@ -978,21 +979,12 @@ fn children_include_those_that_exited_unreaped() -> Result<()> {
     let mut running = std::process::Command::new("sleep").arg("60").spawn()?;
     let mut exited = std::process::Command::new("true").spawn()?;
     // Wait for its exit, leaving it a zombie until the wait below.
-    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-    // SAFETY: waitid writes only the info, which outlives the call.
-    let waited = unsafe {
-        libc::waitid(
-            libc::P_PID,
-            exited.id(),
-            &mut info,
-            libc::WEXITED | libc::WNOWAIT,
-        )
-    };
-    ensure!(
-        waited == 0,
-        "wait for the child: {}",
-        std::io::Error::last_os_error()
-    );
+    let pid = crate::process::pid(exited.id()).context("the child's ID names a process")?;
+    rustix::process::waitid(
+        WaitId::Pid(pid),
+        WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+    )
+    .context("wait for the child")?;
     let listed = children();
     running.kill()?;
     running.wait()?;

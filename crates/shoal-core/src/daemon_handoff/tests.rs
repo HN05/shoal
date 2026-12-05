@@ -6,13 +6,11 @@ fn an_inherited_child_is_reaped_once_it_exits() -> Result<()> {
     // left its children.
     let pid = Command::new("true").spawn()?.id();
     reap(pid);
-    let mut status = 0;
-    // SAFETY: waitpid writes only the status, which outlives the call.
-    let waited = unsafe { libc::waitpid(pid as libc::pid_t, &mut status, libc::WNOHANG) };
-    assert_eq!(
-        (waited, std::io::Error::last_os_error().raw_os_error()),
-        (-1, Some(libc::ECHILD)),
-        "the child was not reaped"
+    let pid = crate::process::pid(pid).context("the child's ID names a process")?;
+    let waited = waitpid(Some(pid), WaitOptions::NOHANG);
+    assert!(
+        matches!(waited, Err(Errno::CHILD)),
+        "the child was not reaped: {waited:?}"
     );
     Ok(())
 }
