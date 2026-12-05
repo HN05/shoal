@@ -23,8 +23,13 @@ const AGENT: &str = "[agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 /// readings off.
 const NO_DISK: &str = "machine.overload.disk.enabled = false\n";
 
+/// A trigger of the repository, which fires only when run, whose agent works
+/// on the branch `nightly`.
+const NIGHTLY: &str = "[triggers.nightly]\non = 'webhook'\nagent = 'pi'\nbranch = 'nightly'\n";
+
 /// A hub that runs no heavy agents, with a coordinator workspace in a
-/// repository with an origin, and an `always_on` server joined to it that
+/// repository with an origin and the trigger [`NIGHTLY`], and an
+/// `always_on` server joined to it that
 /// registered a clone of that repository and runs one heavy agent at a time
 /// in sessions of its zmx.
 struct Machines {
@@ -49,12 +54,14 @@ fn machines_with(setup: Option<&str>) -> Machines {
         "app",
         &[],
     );
+    let mut tracked = NIGHTLY.to_owned();
     if let Some(setup) = setup {
         install_test_script(hub.repo.join("setup.sh"), setup);
-        fs::write(hub.repo.join(".shoal.toml"), "setup.command = 'setup.sh'\n").unwrap();
-        git(&hub.repo, &["add", "."]);
-        git_with_identity(&hub.repo, &["commit", "-q", "-m", "setup"]);
+        tracked.insert_str(0, "setup.command = 'setup.sh'\n");
     }
+    fs::write(hub.repo.join(".shoal.toml"), tracked).unwrap();
+    git(&hub.repo, &["add", "."]);
+    git_with_identity(&hub.repo, &["commit", "-q", "-m", "config"]);
     let origin = give_origin(&hub);
     let server = Base::start(
         home(),
@@ -174,6 +181,27 @@ fn full(machines: &Machines) -> String {
     held
 }
 
+/// Fire the trigger `nightly` on the hub, whose failed run exits 1.
+fn run_nightly(machines: &Machines) {
+    let repo = machines.hub.repo.to_str().unwrap();
+    machines
+        .hub
+        .ok(&["trigger", "run", "nightly", "--repo", repo]);
+}
+
+/// What made the start of the agent of the server's space `id`, as the
+/// server's log records it.
+fn start_source(machines: &Machines, id: &str) -> Value {
+    wait_for("the agent's start in the server's log", || {
+        let log = machines.server.run(&["--json", "log", id]);
+        assert!(log.status.success(), "{}", printed(&log));
+        let text = String::from_utf8_lossy(&log.stdout);
+        let mut entries = (text.lines()).map(|line| serde_json::from_str::<Value>(line).unwrap());
+        let started = entries.find(|entry| entry["kind"] == "agent_started")?;
+        Some(started["agent"]["source"].clone())
+    })
+}
+
 /// The pooled tasks the hub's store keeps.
 fn pooled(machines: &Machines) -> i64 {
     let database = machines.hub.root.path().join("state/state.db");
@@ -214,6 +242,33 @@ fn a_start_waits_unplaced_until_a_machine_frees_a_slot_and_claims_it() {
     let listed = machines.hub.ok(&["list"]);
     let children = (listed.as_array().unwrap().iter()).filter(|space| space["name"] == "child");
     assert_eq!(children.count(), 1, "{listed}");
+}
+
+#[test]
+fn a_trigger_s_start_placed_on_another_machine_keeps_its_source_there() {
+    let machines = machines();
+    run_nightly(&machines);
+    let started = running_on_server(&machines, "nightly");
+    let source = start_source(&machines, &started);
+    assert_eq!(
+        source,
+        serde_json::json!({"kind": "trigger", "name": "nightly"})
+    );
+}
+
+#[test]
+fn a_trigger_s_start_a_machine_claims_from_the_pool_keeps_its_source() {
+    let machines = machines();
+    let held = full(&machines);
+    run_nightly(&machines);
+    listed_pooled(&machines, "nightly");
+    machines.server.ok(&["stop", &held]);
+    let claimed = running_on_server(&machines, "nightly");
+    let source = start_source(&machines, &claimed);
+    assert_eq!(
+        source,
+        serde_json::json!({"kind": "trigger", "name": "nightly"})
+    );
 }
 
 #[test]

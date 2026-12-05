@@ -29,6 +29,7 @@ mod run;
 mod settle;
 pub mod setup;
 mod shape;
+pub mod source;
 pub mod space;
 mod state;
 pub mod worker;

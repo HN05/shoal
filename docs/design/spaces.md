@@ -376,8 +376,10 @@ A launch carries what `shoal start` takes, as its command line gave it. Another
 command's start adds what only it has, such as the subject a repository's setup
 gives its agent and the setup mode, which no other launch starts in. The daemon
 records a client's launch as `manual`, and names the source of a launch it
-makes itself. The agent's queue entry carries the source to the agent's start,
-and the journal records it there.
+makes itself. A launch it sends to another joined machine carries its source
+there, as [What a launch carries](hub.md#what-a-launch-carries) says. The
+agent's queue entry carries the source to the agent's start, and the journal
+records it there.
 
 The daemon alone decides what the launch leaves out, with the steps in
 `shoal-core`:

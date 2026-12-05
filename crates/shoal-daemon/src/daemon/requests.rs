@@ -104,7 +104,7 @@ pub(super) async fn handle(
         Operation::Agent(method) => agents::handle(&server.manager, method, caller).await,
         Operation::Chat(method) => chats::handle(&server.manager, method, caller).await,
         Operation::Conversion(method) => conversions::handle(&server.manager, method, caller).await,
-        Operation::Launch(method) => launches::handle(&server.manager, method, caller).await,
+        Operation::Launch(method) => launches::handle(&server.manager, method, caller, scope).await,
         Operation::Queue(method) => queue::handle(&server.manager, method, caller).await,
         Operation::Hold(method) => holds::handle(&server.manager, method, caller).await,
         Operation::Demo(method) => demos::handle(&server.manager, method, caller, scope).await,

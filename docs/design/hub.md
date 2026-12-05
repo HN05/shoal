@@ -522,7 +522,14 @@ The launch carries:
 - its parent, by ID;
 - its repository, by its origin's URL, which that machine registers as a URL
   clone where it has none;
-- its base, as a branch or commit of that origin.
+- its base, as a branch or commit of that origin;
+- its source, `manual` or the trigger that fired it, which the caller's
+  machine vouches for.
+
+That machine records the start with the source it carries, so a trigger's
+start counts as no interaction of the user's there either. It takes a source
+only from a launch another joined machine forwarded, and refuses one its own
+client names.
 
 A base only the caller's machine has goes first as a Git bundle, of the
 history the origin's default branch lacks, over a duplex stream of the hub's

@@ -9,21 +9,21 @@ use super::super::{
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{Body, LaunchAnswer, LaunchMethod};
-use shoal_protocol::{
-    launches::{LaunchSource, SpaceChoice},
-    space_names::SpaceSelector,
-};
-use shoal_spaces::launches::entering::Created;
+use shoal_protocol::{launches::SpaceChoice, scope_tokens::ScopeToken, space_names::SpaceSelector};
+use shoal_spaces::launches::{entering::Created, source::start_source};
 
+/// `scope` is the request's scope token, which tells a request another
+/// joined machine forwarded here.
 pub(super) async fn handle(
     manager: &std::sync::Arc<Manager>,
     method: LaunchMethod,
     caller: &Caller,
+    scope: Option<&ScopeToken>,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         LaunchMethod::Launch { launch } => {
-            // What a client sends is a start it made itself.
-            let source = LaunchSource::Manual;
+            let from_elsewhere = super::forwarded::from_elsewhere(manager, scope);
+            let source = start_source(&launch, from_elsewhere)?;
             let daemon = manager.daemon();
             let launched = manager.spaces.launch(&daemon, *launch, source, caller);
             match launched.await? {
