@@ -440,3 +440,19 @@ async fn a_space_whose_restore_starts_has_something_to_do() {
         .unwrap();
     assert_eq!(spaces, [working.id, idle.id].into());
 }
+
+/// A workspace whose waiting launch no package carries stays here, and so
+/// do the chats in its worktree, which would otherwise take it along.
+#[test]
+fn a_launch_no_package_carries_keeps_its_workspace_and_its_chats_here() {
+    let path = std::path::Path::new("/repo");
+    let mut chat = shoal_protocol::test_support::chat("chat", Some("repo"), "chat", path);
+    chat.workdir = serde_json::from_value(serde_json::json!({"kind": "worktree",
+        "workspace": {"id": "work", "name": "work", "branch": "topic"}, "path": "/work"}))
+    .unwrap();
+    let other = shoal_protocol::test_support::chat("other", Some("repo"), "chat", path);
+    let spaces = HashSet::from(["chat".into(), "work".into(), "other".into()]);
+    let held = HashSet::from(["work".into()]);
+    let handed = super::without_held(spaces, &[chat, other], &held);
+    assert_eq!(handed, HashSet::from(["other".into()]));
+}

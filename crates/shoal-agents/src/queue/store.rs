@@ -439,6 +439,23 @@ pub fn carried_launches(db: &rusqlite::Connection) -> Result<HashMap<SpaceId, Qu
     Ok(launches)
 }
 
+/// The spaces whose launch waits in the queue though another machine
+/// could not queue it as it is, which [`carried_launches`] leaves out.
+pub fn uncarried_launches(db: &rusqlite::Connection) -> Result<HashSet<SpaceId>> {
+    let carried = carried_launches(db)?;
+    let waiting: HashSet<SpaceId> = db
+        .prepare(
+            "SELECT space_id FROM agent_queue WHERE space_id IS NOT NULL AND kind=?1 AND state=?2",
+        )?
+        .query_map(params![QueueKind::Launch, QueueState::Queued], |row| {
+            row.get(0)
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok((waiting.into_iter())
+        .filter(|space| !carried.contains_key(space))
+        .collect())
+}
+
 /// The spaces whose agent's launch the queue starts now.
 pub fn starting_launches(db: &rusqlite::Connection) -> Result<HashSet<SpaceId>> {
     Ok(db
