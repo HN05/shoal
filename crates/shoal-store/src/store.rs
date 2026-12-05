@@ -1,20 +1,26 @@
 //! The store: the one connection to the state database that writes, which
 //! a blocking worker owns, the read-only connections that read the log
-//! beside it, and the transactions operations run in on them.
+//! beside it, the live state its writes publish, and the transactions
+//! operations run in on them.
 use std::{panic::Location, path::PathBuf, sync::Arc};
 
 use anyhow::{Context, Result};
 use rusqlite::Connection;
 use shoal_protocol::profile::{self, Kind, Source};
 
-use crate::{Schemas, Write, log::Sequence};
+use crate::{Schemas, Write, log::Sequence, state::State};
 use tokio::sync::watch;
 use worker::Announce;
 
 #[cfg(test)]
 mod benchmark;
+mod live;
+mod opening;
 mod readers;
+mod snapshotting;
 mod worker;
+
+pub(crate) use live::{Live, Taken};
 
 /// Whether the store's commits sync to disk, which tests skip.
 #[derive(Clone, Copy)]
@@ -28,6 +34,10 @@ pub struct Store {
     worker: Arc<worker::Worker>,
     readers: Arc<readers::Readers>,
     schemas: Schemas,
+    live: Arc<Live>,
+    /// The task that takes a snapshot once the log's tail outgrows the
+    /// last one, until shutdown or the last handle goes.
+    snapshots: Arc<snapshotting::Snapshots>,
 }
 
 impl Store {
@@ -43,20 +53,21 @@ impl Store {
     }
 
     pub(crate) async fn open_with(path: PathBuf, schemas: Schemas, syncs: Syncs) -> Result<Self> {
+        let worker = worker::Worker::start(path.clone(), syncs)?;
+        let all = crate::schema::with_core(schemas);
+        // The migration opens its own transaction: tests migrate plain
+        // connections.
+        let open = move |db: &mut Connection| opening::open(db, &all);
+        let (opened, _) = worker.run(Announce::Changes, open).await?;
+        let live = Arc::new(opened.context("open Shoal state database")?);
+        let snapshots = Arc::new(snapshotting::Snapshots::start(&worker, &live));
         let store = Self {
-            worker: worker::Worker::start(path.clone(), syncs)?,
+            worker,
             readers: Arc::new(readers::Readers::new(path)),
             schemas,
+            live,
+            snapshots,
         };
-        // Not `write`: tests migrate plain connections, so the migration
-        // opens its own transaction.
-        let all = crate::schema::with_core(schemas);
-        store
-            .run(move |db| crate::schema::migrate::migrate(db, &all))
-            .await
-            .context("migrate Shoal state database")?;
-        (store.write(crate::log::dictionaries::insert_shipped).await)
-            .context("insert the change log's dictionaries")?;
         store.publish_log_end().await?;
         Ok(store)
     }
@@ -70,6 +81,18 @@ impl Store {
             Ok(())
         };
         self.run(publish).await
+    }
+
+    /// Take a snapshot of the live state: build it off the store's thread,
+    /// then insert it in one write, which replaces the older ones.
+    pub async fn take_snapshot(&self) -> Result<()> {
+        snapshotting::take(&self.worker, &self.live).await
+    }
+
+    /// The live state as the last commit published it, read without
+    /// waiting for the store's thread.
+    pub fn state(&self) -> Arc<State> {
+        self.live.state()
     }
 
     /// The version of the state this build writes, as
@@ -96,7 +119,8 @@ impl Store {
         &self,
         operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T>> + Send + '_ {
-        let write = |db: &mut Connection| write_transaction(db, operation);
+        let live = self.live.clone();
+        let write = |db: &mut Connection| write_transaction(db, live, operation);
         self.timed(Location::caller(), Announce::Changes, write)
     }
 
@@ -108,7 +132,8 @@ impl Store {
         &self,
         operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T>> + Send + '_ {
-        let write = |db: &mut Connection| write_transaction(db, operation);
+        let live = self.live.clone();
+        let write = |db: &mut Connection| write_transaction(db, live, operation);
         self.timed(Location::caller(), Announce::Nothing, write)
     }
 
@@ -122,7 +147,8 @@ impl Store {
         operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
     ) -> Option<impl Future<Output = Result<T>> + Send + 'static> {
         let caller = Location::caller();
-        let write = |db: &mut Connection| write_transaction(db, operation);
+        let live = self.live.clone();
+        let write = |db: &mut Connection| write_transaction(db, live, operation);
         let receive = (self.worker).try_run(Announce::Nothing, write)?;
         Some(async move {
             let (result, timing) = receive.await.context("database worker failed")?;
@@ -139,7 +165,8 @@ impl Store {
         &self,
         operation: impl FnOnce(Write<'_>) -> Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T>> + Send + '_ {
-        let write = |db: &mut Connection| operation(Write::begin(db)?);
+        let live = self.live.clone();
+        let write = |db: &mut Connection| operation(Write::begin_live(db, live)?);
         self.timed(Location::caller(), Announce::Changes, write)
     }
 
@@ -226,7 +253,15 @@ impl Store {
         self.worker.is_shut_down()
     }
 
+    /// Take a last snapshot, as a clean shutdown does, then stop.
     pub async fn shutdown(&self) {
+        if self.snapshots.stop()
+            && !self.is_shut_down()
+            && self.live.unsnapshotted()
+            && let Err(error) = self.take_snapshot().await
+        {
+            eprintln!("shoal: the store took no snapshot at shutdown: {error:#}");
+        }
         self.readers.close();
         self.worker.shutdown().await;
     }
@@ -259,9 +294,10 @@ fn count(caller: &'static Location<'static>, timing: worker::Timing) {
 /// succeeds.
 pub(crate) fn write_transaction<T>(
     db: &mut Connection,
+    live: Arc<Live>,
     operation: impl FnOnce(&Write<'_>) -> Result<T>,
 ) -> Result<T> {
-    let write = Write::begin(db)?;
+    let write = Write::begin_live(db, live)?;
     let value = operation(&write)?;
     write.commit()?;
     Ok(value)

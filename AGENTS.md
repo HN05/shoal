@@ -85,9 +85,11 @@ should take another shape, change it now, while that is cheap.
   reads. One that commits or rolls back on its own, such as a claim that keeps
   a grant but drops a busy outcome, runs in `Store::write_committing`.
 - A function that writes the store, or reads and then writes, takes
-  `&Write`. One that only reads takes `&Connection`. A test that calls a
-  writer on its own connection takes a `Write` from `shoal-store`'s
-  `test_support::write`.
+  `&Write`. One that only reads tables takes `&Connection`, and one that
+  only reads records takes `&State`, from `Store::state` outside a write
+  or `Write::state` inside one. A test that calls a writer on its own
+  connection takes a `Write` from `shoal-store`'s `test_support::write`, or
+  from `test_support::write_with` for the records of its schemas' kinds.
 - Make each decision a pure function over values: what its operation read
   inside its transaction, and the request or event. It returns the record
   changes to make and the follow-ups to run. It makes no I/O, no store call
@@ -111,6 +113,14 @@ should take another shape, change it now, while that is cheap.
 - Refuse a request only for a reason `docs/design/overview.md` accepts. Support
   any other request instead, or file an issue for it when that lies outside the
   change.
+- Declare each record kind once with `stored_record!`: its key, its space,
+  its references, its unique indexes, its lifecycle and the indexes its
+  queries read. Keep every other value in the record.
+  [`docs/design/daemon.md`](docs/design/daemon.md#live-state) describes
+  the records the store holds.
+- The rules on queries, typed columns, stored JSON, table owners and
+  lifecycle columns below apply to the tables that have not moved into
+  records.
 - A query reads columns and never a path inside stored JSON. CI's
   `scripts/check_stored_json.py` refuses SQL that reads, writes or builds such
   a path, and `docs/design/daemon.md` says why.

@@ -34,7 +34,11 @@ impl Stored {
 /// `value` as an entry of `class` stores it: compressed against the
 /// class's dictionary, unless it is short or does not shrink.
 pub(super) fn encode<T: Serialize>(class: EntryClass, value: &T) -> Result<Stored> {
-    let packed = packed(value)?;
+    store(class, packed(value)?)
+}
+
+/// `packed`, a body's MessagePack, as an entry of `class` stores it.
+pub(super) fn store(class: EntryClass, packed: Vec<u8>) -> Result<Stored> {
     ensure_storable(packed.len())?;
     let Some(dictionary) = dictionaries::current(class) else {
         return Ok(Stored::raw(packed));

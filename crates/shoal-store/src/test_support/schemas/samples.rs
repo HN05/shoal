@@ -11,8 +11,9 @@ use serde_json::Value;
 use super::{at_floor, checked, floor_of};
 use crate::schema::migrate::{migrate_registered, migrate_until};
 use crate::schema::{LOG, Schema};
+use crate::state::load::{self, Unknown};
 use crate::test_support::records::{
-    Column, MIGRATION_SAMPLE, SAMPLES_FILE, columns_with, records_dir,
+    Column, KIND, MIGRATION_SAMPLE, SAMPLES_FILE, columns_with, kinds_with, records_dir,
 };
 
 /// What begins the line of a migration sample after which its rows wait
@@ -29,8 +30,14 @@ const ANOTHER_DATABASE: &str = "-- In another database:";
 pub fn check(schema: &'static Schema) -> Result<()> {
     let schemas = checked(schema);
     let dir = records_dir(schema)?;
+    let mut failures = Vec::new();
+    for kind in kinds_with(&dir, MIGRATION_SAMPLE)? {
+        if let Err(error) = migrated_kind_sample(&schemas, &dir, &kind) {
+            failures.push(format!("kind {kind}: {error:#}"));
+        }
+    }
     let columns = columns_with(&dir, MIGRATION_SAMPLE)?;
-    let failures: Vec<String> = std::thread::scope(|scope| {
+    failures.extend(std::thread::scope(|scope| {
         let checks: Vec<_> = (columns.iter())
             .map(|column| {
                 (
@@ -45,8 +52,8 @@ pub fn check(schema: &'static Schema) -> Result<()> {
                 Ok(Err(error)) => Some(format!("{table}.{column}: {error:#}")),
                 Err(_) => Some(format!("{table}.{column}: the check panicked")),
             })
-            .collect()
-    });
+            .collect::<Vec<String>>()
+    }));
     anyhow::ensure!(failures.is_empty(), "{}", failures.join("\n\n"));
     Ok(())
 }
@@ -63,6 +70,12 @@ fn migrated_sample(schemas: &[&Schema], dir: &Path, (table, column): &Column) ->
     for database in sample.split(&format!("{ANOTHER_DATABASE}\n")) {
         migrated.extend(migrated_rows(schemas, table, column, database)?);
     }
+    matches_golden(migrated, &golden)
+}
+
+/// Refuse `migrated` unless it holds the `golden` samples, no more and no
+/// fewer.
+fn matches_golden(migrated: Vec<Value>, golden: &Value) -> Result<()> {
     let migrated = sorted(migrated);
     let golden = sorted(golden.as_array().cloned().unwrap_or_default());
     let unmatched: Vec<_> = migrated
@@ -84,6 +97,48 @@ fn migrated_sample(schemas: &[&Schema], dir: &Path, (table, column): &Column) ->
         );
     }
     Ok(())
+}
+
+/// Check that the migration sample of the record kind `kind` in `dir`,
+/// rows in the shape of the tables it came from at the floor, migrates
+/// through `schemas` and an upgrade of the records into its golden
+/// samples.
+fn migrated_kind_sample(schemas: &[&Schema], dir: &Path, kind: &str) -> Result<()> {
+    let name = format!("{kind}.{KIND}");
+    let sample = std::fs::read_to_string(dir.join(format!("{name}{MIGRATION_SAMPLE}")))?;
+    let golden: Value = serde_json::from_str(&std::fs::read_to_string(
+        dir.join(format!("{name}{SAMPLES_FILE}")),
+    )?)?;
+    let mut migrated = Vec::new();
+    for database in sample.split(&format!("{ANOTHER_DATABASE}\n")) {
+        let mut db = quiet(floor_of(schemas)?)?;
+        for (later, rows) in stages(database)? {
+            if let Some((schema, version)) = later {
+                reach(&mut db, schemas, &schema, version)?;
+            }
+            (db.execute_batch(&rows)).context("insert the migration sample")?;
+        }
+        migrate_registered(&mut db, schemas)?;
+        migrated.extend(kind_values(&db, schemas, kind)?);
+    }
+    matches_golden(migrated, &golden)
+}
+
+/// The JSON of each record of `kind` that `db` keeps, once an upgrade to
+/// `schemas` migrated them.
+fn kind_values(db: &Connection, schemas: &[&Schema], kind: &str) -> Result<Vec<Value>> {
+    let kinds: Vec<_> = (schemas.iter())
+        .flat_map(|schema| schema.kinds.iter().copied())
+        .collect();
+    let mut kept = load::kept(db)?;
+    crate::schema::records::migrate(&mut kept, &kinds)?;
+    let state = load::decoded(kept, &kinds, Unknown::Refuse)?;
+    let Some(records) = state.kind(kind) else {
+        return Ok(Vec::new());
+    };
+    (records.iter())
+        .map(|(_, record)| records.info.json(record))
+        .collect()
 }
 
 /// The values of `column` in `table` once the rows of the migration

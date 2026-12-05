@@ -4,11 +4,16 @@
 use anyhow::Result;
 use rusqlite::Connection;
 
+use crate::kinds::KindInfo;
+
 mod fields;
 pub(crate) mod migrate;
+pub(crate) mod records;
 pub(crate) mod versions;
 
+pub use crate::boundary::TableReference;
 pub use fields::{EACH, FieldChange, FieldEdit, LOG};
+pub use records::RecordEdit;
 
 /// The release whose state the migrations of every schema start from: the
 /// version it recorded of each is that schema's [`Schema::floor`].
@@ -31,6 +36,9 @@ pub enum Step {
     /// Before its SQL, renames and drops of the fields of stored records,
     /// made to every row in turn.
     Fields(&'static [FieldEdit]),
+    /// Changes to the records of kinds, which an upgrade makes to the
+    /// records of the snapshot before this version.
+    Records(&'static [RecordEdit]),
 }
 
 impl Step {
@@ -39,7 +47,7 @@ impl Step {
         match self {
             Self::Before(rewrite) => rewrite(db),
             Self::Fields(edits) => fields::edit(db, edits),
-            Self::After(_) => Ok(()),
+            Self::After(_) | Self::Records(_) => Ok(()),
         }
     }
 
@@ -47,7 +55,7 @@ impl Step {
     fn fill(&self, db: &Connection) -> Result<()> {
         match self {
             Self::After(rewrite) => rewrite(db),
-            Self::Before(_) | Self::Fields(_) => Ok(()),
+            Self::Before(_) | Self::Fields(_) | Self::Records(_) => Ok(()),
         }
     }
 }
@@ -55,8 +63,8 @@ impl Step {
 /// A migration: the version it writes, its SQL and the Rust it runs.
 pub type Migration = (i64, &'static str, Option<Step>);
 
-/// The tables one crate owns, with their migrations and the schema they
-/// make.
+/// The tables and record kinds one crate owns, with their migrations and
+/// the schema they make.
 pub struct Schema {
     /// The name `schema_versions` records its version under.
     pub name: &'static str,
@@ -82,6 +90,11 @@ pub struct Schema {
     /// applying each migration in turn takes a good part of a second on a
     /// busy machine.
     pub generated: &'static str,
+    /// The kinds of the records it holds in memory.
+    pub kinds: &'static [&'static dyn KindInfo],
+    /// The columns of its tables that refer to records of kinds, as their
+    /// foreign keys would.
+    pub table_references: &'static [TableReference],
 }
 
 /// The version of the state that a build keeping `schemas` writes: the sum

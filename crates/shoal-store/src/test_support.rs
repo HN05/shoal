@@ -47,9 +47,19 @@ pub fn migrated_with(schemas: &[&'static Schema]) -> Result<Connection> {
 }
 
 /// A write transaction on a test's own connection, for a test that calls
-/// functions that write. Dropping it rolls its changes back.
+/// functions that write. Dropping it rolls its changes back. Its commit
+/// refuses the records of kinds outside core, which
+/// [`write_with`] writes.
 pub fn write(db: &mut Connection) -> Result<Write<'_>> {
     Write::begin(db)
+}
+
+/// [`write`], over the records of the kinds of `schemas` as well as
+/// core's, which the database holds.
+pub fn write_with<'c>(db: &'c mut Connection, schemas: Schemas) -> Result<Write<'c>> {
+    let all = crate::schema::with_core(schemas);
+    let live = std::sync::Arc::new(crate::store::Live::loaded(db, &all)?);
+    Write::begin_live(db, live)
 }
 
 /// The store at `path` with core alone, as [`Store::open`] opens it but

@@ -9,6 +9,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 
+pub use forget::{forget_state, state_forgotten};
 pub use pack::pack;
 pub(crate) use pack::pack_all;
 pub use read::{entries, entries_at, entry, first_sequence, headers, last_sequence};
@@ -21,6 +22,7 @@ use crate::Write;
 mod blocks;
 mod bodies;
 pub(crate) mod dictionaries;
+pub(crate) mod forget;
 mod frames;
 mod json;
 mod pack;
@@ -110,7 +112,7 @@ pub(crate) fn append_on<T: Serialize>(
     tx: &Connection,
     entry: &NewEntry<'_, T>,
 ) -> Result<Sequence> {
-    insert(tx, None, entry)
+    insert_entry(tx, None, entry)
 }
 
 /// Append `entry` as entry `sequence`, for a migration that moves history
@@ -120,7 +122,7 @@ pub(crate) fn append_at<T: Serialize>(
     sequence: Sequence,
     entry: &NewEntry<'_, T>,
 ) -> Result<Sequence> {
-    insert(tx, Some(sequence), entry)
+    insert_entry(tx, Some(sequence), entry)
 }
 
 /// The tables that keep the log. Every schema's migration may write them,
@@ -140,12 +142,12 @@ pub mod migrating {
     /// Store the shipped dictionaries, which the store inserts only once
     /// it has migrated, before the first [`append`].
     pub fn prepare(db: &Connection) -> Result<()> {
-        super::dictionaries::insert_shipped_on(db)
+        super::dictionaries::insert_shipped(db)
     }
 
     /// Append `entry` under the next sequence number.
     pub fn append<T: Serialize>(db: &Connection, entry: &NewEntry<'_, T>) -> Result<Sequence> {
-        super::insert(db, None, entry)
+        super::insert_entry(db, None, entry)
     }
 
     /// Pack every day of history that has wholly left the resume window
@@ -156,7 +158,7 @@ pub mod migrating {
 }
 
 /// Store `entry` under `sequence`, or under the next number without one.
-fn insert<T: Serialize>(
+fn insert_entry<T: Serialize>(
     tx: &Connection,
     sequence: Option<Sequence>,
     entry: &NewEntry<'_, T>,
@@ -166,24 +168,93 @@ fn insert<T: Serialize>(
     let body = (entry.change.value())
         .map(|value| bodies::encode(class, value))
         .transpose()?;
-    tx.execute(
+    let header = Appending {
+        at: entry.at,
+        class,
+        kind,
+        key,
+        space: entry.space,
+        thread: entry.thread,
+    };
+    insert(tx, sequence, &header, body.as_ref())
+}
+
+/// A state entry's change, its record already encoded as MessagePack.
+pub(crate) enum Packed {
+    Put(Vec<u8>),
+    Remove,
+}
+
+/// An entry appended, with the bytes its stored body takes.
+pub(crate) struct Appended {
+    pub sequence: Sequence,
+    pub bytes: u64,
+}
+
+/// Append the state entry that `change`s the record `key` of `kind`, in
+/// the transaction `db` holds open, which a write's commit and a
+/// migration that moves a table into records run.
+pub(crate) fn append_state(
+    db: &Connection,
+    at: UnixTime,
+    space: Option<&SpaceId>,
+    kind: &str,
+    key: &str,
+    change: Packed,
+) -> Result<Appended> {
+    let body = match change {
+        Packed::Put(packed) => Some(bodies::store(EntryClass::State, packed)?),
+        Packed::Remove => None,
+    };
+    let header = Appending {
+        at,
+        class: EntryClass::State,
+        kind: Some(kind),
+        key: Some(key),
+        space,
+        thread: None,
+    };
+    let sequence = insert(db, None, &header, body.as_ref())?;
+    let bytes = body.map_or(0, |body| body.bytes.len() as u64);
+    Ok(Appended { sequence, bytes })
+}
+
+/// What an appended entry's header holds.
+struct Appending<'a> {
+    at: UnixTime,
+    class: EntryClass,
+    kind: Option<&'a str>,
+    key: Option<&'a str>,
+    space: Option<&'a SpaceId>,
+    thread: Option<i64>,
+}
+
+/// Insert the entry `header` heads, with `body`, under `sequence` or else
+/// the next number, and return its sequence number.
+fn insert(
+    db: &Connection,
+    sequence: Option<Sequence>,
+    header: &Appending<'_>,
+    body: Option<&bodies::Stored>,
+) -> Result<Sequence> {
+    (db.prepare_cached(
         "INSERT INTO log(sequence,at,class,kind,key,space,thread,dictionary,compressed,body)
             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
-        params![
-            sequence,
-            entry.at,
-            class,
-            kind,
-            key,
-            entry.space,
-            entry.thread,
-            body.as_ref().and_then(|body| body.dictionary),
-            body.as_ref().is_some_and(|body| body.compressed),
-            body.as_ref().map(|body| &body.bytes),
-        ],
-    )
+    )?)
+    .execute(params![
+        sequence,
+        header.at,
+        header.class,
+        header.kind,
+        header.key,
+        header.space,
+        header.thread,
+        body.and_then(|body| body.dictionary),
+        body.is_some_and(|body| body.compressed),
+        body.map(|body| &body.bytes),
+    ])
     .context("append to the change log")?;
-    Ok(Sequence::new(tx.last_insert_rowid()))
+    Ok(Sequence::new(db.last_insert_rowid()))
 }
 
 /// Store `value` as the body of entry `sequence`, of `class`, while a row
@@ -242,6 +313,11 @@ pub struct Body(Vec<u8>);
 impl Body {
     pub fn decode<T: DeserializeOwned>(&self) -> Result<T> {
         rmp_serde::from_slice(&self.0).context("decode a change log entry's body")
+    }
+
+    /// The body's MessagePack.
+    pub(crate) fn into_bytes(self) -> Vec<u8> {
+        self.0
     }
 
     /// The body as JSON, whatever type wrote it, for people to read.

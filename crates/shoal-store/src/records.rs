@@ -1,4 +1,5 @@
-//! The records the store keeps as JSON, each declared once with
+//! The records the store keeps as JSON in the tables that have not moved
+//! into its records, each declared once with
 //! [`stored_record!`](crate::stored_record) with its type and columns.
 //! `docs/design/daemon.md`, under Stored JSON, says why.
 use std::marker::PhantomData;
@@ -63,8 +64,21 @@ impl<R: StoredRecord> FromSql for Json<R> {
 /// Its test pins the record's schema and `$samples` for each column in the
 /// schema's `tests/fixtures/records`, and checks that the schema marks the
 /// column. Its crate's tests take the store's `test-support` feature.
+///
+/// A record the store holds in memory instead declares its kind, as
+/// `Name(Value) kind name { … }`, which
+/// [`kinds`](crate::kinds) describes.
 #[macro_export]
 macro_rules! stored_record {
+    (
+        $(#[$meta:meta])*
+        $vis:vis $name:ident($value:ty) kind $($rest:tt)*
+    ) => {
+        $crate::__record_kind! {
+            $(#[$meta])*
+            $vis $name($value) kind $($rest)*
+        }
+    };
     (
         $(#[$meta:meta])*
         $vis:vis $name:ident($value:ty) in $($table:ident.$column:ident),+;

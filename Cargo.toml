@@ -12,11 +12,13 @@ license = "MIT"
 [workspace.dependencies]
 agent-sessions = { path = "crates/agent-sessions" }
 anyhow = "1"
+arc-swap = "1"
 base64 = "0.23"
 clap = "4"
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 hex = "0.4"
 jsonschema = { version = "0.63", default-features = false }
+imbl = "7"
 libc = "0.2"
 # Apple's frameworks, generated from their headers; each header is a feature.
 objc2-core-foundation = { version = "0.3.2", default-features = false }
@@ -25,6 +27,7 @@ percent-encoding = "2"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 quay-core = { path = "crates/quay-core" }
 rmp-serde = "1"
+rmpv = "1"
 rusqlite = "0.43.0"
 rustix = "1"
 schemars = "1"
