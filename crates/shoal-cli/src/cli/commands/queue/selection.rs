@@ -83,6 +83,13 @@ impl Waiting {
         }
     }
 
+    fn pooled(&self) -> Option<&PooledEntry> {
+        match self {
+            Self::Entry(_) => None,
+            Self::Pooled(space) => Some(space),
+        }
+    }
+
     pub(super) fn name(&self) -> &SpaceName {
         match self {
             Self::Entry(listed) => &listed.entry.name,
@@ -203,8 +210,14 @@ fn space_entry<'a>(
 
 pub(super) async fn pick(ctx: &Context, waiting: &[Waiting], prompt: &str) -> Result<Waiting> {
     let entries: Vec<MachineEntry> = waiting.iter().filter_map(Waiting::entry).cloned().collect();
-    let rows = queued_agents::rows(ctx, &entries).await?;
-    let picked = ui::pick(ctx, prompt, labelled(waiting, rows))?;
+    let pooled: Vec<PooledEntry> = waiting
+        .iter()
+        .filter_map(Waiting::pooled)
+        .cloned()
+        .collect();
+    let mut rows = queued_agents::rows(ctx, &entries, &pooled).await?;
+    let pooled_rows = rows.split_off(entries.len().min(rows.len()));
+    let picked = ui::pick(ctx, prompt, labelled(waiting, rows, pooled_rows))?;
     let index: usize = picked.parse().context("picker returned an invalid entry")?;
     waiting
         .get(index)
@@ -212,17 +225,18 @@ pub(super) async fn pick(ctx: &Context, waiting: &[Waiting], prompt: &str) -> Re
         .context("picker returned an unknown entry")
 }
 
-/// A picker entry for each of `waiting`, by its index: an entry's label is
-/// the next of `rows`, which the queue lists for its entries in order, and a
-/// pooled start's is its line in the listing.
-fn labelled(waiting: &[Waiting], rows: Vec<String>) -> ui::Entries {
-    let mut rows = rows.into_iter();
+/// A picker entry for each of `waiting`, by its index, labelled with its
+/// row in the listing: the next of `entry_rows` for an entry, else of
+/// `pooled_rows`, each in the order `waiting` holds them.
+fn labelled(waiting: &[Waiting], entry_rows: Vec<String>, pooled_rows: Vec<String>) -> ui::Entries {
+    let (mut entry_rows, mut pooled_rows) = (entry_rows.into_iter(), pooled_rows.into_iter());
     (waiting.iter().enumerate())
         .map(|(index, waiting)| {
-            let label = match waiting {
-                Waiting::Entry(_) => rows.next().unwrap_or_default(),
-                Waiting::Pooled(space) => ui::pooled_queue_line(space),
+            let rows = match waiting {
+                Waiting::Entry(_) => &mut entry_rows,
+                Waiting::Pooled(_) => &mut pooled_rows,
             };
+            let label = rows.next().unwrap_or_default();
             (index.to_string(), label)
         })
         .collect()
