@@ -229,16 +229,23 @@ pub fn spend(tx: &Write<'_>, number: SpaceNumber) -> Result<()> {
 
 /// Keep the spares `numbering` brings as those new spaces here take.
 pub fn keep_spares(tx: &Write<'_>, numbering: &Numbering) -> Result<()> {
+    replace_spares(tx, &numbering.spares)?;
+    keep_spent(tx)
+}
+
+/// Number new spaces from the hub's sequence, from `spares` in place of
+/// any spares kept before.
+fn replace_spares(tx: &Write<'_>, spares: &[SpaceNumber]) -> Result<()> {
     tx.execute_batch(
         "INSERT OR IGNORE INTO hub_numbering(id) VALUES (1);
         DELETE FROM hub_numbering_spares;",
     )?;
     let mut insert =
         tx.prepare("INSERT OR IGNORE INTO hub_numbering_spares(number) VALUES (?1)")?;
-    for spare in &numbering.spares {
+    for spare in spares {
         insert.execute([spare])?;
     }
-    keep_spent(tx)
+    Ok(())
 }
 
 /// Keep the numbers spent on pooled starts out of the spares an answer
@@ -332,16 +339,27 @@ fn held(tx: &Connection, number: SpaceNumber) -> Result<bool> {
 /// machine is an unrevoked member of a hub. This applies once it leaves a
 /// hub or gives up the hub role. Returns whether it stopped.
 pub fn forget_unless_joined(tx: &Write<'_>) -> Result<bool> {
-    let joined: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM hub_membership WHERE revoked=0)",
-        [],
-        |row| row.get(0),
-    )?;
+    let joined = joined(tx)?;
     if !joined {
-        tx.execute_batch("DELETE FROM hub_numbering; DELETE FROM hub_numbering_spares;")?;
+        forget_numbering(tx)?;
         shoal_daemon_base::alerts::numbering::forget(tx)?;
     }
     Ok(!joined)
+}
+
+/// Whether this machine is an unrevoked member of a hub.
+fn joined(tx: &Connection) -> Result<bool> {
+    Ok(tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM hub_membership WHERE revoked=0)",
+        [],
+        |row| row.get(0),
+    )?)
+}
+
+/// Stop numbering spaces from a hub's sequence, dropping its spares.
+fn forget_numbering(tx: &Write<'_>) -> Result<()> {
+    tx.execute_batch("DELETE FROM hub_numbering; DELETE FROM hub_numbering_spares;")?;
+    Ok(())
 }
 
 #[cfg(test)]
