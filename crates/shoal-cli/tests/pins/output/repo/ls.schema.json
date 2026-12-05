@@ -1,19 +1,15 @@
 {
   "$defs": {
-    "ListedRepository": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Repository"
-        },
-        {
-          "$ref": "#/$defs/RepositoryElsewhere"
-        }
-      ]
-    },
-    "Repository": {
+    "Grouped": {
       "properties": {
         "contribution": {
           "type": "boolean"
+        },
+        "elsewhere": {
+          "items": {
+            "$ref": "#/$defs/RepositoryElsewhere"
+          },
+          "type": "array"
         },
         "id": {
           "$ref": "#/$defs/RepositoryId"
@@ -44,14 +40,6 @@
           "type": "string"
         }
       },
-      "required": [
-        "id",
-        "path",
-        "source",
-        "last_used",
-        "name",
-        "workspaces_dir"
-      ],
       "type": "object"
     },
     "RepositoryElsewhere": {
@@ -98,8 +86,8 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "items": {
-    "$ref": "#/$defs/ListedRepository"
+    "$ref": "#/$defs/Grouped"
   },
-  "title": "Array_of_ListedRepository",
+  "title": "Array_of_Grouped",
   "type": "array"
 }

@@ -27,8 +27,9 @@ match, or else by its canonical path. Registering a URL again with its existing
 path succeeds, and with another path is refused. Shoal drops a clone URL's
 trailing slashes, so forge CLIs recognize the worktrees' remote.
 
-`repo ls` lists the registered repositories. `repo rename` renames one, and
-asks for the new name when you omit it.
+`repo ls` lists the registered repositories, one entry for each across the
+[hub's machines](hub.md#repositories-across-machines). `repo rename` renames
+one, and asks for the new name when you omit it.
 
 ### Repository directories
 

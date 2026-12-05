@@ -107,7 +107,7 @@ fn on_hub(machines: &Machines, name: &str, kind: &str) -> Value {
 fn registered_here(machine: &Base) -> Vec<Value> {
     let repositories = machine.ok(&["repo", "ls"]);
     (repositories.as_array().unwrap().iter())
-        .filter(|repository| repository["machine"].is_null())
+        .filter(|repository| repository["id"].is_string())
         .cloned()
         .collect()
 }
@@ -955,7 +955,7 @@ fn a_start_below_another_machine_s_space_with_arguments_its_mode_refuses_clones_
 fn laptop_repositories_listed(machines: &Machines, count: usize) {
     wait_for("the laptop's repositories on the hub", || {
         let listed = machines.hub.ok(&["repo", "ls"]);
-        let elsewhere = (listed.as_array().unwrap().iter())
+        let elsewhere = (super::repositories::registrations_elsewhere(&listed).iter())
             .filter(|repository| repository["machine"] == "laptop" && repository["url"].is_string())
             .count();
         (elsewhere == count).then_some(())

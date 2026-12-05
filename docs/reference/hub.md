@@ -255,9 +255,14 @@ you naming it.
 
 ## Repositories across machines
 
-`shoal repo ls` lists this machine's repositories, then those every other
-joined machine registers. Each names its machine, which `--json` gives as
-`machine` and `machine_id`.
+`shoal repo ls` lists each repository once: this machine's first, then those
+only other joined machines register. Registrations match by origin, as
+[registering](repo.md#register-a-repository) matches them, and a
+repository without an origin is an entry of its own. Where another machine
+registers a repository, its row names the machines that do, this machine
+first. In `--json`, an entry holds this machine's registration, with the
+other machines' under `elsewhere`, each with its `machine` and `machine_id`.
+The `shoal start` repository picker offers the same entries.
 
 A repository that is not shared stays on its machine.
 [`shoal start --machine`](#start-on-another-machine) clones it on another
