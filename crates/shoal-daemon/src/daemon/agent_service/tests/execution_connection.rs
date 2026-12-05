@@ -236,17 +236,25 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
     assert_ne!(executions[0].id, plan.id);
 }
 
-#[tokio::test]
-async fn running_executions_leave_daemon_operations_idle() {
-    let (root, manager) = manager().await;
-    let path = repository(root.path(), "repo");
+/// A command's execution in a new workspace, with the wrapper's side of
+/// its connection, once the daemon registered it.
+struct RegisteredCommand {
+    workspace: crate::model::Workspace,
+    wrapper_side: BufReader<UnixStream>,
+    executing: tokio::task::JoinHandle<Result<()>>,
+    /// What the wrapper reports starting.
+    started: ExecutionEvent,
+}
+
+async fn registered_command(manager: &Arc<Manager>, root: &std::path::Path) -> RegisteredCommand {
+    let path = repository(root, "repo");
     let repo = manager
         .repositories
         .register(path.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
     let workspace = manager
-        .create_workspace(&repo.id, "idle".into(), None, None, None)
+        .create_workspace(&repo.id, "command".into(), None, None, None)
         .await
         .unwrap();
     let wrapper = crate::process::identity::capture(std::process::id())
@@ -278,34 +286,52 @@ async fn running_executions_leave_daemon_operations_idle() {
     let mut wrapper_side = BufReader::new(client);
     let response: Response = read(&mut wrapper_side).await;
     assert!(matches!(response.body, Body::Execution(_)));
+    let started = ExecutionEvent::Started {
+        child: None,
+        group_id: wrapper.pid,
+        restored: false,
+        restored_from: Vec::new(),
+        reports_status: false,
+    };
+    RegisteredCommand {
+        workspace,
+        wrapper_side,
+        executing,
+        started,
+    }
+}
+
+/// Finish the command with exit code 0.
+async fn finish(wrapper_side: &mut BufReader<UnixStream>) {
+    let finished = ExecutionEvent::Finished {
+        exit_code: 0,
+        error: None,
+        memory: None,
+    };
+    protocol::write(wrapper_side.get_mut(), &finished)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn running_executions_leave_daemon_operations_idle() {
+    let (root, manager) = manager().await;
+    let RegisteredCommand {
+        workspace,
+        mut wrapper_side,
+        executing,
+        started,
+    } = registered_command(&manager, root.path()).await;
     // Until its child is recorded, the wrapper cannot reattach.
     assert!(manager.gates.try_quiesce().is_none());
-    protocol::write(
-        wrapper_side.get_mut(),
-        &ExecutionEvent::Started {
-            child: None,
-            group_id: wrapper.pid,
-            restored: false,
-            restored_from: Vec::new(),
-            reports_status: false,
-        },
-    )
-    .await
-    .unwrap();
+    protocol::write(wrapper_side.get_mut(), &started)
+        .await
+        .unwrap();
     assert!(matches!(read(&mut wrapper_side).await, Control::Started));
     // An update can take every operation while the command still runs.
     let update = bounded(manager.gates.quiesce()).await;
     // A command exiting meanwhile reports to the replacement daemon.
-    protocol::write(
-        wrapper_side.get_mut(),
-        &ExecutionEvent::Finished {
-            exit_code: 0,
-            error: None,
-            memory: None,
-        },
-    )
-    .await
-    .unwrap();
+    finish(&mut wrapper_side).await;
     bounded(executing).await.unwrap().unwrap();
     drop(update);
     let executions = manager
@@ -756,6 +782,51 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
 mod registration;
 mod restart_steps;
 mod restarts;
+
+/// A wrapper waits for its start's acknowledgement under a time limit, so
+/// a store too busy to read the execution's records keeps it waiting with
+/// keepalives rather than leaving it silent.
+#[tokio::test]
+async fn a_busy_store_sends_a_starting_wrapper_keepalives() {
+    let (root, manager) = manager().await;
+    let RegisteredCommand {
+        mut wrapper_side,
+        executing,
+        started,
+        ..
+    } = registered_command(&manager, root.path()).await;
+    let (entered, stalled) = tokio::sync::oneshot::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let store = manager.store.clone();
+    let busy = tokio::spawn(async move {
+        store
+            .write(move |_| {
+                let _ = entered.send(());
+                let _ = released.recv();
+                Ok(())
+            })
+            .await
+    });
+    bounded(stalled).await.unwrap();
+    // The paused clock reaches the keepalive while the store stays busy.
+    tokio::time::pause();
+    protocol::write(wrapper_side.get_mut(), &started)
+        .await
+        .unwrap();
+    assert!(matches!(read(&mut wrapper_side).await, Control::Keepalive));
+    tokio::time::resume();
+    release.send(()).unwrap();
+    bounded(busy).await.unwrap().unwrap();
+    let acknowledged = loop {
+        match read(&mut wrapper_side).await {
+            Control::Keepalive => {}
+            control => break control,
+        }
+    };
+    assert!(matches!(acknowledged, Control::Started), "{acknowledged:?}");
+    finish(&mut wrapper_side).await;
+    bounded(executing).await.unwrap().unwrap();
+}
 
 /// An agent's execution in a new workspace, with the wrapper's side of its
 /// connection, once the daemon acknowledged its start.

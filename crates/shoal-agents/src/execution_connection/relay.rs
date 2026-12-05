@@ -11,6 +11,7 @@ use shoal_core::ai::SkillDirectory;
 use shoal_ids::execution_ids::ExecutionId;
 use tokio::sync::{OwnedRwLockReadGuard, mpsc, watch};
 
+use super::keepalive::keeping_alive;
 use super::{Connected, Controls, Ended, RecordedPause, record_pause, register_again, start};
 use crate::Agents;
 use crate::daemon::Daemon;
@@ -82,7 +83,7 @@ pub(super) async fn relay(relay: Relay<'_>, execution: &mut Connected) -> Result
                 sources.next(listen).await?
             }
         };
-        let records = read_records(agents, &id).await;
+        let records = records_for(agents, controls, &id, &event).await;
         let connection = std::mem::replace(&mut execution.connection, Connection::registered());
         let Decision {
             connection,
@@ -189,6 +190,23 @@ fn started_task<'a>(
             Event::Elapsed
         }),
         Task::Admit => Box::pin(restore.admit()),
+    }
+}
+
+/// The records of execution `id` as `event` arrives. A wrapper that
+/// reported its child waits for the start's acknowledgement under a time
+/// limit, so the read for that start sends it keepalives, as recording the
+/// start does.
+async fn records_for(
+    agents: &Agents,
+    controls: &Controls,
+    id: &ExecutionId,
+    event: &Event,
+) -> Records {
+    let reading = read_records(agents, id);
+    match event {
+        Event::Started(_) => keeping_alive(reading, controls).await.0,
+        _ => reading.await,
     }
 }
 
