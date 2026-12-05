@@ -1,7 +1,7 @@
 //! Reading this machine's change log for the user, a page of entries at a
 //! time, each body decoded from MessagePack.
-use anyhow::Result;
-use shoal_protocol::change_log::{Entry, EntryQuery};
+use anyhow::{Result, ensure};
+use shoal_protocol::change_log::{Entry, EntryClass, EntryQuery, Sequence};
 use shoal_store::log;
 
 use super::Manager;
@@ -22,9 +22,29 @@ impl Manager {
             class: query.class,
             ..log::Query::after(query.after, query.limit.min(LARGEST_PAGE))
         };
-        let read = (self.store).read_log(move |db| log::entries(db, &query));
+        let read = (self.store).read_log(move |db| {
+            refuse_forgotten(&query, log::state_forgotten(db)?)?;
+            log::entries(db, &query)
+        });
         read.await?.into_iter().map(entry).collect()
     }
+}
+
+/// Refuse a read of state entries after a cursor that retention passed,
+/// through `forgotten`: the reader missed changes the log no longer keeps,
+/// and resyncs.
+fn refuse_forgotten(query: &log::Query, forgotten: Sequence) -> Result<()> {
+    if query.class.is_some_and(|class| class != EntryClass::State) {
+        return Ok(());
+    }
+    ensure!(
+        query.after >= forgotten,
+        "the log no longer keeps the state entries after {}, through {forgotten}: read the \
+         records they led to with `shoal daemon dump --records`, then the entries after the \
+         sequence number those name",
+        query.after
+    );
+    Ok(())
 }
 
 /// `read` as the protocol carries it, its body decoded as JSON.

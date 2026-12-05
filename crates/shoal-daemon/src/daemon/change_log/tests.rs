@@ -58,3 +58,16 @@ async fn an_entry_carries_its_header_and_its_body_as_json() -> Result<()> {
     assert_eq!(entries[1].body, None);
     Ok(())
 }
+
+#[test]
+fn a_read_of_state_entries_from_before_what_retention_removed_is_refused() {
+    let query = |after: i64, class: Option<EntryClass>| Query {
+        class,
+        ..Query::after(Sequence::new(after), 10)
+    };
+    let forgotten = Sequence::new(7);
+    assert!(refuse_forgotten(&query(6, None), forgotten).is_err());
+    assert!(refuse_forgotten(&query(6, Some(EntryClass::State)), forgotten).is_err());
+    assert!(refuse_forgotten(&query(6, Some(EntryClass::Journal)), forgotten).is_ok());
+    assert!(refuse_forgotten(&query(7, None), forgotten).is_ok());
+}
