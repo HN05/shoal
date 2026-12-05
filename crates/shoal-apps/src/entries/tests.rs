@@ -1,21 +1,38 @@
 use shoal_protocol::apps::{
     AppName,
-    store::{Entry, Revision, Write},
+    store::{AppScope, Entry, Revision, Write},
 };
 
 use super::{Holder, LatestRevision, StoredEntry};
 use crate::{Apps, refusal::Reason, stand_in::Fixture, time::UnixTime};
 
-/// Entries as their rows keep them.
+/// Entries as their records keep them.
 pub(super) fn entries() -> Vec<StoredEntry> {
-    vec![StoredEntry {
-        content_type: "application/json".parse().unwrap(),
-        revision: Revision(7),
-        updated_at: UnixTime::from_seconds(1_795_721_037),
-    }]
+    vec![
+        StoredEntry {
+            app: quay(),
+            scope: AppScope::Shared,
+            device: String::new(),
+            key: "layout/main".parse().unwrap(),
+            content_type: "application/json".parse().unwrap(),
+            revision: Revision(7),
+            updated_at: UnixTime::from_seconds(1_795_721_037),
+            bytes: b"{}".to_vec(),
+        },
+        StoredEntry {
+            app: quay(),
+            scope: AppScope::Device,
+            device: "phone".into(),
+            key: "layout/side".parse().unwrap(),
+            content_type: "text/plain".parse().unwrap(),
+            revision: Revision(8),
+            updated_at: UnixTime::from_seconds(1_795_721_038),
+            bytes: b"side".to_vec(),
+        },
+    ]
 }
 
-/// The latest revision, as its row keeps it.
+/// The latest revision, as its record keeps it.
 pub(super) fn revisions() -> Vec<LatestRevision> {
     vec![LatestRevision {
         revision: Revision(41),

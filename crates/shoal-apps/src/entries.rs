@@ -1,7 +1,6 @@
-//! The store's record of app entries. A change applies only from the
+//! The store's records of app entries. A change applies only from the
 //! revision its writer read.
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, OptionalExtension as _, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_core::config::machine::AppStore;
@@ -10,7 +9,7 @@ use shoal_protocol::apps::{
     AppName,
     store::{AppScope, ContentType, Entry, EntryKey, KeyPrefix, Revision, Stored, Write},
 };
-use shoal_store::records::Json;
+use shoal_store::{Key, State, kinds::Index};
 
 use crate::{
     refusal::{Reason, Refusal},
@@ -18,29 +17,90 @@ use crate::{
 };
 
 shoal_store::stored_record! {
-    /// What an entry's row keeps beside its key and its bytes.
-    EntryRecord(StoredEntry) in app_entries.record;
+    /// An app's entry, with its bytes.
+    pub(crate) EntryKind(StoredEntry) kind app_entries {
+        const INDEXES: &'static [Index<StoredEntry>] = &[BY_APP, BY_HOLDER];
+
+        fn key(entry: &StoredEntry) -> Key {
+            entry_key(&entry.app, entry.scope, &entry.device, &entry.key)
+        }
+    }
     schema = crate::SCHEMA;
+    writer = EntryWriter;
     samples = tests::entries();
 }
 
 shoal_store::stored_record! {
-    /// The revision the daemon's latest change of its entries took.
-    RevisionRecord(LatestRevision) in app_revisions.record;
+    /// The revision the daemon's latest change of its entries took, none
+    /// before the first.
+    pub(crate) RevisionKind(LatestRevision) kind app_revisions {
+        fn key(_: &LatestRevision) -> Key {
+            Key::new(LATEST)
+        }
+    }
     schema = crate::SCHEMA;
+    writer = RevisionWriter;
     samples = tests::revisions();
 }
 
+/// The key of the one record of [`RevisionKind`].
+const LATEST: &str = "latest";
+
+/// The entries of each app, whoever holds them, which the app's limit
+/// counts.
+const BY_APP: Index<StoredEntry> = Index {
+    name: "by_app",
+    key: |entry| Some(Key::new(entry.app.as_str())),
+};
+
+/// The entries of each app that one holder has.
+const BY_HOLDER: Index<StoredEntry> = Index {
+    name: "by_holder",
+    key: |entry| Some(holder_key(&entry.app, entry.scope, &entry.device)),
+};
+
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredEntry {
+pub(crate) struct StoredEntry {
+    app: AppName,
+    scope: AppScope,
+    /// The paired device whose own entry it is, as the hub keeps it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    device: String,
+    key: EntryKey,
     content_type: ContentType,
     revision: Revision,
     updated_at: UnixTime,
+    #[serde(with = "serde_bytes")]
+    #[schemars(with = "Vec<u8>")]
+    bytes: Vec<u8>,
+}
+
+impl StoredEntry {
+    fn entry(&self) -> Entry {
+        Entry {
+            key: self.key.clone(),
+            content_type: self.content_type.clone(),
+            revision: self.revision,
+            size: self.bytes.len() as u64,
+            updated_at: self.updated_at,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct LatestRevision {
+pub(crate) struct LatestRevision {
     revision: Revision,
+}
+
+/// The key of the entry `key` of `app` in `scope` that `device` holds.
+fn entry_key(app: &AppName, scope: AppScope, device: &str, key: &EntryKey) -> Key {
+    Key::of(&[app.as_str(), scope.as_str(), device, key.as_str()])
+}
+
+/// The key [`BY_HOLDER`] maps the entries of `app` in `scope` that
+/// `device` holds to.
+fn holder_key(app: &AppName, scope: AppScope, device: &str) -> Key {
+    Key::of(&[app.as_str(), scope.as_str(), device])
 }
 
 /// Whose entries a request reads or changes on this daemon.
@@ -63,8 +123,8 @@ impl Holder {
         }
     }
 
-    /// The scope and device columns of its entries.
-    fn columns(&self) -> (AppScope, &str) {
+    /// The scope and device of its entries.
+    fn place(&self) -> (AppScope, &str) {
         match self {
             Self::Shared => (AppScope::Shared, ""),
             Self::Own => (AppScope::Device, ""),
@@ -79,54 +139,31 @@ pub(crate) struct Entries<'a> {
     app: &'a AppName,
 }
 
-const ENTRY: &str = "key, record, length(bytes) AS size";
-
-fn entry(row: &Row<'_>) -> rusqlite::Result<Entry> {
-    let StoredEntry {
-        content_type,
-        revision,
-        updated_at,
-    } = row.get::<_, Json<EntryRecord>>("record")?.into_inner();
-    Ok(Entry {
-        key: row.get("key")?,
-        content_type,
-        revision,
-        size: row.get::<_, i64>("size")? as u64,
-        updated_at,
-    })
-}
-
 impl<'a> Entries<'a> {
     pub(crate) fn of(holder: &'a Holder, app: &'a AppName) -> Self {
         Self { holder, app }
     }
 
     /// The entry under `key`, with its bytes.
-    pub(crate) fn read(&self, tx: &Connection, key: &EntryKey) -> Result<Option<Stored>> {
-        let (scope, device) = self.holder.columns();
-        let sql = format!(
-            "SELECT {ENTRY}, bytes FROM app_entries WHERE app=?1 AND scope=?2 AND device=?3 AND key=?4"
-        );
-        let stored = tx.query_row(&sql, params![self.app, scope, device, key], |row| {
-            Ok(Stored {
-                entry: entry(row)?,
-                bytes: row.get("bytes")?,
-            })
-        });
-        Ok(stored.optional()?)
+    pub(crate) fn read(&self, state: &State, key: &EntryKey) -> Option<Stored> {
+        let stored = self.stored(state, key)?;
+        Some(Stored {
+            entry: stored.entry(),
+            bytes: stored.bytes.clone(),
+        })
     }
 
     /// The entries whose keys start with `prefix`, without their bytes, by
     /// key.
-    pub(crate) fn list(&self, tx: &Connection, prefix: &KeyPrefix) -> Result<Vec<Entry>> {
-        let (scope, device) = self.holder.columns();
-        let sql = format!(
-            "SELECT {ENTRY} FROM app_entries WHERE app=?1 AND scope=?2 AND device=?3 \
-             AND substr(key, 1, length(?4)) = ?4 ORDER BY key"
-        );
-        let mut statement = tx.prepare(&sql)?;
-        let rows = statement.query_map(params![self.app, scope, device, prefix], entry)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    pub(crate) fn list(&self, state: &State, prefix: &KeyPrefix) -> Vec<Entry> {
+        let (scope, device) = self.holder.place();
+        let holder = holder_key(self.app, scope, device);
+        let mut entries: Vec<Entry> = (state.find::<EntryKind>(&BY_HOLDER, &holder))
+            .filter(|stored| stored.key.as_str().starts_with(prefix.as_str()))
+            .map(StoredEntry::entry)
+            .collect();
+        entries.sort_by(|a, b| a.key.cmp(&b.key));
+        entries
     }
 
     /// Refuse a write of `size` bytes as `write` before its bytes come: one
@@ -134,12 +171,12 @@ impl<'a> Entries<'a> {
     /// than `limits` allow.
     pub(crate) fn check_write(
         &self,
-        tx: &Connection,
+        state: &State,
         write: &Write,
         size: u64,
         limits: &AppStore,
     ) -> Result<()> {
-        let current = self.current(tx, &write.key)?;
+        let current = self.stored(state, &write.key).map(StoredEntry::entry);
         ensure_replaces(&write.key, current.as_ref(), write.replaces)?;
         ensure!(
             size <= limits.max_entry_bytes(),
@@ -147,7 +184,7 @@ impl<'a> Entries<'a> {
             limits.max_entry_mib
         );
         let replaced = current.map_or(0, |entry| entry.size);
-        let total = self.app_bytes(tx)? - replaced + size;
+        let total = self.app_bytes(state) - replaced + size;
         ensure!(
             total <= limits.max_app_bytes(),
             "the entries of {} would hold more than {} MiB; delete some, or set [machine.app_store] max_app_mib to allow more",
@@ -166,30 +203,21 @@ impl<'a> Entries<'a> {
         bytes: Vec<u8>,
         limits: &AppStore,
     ) -> Result<Entry> {
-        self.check_write(tx, write, bytes.len() as u64, limits)?;
-        let (scope, device) = self.holder.columns();
-        let record = StoredEntry {
+        self.check_write(&tx.state(), write, bytes.len() as u64, limits)?;
+        let (scope, device) = self.holder.place();
+        let stored = StoredEntry {
+            app: self.app.clone(),
+            scope,
+            device: device.to_owned(),
+            key: write.key.clone(),
             content_type: write.content_type.clone(),
-            revision: next_revision(tx)?,
+            revision: next_revision(tx),
             updated_at: UnixTime::now(),
+            bytes,
         };
-        tx.execute(
-            "INSERT INTO app_entries(app, scope, device, key, bytes, record) \
-             VALUES (?1,?2,?3,?4,?5,?6) \
-             ON CONFLICT(app, scope, device, key) DO UPDATE SET bytes=excluded.bytes, \
-             record=excluded.record",
-            params![
-                self.app,
-                scope,
-                device,
-                write.key,
-                bytes,
-                Json::<EntryRecord>::new(record)
-            ],
-        )?;
-        Ok(self
-            .current(tx, &write.key)?
-            .expect("the entry just written"))
+        let entry = stored.entry();
+        tx.put(&EntryWriter::new(), stored);
+        Ok(entry)
     }
 
     /// Delete the entry under `key`, which must be at `replaces`.
@@ -199,49 +227,38 @@ impl<'a> Entries<'a> {
         key: &EntryKey,
         replaces: Revision,
     ) -> Result<()> {
-        let current = self.current(tx, key)?;
+        let current = self.stored(&tx.state(), key).map(StoredEntry::entry);
         ensure_replaces(key, current.as_ref(), Some(replaces))?;
-        let (scope, device) = self.holder.columns();
-        tx.execute(
-            "DELETE FROM app_entries WHERE app=?1 AND scope=?2 AND device=?3 AND key=?4",
-            params![self.app, scope, device, key],
-        )?;
-        next_revision(tx)?;
+        let (scope, device) = self.holder.place();
+        tx.remove(
+            &EntryWriter::new(),
+            &entry_key(self.app, scope, device, key),
+        );
+        next_revision(tx);
         Ok(())
     }
 
-    /// The entry under `key`, without its bytes.
-    fn current(&self, tx: &Connection, key: &EntryKey) -> Result<Option<Entry>> {
-        let (scope, device) = self.holder.columns();
-        let sql = format!(
-            "SELECT {ENTRY} FROM app_entries WHERE app=?1 AND scope=?2 AND device=?3 AND key=?4"
-        );
-        let found = tx.query_row(&sql, params![self.app, scope, device, key], entry);
-        Ok(found.optional()?)
+    /// The record of the entry under `key`.
+    fn stored<'s>(&self, state: &'s State, key: &EntryKey) -> Option<&'s StoredEntry> {
+        let (scope, device) = self.holder.place();
+        state.get::<EntryKind>(&entry_key(self.app, scope, device, key))
     }
 
     /// The bytes every entry of the app holds, whoever holds it.
-    fn app_bytes(&self, tx: &Connection) -> Result<u64> {
-        let total: i64 = tx.query_row(
-            "SELECT COALESCE(SUM(length(bytes)), 0) FROM app_entries WHERE app=?1",
-            [self.app],
-            |row| row.get(0),
-        )?;
-        Ok(total as u64)
+    fn app_bytes(&self, state: &State) -> u64 {
+        (state.find::<EntryKind>(&BY_APP, &Key::new(self.app.as_str())))
+            .map(|stored| stored.bytes.len() as u64)
+            .sum()
     }
 }
 
 /// The revision the next change takes, which no change took before.
-fn next_revision(tx: &shoal_store::Write<'_>) -> Result<Revision> {
-    let latest = tx.query_row("SELECT record FROM app_revisions WHERE id = 1", [], |row| {
-        row.get::<_, Json<RevisionRecord>>(0)
-    })?;
-    let revision = Revision(latest.into_inner().revision.0 + 1);
-    tx.execute(
-        "UPDATE app_revisions SET record = ?1 WHERE id = 1",
-        [Json::<RevisionRecord>::new(LatestRevision { revision })],
-    )?;
-    Ok(revision)
+fn next_revision(tx: &shoal_store::Write<'_>) -> Revision {
+    let latest = (tx.state().get::<RevisionKind>(&Key::new(LATEST)))
+        .map_or(Revision(0), |latest| latest.revision);
+    let revision = Revision(latest.0 + 1);
+    tx.put(&RevisionWriter::new(), LatestRevision { revision });
+    revision
 }
 
 /// Refuse a change of the entry under `key`, now `current`, from a writer

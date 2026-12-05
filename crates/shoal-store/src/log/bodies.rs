@@ -4,6 +4,8 @@ use anyhow::{Context, Result, ensure};
 use rusqlite::Connection;
 use serde::Serialize;
 
+use shoal_core::config::machine::AppStore;
+
 use super::{EntryClass, Header, dictionaries, frames};
 
 /// A body shorter than this is stored raw: compressing it saves little.
@@ -11,8 +13,10 @@ pub(super) const COMPRESSED_FROM: usize = 256;
 
 /// The most bytes a body holds. A write refuses a larger one, so every
 /// entry it keeps reads back, and a read refuses a damaged frame that
-/// claims more rather than allocate it.
-pub(super) const LARGEST: usize = 64 << 20;
+/// claims more rather than allocate it. An app's entry, the largest record,
+/// holds up to the app store's largest entry, and its other fields take far
+/// less than a MiB.
+pub(super) const LARGEST: usize = ((AppStore::MOST_ENTRY_MIB + 1) << 20) as usize;
 
 /// A body as the log stores it, with what its header says of it.
 pub(super) struct Stored {

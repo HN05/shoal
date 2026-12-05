@@ -1,0 +1,73 @@
+{
+  "$defs": {
+    "AppName": {
+      "type": "string"
+    },
+    "AppScope": {
+      "enum": [
+        "shared",
+        "device"
+      ],
+      "type": "string"
+    },
+    "ContentType": {
+      "type": "string"
+    },
+    "EntryKey": {
+      "type": "string"
+    },
+    "Revision": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "app": {
+      "$ref": "#/$defs/AppName"
+    },
+    "bytes": {
+      "items": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "content_type": {
+      "$ref": "#/$defs/ContentType"
+    },
+    "device": {
+      "type": "string"
+    },
+    "key": {
+      "$ref": "#/$defs/EntryKey"
+    },
+    "revision": {
+      "$ref": "#/$defs/Revision"
+    },
+    "scope": {
+      "$ref": "#/$defs/AppScope"
+    },
+    "updated_at": {
+      "$ref": "#/$defs/UnixTime"
+    }
+  },
+  "required": [
+    "app",
+    "scope",
+    "key",
+    "content_type",
+    "revision",
+    "updated_at",
+    "bytes"
+  ],
+  "title": "StoredEntry",
+  "type": "object"
+}

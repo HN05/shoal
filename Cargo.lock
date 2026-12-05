@@ -3450,6 +3450,8 @@ dependencies = [
  "rusqlite",
  "schemars",
  "serde",
+ "serde_bytes",
+ "serde_json",
  "shoal-core",
  "shoal-daemon-base",
  "shoal-ids",

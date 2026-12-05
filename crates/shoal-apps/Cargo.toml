@@ -10,6 +10,10 @@ license.workspace = true
 [lints]
 workspace = true
 
+[package.metadata.shoal]
+# `#[serde(with = "serde_bytes")]` names it only in a string.
+unnamed-dependencies = ["serde_bytes"]
+
 [features]
 # The `Absent` stand-in of each interface, for the tests of the crates that
 # implement them.
@@ -21,6 +25,8 @@ futures-util.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
 schemars.workspace = true
 serde.workspace = true
+serde_bytes.workspace = true
+serde_json.workspace = true
 shoal-core.workspace = true
 shoal-daemon-base.workspace = true
 shoal-ids = { workspace = true, features = ["rusqlite"] }

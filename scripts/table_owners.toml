@@ -37,10 +37,6 @@ shoal-agents = [
     "started_launches",
     "turn_retries",
 ]
-shoal-apps = [
-    "app_entries",
-    "app_revisions",
-]
 shoal-coordination = [
     "access_requests",
     "edit_entries",
