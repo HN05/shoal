@@ -51,7 +51,11 @@ fn staged_tree(repo: &gix::Repository, paths: &[&str]) -> gix::ObjectId {
         stage(repo, &mut index, path);
     }
     index.remove_tree();
-    index.write(gix_index::write::Options::default()).unwrap();
+    // The default keeps the umask, as Shoal's test repositories leave
+    // `core.sharedRepository` unset.
+    index
+        .write(gix_index::write::Options::default(), Default::default())
+        .unwrap();
     tree(repo, &index)
 }
 

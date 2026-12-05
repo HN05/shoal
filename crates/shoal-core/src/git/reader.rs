@@ -136,10 +136,6 @@ fn open(path: &Path) -> Option<gix::Repository> {
     {
         options = options.system_config_path(system);
     }
-    let trust = gix::sec::trust::Mapping {
-        full: options.clone(),
-        reduced: options,
-    };
     let discovery = gix::discover::upwards::Options {
         // Git passes over a ceiling directory that holds none of `path`.
         match_ceiling_dir_or_error: false,
@@ -147,7 +143,7 @@ fn open(path: &Path) -> Option<gix::Repository> {
     }
     .apply_environment();
     let ceilings = discovery.ceiling_dirs.clone();
-    let repo = gix::ThreadSafeRepository::discover_opts(path, discovery, trust).ok()?;
+    let repo = gix::ThreadSafeRepository::discover_opts(path, discovery, |_, _| options).ok()?;
     let repo = repo.to_thread_local();
     (readable(&repo) && !found_in_ceiling(&repo, path, &ceilings)).then_some(repo)
 }

@@ -22,9 +22,9 @@ crypto_box = { version = "0.9", features = ["std"] }
 crypto_secretbox = { version = "0.1", features = ["std"] }
 form_urlencoded = "1"
 futures-util.workspace = true
-gix = { version = "0.90", default-features = false, features = ["sha1", "sha256"] }
+gix = { version = "0.91", default-features = false, features = ["sha1", "sha256"] }
 # The fixtures write the index of the repositories they build.
-gix-index = { version = "0.58", optional = true }
+gix-index = { version = "0.59", optional = true }
 hex.workspace = true
 hmac = "0.13"
 ignore = "0.4"
@@ -64,7 +64,7 @@ toml_edit.workspace = true
 uuid = { workspace = true, features = ["serde", "v4"] }
 
 [dev-dependencies]
-gix-index = "0.58"
+gix-index = "0.59"
 itf = "0.4"
 jsonschema.workspace = true
 proptest.workspace = true
