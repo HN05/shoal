@@ -9,11 +9,10 @@ use shoal_ids::{
 };
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::executions::{LastSession, StoppedAgent};
-use shoal_protocol::model::{Base, Head, SpaceLinks, SpaceRef, WorkspaceRef};
+use shoal_protocol::model::{Base, Head, SpaceLinks, SpaceRef};
 use shoal_protocol::reviews::CarriedReview;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::transcripts::SessionFile;
-use shoal_refs::BranchName;
 use shoal_store::records::Json;
 use std::path::PathBuf;
 
@@ -157,19 +156,8 @@ struct StoredChat {
     mode: ModeName,
     #[serde(default, skip_serializing_if = "PermissionsConfig::is_empty")]
     narrowing: PermissionsConfig,
-    /// The workspace whose worktree it ran in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    workspace: Option<RanIn>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     root_dir: Option<PathBuf>,
-}
-
-/// The workspace a chat ran in, as it was named then.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-struct RanIn {
-    id: SpaceId,
-    name: SpaceName,
-    branch: Option<BranchName>,
 }
 
 /// What the record keeps of a workspace only.
@@ -207,15 +195,11 @@ impl StoredKind {
                 let KeptChat {
                     mode,
                     narrowing,
-                    workspace,
                     root_dir,
                 } = *chat;
-                let workspace =
-                    workspace.map(|WorkspaceRef { id, name, branch }| RanIn { id, name, branch });
                 let chat = StoredChat {
                     mode,
                     narrowing,
-                    workspace,
                     root_dir,
                 };
                 Self::Chat { chat }
@@ -257,16 +241,12 @@ impl StoredKind {
                 let StoredChat {
                     mode,
                     narrowing,
-                    workspace,
                     root_dir,
                 } = chat;
-                let workspace =
-                    workspace.map(|RanIn { id, name, branch }| WorkspaceRef { id, name, branch });
                 RemovedKind::Chat {
                     chat: Box::new(KeptChat {
                         mode,
                         narrowing,
-                        workspace,
                         root_dir,
                     }),
                 }

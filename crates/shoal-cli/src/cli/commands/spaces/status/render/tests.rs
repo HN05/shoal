@@ -41,7 +41,7 @@ fn workspace_view() -> StatusView {
         leftovers: Vec::new(),
         sync: None,
         changed_on_both_sides: None,
-        chats: Vec::new(),
+        readers: Vec::new(),
     })))
 }
 
@@ -315,34 +315,37 @@ fn a_workspace_names_the_spaces_around_it() {
         {"id": "c1", "name": "docs", "worktree": {"branch": "docs"}},
         {"id": "c2", "name": "Review"},
     ]));
-    status.chats = from(json!([
+    status.readers = from(json!([
         {"id": "h1", "name": "Ask"},
         {"id": "h2", "name": "Read"},
+    ]));
+    status.workspace.reads = from(json!([
+        {"id": "d", "number": 4, "name": "docs", "path": "/work/docs"},
     ]));
     let text = shown(&view);
     assert_eq!(field(&text, "Base workspace:"), Some("api"));
     assert_eq!(field(&text, "Stacked workspaces:"), Some("ui (ui-part)"));
     assert_eq!(field(&text, "Parent space:"), Some("Plan (chat)"));
     assert_eq!(field(&text, "Child spaces:"), Some("docs, Review (chat)"));
-    assert_eq!(field(&text, "Chats:"), Some("Ask, Read"));
+    assert_eq!(field(&text, "Readers:"), Some("Ask, Read"));
+    assert_eq!(field(&text, "Reads:"), Some("docs"));
 }
 
 #[test]
-fn a_chat_shows_its_agent_mode_and_workspace_without_a_worktree_s_sections() {
+fn a_chat_shows_its_agent_mode_and_reads_without_a_worktree_s_sections() {
     let mut view = chat_view();
     let chat = chat_space(&mut view);
     chat.agent = Some(from(json!("claude")));
-    chat.workdir = from(json!({
-        "kind": "worktree", "path": "/work/fix-login",
-        "workspace": {"id": "ws-7", "name": "fix-login", "branch": "fix-login"},
-    }));
+    chat.reads = from(json!([
+        {"id": "ws-7", "number": 7, "name": "fix-login", "path": "/work/fix-login"},
+    ]));
     let text = shown(&view);
     let heading = text.lines().next().unwrap_or_default();
     assert!(heading.starts_with("notes  "), "{text}");
     assert_eq!(field(&text, "Number:"), Some("8"));
     assert_eq!(field(&text, "Agent:"), Some("claude"));
     assert_eq!(field(&text, "Mode:"), Some("plan"));
-    assert_eq!(field(&text, "Workspace:"), Some("fix-login"));
+    assert_eq!(field(&text, "Reads:"), Some("fix-login"));
     assert_eq!(field(&text, "Holds:"), Some("0"));
     let worktree_sections = [
         "Path:",
@@ -1012,7 +1015,6 @@ fn status_names_each_cleanup_reason() {
         CleanupReason::WaitingThread,
         CleanupReason::PrProposal,
         CleanupReason::PushRequest,
-        CleanupReason::ChatRunning,
         CleanupReason::Converting,
         CleanupReason::MergeRuns,
         CleanupReason::QueuedAgent,
@@ -1057,7 +1059,6 @@ fn status_names_each_cleanup_reason() {
             "Thread waiting for its holder",
             "PR proposal waiting for approval",
             "Push waiting for approval",
-            "Chat running",
             "Agent restarting after a conversion",
             "Waiting for CI runs of the merge",
             "Queued agent",

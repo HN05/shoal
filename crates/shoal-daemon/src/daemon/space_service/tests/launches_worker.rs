@@ -187,7 +187,7 @@ async fn a_creation_check_passes_a_workspace_with_a_stopped_agent() {
 }
 
 #[tokio::test]
-async fn a_chat_in_the_worktree_replaces_nothing() {
+async fn a_chat_with_in_is_refused_and_replaces_nothing() {
     let (temp, manager) = manager().await;
     let (workspace, stopped) = stopped_workspace(&manager, &temp).await;
     let launch = Launch {
@@ -207,7 +207,7 @@ async fn a_chat_in_the_worktree_replaces_nothing() {
         .and_then(LaunchAnswer::launched);
 
     let refused = format!("{:#}", refused.expect_err("a chat replaced the agent"));
-    assert!(refused.contains("--replace"), "{refused}");
+    assert!(refused.contains("--read"), "{refused}");
     assert!(kept(&manager, &stopped).await);
 }
 

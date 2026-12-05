@@ -30,22 +30,22 @@ impl Manager {
         };
         let chat = self
             .spaces
-            .start_new_chat(&**self, Some(repository), None, new)
+            .start_new_chat(&**self, Some(repository), new)
             .await?;
         self.run_chat_agent(chat, origin).await
     }
 
-    /// [`Self::start_chat`] in the worktree of the workspace `workspace`
-    /// names, which must be ready, in the workspace's repository.
+    /// [`Self::start_chat`] in the repository of the workspace `workspace`
+    /// names, which must be ready, as a reader of its worktree.
     #[cfg(test)]
-    pub async fn start_chat_in_workspace(
+    pub async fn start_reader(
         self: &std::sync::Arc<Self>,
         workspace: &SpaceSelector,
         name: SpaceName,
         agent: crate::agent::Agent,
         origin: Option<crate::sessions::Origin>,
     ) -> Result<Space> {
-        let workspace = self.spaces.chat_workspace(&**self, workspace).await?;
+        let workspace = self.spaces.readable_worktree(&**self, workspace).await?;
         let new = NewChat {
             pooled: None,
             disposable: false,
@@ -58,10 +58,9 @@ impl Manager {
             parent: None,
         };
         let repository = Some(workspace.repository_id().clone());
-        let chat = (self
-            .spaces
-            .record_new_chat(&**self, repository, Some(&workspace), new))
-        .await?;
+        let mut chat = (self.spaces.record_new_chat(&**self, repository, new)).await?;
+        let read = [SpaceSelector::id(&workspace.id)];
+        chat.reads = self.spaces.read(&**self, &chat.id, &read).await?;
         self.run_chat_agent(chat, origin).await
     }
 

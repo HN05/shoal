@@ -91,8 +91,8 @@ fn a_chats_agent_stops_and_resumes_a_chat_below() {
 }
 
 /// Stopping a space stops the chats below it, of a workspace or of a chat,
-/// unless `--skip-children`; a chat in a workspace's worktree is not below
-/// it.
+/// unless `--skip-children`; a chat that reads a workspace's worktree is not
+/// below it.
 #[test]
 fn stopping_a_space_stops_the_chats_below_it() {
     let fixture = Fixture::new();
@@ -101,7 +101,7 @@ fn stopping_a_space_stops_the_chats_below_it() {
         ("below", serde_json::json!({"parent": "parent"})),
         ("under", serde_json::json!({"parent": "below"})),
         ("beside", serde_json::json!({"parent": "parent"})),
-        ("inside", serde_json::json!({"workspace": "parent"})),
+        ("inside", serde_json::json!({"read": "parent"})),
     ]
     .map(|(name, placement)| SleepingChat::start(&fixture, name, placement));
     let running = || ["below", "under", "beside", "inside"].map(|name| chat_runs(&fixture, name));
@@ -235,13 +235,13 @@ struct SleepingChat(std::process::Child);
 
 impl SleepingChat {
     /// Start the chat `name`, placed below the space `placement`'s `parent`
-    /// names, or in the worktree of the one its `workspace` names.
+    /// names, or reading the worktree of the one its `read` names.
     fn start(fixture: &Fixture, name: &str, placement: Value) -> Self {
         let mut args = Vec::new();
         for (key, space) in placement.as_object().unwrap() {
             let flag = match key.as_str() {
                 "parent" => "--parent",
-                _ => "--in",
+                _ => "--read",
             };
             args.extend([flag.to_owned(), fixture.id(space.as_str().unwrap())]);
         }

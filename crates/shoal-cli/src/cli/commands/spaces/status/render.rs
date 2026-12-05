@@ -79,9 +79,12 @@ fn render_workspace(out: &mut Text, status: &WorktreeStatus, palette: Palette, n
     }
     base::render(out, workspace);
     create::render(out, &workspace.parent, &workspace.children);
-    if !status.chats.is_empty() {
-        let chats: Vec<_> = status.chats.iter().map(|chat| chat.name.as_str()).collect();
-        writeln!(out, "Chats:         {}", chats.join(", "));
+    render_reads(out, workspace);
+    if !status.readers.is_empty() {
+        let readers: Vec<_> = (status.readers.iter())
+            .map(|space| space.name.as_str())
+            .collect();
+        writeln!(out, "Readers:       {}", readers.join(", "));
     }
     let setup = match (workspace.setup_skipped, status.setup_finished) {
         (true, _) => "skipped".to_owned(),
@@ -172,9 +175,7 @@ fn render_chat(out: &mut Text, chat: &Space, palette: Palette, now: UnixTime) {
         writeln!(out, "Agent:         {agent}");
     }
     writeln!(out, "Mode:          {}", chat.agent_mode());
-    if let Some(workspace) = chat.workdir.workspace() {
-        writeln!(out, "Workspace:     {}", workspace.name);
-    }
+    render_reads(out, chat);
     render_disposable(out, chat.disposable);
     if chat.space_state.agent.runs() {
         render_agent_state(out, chat, now);
@@ -194,6 +195,16 @@ fn task_text(space: &Space, task: SpaceTask, palette: Palette) -> String {
     writeln!(text, "Number:        {}", space.number);
     writeln!(text, "Task:          {}", task.label());
     text.into_string()
+}
+
+/// The worktrees the space reads, each by its space's name.
+fn render_reads<R: RepositoryPart>(out: &mut Text, space: &Space<R>) {
+    if !space.reads.is_empty() {
+        let reads: Vec<_> = (space.reads.iter())
+            .map(|read| read.name.as_str())
+            .collect();
+        writeln!(out, "Reads:         {}", reads.join(", "));
+    }
 }
 
 fn render_disposable(out: &mut Text, disposable: bool) {

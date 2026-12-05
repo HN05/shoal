@@ -26,11 +26,6 @@ pub async fn records(paths: &CommandPaths, selector: &SpaceSelector) -> Result<H
     {
         Ok(workspace) => Ok(HomeRecords::Workspace(workspace)),
         Err(chat) => {
-            let workspace = chat
-                .workdir
-                .workspace()
-                .and_then(|workspace| spaces.find(&SpaceSelector::id(&workspace.id)))
-                .and_then(|space| space.to_workspace());
             let repository = match chat.repository_id() {
                 Some(id) => Some(
                     (crate::client::repositories::list(paths).await?.into_iter())
@@ -39,11 +34,7 @@ pub async fn records(paths: &CommandPaths, selector: &SpaceSelector) -> Result<H
                 ),
                 None => None,
             };
-            Ok(HomeRecords::Chat {
-                chat,
-                repository,
-                workspace,
-            })
+            Ok(HomeRecords::Chat { chat, repository })
         }
     }
 }

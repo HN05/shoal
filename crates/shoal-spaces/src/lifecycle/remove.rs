@@ -560,11 +560,10 @@ impl Spaces {
         Ok(())
     }
 
-    /// Those below it, or for a conversion, which keeps them, the chats in
-    /// its worktree.
+    /// Those below it; none for a conversion, which keeps them.
     async fn taken_with(&self, id: &SpaceId, removal: Removal<'_>) -> Result<Vec<SpaceRef>> {
         match removal.converts() {
-            true => self.chats_in(id).await,
+            true => Ok(Vec::new()),
             false => self.taken_first(id).await,
         }
     }
@@ -733,8 +732,7 @@ impl Spaces {
     /// Removes each after those below it and returns their names in that
     /// order. The first that fails stops the rest and retains the parent, so
     /// no space outlives its parent. Each reservation refuses children below
-    /// its space and chats in its worktree, so none appears in one whose
-    /// children were listed.
+    /// its space, so none appears in one whose children were listed.
     async fn remove_children(
         &self,
         daemon: &dyn Daemon,

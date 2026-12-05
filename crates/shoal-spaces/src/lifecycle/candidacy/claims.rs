@@ -44,7 +44,6 @@ pub fn verdict(claim: &Claim, rule: Rule, state: &SpaceState) -> Verdict {
         | Claim::WaitingThread
         | Claim::PrProposal
         | Claim::PushRequest
-        | Claim::ChatRunning
         | Claim::Converting
         | Claim::MergeRuns
         | Claim::QueuedAgent => Retention::of(claim).map_or(Verdict::Ignored, |retention| {

@@ -59,8 +59,7 @@
           ],
           "summary": "found it"
         }
-      },
-      "within_id": "w"
+      }
     },
     "execution": "e1",
     "hook_failure": "the hook failed",

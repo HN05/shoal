@@ -140,7 +140,7 @@ async fn a_chats_agent_lists_and_deletes_its_own_chats_files() {
 }
 
 #[tokio::test]
-async fn a_chat_adds_the_files_of_the_workspace_it_runs_in() {
+async fn a_reader_adds_the_files_of_a_workspace_it_reads() {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
     let repo = manager
@@ -166,11 +166,16 @@ async fn a_chat_adds_the_files_of_the_workspace_it_runs_in() {
     let within = SpaceSelector::id(&workspace.id);
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, None, Some(&within), new)
+        .start_new_chat(&*manager, Some(repo.id.clone().into()), new)
         .await
         .unwrap();
+    (manager
+        .spaces
+        .read(&*manager, &chat.id, std::slice::from_ref(&within)))
+    .await
+    .unwrap();
     let token = manager.spaces.chat_scope(&chat.id).await.unwrap();
-    // The chat only reads the workspace, which its scope does not reach.
+    // The reader only reads the workspace, which its scope does not reach.
     let mut method = crate::protocol::Operation::File(FileMethod::AddFilesFrom {
         space: within,
         to: SpaceSelector::id(&chat.id),

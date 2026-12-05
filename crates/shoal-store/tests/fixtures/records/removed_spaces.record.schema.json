@@ -1137,32 +1137,6 @@
       ],
       "type": "string"
     },
-    "RanIn": {
-      "properties": {
-        "branch": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/BranchName"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "id": {
-          "$ref": "#/$defs/SpaceId"
-        },
-        "name": {
-          "$ref": "#/$defs/SpaceName"
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "branch"
-      ],
-      "type": "object"
-    },
     "Record": {
       "properties": {
         "agent": {
@@ -1609,16 +1583,6 @@
           "type": [
             "string",
             "null"
-          ]
-        },
-        "workspace": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/RanIn"
-            },
-            {
-              "type": "null"
-            }
           ]
         }
       },

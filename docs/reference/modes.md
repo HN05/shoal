@@ -72,10 +72,9 @@ alone decides the kind of space the agent starts in. A flag that kind of space
 cannot use is refused. `worker` always starts in a workspace, and config that
 gives it another kind is refused.
 
-With `--in`, the mode's kind decides the agent's role in the existing
-workspace. A mode that starts in a workspace starts the workspace's own agent.
-A mode that starts in a chat starts a chat in its worktree. A mode without a
-repository is refused.
+With `--in`, the mode starts the existing workspace's own agent, and must
+start in a workspace. A mode that starts in a chat is refused and names
+`--read`, which starts a new space that reads the workspace.
 
 `--permission KEY=VALUE` gives the new agent a permission, as
 [giving permissions](#give-an-agent-permissions) says.

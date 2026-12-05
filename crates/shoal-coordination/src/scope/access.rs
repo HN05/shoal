@@ -300,9 +300,9 @@ impl Coordination {
 
     /// The spaces `caller` sees, running or stopped: those its scope
     /// reaches, its own first, since scoped commands without a target act
-    /// on the first one, and for a chat in a workspace's worktree that
-    /// workspace too, last, after the spaces an approval of its command let
-    /// it reach; every space for an unscoped caller.
+    /// on the first one, and the spaces whose worktrees its space reads,
+    /// last, after the spaces an approval of its command let it reach;
+    /// every space for an unscoped caller.
     pub async fn visible_spaces(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Space>> {
         let root = self.reach_root(daemon, caller).await?;
         let mut spaces = daemon.spaces().spaces_within(root.as_ref()).await?;
@@ -310,8 +310,10 @@ impl Coordination {
             for granted in caller.granted_reach() {
                 spaces.extend(daemon.spaces().spaces_within(Some(granted)).await?);
             }
-            if let Some(home) = daemon.spaces().chat_home(root).await? {
-                spaces.push(daemon.spaces().space_by_id(&home).await?);
+            for read in daemon.spaces().read_spaces(root).await? {
+                if !spaces.iter().any(|space| space.id == read) {
+                    spaces.push(daemon.spaces().space_by_id(&read).await?);
+                }
             }
         }
         // Its own first even where its scope reaches every space.

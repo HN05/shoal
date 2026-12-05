@@ -39,7 +39,7 @@ pub(crate) fn samples() -> Vec<Pending> {
     let mut samples = vec![
         json!({
             "mode": "worker",
-            "chat": {"scope_token": "token", "id": "c", "within_id": "w",
+            "chat": {"scope_token": "token", "id": "c",
                 "root_dir": "/home/user", "mode": "chat", "narrowing": every_permission(),
                 "space_completion": {"record": {"head": "a".repeat(40), "cleanup": true,
                     "integrated": true, "results": [{"id": 3, "name": "report.md"}],

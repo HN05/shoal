@@ -24,8 +24,6 @@ use crate::{
 
 pub enum Home<'a> {
     Checkout(RepositoryId),
-    /// A chat in the worktree of a ready workspace, in its repository.
-    Worktree(SpaceSelector),
     Root,
     /// A new workspace, or the one on its branch, its PR head or the record
     /// it names.
@@ -62,7 +60,7 @@ impl Home<'_> {
     /// Whether the start opens a worktree of its own here.
     pub(super) fn opens_worktree(&self) -> bool {
         match self {
-            Self::Checkout(_) | Self::Worktree(_) | Self::Root => false,
+            Self::Checkout(_) | Self::Root => false,
             Self::Opening(..) | Self::Child(..) => true,
         }
     }
@@ -102,9 +100,6 @@ impl Spaces {
     ) -> Result<Option<RepositoryId>> {
         Ok(match home {
             Home::Checkout(repository) | Home::Child(repository, _) => Some(repository.clone()),
-            Home::Worktree(workspace) => {
-                Some(self.chat_workspace(daemon, workspace).await?.repository.id)
-            }
             Home::Root => None,
             Home::Opening(repository, _) => Some(
                 daemon
@@ -166,10 +161,6 @@ impl Spaces {
         mode: &ModeName,
     ) -> Result<Option<SpaceName>> {
         let name = match home {
-            Home::Worktree(workspace) => {
-                let workspace = self.chat_workspace(daemon, workspace).await?;
-                ChatHome::Workspace(&workspace).chat_name(mode)
-            }
             Home::Checkout(repository) => {
                 let repository = daemon
                     .repositories()
@@ -252,11 +243,7 @@ impl Spaces {
             disposable,
             pooled,
         };
-        let (repository, workspace) = match home {
-            Home::Worktree(workspace) => (None, Some(workspace)),
-            _ => (repository, None),
-        };
-        let chat = (self.start_new_chat(daemon, repository, workspace, new)).await?;
+        let chat = (self.start_new_chat(daemon, repository, new)).await?;
         Ok(Recorded {
             space: chat,
             reused: false,

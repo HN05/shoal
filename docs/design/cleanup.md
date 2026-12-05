@@ -91,7 +91,7 @@ withdraws the completion.
 The daemon runs `hooks.post_done` after it persists the completion and before
 cleanup. The hook comes from the normal config layers and receives the space's
 hook identity and the keep or cleanup choice. It runs where the space's agent
-works: a workspace's worktree, or the worktree or checkout a chat runs in. A
+works: a workspace's worktree, or the checkout a chat runs in. A
 chat without a repository runs the global config's hook in `root_dir`.
 
 The hook is bounded in time and excludes lifecycle and permit changes. A

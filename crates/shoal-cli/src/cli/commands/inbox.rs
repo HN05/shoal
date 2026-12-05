@@ -158,7 +158,7 @@ impl Inbox {
                     (repository, None),
                     item.mode(),
                     (item.text(&self.home), None),
-                    (note(&self.chats, item), Some(Style::Muted)),
+                    (item.note(), Some(Style::Muted)),
                 ]
             })
             .collect();
@@ -212,15 +212,6 @@ fn repository_of<'a>(
             chat.and_then(|chat| chat.repository_id())
         })
         .or_else(|| item.repository_id())
-}
-
-fn note(chats: &[Space], item: &Item) -> String {
-    let space = item.space_id();
-    let place = (chats.iter().find(|chat| Some(&chat.id) == space))
-        .and_then(|chat| chat.workdir.workspace())
-        .map(|workspace| format!("in {}", workspace.name));
-    let note = Some(item.note()).filter(|note| !note.is_empty());
-    place.into_iter().chain(note).collect::<Vec<_>>().join("; ")
 }
 
 fn decision_items(

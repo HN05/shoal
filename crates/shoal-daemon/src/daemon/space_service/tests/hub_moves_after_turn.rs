@@ -47,23 +47,6 @@ async fn a_move_waits_for_the_turn_of_the_agent_it_would_stop() {
             .create_child(&*manager, &below, "child".into(), None, Default::default()))
         .await
         .unwrap();
-    // A chat in the worker's worktree goes with it.
-    let notes = crate::daemon::chats::NewChat {
-        pooled: None,
-        disposable: false,
-        priority: None,
-        name: "notes".into(),
-        agent: "claude".into(),
-        mode: "chat".into(),
-        narrowing: Default::default(),
-        origin: None,
-        parent: Some(worker.id.clone()),
-    };
-    let chat = (manager
-        .spaces
-        .start_new_chat(&*manager, None, Some(&below), notes))
-    .await
-    .unwrap();
     let stops = async |caller: &SpaceId, order: &MoveOrder| {
         let caller = Caller::of_space(caller.clone());
         manager
@@ -74,7 +57,6 @@ async fn a_move_waits_for_the_turn_of_the_agent_it_would_stop() {
     };
 
     assert!(stops(&worker.id, &order(&[&worker.id], false)).await);
-    assert!(stops(&chat.id, &order(&[&worker.id], false)).await);
     assert!(!stops(&worker.id, &order(&[&child.id], false)).await);
     assert!(!stops(&worker.id, &order(&[&worker.id], true)).await);
 }

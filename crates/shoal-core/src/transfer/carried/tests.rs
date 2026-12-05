@@ -2,64 +2,50 @@ use super::*;
 use crate::transfer::{ManifestExt, PackagedSpaceExt};
 use shoal_ids::agent_session_ids::AgentSessionId;
 
-/// Where the space `id` sits: below `parent`, in the worktree of
-/// `worktree`.
-fn placed(id: &str, parent: Option<&str>, worktree: Option<&str>) -> Ids {
-    (
-        id.into(),
-        parent.map(SpaceId::from),
-        worktree.map(SpaceId::from),
-    )
-}
+/// A space's ID with that of its parent.
+type Ids = (SpaceId, Option<SpaceId>);
 
-/// A space's ID with those of its parent and of the workspace whose
-/// worktree it works in.
-type Ids = (SpaceId, Option<SpaceId>, Option<SpaceId>);
+/// Where the space `id` sits: below `parent`.
+fn placed(id: &str, parent: Option<&str>) -> Ids {
+    (id.into(), parent.map(SpaceId::from))
+}
 
 /// The IDs [`carried_spaces`] carries with `w1` among `spaces`.
 fn carried_with_w1(spaces: &[Ids], carrying: &Carrying) -> Vec<String> {
     let placed: Vec<Placed<'_>> = (spaces.iter())
-        .map(|(id, parent, worktree)| Placed {
+        .map(|(id, parent)| Placed {
             id,
             parent: parent.as_ref(),
-            worktree: worktree.as_ref(),
         })
         .collect();
     let carried = carried_spaces(&placed, &"w1".into(), carrying);
     carried.iter().map(|id| id.as_str().to_owned()).collect()
 }
 
-/// A tree below `w1`, each space listed before the spaces it waits for.
+/// A tree below `w1`, each space listed before its parent.
 fn tree() -> Vec<Ids> {
     vec![
-        // Below a chat it carries, and in the worktree of a workspace
-        // below it, listed before both.
-        placed("grandchild", Some("reading"), Some("w2")),
-        // In its worktree, below a space that stays.
-        placed("reading", Some("elsewhere"), Some("w1")),
-        placed("w3", Some("w2"), None),
-        placed("w2", Some("w1"), None),
-        placed("chat", Some("w1"), None),
-        placed("other", None, None),
+        placed("grandchild", Some("chat")),
+        placed("w3", Some("w2")),
+        placed("w2", Some("w1")),
+        placed("chat", Some("w1")),
+        placed("other", None),
     ]
 }
 
 #[test]
-fn a_space_carries_every_space_below_it_and_in_its_worktrees_parents_first() {
+fn a_space_carries_every_space_below_it_parents_first() {
     let carried = carried_with_w1(&tree(), &Carrying::Subtree);
-
-    assert_eq!(carried, ["reading", "w2", "grandchild", "w3", "chat"]);
+    assert_eq!(carried, ["w2", "w3", "chat", "grandchild"]);
 }
 
 #[test]
-fn a_selection_carries_only_its_spaces_and_those_in_their_worktrees() {
+fn a_selection_carries_only_its_spaces() {
     let selected = Carrying::Selected(vec!["w2".into(), "w3".into()]);
-    let carried = carried_with_w1(&tree(), &selected);
-    assert_eq!(carried, ["reading", "w2", "grandchild", "w3"]);
-
+    assert_eq!(carried_with_w1(&tree(), &selected), ["w2", "w3"]);
     // A selected space below one that stays stays with it.
     let below_staying = Carrying::Selected(vec!["w3".into()]);
-    assert_eq!(carried_with_w1(&tree(), &below_staying), ["reading"]);
+    assert!(carried_with_w1(&tree(), &below_staying).is_empty());
 }
 
 #[test]

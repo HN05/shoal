@@ -12,7 +12,7 @@ use shoal_store::among::Among;
 use crate::daemon::Records;
 
 /// The claims the records make on the spaces a read covers, other than
-/// those that read the spaces above and the chats within.
+/// those that read the spaces above.
 pub(super) struct Claims {
     task: HashSet<SpaceId>,
     held: HashSet<SpaceId>,
@@ -25,25 +25,13 @@ pub(super) struct Claims {
     pr_watch: HashSet<SpaceId>,
     issue: HashSet<SpaceId>,
     leases: HashMap<SpaceId, HeldLeases>,
-    /// Of the spaces `around` covers, as its chats' claims read them.
-    executions: Executions,
-}
-
-/// The spaces with any execution, and those of them where a command runs.
-struct Executions {
-    any: HashSet<SpaceId>,
-    commands: HashSet<SpaceId>,
+    /// Those where a command runs.
+    running_commands: HashSet<SpaceId>,
 }
 
 impl Claims {
-    /// The claims on the spaces `among` covers, with the executions of the
-    /// spaces `around` covers.
-    pub(super) fn read(
-        db: &Connection,
-        records: &dyn Records,
-        among: &Among,
-        around: &Among,
-    ) -> Result<Self> {
+    /// The claims on the spaces `among` covers.
+    pub(super) fn read(db: &Connection, records: &dyn Records, among: &Among) -> Result<Self> {
         let links = records.links();
         Ok(Self {
             task: crate::tasks::with_task_among(db, among)?,
@@ -57,12 +45,11 @@ impl Claims {
             pr_watch: links.watching_prs(db, among)?,
             issue: links.with_assigned_issues(db, among)?,
             leases: records.leases().held_leases(db, among)?,
-            executions: Executions::read(db, around)?,
+            running_commands: running_commands(db, among)?,
         })
     }
 
-    /// The claims on the space `id`, with none that reads the spaces above
-    /// or the chats within.
+    /// The claims on the space `id`, with none that reads the spaces above.
     pub(super) fn of(&self, id: &SpaceId) -> ClaimRecords {
         ClaimRecords {
             task: self.task.contains(id),
@@ -75,33 +62,19 @@ impl Claims {
             queued_launch: self.queued_launch.contains(id),
             pr_watch: self.pr_watch.contains(id),
             issue: self.issue.contains(id),
-            running_commands: self.executions.commands.contains(id),
+            running_commands: self.running_commands.contains(id),
             leases: self.leases.get(id).copied().unwrap_or_default(),
             ..ClaimRecords::default()
         }
     }
-
-    /// Whether the space `id` records any execution.
-    pub(super) fn executes(&self, id: &SpaceId) -> bool {
-        self.executions.any.contains(id)
-    }
 }
 
-impl Executions {
-    fn read(db: &Connection, among: &Among) -> Result<Self> {
-        let executions = shoal_store::executions_among(db, among)?;
-        let commands = executions
-            .iter()
-            .filter(|execution| execution.agent.is_none());
-        Ok(Self {
-            commands: commands
-                .map(|execution| execution.space_id.clone())
-                .collect(),
-            any: (executions.into_iter())
-                .map(|execution| execution.space_id)
-                .collect(),
-        })
-    }
+/// The spaces `among` covers where a command runs.
+fn running_commands(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+    Ok((shoal_store::executions_among(db, among)?.into_iter())
+        .filter(|execution| execution.agent.is_none())
+        .map(|execution| execution.space_id)
+        .collect())
 }
 
 /// The spaces whose conversion waits to restart their agent in the new

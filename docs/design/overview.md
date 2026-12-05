@@ -22,8 +22,10 @@ substantial data of its runs behind. [Cleanup](cleanup.md) says how.
 - A **workspace** is a space with a Git worktree of its own, usually on a
   branch of its own.
 - A **chat** is a space without a worktree of its own. It runs in a
-  repository's registered checkout, in a workspace's worktree, or without a
-  repository, as [Chats](chats.md) says.
+  repository's registered checkout, or without a repository, as
+  [Chats](chats.md) says.
+- A space **reads** another's worktree when its agent tool gets that
+  worktree as a readable directory, as [Readers](spaces.md#readers) says.
 - A caller's **scope** is the spaces it may act on: its own space and the
   spaces below it. The [`control_any_space`](permissions.md#reaching-any-space)
   permission extends it to every space. Only the user's own terminal is

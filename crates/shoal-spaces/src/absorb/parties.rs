@@ -5,7 +5,6 @@ use crate::daemon::Daemon;
 use crate::scope::Requester;
 use anyhow::{Context as _, Result, ensure};
 use shoal_daemon_base::workspace_heads::current_head;
-use shoal_ids::space_ids::SpaceId;
 
 use super::{code::Folded, records::TakenOver};
 use crate::{
@@ -25,14 +24,8 @@ pub(super) struct Parties {
     pub(super) target: Space,
     pub(super) into: Space,
     pub(super) code: Code,
-    /// The target, or a chat in its worktree, is not done, and the request
-    /// forces the absorb.
+    /// The target is not done, and the request forces the absorb.
     pub(super) forced: bool,
-    /// The chats in the target's worktree, which go with it.
-    pub(super) chats: Vec<SpaceRef>,
-    /// Every space the target's removal takes with it once the spaces below
-    /// it moved up: those chats and what their removal takes.
-    pub(super) going: Vec<SpaceId>,
     /// The user holds the target and the caller may release the hold.
     pub(super) release_holds: bool,
 }
@@ -83,27 +76,24 @@ impl Spaces {
         let into = self
             .absorber(&target, request.into.as_ref(), caller)
             .await?;
-        let chats = self.chats_in(&target.id).await?;
-        let going = self.going_with(&chats).await?;
-        self.ensure_outside(&target, &into, &going).await?;
-        let forced = self.ensure_done(&target, &chats, request.force).await?;
+        self.ensure_outside(&target, &into).await?;
+        let forced = self.ensure_done(&target, request.force).await?;
         self.ensure_settled(&target, &into).await?;
         let code = self.code_of(daemon, &target, &into, request.force).await?;
-        let release_holds = self.absorb_holds(daemon, &target, &going, caller).await?;
+        let release_holds = self.absorb_holds(daemon, &target, caller).await?;
         Ok(Parties {
             target,
             into,
             code,
             forced,
-            chats,
-            going,
             release_holds,
         })
     }
 
     /// Read before the work moves: the target's files, which moved or its
     /// checkpoint keeps, the commits of a detached HEAD, which a forced
-    /// absorb leaves behind, and the spaces that go with it.
+    /// absorb leaves behind. The spaces below it move up, so none goes with
+    /// it.
     pub(super) async fn removal_consent(&self, parties: &Parties) -> Result<UnsavedWork> {
         let detached_head = match parties.target.to_workspace() {
             Some(target) if target.branch().is_none() => Some(current_head(&target).await?),
@@ -113,7 +103,7 @@ impl Spaces {
             files: true,
             detached_head,
             files_restorable: true,
-            children: Some(parties.going.clone()),
+            children: Some(Vec::new()),
         })
     }
 
@@ -133,17 +123,13 @@ impl Spaces {
         done
     }
 
-    /// A forced absorb takes them as they are.
+    /// A forced absorb takes the target as it is.
     pub(super) async fn stop_absorbed(&self, daemon: &dyn Daemon, parties: &Parties) -> Result<()> {
-        let spaces =
-            std::iter::once(&parties.target.id).chain(parties.chats.iter().map(|chat| &chat.id));
-        for id in spaces {
-            let selector = SpaceSelector::id(id);
-            (daemon
-                .agents()
-                .stop_space_manually(&selector, false, QueuedLaunches::Cancel))
-            .await?;
-        }
+        let selector = SpaceSelector::id(&parties.target.id);
+        (daemon
+            .agents()
+            .stop_space_manually(&selector, false, QueuedLaunches::Cancel))
+        .await?;
         Ok(())
     }
 
@@ -171,24 +157,13 @@ impl Spaces {
         }
     }
 
-    /// Walks them as the shared removal does.
-    async fn going_with(&self, chats: &[SpaceRef]) -> Result<Vec<SpaceId>> {
-        let mut going = Vec::new();
-        for chat in chats {
-            going.push(chat.id.clone());
-            let taken = self.spaces_taken_with(&chat.id).await?;
-            going.extend(taken.into_iter().map(|space| space.id));
-        }
-        Ok(going)
-    }
-
-    /// Refuses absorbing the target into itself, a space below it, or one of
-    /// the spaces `going` with it, which the absorb moves or removes.
-    async fn ensure_outside(&self, target: &Space, into: &Space, going: &[SpaceId]) -> Result<()> {
-        let inside = self.within_subtree(&target.id, &into.id).await? || going.contains(&into.id);
+    /// Refuses absorbing the target into itself or a space below it, which
+    /// the absorb removes or moves.
+    async fn ensure_outside(&self, target: &Space, into: &Space) -> Result<()> {
+        let inside = self.within_subtree(&target.id, &into.id).await?;
         ensure!(
             !inside,
-            "{} is {} or goes with it, which absorbing it moves or removes; name another space with --into",
+            "{} is {} or below it, which absorbing it removes or moves; name another space with --into",
             into.label(),
             target.label()
         );
@@ -206,25 +181,15 @@ impl Spaces {
         Ok(())
     }
 
-    /// Forced when the target, or one of the `chats` in its worktree, is not
-    /// done, which only `force` absorbs.
-    async fn ensure_done(&self, target: &Space, chats: &[SpaceRef], force: bool) -> Result<bool> {
-        let mut undone = Vec::new();
-        if !self.done_at_head(target).await? {
-            undone.push(target.label());
-        }
-        for chat in chats {
-            if self.completion(&chat.id).await?.is_none() {
-                undone.push(format!("chat {} in its worktree", chat.name));
-            }
-        }
-        if undone.is_empty() {
+    /// Forced when the target is not done, which only `force` absorbs.
+    async fn ensure_done(&self, target: &Space, force: bool) -> Result<bool> {
+        if self.done_at_head(target).await? {
             return Ok(false);
         }
         ensure!(
             force,
-            "not done: {}; finish the work with shoal done first, or pass --force to stop its agents and absorb it as it is",
-            undone.join(", ")
+            "not done: {}; finish the work with shoal done first, or pass --force to stop its agent and absorb it as it is",
+            target.label()
         );
         Ok(true)
     }
@@ -288,28 +253,24 @@ impl Spaces {
         Ok(commits > 0 || !git::status::porcelain(path).await?.is_empty())
     }
 
-    /// The removal takes the spaces `going` with the target. A scoped
-    /// `caller` may release only as its `user_holds` permission allows,
-    /// asked before anything moves.
+    /// A scoped `caller` may release only as its `user_holds` permission
+    /// allows, asked before anything moves.
     async fn absorb_holds(
         &self,
         daemon: &dyn Daemon,
         target: &Space,
-        going: &[SpaceId],
         caller: &Caller,
     ) -> Result<bool> {
         if caller.removes_over_holds() {
             return Ok(true);
         }
-        for id in std::iter::once(&target.id).chain(going) {
-            if self.user_holds(id).await? {
-                daemon
-                    .coordination()
-                    .authorize_taking_holds(daemon.coordination_daemon(), caller, target, true)
-                    .await?;
-                return Ok(true);
-            }
+        if !self.user_holds(&target.id).await? {
+            return Ok(false);
         }
-        Ok(false)
+        daemon
+            .coordination()
+            .authorize_taking_holds(daemon.coordination_daemon(), caller, target, true)
+            .await?;
+        Ok(true)
     }
 }

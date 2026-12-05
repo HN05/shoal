@@ -172,13 +172,6 @@ impl Spaces {
             }
         };
         self.ensure_not_converting(&chat.id, &chat.name).await?;
-        if let Some(workspace) = chat.workdir.workspace() {
-            bail!(
-                "chat {} runs in the worktree of {}, which stays that workspace's; start a chat in the checkout to convert",
-                chat.name,
-                workspace.name
-            );
-        }
         ensure!(
             chat.repository_id().is_some(),
             "chat {} has no repository to make a workspace in",

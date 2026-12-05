@@ -6,7 +6,7 @@ the reasons.
 
 ## Start a chat
 
-`shoal start [repository | --in [WORKSPACE]] --mode NAME [--permission KEY=VALUE]... [--issue [ISSUE]] [--parent SPACE] [--agent NAME] [--name NAME] [--here] [-- ARGS]`
+`shoal start [repository] [--read SPACE]... --mode NAME [--permission KEY=VALUE]... [--issue [ISSUE]] [--parent SPACE] [--agent NAME] [--name NAME] [--here] [-- ARGS]`
 starts a chat when the [mode](modes.md) sets `worktree = false`, as `chat`,
 `plan` and `coordinate` do. A chat is a conversation with an agent about a
 repository. The agent discusses the repository, its issues and plans, or
@@ -224,63 +224,13 @@ While the chat is stopped otherwise, their events go on up, to you at the top.
 When it is removed before receiving their events, you receive the alerts they
 stand for.
 
-## Chat in a workspace's worktree
+## Read a workspace's worktree
 
-`shoal start --in [WORKSPACE]` in a mode that sets `worktree = false`, such as
-`-m chat`, starts the chat in a ready workspace's worktree instead of the
-checkout. The chat debugs, audits or reviews the workspace's work, committed
-and uncommitted, whatever the workspace's own agent is doing. In a mode that
-starts in a workspace, `--in` starts [the workspace's own agent](agents.md#start-a-workspaces-own-agent)
-instead.
-
-The workspace is the one named, else the current one, else one a picker of
-the ready workspaces offers. A workspace that is not ready, or whose worktree
-is missing, is refused. The chat's repository is the workspace's, and its
-default name is `<workspace name> chat`.
-
-### What the chat is
-
-The chat is not the workspace's agent. It runs as any chat does, with its own
-identity, scope, `TMPDIR` and alerts. It has none of the workspace's scope,
-`[env]` or leases.
-
-The chat is not below the workspace. It goes below the space of the agent that
-started it, if any. Such an agent names only its own workspace or one below
-it.
-
-Its scope also reads the workspace, such as its status, diff, links and CI
-runs, and refuses changes to it.
-
-Its facts describe a chat in a worktree. They name the workspace, its branch
-or commit and its path. They tell the agent that the workspace's own agent may
-be editing there and makes the code changes.
-
-The chat's record, and `--json`, name the `workspace`. `shoal resume` restores
-the chat there.
-
-### Commands in the chat
-
-Commands that act only on workspaces act on the workspace, such as
-`shoal diff`, `shoal conflicts` and `shoal branch base`. `shoal status` takes
-the current directory's workspace before the chat, so it acts on the workspace
-too.
-
-Commands that act on chats act on the chat, such as `shoal view`, `shoal ci`,
-`shoal link`, `shoal ready` and `shoal done`. `--space <workspace>` reads the
-workspace's items instead, as `shoal view --space` and `shoal ci ls --space`
-do.
-
-### The workspace's lifetime
-
-A running chat keeps the workspace from idle, merged, PR and completion
-cleanup. A chat Shoal saved keeps it from idle cleanup.
-
-Removing the workspace removes its chats first and stops their agents. This
-includes the cleanup of a worktree deleted outside Shoal, which nothing keeps.
-`shoal rm` lists the chats before asking.
-
-A chat never moves to another directory. A chat about another workspace is a
-new chat.
+A chat works in its repository's checkout, never in a workspace's worktree.
+To debug, audit or review a workspace's live work, committed and uncommitted,
+start the chat with `--read WORKSPACE`, or have a running chat
+[read](workspaces.md#read-another-spaces-worktree) it. `--in` in a mode that
+sets `worktree = false` is refused and names `--read`.
 
 ## Convert a chat or a workspace
 
@@ -340,7 +290,6 @@ them.
 
 These chats are refused:
 
-- a chat in a workspace's worktree (`shoal start --in`),
 - a chat without a repository,
 - a stopped chat.
 
@@ -360,7 +309,7 @@ What the workspace held goes this way:
 - Ports, resources, simulators and secrets are released.
 - Agents' holds stay with the space.
 - Pending PR proposals and pushes go with the worktree.
-- Chats in the worktree are removed.
+- The spaces that read the worktree stop reading it, and hear of it.
 
 These refuse it:
 
@@ -413,7 +362,7 @@ No new agent starts in a converting space until its agent has moved:
 hands a space's work over to another agent tool, such as from Claude Code to
 Codex when a usage limit hits. `-a/--agent AGENT` on `convert workspace` and
 `convert chat` hands it over with the kind change. Every kind of space takes
-it, including a chat in a workspace's worktree and one without a repository.
+it, including a chat without a repository.
 
 Shoal checks the tool as `shoal start` checks it, before anything changes.
 `convert agent` refuses the space's own tool. On the kind conversions, the

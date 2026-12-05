@@ -146,7 +146,7 @@ pub async fn given_chat(
     let repository = repository.map(|repository| repository.id.clone().into());
     let chat = manager
         .spaces
-        .start_new_chat(&**manager, repository, None, new)
+        .start_new_chat(&**manager, repository, new)
         .await
         .unwrap();
     manager.run_chat_agent(chat, None).await.unwrap()

@@ -32,7 +32,6 @@ fn record(
         mode: None,
         narrowing: &PermissionsConfig::default(),
         created_at: crate::time::UnixTime::now(),
-        within: None,
         root_dir: Some(std::path::Path::new("/root")),
         disposable: false,
         hidden: false,

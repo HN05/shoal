@@ -1460,7 +1460,7 @@ async fn a_link_made_while_idle_cleanup_starts_keeps_the_chat_and_its_workspaces
 }
 
 #[tokio::test]
-async fn a_chat_in_a_workspace_keeps_it_while_it_runs_and_from_idle_cleanup_while_saved() {
+async fn a_running_reader_keeps_the_workspace_it_reads_from_no_cleanup() {
     let (temp, manager) = crate::daemon::test_support::manager().await;
     let checkout = crate::daemon::test_support::repository(temp.path(), "repo");
     let repo = manager
@@ -1472,45 +1472,21 @@ async fn a_chat_in_a_workspace_keeps_it_while_it_runs_and_from_idle_cleanup_whil
         .create_workspace(&repo.id, "kept".into(), None, None, None)
         .await
         .unwrap();
-    let reason = || async {
-        manager
-            .spaces
-            .cleanup_reason(&*manager, &crate::model::Space::from(workspace.clone()))
-            .await
-    };
-    let merged = || async {
-        manager
-            .spaces
-            .merged_snapshot(&*manager, &workspace.id)
-            .await
-            .unwrap()
-    };
-    assert!(merged().await.is_some());
-    let chat = manager
-        .start_chat_in_workspace(
+    manager
+        .start_reader(
             &SpaceSelector::id(&workspace.id),
-            "kept-chat".into(),
+            "reader".into(),
             "claude".into(),
             None,
         )
         .await
         .unwrap();
-    // A running chat keeps it from every unattended removal.
-    assert_eq!(reason().await, CleanupReason::ChatRunning);
-    assert!(merged().await.is_none());
-
-    // A chat Shoal saved keeps it from idle cleanup, as a saved agent does,
-    // but not from merged cleanup.
-    manager.agents.end_executions(&*manager, &chat.id).await;
-    let saved = save_agent(&manager, &chat.id).await;
-    assert_eq!(reason().await, CleanupReason::Recovering);
-    assert!(merged().await.is_some());
-
-    // One whose agent exited keeps it from neither.
-    (manager.agents.forget_saved_for_test(&[saved]))
-        .await
-        .unwrap();
-    assert_eq!(reason().await, CleanupReason::Idle { minutes: 10 });
+    let reason = (manager.spaces)
+        .cleanup_reason(&*manager, &crate::model::Space::from(workspace.clone()))
+        .await;
+    assert_eq!(reason, CleanupReason::Idle { minutes: 10 });
+    let merged = manager.spaces.merged_snapshot(&*manager, &workspace.id);
+    assert!(merged.await.unwrap().is_some());
 }
 
 #[tokio::test]

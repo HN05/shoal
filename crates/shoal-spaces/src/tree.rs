@@ -15,16 +15,16 @@ use crate::{
     model::{RepositoryPart, Space, SpaceRef, SpaceTask},
     state::WorkspaceState,
 };
+use reads::taken;
 pub use reads::{
     agent_runs, below_elsewhere, children, delegated, delegated_elsewhere, has_own, parent,
     parent_id, parent_ids, receiving_paths, removal_depth, subtree_query, with_agents,
 };
-use reads::{taken, taken_first};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_store::tree::space_ref;
 pub use shoal_store::tree::{
     OwnAgents, Receiver, TrackedAgents, first_absent_above, receiver_above, receiver_from, subtree,
 };
+use shoal_store::tree::{parent_links, space_ref};
 
 impl Spaces {
     pub async fn within_subtree(&self, ancestor: &SpaceId, id: &SpaceId) -> Result<bool> {
@@ -41,8 +41,7 @@ impl Spaces {
         self.store.read(move |db| subtree(db, &id)).await
     }
 
-    /// Nearest first: the spaces below it and the chats in each workspace's
-    /// worktree among them.
+    /// The spaces below it, nearest first.
     pub async fn spaces_taken_with(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         let id = id.to_owned();
         self.store
@@ -60,8 +59,8 @@ impl Spaces {
             .await
     }
 
-    /// Each comes before those below it: the chats in its worktree, then the
-    /// spaces directly below it.
+    /// The spaces directly below it, each of which comes before those below
+    /// it, chats first.
     pub async fn taken_first(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         let id = id.to_owned();
         self.store
@@ -73,7 +72,7 @@ impl Spaces {
                             JOIN spaces ON spaces.id=first.space_id
                             LEFT JOIN workspaces ON workspaces.id=spaces.id
                             WHERE first.parent_id=?1",
-                        taken_first()
+                        parent_links()
                     ))?
                     .query_map([id], space_ref)?
                     .collect::<rusqlite::Result<_>>()?;

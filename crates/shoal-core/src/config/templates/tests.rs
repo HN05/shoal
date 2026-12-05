@@ -113,6 +113,7 @@ fn chat(home: ChatHome<'_>, delivery: Delivery) -> Place<'_> {
         repo: Some("shoal"),
         home,
         delivery,
+        reads: &[],
     }
 }
 
@@ -125,11 +126,7 @@ fn every_space_gets_its_facts_and_the_space_rules_before_its_modes_rules() {
     let worker = brief(&settings, &"worker".into(), worker(Delivery::Pushed), None).unwrap();
     assert_layers(&worker.system, "workspace topic", "\n\nBabysit topic.");
     let repo = repository();
-    let workspace = workspace();
-    for (home, place_text) in [
-        (ChatHome::Checkout(&repo), "checkout at /repo"),
-        (ChatHome::Workspace(&workspace), "worktree at /work/topic"),
-    ] {
+    for (home, place_text) in [(ChatHome::Checkout(&repo), "checkout at /repo")] {
         let place = chat(home, Delivery::Pushed);
         let chat = brief(&settings, &"chat".into(), place, None).unwrap();
         assert_layers(&chat.system, place_text, "\n\nAnswer in shoal.");
@@ -153,13 +150,34 @@ fn last_line(instructions: &str) -> &str {
 }
 
 #[test]
-fn a_chat_in_a_workspace_selects_it_by_number() {
-    let settings = settings("");
-    let mut workspace = workspace();
-    workspace.number = 12.into();
-    let place = chat(ChatHome::Workspace(&workspace), Delivery::Pushed);
-    let chat = brief(&settings, &"chat".into(), place, None).unwrap();
-    assert!(chat.system.contains("`--space 12`"), "{}", chat.system);
+fn a_reader_is_told_each_worktree_it_reads_last() {
+    let settings = settings("[rules.chat]\ntext = 'Answer in {repo}.'\n");
+    let repo = repository();
+    let reads: Vec<crate::model::ReadWorktree> = serde_json::from_value(serde_json::json!([
+        {"id": "w", "number": 12, "name": "fix", "path": "/work/{fix}"},
+    ]))
+    .unwrap();
+    let place = Place::Chat {
+        repo: Some("shoal"),
+        home: ChatHome::Checkout(&repo),
+        delivery: Delivery::Pushed,
+        reads: &reads,
+    };
+    let system = brief(&settings, &"chat".into(), place, None)
+        .unwrap()
+        .system;
+    // The path stays as it is, braces and all.
+    let read = "- space 12 fix at /work/{fix}";
+    assert!(system.contains(read), "{system}");
+    assert!(
+        system.find("Answer in shoal.") < system.find(read),
+        "{system}"
+    );
+    let unread = chat(ChatHome::Checkout(&repo), Delivery::Pushed);
+    let system = brief(&settings, &"chat".into(), unread, None)
+        .unwrap()
+        .system;
+    assert!(!system.contains("reads the worktrees"), "{system}");
 }
 
 #[test]
@@ -229,6 +247,7 @@ fn setup_takes_its_base_modes_rules_and_its_own_instructions() {
         repo: None,
         home: ChatHome::Root(std::path::Path::new("/home/me/shoal")),
         delivery: Delivery::Pushed,
+        reads: &[],
     };
     for (place, base) in [(worker(Delivery::Pushed), "worker"), (root, "orchestrate")] {
         let setup = brief(&settings, &modes::ModeName::SETUP, place, Some(&subject)).unwrap();
@@ -261,6 +280,7 @@ fn a_chat_without_a_repository_is_told_it_runs_in_root_dir() {
         repo: None,
         home: ChatHome::Root(std::path::Path::new("/home/me/shoal")),
         delivery: Delivery::Pushed,
+        reads: &[],
     };
     let chat = brief(&settings(""), &"chat".into(), place, None).unwrap();
     assert!(

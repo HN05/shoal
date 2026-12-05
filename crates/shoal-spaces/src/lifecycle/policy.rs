@@ -37,8 +37,6 @@ pub enum Retention {
     /// A launch in the agent queue or starting, or a chat's restore once the
     /// daemon starts agents again.
     QueuedAgent,
-    /// A chat runs in the workspace's worktree.
-    ChatRunning,
     /// A conversion's agent restarts in or from the workspace once its turn
     /// ends.
     Converting,
@@ -59,7 +57,6 @@ impl Retention {
             Claim::WaitingThread => Some(Self::WaitingThread),
             Claim::PrProposal => Some(Self::PrProposal),
             Claim::PushRequest => Some(Self::PushRequest),
-            Claim::ChatRunning => Some(Self::ChatRunning),
             Claim::Converting => Some(Self::Converting),
             Claim::MergeRuns => Some(Self::MergeRuns),
             Claim::QueuedAgent => Some(Self::QueuedAgent),
@@ -86,7 +83,6 @@ impl From<Retention> for CleanupReason {
             Retention::PrProposal => Self::PrProposal,
             Retention::PushRequest => Self::PushRequest,
             Retention::QueuedAgent => Self::QueuedAgent,
-            Retention::ChatRunning => Self::ChatRunning,
             Retention::Converting => Self::Converting,
             Retention::MergeRuns => Self::MergeRuns,
             Retention::Task => Self::Task,
@@ -103,7 +99,6 @@ impl std::fmt::Display for Retention {
             Self::PrProposal => "a PR proposal waits for approval",
             Self::PushRequest => "a push waits for approval",
             Self::QueuedAgent => "its agent waits to start",
-            Self::ChatRunning => "a chat runs in it",
             Self::Converting => "its agent restarts after a conversion",
             Self::MergeRuns => "it waits for CI runs of its merge",
             Self::Task => "its task waits or runs",
@@ -317,8 +312,8 @@ impl<'a> Removal<'a> {
         )
     }
 
-    /// Keeps the workspace's record, under a chat's kind, and the spaces
-    /// below it, taking only the chats in its worktree.
+    /// Keeps the workspace's record, as a space without a worktree, and the
+    /// spaces below it.
     pub(super) fn converts(self) -> bool {
         matches!(self, Removal::Converted { .. })
     }

@@ -77,18 +77,7 @@ impl Spaces {
         space: &Space,
         cancelled: &[IdleRestore],
     ) -> Result<bool> {
-        if self.saved_agent(daemon, &space.id, cancelled).await? {
-            return Ok(true);
-        }
-        // A saved chat in a worktree comes back there, as a saved agent does.
-        if space.worktree().is_some() {
-            for chat in self.chats_in(&space.id).await? {
-                if self.saved_agent(daemon, &chat.id, cancelled).await? {
-                    return Ok(true);
-                }
-            }
-        }
-        Ok(false)
+        self.saved_agent(daemon, &space.id, cancelled).await
     }
 
     /// Whether the space saved stopped commands for `shoal resume`, which
@@ -403,12 +392,14 @@ fn delete_record(
     let (assignees, issues) = records.links().remove_issue_links(tx, id)?;
     records.reviews().drop_pending_reviews(tx, id)?;
     let (_, threads) = threads::close(tx, records.coordination(), id, CloseCause::Removal)?;
+    let reads_ended = crate::reads::records::end(tx, id)?;
     ensure!(
         spaces::records::remove(tx, id)?,
         "the space was removed meanwhile"
     );
     let follow_ups = (dependencies.then(FollowUp::PassOnReleased(released)))
-        .then(FollowUp::Coordination(threads));
+        .then(FollowUp::Coordination(threads))
+        .and(reads_ended);
     let follow_ups = match notification {
         Some(_) => follow_ups.then(FollowUp::UserAlertsRecorded),
         None => follow_ups,

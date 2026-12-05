@@ -57,6 +57,8 @@ pub struct NewSpace {
     /// The space of a pooled start, which every machine that records the
     /// start records under its ID and number.
     pub pooled: Option<PooledSpace>,
+    /// The spaces whose worktrees it reads from its start.
+    pub reads: Vec<SpaceSelector>,
 }
 
 /// As the start left it, with its agent's queue entry, what linking its
@@ -123,6 +125,10 @@ impl Spaces {
         let named = new.name.take();
         new.name = (self.start_name(&**daemon, &home, named, issue.as_ref(), &preparing)).await?;
         (self.check_start(&**daemon, repository.as_ref(), &preparing, caller)).await?;
+        let reads = std::mem::take(&mut new.reads);
+        for read in &reads {
+            self.readable_worktree(&**daemon, read).await?;
+        }
         // A pooled start settled its issue's claim where it was first
         // recorded, under the ID every machine records it with again.
         if new.pooled.is_none() {
@@ -132,9 +138,13 @@ impl Spaces {
         let asked = new.priority;
         let given = self.given_priority(&**daemon, caller, asked).await?;
         let agent = preparing.agent.as_deref();
-        let recorded = self
+        let mut recorded = self
             .record_space(&**daemon, home, new, agent, caller)
             .await?;
+        if !reads.is_empty() {
+            let reader = &recorded.space.id;
+            recorded.space.reads = self.read(&**daemon, reader, &reads).await?;
+        }
         // A reopened workspace keeps its priority unless one was asked for.
         let priority = if recorded.reused { asked } else { given };
         self.give_priority(&recorded.space.id, priority).await?;
@@ -234,6 +244,7 @@ impl Spaces {
             priority: opening.new.options.priority,
             disposable: opening.new.options.disposable,
             pooled: None,
+            reads: Vec::new(),
         };
         let home = Home::Opening(repository, Box::new(opening));
         let start = SpaceStart {
@@ -268,6 +279,7 @@ impl Spaces {
             priority: child.options.priority,
             disposable: child.options.disposable,
             pooled: None,
+            reads: Vec::new(),
         };
         let start = SpaceStart {
             home: Home::Child(repo.id, child),

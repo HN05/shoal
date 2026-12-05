@@ -4,7 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::launches::{ItemChoice, Launch, Setup, SpaceChoice};
+use shoal_protocol::launches::{ItemChoice, Launch, Setup};
 
 use super::{
     shape::Shape,
@@ -47,21 +47,14 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<(Home<'static>, Option<StartIssue>)> {
         ensure_chat_takes(launch, shape)?;
-        let in_workspace = launch.in_workspace.is_some();
         let (named, issue) = launches::chat_target(
             launch.target.clone(),
             launch.repository.clone(),
             launch.issue.clone(),
-            in_workspace,
         )?;
         let issue = named_issue(issue, picks)?;
         let home =
             (self.launch_chat_home(daemon, launch, shape, (named, issue.as_ref()), caller)).await?;
-        // A named parent is never the workspace the chat runs in. One it
-        // leaves out is the caller's own space, wherever the chat runs.
-        if let Home::Worktree(workspace) = &home {
-            (self.ensure_parent_not_host(daemon, Some(workspace), launch.parent.as_ref())).await?;
-        }
         let issue = match issue {
             Some(issue) => {
                 let repository = (self.home_repository(daemon, &home).await?).context(
@@ -76,10 +69,9 @@ impl Spaces {
         Ok((home, issue))
     }
 
-    /// In the worktree of the workspace it names, without a repository for a
-    /// `shape` that has none, else in the checkout of the repository it
-    /// `names`, or that of the issue it starts on or of where the start was
-    /// made.
+    /// Without a repository for a `shape` that has none, else in the
+    /// checkout of the repository it `names`, or that of the issue it starts
+    /// on or of where the start was made.
     async fn launch_chat_home(
         &self,
         daemon: &dyn Daemon,
@@ -88,9 +80,6 @@ impl Spaces {
         (named, issue): (Option<String>, Option<&ItemInput>),
         caller: &Caller,
     ) -> Result<Home<'static>> {
-        if let Some(workspace) = (launch.in_workspace.as_ref()).and_then(SpaceChoice::named) {
-            return Ok(Home::Worktree(workspace.clone()));
-        }
         if !shape.repository {
             return Ok(Home::Root);
         }

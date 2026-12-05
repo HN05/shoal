@@ -49,7 +49,6 @@ impl Spaces {
                         mode: None,
                         narrowing: &Default::default(),
                         created_at: crate::time::UnixTime::now(),
-                        within: None,
                         root_dir: None,
                         disposable: true,
                         hidden: true,

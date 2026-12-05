@@ -204,8 +204,7 @@ A new space takes the first of these names:
 - The title of the issue or PR it is started on or linked to.
 - For a workspace, its branch as given, or without one the base and the short
   commit, such as `main at 84d4405`.
-- For a chat, `<repo> <mode>`; in a workspace's worktree,
-  `<workspace name> chat`; for a master session, its mode, such as
+- For a chat, `<repo> <mode>`; for a master session, its mode, such as
   `orchestrate`.
 
 Only `shoal rename` changes it later. A branch rename leaves it as it is, and
@@ -228,6 +227,37 @@ directory, branch and zmx session keep their names.
 [alert](alerts.md) asking it to choose a name and set it. It is refused while no
 agent runs there. `shoal rename` without arguments picks a workspace or running
 chat and asks for its name.
+
+## Read another space's worktree
+
+```sh
+shoal read 7 9          # This space reads the worktrees of spaces 7 and 9
+shoal unread 9          # It no longer reads space 9's
+shoal read 7 -s 12      # Space 12 reads space 7's worktree
+shoal start -m chat --read 7 -- "Why does the build fail?"
+```
+
+`shoal read SPACE... [-s READER]` makes a space a reader of the worktrees of
+the spaces it names, and `shoal unread SPACE... [-s READER]` ends that. The
+reader is the space this runs in, else the one `-s/--space` names, else one a
+terminal picks. `shoal start --read SPACE`, repeatable, makes the new space a
+reader from its start. Each command prints the worktrees the reader reads
+then, with their paths.
+
+Any space reads the worktree of a ready workspace on its machine, but its
+own. A scoped caller names only spaces its scope reaches. `unread` refuses a
+space the reader does not read, before it ends any.
+
+A reader keeps its own working directory. Its agent tool gets each worktree
+it reads as a readable directory, and its rules list them; an agent that is
+running gets a new one when it next starts. Its Shoal commands read a space
+it reads with `--space`, such as `shoal diff`, `shoal status` and
+`shoal view`, and refuse any change to it.
+
+Removing a space, converting it into a chat or moving it to another machine
+ends every reading of its worktree. Each reader's agent hears of it as a
+`read_ended` alert. The reader stays. Removing or moving the reader ends what
+it reads, and `shoal restore` brings none of it back.
 
 ## Space numbers
 
@@ -518,18 +548,18 @@ Status shows:
   `head` and `files`);
 - the first condition that keeps the space from automatic cleanup, in
   `cleanup_reason`;
-- the chats in its worktree, in `chats`.
+- the spaces that read its worktree, in `readers`.
 
 A failed lookup reports its error on its item without failing the command.
 The conditions that keep a space from cleanup come in this order: holds,
-threads it opened that wait, a pending PR proposal or push request, a running
-chat in it, queued agent launches, the CI runs of a merge it follows, and
+threads it opened that wait, a pending PR proposal or push request, queued
+agent launches, the CI runs of a merge it follows, and
 assignment state, then commands, leases and Git state. When nothing keeps it,
 `cleanup_reason` names the idle delay.
 
 A chat's status leaves out what needs a worktree: its branch, changes, setup,
-executions, leases and sync. It names the workspace the chat runs in as
-`in <workspace>`, which `shoal list --chats`, the inbox and the menu show too.
+executions, leases and sync. Any space's status lists the worktrees it reads
+under `Reads`, and a workspace's the spaces that read it under `Readers`.
 
 ### Status as JSON
 
@@ -561,10 +591,12 @@ worktree adds the worktree's fields, such as `path`, `branch` and `state`.
 Their `workdir` says where the space's agent works, with its `path` and its
 own `kind`:
 
-- `worktree`, with the `workspace` that owns it, for a workspace and for a chat
-  in a workspace's worktree;
+- `worktree`, with the `workspace` that owns it, for a workspace;
 - `checkout`, for a chat in its repository's registered checkout;
 - `root_dir`, for a chat without a repository.
+
+Their `reads` list the worktrees the space reads, each with its space's
+`id`, `number` and `name` and its `path`.
 
 Their `links` hold the assigned issues in `issues`, first assigned first, the
 assigned PRs in `prs`, and the items recorded as opened or related in `opened`

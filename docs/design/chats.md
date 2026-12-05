@@ -214,60 +214,12 @@ Once the chat's agent stops, or the chat is removed, the requests it has not
 decided pass on to the parties above it, since no one attends them in the
 chat.
 
-## Chat in a workspace's worktree
+## Where a chat works
 
-A chat may run in a ready workspace's worktree instead of the checkout. It
-debugs, audits or reviews the workspace's live work, committed and uncommitted.
-It uses the commands that read a branch, rather than reading another worktree
-by path.
-
-### One editing agent
-
-A workspace has one editing agent, its own. A chat in its worktree reads and
-does not edit. Its instructions say so. Nothing stops it from editing files,
-since Shoal does not yet restrict the filesystem, as
-[Filesystem restrictions](overview.md#filesystem-restrictions)
-says.
-
-The daemon keeps the workspace's own agent one. It refuses to queue a launch in
-an existing workspace while that workspace's agent runs, waits in the queue or
-is stopped awaiting `shoal resume`. The CLI, coordinators and apps thus get one
-answer. A start on a terminal asks instead of refusing, since the user is there
-to choose.
-
-A last session gives way, since its agent ended on its own. A stopped or asleep
-agent gives way only to a start with `--replace`. That start discards it
-through the operation `shoal restore --discard-agent` runs, so replacing needs
-the right to discard. A running agent never gives way, so a start never cuts
-off a live turn.
-
-### Not the workspace's child
-
-A chat in a worktree stays a chat, with its own identity, scope, temporary
-directory and messages. It is not the workspace's child: a child's threads and
-approvals go to its parent's agent, while the user attends a chat. The Shoal
-commands it runs thus never act as the workspace's agent.
-
-Its scope reads the workspace, as well as the chat and the spaces below it. It
-refuses any request that changes the workspace.
-
-The chat's record names the workspace. A restore therefore runs the chat there
-again. Commands that take the workspace from the directory act on the
-workspace, and those that act on chats keep acting on the chat.
-
-### The workspace's lifetime
-
-A running chat in a workspace counts as use, so no unattended removal takes the
-workspace from under it. A chat Shoal saved counts as the workspace's saved
-stopped work. It keeps the workspace from idle cleanup but not from merged
-cleanup.
-
-Removing the workspace first removes its chats, through the chat removal path.
-A workspace one of them opened that cannot go thus keeps the chat, which keeps
-the workspace.
-
-Nothing moves a session between directories. A chat about another workspace is
-a new chat.
+A chat works in its repository's registered checkout, or without a
+repository in `root_dir`. It never works in a workspace's worktree. To look at
+a workspace's live work, it reads that worktree, as any space may, as
+[Readers](spaces.md#readers) says.
 
 ## Master session
 

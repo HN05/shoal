@@ -882,10 +882,7 @@ async fn with_master() -> Result<(
         origin: None,
         parent: None,
     };
-    let chat = manager
-        .spaces
-        .start_new_chat(&*manager, None, None, new)
-        .await?;
+    let chat = manager.spaces.start_new_chat(&*manager, None, new).await?;
     let chat = manager.run_chat_agent(chat, None).await?;
     Ok((temp, manager, chat, root))
 }

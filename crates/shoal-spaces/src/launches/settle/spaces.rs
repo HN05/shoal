@@ -28,13 +28,18 @@ impl Spaces {
         launch: &Launch,
         caller: &Caller,
     ) -> Result<()> {
-        let checks = [
+        let mut checks = vec![
             named_space_reached(daemon, launch.in_workspace.as_ref(), caller).await,
             self.named_copy_reached(daemon, launch, caller).await,
             named_parent_reached(daemon, launch, caller).await,
             named_space_reached(daemon, launch.fork_from.as_ref(), caller).await,
         ];
-        OutsideReach::together(checks.map(outside_only))
+        // The new space reads only spaces the caller reaches.
+        for read in &launch.reads {
+            let read = SpaceChoice::Space(read.clone());
+            checks.push(named_space_reached(daemon, Some(&read), caller).await);
+        }
+        OutsideReach::together(checks.into_iter().map(outside_only))
     }
 
     /// Refuses the workspace the start names to copy unless `caller`'s scope

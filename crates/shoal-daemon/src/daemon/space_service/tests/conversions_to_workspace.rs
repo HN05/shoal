@@ -97,29 +97,6 @@ async fn an_agent_converts_the_spaces_its_scope_reaches() {
 }
 
 #[tokio::test]
-async fn a_chat_in_a_workspaces_worktree_stays_a_chat() {
-    let (root, manager) = manager().await;
-    let repo = registered(root.path(), &manager).await;
-    let workspace = manager
-        .create_workspace(&repo.id, "worker".into(), None, None, None)
-        .await
-        .unwrap();
-    let inside = manager
-        .start_chat_in_workspace(
-            &SpaceSelector::id(&workspace.id),
-            "inside".into(),
-            "claude".into(),
-            None,
-        )
-        .await
-        .unwrap();
-
-    let refused = refusal(&manager, SpaceSelector::id(&inside.id), Caller::root()).await;
-
-    assert!(refused.contains("worktree of worker"), "{refused}");
-}
-
-#[tokio::test]
 async fn a_stopped_chat_is_resumed_before_it_converts() {
     let (root, manager) = manager().await;
     let repo = registered(root.path(), &manager).await;

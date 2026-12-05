@@ -739,7 +739,6 @@ Rules and instructions may use these placeholders. Unknown ones stay literal.
 - `{pull}`: the number of the fork PR a workspace at a commit was made at;
   empty for any other.
 - `{repo}`, for a chat.
-- `{workspace_number}`, for a chat in a workspace's worktree.
 - `{updates}`: how the agent receives issue and PR activity.
 - `{issue.number}`, `{issue.title}` and `{issue.url}` of the subject's issue.
 - `{relabel}`: a sentence that has the agent swap its own mode's `label` for

@@ -61,29 +61,6 @@ fn a_thread_notes_its_latest_recommendation_and_files() {
 }
 
 #[test]
-fn a_chat_in_a_workspace_names_the_workspace() {
-    let chat: crate::model::Space = serde_json::from_value(serde_json::json!({
-        "id": "c", "repository_id": "r1", "name": "worker-chat", "agent": "claude",
-        "running": true, "started_at": 0,
-        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "workdir": {"kind": "worktree", "path": "/worker",
-                    "workspace": {"id": "w", "name": "worker", "branch": "worker"}},
-    }))
-    .unwrap();
-    let inbox = Inbox {
-        items: vec![Item::ChatDone { chat: chat.clone() }],
-        workspaces: Vec::new(),
-        chats: vec![chat],
-        view: None,
-        home: "/home/me".into(),
-    };
-    let rows = inbox.rows(&[], Palette::stdout(true), None);
-    assert_eq!(rows.len(), 1);
-    assert!(rows[0].contains("worker-chat"), "{rows:?}");
-    assert!(rows[0].ends_with("in worker"), "{rows:?}");
-}
-
-#[test]
 fn a_chat_item_shows_its_mode_in_its_own_column() {
     let chat: crate::model::Space = serde_json::from_value(serde_json::json!({
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},

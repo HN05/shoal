@@ -37,11 +37,10 @@ pub fn ensure_fits(launch: &Launch, worktree: bool, mode: Option<&ModeName>) -> 
     }
 }
 
-/// Refuse what a start in the existing workspace `--in` names takes in no
-/// role, before its picker opens: a setup, which starts in a space of its
-/// own, a mode no start takes, a repository, which is the workspace's, or
-/// what the worker mode, which always starts the workspace's own agent,
-/// takes only for a new space.
+/// Refuse what a start of the own agent of the existing workspace `--in`
+/// names does not take, before its picker opens: a setup, which starts in a
+/// space of its own, a mode no start takes, a repository, which is the
+/// workspace's, or what only a new space takes.
 pub fn ensure_in_fits(launch: &Launch) -> Result<()> {
     if launch.in_workspace.is_none() {
         return Ok(());
@@ -53,9 +52,7 @@ pub fn ensure_in_fits(launch: &Launch) -> Result<()> {
     if let Some(mode) = &launch.mode {
         config::modes::ensure_startable(mode)?;
     }
-    if launch.mode == Some(ModeName::DEFAULT) {
-        ensure_worker_fits(launch)?;
-    }
+    ensure_worker_fits(launch)?;
     let repository =
         launch.repository.is_some() || matches!(launch.target, Some(StartTarget::Repository(_)));
     ensure!(
@@ -338,27 +335,19 @@ pub fn ensure_no_repository(launch: &Launch, mode: &ModeName) -> Result<()> {
 /// The repository and issue a chat starts on, from the positional argument,
 /// `--repo` and `--issue`: a positional issue number or URL is the issue, as
 /// it is for a workspace, and a positional repository is the repository. A
-/// PR or branch link, two of the same, or a repository beside `--in`, whose
-/// workspace has one, is refused.
+/// PR or branch link, or two of the same, is refused.
 pub fn chat_target(
     positional: Option<StartTarget>,
     repository: Option<String>,
     issue: Option<ItemChoice>,
-    in_workspace: bool,
 ) -> Result<(Option<String>, Option<ItemChoice>)> {
-    let (repository, issue) = match positional {
-        Some(positional) => positional_target(positional, repository, issue)?,
-        None => (repository, issue),
-    };
-    ensure!(
-        !in_workspace || repository.is_none(),
-        "a chat with --in starts in the workspace's repository; drop the repository"
-    );
-    Ok((repository, issue))
+    match positional {
+        Some(positional) => positional_target(positional, repository, issue),
+        None => Ok((repository, issue)),
+    }
 }
 
-/// [`chat_target`] with a `positional` argument, before the check against
-/// `--in`.
+/// [`chat_target`] with a `positional` argument.
 fn positional_target(
     positional: StartTarget,
     repository: Option<String>,

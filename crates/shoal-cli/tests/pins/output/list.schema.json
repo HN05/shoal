@@ -676,18 +676,6 @@
         {
           "properties": {
             "claim": {
-              "const": "chat_running",
-              "type": "string"
-            }
-          },
-          "required": [
-            "claim"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "claim": {
               "const": "converting",
               "type": "string"
             }
@@ -4074,6 +4062,30 @@
       ],
       "type": "object"
     },
+    "ReadWorktree": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber",
+          "default": 0
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name",
+        "path"
+      ],
+      "type": "object"
+    },
     "RecordedBlocker": {
       "properties": {
         "kind": {
@@ -4874,6 +4886,12 @@
               "type": "null"
             }
           ]
+        },
+        "reads": {
+          "items": {
+            "$ref": "#/$defs/ReadWorktree"
+          },
+          "type": "array"
         },
         "restart": {
           "anyOf": [

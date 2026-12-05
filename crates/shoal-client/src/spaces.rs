@@ -6,8 +6,8 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::MachineSelector,
     model::{
-        Everywhere, FoundSpaces, HiddenSpaces, Located, Renamed, Space, SpaceOffer, SpaceTarget,
-        Spaces,
+        Everywhere, FoundSpaces, HiddenSpaces, Located, Reads, Renamed, Space, SpaceOffer,
+        SpaceTarget, Spaces,
     },
     protocol::{Operation, SpaceMethod},
     scope_tokens::ScopeToken,
@@ -111,6 +111,16 @@ pub async fn environment(
 ) -> Result<BTreeMap<String, String>> {
     let values = request(daemon, SpaceMethod::SpaceEnvironment { space }).await?;
     shoal_protocol::env::export_configured(values, inherited)
+}
+
+/// Make `space` a reader of the worktrees of the spaces `reads` names.
+pub fn read(space: SpaceSelector, reads: Vec<SpaceSelector>) -> Prepared<Reads> {
+    Prepared::new(SpaceMethod::ReadWorktrees { space, reads })
+}
+
+/// End `space`'s reading of the worktrees of the spaces `reads` names.
+pub fn unread(space: SpaceSelector, reads: Vec<SpaceSelector>) -> Prepared<Reads> {
+    Prepared::new(SpaceMethod::UnreadWorktrees { space, reads })
 }
 
 pub fn rename_space(space: SpaceSelector, name: SpaceName) -> Prepared<Renamed> {

@@ -58,8 +58,7 @@ branch. `status` shows the workspace as integrated elsewhere.
 ### Done chats
 
 A [chat](chats.md) records that its work is finished at the HEAD of where it
-works: the worktree it runs in, its repository's checkout, or an empty HEAD
-without a repository. Its agent keeps running until completion cleanup removes
+works: its repository's checkout, or an empty HEAD without a repository. Its agent keeps running until completion cleanup removes
 the chat. A chat has no branch of its own, so `--integrated` is refused.
 Otherwise `done` acts on a chat as on a workspace.
 
@@ -267,6 +266,6 @@ or the chat itself when nothing is linked.
 The [review gate](reviews.md#review-gates) does not apply to a chat's marks.
 
 A chat's `hooks.post_ready` runs where the chat works: its repository's
-checkout or the worktree it runs in. It gets the repository's `[env]`, whose
+checkout. It gets the repository's `[env]`, whose
 `{path}` is that directory and `{repo}` the repository. A chat has no
 `{workspace}`, `{branch}` or ports.

@@ -26,8 +26,6 @@ fn claims_come_in_the_order_cleanup_checks_them() {
             waiting_thread: true,
             pr_proposal: true,
             push_request: true,
-            chat_running: true,
-            chat_recovery: false,
             converting: true,
             merge_runs: true,
             queued_launch: true,
@@ -59,7 +57,6 @@ fn claims_come_in_the_order_cleanup_checks_them() {
             "waiting_thread",
             "pr_proposal",
             "push_request",
-            "chat_running",
             "converting",
             "merge_runs",
             "queued_agent",
@@ -99,18 +96,6 @@ fn a_last_session_keeps_nothing() {
         ..SpaceSnapshot::chat()
     };
     assert_eq!(claims(&snapshot), Vec::new());
-}
-
-#[test]
-fn a_chat_saved_in_the_worktree_keeps_the_workspace() {
-    let snapshot = SpaceSnapshot {
-        claims: ClaimRecords {
-            chat_recovery: true,
-            ..ClaimRecords::default()
-        },
-        ..SpaceSnapshot::workspace(crate::state::WorkspaceState::Ready)
-    };
-    assert_eq!(claims(&snapshot), [Claim::AgentSaved]);
 }
 
 fn running() -> AgentRecords {

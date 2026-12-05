@@ -77,7 +77,7 @@ async fn a_removed_space_s_id_names_the_repository_removed_with_it() {
         .await
         .unwrap();
     let chat = manager
-        .start_chat_in_workspace(
+        .start_reader(
             &SpaceSelector::id(&taken.id),
             "below".into(),
             "claude".into(),

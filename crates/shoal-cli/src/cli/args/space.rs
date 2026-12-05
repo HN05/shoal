@@ -53,6 +53,34 @@ pub enum SpaceCommand {
     /// workspace's Git branch instead.
     #[command(allow_missing_positional = true)]
     Rename(RenameArgs),
+    /// Read the worktrees of other spaces: their agent tools get each one
+    /// as a readable directory.
+    ///
+    /// The reader is the space this runs in, else the one --space names,
+    /// else a picker. It keeps its own working directory and changes
+    /// nothing in the spaces it reads. Its agent tool gets the new
+    /// directories once its agent starts again. Removing, converting or
+    /// moving a space it reads ends the reading and tells it.
+    Read(ReadArgs),
+    /// Stop reading the worktrees of other spaces.
+    Unread(UnreadArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct UnreadArgs {
+    #[command(flatten)]
+    pub reading: ReadArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct ReadArgs {
+    /// The spaces whose worktrees to read, by number or ID.
+    #[arg(required = true, value_name = "SPACE")]
+    pub reads: Vec<shoal_protocol::space_names::SpaceSelector>,
+    /// The reader, by number or ID; defaults to the current space, or a
+    /// picker.
+    #[arg(short = 's', long)]
+    pub space: Option<shoal_protocol::space_names::SpaceSelector>,
 }
 
 #[derive(Debug, Args)]

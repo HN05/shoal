@@ -8,104 +8,34 @@ use crate::daemon::Records;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_store::Write;
-use shoal_store::among::Among;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 
 use crate::{
-    fsutil::off_runtime,
-    model::{
-        Repository, Space, SpaceLinks, SpaceRef, SpaceRepository, Workdir, Workspace, WorkspaceRef,
-    },
+    model::{Repository, Space, SpaceLinks, SpaceRepository, Workdir},
     {events, spaces, store},
 };
 use shoal_core::tmp_dirs;
 use shoal_protocol::space_names::SpaceName;
-use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 impl Spaces {
-    /// A chat in `workspace` requires the workspace to be ready. Without a
-    /// repository or workspace, the chat runs in `root_dir`.
+    /// Without a repository, the chat runs in `root_dir`.
     pub async fn start_new_chat(
         &self,
         daemon: &dyn Daemon,
         repository: Option<crate::repository::Selector>,
-        workspace: Option<&SpaceSelector>,
         mut new: NewChat,
     ) -> Result<Space> {
         new.name = new.name.checked()?;
-        let workspace = match workspace {
-            Some(selector) => Some(self.chat_workspace(daemon, selector).await?),
+        let repository = match repository {
+            Some(repository) => Some(daemon.repositories().repository(repository).await?.id),
             None => None,
         };
-        let repository = match (&workspace, repository) {
-            (Some(workspace), _) => Some(workspace.repository_id().clone()),
-            (None, Some(repository)) => {
-                Some(daemon.repositories().repository(repository).await?.id)
-            }
-            (None, None) => None,
-        };
-        self.record_new_chat(daemon, repository, workspace.as_ref(), new)
-            .await
-    }
-
-    /// Refuses a named `parent` that is the workspace the chat runs in. The
-    /// chat is not that workspace's child: its threads would go to the
-    /// workspace's agent while the user attends the chat.
-    pub async fn ensure_parent_not_host(
-        &self,
-        daemon: &dyn Daemon,
-        workspace: Option<&SpaceSelector>,
-        parent: Option<&SpaceSelector>,
-    ) -> Result<()> {
-        let (Some(workspace), Some(parent)) = (workspace, parent) else {
-            return Ok(());
-        };
-        let host = self.workspace(workspace).await?;
-        let parent = self.parent_space_id(daemon, Some(parent)).await?;
-        ensure!(
-            parent.as_ref() != Some(&host.id),
-            "a chat in the worktree of {} cannot go below it; name another --parent",
-            host.name
-        );
-        Ok(())
-    }
-
-    /// Refuses the workspace unless it is ready and its worktree is there and
-    /// verified as its own.
-    pub async fn chat_workspace(
-        &self,
-        daemon: &dyn Daemon,
-        selector: &SpaceSelector,
-    ) -> Result<Workspace> {
-        let workspace = self.workspace(selector).await?;
-        ensure!(
-            workspace.state == crate::state::WorkspaceState::Ready,
-            "workspace {} is {}, and a chat runs only in a ready workspace",
-            workspace.name,
-            workspace.state
-        );
-        let path = &workspace.path;
-        ensure!(
-            self.file_access
-                .checked(&self.notifications, path, off_runtime::is_dir(path))
-                .await?,
-            "the worktree of workspace {} is missing at {}",
-            workspace.name,
-            path.display()
-        );
-        self.file_access
-            .checked(
-                &self.notifications,
-                path,
-                self.verify_worktree(daemon, &workspace),
-            )
-            .await?;
-        Ok(workspace)
+        self.record_new_chat(daemon, repository, new).await
     }
 
     /// The parent must take a chat of that repository.
@@ -113,7 +43,6 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         repository: Option<RepositoryId>,
-        workspace: Option<&Workspace>,
         new: NewChat,
     ) -> Result<Space> {
         let NewChat {
@@ -152,7 +81,8 @@ impl Spaces {
             restart: None,
             parent: None,
             children: Vec::new(),
-            workdir: home.workdir(workspace)?,
+            reads: Vec::new(),
+            workdir: home.workdir()?,
             agent: Some(agent),
             started_at,
             tmp_dir: None,
@@ -289,42 +219,6 @@ impl Spaces {
         Ok(crate::spaces::sessions::with_agents(recorded))
     }
 
-    pub async fn chats_in(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
-        let id = id.to_owned();
-        self.store
-            .read(move |db| {
-                let chats = db
-                    .prepare("SELECT id,record FROM spaces WHERE within_id=?1")?
-                    .query_map([id], |row| {
-                        Ok(SpaceRef {
-                            id: row.get("id")?,
-                            name: shoal_store::space_records::name(row, "record")?,
-                            worktree: None,
-                        })
-                    })?
-                    .collect::<rusqlite::Result<_>>()?;
-                Ok(super::tree::by_name(chats))
-            })
-            .await
-    }
-
-    /// The workspace whose worktree the space runs in, when it is a chat
-    /// there.
-    pub async fn chat_home(&self, id: &SpaceId) -> Result<Option<SpaceId>> {
-        let id = id.to_owned();
-        self.store
-            .read(move |db| {
-                Ok(
-                    (db.query_row("SELECT within_id FROM spaces WHERE id=?1", [id], |row| {
-                        row.get(0)
-                    }))
-                    .optional()?
-                    .flatten(),
-                )
-            })
-            .await
-    }
-
     pub async fn chat_repository(
         &self,
         daemon: &dyn Daemon,
@@ -422,33 +316,28 @@ struct ChatHome {
 }
 
 impl ChatHome {
-    fn workdir(&self, workspace: Option<&Workspace>) -> Result<Workdir> {
-        Ok(match (workspace, &self.repository, &self.root_dir) {
-            (Some(workspace), ..) => Workdir::Worktree {
-                workspace: workspace.reference(),
-                path: workspace.path.clone(),
-            },
-            (None, Some(repository), _) => Workdir::Checkout {
+    fn workdir(&self) -> Result<Workdir> {
+        Ok(match (&self.repository, &self.root_dir) {
+            (Some(repository), _) => Workdir::Checkout {
                 path: repository.path.clone(),
             },
-            (None, None, Some(root_dir)) => Workdir::RootDir {
+            (None, Some(root_dir)) => Workdir::RootDir {
                 path: root_dir.clone(),
             },
-            (None, None, None) => bail!("a chat without a repository needs a root_dir"),
+            (None, None) => bail!("a chat without a repository needs a root_dir"),
         })
     }
 }
 
-/// Refuses a repository or workspace that is being removed, and a parent
-/// that cannot take the chat or is a chat being removed.
+/// Refuses a repository that is being removed, and a parent that cannot
+/// take the chat or is a chat being removed.
 fn insert(
     tx: &Write<'_>,
     records: &dyn Records,
     mut chat: Space,
     parent: Option<(super::tree::Parent, super::removing::Removing)>,
 ) -> Result<Space> {
-    let workspace = chat.workdir.workspace().map(|workspace| &workspace.id);
-    ensure_place_free(tx, chat.repository_id(), workspace)?;
+    ensure_repository_free(tx, chat.repository_id())?;
     // Check the parent with the record, so a removal that began while the
     // start waited either finds the chat below the parent or refuses it.
     // Record the chat first, so that its start names it.
@@ -471,7 +360,6 @@ fn insert(
             mode: chat.mode.as_ref(),
             narrowing: &chat.narrowing,
             created_at: chat.started_at,
-            within: workspace,
             root_dir: chat.workdir.root_dir(),
             disposable: chat.disposable,
             hidden: false,
@@ -484,13 +372,8 @@ fn insert(
     Ok(chat)
 }
 
-/// Refuses a repository being removed or moved, and a workspace that is not
-/// ready, as it is not while it is being removed.
-fn ensure_place_free(
-    tx: &Connection,
-    repository_id: Option<&RepositoryId>,
-    workspace: Option<&SpaceId>,
-) -> Result<()> {
+/// Refuses a repository being removed or moved.
+fn ensure_repository_free(tx: &Connection, repository_id: Option<&RepositoryId>) -> Result<()> {
     if let Some(repository_id) = repository_id {
         ensure!(
             !store::repository_removing(tx, repository_id)?,
@@ -499,23 +382,7 @@ fn ensure_place_free(
         // A chat edits the checkout, which a move may be copying.
         store::ensure_repository_not_moving(tx, repository_id)?;
     }
-    let Some(workspace) = workspace else {
-        return Ok(());
-    };
-    let state: Option<crate::state::WorkspaceState> = tx
-        .query_row(
-            "SELECT state FROM workspaces WHERE id=?1",
-            [workspace],
-            |row| row.get(0),
-        )
-        .optional()?;
-    match state {
-        Some(crate::state::WorkspaceState::Ready) => Ok(()),
-        Some(state) => {
-            bail!("the chat's workspace is {state}, and a chat runs only in a ready one")
-        }
-        None => bail!("the chat's workspace was removed"),
-    }
+    Ok(())
 }
 
 /// The space `id` when it has no worktree, without its agent.
@@ -605,13 +472,9 @@ fn recorded_rows(
         "SELECT space.id,space.repository_id,space.record AS space_record,
                     space.rowid AS position,
                     space_completion.record,
-                    workspaces.id AS workspace_id,home.record AS home_record,
-                    workspaces.branch,workspaces.path AS worktree,
                     space.number,space.root_dir,space.narrowing,space.disposable,
                     space.task
              FROM spaces space
-                LEFT JOIN workspaces ON workspaces.id=space.within_id
-                LEFT JOIN spaces home ON home.id=workspaces.id
                 LEFT JOIN space_completion ON space_completion.space_id=space.id
              WHERE space.id NOT IN (SELECT id FROM workspaces) AND {}=?1",
         shoal_store::spaces::built_in("space.id")
@@ -651,11 +514,12 @@ fn recorded_rows(
             restart: None,
             parent: None,
             children: Vec::new(),
+            reads: Vec::new(),
             workdir: match rows {
                 Rows::BuiltIn { workdir } => Workdir::RootDir {
                     path: workdir.to_owned(),
                 },
-                Rows::Chats { .. } => self::workdir(row, repository, root_dir)?,
+                Rows::Chats { .. } => self::workdir(repository, root_dir)?,
             },
             agent: None,
             started_at: stored.created_at,
@@ -682,25 +546,6 @@ fn recorded_rows(
     .collect()
 }
 
-/// The chats that run in the worktree of each workspace `among` covers
-/// that has any.
-pub fn chats_within_among(
-    db: &Connection,
-    among: &Among,
-) -> Result<HashMap<SpaceId, Vec<SpaceId>>> {
-    let sql = format!(
-        "SELECT within_id,id FROM spaces WHERE {}",
-        Among::condition("within_id")
-    );
-    let mut chats: HashMap<SpaceId, Vec<SpaceId>> = HashMap::new();
-    let mut statement = db.prepare_cached(&sql)?;
-    for row in statement.query_map([among], |row| Ok((row.get(0)?, row.get(1)?)))? {
-        let (workspace, chat) = row?;
-        chats.entry(workspace).or_default().push(chat);
-    }
-    Ok(chats)
-}
-
 /// The chats, each with the position of its row, in the order they were
 /// created, those created at once in the order they were recorded.
 fn in_creation_order(mut chats: Vec<(i64, Space)>) -> Vec<Space> {
@@ -709,20 +554,9 @@ fn in_creation_order(mut chats: Vec<(i64, Space)>) -> Vec<Space> {
 }
 
 fn workdir(
-    row: &rusqlite::Row<'_>,
     repository: Option<&Repository>,
     root_dir: Option<PathBuf>,
 ) -> rusqlite::Result<Workdir> {
-    if let Some(id) = row.get::<_, Option<SpaceId>>("workspace_id")? {
-        return Ok(Workdir::Worktree {
-            workspace: WorkspaceRef {
-                id,
-                name: shoal_store::space_records::name(row, "home_record")?,
-                branch: row.get("branch")?,
-            },
-            path: PathBuf::from(row.get::<_, String>("worktree")?),
-        });
-    }
     if let Some(repository) = repository {
         return Ok(Workdir::Checkout {
             path: repository.path.clone(),

@@ -479,7 +479,6 @@ impl Spaces {
                         mode: record.mode.as_ref(),
                         narrowing: &record.narrowing,
                         created_at: crate::time::UnixTime::now(),
-                        within: None,
                         root_dir: None,
                         disposable: record.disposable,
                         hidden: false,

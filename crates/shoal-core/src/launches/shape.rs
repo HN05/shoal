@@ -24,7 +24,7 @@ pub enum SpaceSource<'a> {
     /// reads settings.
     Decided(ModeSpace),
     /// The modes of the existing workspace the launch names, which
-    /// [`worktree_in_workspace`] reads.
+    /// [`ensure_worktree_mode`] reads.
     Workspace(&'a SpaceSelector),
     /// The modes the launch may start in, as the machine it starts on
     /// defines them, which [`mode_space`] reads.
@@ -67,17 +67,17 @@ pub fn setup_space(setup: Setup) -> ModeSpace {
     }
 }
 
-/// The role of the agent a launch starts in `mode` in the existing
-/// workspace it names, whose settings define `modes`: its worker for a
-/// mode that opens a worktree, else a chat in its worktree, as `false`
-/// says. A mode without a repository is refused.
-pub fn worktree_in_workspace(modes: &ModeShapes, mode: &ModeName) -> Result<bool> {
+/// Refuses `mode`, which the settings of the existing workspace a launch
+/// names define among `modes`, unless it opens a worktree, which the
+/// workspace's own agent then works in. A new space reads the workspace
+/// instead.
+pub fn ensure_worktree_mode(modes: &ModeShapes, mode: &ModeName) -> Result<()> {
     let found = modes::get(modes, mode)?;
     anyhow::ensure!(
-        found.repository,
-        "mode {mode} starts a space without a repository, which --in cannot"
+        found.worktree,
+        "mode {mode} starts a space without a worktree, which --in cannot; start a new space that reads the workspace with --read instead"
     );
-    Ok(found.worktree)
+    Ok(())
 }
 
 /// The target whose settings' modes decide the space of `launch`, from

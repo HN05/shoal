@@ -142,6 +142,24 @@ pub struct RefWorktree {
     pub branch: Option<BranchName>,
 }
 
+/// The worktree of another space that a space reads, which its agent tool
+/// gets as a readable directory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReadWorktree {
+    pub id: SpaceId,
+    #[serde(default)]
+    pub number: SpaceNumber,
+    pub name: SpaceName,
+    pub path: std::path::PathBuf,
+}
+
+impl ReadWorktree {
+    /// Its number with its name, as text that names it does.
+    pub fn label(&self) -> String {
+        crate::space_names::label(self.number, &self.name)
+    }
+}
+
 impl SpaceRef {
     /// The branch of a workspace on one.
     pub fn branch(&self) -> Option<&BranchName> {
@@ -226,6 +244,13 @@ impl TryFrom<crate::protocol::Body> for Renamed {
             body => Err(body.unexpected("RenamedSpace")),
         }
     }
+}
+
+/// A space as `shoal read` or `shoal unread` left it, whose `reads` lists
+/// the worktrees it reads.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct Reads {
+    pub reader: Box<Space>,
 }
 
 /// Something a space links or a workspace holds, for finding that space.
@@ -336,30 +361,6 @@ impl Spaces {
             next += 1;
         }
         below
-    }
-
-    /// Every space a removal of the space `id` takes before it, nearest
-    /// first: the spaces below it, and the other spaces that work in the
-    /// worktree of each workspace among them and of `id` itself.
-    pub fn taken_with(&self, id: &SpaceId) -> Vec<SpaceRef> {
-        let first = |id: &SpaceId| -> Vec<SpaceRef> {
-            let mut resident: Vec<SpaceRef> = (self.iter())
-                .filter(|space| space.id != *id)
-                .filter(|space| (space.workdir.workspace()).is_some_and(|w| w.id == *id))
-                .map(Space::space_ref)
-                .collect();
-            resident.sort_by(|a, b| a.name.cmp(&b.name));
-            resident.extend(self.children(id));
-            resident
-        };
-        let mut taken = first(id);
-        let mut next = 0;
-        while let Some(space) = taken.get(next) {
-            let id = space.id.clone();
-            taken.extend(first(&id));
-            next += 1;
-        }
-        taken
     }
 }
 

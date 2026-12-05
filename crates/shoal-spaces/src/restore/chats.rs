@@ -2,11 +2,10 @@
 //! its restore records it again under its ID, stopped.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 
 use crate::model::{KeptChat, RemovedSpace, Space, SpaceRepository, Workdir};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 impl Spaces {
@@ -25,40 +24,14 @@ impl Spaces {
         Ok(())
     }
 
-    /// Where it ran. Refuses a place where it can no longer run: the worktree
-    /// of a workspace that is gone, still removed, which its own restore
-    /// opens first, or not ready, or a `root_dir` that no longer exists.
+    /// Where it ran: its repository's checkout, or the `root_dir` it started
+    /// in, refused once that no longer exists.
     async fn restored_workdir(
         &self,
         daemon: &dyn Daemon,
         removed: &RemovedSpace,
         kept: &KeptChat,
     ) -> Result<Workdir> {
-        if let Some(workspace) = &kept.workspace {
-            if self.find_space(&workspace.id).await?.is_none() {
-                let restorable = (self.removed_workspaces().await?.iter())
-                    .any(|record| record.space_id == workspace.id);
-                ensure!(
-                    !restorable,
-                    "{} ran in the worktree of {}, which is removed; shoal restore {} {} opens it first",
-                    removed.name,
-                    workspace.name,
-                    workspace.id,
-                    removed.space_id
-                );
-                bail!(
-                    "{} ran in the worktree of {}, which no longer exists",
-                    removed.name,
-                    workspace.name
-                );
-            }
-            let workspace =
-                (self.chat_workspace(daemon, &SpaceSelector::id(&workspace.id))).await?;
-            return Ok(Workdir::Worktree {
-                workspace: workspace.reference(),
-                path: workspace.repository.worktree.path,
-            });
-        }
         if let Some(repository) = &removed.repository_id {
             let path = daemon
                 .repositories()
@@ -99,6 +72,7 @@ fn restored_record(removed: &RemovedSpace, kept: &KeptChat, workdir: Workdir) ->
         restart: None,
         parent: None,
         children: Vec::new(),
+        reads: Vec::new(),
         workdir,
         // Its agent is the one the saved agents its restore puts back
         // name.

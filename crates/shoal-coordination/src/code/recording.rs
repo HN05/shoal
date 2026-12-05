@@ -53,7 +53,7 @@ impl Coordination {
     }
 
     /// Whether `caller` points at code in the worktree of the workspace
-    /// `id`: one its scope reaches, or the one its chat runs in, which a
+    /// `id`: one its scope reaches, or one its space reads, which a
     /// reference reads and changes nothing of.
     async fn references_into(
         &self,
@@ -64,7 +64,11 @@ impl Coordination {
         if self.reaches(daemon, caller, id).await? {
             return Ok(true);
         }
-        Ok(daemon.spaces().chat_home(&caller.space_id).await?.as_ref() == Some(id))
+        Ok(daemon
+            .spaces()
+            .read_spaces(&caller.space_id)
+            .await?
+            .contains(id))
     }
 
     /// The reference `new` names among `workspaces` for `caller`.

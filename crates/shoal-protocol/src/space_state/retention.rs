@@ -21,8 +21,6 @@ pub enum Claim {
     PrProposal,
     /// A push waits for the user's approval.
     PushRequest,
-    /// A chat runs in its worktree.
-    ChatRunning,
     /// A conversion waits to restart its agent in the new place.
     Converting,
     /// It looks for, or follows, the CI runs of a merge.
@@ -31,8 +29,7 @@ pub enum Claim {
     QueuedAgent,
     /// An execution of its agent runs or has yet to reattach.
     AgentRunning,
-    /// A stopped agent's record, its own or a chat's in its worktree,
-    /// waits to restore.
+    /// A stopped agent's record waits to restore.
     AgentSaved,
     /// A space above finished its assignment with cleanup, which takes
     /// this one too.
@@ -70,12 +67,11 @@ impl Claim {
             (claims.waiting_thread).then_some(Self::WaitingThread),
             (claims.pr_proposal).then_some(Self::PrProposal),
             (claims.push_request).then_some(Self::PushRequest),
-            (claims.chat_running).then_some(Self::ChatRunning),
             (claims.converting).then_some(Self::Converting),
             (claims.merge_runs).then_some(Self::MergeRuns),
             (claims.queued_launch).then_some(Self::QueuedAgent),
             (!snapshot.agent.executions.is_empty()).then_some(Self::AgentRunning),
-            (snapshot.agent.recovery || claims.chat_recovery).then_some(Self::AgentSaved),
+            (snapshot.agent.recovery).then_some(Self::AgentSaved),
             ancestor,
             (claims.pr_watch).then_some(Self::PrWatch),
             (snapshot.completion.is_some()).then_some(Self::Completed),

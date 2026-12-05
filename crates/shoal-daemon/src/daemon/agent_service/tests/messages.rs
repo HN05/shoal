@@ -453,7 +453,7 @@ async fn a_message_to_all_from_a_coordinator_reaches_the_chats_below_it_not_bein
         let repository = Some(parent.repository_id().clone().into());
         let chat = manager
             .spaces
-            .start_new_chat(&*manager, repository, None, new)
+            .start_new_chat(&*manager, repository, new)
             .await
             .unwrap();
         chats.push(manager.run_chat_agent(chat, None).await.unwrap());

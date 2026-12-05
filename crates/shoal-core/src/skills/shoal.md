@@ -42,12 +42,14 @@ never selects a space. A removed workspace has no number, so select it by its
 ID. Approval requests and threads are numbered `S.N`: the number of their
 space, then their own, such as `3.2`.
 
-A chat in a workspace's worktree (`shoal start --in <workspace> -m chat`)
-reads that workspace and changes nothing there. `shoal diff`,
-`shoal conflicts`, `shoal status` and `shoal branch base` act on the
-workspace. Commands that also act on chats act on the chat. `--space
-<workspace>` reads the workspace's issue, PRs and CI runs. Removing the
-workspace removes the chat.
+A space may read other spaces' worktrees: `shoal read <space>...` and
+`shoal start --read <space>` make it a reader, and `shoal unread <space>...`
+ends that; `-s` names another reader. The reader keeps its own directory. Its
+agent tool gets each read worktree as a readable directory from its next
+start, and `shoal status` lists them with their paths. It changes nothing
+there, and `--space <space>` reads that space's diff, status, issue, PRs and
+CI runs. Removing, converting or moving the read space ends the reading and
+tells the reader.
 
 ## Start agents
 
@@ -85,8 +87,9 @@ issue or PR, else its branch. `--base` with another workspace's branch stacks
 the new workspace on that branch.
 
 `--in <workspace>` starts that workspace's own agent instead of a new space.
-Its task is the text after `--`, else its issue. With a chat mode, such as
-`-m chat`, it starts a chat in the worktree instead. A workspace has one agent
+Its task is the text after `--`, else its issue. A mode without a worktree,
+such as `-m chat`, is refused: start a new space with `--read <workspace>`
+instead. A workspace has one agent
 of its own, so starting another is refused while one runs, waits in the queue
 or is stopped there. `--replace` discards a stopped or asleep agent and starts
 the new one in its place.
@@ -843,8 +846,7 @@ mark, for a post or an alert; another `--in-chat` replaces it and names the
 one it replaced.
 
 `--code`, repeatable, points a post at a file, or some of its lines. The file
-is in the worktree of a space in your scope, or of the workspace your chat
-runs in. `--attach` sends a copy instead. The other side receives each
+is in the worktree of a space in your scope, or of one your space reads. `--attach` sends a copy instead. The other side receives each
 reference with the lines' snippet. Shoal follows the code as it changes:
 `view thread` shows each reference where its lines are now, or marks it
 `changed` or `outdated`.

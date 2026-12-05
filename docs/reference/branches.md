@@ -295,8 +295,8 @@ or agent may run there but the caller's own:
 The refusal names what runs and `shoal stop`. A refresh takes the workspace's
 `updating` state, so it never overlaps removal, restore or setup.
 
-A chat has no worktree to refresh. `shoal refresh` run from a chat is refused,
-even from a chat in a workspace's worktree.
+A chat has no worktree to refresh. `shoal refresh` run from a chat is
+refused.
 
 Workspace processes refresh their own workspace and those below it. They
 refresh a copy only from a source their scope reaches, as they copy.

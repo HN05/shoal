@@ -56,7 +56,7 @@ async fn outside(
     };
     let chat = manager
         .spaces
-        .start_new_chat(&**manager, None, None, new)
+        .start_new_chat(&**manager, None, new)
         .await
         .unwrap();
     let chat = manager.run_chat_agent(chat, None).await.unwrap();

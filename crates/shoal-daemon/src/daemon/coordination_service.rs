@@ -155,8 +155,8 @@ impl Spaces for Manager {
         Box::pin(self.spaces.list_workspaces())
     }
 
-    fn chat_home<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        Box::pin(self.spaces.chat_home(id))
+    fn read_spaces<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<SpaceId>>> {
+        Box::pin(self.spaces.read_spaces(id))
     }
 }
 

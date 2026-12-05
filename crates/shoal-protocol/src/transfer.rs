@@ -206,14 +206,8 @@ pub struct ImportedPackage {
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum CarriedRecord {
-    /// Recorded as removed under `space`, its own ID or a copy's, with
-    /// what recording it changed.
-    Recorded {
-        name: SpaceName,
-        space: SpaceId,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        warnings: Vec<String>,
-    },
+    /// Recorded as removed under `space`, its own ID or a copy's.
+    Recorded { name: SpaceName, space: SpaceId },
     /// Not recorded, for `error`.
     Failed { name: SpaceName, error: String },
 }

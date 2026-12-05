@@ -270,9 +270,8 @@ impl Spaces {
         Ok(Some(refused.await?))
     }
 
-    /// Refuses a chat the caller could not start: one in the worktree of a
-    /// workspace outside its scope, or with permissions its own space does
-    /// not hold. A workspace that is gone is the restore's own refusal.
+    /// Refuses a chat the caller could not start: one with permissions its
+    /// own space does not hold.
     async fn scoped_chat_refusal(
         &self,
         daemon: &dyn Daemon,
@@ -283,20 +282,6 @@ impl Spaces {
             return Ok(None);
         };
         let name = &removed.name;
-        if let Some(workspace) = &kept.workspace
-            && self.find_space(&workspace.id).await?.is_some()
-        {
-            let message = format!(
-                "{name} ran in the worktree of {}, outside this space's scope, so restoring it is the user's",
-                workspace.name
-            );
-            if let Some(refusal) = self
-                .unless_reached(daemon, caller, &workspace.id, message)
-                .await?
-            {
-                return Ok(Some(refusal));
-            }
-        }
         let repository = removed.repository_id.as_ref();
         let held = (daemon.coordination().ensure_caller_holds(
             daemon.coordination_daemon(),

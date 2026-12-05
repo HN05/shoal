@@ -77,10 +77,11 @@ impl<'a> AgentHome<'a> {
                 workspace,
                 delivery,
             },
-            Self::Chat { home, repo, .. } => templates::Place::Chat {
+            Self::Chat { chat, home, repo } => templates::Place::Chat {
                 repo,
                 home,
                 delivery,
+                reads: &chat.reads,
             },
         }
     }
@@ -156,7 +157,8 @@ impl<'a> AgentHome<'a> {
     /// The other working directories agent `name` may use here, as the
     /// user's home and config directory `paths` names resolve the configured
     /// ones: `workspaces_dirs`, which [`Self::workspaces_dirs`] gives, among
-    /// them, so it works in the workspaces there.
+    /// them, so it works in the workspaces there, and the worktrees its
+    /// space reads.
     pub fn dirs(
         self,
         settings: &Effective,
@@ -164,12 +166,23 @@ impl<'a> AgentHome<'a> {
         paths: &Paths,
         workspaces_dirs: &[PathBuf],
     ) -> Vec<PathBuf> {
+        let extra: Vec<PathBuf> = (workspaces_dirs.iter().cloned())
+            .chain(self.read_dirs())
+            .collect();
         match self {
-            Self::Workspace(_) => args::dirs(settings, name, &paths.home, workspaces_dirs),
-            Self::Chat { chat, .. } => {
-                args::chat_dirs(settings, name, paths, chat, workspaces_dirs)
-            }
+            Self::Workspace(_) => args::dirs(settings, name, &paths.home, &extra),
+            Self::Chat { chat, .. } => args::chat_dirs(settings, name, paths, chat, &extra),
         }
+    }
+
+    /// The worktrees the space reads, each resolved as agents compare paths.
+    fn read_dirs(self) -> impl Iterator<Item = PathBuf> + 'a {
+        let reads = match self {
+            Self::Workspace(workspace) => &workspace.reads,
+            Self::Chat { chat, .. } => &chat.reads,
+        };
+        (reads.iter())
+            .map(|read| std::fs::canonicalize(&read.path).unwrap_or_else(|_| read.path.clone()))
     }
 
     /// `name`'s command among `commands` here, with `fields` beside the
@@ -200,17 +213,12 @@ impl<'a> AgentHome<'a> {
 
 /// The records of a space an agent runs in as the daemon has them now,
 /// which an [`AgentHome`] borrows: a workspace's, or a chat's with its
-/// repository and the workspace whose worktree it runs in.
-#[expect(
-    clippy::large_enum_variant,
-    reason = "read once by the restore that reads it"
-)]
+/// repository.
 pub enum HomeRecords {
     Workspace(Workspace),
     Chat {
         chat: Space,
         repository: Option<Repository>,
-        workspace: Option<Workspace>,
     },
 }
 
@@ -219,16 +227,11 @@ impl HomeRecords {
     pub fn home(&self) -> Result<AgentHome<'_>> {
         Ok(match self {
             Self::Workspace(workspace) => AgentHome::Workspace(workspace),
-            Self::Chat {
-                chat,
-                repository,
-                workspace,
-            } => {
-                let home = match (workspace, repository, chat.workdir.root_dir()) {
-                    (Some(workspace), ..) => ChatHome::Workspace(workspace),
-                    (None, Some(repository), _) => ChatHome::Checkout(repository),
-                    (None, None, Some(root)) => ChatHome::Root(root),
-                    (None, None, None) => anyhow::bail!("chat {} has no home", chat.name),
+            Self::Chat { chat, repository } => {
+                let home = match (repository, chat.workdir.root_dir()) {
+                    (Some(repository), _) => ChatHome::Checkout(repository),
+                    (None, Some(root)) => ChatHome::Root(root),
+                    (None, None) => anyhow::bail!("chat {} has no home", chat.name),
                 };
                 AgentHome::Chat {
                     chat,

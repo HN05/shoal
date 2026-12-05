@@ -167,18 +167,6 @@
         {
           "properties": {
             "reason": {
-              "const": "chat_running",
-              "type": "string"
-            }
-          },
-          "required": [
-            "reason"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "reason": {
               "const": "converting",
               "type": "string"
             }

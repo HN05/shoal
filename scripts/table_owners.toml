@@ -191,6 +191,7 @@ shoal-spaces = [
     "space_parents",
     "space_priority",
     "space_progress",
+    "space_reads",
     "space_review",
     "spaces",
     "waiting_preparations",

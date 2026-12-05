@@ -429,10 +429,10 @@ async fn a_grant_of_space_zero_reaches_every_space() {
     assert_eq!(root, None);
 }
 
-/// Under `control_any_space = "propose"`, a chat that changes the workspace it
-/// runs in, which it only reads, is refused as one to ask to reach.
+/// Under `control_any_space = "propose"`, a reader that changes the
+/// workspace it reads is refused as one to ask to reach.
 #[tokio::test]
-async fn a_chat_changing_its_workspace_asks_to_reach_it() {
+async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
     let repo = (manager
@@ -457,7 +457,12 @@ async fn a_chat_changing_its_workspace_asks_to_reach_it() {
     let within = SpaceSelector::id(&workspace.id);
     let chat = (manager
         .spaces
-        .start_new_chat(&*manager, None, Some(&within), new))
+        .start_new_chat(&*manager, Some(repo.id.clone().into()), new))
+    .await
+    .unwrap();
+    (manager
+        .spaces
+        .read(&*manager, &chat.id, std::slice::from_ref(&within)))
     .await
     .unwrap();
     let token = manager.spaces.chat_scope(&chat.id).await.unwrap();

@@ -190,14 +190,7 @@ pub async fn open_carried(
     let mut failed = Vec::new();
     for record in carried {
         match record {
-            CarriedRecord::Recorded {
-                name,
-                space,
-                warnings,
-            } => {
-                for warning in &warnings {
-                    eprintln!("warning: {warning}");
-                }
+            CarriedRecord::Recorded { name, space } => {
                 if let Err(error) = open_one(caller, reopening, &space, restore).await {
                     let retry = format!("cannot open {name} again; shoal restore {space} retries");
                     failed.push(error.context(retry));

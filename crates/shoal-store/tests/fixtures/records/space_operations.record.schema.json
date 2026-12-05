@@ -95,16 +95,6 @@
               "type": "null"
             }
           ]
-        },
-        "within_id": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SpaceId"
-            },
-            {
-              "type": "null"
-            }
-          ]
         }
       },
       "required": [

@@ -4,7 +4,6 @@ use crate::daemon::scope::Caller;
 use crate::model::Repository;
 use crate::model::Space;
 use crate::model::Workspace;
-use crate::model::WorkspaceRef;
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 use crate::model::EventCause;
@@ -757,7 +756,7 @@ async fn a_chat_being_removed_takes_no_new_space() {
     };
     manager
         .spaces
-        .start_new_chat(&*manager, Some(repo.id.clone().into()), None, start)
+        .start_new_chat(&*manager, Some(repo.id.clone().into()), start)
         .await
         .unwrap_err();
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
@@ -766,7 +765,7 @@ async fn a_chat_being_removed_takes_no_new_space() {
 }
 
 #[tokio::test]
-async fn a_chat_reads_the_workspace_it_runs_in_but_does_not_change_it() {
+async fn a_reader_reads_the_space_it_reads_but_does_not_change_it() {
     use crate::{
         daemon::scope::{Caller, authorize},
         forge::items::link::Selection,
@@ -779,7 +778,7 @@ async fn a_chat_reads_the_workspace_it_runs_in_but_does_not_change_it() {
         .await
         .unwrap();
     let chat = manager
-        .start_chat_in_workspace(
+        .start_reader(
             &SpaceSelector::id(&workspace.id),
             "worker-chat".into(),
             "claude".into(),
@@ -841,11 +840,11 @@ async fn a_chat_reads_the_workspace_it_runs_in_but_does_not_change_it() {
 }
 
 #[tokio::test]
-async fn a_chat_in_a_workspace_names_it_and_runs_only_while_its_worktree_is_there() {
+async fn a_reader_runs_in_its_checkout_and_lists_the_worktree_it_reads() {
     let (temp, manager) = manager().await;
     let (repo, workspace) = workspace(temp.path(), &manager).await;
     let chat = manager
-        .start_chat_in_workspace(
+        .start_reader(
             &SpaceSelector::id(&workspace.id),
             "worker-chat".into(),
             "claude".into(),
@@ -853,44 +852,15 @@ async fn a_chat_in_a_workspace_names_it_and_runs_only_while_its_worktree_is_ther
         )
         .await
         .unwrap();
-    let named = Some(WorkspaceRef {
-        id: workspace.id.clone(),
-        name: workspace.name.clone(),
-        branch: workspace.branch().cloned(),
-    });
-    assert_eq!(
-        (chat.repository_id(), chat.workdir.workspace()),
-        (Some(&repo.id), named.as_ref())
-    );
-    // The chat is no child of the workspace, whose agent it is not.
+    assert_eq!(chat.repository_id(), Some(&repo.id));
+    assert_eq!(chat.workdir.path(), repo.path);
+    let reads: Vec<_> = (chat.reads.iter())
+        .map(|read| (read.id.clone(), read.path.clone()))
+        .collect();
+    assert_eq!(reads, [(workspace.id.clone(), workspace.path.clone())]);
+    // The reader is no child of the workspace, whose agent it is not.
     let recorded = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert!(recorded.children.is_empty());
-
-    // A stopped chat keeps naming the workspace.
-    manager.agents.end_executions(&*manager, &chat.id).await;
-    let stopped = manager.spaces.chats().await.unwrap();
-    assert!(!stopped[0].space_state.runs());
-    assert_eq!(stopped[0].workdir.workspace().cloned(), named);
-
-    let moved = temp.path().join("moved");
-    std::fs::rename(&workspace.path, &moved).unwrap();
-    let restore = || {
-        manager
-            .agents
-            .begin_agent_execution(&*manager, chat.id.as_str())
-    };
-    assert!(restore().await.is_err());
-    std::fs::rename(&moved, &workspace.path).unwrap();
-    restore().await.unwrap();
-    let restored = manager.spaces.find_space(&chat.id).await.unwrap().unwrap();
-    assert!(restored.worktree().is_none());
-    assert_eq!(
-        (
-            restored.space_state.runs(),
-            restored.workdir.workspace().cloned()
-        ),
-        (true, named)
-    );
 }
 
 #[tokio::test]
@@ -915,7 +885,7 @@ async fn a_chat_records_the_mode_its_agent_started_in() {
     };
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, Some(repo.id.clone().into()), None, start)
+        .start_new_chat(&*manager, Some(repo.id.clone().into()), start)
         .await
         .unwrap();
     assert_eq!(chat.agent_mode(), "plan");

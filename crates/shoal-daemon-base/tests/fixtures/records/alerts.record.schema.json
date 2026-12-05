@@ -18,6 +18,7 @@
         "move_finished",
         "space_moved",
         "workspace_removed",
+        "read_ended",
         "workspace_done",
         "space_blocked",
         "cleanup_failed",

@@ -227,25 +227,20 @@ pub fn chat_entries(chats: &[Space], palette: Palette, width: Option<usize>) -> 
         .collect()
 }
 
-/// A chat's row: its status marker, number and name, the workspace it
-/// runs in, its mode, its status, its progress, and its agent's status
-/// line, else its agent.
+/// A chat's row: its status marker, number and name, its mode, its status,
+/// its progress, and its agent's status line, else its agent.
 fn chat_row(
     chat: &Space,
     (status, entries): (ListStatus, &[&QueueEntry]),
     depth: usize,
     palette: Palette,
 ) -> (String, [Cell; 8]) {
-    let place = chat.workdir.workspace();
     (
         status.marker(palette),
         [
             (chat.selecting_number()).map_or((String::new(), None), number_cell),
             (indented(&chat.name, depth), Some(Style::Heading)),
-            (
-                place.map_or_else(String::new, |workspace| format!("in {}", workspace.name)),
-                None,
-            ),
+            (String::new(), None),
             chat_mode_cell(chat),
             chat_status_cell(chat, status, entries),
             (String::new(), None),

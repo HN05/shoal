@@ -416,11 +416,11 @@ async fn an_agent_only_the_branchs_workspace_defines_is_taken() {
     assert_eq!(settled.agent, Some("custom".into()));
 }
 
-/// A chat in an existing workspace's worktree runs under its repository's
-/// settings, so it takes the repository's default agent, whatever the
-/// workspace's says.
+/// A chat that reads an existing workspace's worktree runs under its
+/// repository's settings, so it takes the repository's default agent,
+/// whatever the workspace's says.
 #[tokio::test]
-async fn a_chat_in_a_workspace_takes_its_repositorys_default_agent() {
+async fn a_reader_of_a_workspace_takes_its_repositorys_default_agent() {
     let (temp, manager) = manager().await;
     let repo = local_machine(&manager, &temp).await;
     manager.publish_config(global_config(
@@ -438,9 +438,9 @@ async fn a_chat_in_a_workspace_takes_its_repositorys_default_agent() {
     let start = Start {
         manager: &manager,
         launch: Launch {
-            in_workspace: Some(SpaceChoice::Space(SpaceSelector::id(&workspace.id))),
+            reads: vec![SpaceSelector::id(&workspace.id)],
             mode: Some(ModeName::CHAT),
-            ..Launch::default()
+            ..in_repository(&repo, temp.path())
         },
         dialogue: Dialogue::default(),
     };
@@ -538,7 +538,7 @@ async fn a_bare_in_takes_the_workspace_made_in_and_its_modes() {
     let workspace = workspace.await.unwrap();
     std::fs::write(
         workspace.path.join(".shoal.toml"),
-        "[modes.triage]\nworktree = false\n",
+        "[modes.triage]\nworktree = true\n",
     )
     .unwrap();
     let start = Start {
@@ -870,45 +870,6 @@ async fn a_checkpoint_alone_outside_a_workspace_picks_the_copy() {
     assert_eq!(purpose, SpacePurpose::Copy);
 }
 
-/// A scoped caller's bare `--in` from a worktree its scope does not reach
-/// passes authorization unresolved, and settling takes the caller's own
-/// workspace.
-#[tokio::test]
-async fn a_scoped_bare_in_from_another_worktree_takes_the_callers_own() {
-    let (temp, manager) = manager().await;
-    let repo = local_machine(&manager, &temp).await;
-    let create = |name: &str| {
-        manager.create_workspace(&repo.id, name.into(), Some("main".into()), None, None)
-    };
-    let own = create("own").await.unwrap();
-    let other = create("other").await.unwrap();
-    let token = (manager.spaces)
-        .issue_scope(&SpaceSelector::id(&own.id))
-        .await
-        .unwrap();
-    let launch = Launch {
-        in_workspace: Some(SpaceChoice::Current),
-        mode: Some(ModeName::CHAT),
-        directory: Some(other.path.clone()),
-        ..Launch::default()
-    };
-    let mut method = crate::protocol::LaunchMethod::Settle {
-        launch: Box::new(launch),
-        dialogue: Dialogue::default(),
-    };
-    let caller = crate::daemon::scope::authorize(&manager, Some(&token), &mut method)
-        .await
-        .unwrap();
-    let crate::protocol::LaunchMethod::Settle { launch, dialogue } = method else {
-        unreachable!("the method stays a settle round");
-    };
-    let settled = (manager.spaces)
-        .settle_launch(&*manager, *launch, &dialogue, &caller)
-        .await
-        .unwrap();
-    assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
-}
-
 /// A chat's bare `--fork` outside any workspace forks the chat's own
 /// session, as a command's target falls back to the caller's space.
 #[tokio::test]
@@ -1002,16 +963,16 @@ async fn a_scoped_creation_on_a_descendants_branch_settles() {
     assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
 }
 
-/// A chat hosted in a workspace's worktree forks its own session from
-/// there: it sees the host workspace, which its scope does not reach.
+/// A reader forks its own session from a worktree it reads: it sees that
+/// workspace, which its scope does not reach.
 #[tokio::test]
-async fn a_hosted_chats_bare_fork_skips_its_host_workspace() {
+async fn a_readers_bare_fork_in_a_worktree_it_reads_skips_that_workspace() {
     let (temp, manager) = manager().await;
     let repo = local_machine(&manager, &temp).await;
     let host = manager.create_workspace(&repo.id, "host".into(), Some("main".into()), None, None);
     let host = host.await.unwrap();
     let chat = manager
-        .start_chat_in_workspace(
+        .start_reader(
             &SpaceSelector::id(&host.id),
             "hosted".into(),
             "claude".into(),

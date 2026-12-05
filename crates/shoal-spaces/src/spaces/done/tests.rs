@@ -2,7 +2,7 @@ use crate::model::Completion;
 use crate::model::HandedBack;
 use crate::spaces::done::*;
 use crate::stand_in::Fixture;
-use shoal_core::test_support::{commit, install_test_script, repository};
+use shoal_core::test_support::{install_test_script, repository};
 use shoal_daemon_base::claims::ClaimMode;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
@@ -497,26 +497,6 @@ async fn a_chats_post_done_hook_runs_where_it_works() {
         fs::read_to_string(&ran_in).unwrap().trim_end(),
         workdir.to_str().unwrap()
     );
-}
-
-#[tokio::test]
-async fn a_chat_in_a_worktree_records_the_worktrees_head() {
-    let (manager, workspace) = fixture().await;
-    let chat = manager
-        .chat_in(&SpaceSelector::id(&workspace.id), "reader")
-        .await
-        .unwrap();
-    fs::write(workspace.path.join("more-work"), "more").unwrap();
-    commit(&workspace.path, "more-work");
-    let selector = SpaceSelector::id(&chat.id);
-    let completion =
-        (manager
-            .spaces
-            .mark_space_done(&*manager, &selector, Done::default(), &Attacher::User))
-        .await
-        .unwrap();
-    let (head, _) = crate::git::head_and_branch(&workspace.path).await.unwrap();
-    assert_eq!(completion.head, head);
 }
 
 #[tokio::test]

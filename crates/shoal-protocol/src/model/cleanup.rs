@@ -23,8 +23,6 @@ pub enum CleanupReason {
     QueuedAgent,
     /// The space's agent runs.
     AgentRunning,
-    /// A chat runs in the workspace's worktree.
-    ChatRunning,
     /// The space was converted, and its agent restarts in the new place
     /// once its turn ends.
     Converting,
@@ -81,7 +79,6 @@ impl std::fmt::Display for CleanupReason {
             Self::PushRequest => f.write_str("Push waiting for approval"),
             Self::QueuedAgent => f.write_str("Queued agent"),
             Self::AgentRunning => f.write_str("Agent running"),
-            Self::ChatRunning => f.write_str("Chat running"),
             Self::Converting => f.write_str("Agent restarting after a conversion"),
             Self::MergeRuns => f.write_str("Waiting for CI runs of the merge"),
             Self::Task => f.write_str("Goes once its task ends"),

@@ -296,9 +296,9 @@ pub struct StartArgs {
     /// space's agent gives at most its own space's.
     #[arg(long)]
     pub priority: Option<shoal_schedule::priority::Priority>,
-    /// Start in this ready workspace instead of a new space: its worker in a
-    /// mode that starts in a workspace, else a chat in its worktree; without
-    /// a value, the current workspace, else a picker.
+    /// Start the own agent of this ready workspace instead of a new space,
+    /// in a mode that opens a worktree; without a value, the current
+    /// workspace, else a picker.
     #[arg(
         long = "in",
         num_args = 0..=1,
@@ -306,6 +306,10 @@ pub struct StartArgs {
         conflicts_with_all = ["branch", "path", "base", "git_profile", "skip_setup", "copy", "checkpoint"]
     )]
     pub in_workspace: Option<Option<SpaceSelector>>,
+    /// A space, by number or ID, whose worktree the new space reads: its
+    /// agent tool gets it as a readable directory. Repeatable.
+    #[arg(long = "read", value_name = "SPACE")]
+    pub reads: Vec<SpaceSelector>,
     /// Discard the stopped or asleep agent of the workspace the start goes
     /// into, with --in or by its branch or issue, and start the new agent in
     /// its place; a running agent stays.
@@ -436,6 +440,7 @@ impl StartArgs {
             skip_setup: self.creation.skip_setup,
             disposable: self.creation.disposable,
             in_workspace: self.in_workspace.clone().map(SpaceChoice::from),
+            reads: self.reads.clone(),
             replace: self.replace,
             mode: self.mode.clone(),
             agent: self.agent.clone(),

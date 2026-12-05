@@ -52,7 +52,7 @@ async fn a_chat_started_with_a_priority_records_it() {
     };
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, None, None, new)
+        .start_new_chat(&*manager, None, new)
         .await
         .unwrap();
     let stored = manager.store.read(move |tx| current(tx, &chat.id)).await;

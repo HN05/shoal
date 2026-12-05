@@ -377,37 +377,6 @@ fn move_ssh_hands_a_workspace_and_its_agent_to_another_shoal() {
     wait_zmx_sessions_ended(there.root.path());
 }
 
-#[test]
-fn move_ssh_takes_the_chat_in_a_workspace_with_it() {
-    let (here, there) = two_machines(Some(CHAT_AGENT_CONFIG));
-    let workspace = chat_in_worktree(&here, &chat_agent(), || {
-        here.ok(&["stop", &here.id("reading")]);
-    });
-    let chat = here.ok(&["list", "--chats"])[0].clone();
-
-    let shoal = support::shoal_binary();
-    let worker = here.id("worker");
-    let args = [
-        "move",
-        "--ssh",
-        "mini",
-        &worker,
-        "--shoal",
-        shoal,
-        "--no-resume",
-        "--yes",
-    ];
-    let moved = here.ok(&args);
-    assert_eq!(moved["failed"], serde_json::json!([]), "{moved}");
-    assert_eq!(here.ok(&["list", "--chats"]), serde_json::json!([]));
-    let chats = there.ok(&["list", "--chats"]);
-    assert_eq!(
-        (&chats[0]["id"], &chats[0]["workdir"]["workspace"]["id"]),
-        (&chat["id"], &workspace["id"]),
-        "{chats}"
-    );
-}
-
 /// A machine `here` with `config`, whose repository has no origin, so an
 /// import on the second machine its `ssh mini` reaches fails.
 fn failing_machines(config: Option<&str>) -> (Fixture, Fixture) {
@@ -1179,35 +1148,6 @@ fn chat_agent() -> String {
     )
 }
 
-/// Add the workspace `worker` to `fixture`, whose worktree holds the chat
-/// agent `agent`, and run the chat `reading` in it until `ending` ends it
-/// once it started; returns the workspace.
-fn chat_in_worktree(fixture: &Fixture, agent: &str, ending: impl FnOnce()) -> Value {
-    let home = fixture.root.path();
-    let workspace = fixture.add("worker");
-    let path = PathBuf::from(workspace["path"].as_str().unwrap());
-    fs::write(path.join("chat-agent.sh"), agent).unwrap();
-    let worker = fixture.id("worker");
-    std::thread::scope(|scope| {
-        let chat = scope.spawn(|| {
-            let start = [
-                "start", "--in", &worker, "--mode", "chat", "--here", "--agent", "claude",
-                "--name", "reading",
-            ];
-            fixture.interactive_command(fixture.command().current_dir(&path).args(start), "")
-        });
-        wait_until("chat started", || home.join("chat-started").exists());
-        ending();
-        let (output, transcript) = chat.join().unwrap();
-        assert!(
-            output.status.success(),
-            "{}\n{transcript}",
-            printed(&output)
-        );
-    });
-    workspace
-}
-
 /// The directory the chat agent's transcripts go to.
 fn chat_project(fixture: &Fixture) -> PathBuf {
     fixture.root.path().join(".claude/projects/-repo")
@@ -1371,68 +1311,6 @@ fn a_removed_chat_moves_from_its_removal_record() {
     fixture.ok(&["restore", &id, "--discard-agent"]);
     fixture.ok(&["rm", "--wait", &id, "--yes"]);
     import_continues_the_chat(&fixture, file, &id);
-}
-
-#[test]
-fn a_workspace_moves_with_the_chat_in_its_worktree() {
-    let fixture = chat_moving_fixture();
-    let home = fixture.root.path();
-    let workspace = chat_in_worktree(&fixture, &chat_agent(), || {
-        fixture.ok(&["stop", &fixture.id("reading")]);
-    });
-    let worker = fixture.id("worker");
-    let chat = fixture.ok(&["list", "--chats"])[0].clone();
-    let file = home.join("worker.shoal");
-    let file = file.to_str().unwrap();
-
-    let exported = fixture.ok(&["move", &worker, "-o", file, "--yes"]);
-    assert_eq!(
-        exported["moved"][0]["manifest"]["carried"][0]["record"]["name"], "reading",
-        "{exported}"
-    );
-    assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
-    let repo = fixture.repo.to_str().unwrap();
-    let imported = fixture.run(&["restore", "--from", file, "--repo", repo, "--no-resume"]);
-    assert!(imported.status.success(), "{}", printed(&imported));
-
-    // It opens again under its ID in the worktree, stopped.
-    let chats = fixture.ok(&["list", "--chats"]);
-    assert_eq!(
-        (
-            &chats[0]["id"],
-            &chats[0]["workdir"]["workspace"]["id"],
-            &chats[0]["space_state"]["agent"]["state"]
-        ),
-        (&chat["id"], &workspace["id"], &Value::from("stopped")),
-        "{chats}"
-    );
-}
-
-#[test]
-fn a_chat_from_a_worktree_moves_back_into_it() {
-    let fixture = chat_moving_fixture();
-    let home = fixture.root.path();
-    let file = home.join("reading.shoal");
-    let file = file.to_str().unwrap();
-    // Its agent says where it ran: the worktree's copy marks it.
-    let marked = format!("touch \"$HOME/in-worktree\"\n{}", chat_agent());
-    let mut id = String::new();
-    let workspace = chat_in_worktree(&fixture, &marked, || {
-        id = fixture.id("reading");
-        let exported = fixture.ok(&["move", &id, "-o", file, "--yes"]);
-        let ran_in = &exported["moved"][0]["manifest"]["record"]["chat"]["workspace"]["id"];
-        assert_eq!(ran_in, &fixture.ok(&["list"])[0]["id"], "{exported}");
-    });
-    assert_eq!(fixture.ok(&["list"])[0]["id"], workspace["id"]);
-    fs::remove_file(home.join("in-worktree")).unwrap();
-
-    let repo = fixture.repo.to_str().unwrap();
-    let imported = fixture.run(&["restore", "--from", file, "--repo", repo, "--no-resume"]);
-    assert!(imported.status.success(), "{}", printed(&imported));
-    restore_here(&fixture, &id);
-    assert!(home.join("in-worktree").exists());
-    let args = fs::read_to_string(home.join("chat-args")).unwrap();
-    assert!(resumes(&args, "chat-session"), "{args}");
 }
 
 #[test]

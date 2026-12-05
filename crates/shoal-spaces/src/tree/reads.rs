@@ -12,21 +12,9 @@ use shoal_store::tree::{
 
 use crate::model::SpaceRef;
 
-/// Each space a removal of another takes first, as `space_id, parent_id`:
-/// the spaces below it, and the chats in a workspace's worktree, which are
-/// not below it but cannot outlive it. Space 0 is never removed, so the
-/// top-level spaces are taken first by none.
-pub fn taken_first() -> String {
-    format!(
-        "(SELECT space_id,parent_id FROM {}
-            UNION ALL SELECT id,within_id FROM spaces WHERE within_id IS NOT NULL)",
-        parent_links()
-    )
-}
-
 /// The recursive query `taken(id, depth)` of the space `?1` and each space
-/// its removal takes before it. The parents a space may take keep it free
-/// of cycles.
+/// its removal takes before it: the spaces below it. The parents a space
+/// may take keep it free of cycles.
 pub fn taken() -> String {
     format!(
         "WITH RECURSIVE taken(id, depth) AS (
@@ -34,7 +22,7 @@ pub fn taken() -> String {
             UNION ALL SELECT first.space_id, taken.depth + 1
                 FROM taken JOIN {} AS first ON first.parent_id=taken.id
         )",
-        taken_first()
+        parent_links()
     )
 }
 
@@ -240,7 +228,7 @@ fn delegation_paths(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<Ve
 }
 
 /// The longest chain of spaces whose removals take the space first, each
-/// the next one's, as [`taken_first`] links them.
+/// the next one's parent.
 pub fn removal_depth(db: &Connection, id: &SpaceId) -> Result<u32> {
     let sql = format!(
         "WITH RECURSIVE taking(id, depth) AS (
@@ -248,7 +236,7 @@ pub fn removal_depth(db: &Connection, id: &SpaceId) -> Result<u32> {
             UNION ALL SELECT first.parent_id, taking.depth + 1
                 FROM taking JOIN {} AS first ON first.space_id=taking.id
         ) SELECT MAX(depth) FROM taking",
-        taken_first()
+        parent_links()
     );
     Ok(db.query_row(&sql, [id], |row| row.get(0))?)
 }
