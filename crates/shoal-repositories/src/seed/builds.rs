@@ -1,7 +1,12 @@
 //! Keeping each repository's seed at its default branch's tip. A seed
 //! failure never fails the operation that met it: a workspace without a
 //! seed still builds, only from scratch.
-use std::{collections::BTreeMap, ffi::OsString, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap, hash_map},
+    ffi::OsString,
+    sync::Arc,
+    time::Duration,
+};
 
 use anyhow::{Result, bail, ensure};
 use shoal_core::{
@@ -22,6 +27,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::Repository;
 use shoal_protocol::time::UnixTime;
 use shoal_refs::{BranchName, CommitId};
+use tokio::task::JoinHandle;
 
 use self::decide::Refresh;
 use super::{
@@ -89,13 +95,56 @@ impl Plan {
     }
 }
 
+/// Refresh each repository's seed every [`REFRESH_INTERVAL`], on a task of
+/// its own, so a build that waits for its admission or fails never delays
+/// another repository's.
 pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
+    let mut refreshes = Refreshes::default();
     loop {
-        repositories
-            .slow_record
-            .pass("seed builds", repositories.refresh_seeds(&*daemon))
-            .await;
+        match repositories.list().await {
+            Ok(listed) => refreshes.start(&repositories, &daemon, listed),
+            Err(error) => log!("seed refresh: {error:#}"),
+        }
         tokio::time::sleep(REFRESH_INTERVAL).await;
+    }
+}
+
+/// The running refresh of each repository's seed. Dropping it aborts them,
+/// as the daemon's end drops the task that refreshes.
+#[derive(Default)]
+struct Refreshes(HashMap<RepositoryId, JoinHandle<()>>);
+
+impl Refreshes {
+    /// Refresh the seed of each of `listed` on a task of its own, unless
+    /// its last refresh still runs.
+    fn start(
+        &mut self,
+        repositories: &Arc<Repositories>,
+        daemon: &Arc<dyn Daemon>,
+        listed: Vec<Repository>,
+    ) {
+        self.0.retain(|_, running| !running.is_finished());
+        for repo in listed {
+            let hash_map::Entry::Vacant(vacant) = self.0.entry(repo.id.clone()) else {
+                continue;
+            };
+            let (repositories, daemon) = (repositories.clone(), daemon.clone());
+            vacant.insert(tokio::spawn(async move {
+                let refreshing = repositories.refresh_one(&*daemon, &repo);
+                repositories
+                    .slow_record
+                    .pass("seed build", refreshing)
+                    .await;
+            }));
+        }
+    }
+}
+
+impl Drop for Refreshes {
+    fn drop(&mut self) {
+        for running in self.0.values() {
+            running.abort();
+        }
     }
 }
 
@@ -116,15 +165,15 @@ pub async fn run_spares(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>
 }
 
 impl Repositories {
-    /// Refresh each repository's seed, one at a time.
+    /// Refresh every repository's seed at once, as [`run`] does, and wait
+    /// for each refresh to end.
     pub async fn refresh_seeds(&self, daemon: &dyn Daemon) {
         let repositories = match self.list().await {
             Ok(repositories) => repositories,
             Err(error) => return log!("seed refresh: {error:#}"),
         };
-        for repo in repositories {
-            self.refresh_one(daemon, &repo).await;
-        }
+        let refreshes = (repositories.iter()).map(|repo| self.refresh_one(daemon, repo));
+        futures_util::future::join_all(refreshes).await;
     }
 
     /// Rebuild the seed of `repo` when its default branch or its settings

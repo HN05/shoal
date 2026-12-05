@@ -318,8 +318,8 @@ in the repository directory's `.seed`. It builds there when that branch or the
 seed's settings change. The settings come from the repository's local config
 and its registered checkout's file.
 
-The daemon checks every minute, one repository at a time. It retries a failed
-build only after such a change or a daemon restart.
+The daemon checks every minute, each repository apart from the others. It
+retries a failed build only after such a change or a daemon restart.
 
 A build then waits in the [agent queue](queue.md#commands-and-seed-builds)
 until the memory its earlier builds used fits, as a `shoal run` command does.

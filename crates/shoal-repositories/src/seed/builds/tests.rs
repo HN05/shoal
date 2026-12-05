@@ -1,4 +1,4 @@
-use std::{fs, path::PathBuf, time::Duration};
+use std::{fs, path::PathBuf, sync::Arc, time::Duration};
 
 use rustix::process::{Pid, test_kill_process};
 use shoal_core::{
@@ -10,7 +10,9 @@ use shoal_protocol::{
     model::{Repository, Workspace},
 };
 
+use super::run;
 use crate::{
+    daemon::Daemon,
     seed::{Layout, Snapshot},
     stand_in::{self, Fixture},
 };
@@ -48,7 +50,12 @@ async fn assert_clone_refused(fixture: &Fixture, layout: &Layout) {
 
 /// A repository whose checkout configures `script` as its seed.
 async fn seeded(fixture: &Fixture, script: &str) -> (PathBuf, Repository) {
-    let checkout = repository(fixture.root.path(), "repo");
+    seeded_as(fixture, "repo", script).await
+}
+
+/// [`seeded`], with its checkout called `name`.
+async fn seeded_as(fixture: &Fixture, name: &str, script: &str) -> (PathBuf, Repository) {
+    let checkout = repository(fixture.root.path(), name);
     install_test_script(checkout.join("seed.sh"), script);
     fs::write(
         checkout.join(".shoal.toml"),
@@ -142,6 +149,29 @@ async fn an_admitted_build_gives_up_for_a_tip_the_snapshot_holds() {
     };
     tokio::join!(refresh(&fixture), returning);
     assert_eq!(builds.runs.lock().unwrap().len(), 1, "no second build ran");
+}
+
+#[tokio::test]
+async fn a_build_waiting_for_its_admission_delays_no_other_repository_s() {
+    let fixture = Fixture::new().await;
+    let script = "#!/bin/sh\nmkdir -p out\n";
+    let (_, waiting) = seeded_as(&fixture, "waiting", script).await;
+    let (_, other) = seeded_as(&fixture, "other", script).await;
+    let builds = fixture.recorded.seed_builds.clone();
+    builds.hold(&waiting.id);
+    let daemon: Arc<dyn Daemon> = fixture.daemon.clone();
+    let running = tokio::spawn(run(fixture.repositories.clone(), daemon));
+    let other_built = async {
+        while builds.runs.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), other_built)
+        .await
+        .expect("the other repository builds while the first waits");
+    running.abort();
+    assert!(Layout::of(&other).log().exists());
+    assert!(!Layout::of(&waiting).log().exists(), "the held build waits");
 }
 
 #[tokio::test]

@@ -56,7 +56,7 @@ pub(crate) use queue::SeedBuilds;
 /// The service over the stand-ins a test supplies.
 pub(crate) struct Fixture {
     pub(crate) root: tempfile::TempDir,
-    pub(crate) repositories: Repositories,
+    pub(crate) repositories: Arc<Repositories>,
     pub(crate) daemon: Arc<Supplied>,
     pub(crate) recorded: Recorded,
     pub(crate) file_access: Arc<FileAccess>,
@@ -122,7 +122,7 @@ impl Fixture {
         );
         Self {
             root,
-            repositories,
+            repositories: Arc::new(repositories),
             daemon,
             recorded,
             file_access,
