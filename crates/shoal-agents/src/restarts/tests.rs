@@ -779,7 +779,7 @@ fn begin_recorded(
     tx: &shoal_store::Write<'_>,
     recorded: &Recorded,
     claim: Option<shoal_daemon_base::claims::ClaimId>,
-) -> anyhow::Result<shoal_store::operations::OperationId> {
+) -> anyhow::Result<record::Attempt> {
     let answers = super::answers::Answers::default();
     match record::request(
         tx,
@@ -792,7 +792,7 @@ fn begin_recorded(
             Default::default(),
         ),
     )? {
-        (record::Taken::Begun(generation, _), _) => Ok(generation),
+        (record::Taken::Begun(attempt, _), _) => Ok(attempt),
         (taken, _) => anyhow::bail!("expected the restart begun, not {taken:?}"),
     }
 }
@@ -868,7 +868,7 @@ async fn a_begun_restart_records_the_claim_that_carries_it_out() {
             .store
             .write(move |tx| {
                 shoal_store::test_support::seeds::bare_space(tx, &old.space_id)?;
-                let generation = begin_recorded(tx, &old, Some(claim))?;
+                let generation = begin_recorded(tx, &old, Some(claim))?.generation;
                 let operation = shoal_store::operations::get::<
                     crate::agent_operations::AgentOperations,
                 >(tx, generation)?;
@@ -1354,7 +1354,7 @@ async fn a_deferred_restart_whose_stop_never_arrived_waits_to_begin_again() {
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
 
-    let begun = fixture.agents.restart_generation(&execution.plan.id).await;
+    let begun = fixture.agents.restart_attempt(&execution.plan.id).await;
     (fixture.agents)
         .restart_undelivered(&workspace.id, &execution.plan.id, begun)
         .await;
@@ -1532,8 +1532,8 @@ async fn a_superseded_restart_hands_its_requests_over_and_releases_its_action() 
             shoal_store::test_support::seeds::bare_space(tx, &older.space_id)?;
             shoal_store::test_support::seeds::bare_space(tx, &newer.space_id)?;
             Ok((
-                begin_recorded(tx, &older, None)?,
-                begin_recorded(tx, &newer, None)?,
+                begin_recorded(tx, &older, None)?.generation,
+                begin_recorded(tx, &newer, None)?.generation,
             ))
         })
         .await
@@ -1592,7 +1592,7 @@ async fn a_restart_stop_never_reaches_a_wrapper_that_reconnected() {
         crate::control::restart::Delivery::Reconnected
     );
     assert!(!*stop.borrow());
-    let begun = fixture.agents.restart_generation(&id).await;
+    let begun = fixture.agents.restart_attempt(&id).await;
     fixture
         .agents
         .restart_undelivered(&workspace.id, &id, begun)
@@ -1630,7 +1630,7 @@ async fn begin_space_restart(
     fixture: &Fixture,
     space: &shoal_ids::space_ids::SpaceId,
     execution: &ExecutionId,
-) -> shoal_store::operations::OperationId {
+) -> record::Attempt {
     let restart = Recorded {
         space_id: space.clone(),
         execution: execution.clone(),
@@ -1653,13 +1653,37 @@ async fn an_undelivered_reset_leaves_a_restart_begun_since_alone() {
     let id = &execution.plan.id;
     let earlier = begin_space_restart(&fixture, &workspace.id, id).await;
     let _ = (fixture.agents.store)
-        .write(move |tx| record::fail(tx, earlier, "ended"))
+        .write(move |tx| record::fail(tx, earlier.generation, "ended"))
         .await
         .unwrap();
     let _begun = begin_space_restart(&fixture, &workspace.id, id).await;
 
     (fixture.agents)
         .restart_undelivered(&workspace.id, id, Some(earlier))
+        .await;
+    assert!(recorded(&fixture).await[0].begun);
+}
+
+/// Two resets of one attempt, a delivery's and a reattach's, with the
+/// daemon beginning the restart again between them: the later reset leaves
+/// that new attempt alone.
+#[tokio::test]
+async fn a_late_reset_leaves_the_restart_begun_again_alone() {
+    let fixture = Arc::new(Fixture::new().await);
+    let (workspace, execution) = working(&fixture).await;
+    let id = &execution.plan.id;
+    let first = begin_space_restart(&fixture, &workspace.id, id).await;
+    (fixture.agents)
+        .restart_undelivered(&workspace.id, id, Some(first))
+        .await;
+    assert!(!recorded(&fixture).await[0].begun);
+    let _ = (fixture.agents.store)
+        .write(move |tx| record::begin(tx, first.generation, None))
+        .await
+        .unwrap();
+
+    (fixture.agents)
+        .restart_undelivered(&workspace.id, id, Some(first))
         .await;
     assert!(recorded(&fixture).await[0].begun);
 }

@@ -117,6 +117,7 @@
     "restart": {}
   },
   {
+    "attempt": 2,
     "execution": "run-waits",
     "restart": {},
     "waits": "PID 7 survives"

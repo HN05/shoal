@@ -26,7 +26,7 @@ fn every_move_a_decision_makes_is_a_step_of_the_restart() {
     let events = [
         Event::Begin,
         Event::Join(&restart),
-        Event::Undelivered,
+        Event::Undelivered(0),
         Event::Waits("PID 7 survives"),
         Event::Settle,
         Event::HandOver(&agent, &[]),
@@ -52,7 +52,20 @@ fn every_move_a_decision_makes_is_a_step_of_the_restart() {
 }
 
 #[test]
+fn a_reset_reaches_only_the_attempt_whose_stop_went_undelivered() {
+    let again = record().begun_again();
+    assert_eq!(again.attempt(), record().attempt() + 1);
+    let stale = Event::Undelivered(record().attempt());
+    assert_eq!(decide(Begun, &again, &stale).next, Next::Stay);
+    assert_eq!(decide(Resumed, &again, &stale).next, Next::Stay);
+    let current = Event::Undelivered(again.attempt());
+    assert_eq!(decide(Begun, &again, &current).next, Next::Move(Waiting));
+}
+
+#[test]
 fn a_restart_begins_only_while_it_waits() {
+    let begun = decide(Waiting, &record(), &Event::Begin);
+    assert_eq!(begun.record, Some(record().begun_again()));
     assert_eq!(next(Waiting, Event::Begin), Next::Move(Begun));
     for state in [Begun, Settled, Renewing, Resumed] {
         assert_eq!(next(state, Event::Begin), Next::Stay, "{state}");
@@ -86,15 +99,15 @@ fn a_request_joining_a_restart_that_waits_hears_what_it_waits_for() {
 
 #[test]
 fn an_undelivered_restart_waits_for_the_watcher_again() {
-    let decision = decide(Begun, &record(), &Event::Undelivered);
+    let decision = decide(Begun, &record(), &Event::Undelivered(0));
     assert_eq!(decision.next, Next::Move(Waiting));
     // Only the daemon's own action hears it; a request goes on waiting.
     assert_eq!(decision.answer, Some(Answer::Undelivered));
     assert_eq!(decision.follow_ups, FollowUps::wake(Wake::Agents));
     // A wrapper that runs the agent the restart resumed ends it.
-    assert_eq!(next(Resumed, Event::Undelivered), Next::Finish);
+    assert_eq!(next(Resumed, Event::Undelivered(0)), Next::Finish);
     for state in [Waiting, Settled, Renewing] {
-        assert_eq!(next(state, Event::Undelivered), Next::Stay, "{state}");
+        assert_eq!(next(state, Event::Undelivered(0)), Next::Stay, "{state}");
     }
 }
 

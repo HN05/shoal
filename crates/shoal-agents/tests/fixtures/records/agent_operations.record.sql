@@ -33,7 +33,7 @@ INSERT INTO agent_operations(subject,kind,state,record)
 INSERT INTO spaces(id,record)
     VALUES ('space-9','{}'), ('space-10','{}'), ('space-11','{}');
 INSERT INTO agent_operations(subject,kind,state,record)
-    VALUES ('space-9','restart','begun','{"execution":"run-waits","restart":{},"waits":"PID 7 survives"}');
+    VALUES ('space-9','restart','begun','{"attempt":2,"execution":"run-waits","restart":{},"waits":"PID 7 survives"}');
 INSERT INTO agent_operations(subject,kind,state,record)
     VALUES ('space-10','restart','renewing','{"execution":"run-handed","renewal":{"agent":"claude"},"restart":{}}');
 INSERT INTO agent_operations(subject,kind,state,record)

@@ -264,6 +264,11 @@
             }
           ]
         },
+        "attempt": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "execution": {
           "$ref": "#/$defs/ExecutionId"
         },

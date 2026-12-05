@@ -43,6 +43,14 @@ pub struct RestartRecord {
     /// The agent a new wrapper starts, once its wrapper finished.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     renewal: Option<StoredRenewal>,
+    /// How many times the daemon began it, which tells a stop that went
+    /// undelivered from that of a later attempt.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    attempt: u32,
+}
+
+fn is_zero(attempt: &u32) -> bool {
+    *attempt == 0
 }
 
 impl RestartRecord {
@@ -64,6 +72,19 @@ impl RestartRecord {
                 change,
                 ..request.clone()
             }),
+            ..self.clone()
+        }
+    }
+
+    /// How many times the daemon began the restart.
+    pub(super) fn attempt(&self) -> u32 {
+        self.attempt
+    }
+
+    /// The record of a restart the daemon begins once more.
+    pub(super) fn begun_again(&self) -> Self {
+        Self {
+            attempt: self.attempt + 1,
             ..self.clone()
         }
     }
@@ -207,6 +228,7 @@ impl Recorded {
             restart: StoredRestart::from(&self.restart),
             waits: None,
             renewal: None,
+            attempt: 0,
         }
     }
 }
@@ -387,12 +409,20 @@ pub(super) fn put(db: &Write<'_>, recorded: &Recorded) -> Result<(OperationId, F
     Ok((generation, replaced))
 }
 
+/// One time the daemon began a restart: its generation and how many times
+/// it was begun then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Attempt {
+    pub generation: OperationId,
+    pub number: u32,
+}
+
 /// What a request for a restart of an agent began.
 #[derive(Debug)]
 pub enum Taken {
-    /// The restart of the generation begins, and the daemon stops the
-    /// agent for it next; the request waits for it.
-    Begun(OperationId, Receiver),
+    /// This attempt of the restart begins, and the daemon stops the agent
+    /// for it next; the request waits for it.
+    Begun(Attempt, Receiver),
     /// The restart under way took the request, which waits for it.
     Joined(Receiver),
     /// The restart under way settled how it starts the agent already, so
@@ -434,7 +464,9 @@ pub fn request(
     };
     let begun = begin(tx, generation, claim)?;
     answers.adopt(generation, adopted);
-    let taken = Taken::Begun(generation, answers.wait(generation, waiter));
+    let number = of_generation(tx, generation)?.map_or(0, |restart| restart.record.attempt());
+    let attempt = Attempt { generation, number };
+    let taken = Taken::Begun(attempt, answers.wait(generation, waiter));
     Ok((taken, put.and(begun)))
 }
 
@@ -567,23 +599,24 @@ pub fn settle(
     Ok(Some((restart.record.restart.into(), follow_ups)))
 }
 
-/// Let the restart of `generation` begin again, as the agent's wrapper
-/// still runs the agent it never stopped, or end it once it resumed the
-/// agent already. A restart begun since stays.
-pub fn undelivered(db: &Write<'_>, generation: OperationId) -> Result<FollowUps> {
-    match of_generation(db, generation)? {
-        Some(restart) => change(db, &restart, &Event::Undelivered),
+/// Let `attempt` of a restart begin again, as the agent's wrapper still
+/// runs the agent it never stopped, or end the restart once that attempt
+/// resumed the agent already. A restart begun since, or begun again,
+/// stays.
+pub fn undelivered(db: &Write<'_>, attempt: Attempt) -> Result<FollowUps> {
+    match of_generation(db, attempt.generation)? {
+        Some(restart) => change(db, &restart, &Event::Undelivered(attempt.number)),
         None => Ok(FollowUps::default()),
     }
 }
 
-/// The generation of the restart under way of the agent that runs as
+/// The attempt of the restart under way of the agent that runs as
 /// `execution`, if any.
-pub fn under_way_generation(
-    db: &Connection,
-    execution: &ExecutionId,
-) -> Result<Option<OperationId>> {
-    Ok(under_way_of(db, execution)?.map(|restart| restart.id))
+pub fn under_way_attempt(db: &Connection, execution: &ExecutionId) -> Result<Option<Attempt>> {
+    Ok(under_way_of(db, execution)?.map(|restart| Attempt {
+        generation: restart.id,
+        number: restart.record.attempt(),
+    }))
 }
 
 /// End the restart under way of the agent that ran as `execution`, whose

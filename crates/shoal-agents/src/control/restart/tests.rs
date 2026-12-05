@@ -868,3 +868,35 @@ async fn a_new_wrapper_is_queued_only_with_the_start_its_restart_records() {
     assert_eq!(restores_of(&fixture, id.as_str()).await, 0);
     assert!(fixture.agents.restart_continues_elsewhere(&id).await);
 }
+
+/// Two paths start the new wrapper of one restart, as the finishing
+/// connection and a starting daemon may: the second finds the first's
+/// start recorded and queues nothing, and the restart goes on.
+#[tokio::test]
+async fn a_second_start_of_a_new_wrapper_leaves_the_first() {
+    let fixture = Arc::new(Fixture::new().await);
+    let daemon = &*fixture.daemon;
+    let workspace = workspace(&fixture).await;
+    let space = fixture.space(&workspace.id);
+    let first = (fixture.agents)
+        .begin_execution(
+            daemon,
+            workspace.id.as_str(),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    let id = first.plan.id.clone();
+    let _restarting = hand_over(&fixture, &workspace, &first).await;
+
+    for _ in 0..2 {
+        (fixture
+            .agents
+            .restart_in_new_wrapper(daemon, &space, &id, true))
+        .await;
+    }
+    assert_eq!(restores_of(&fixture, id.as_str()).await, 1);
+    assert!(fixture.agents.restart_continues_elsewhere(&id).await);
+}

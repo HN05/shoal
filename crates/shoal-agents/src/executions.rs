@@ -1027,7 +1027,7 @@ impl Agents {
             };
             // Before the agent is tracked, which lets a request stop it on
             // this connection for a restart the reset must leave alone.
-            let begun = self.restart_generation(&request.execution).await;
+            let begun = self.restart_attempt(&request.execution).await;
             self.track_agent(
                 daemon,
                 &request.execution,

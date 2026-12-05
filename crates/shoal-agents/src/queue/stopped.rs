@@ -545,8 +545,10 @@ impl Agents {
         };
         let follow_ups = (self.store)
             .write(move |tx| {
+                // First, so a start it refuses never meets the queue's.
+                let follow_ups = starts(tx, &restore.id)?;
                 insert(tx, &restore)?;
-                starts(tx, &restore.id)
+                Ok(follow_ups)
             })
             .await?;
         self.follow_up(follow_ups);

@@ -20,10 +20,9 @@ pub enum Event<'a> {
     Begin,
     /// A newer request for the same agent, which a begun restart takes.
     Join(&'a AgentRestart),
-    /// The stop it began did not reach the agent: the restart under way
-    /// settled how the agent starts first, or the agent's wrapper
-    /// reattached still running it.
-    Undelivered,
+    /// The stop this attempt of it began did not reach the agent: the
+    /// agent's wrapper reconnected still running it. A later attempt stays.
+    Undelivered(u32),
     /// The stopped agent's processes are not proven ended, for this reason.
     Waits(&'a str),
     /// The agent's wrapper takes how the restart starts the agent again.
@@ -119,7 +118,9 @@ impl Decision {
 pub fn decide(state: RestartState, record: &RestartRecord, event: &Event<'_>) -> Decision {
     use RestartState::{Begun, Renewing, Resumed, Settled, Waiting};
     match (state, event) {
-        (Waiting, Event::Begin) => Decision::next(Next::Move(Begun)),
+        (Waiting, Event::Begin) => {
+            Decision::next(Next::Move(Begun)).with_record(record.begun_again())
+        }
         (Begun, Event::Join(request)) => {
             let joined = Decision::stay().with_record(record.joined(request));
             match record.waits() {
@@ -129,12 +130,14 @@ pub fn decide(state: RestartState, record: &RestartRecord, event: &Event<'_>) ->
         }
         // It waits for the daemon to act on it again, and so do its
         // requests.
-        (Begun, Event::Undelivered) => Decision {
+        (Begun, Event::Undelivered(attempt)) if *attempt == record.attempt() => Decision {
             follow_ups: FollowUps::wake(Wake::Agents),
             ..Decision::next(Next::Move(Waiting)).answering(Answer::Undelivered)
         },
         // The wrapper runs the agent it resumed.
-        (Resumed, Event::Undelivered) => Decision::finish(state),
+        (Resumed, Event::Undelivered(attempt)) if *attempt == record.attempt() => {
+            Decision::finish(state)
+        }
         (Begun | Settled, Event::Waits(issue)) => Decision::stay()
             .with_record(record.waiting_for(issue))
             .answering(Answer::Waits((*issue).to_owned())),
@@ -170,7 +173,7 @@ pub fn decide(state: RestartState, record: &RestartRecord, event: &Event<'_>) ->
         | (Waiting | Settled | Renewing | Resumed, Event::Settle)
         | (Waiting, Event::Failed(_))
         | (Waiting | Settled | Renewing | Resumed, Event::Join(_))
-        | (Waiting | Settled | Renewing, Event::Undelivered)
+        | (_, Event::Undelivered(_))
         | (Waiting | Renewing | Resumed, Event::Waits(_) | Event::Resume)
         | (Waiting | Begun | Renewing | Resumed, Event::HandOver(..))
         | (Waiting | Begun | Settled | Renewing | Resumed, Event::Starts(_))
