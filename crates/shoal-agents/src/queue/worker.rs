@@ -1,6 +1,6 @@
 //! The one agent of a workspace's own: a launch there starts only while no
 //! other runs, waits or is stopped there, unless it replaces a stopped one.
-//! Chats in its worktree never count.
+//! Its readers never count.
 use anyhow::{Result, bail};
 
 use crate::Agents;

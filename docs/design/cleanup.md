@@ -314,8 +314,7 @@ a stopped space's, since reopening is a step on the way back to the work. Once
 the files are back, one transaction deletes the record and what keeps its files
 from expiring.
 
-A chat restores in the place it ran. While the workspace whose worktree it ran
-in is removed, its restore is refused and names the restore that opens both.
+A chat restores in the place it ran.
 
 A restore first claims the record, which keeps the record, its checkpoints and
 its files from expiring for an hour while the restore runs. A restore excludes

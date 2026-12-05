@@ -38,9 +38,8 @@ workspace's. The record stays, so the space stays restorable here.
 ### The spaces below
 
 Removing a space takes the spaces below it, whatever their kind. So its
-package carries them. One walk down `space_parents` gives them parents first,
-with the chats in each carried worktree. Each then opens below its parent
-again.
+package carries them. One walk down `space_parents` gives them parents first.
+Each then opens below its parent again.
 
 `--no-recursive` leaves the spaces below here instead, so they keep running as
 they were. With `-o` or `--ssh`, each moves up one level through the tree's

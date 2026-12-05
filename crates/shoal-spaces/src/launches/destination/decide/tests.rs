@@ -97,6 +97,24 @@ fn a_start_goes_where_its_blockers_run() {
 }
 
 #[test]
+fn a_start_goes_where_the_worktrees_it_reads_are() {
+    let facts = Facts {
+        reads: vec![on("7", desk())],
+        ..Facts::default()
+    };
+    assert_eq!(going(facts), "desk");
+    let refused = refused(Facts {
+        reads: vec![on("7", desk()), on("8", Machine::Here)],
+        ..Facts::default()
+    });
+    assert!(
+        refused.contains("workspace 7 that --read names runs on machine desk")
+            && refused.contains("workspace 8 that --read names runs on this machine"),
+        "{refused}"
+    );
+}
+
+#[test]
 fn facts_that_agree_fix_their_machine() {
     let facts = Facts {
         named: Some(desk()),
