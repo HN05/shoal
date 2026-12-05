@@ -177,6 +177,24 @@ pub fn record_listed_space(
     crate::directory::seed_listed(tx, &member, listed, fields)
 }
 
+/// The membership of the machine `member`, which the hub `revoked` or not.
+#[cfg(test)]
+pub(crate) fn joined(member: &str, revoked: bool) -> Joined {
+    let hub_key = KeyPair::generate().unwrap();
+    Joined {
+        membership: Membership {
+            member: MemberId::from(member.to_owned()),
+            number: Default::default(),
+            name: member.to_owned(),
+            through: Route::Command(vec!["true".into()]),
+            joined_at: UnixTime::from_seconds(0),
+        },
+        key: KeyPair::from(vec![0]),
+        hub_key: Identity::new(&hub_key).unwrap().public,
+        revoked,
+    }
+}
+
 /// A database of the hub's tests whose members are the machines `ids`,
 /// each with a key of its own.
 #[cfg(test)]

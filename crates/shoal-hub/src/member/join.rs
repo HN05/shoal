@@ -94,37 +94,11 @@ impl Hub {
         Ok(membership)
     }
 
-    /// Refuse a join of the hub, of a machine that joined it already and
-    /// was not revoked, or of a daemon an update `updated` the binary of,
-    /// whose restart would bring the machine to another release than the
-    /// hub took it at.
+    /// Refuse a join of a daemon an update `updated` the binary of, or that
+    /// [`joinable`] refuses as it stands.
     async fn ensure_joinable(&self, daemon: &dyn Daemon, updated: bool) -> Result<()> {
-        if updated {
-            return Err(Refusal::new(
-                Reason::NotReady,
-                "an update replaced Shoal since this daemon started, and the hub would take this machine at the release the daemon restarts from; run shoal hub join again once the daemon runs the update",
-            )
-            .into());
-        }
-        if self.is_hub(daemon) {
-            return Err(Refusal::new(
-                Reason::NotReady,
-                "this machine is the hub, which joins no other",
-            )
-            .into());
-        }
-        if let Some(joined) = self.store.read(membership::load).await?
-            && !joined.revoked
-        {
-            return Err(Refusal::new(
-                Reason::NameTaken,
-                format!(
-                    "this machine joined the hub already, as {} ({}); run shoal hub leave first",
-                    joined.membership.name, joined.membership.member
-                ),
-            )
-            .into());
-        }
+        let joined = self.store.read(membership::load).await?;
+        joinable(updated, self.is_hub(daemon), joined.as_ref())?;
         Ok(())
     }
 
@@ -186,6 +160,37 @@ impl Hub {
             revoked,
         })
     }
+}
+
+/// Why a machine may not join a hub: an update `updated` its daemon's
+/// binary, whose restart would bring it to another release than the hub
+/// took it at; it `is_hub`; or it `joined` one already, which did not
+/// revoke it.
+fn joinable(updated: bool, is_hub: bool, joined: Option<&Joined>) -> Result<(), Refusal> {
+    if updated {
+        return Err(Refusal::new(
+            Reason::NotReady,
+            "an update replaced Shoal since this daemon started, and the hub would take this machine at the release the daemon restarts from; run shoal hub join again once the daemon runs the update",
+        ));
+    }
+    if is_hub {
+        return Err(Refusal::new(
+            Reason::NotReady,
+            "this machine is the hub, which joins no other",
+        ));
+    }
+    if let Some(joined) = joined
+        && !joined.revoked
+    {
+        return Err(Refusal::new(
+            Reason::NameTaken,
+            format!(
+                "this machine joined the hub already, as {} ({}); run shoal hub leave first",
+                joined.membership.name, joined.membership.member
+            ),
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
