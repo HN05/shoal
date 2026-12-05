@@ -65,7 +65,8 @@ one in effect and the config's. `shoal status` outside a space names the level
 in effect and what sets it.
 
 Only the user's own terminal caffeinates a machine. `--machine` caffeinates
-another machine of the hub through the hub.
+another machine of the hub through the hub, and fails at once while that
+machine is offline.
 
 ## Sleep inhibitor
 
@@ -158,7 +159,7 @@ shoal pause --machine desktop  # Another machine of the hub, by number, name or 
 pause lasts through daemon restarts and reboots until `shoal unpause`. Only the
 user's own terminal pauses or unpauses a machine, since that acts on every
 space there. `--machine` pauses or unpauses another machine of the hub through
-the hub.
+the hub, and fails at once while that machine is offline.
 
 A paused machine admits no new work, as under `finish`. Every agent stops as
 `shoal stop` stops it, saving its session. On a machine of a hub, the hub's own

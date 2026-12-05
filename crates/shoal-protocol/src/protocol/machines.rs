@@ -64,15 +64,16 @@ impl MachineMethod {
 }
 
 impl MachineMethod {
-    /// Each acts on a machine, not a space, and names the machine it
-    /// goes to.
+    /// Each acts on a machine, not a space. The machine `--machine` names
+    /// answers through the hub while it is online; skills are listed only
+    /// for the caller's own machine.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
-            | Self::ReadKeepAwake { .. }
-            | Self::ListSkills => Forwarding::Never,
+            | Self::ReadKeepAwake { .. } => Forwarding::Online,
+            Self::ListSkills => Forwarding::Never,
         }
     }
 
