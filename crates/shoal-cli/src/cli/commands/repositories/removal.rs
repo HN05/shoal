@@ -1,7 +1,7 @@
 //! `shoal repo rm`, here or on other joined machines.
 use anyhow::{Context as _, Result, bail, ensure};
-use shoal_client::output::repositories::{RemovedRepository, RepositoryElsewhere};
-use shoal_protocol::hub::MachineSelector;
+use shoal_client::output::repositories::RemovedRepository;
+use shoal_protocol::hub::{MachineSelector, repository_listing::RepositoryElsewhere};
 
 use super::elsewhere;
 use crate::{

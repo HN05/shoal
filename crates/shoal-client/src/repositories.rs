@@ -9,7 +9,7 @@ use crate::connection::{Daemon, call, open, pages, request};
 use shoal_protocol::{
     agent::Agent,
     config::edit::Change,
-    hub::directory::HubView,
+    hub::{directory::HubView, repository_listing::RepositoryListing},
     model::{
         Branch, BranchTarget, CheckoutSync, Contribution, KeptBranch, LocalConfigEdit,
         MovedRepository, Repository, RepositoryMoves, RepositoryRemoval, RepositoryRemovalPreview,
@@ -30,6 +30,12 @@ pub async fn list(daemon: &impl Daemon) -> Result<Vec<Repository>> {
 /// machines; none on a machine in no hub.
 pub async fn elsewhere(daemon: &impl Daemon) -> Result<Option<HubView>> {
     request(daemon, RepositoryMethod::RepositoriesElsewhere).await
+}
+
+/// The repositories the caller sees on the hub's machines, one entry per
+/// repository.
+pub async fn listing(daemon: &impl Daemon) -> Result<RepositoryListing> {
+    request(daemon, RepositoryMethod::RepositoryListing).await
 }
 
 /// Register `source`, a path or URL, as `name`, cloning a URL to `path`,

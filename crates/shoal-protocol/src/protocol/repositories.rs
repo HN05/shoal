@@ -12,6 +12,10 @@ pub enum RepositoryMethod {
     /// The repositories the other joined machines register, with the
     /// hub's machines, as the hub lists them.
     RepositoriesElsewhere,
+    /// The repositories the caller sees on the hub's machines, this
+    /// machine's first, one entry per repository. Answers with
+    /// [`super::Body::RepositoryListing`].
+    RepositoryListing,
     RegisterRepository {
         source: crate::repository::Selector,
         name: Option<String>,
@@ -139,6 +143,7 @@ impl RepositoryMethod {
             Self::ListRepositories
             | Self::WorktreeRepository { .. }
             | Self::RepositoriesElsewhere
+            | Self::RepositoryListing
             | Self::RegisterRepository { .. }
             | Self::RenameRepository { .. }
             | Self::ShareRepository { .. }
@@ -166,6 +171,7 @@ impl RepositoryMethod {
             | Self::ListBranches { .. }
             | Self::KeptBranches { .. } => true,
             Self::RepositoriesElsewhere
+            | Self::RepositoryListing
             | Self::RegisterRepository { .. }
             | Self::RegisterContribution { .. }
             | Self::HoldContribution { .. }
@@ -192,6 +198,7 @@ impl RepositoryMethod {
             | Self::ListBranches { .. }
             | Self::KeptBranches { .. }
             | Self::RepositoriesElsewhere
+            | Self::RepositoryListing
             | Self::LocalConfigPath { .. }
             | Self::PreviewRepositoryRemoval { .. }
             | Self::PlanRepositoryMoves { .. }
@@ -224,6 +231,7 @@ impl RepositoryMethod {
             Self::ListRepositories
             | Self::WorktreeRepository { .. }
             | Self::RepositoriesElsewhere
+            | Self::RepositoryListing
             | Self::RegisterRepository { .. }
             | Self::RegisterContribution { .. }
             | Self::HoldContribution { .. }
@@ -248,6 +256,7 @@ impl RepositoryMethod {
             | Self::ListRepositories
             | Self::WorktreeRepository { .. }
             | Self::RepositoriesElsewhere
+            | Self::RepositoryListing
             | Self::RegisterRepository { .. }
             | Self::RegisterContribution { .. }
             | Self::HoldContribution { .. }
