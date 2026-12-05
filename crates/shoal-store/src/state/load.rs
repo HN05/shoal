@@ -1,0 +1,118 @@
+//! Rebuilding live state from what the store keeps: the latest snapshot,
+//! then the state entries of the log after it, replayed without decoding
+//! their records' shapes.
+use std::collections::BTreeMap;
+
+use anyhow::{Context, Result, bail};
+use rusqlite::Connection;
+
+use super::State;
+use crate::kinds::{Key, KindInfo};
+use crate::log::{self, EntryClass, Query, Sequence};
+use crate::snapshots;
+
+/// The entries one read of the tail returns.
+const PAGE: u32 = 1000;
+
+/// The records the store keeps, as MessagePack, by kind and key.
+pub(crate) struct Kept {
+    /// The last entry of the log.
+    pub sequence: Sequence,
+    /// The kinds the latest snapshot holds, with the version of each
+    /// kind's schema that wrote it.
+    pub versions: BTreeMap<String, i64>,
+    pub records: BTreeMap<String, BTreeMap<Key, Vec<u8>>>,
+}
+
+/// What a load does with the records of a kind it does not know.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unknown {
+    /// Refuse them: the store would lose them.
+    Refuse,
+    /// Leave them out, as a write on a test's own connection does, which
+    /// knows only core's kinds.
+    Skip,
+}
+
+/// The records `db` keeps: its latest snapshot's, with each state entry
+/// after it applied.
+pub(crate) fn kept(db: &Connection) -> Result<Kept> {
+    let snapshot = snapshots::latest(db)?;
+    let mut kept = Kept {
+        sequence: log::last_sequence(db)?,
+        versions: BTreeMap::new(),
+        records: BTreeMap::new(),
+    };
+    let mut after = Sequence::START;
+    if let Some(snapshot) = snapshot {
+        after = snapshot.sequence;
+        for kind in snapshot.kinds {
+            kept.versions.insert(kind.kind.clone(), kind.version);
+            kept.records
+                .insert(kind.kind, kind.records.into_iter().collect());
+        }
+    }
+    replay(db, after, &mut kept)?;
+    Ok(kept)
+}
+
+/// Apply each state entry of `db` after `after` to `kept`.
+fn replay(db: &Connection, mut after: Sequence, kept: &mut Kept) -> Result<()> {
+    loop {
+        let query = Query {
+            class: Some(EntryClass::State),
+            ..Query::after(after, PAGE)
+        };
+        let entries = log::entries(db, &query)?;
+        let Some(last) = entries.last() else {
+            return Ok(());
+        };
+        after = last.header.sequence;
+        for entry in entries {
+            let header = &entry.header;
+            let (Some(kind), Some(key)) = (&header.kind, &header.key) else {
+                bail!("state entry {} names no record", header.sequence);
+            };
+            let records = kept.records.entry(kind.clone()).or_default();
+            match entry.body {
+                Some(body) => records.insert(Key::new(key.as_str()), body.into_bytes()),
+                None => records.remove(&Key::new(key.as_str())),
+            };
+        }
+    }
+}
+
+/// The state that `kept` holds, of `kinds`, decoded into their types.
+pub(crate) fn decoded(
+    kept: Kept,
+    kinds: &[&'static dyn KindInfo],
+    unknown: Unknown,
+) -> Result<State> {
+    let mut state = State::empty(kinds).at(kept.sequence);
+    for (kind, records) in kept.records {
+        let Some(info) = kinds.iter().find(|info| info.name() == kind) else {
+            match (unknown, records.is_empty()) {
+                (Unknown::Skip, _) | (_, true) => continue,
+                (Unknown::Refuse, false) => bail!(
+                    "the store keeps records of kind {kind}, which this Shoal version lacks: \
+                     a newer version wrote them"
+                ),
+            }
+        };
+        let target = state.kind_mut(*info);
+        for (key, body) in records {
+            let record = (info.decode(&body)).with_context(|| format!("load {kind} {key}"))?;
+            target.insert(record);
+        }
+    }
+    Ok(state)
+}
+
+/// The state `db` keeps, of `kinds`.
+pub(crate) fn load(
+    db: &Connection,
+    kinds: &[&'static dyn KindInfo],
+    unknown: Unknown,
+) -> Result<State> {
+    decoded(kept(db)?, kinds, unknown)
+}

@@ -456,7 +456,8 @@ serde, `Display`, SQLite and clap, and rejects unknown values everywhere.
 
 ### Table owners
 
-One crate writes each table of the store. Other crates change a table
+One crate writes each table of the store that has not moved into
+[records](#live-state), as only its owner writes a kind's records. Other crates change a table
 through its owner's operations, reached directly, through an
 [interface](#interfaces) or through a `Records` method. A row that goes with
 its parent row leaves through an `ON DELETE CASCADE` foreign key. No trigger
@@ -504,7 +505,8 @@ run, such as coordination's for `shoal-spaces`. They run the checks of
 
 ### Stored JSON
 
-A table keeps a typed column only for what SQL itself enforces: a key, a
+This section covers the tables that have not moved into
+[records](#live-state). A table keeps a typed column only for what SQL itself enforces: a key, a
 foreign key, a [lifecycle or observation](#transactions), or a value that a
 `UNIQUE`, a `CHECK` or an index names. It keeps every other value in its
 record, as JSON that Rust decodes. A new field, or a new query by one, then
@@ -631,8 +633,9 @@ release.
 ### Change log
 
 The change log, the `log` table, is an append-only record of changes in one
-sequence. It is to become the store's source of truth: each subsystem's
-records, the journal and agents' edits move into it in turn.
+sequence. Its state entries are the source of truth of the
+[records the store holds in memory](#live-state). The other subsystems'
+tables, the journal and agents' edits move into it in turn.
 
 Each entry has a header and a body. The header holds the sequence number, the
 time, the class, the kind, the key of a state entry, the space and thread
@@ -708,8 +711,126 @@ number in its block.
 
 Retention removes an entry from a block by writing the block again without
 it, and removes a block that keeps none. It removes a batch of rows and
-blocks in each write, so other writes run between them. State entries are not packed: they
-go once they are older than the resume window and the latest snapshot.
+blocks in each write, so other writes run between them. State entries are
+not packed: they go as [their retention](#retention-of-state-entries) says.
+
+### Live state
+
+The store holds the records of each record kind in memory, as persistent
+maps and the indexes their kinds declare. The state lives in an `ArcSwap`
+with the sequence number of the last state entry it holds. `Store::state`
+takes the current version without locking or queuing, and a reader takes
+`&State` where it took the connection. A clone shares what neither changes,
+so a reader keeps a consistent version for as long as it holds it.
+
+A record kind is declared once with `stored_record!`. It names its key, the
+space its records belong to, its references, its unique indexes, its
+lifecycle and the indexes its queries read. Every other value lives in the
+record, which the log keeps as MessagePack with named fields. A schema lists
+its kinds, and a kind refers only to its own schema's kinds and core's.
+
+Only the owner crate makes a kind's writer, a type with a private field that
+each put and remove takes, so the compiler keeps other crates from writing
+the records. A query by a value no index names reads the kind's records and
+filters them in Rust.
+
+### Writes
+
+Writes stay serialized on the store's thread. For each write, the thread:
+
+1. begins the SQLite transaction and an overlay over the current state;
+2. runs the operation, which reads the records through `Write::state` and
+   changes them with `Write::put` and `Write::remove`;
+3. expands cascades and checks the invariants;
+4. appends a state entry for each record the write changed, and commits
+   them with the tables the write changed;
+5. publishes the new state with its sequence number.
+
+The caller gets its result only after step 5, so a read made after a write's
+reply sees it, and a change becomes visible only once it is on disk. A write
+that changes a record to its old value appends nothing.
+
+### Invariants
+
+The store checks the records at commit, as SQLite checks deferred foreign
+keys, over the overlay:
+
+- A put whose reference names nothing, or that collides on a unique index,
+  refuses the transaction.
+- A lifecycle move compares the old state with the new and refuses a move
+  the kind does not declare.
+- A remove whose referrer refuses it fails while that referrer remains. The
+  store expands a cascade itself: it appends the removal of each referrer as
+  an entry of its own, so writers do not list them and every consumer sees
+  each removal.
+- A kind may name the journal event of its removal, which the store records
+  for a removal a cascade makes too.
+
+Replay checks nothing, since it trusts the log. A test build checks after
+each commit that changes records that the indexes it kept match indexes
+built from the records, and that a replay of the log from the latest
+snapshot matches the live state.
+
+### References across the boundary
+
+While some tables have not moved, references cross between record kinds and
+tables in both directions, and the write's transaction keeps them checked:
+
+- A kind that refers to a table row checks the row at commit with a query. A
+  TEMP trigger on the table records each deleted row, and the commit removes
+  or refuses the records that refer to it, as the kind declares.
+- A table that refers to a kind declares the column in its schema's
+  `table_references` instead of a foreign key. A TEMP trigger records each
+  reference a write inserts, which the commit checks against the state.
+  Removing the record deletes the rows or refuses, as the foreign key's
+  `ON DELETE` did.
+
+The store makes the TEMP tables and triggers on each connection, from the
+kinds and schemas it opens, so no migration writes them.
+
+### Snapshots
+
+A snapshot holds every live record at one sequence number, one row of
+`snapshots` per kind, compressed with zstd without a dictionary, with the
+version of the kind's schema that wrote it. Startup loads the latest snapshot
+and replays the state entries after it.
+
+The store builds a snapshot off its thread from a published state, which is
+consistent at its sequence number: encoding and compressing every record is
+the largest work the store does. Only the insert runs on the store's thread,
+in one transaction that deletes the older snapshots. The store takes one when
+the state entries since the last snapshot take more bytes than it does, and
+at least 1 MiB, at a clean shutdown, and at an upgrade.
+
+### Upgrades
+
+When the latest snapshot lacks a kind, or holds one at an older version of
+its schema, the store opens as an upgrade:
+
+1. It loads the snapshot and replays the tail without decoding records.
+2. It decodes each record as a dynamic MessagePack value and makes the
+   record edits of each later migration of its schema, which a
+   `Step::Records` declares: renames and drops of fields, renames of their
+   values, and Rust that rewrites what fields cannot.
+3. It writes the result as a new snapshot.
+
+Only then does the release decode records into its types, so no release
+decodes another's record shapes. A migration that moves a table into a kind
+appends a record for each row, in the kind's shape at that migration, and
+drops the table.
+
+Each kind keeps its pin and its migration sample, as a column of a table does
+under [Stored JSON](#stored-json), named `<kind>.kind`. The sample's rows go
+into the tables the kind came from, and the test runs them through the
+migrations and the upgrade.
+
+### Retention of state entries
+
+A state entry goes once it is older than 24 hours and the latest snapshot
+holds its change. The period is a constant. The store records the last entry
+retention removed, and a read of state entries from an older cursor is
+refused, so its reader resyncs from the records, as
+`shoal daemon dump --records` prints them.
 
 ## Journal
 

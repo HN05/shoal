@@ -17,6 +17,8 @@ pub static SCHEMA: Schema = Schema {
     rebuilds: REBUILDS,
     generated: include_str!("migrations/schema.sql"),
     handed_over: &[],
+    kinds: &[],
+    table_references: &[],
 };
 
 /// The schemas beside core that the stores of the hub's tests keep.

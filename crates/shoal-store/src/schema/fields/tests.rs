@@ -26,6 +26,8 @@ static FIELDED: Schema = Schema {
     rebuilds: &[],
     generated: "",
     handed_over: &[],
+    kinds: &[],
+    table_references: &[],
 };
 
 /// A database at [`FIELDED`]'s first version that holds `records`, keyed by

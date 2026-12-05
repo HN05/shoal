@@ -206,7 +206,9 @@ shoal-store = [
     "log",
     "log_block_kinds",
     "log_blocks",
+    "log_forgotten",
     "schema_versions",
+    "snapshots",
 ]
 
 # The tables each crate writes that another crate owns, which break the rule

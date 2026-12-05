@@ -56,10 +56,12 @@ pub static CORE: Schema = Schema {
     rebuilds: REBUILDS,
     generated: include_str!("migrations/schema.sql"),
     handed_over: HANDED_OVER,
+    kinds: &[],
+    table_references: &[],
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 444;
+pub const SCHEMA_VERSION: i64 = 445;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -721,6 +723,7 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0444_journal_bounds.sql"),
         None,
     ),
+    (445, include_str!("migrations/0445_snapshots.sql"), None),
 ];
 
 /// The fields of a demo's launch that core's record drops once

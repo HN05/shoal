@@ -15,6 +15,8 @@ pub static SCHEMA: Schema = Schema {
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
     handed_over: &[],
+    kinds: &[],
+    table_references: &[],
 };
 
 // Append schema changes in version order, each in

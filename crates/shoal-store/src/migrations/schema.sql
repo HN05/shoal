@@ -334,6 +334,19 @@ CREATE TABLE journal_bounds (
     alerted INTEGER NOT NULL CHECK(alerted IN (0,1))
 ) WITHOUT ROWID;
 
+CREATE TABLE snapshots (
+    sequence INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    version INTEGER NOT NULL CHECK(version > 0),
+    records BLOB NOT NULL CHECK(typeof(records) = 'blob'),
+    PRIMARY KEY(sequence, kind)
+);
+
+CREATE TABLE log_forgotten (
+    class TEXT PRIMARY KEY CHECK(class IN ('state','journal','edit')),
+    through INTEGER NOT NULL CHECK(through > 0)
+);
+
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
 
 CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);

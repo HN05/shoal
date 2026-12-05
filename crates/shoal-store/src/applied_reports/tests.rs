@@ -2,16 +2,17 @@ use anyhow::bail;
 use rusqlite::Connection;
 
 use super::*;
-use crate::{store::write_transaction, test_support::migrated};
+use crate::test_support::{migrated, write};
 
 /// Apply `report` in a transaction of its own, counting it in `applied`.
 fn apply(db: &mut Connection, report: &ReportId, applied: &mut u32) -> Result<Option<()>> {
-    write_transaction(db, |tx| {
-        apply_once(tx, report, |_| {
-            *applied += 1;
-            Ok(())
-        })
-    })
+    let tx = write(db)?;
+    let applied = apply_once(&tx, report, |_| {
+        *applied += 1;
+        Ok(())
+    })?;
+    tx.commit()?;
+    Ok(applied)
 }
 
 #[test]
@@ -29,10 +30,10 @@ fn a_report_sent_again_applies_once() -> Result<()> {
 fn a_report_whose_application_failed_applies_when_sent_again() -> Result<()> {
     let mut db = migrated()?;
     let report = ReportId::from("run");
-    let failed = write_transaction(&mut db, |tx| {
-        apply_once(tx, &report, |_| -> Result<()> { bail!("disk full") })
-    });
+    let tx = write(&mut db)?;
+    let failed = apply_once(&tx, &report, |_| -> Result<()> { bail!("disk full") });
     assert!(failed.is_err());
+    drop(tx);
     let mut applied = 0;
     apply(&mut db, &report, &mut applied)?;
     assert_eq!(applied, 1);

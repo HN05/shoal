@@ -149,6 +149,8 @@ static HANDED: crate::Schema = crate::Schema {
     rebuilds: &[],
     generated: "",
     handed_over: &[],
+    kinds: &[],
+    table_references: &[],
 };
 
 #[test]
