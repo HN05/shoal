@@ -85,15 +85,21 @@ old=$WORK/old.md
 : >"$old"
 outdated_note=''
 if command -v cargo-outdated >/dev/null 2>&1; then
-  (cd "$ROOT" && cargo outdated --root-deps-only --format json) \
+  (cd "$ROOT" && cargo outdated --workspace --root-deps-only --format json) \
     >"$WORK/outdated.json" 2>"$WORK/outdated.err" || true
-  if jq -e 'has("dependencies")' "$WORK/outdated.json" >/dev/null 2>&1; then
+  # One JSON object per workspace member, which lists what it inherits from
+  # [workspace.dependencies] apart. A dependency several members declare is one
+  # row naming them all.
+  if jq -se 'length > 0 and all(has("crate_name") and has("dependencies"))' \
+    "$WORK/outdated.json" >/dev/null 2>&1; then
     # cargo-outdated writes "---" where there is no upgrade.
-    jq -r '.dependencies[]
-           | (if .kind == "Development" then " (dev)" elif .kind == "Build" then " (build)" else "" end) as $kind
-           | [(.name + $kind), .project, .compat, .latest]
-           | map(if . == null or . == "---" then "—" else . end)
-           | "| \(.[0]) | \(.[1]) | \(.[2]) | \(.[3]) |"' \
+    jq -rs '[.[] | .crate_name as $member
+               | (.dependencies + (.workspace_dependencies // []))[]
+               | .by = $member + (if .kind == "Development" then " (dev)" elif .kind == "Build" then " (build)" else "" end)]
+            | group_by([.name, .project, .compat, .latest])[]
+            | ([.[0] | .name, .project, .compat, .latest]
+               | map(if . == null or . == "---" then "—" else . end)) as $row
+            | "| \($row[0]) | \($row[1]) | \($row[2]) | \($row[3]) | \(map(.by) | unique | join(", ")) |"' \
       "$WORK/outdated.json" >"$old"
   else
     note_broken 'cargo outdated' "$WORK/outdated.err"
@@ -163,7 +169,7 @@ printf '## Outdated direct dependencies\n\n'
 if [ -n "$outdated_note" ]; then
   printf '%s\n\n' "$outdated_note"
 else
-  table '| crate | current | compatible | latest |' '|---|---|---|---|' "$old" '_Every direct crate is on its latest release._'
+  table '| crate | current | compatible | latest | declared by |' '|---|---|---|---|---|' "$old" '_Every direct crate is on its latest release._'
 fi
 
 if [ -n "${RUN_URL:-}" ]; then

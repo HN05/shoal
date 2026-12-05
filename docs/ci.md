@@ -208,8 +208,9 @@ None of these is a required check.
 
 - `deps.yml` runs weekly, and on `shoal ci run deps.yml --branch main`. It
   rewrites one evergreen `tracking` issue, found by the marker comment in its
-  body, with `cargo audit` and `cargo outdated` findings. Findings do not fail
-  it; a tool that could not run does.
+  body, with `cargo audit` findings and the outdated direct dependencies of
+  every workspace member. Findings do not fail it; a tool that could not run
+  does.
 - `release-build.yml` runs only on `shoal ci run release-build.yml --branch
   <branch>`, and builds every release target there, each on its own
   platform.
