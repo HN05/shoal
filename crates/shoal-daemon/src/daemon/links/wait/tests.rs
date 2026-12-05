@@ -2452,8 +2452,19 @@ async fn messages_queued_during_a_wait_come_with_its_updates() {
         kind: Some(LinkKind::Pr),
         input: None,
     };
-    // Claiming the child's items stops the wait's poll, which claims the
-    // parent's with them, after the wait read its messages.
+    manager
+        .links
+        .queue_background_updates(
+            &*manager,
+            &child.id,
+            vec![(CHILD_PR.as_str().into(), snapshot("first"))],
+            manager.links.poll_start(),
+        )
+        .await
+        .unwrap();
+    // Claiming the child's items stops the wait's poll, which finds the
+    // child's update pending and claims the parent's items with the
+    // child's, after the wait read its messages.
     let held = manager.claims.space_items([&child.id]).await.unwrap();
     let wait = tokio::spawn({
         let manager = manager.clone();
@@ -2479,16 +2490,6 @@ async fn messages_queued_during_a_wait_come_with_its_updates() {
         .await
         .unwrap();
     drop(held);
-    manager
-        .links
-        .queue_background_updates(
-            &*manager,
-            &child.id,
-            vec![(CHILD_PR.as_str().into(), snapshot("first"))],
-            manager.links.poll_start(),
-        )
-        .await
-        .unwrap();
     let updates = tokio::time::timeout(Duration::from_secs(60), wait)
         .await
         .expect("the wait ends")
