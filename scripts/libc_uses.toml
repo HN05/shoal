@@ -115,6 +115,8 @@
 "crates/shoal-workers/src/execution/spawn.rs sigaction" = "rustix sets no signal dispositions"
 "crates/shoal-workers/src/execution/spawn.rs SIGTTIN" = "the signal whose disposition it sets, which rustix's `Signal` cannot pass to `sigaction`"
 "crates/shoal-workers/src/execution/spawn.rs SIGTTOU" = "the signal whose disposition it sets, which rustix's `Signal` cannot pass to `sigaction`"
+"src/tests.rs free" = "the C allocator the musl test checks, which rustix does not wrap"
+"src/tests.rs malloc" = "the C allocator the musl test checks, which rustix does not wrap"
 "tests/integration/workspaces/executions.rs SIG_IGN" = "rustix sets no signal dispositions"
 "tests/integration/workspaces/executions.rs sigaction" = "rustix sets no signal dispositions"
 "tests/integration/workspaces/executions.rs SIGTTIN" = "the signal whose disposition it sets, which rustix's `Signal` cannot pass to `sigaction`"

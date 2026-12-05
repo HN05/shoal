@@ -88,7 +88,7 @@ fn anonymous_kib() -> u64 {
 #[test]
 fn c_allocations_come_from_mimalloc() {
     unsafe extern "C" {
-        fn mi_is_in_heap_region(pointer: *const libc::c_void) -> bool;
+        fn mi_is_in_heap_region(pointer: *const core::ffi::c_void) -> bool;
     }
     let pointer = unsafe { libc::malloc(4096) };
     assert!(!pointer.is_null());
