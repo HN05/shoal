@@ -1,4 +1,5 @@
 use shoal_core::test_support::repository;
+use shoal_protocol::validate::MAX_NAME_LEN;
 
 use crate::{
     root::tests::excluded_root, root::tests::nothing, spotlight::Layout, stand_in::Fixture,
@@ -56,4 +57,48 @@ async fn no_clone_lands_where_its_own_local_config_belongs() {
         .await;
     assert!(cloned.is_err());
     assert!(!root.join("project").exists());
+}
+
+#[tokio::test]
+async fn a_name_inferred_with_a_selectors_shape_takes_a_suffix() {
+    let fixture = Fixture::new().await;
+    let repositories = &fixture.repositories;
+    let path = repository(fixture.root.path(), "r12");
+    let source = path.to_str().unwrap();
+
+    let registered = repositories.register(source.into(), None, None).await;
+
+    assert_eq!(registered.unwrap().display_name(), "r12-1");
+    let elsewhere = fixture.root.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    let other = repository(&elsewhere, "r12");
+    let second = repositories.register(other.to_str().unwrap().into(), None, None);
+    assert_eq!(second.await.unwrap().display_name(), "r12-2");
+}
+
+#[tokio::test]
+async fn a_suffixed_inferred_name_is_shortened_to_fit() {
+    let fixture = Fixture::new().await;
+    let long = format!("{}7", "r".repeat(MAX_NAME_LEN - 1));
+    let path = repository(fixture.root.path(), &long);
+
+    let registered = (fixture.repositories).register(path.to_str().unwrap().into(), None, None);
+
+    let expected = format!("{}-1", &long[..MAX_NAME_LEN - 2]);
+    assert_eq!(registered.await.unwrap().display_name(), expected);
+}
+
+#[tokio::test]
+async fn naming_refuses_a_selectors_shape() {
+    let fixture = Fixture::new().await;
+    let repositories = &fixture.repositories;
+    let path = repository(fixture.root.path(), "repo");
+    let source = path.to_str().unwrap();
+
+    let refused = repositories.register(source.into(), Some("r12".into()), None);
+
+    assert!(refused.await.is_err());
+    let registered = repositories.register(source.into(), None, None).await;
+    let renamed = repositories.rename(registered.unwrap().id, "pr4".into());
+    assert!(renamed.await.is_err());
 }

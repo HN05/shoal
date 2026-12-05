@@ -86,12 +86,32 @@ fn a_selector_of_digits_selects_by_number_and_never_by_name() {
 
 #[test]
 fn the_hubs_own_host_name_of_digits_takes_a_suffix() {
+    assert_eq!(own_name("1234"), "1234-1");
+}
+
+#[test]
+fn the_hubs_own_host_name_of_a_selectors_shape_takes_a_suffix() {
+    assert_eq!(own_name("m2"), "m2-1");
+}
+
+#[test]
+fn a_name_reads_as_a_name_unless_it_reads_as_a_number_or_selector() {
+    assert_eq!(unselectable_name("studio 2"), None);
+    let refused = [("12", "number"), ("m2", "selector")];
+    for (name, reads_as) in refused {
+        let why = unselectable_name(name).unwrap_or_default();
+        assert!(why.contains(reads_as), "{name}: {why}");
+    }
+}
+
+/// The name the hub's own machine takes for the host name `host`.
+fn own_name(host: &str) -> String {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
-    record_own(&tx, &key(1), "1234").unwrap();
+    record_own(&tx, &key(1), host).unwrap();
     let own = list(&tx, &key(1)).unwrap();
-    assert_eq!(own[0].name, "1234-1");
     assert_eq!(own[0].number.get(), 1);
+    own[0].name.clone()
 }
 
 /// A machine's row, named as its ID, with its own key.

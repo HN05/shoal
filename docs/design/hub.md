@@ -129,9 +129,11 @@ smallest number neither held nor in its quiet period. So a number someone saw
 lately does not soon name another machine. The period is fixed, since tuning
 it buys nothing.
 
-A name made only of digits would read as a number, so the hub refuses one at
-a join, and a selector made only of digits is always a number. A joined
-machine learns its own number and name from the hub's welcome on each link.
+A name made only of digits would read as a number, and one of lowercase
+letters followed by digits as a selector, so the hub refuses both at a join
+and a rename, and renames no member that has such a name. A selector made
+only of digits is always a number. A joined machine learns its own number
+and name from the hub's welcome on each link.
 
 ### Member names
 

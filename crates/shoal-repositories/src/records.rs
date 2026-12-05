@@ -29,7 +29,7 @@ impl Repositories {
 
     /// Name the repository `selector` names, refusing a name another has.
     pub async fn rename(&self, selector: impl Into<Selector>, name: String) -> Result<Repository> {
-        validate::name("repository", &name)?;
+        validate::repository_name(&name)?;
         let repo = self.repository(selector).await?;
         self.store
             .write(move |db| {

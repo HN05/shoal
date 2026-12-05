@@ -5,10 +5,10 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use rusqlite::Connection;
 use shoal_daemon_base::claims::{Claim, ClaimKind};
-use shoal_ids::member_ids::{MemberId, MemberNumber};
+use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{
     Member, MemberKind, PublicKey, Renamed,
     link::{Call, Reply},
@@ -231,8 +231,8 @@ pub(super) struct Named {
 }
 
 /// `name` with its surrounding whitespace trimmed, refused when it is
-/// empty, too long, made only of digits, which select a member by number,
-/// or holds a control character.
+/// empty, too long, read as a number or a selector, or holds a control
+/// character.
 fn checked_name(name: &str) -> Result<String> {
     let name = name.trim();
     ensure!(
@@ -247,10 +247,9 @@ fn checked_name(name: &str) -> Result<String> {
         name.chars().count() <= MAX_NAME_CHARS,
         "a machine's or device's name is at most {MAX_NAME_CHARS} characters"
     );
-    ensure!(
-        !MemberNumber::selects(name),
-        "a name made only of digits would read as a member's number"
-    );
+    if let Some(why) = members::unselectable_name(name) {
+        bail!("{why}");
+    }
     Ok(name.to_owned())
 }
 

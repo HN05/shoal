@@ -62,7 +62,9 @@ is `http://` to another machine.
 
 `shoal hub join <code>` joins this machine under its host's name, or the name
 `--name` gives. A name made only of digits is refused, since digits select a
-member by its number. An app joins as a device with the same code.
+member by its number. So is a name of lowercase letters followed by digits,
+such as `m2`, which reads as a selector. An app joins as a device with the
+same code.
 
 Each join gives the machine a key pair of its own. A machine that left or was
 revoked joins again as a new member.
@@ -131,8 +133,8 @@ record`, until a report with its capacity gets through. `--json` gives it as
 or by the ID `--json` gives.
 `shoal hub rename <machine or device> <name>` renames a member, selected the
 same way: the hub's own machine, a joined machine or a device. It runs on the
-hub or any joined machine. A name is at most 40 characters, not made only of
-digits, and neither a member's ID nor another member's name. `hub ls` and
+hub or any joined machine. A name is at most 40 characters, takes a shape a
+join takes, and is neither a member's ID nor another member's name. `hub ls` and
 every selector take the new name at once. A joined machine learns it at once
 while connected, and otherwise when it next connects.
 
