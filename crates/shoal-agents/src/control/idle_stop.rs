@@ -13,6 +13,8 @@ use anyhow::Result;
 use super::{Protection, StoppedAgent, Turn};
 use crate::Agents;
 use crate::daemon::Daemon;
+use crate::messages::WakingUnread;
+use crate::queue::wake::BlockedStop;
 use crate::time::UnixTime;
 
 /// A connected idle agent.
@@ -109,7 +111,8 @@ impl Agents {
     }
 
     /// Why the `candidate` agent sleeps at `now`, if it does: its space is
-    /// blocked; or, for a heavy agent, its wait for the user has passed.
+    /// blocked and no alert waits to start its turn; or, for a heavy agent
+    /// in a space nothing blocks, its wait for the user has passed.
     async fn idle_stop(
         &self,
         daemon: &dyn Daemon,
@@ -117,20 +120,35 @@ impl Agents {
         now: UnixTime,
     ) -> Result<Option<Chosen>> {
         let id = &candidate.workspace_id;
-        let protection = if daemon.completions().space_blocked(id).await? {
-            Protection::idle(EndCause::Blocked)
-        } else if !candidate.light
-            && (self.sleeps_at(daemon, id, candidate.turn.since).await?).is_some_and(|at| at <= now)
-        {
-            Protection::idle(EndCause::IdleSleep)
-        } else {
-            return Ok(None);
+        let protection = match self.blocked_stop(daemon, id).await? {
+            BlockedStop::Stops => Protection::idle(EndCause::Blocked),
+            BlockedStop::Answers => return Ok(None),
+            BlockedStop::Unblocked
+                if !candidate.light
+                    && (self.sleeps_at(daemon, id, candidate.turn.since).await?)
+                        .is_some_and(|at| at <= now) =>
+            {
+                Protection::idle(EndCause::IdleSleep)
+            }
+            BlockedStop::Unblocked => return Ok(None),
         };
         Ok(Some(Chosen {
             protection,
             turn: candidate.turn,
             interacted_at: candidate.interacted_at,
         }))
+    }
+
+    /// What the idle agent of the space `id` does while the space is
+    /// blocked, by whether it is and whether an alert that wakes the agent
+    /// is unread, the notice of its stop included.
+    async fn blocked_stop(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<BlockedStop> {
+        let blocked = daemon.completions().space_blocked(id).await?;
+        let waking = self.waking_alerts(id).await?;
+        Ok(BlockedStop::decide(
+            blocked,
+            waking != WakingUnread::Nothing,
+        ))
     }
 
     /// Have each of the `chosen` agents whose turn retry waits sleep for

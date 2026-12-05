@@ -15,6 +15,7 @@ use super::limits::Wake;
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::execution::recovery;
+use crate::messages::WakingUnread;
 use crate::model::HeldBy;
 use crate::oom_kills::OomKills;
 use crate::state::QueueState;
@@ -22,7 +23,7 @@ use crate::time::UnixTime;
 use shoal_protocol::space_names::SpaceSelector;
 
 mod blocked;
-pub use blocked::{BlockedRestore, StillBlocked};
+pub use blocked::{BlockedRestore, BlockedStop, StillBlocked};
 
 /// What admitted a restore.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -279,20 +280,31 @@ impl Agents {
     /// What the restore of an agent stopped because the space `id` was
     /// blocked waits for, by whether the space is still blocked and whether
     /// an alert that wakes the agent is unread, besides the notice its stop
-    /// left it. A turn retry that waits out a rate limit holds such an alert
-    /// back, as it holds back any wake.
+    /// left it.
     pub async fn restore_of_blocked(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<BlockedRestore> {
         let blocked = daemon.completions().space_blocked(id).await?;
+        let waking = self.waking_alerts(id).await?;
+        Ok(BlockedRestore::decide(
+            blocked,
+            waking == WakingUnread::Alerts,
+        ))
+    }
+
+    /// Which unread alerts that wake the agent of the space `id` wait for it
+    /// now. A turn retry that waits out a rate limit holds them back, as it
+    /// holds back any wake.
+    pub(crate) async fn waking_alerts(&self, id: &SpaceId) -> Result<WakingUnread> {
+        if self.wakes_held(id).await? {
+            return Ok(WakingUnread::Nothing);
+        }
         let space = id.to_owned();
-        let alerted = (self.store)
-            .read(move |db| crate::messages::alerted_while_blocked(db, &space))
-            .await?;
-        let waking_alert = alerted && !self.wakes_held(id).await?;
-        Ok(BlockedRestore::decide(blocked, waking_alert))
+        (self.store)
+            .read(move |db| crate::messages::waking_unread(db, &space))
+            .await
     }
 
     /// Whether an alert restores the agent stopped as `execution` while

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use anyhow::{Result, ensure};
 use rusqlite::{Connection, params};
 
-use super::{Delivery, Queued, RecordCopies};
+use super::{Delivery, Queued, RecordCopies, WakingUnread};
 use crate::daemon::Records;
 use shoal_daemon_base::{
     alerts::{self, Alert, AlertKind, MAX_UNREAD, MAX_UNREAD_BYTES, NewAlert, Sender, Unread},
@@ -158,16 +158,23 @@ fn all_unread(db: &Connection, space_id: &SpaceId) -> Result<Unread> {
     Ok(Unread { alerts, wakes })
 }
 
-/// Whether an unread alert that wakes the agent of the space `space_id`
-/// waits for it, besides the notice Shoal left it when it stopped the agent
-/// because the space was blocked, which only starts the turn of its restore.
-pub fn alerted_while_blocked(db: &Connection, space_id: &SpaceId) -> Result<bool> {
+/// Which unread alerts that wake the agent of the space `space_id` wait
+/// for it.
+pub fn waking_unread(db: &Connection, space_id: &SpaceId) -> Result<WakingUnread> {
     let waking = alerts::select(
         db,
         "WHERE a.recipient_id=?1 AND a.read=0 AND a.wakes ORDER BY a.seq",
         [space_id],
     )?;
-    Ok(waking.iter().any(|alert| !stopped_blocked_notice(alert)))
+    Ok(
+        if waking.iter().any(|alert| !stopped_blocked_notice(alert)) {
+            WakingUnread::Alerts
+        } else if waking.is_empty() {
+            WakingUnread::Nothing
+        } else {
+            WakingUnread::StopNotice
+        },
+    )
 }
 
 /// Whether `alert` is the notice Shoal leaves an agent it stops because

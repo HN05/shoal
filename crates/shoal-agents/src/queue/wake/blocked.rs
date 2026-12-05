@@ -1,5 +1,6 @@
-//! Whether the restore of an agent Shoal stopped because its space was
-//! blocked is due. `docs/design/progress.md` says what restores it.
+//! When Shoal stops an idle agent because its space is blocked, and when
+//! that stop's restore is due. `docs/design/progress.md` says what
+//! restores it.
 
 /// What the restore of an agent stopped because its space was blocked
 /// waits for.
@@ -31,6 +32,34 @@ impl BlockedRestore {
     /// Whether the restore is due.
     pub fn due(self) -> bool {
         self != Self::Waiting
+    }
+}
+
+/// What an idle agent's blocked space makes of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockedStop {
+    /// Nothing blocks its space: it sleeps as any idle agent does.
+    Unblocked,
+    /// Its space is blocked and no alert that wakes it is unread: Shoal
+    /// stops it.
+    Stops,
+    /// Its space is blocked, but an alert that wakes it is unread, which
+    /// starts its next turn. A restored agent reports itself idle before
+    /// the first prompt delivers its alerts, and stopping it then would
+    /// only restore it again.
+    Answers,
+}
+
+impl BlockedStop {
+    /// What an idle agent in a space that is `blocked` does, while a
+    /// `waking_alert` is unread for it or not, its stop's own notice
+    /// included.
+    pub fn decide(blocked: bool, waking_alert: bool) -> Self {
+        match (blocked, waking_alert) {
+            (false, _) => Self::Unblocked,
+            (true, false) => Self::Stops,
+            (true, true) => Self::Answers,
+        }
     }
 }
 

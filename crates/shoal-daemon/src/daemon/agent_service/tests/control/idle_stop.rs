@@ -15,6 +15,7 @@ use crate::{
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::agent_ends::EndCause;
+use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_schedule::priority::Priority;
 use std::collections::HashMap;
@@ -592,6 +593,60 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
             .restore_due(&*manager, &workspace.id, &execution.plan.id)
             .await
             .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn a_restored_blocked_agent_answers_its_waking_alert_before_it_stops_again() {
+    use shoal_protocol::progress::{Blocker, ProgressChange};
+    let (root, manager) = manager().await;
+    let repo = repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(repo.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    // Restored, it reports itself idle before its first prompt reads the
+    // alert that restored it.
+    let (workspace, execution) = agent(&manager, &repo.id, "blocked", IDLE).await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let change = ProgressChange::AddBlocker {
+        blocker: Blocker::Pr("https://github.com/team/app/pull/8".parse().unwrap()),
+        step: None,
+        reason: "Needs the API".into(),
+        issue: None,
+    };
+    (manager.spaces)
+        .set_progress(&*manager, &selector, change)
+        .await
+        .unwrap();
+    let question = "A question from the coordinator".to_owned();
+    (manager.agents)
+        .queue_agent_message(&workspace.id, AlertKind::Message, question)
+        .await
+        .unwrap();
+    (manager.agents)
+        .stop_idle_agents(&*manager, UnixTime::now())
+        .await
+        .unwrap();
+    assert!(!*execution.stop.borrow(), "an unread waking alert waits");
+
+    let unread = (manager.agents)
+        .agent_messages(&*manager, &selector)
+        .await
+        .unwrap();
+    let delivered = unread.iter().map(MarkedAlert::of).collect();
+    (manager.agents)
+        .mark_agent_messages_delivered(&*manager, &selector, delivered)
+        .await
+        .unwrap();
+    (manager.agents)
+        .stop_idle_agents(&*manager, UnixTime::now())
+        .await
+        .unwrap();
+    assert!(
+        *execution.stop.borrow(),
+        "a blocked agent with nothing unread"
     );
 }
 

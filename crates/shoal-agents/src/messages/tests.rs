@@ -209,17 +209,18 @@ async fn a_new_alert_wakes_the_waits_for_alerts_and_its_delivery_the_agents() {
 }
 
 #[tokio::test]
-async fn only_an_alert_besides_its_blocked_stops_notice_restores_a_blocked_agent() {
+async fn waking_unread_tells_its_blocked_stops_notice_from_other_alerts() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("blocked").await;
     let child = fixture.workspace("child").await;
-    let alerted = || async {
+    let waking = || async {
         let id = workspace.id.clone();
         (fixture.agents.store)
-            .read(move |db| super::alerted_while_blocked(db, &id))
+            .read(move |db| super::waking_unread(db, &id))
             .await
             .unwrap()
     };
+    assert_eq!(waking().await, super::WakingUnread::Nothing);
     let notice = crate::queue::blockers::STOPPED_BLOCKED.to_owned();
     (fixture.agents)
         .queue_agent_message(&workspace.id, AlertKind::SpaceBlocked, notice)
@@ -230,7 +231,12 @@ async fn only_an_alert_besides_its_blocked_stops_notice_restores_a_blocked_agent
         .queue_agent_message_delivered(&workspace.id, AlertKind::Message, "Later".into(), next_turn)
         .await
         .unwrap();
-    assert!(!alerted().await, "its own notice and a next turn's alert");
+    let only_notice = waking().await;
+    assert_eq!(
+        only_notice,
+        super::WakingUnread::StopNotice,
+        "with a next turn's alert"
+    );
     let about = alerts::About {
         id: Some(child.id.clone()),
         ..alerts::About::default()
@@ -240,5 +246,10 @@ async fn only_an_alert_besides_its_blocked_stops_notice_restores_a_blocked_agent
         .queue_alert(&workspace.id, blocked_below, false)
         .await
         .unwrap();
-    assert!(alerted().await, "a space below's blocked notice");
+    let below = waking().await;
+    assert_eq!(
+        below,
+        super::WakingUnread::Alerts,
+        "a space below's blocked notice"
+    );
 }

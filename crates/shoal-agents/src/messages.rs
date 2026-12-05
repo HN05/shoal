@@ -18,9 +18,19 @@ mod settle;
 mod store;
 
 pub use settle::SettleClock;
-pub use store::{
-    alerted_while_blocked, ensure_holders_fit, every_unread, hand_to_user, user_alert_unread,
-};
+pub use store::{ensure_holders_fit, every_unread, hand_to_user, user_alert_unread, waking_unread};
+
+/// Which unread alerts that wake an agent wait for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WakingUnread {
+    Nothing,
+    /// Only the notice Shoal left the agent when it stopped it because its
+    /// space was blocked, which starts the turn of its restore and restores
+    /// it for nothing else.
+    StopNotice,
+    /// An alert besides that notice.
+    Alerts,
+}
 
 /// How a queued alert reaches an idle agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
