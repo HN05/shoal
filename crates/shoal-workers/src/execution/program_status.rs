@@ -6,11 +6,11 @@ mod writer;
 
 use std::{
     fs::File,
-    os::unix::fs::OpenOptionsExt as _,
     sync::{Arc, Mutex, MutexGuard},
     time::Duration,
 };
 
+use rustix::fs::{Mode, OFlags};
 use shoal_protocol::program_status::{ProgramState, ProgramStatus};
 use writer::{Writer, Written};
 
@@ -111,12 +111,9 @@ fn exit_message(code: i32) -> String {
 
 /// The terminal this process runs in, for reading and writing.
 fn controlling_terminal() -> Option<File> {
-    std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .custom_flags(libc::O_NOCTTY)
-        .open("/dev/tty")
-        .ok()
+    let flags = OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC;
+    let terminal = rustix::fs::open("/dev/tty", flags, Mode::empty()).ok()?;
+    Some(File::from(terminal))
 }
 
 #[cfg(test)]

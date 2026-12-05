@@ -1,10 +1,7 @@
 use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use shoal_protocol::program_status::Waits;
-use std::{
-    io::{Read as _, Write as _},
-    os::fd::FromRawFd as _,
-};
+use std::io::{Read as _, Write as _};
 
 fn status(state: ProgramState, message: Option<&str>) -> ProgramStatus {
     ProgramStatus {
@@ -94,7 +91,7 @@ fn a_failed_exit_reports_its_code_or_signal() {
     assert_eq!(failed.state, ProgramState::Error);
     let message = failed.message.unwrap();
     assert!(message.contains("code 2"), "{message}");
-    let killed = exit_report(&done, 128 + libc::SIGKILL).unwrap();
+    let killed = exit_report(&done, 128 + rustix::process::Signal::KILL.as_raw()).unwrap();
     let message = killed.message.unwrap();
     assert!(message.contains("signal 9"), "{message}");
 }
@@ -110,29 +107,10 @@ fn a_clean_exit_clears_the_turn_and_keeps_shoals_own_report() {
     assert_eq!(exit_report(&done, 0), None);
 }
 
-/// A terminal for `reads_protocol` to query, and the side that answers.
-fn terminal() -> (File, File) {
-    let (mut controller, mut device) = (0, 0);
-    // SAFETY: openpty fills both descriptors on success.
-    let opened = unsafe {
-        libc::openpty(
-            &mut controller,
-            &mut device,
-            std::ptr::null_mut(),
-            // macOS takes these as mutable, Linux as constant.
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-        )
-    };
-    assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
-    // SAFETY: both descriptors were just opened and are owned here alone.
-    unsafe { (File::from_raw_fd(device), File::from_raw_fd(controller)) }
-}
-
 /// Query a terminal that answers the query with `replies`, written once
 /// the query arrived.
 fn queried(replies: &[&[u8]]) -> bool {
-    let (device, mut controller) = terminal();
+    let (device, mut controller) = crate::execution::tests::terminal::pair();
     let querying = std::thread::spawn(move || {
         // A hang guard: every reply ends with the attributes reply.
         query::reads_protocol(&device, Duration::from_secs(60))
@@ -163,13 +141,13 @@ fn a_terminal_that_answers_only_the_attributes_request_does_not() {
 
 #[test]
 fn a_terminal_that_answers_neither_request_does_not() {
-    let (device, _controller) = terminal();
+    let (device, _controller) = crate::execution::tests::terminal::pair();
     assert!(!query::reads_protocol(&device, Duration::ZERO));
 }
 
 #[tokio::test]
 async fn the_writer_writes_the_latest_report_and_says_when() {
-    let (device, mut controller) = terminal();
+    let (device, mut controller) = crate::execution::tests::terminal::pair();
     let writer = writer::Writer::start(device);
     writer.queue(b"first".to_vec());
     let latest = writer.queue(b"latest".to_vec());

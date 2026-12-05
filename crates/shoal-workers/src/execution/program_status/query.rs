@@ -5,9 +5,11 @@
 use std::{
     fs::File,
     io::{Read as _, Write as _},
-    os::fd::{AsFd, AsRawFd},
+    os::fd::AsFd,
     time::{Duration, Instant},
 };
+
+use rustix::termios::{LocalModes, OptionalActions, SpecialCodeIndex, Termios};
 
 use crate::readiness::readable_within;
 
@@ -89,34 +91,25 @@ fn contains(bytes: &[u8], wanted: &[u8]) -> bool {
 /// they arrive and never shown; restored when dropped.
 struct Quiet<'a> {
     terminal: &'a File,
-    previous: libc::termios,
+    previous: Termios,
 }
 
 impl<'a> Quiet<'a> {
     fn enter(terminal: &'a File) -> Option<Self> {
-        let fd = terminal.as_raw_fd();
-        let mut settings = std::mem::MaybeUninit::uninit();
-        // SAFETY: tcgetattr initializes settings on success.
-        if unsafe { libc::tcgetattr(fd, settings.as_mut_ptr()) } != 0 {
-            return None;
-        }
-        // SAFETY: initialized by the successful call above.
-        let previous = unsafe { settings.assume_init() };
-        let mut quiet = previous;
-        quiet.c_lflag &= !(libc::ICANON | libc::ECHO);
-        quiet.c_cc[libc::VMIN] = 0;
-        quiet.c_cc[libc::VTIME] = 0;
-        // SAFETY: applies settings derived from the terminal's own.
-        (unsafe { libc::tcsetattr(fd, libc::TCSANOW, &quiet) } == 0)
-            .then_some(Self { terminal, previous })
+        let previous = rustix::termios::tcgetattr(terminal).ok()?;
+        let mut quiet = previous.clone();
+        quiet
+            .local_modes
+            .remove(LocalModes::ICANON | LocalModes::ECHO);
+        quiet.special_codes[SpecialCodeIndex::VMIN] = 0;
+        quiet.special_codes[SpecialCodeIndex::VTIME] = 0;
+        rustix::termios::tcsetattr(terminal, OptionalActions::Now, &quiet).ok()?;
+        Some(Self { terminal, previous })
     }
 }
 
 impl Drop for Quiet<'_> {
     fn drop(&mut self) {
-        // SAFETY: restores the settings read when the terminal went quiet.
-        unsafe {
-            libc::tcsetattr(self.terminal.as_raw_fd(), libc::TCSANOW, &self.previous);
-        }
+        let _ = rustix::termios::tcsetattr(self.terminal, OptionalActions::Now, &self.previous);
     }
 }
