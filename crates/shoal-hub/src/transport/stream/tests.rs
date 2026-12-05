@@ -1,13 +1,13 @@
 use tokio::io::AsyncWriteExt as _;
 
-use super::{Framed, MAX_FRAME, Payload, Wire as _, read_frame};
+use super::{Framed, MAX_CARRIED, Payload, Wire as _, read_frame};
 
 /// What `read_frame` takes from `bytes`, frame by frame, up to an error.
 async fn frames(bytes: &[u8]) -> (Vec<Payload>, Option<String>) {
     let mut reader = bytes;
     let mut frames = Vec::new();
     loop {
-        match read_frame(&mut reader).await {
+        match read_frame(&mut reader, MAX_CARRIED).await {
             Ok(Some(frame)) => frames.push(frame),
             Ok(None) => return (frames, None),
             Err(error) => return (frames, Some(format!("{error:#}"))),
@@ -58,7 +58,7 @@ async fn a_frame_cut_short_fails() {
 #[tokio::test]
 async fn a_length_past_the_limit_fails_before_its_bytes_come() {
     let mut bytes = Vec::new();
-    let length = u32::try_from(MAX_FRAME + 1).unwrap();
+    let length = u32::try_from(MAX_CARRIED + 1).unwrap();
     bytes.write_all(&length.to_be_bytes()).await.unwrap();
     let (_, error) = frames(&bytes).await;
     let error = error.unwrap();

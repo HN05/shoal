@@ -6,7 +6,7 @@ use tokio::{
     sync::mpsc,
 };
 
-use super::{Channel, MAX_FRAME, Payload, Wire};
+use super::{Channel, MAX_CARRIED, MAX_FRAME, Payload, Wire};
 
 impl Channel {
     /// A channel over the byte streams `reader` and `writer`.
@@ -14,7 +14,31 @@ impl Channel {
         reader: impl AsyncBufRead + Send + Unpin + 'static,
         writer: impl AsyncWrite + Send + Unpin + 'static,
     ) -> Self {
-        Self::new(|incoming| read_frames(reader, incoming), Framed(writer))
+        Self::framing(reader, writer, MAX_CARRIED)
+    }
+
+    /// A channel whose frames go in the records that follow this sealed
+    /// channel's handshake.
+    pub fn framed(self) -> anyhow::Result<Self> {
+        let (reader, writer) = tokio::io::split(self.into_records()?);
+        Ok(Self::framing(
+            tokio::io::BufReader::new(reader),
+            writer,
+            MAX_FRAME,
+        ))
+    }
+
+    /// A channel over `reader` and `writer`, whose frames hold at most
+    /// `limit` bytes.
+    fn framing(
+        reader: impl AsyncBufRead + Send + Unpin + 'static,
+        writer: impl AsyncWrite + Send + Unpin + 'static,
+        limit: usize,
+    ) -> Self {
+        Self::new(
+            move |incoming| read_frames(reader, incoming, limit),
+            Framed(writer),
+        )
     }
 }
 
@@ -43,9 +67,10 @@ impl<W: AsyncWrite + Send + Unpin + 'static> Wire for Framed<W> {
 async fn read_frames(
     mut reader: impl AsyncBufRead + Send + Unpin,
     incoming: mpsc::Sender<Result<Payload>>,
+    limit: usize,
 ) {
     loop {
-        let frame = read_frame(&mut reader).await;
+        let frame = read_frame(&mut reader, limit).await;
         let ended = !matches!(frame, Ok(Some(_)));
         let Some(frame) = frame.transpose() else {
             return;
@@ -56,22 +81,23 @@ async fn read_frames(
     }
 }
 
-/// The next frame of `reader`, none at its end. A first byte of `{` starts
-/// a line: no length up to [`MAX_FRAME`] starts with it.
-async fn read_frame(reader: &mut (impl AsyncBufRead + Send + Unpin)) -> Result<Option<Payload>> {
+/// The next frame of `reader`, of at most `limit` bytes, none at its end. A
+/// first byte of `{` starts a line: no length up to [`MAX_FRAME`] starts
+/// with it.
+async fn read_frame(
+    reader: &mut (impl AsyncBufRead + Send + Unpin),
+    limit: usize,
+) -> Result<Option<Payload>> {
     let Some(&first) = reader.fill_buf().await?.first() else {
         return Ok(None);
     };
     if first == b'{' {
-        return Ok(Some(Payload::Text(read_line(reader).await?)));
+        return Ok(Some(Payload::Text(read_line(reader, limit).await?)));
     }
     let mut length = [0; 4];
     read_whole(reader, &mut length).await?;
     let length = u32::from_be_bytes(length) as usize;
-    ensure!(
-        length <= MAX_FRAME,
-        "a hub link frame exceeds {MAX_FRAME} bytes"
-    );
+    ensure!(length <= limit, "a hub link frame exceeds {limit} bytes");
     let mut bytes = vec![0; length];
     read_whole(reader, &mut bytes).await?;
     Ok(Some(Payload::Binary(bytes)))
@@ -91,15 +117,18 @@ async fn read_whole(
     }
 }
 
-/// The line that starts at `reader`.
-async fn read_line(reader: &mut (impl AsyncBufRead + Send + Unpin)) -> Result<String> {
+/// The line that starts at `reader`, of at most `limit` bytes.
+async fn read_line(
+    reader: &mut (impl AsyncBufRead + Send + Unpin),
+    limit: usize,
+) -> Result<String> {
     let mut bytes = Vec::new();
-    (reader.take(MAX_FRAME as u64 + 1))
+    (reader.take(limit as u64 + 1))
         .read_until(b'\n', &mut bytes)
         .await?;
     ensure!(
-        bytes.len() <= MAX_FRAME,
-        "a hub link frame exceeds {MAX_FRAME} bytes"
+        bytes.len() <= limit,
+        "a hub link frame exceeds {limit} bytes"
     );
     ensure!(
         bytes.last() == Some(&b'\n'),

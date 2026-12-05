@@ -42,6 +42,7 @@ shoal-states = { workspace = true, features = ["rusqlite"] }
 shoal-store.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake", "__rustls-tls"] }
+tokio-util = "0.7"
 webpki-roots = "1"
 zstd = { version = "0.13", default-features = false }
 

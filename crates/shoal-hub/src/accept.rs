@@ -450,6 +450,10 @@ impl Hub {
         } = admitted;
         self.member_seen(&member.id, &version).await;
         self.refusal_alerts.taken(&member.id);
+        let channel = match channel.framed() {
+            Ok(channel) => channel,
+            Err(error) => return log_failed(&error),
+        };
         log!("hub: {} {} connected", member.kind, member.name);
         let calls = Calls::new(channel.sender(), format!("{} {}", member.kind, member.name));
         registration.serve_calls(calls.clone());
