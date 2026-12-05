@@ -1,8 +1,8 @@
 //! What a long-lived caller remembers of one account's forge responses: the
 //! last body of each read, with the validators that let the forge answer
-//! `304 Not Modified`, and until when each forge limits its requests. It
-//! also keeps the [`Turns`] the account's work takes, which other accounts'
-//! memories may share.
+//! `304 Not Modified`, until when each forge limits its requests, and when
+//! each forge last refused the account's login. It also keeps the [`Turns`]
+//! the account's work takes, which other accounts' memories may share.
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -20,6 +20,9 @@ use crate::transport::{
 const REMEMBERED_READS: usize = 512;
 /// A longer body is read again instead of remembered.
 const MAX_REMEMBERED_BYTES: usize = 1024 * 1024;
+/// How long a refused login keeps the account from polling its host for
+/// others: a token may be replaced meanwhile, so the account tries again.
+const REFUSAL_HOLD_SECONDS: i64 = 10 * 60;
 
 pub use turns::{Turn, Turns};
 
@@ -40,6 +43,9 @@ struct State {
     /// Until when each host limits requests: all of them, or those that
     /// count against a limit of their own.
     limits: HashMap<(String, Option<&'static str>), UnixTime>,
+    /// When each host last refused the account's login, until a later
+    /// response from it accepts the login.
+    refusals: HashMap<String, UnixTime>,
 }
 
 struct Read {
@@ -105,6 +111,27 @@ impl Memory {
             }),
             Limit::Exhausted(_) => Ok(()),
         }
+    }
+
+    /// Record whether `host` accepted the account's login at `now`, as a
+    /// response's status says.
+    pub(crate) fn observe_login(&self, host: &str, refused: bool, now: UnixTime) {
+        let mut state = self.lock();
+        match refused {
+            true => state.refusals.insert(host.to_owned(), now),
+            false => state.refusals.remove(host),
+        };
+    }
+
+    /// Whether the account reads `host` for others at `now`: the forge
+    /// neither limits all its requests nor refused its login lately.
+    pub(crate) fn reads_for_others(&self, host: &str, now: UnixTime) -> bool {
+        let state = self.lock();
+        let limited =
+            (state.limits.get(&(host.to_owned(), None))).is_some_and(|until| *until > now);
+        let refused = (state.refusals.get(host))
+            .is_some_and(|at| now.seconds() - at.seconds() < REFUSAL_HOLD_SECONDS);
+        !limited && !refused
     }
 
     /// The conditional headers for the read of `url`, and the body the

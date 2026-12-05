@@ -49,6 +49,11 @@ impl Logins {
         self.0.insert(host.to_ascii_lowercase(), signer);
     }
 
+    /// The hosts it signs in to, as [`Self::insert`] took them.
+    pub fn hosts(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(String::as_str)
+    }
+
     fn get(&self, host: &str) -> Option<&Signer> {
         self.0.get(&host.to_ascii_lowercase())
     }
@@ -165,6 +170,16 @@ impl Account {
     /// Whether the account has a login of its own for `repo`'s host.
     pub fn has_login(&self, repo: &ForgeRepo) -> bool {
         self.logins.get(&repo.host).is_some()
+    }
+
+    /// The hosts the account polls items on for other machines at `now`:
+    /// those it has a login of its own for, whose forge neither limits its
+    /// requests nor lately refused its login.
+    pub fn polled_hosts(&self, now: shoal_time::UnixTime) -> Vec<String> {
+        (self.logins.hosts())
+            .filter(|host| self.memory.reads_for_others(host, now))
+            .map(str::to_owned)
+            .collect()
     }
 
     /// Whether the account reads `repo`'s host without a login, neither

@@ -325,9 +325,11 @@ impl ForgeRepo {
         let memory = account.memory();
         memory.check_limit(&self.host, limit, UnixTime::now())?;
         let response = exchange.await?;
-        if response.status() == 401 {
+        let refused = response.status() == 401;
+        if refused {
             account.refused(&self.host);
         }
+        memory.observe_login(&self.host, refused, UnixTime::now());
         // Relative limits count from the response, which may have taken a while.
         memory.observe_limit(&self.host, limit, &response, UnixTime::now())?;
         Ok(response)

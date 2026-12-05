@@ -130,3 +130,35 @@ fn the_least_recently_used_read_is_forgotten_first() {
     assert!(memory.recall("1").is_none());
     assert!(memory.recall("new").is_some());
 }
+
+#[test]
+fn a_host_is_read_for_others_unless_it_limits_every_request_or_lately_refused_the_login() {
+    let memory = Memory::default();
+    let now = UnixTime::from_seconds(1_800_000_000);
+    let seconds = Duration::from_secs;
+    assert!(memory.reads_for_others("forge.example", now));
+
+    let mut paused = response(&[("retry-after", "30")]);
+    paused.status = 429;
+    let _ = memory.observe_limit("forge.example", None, &paused, now);
+    assert!(!memory.reads_for_others("forge.example", now + seconds(29)));
+    assert!(memory.reads_for_others("forge.example", now + seconds(30)));
+    assert!(memory.reads_for_others("other.example", now));
+
+    memory.observe_login("other.example", true, now);
+    assert!(!memory.reads_for_others("other.example", now + seconds(599)));
+    assert!(memory.reads_for_others("other.example", now + seconds(600)));
+    memory.observe_login("other.example", true, now);
+    memory.observe_login("other.example", false, now + seconds(1));
+    assert!(memory.reads_for_others("other.example", now + seconds(1)));
+}
+
+#[test]
+fn a_limit_of_its_own_still_reads_the_host_for_others() {
+    let memory = Memory::default();
+    let now = UnixTime::from_seconds(1_800_000_000);
+    let mut refused = response(&[("retry-after", "30")]);
+    refused.status = 429;
+    let _ = memory.observe_limit("forge.example", Some("search"), &refused, now);
+    assert!(memory.reads_for_others("forge.example", now));
+}
