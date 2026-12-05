@@ -24,7 +24,7 @@ use crate::Agents;
 use crate::daemon::Daemon;
 use crate::executions::ExecutionKind;
 use crate::executions::ReattachedExecution;
-use crate::executions::decide::{AskedStop, Connection};
+use crate::executions::decide::{AskedStop, Connection, Numbering};
 use crate::model::{ExecutionPlan, Space};
 use crate::places::ExecutionPlace;
 use crate::process::identity::Identity;
@@ -93,6 +93,8 @@ pub struct Connected {
     takes_narrowing: bool,
     /// The wrapper's terminal reads the space's status reports.
     reports_status: bool,
+    /// What the wrapper knows of its space's number.
+    numbering: Numbering,
     /// Its caller may restore the space's stopped agents, so its start takes
     /// what it restores that no claim holds, as once a daemon restart
     /// released its resume's claim.
@@ -229,6 +231,10 @@ pub async fn reattach(
         hears_restore_waits: envelope.protocol >= protocol::RESTORE_WAITS,
         takes_narrowing: envelope.protocol >= protocol::RESUME_NARROWING,
         reports_status: request.reports_status,
+        numbering: match envelope.protocol >= protocol::RENUMBERING {
+            true => Numbering::Known(None),
+            false => Numbering::Unheard,
+        },
         // Its start was recorded before the daemon restarted.
         restores_unclaimed: false,
         connection,

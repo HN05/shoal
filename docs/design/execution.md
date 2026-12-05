@@ -26,6 +26,13 @@ the wrapper stop the command, and its error says what it waited for.
 A process that starts a detached wrapper waits for its launch report with no
 limit of its own, since the wrapper's limits end that wait.
 
+A wrapper names its space by number in the lines it prints once its agent
+stops, such as how to resume it. A stopping daemon serves no new connection,
+so the wrapper never looks the number up. When the hub renumbers the space,
+the daemon sends the new number over the execution's connection, just before
+the next control it sends there. A line the wrapper prints after a control
+then names the space's number as it stood when the daemon sent that control.
+
 A wrapper that fails on its own, before or after its command runs, reports
 exit code 1 with its error, whose middle it cuts to a bound. Its stderr may be
 a terminal nobody watches, so the daemon keeps that error where people look:

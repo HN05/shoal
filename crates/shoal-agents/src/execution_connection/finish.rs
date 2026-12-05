@@ -228,7 +228,7 @@ fn record(
     let held = ExitRecords {
         records: decide::Records {
             tracked,
-            ..super::records::recorded(tx, id)?
+            ..super::records::recorded(tx, id, space)?
         },
         space_done: records.spaces().space_done(tx, space)?,
         takes_restore: exiting.gated && shoal_store::require_ready_space(tx, space).is_ok(),

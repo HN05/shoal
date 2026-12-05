@@ -1,5 +1,7 @@
 //! What a decision reads of an execution as its event arrives: its records
 //! in one transaction, and what the daemon keeps of it in memory.
+use shoal_ids::space_ids::SpaceNumber;
+
 use crate::executions::StopRequest;
 use crate::model::Protection;
 use crate::restarts::steps::RestartState;
@@ -22,6 +24,8 @@ pub struct Records {
     pub shutting_down: bool,
     /// The overload policy restores what load stopped.
     pub recovery_enabled: bool,
+    /// The number of its space, while the space has one.
+    pub space_number: Option<SpaceNumber>,
 }
 
 /// What an agent's record holds of a stop.

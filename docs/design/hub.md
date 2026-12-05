@@ -354,7 +354,8 @@ numbers above its own highest.
 A space whose number another machine's space or spares held first takes the
 smallest number none holds. That happens after numbering offline, or after
 joining with spaces of one's own. Its threads and approval requests follow
-it, and its machine tells the user and the space's agent. The space that held
+it, and its machine tells the user, the space's agent and its agent's
+[execution wrapper](execution.md#the-execution-wrapper). The space that held
 the number first keeps it.
 
 A machine also reports the numbers it holds without a space, those of a

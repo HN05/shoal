@@ -8,6 +8,7 @@ use shoal_protocol::agent_ends::{EndCause, Load};
 mod connected;
 mod exit;
 mod properties;
+mod renumbering;
 mod waiting;
 
 /// An agent's wrapper of this release, which reattaches and restores its

@@ -67,6 +67,7 @@ pub(super) fn records_of() -> impl Strategy<Value = Records> {
                     tracked,
                     shutting_down,
                     recovery_enabled,
+                    space_number: None,
                 }
             },
         )
