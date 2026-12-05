@@ -20,7 +20,7 @@ pub(super) mod agents;
 pub(super) mod coordination;
 pub(super) mod leases;
 pub(super) mod machines;
-mod repository;
+pub(super) mod repository;
 pub(super) mod spaces;
 
 impl Typed {
@@ -92,6 +92,9 @@ impl Typed {
             }
             Target::Machines => machines::members(&paths, true).await,
             Target::HubMembers => machines::members(&paths, false).await,
+            Target::KeptBranches => {
+                repository::kept_branches(&paths, self.cleanup_repository.clone()).await
+            }
             _ => self.space_candidates(&paths, target).await,
         }
     }
@@ -114,6 +117,12 @@ impl Typed {
             // An issue or PR names another space than the current one, which
             // only the daemon's item lookup resolves.
             _ if self.item_target => Ok(vec![]),
+            Target::BlockingSpaces => {
+                let acting = self.acting_space(self.workspace.as_ref(), &spaces);
+                let blocked = acting.map(|space| &space.id);
+                Ok(coordination::blocking_space_candidates(&spaces, blocked))
+            }
+            Target::BlockingWork => coordination::blocking_work(paths, &spaces).await,
             Target::Edits => {
                 let context =
                     WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
@@ -125,20 +134,17 @@ impl Typed {
             Target::LinkedIssues => {
                 let space = (self.acting_space(self.workspace.as_ref(), &spaces))
                     .context("no current space")?;
-                let named = self.named_repository(paths).await?;
-                let launch = [&self.in_workspace, &self.parent, &self.copy];
-                let launch = launch.map(Option::as_ref);
-                let repository = launch_repository(named, launch, &spaces)?;
+                let repository = self.launched_in(paths, &spaces).await?;
                 match offers_own_issues(space.repository_id(), repository.as_ref()) {
                     true => Ok(coordination::linked_issue_candidates(&space.links)),
                     false => Ok(vec![]),
                 }
             }
-            Target::AttachedFiles => {
-                let acting = self.acting_space(self.workspace.as_ref(), &spaces);
-                let space =
-                    files_space(self.workspace.as_ref(), acting).context("no current space")?;
-                coordination::attached_files(paths, space).await
+            Target::AttachedFiles | Target::AttachedFileIds => {
+                let typed = self.from.as_ref().or(self.workspace.as_ref());
+                let acting = self.acting_space(typed, &spaces);
+                let space = files_space(typed, acting).context("no current space")?;
+                coordination::attached_files(paths, space, target).await
             }
             Target::Holds | Target::Blockers => {
                 let space = (self.acting_space(self.workspace.as_ref(), &spaces))
@@ -169,6 +175,18 @@ impl Typed {
             }
             _ => self.lease_names(paths, workspace, target).await,
         }
+    }
+
+    /// The repository a launch goes in where the command decides it, as
+    /// [`launch_repository`] finds it among `spaces`.
+    async fn launched_in(
+        &self,
+        paths: &CommandPaths,
+        spaces: &Spaces,
+    ) -> Result<Option<RepositoryId>> {
+        let named = self.named_repository(paths).await?;
+        let launch = [&self.in_workspace, &self.parent, &self.copy].map(Option::as_ref);
+        launch_repository(named, launch, spaces)
     }
 
     /// The registered repository the command names, when it names one.

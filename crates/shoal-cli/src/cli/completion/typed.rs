@@ -29,8 +29,8 @@ pub(super) struct Typed {
     /// The state directory `--state-dir` names, else the environment.
     pub(super) state: Option<PathBuf>,
     pub(super) workspace: Option<SpaceSelector>,
-    /// Whether an issue or PR names the space the command acts on, which
-    /// only the daemon's item lookup resolves.
+    /// Whether an issue or PR names the space the command acts on or
+    /// takes files from, which only the daemon's item lookup resolves.
     pub(super) item_target: bool,
     /// Whether the command converts a space, which for a scoped caller
     /// is its own before the directory's.
@@ -47,6 +47,9 @@ pub(super) struct Typed {
     pub(super) parent: Option<SpaceSelector>,
     /// The workspace `start --in` starts its agent in.
     pub(super) in_workspace: Option<SpaceSelector>,
+    /// The space `files add --from` takes files from, whose files
+    /// `--id` names.
+    pub(super) from: Option<SpaceSelector>,
     pub(super) pool: Option<String>,
     /// The step `--step` names, numbered from 1, whose blockers complete.
     pub(super) step: Option<usize>,
@@ -68,6 +71,9 @@ pub(super) struct Typed {
     pub(super) thread: Option<ThreadNumber>,
     /// The choices `send --choice` offers, which `--recommend` names.
     pub(super) choices: Vec<String>,
+    /// The registered repository `cleanup --repo` names, whose kept
+    /// branches complete.
+    pub(super) cleanup_repository: Option<String>,
     /// How many values of each argument that takes them in pairs, such as
     /// `config set`'s `KEY VALUE`, precede the word being completed.
     pub(super) paired_before: BTreeMap<&'static str, usize>,
@@ -150,6 +156,7 @@ impl Typed {
             typed.copy = selector("copy");
             typed.parent = selector("parent");
             typed.in_workspace = selector("in_workspace");
+            typed.from = space_value(leaf, "from");
             typed.pool = value(leaf, "pool");
             typed.step = leaf.try_get_one::<usize>("step").ok().flatten().copied();
             typed.repository = named_repository(leaf);
@@ -160,6 +167,9 @@ impl Typed {
             typed.choices = (leaf.try_get_many::<String>("choices").ok().flatten())
                 .map(|choices| choices.cloned().collect())
                 .unwrap_or_default();
+            if path.first() == Some(&"cleanup") {
+                typed.cleanup_repository = value(leaf, "repo");
+            }
             // The word being completed is the last value of its argument.
             for id in PAIRED {
                 let values = leaf.try_get_many::<String>(id).ok().flatten();
@@ -258,14 +268,18 @@ fn value(matches: &clap::ArgMatches, id: &str) -> Option<String> {
     matches.try_get_one::<String>(id).ok().flatten().cloned()
 }
 
-/// Whether `matches` name their space by an issue or PR: in the space
-/// argument, or with `--pr` or `--issue` in its place.
+/// Whether `matches` name their space, or the one `--from` takes files
+/// from, by an issue or PR: in the space argument or `--from`, or with
+/// `--pr` or `--issue` in its place.
 fn names_item(matches: &clap::ArgMatches) -> bool {
     let item = |id: &str| {
         let value = matches.try_get_one::<SpaceArg>(id).ok().flatten();
         matches!(value, Some(SpaceArg::Item(_)))
     };
-    item("space") || item("workspace") || matches.try_contains_id("ItemSpace").unwrap_or(false)
+    item("space")
+        || item("workspace")
+        || item("from")
+        || matches.try_contains_id("ItemSpace").unwrap_or(false)
 }
 
 /// Whether a command group's `--pr` or `--issue`, which its subcommands

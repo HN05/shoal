@@ -1,11 +1,13 @@
-//! The registered repositories, and the refs and branch names of the
-//! repository the shell is in.
+//! The registered repositories, the branches Shoal kept of them, and the
+//! refs and branch names of the repository the shell is in.
 use std::path::Path;
 
 use anyhow::Result;
 use clap_complete::engine::CompletionCandidate;
 
 use super::super::decorate::Target;
+use crate::client::connection::CommandPaths;
+use shoal_protocol::model::KeptBranch;
 
 /// The refs or branch names of the repository at `directory`, as `target`
 /// asks; `complete` drops the names local and remote branches share.
@@ -60,4 +62,26 @@ pub(super) fn repository_candidates(
         }
     }
     candidates
+}
+
+/// The branches Shoal kept, only `repository`'s when it names one.
+pub(super) async fn kept_branches(
+    paths: &CommandPaths,
+    repository: Option<String>,
+) -> Result<Vec<CompletionCandidate>> {
+    let kept = crate::client::repositories::kept_branches(paths, repository).await?;
+    Ok(kept_branch_candidates(&kept))
+}
+
+/// Each kept branch by its name, described by its repository and its last
+/// commit's subject.
+pub(in crate::cli::completion) fn kept_branch_candidates(
+    kept: &[KeptBranch],
+) -> Vec<CompletionCandidate> {
+    (kept.iter())
+        .map(|branch| {
+            let help = format!("{}: {}", branch.repository, branch.subject);
+            CompletionCandidate::new(branch.branch.to_string()).help(Some(help.into()))
+        })
+        .collect()
 }
