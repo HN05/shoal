@@ -7,13 +7,12 @@ fn the_daemon_and_the_agents_outweigh_the_work() {
 }
 
 /// This test process's nice value, which its children start at.
-fn own_nice() -> libc::c_int {
-    // SAFETY: getpriority takes no pointers.
-    unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) }
+fn own_nice() -> i32 {
+    rustix::process::getpriority_process(None).unwrap()
 }
 
 /// The nice value a command of `tier` runs at, as `ps` reads it.
-async fn started_nice(tier: Tier) -> libc::c_int {
+async fn started_nice(tier: Tier) -> i32 {
     let mut command = tokio::process::Command::new("sh");
     command.args(["-c", "ps -o ni= -p $$"]);
     start_at(&mut command, tier);

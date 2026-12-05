@@ -27,7 +27,9 @@ pub use attribution::Unattributed;
 pub(crate) use attribution::stays_unattributed;
 pub use inventories::Inventories;
 #[cfg(target_os = "linux")]
-pub(super) use linux::{process_record_unavailable, read_process_stat, stat_fields, sysconf};
+pub(super) use linux::{
+    process_record_unavailable, read_process_stat, stat_fields, ticks_per_second,
+};
 #[cfg(target_os = "macos")]
 pub(super) use macos::{parent, pid_info};
 use marks::left_execution;

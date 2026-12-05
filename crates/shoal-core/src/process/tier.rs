@@ -17,7 +17,7 @@ pub(crate) fn weight(tier: Tier) -> u32 {
 /// the default, since only a privileged process goes below it. An agent
 /// keeps it too: CPU overload protection leaves niced time out, so a
 /// niced agent's load would never stop agents.
-fn nice(tier: Tier) -> libc::c_int {
+fn nice(tier: Tier) -> i32 {
     match tier {
         Tier::Daemon | Tier::Agent => 0,
         Tier::Work => 10,
@@ -46,13 +46,10 @@ pub fn start_at(command: &mut tokio::process::Command, tier: Tier) {
 
 /// Raise this process's nice value to `nice`, never lowering a higher one
 /// it started with, as from a caller that runs at the work's.
-fn raise_nice(nice: libc::c_int) {
-    // SAFETY: getpriority and setpriority take no pointers. For this
-    // process, getpriority cannot fail, so -1 is its value.
-    unsafe {
-        if libc::getpriority(libc::PRIO_PROCESS, 0) < nice {
-            libc::setpriority(libc::PRIO_PROCESS, 0, nice);
-        }
+fn raise_nice(nice: i32) {
+    use rustix::process::{getpriority_process, setpriority_process};
+    if getpriority_process(None).is_ok_and(|current| current < nice) {
+        let _ = setpriority_process(None, nice);
     }
 }
 

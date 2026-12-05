@@ -2,6 +2,7 @@
 //! their environments as `/proc` shows them.
 use super::{Identity, Image, Lineage, Listed};
 use anyhow::{Context, Result, ensure};
+use rustix::io::Errno;
 use std::{path::PathBuf, time::Duration};
 
 /// Linux reads the environment of a process whose exec has not published it
@@ -151,18 +152,18 @@ pub(in crate::process) fn stat_fields(stat: &str) -> Result<Vec<&str>> {
 pub(in crate::process) fn read_process_stat(path: &str) -> Result<Option<String>> {
     match std::fs::read(path) {
         Ok(stat) => Ok(Some(String::from_utf8_lossy(&stat).into_owned())),
-        Err(error) if process_record_unavailable(error.raw_os_error()) => Ok(None),
+        Err(error) if process_record_unavailable(&error) => Ok(None),
         Err(error) => Err(error.into()),
     }
 }
 
-pub(in crate::process) fn process_record_unavailable(errno: Option<i32>) -> bool {
+pub(in crate::process) fn process_record_unavailable(error: &std::io::Error) -> bool {
     // Linux returns ESRCH if the process exits between open and read. A
     // `hidepid` mount shows another user's PID but refuses its records, as
     // `ps` finds; this user's own are never refused.
     matches!(
-        errno,
-        Some(libc::ENOENT | libc::ESRCH | libc::EACCES | libc::EPERM)
+        Errno::from_io_error(error),
+        Some(Errno::NOENT | Errno::SRCH | Errno::ACCESS | Errno::PERM)
     )
 }
 
@@ -236,19 +237,9 @@ pub(super) fn elapsed(pid: u32) -> Result<Option<Duration>> {
         return Ok(None);
     };
     let started: u64 = fields[19].parse().context("invalid process start")?;
-    let mut now = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: clock_gettime fills the structure it is given.
-    let read = unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut now) };
-    ensure!(read == 0, "read time since boot");
+    let now = rustix::time::clock_gettime(rustix::time::ClockId::Boottime);
     let uptime = Duration::new(now.tv_sec as u64, now.tv_nsec as u32);
-    Ok(Some(elapsed_since(
-        started,
-        sysconf(libc::_SC_CLK_TCK)?,
-        uptime,
-    )))
+    Ok(Some(elapsed_since(started, ticks_per_second()?, uptime)))
 }
 
 /// How long a process started `started` clock ticks after boot has run at
@@ -314,11 +305,11 @@ fn live_stat(pid: u32) -> Result<Option<Vec<String>>> {
     Ok(Some(fields.into_iter().map(str::to_owned).collect()))
 }
 
-pub(in crate::process) fn sysconf(name: libc::c_int) -> Result<u64> {
-    // SAFETY: sysconf reads a configuration value and has no other effects.
-    let value = unsafe { libc::sysconf(name) };
-    ensure!(value > 0, "invalid system configuration value");
-    Ok(value as u64)
+/// The clock ticks per second that `/proc` counts times in.
+pub(in crate::process) fn ticks_per_second() -> Result<u64> {
+    let ticks = rustix::param::clock_ticks_per_second();
+    ensure!(ticks > 0, "invalid clock tick rate");
+    Ok(ticks)
 }
 
 /// The PIDs in process group `group`, including zombies. Linux lists
