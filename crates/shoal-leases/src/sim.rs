@@ -832,17 +832,23 @@ impl Leases {
             Some(udid) => simctl::user_app_count(udid).await.ok(),
             None => None,
         };
-        let (id, owner, lease, holder) =
-            (sim.id, workspace.id.clone(), name.clone(), holder.cloned());
+        let (id, owner, holder) = (sim.id, workspace.id, holder.cloned());
+        let daemon_records = self.records.clone();
+        // Free the device and its approval in one write, so a crash between
+        // them leaves no grant behind a device the workspace gave up.
         let release = move |db: &Write<'_>| {
-            let lease = (&owner, lease.as_str());
-            records::record_released(db, &id, lease, holder.as_ref(), installed_apps)
+            let lease = (&owner, name.as_str());
+            let released =
+                records::record_released(db, &id, lease, holder.as_ref(), installed_apps)?;
+            if let SimRelease::Released(_) = released {
+                let simulator = &approvals::Target::Simulator;
+                daemon_records
+                    .approvals()
+                    .release_approval(db, &owner, simulator, &name)?;
+            }
+            Ok(released)
         };
-        let released = self.store.write(release).await?;
-        if let SimRelease::Released(_) = released {
-            self.release_simulator_access(workspace.id, name).await?;
-        }
-        Ok(released)
+        self.store.write(release).await
     }
 
     async fn release_simulator_access(&self, owner: SpaceId, name: String) -> Result<bool> {
