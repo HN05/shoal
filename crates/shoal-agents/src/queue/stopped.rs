@@ -194,6 +194,40 @@ fn record_restore_of(db: &Connection, execution: &ExecutionId) -> Result<Option<
     super::store::restore_of(db, execution)
 }
 
+/// A restore a stopped agent requested, which the queue records once its
+/// execution has ended.
+struct RequestedRestore {
+    space: Target,
+    execution: ExecutionId,
+    env: BTreeMap<String, String>,
+}
+
+/// The restores that stopped agents of open spaces requested and whose
+/// execution has ended, which the agent queue's pass queues.
+fn requested_restores(db: &Connection) -> Result<Vec<RequestedRestore>> {
+    let recorded = recorded_executions(db)?;
+    let mut requested = Vec::new();
+    for space in open_spaces(db)? {
+        let requests = crate::saved_agents::rows::restore_requests(db, &space.id)?;
+        for (execution, env) in requests {
+            if !recorded.contains(&execution) {
+                requested.push(RequestedRestore {
+                    space: space.clone(),
+                    execution,
+                    env,
+                });
+            }
+        }
+    }
+    Ok(requested)
+}
+
+/// Whether a stopped agent of an open space requested a restore that the
+/// agent queue's pass would queue now.
+pub(super) fn restore_requested(db: &Connection) -> Result<bool> {
+    Ok(!requested_restores(db)?.is_empty())
+}
+
 /// The ready workspaces and the chats whose assignment is not done, where
 /// stopped agents restore on their own.
 fn open_spaces(db: &Connection) -> Result<Vec<Target>> {
@@ -616,22 +650,13 @@ impl Agents {
     /// has ended. A done space's agent waits until `shoal resume` names its
     /// space.
     pub async fn queue_requested_restores(&self) -> Result<()> {
-        let requested = (self.store)
-            .read(move |db| {
-                let recorded = recorded_executions(db)?;
-                let mut requested = Vec::new();
-                for space in open_spaces(db)? {
-                    let requests = crate::saved_agents::rows::restore_requests(db, &space.id)?;
-                    for (execution, env) in requests {
-                        if !recorded.contains(&execution) {
-                            requested.push((space.clone(), execution, env));
-                        }
-                    }
-                }
-                Ok(requested)
-            })
-            .await?;
-        for (space, execution, env) in requested {
+        let requested = self.store.read(requested_restores).await?;
+        for RequestedRestore {
+            space,
+            execution,
+            env,
+        } in requested
+        {
             self.queue_requested_restore(space, execution, env).await;
         }
         Ok(())
