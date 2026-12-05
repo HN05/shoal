@@ -12,6 +12,12 @@ const PR: &str = "https://forge.example/team/repo/pulls/1";
 /// The follow-ups of the last of the background poll's `reads` of a PR the
 /// workspace `fix` opened.
 async fn last_read(reads: Vec<Snapshot>) -> FollowUps {
+    last_read_of(Relation::Opened, &OwnAgents::default(), reads).await
+}
+
+/// The follow-ups of the last of the background poll's `reads` of a PR the
+/// workspace `fix` links under `relation`, with `agents` of their own.
+async fn last_read_of(relation: Relation, agents: &OwnAgents, reads: Vec<Snapshot>) -> FollowUps {
     let root = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store_with(
         root.path().join("state.db"),
@@ -20,13 +26,14 @@ async fn last_read(reads: Vec<Snapshot>) -> FollowUps {
     .await
     .unwrap();
     let links = service(root.path(), store.clone(), "");
+    let agents = agents.clone();
     let follow_ups = store.write(move |tx| {
         let id = SpaceId::from("fix");
         seeds::ready_workspace(tx, "repo", id.as_str(), "fix")?;
-        links.record(tx, &id, Relation::Opened, LinkKind::Pr, PR, Some("Fix"))?;
+        links.record(tx, &id, relation, LinkKind::Pr, PR, Some("Fix"))?;
         let mut follow_ups = FollowUps::default();
         for read in reads {
-            follow_ups = record_baseline(tx, &id, vec![(PR.into(), read)], None)?;
+            follow_ups = record_baseline(tx, &id, vec![(PR.into(), read)], None, &agents)?;
         }
         Ok(follow_ups)
     });
@@ -109,4 +116,18 @@ async fn a_new_conflict_of_an_owned_pr_cancels_its_runs() {
 async fn a_read_that_changes_nothing_follows_up_with_nothing() {
     let follow_ups = last_read(vec![detailed(false, &[]), detailed(false, &[])]).await;
     assert_eq!(follow_ups, FollowUps::default());
+}
+
+#[tokio::test]
+async fn an_assigned_pr_closing_in_a_space_with_its_own_agent_tells_its_coordinator() {
+    let agents = OwnAgents::new([fix()], []);
+    let closed = read(json!({})).with_state(Some(SnapshotState::Closed));
+    let follow_ups = last_read_of(Relation::Assigned, &agents, vec![read(json!({})), closed]).await;
+    let ended = crate::wait::pr_ends::PrEnded {
+        id: fix(),
+        name: SpaceName::from("fix".to_owned()),
+        url: PR.to_owned(),
+        end: PrEnd::Closed,
+    };
+    assert_eq!(follow_ups, FollowUps::call(FollowUp::TellPrEnded(ended)));
 }

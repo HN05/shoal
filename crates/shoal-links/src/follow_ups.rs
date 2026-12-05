@@ -7,7 +7,12 @@ use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::links::issue::Worker;
 
-use crate::{Links, daemon::Daemon, issue::Sharing, wait::conflict_cancels::Conflict};
+use crate::{
+    Links,
+    daemon::Daemon,
+    issue::Sharing,
+    wait::{conflict_cancels::Conflict, pr_ends::PrEnded},
+};
 
 /// The follow-ups of one or more changes, run in the order they were added,
 /// then the wakes.
@@ -37,6 +42,9 @@ pub enum FollowUp {
     StartWatches(SpaceId, Vec<ItemRef>),
     /// Tell both sides that the space now works an issue others work.
     TellOverlaps(Overlap),
+    /// Tell the coordinator of a space with an agent of its own that one
+    /// of its assigned PRs ended.
+    TellPrEnded(PrEnded),
 }
 
 /// A space that came to work the issue `url`, as `sharing` says, which
@@ -111,6 +119,9 @@ impl Links {
                 self.start_linked_watches_gated(daemon, &id, items).await;
             }
             FollowUp::TellOverlaps(overlap) => self.tell_overlaps(daemon, &overlap).await,
+            FollowUp::TellPrEnded(ended) => {
+                crate::wait::pr_ends::tell_coordinator(daemon, &ended).await;
+            }
         }
     }
 }

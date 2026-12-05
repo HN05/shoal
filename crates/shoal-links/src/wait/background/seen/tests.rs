@@ -1,16 +1,27 @@
 use super::*;
 
+const PR: &str = "https://forge.example/team/repo/pulls/1";
+
 fn workspace() -> PolledSpace {
     PolledSpace {
         id: SpaceId::from("fix"),
+        name: SpaceName::from("Fix".to_owned()),
         repository: Some(RepositoryId::from("repo")),
         branch: true,
+        own_agent: true,
+    }
+}
+
+fn ended(end: PrEnd) -> Seen {
+    Seen {
+        ended: vec![(PR.to_owned(), end)],
+        ..Seen::default()
     }
 }
 
 fn conflict() -> Conflict {
     Conflict {
-        pr: "https://forge.example/team/repo/pulls/1".parse().unwrap(),
+        pr: PR.parse().unwrap(),
         head: "a".repeat(40).parse().unwrap(),
     }
 }
@@ -22,12 +33,16 @@ fn everything_seen_follows_up_with_each_call_in_order() {
         changed_draft: true,
         lost_assignee: true,
         conflicts: vec![conflict()],
+        ended: vec![(PR.to_owned(), PrEnd::Merged)],
     };
     let id = SpaceId::from("fix");
     let expected = FollowUps::call(FollowUp::SyncRepository(RepositoryId::from("repo")))
         .then(FollowUp::PublishProgress(id.clone()))
         .then(FollowUp::SettleAgents(id.clone()))
-        .then(FollowUp::CancelConflictingRuns(id, vec![conflict()]));
+        .then(FollowUp::CancelConflictingRuns(id, vec![conflict()]))
+        .then(FollowUp::TellPrEnded(
+            workspace().ended(PR.to_owned(), PrEnd::Merged),
+        ));
     assert_eq!(seen.follow_ups(&workspace()), expected);
 }
 
@@ -60,5 +75,23 @@ fn a_conflict_in_a_space_without_a_branch_cancels_nothing() {
         conflicts: vec![conflict()],
         ..Seen::default()
     };
+    assert_eq!(seen.follow_ups(&space), FollowUps::default());
+}
+
+#[test]
+fn a_pr_that_closed_in_a_space_with_its_own_agent_tells_its_coordinator() {
+    let told = workspace().ended(PR.to_owned(), PrEnd::Closed);
+    let expected = FollowUps::call(FollowUp::TellPrEnded(told));
+    assert_eq!(ended(PrEnd::Closed).follow_ups(&workspace()), expected);
+}
+
+#[test]
+fn a_pr_that_ended_in_a_space_without_its_own_agent_tells_nobody() {
+    // Its coordinator receives the PR's activity itself.
+    let space = PolledSpace {
+        own_agent: false,
+        ..workspace()
+    };
+    let seen = ended(PrEnd::Closed);
     assert_eq!(seen.follow_ups(&space), FollowUps::default());
 }

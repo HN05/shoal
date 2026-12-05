@@ -276,6 +276,12 @@ A child's [agent of its own](#an-agent-of-its-own) takes over its subtree, and
 receives what arrived once it next runs. A stopped child thus keeps its
 activity, and one whose agent was discarded hands it to the parent.
 
+The coordinator still hears, as one line, when such a child's assigned PR
+merges or closes unmerged. It acts on the state of its children's work, and a
+ready mark alone would leave it believing the PR still waits. Only the end of
+the PR goes up: comments, reviews and CI results are the child's agent's to
+act on. The user sees the PR's end on the forge, so space 0 takes none.
+
 ### Stops
 
 Stopping a space stops the spaces below it, workspaces and chats, since their

@@ -13,6 +13,7 @@ pub mod framing;
 pub mod merge_lookups;
 mod merge_runs;
 pub mod poll;
+pub mod pr_ends;
 pub mod reads;
 mod records;
 pub mod selection;

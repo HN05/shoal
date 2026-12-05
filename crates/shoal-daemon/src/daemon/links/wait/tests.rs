@@ -1183,6 +1183,70 @@ async fn child_activity_reaches_the_parents_agent_until_the_child_has_its_own() 
     );
 }
 
+/// The alerts of `kind` queued for the agent of the space `id`.
+async fn alerts_of(
+    manager: &Manager,
+    id: &SpaceId,
+    kind: crate::daemon::alerts::AlertKind,
+) -> Vec<String> {
+    let unread = (manager.agents)
+        .agent_messages(manager, &SpaceSelector::id(id))
+        .await
+        .unwrap();
+    (unread.into_iter())
+        .filter(|alert| alert.kind == kind)
+        .map(|alert| alert.message)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_child_agents_merged_pr_reaches_the_parents_agent_once() {
+    let (root, manager) = manager().await;
+    let repo_path = repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(repo_path.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let parent = manager
+        .create_workspace(&repo.id, "parent".into(), None, None, None)
+        .await
+        .unwrap();
+    let child = manager
+        .spaces
+        .create_child(
+            &*manager,
+            &SpaceSelector::id(&parent.id),
+            "child".into(),
+            None,
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    for id in [&parent.id, &child.id] {
+        let working = crate::state::AgentState::Working;
+        (manager.agents)
+            .set_agent_state(&*manager, &SpaceSelector::id(id), working, None, None)
+            .await
+            .unwrap();
+    }
+    register_watch(&manager, &child.id, CHILD_PR.as_str()).await;
+    let merged = snapshot("first").with_state(Some(SnapshotState::Merged));
+    for read in [snapshot("first"), merged.clone(), merged] {
+        let observed = vec![(CHILD_PR.as_str().into(), read)];
+        let follow_ups = (manager.links)
+            .record_background_activity(&*manager, &child.id, observed)
+            .await
+            .unwrap();
+        manager.links.follow_up(&*manager, follow_ups).await;
+    }
+    let kind = crate::daemon::alerts::AlertKind::PrEnded;
+    let told = alerts_of(&manager, &parent.id, kind).await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains(CHILD_PR.as_str()), "{}", told[0]);
+    assert!(alerts_of(&manager, &child.id, kind).await.is_empty());
+}
+
 #[tokio::test]
 async fn acknowledging_child_updates_leaves_them_to_a_running_child_wait() {
     let (root, manager) = manager().await;

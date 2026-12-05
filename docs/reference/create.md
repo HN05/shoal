@@ -170,7 +170,8 @@ its hooks and through an unfiltered or kind-filtered `watch`. Each update names
 its space in `workspace`.
 
 A child with an agent of its own receives its own activity and its subtree's
-instead. An agent of its own is one that runs, is recorded, waits in the
+instead. Its [coordinator](#coordinators) still hears when its assigned PR
+merges or closes unmerged. An agent of its own is one that runs, is recorded, waits in the
 [agent queue](queue.md) or is saved for `shoal resume`, or one Shoal did not
 launch that reports its turn state. A stopped child thus keeps its activity
 for its agent. Once `shoal restore --discard-agent` discards that agent, the
@@ -188,6 +189,8 @@ The coordinator receives, as alerts naming the space:
   opens;
 - its completion;
 - its ready marks, which reach a space's agent only;
+- the merge or unmerged close of a PR it is assigned, while it has an agent of
+  its own, which reaches a space's agent only;
 - the daemon's reports that its agent exited or was stopped.
 
 The user also receives what an agent coordinator could not, as while its

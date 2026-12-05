@@ -221,7 +221,8 @@ the stops and exits that need it, as alerts that name the space; no party
 above it does. A stop Shoal undoes on its own, such as an idle stop while the space
 waits on a PR, and an exit once the space is done, alert no one. It also receives the
 issue and PR activity of a space without an agent of its own. An agent started
-with `shoal start` receives its own issue and PR activity.
+with `shoal start` receives its own issue and PR activity, and its coordinator
+hears, as one line, only when an assigned PR merges or closes unmerged.
 
 ```sh
 shoal send --space <child> "<text>"   # --body-file F, --attach FILE

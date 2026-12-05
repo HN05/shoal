@@ -1,10 +1,14 @@
 //! What a space does about the changes a background poll saw, decided from
 //! what the poll's transaction read.
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::space_names::SpaceName;
 
 use crate::{
     follow_ups::{FollowUp, FollowUps},
-    wait::conflict_cancels::Conflict,
+    wait::{
+        conflict_cancels::Conflict,
+        pr_ends::{PrEnd, PrEnded},
+    },
 };
 
 /// What a background poll saw change that Shoal acts on.
@@ -17,14 +21,20 @@ pub(super) struct Seen {
     /// The PR heads the space owns that the poll newly saw conflict with
     /// their base.
     pub conflicts: Vec<Conflict>,
+    /// The assigned PRs the poll saw merge or close unmerged, by URL.
+    pub ended: Vec<(String, PrEnd)>,
 }
 
 /// What the polled space records of itself that its follow-ups depend on.
 pub(super) struct PolledSpace {
     pub id: SpaceId,
+    pub name: SpaceName,
     pub repository: Option<RepositoryId>,
     /// Whether it is a workspace on a branch, whose PRs' CI it cancels.
     pub branch: bool,
+    /// Whether it has an agent of its own, which keeps its activity from
+    /// its coordinator.
+    pub own_agent: bool,
 }
 
 impl Seen {
@@ -33,7 +43,9 @@ impl Seen {
     /// or out of draft, settle the agent account on its issues again once
     /// one lost an assignee, since another Shoal acting as the same account
     /// may have taken it off one an agent here works, and cancel the CI of
-    /// the PR heads of its branch that newly conflict.
+    /// the PR heads of its branch that newly conflict. A space with an agent
+    /// of its own tells its coordinator of each assigned PR that ended,
+    /// whose activity the coordinator does not receive.
     pub fn follow_ups(self, space: &PolledSpace) -> FollowUps {
         let mut follow_ups = FollowUps::default();
         if let Some(repository) = space.repository.clone().filter(|_| self.merged) {
@@ -49,7 +61,22 @@ impl Seen {
             let cancel = FollowUp::CancelConflictingRuns(space.id.clone(), self.conflicts);
             follow_ups = follow_ups.then(cancel);
         }
+        let ended = self.ended.into_iter().filter(|_| space.own_agent);
+        for (url, end) in ended {
+            follow_ups = follow_ups.then(FollowUp::TellPrEnded(space.ended(url, end)));
+        }
         follow_ups
+    }
+}
+
+impl PolledSpace {
+    fn ended(&self, url: String, end: PrEnd) -> PrEnded {
+        PrEnded {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            url,
+            end,
+        }
     }
 }
 

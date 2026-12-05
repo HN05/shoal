@@ -6,7 +6,7 @@ use shoal_store::records::Json;
 use shoal_store::{Write, spaces};
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use futures_util::{StreamExt, stream};
 use rusqlite::{Connection, params};
 use shoal_daemon_base::events;
@@ -19,7 +19,8 @@ use shoal_forge_types::{
     updates::{SnapshotState, UpdateKind},
 };
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{model::Space, state::WorkspaceState, time::UnixTime};
+use shoal_protocol::{model::Space, space_names::SpaceName, state::WorkspaceState, time::UnixTime};
+use shoal_store::tree::OwnAgents;
 
 use super::{
     activity::{Delivery, Polled},
@@ -27,6 +28,7 @@ use super::{
     conflict_cancels::Conflict,
     followed::{followed_items, observed_item, opened_open_prs},
     merge_lookups::{MergeTarget, follow_merge, followed_pr},
+    pr_ends::PrEnd,
     reads::Lookup,
     starts::PollStart,
 };
@@ -168,9 +170,10 @@ impl Links {
     ) -> Result<FollowUps> {
         // The baseline sees a merge whatever the cursor still delivers.
         let merges = self.merge_target(daemon, id, &observations).await?;
+        let agents = daemon.agents().own_agents().await?;
         let id = id.to_owned();
         self.store
-            .write(move |tx| record_baseline(tx, &id, observations, merges.as_ref()))
+            .write(move |tx| record_baseline(tx, &id, observations, merges.as_ref(), &agents))
             .await
     }
 }
@@ -184,6 +187,7 @@ fn record_baseline(
     id: &SpaceId,
     observations: Vec<(String, Snapshot)>,
     merges: Option<&MergeTarget>,
+    agents: &OwnAgents,
 ) -> Result<FollowUps> {
     shoal_store::require_ready_space(tx, id)?;
     let linked = followed_items(tx, id, None)?;
@@ -201,17 +205,19 @@ fn record_baseline(
         };
         record_baseline_item(tx, id, observed, merges, &mut seen)?;
     }
-    Ok(seen.follow_ups(&polled_space(tx, id)?))
+    Ok(seen.follow_ups(&polled_space(tx, id, agents)?))
 }
 
 /// What the space `id` records of itself that its follow-ups depend on.
-fn polled_space(db: &Connection, id: &SpaceId) -> Result<PolledSpace> {
-    let repository = (spaces::facts(db, id)?).and_then(|facts| facts.repository);
+fn polled_space(db: &Connection, id: &SpaceId, agents: &OwnAgents) -> Result<PolledSpace> {
+    let facts = spaces::facts(db, id)?.with_context(|| format!("no space {id}"))?;
     let workspace = spaces::find_workspace(db, id)?;
     Ok(PolledSpace {
         id: id.clone(),
-        repository,
+        name: SpaceName::from(facts.name),
+        repository: facts.repository,
         branch: workspace.is_some_and(|workspace| workspace.branch().is_some()),
+        own_agent: agents.has(id),
     })
 }
 
@@ -271,6 +277,8 @@ fn record_baseline_item(
             }
             if observed.followed {
                 events::record_item_activity(tx, id, observed.kind, url, &update)?;
+                let ended = PrEnd::of(observed.kind, update.kind);
+                seen.ended.extend(ended.map(|end| (url.to_owned(), end)));
             }
         }
     }
