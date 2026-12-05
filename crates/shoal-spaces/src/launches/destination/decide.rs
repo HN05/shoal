@@ -54,6 +54,8 @@ pub(crate) struct Facts {
     pub reopened: Option<Located>,
     /// The spaces and queued agents the start waits for.
     pub blockers: Vec<Located>,
+    /// The workspaces whose worktrees the start's space reads.
+    pub reads: Vec<Located>,
 }
 
 /// Where a start goes.
@@ -121,6 +123,10 @@ fn pointing(facts: &Facts) -> Vec<(String, Machine)> {
     }
     for blocker in facts.blockers.iter().filter(reached) {
         pointing.push(located(blocker, format!("blocker {}", blocker.space)));
+    }
+    for read in facts.reads.iter().filter(reached) {
+        let said = format!("the workspace {} that --read names", read.space);
+        pointing.push(located(read, said));
     }
     pointing
 }

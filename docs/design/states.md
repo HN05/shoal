@@ -41,8 +41,8 @@ that subsystem records, since a store-only reader could not reach the other
 schemas' tables.
 
 A listing derives the states of every space it lists in one read: each
-record is queried once for all of them, and their ancestors and the chats in
-their worktrees, which their snapshots read too. Background passes, such as
+record is queried once for all of them, and their ancestors, which their
+snapshots read too. Background passes, such as
 the hub report and the agent queue, list every space often, and a read per
 space would make each pass's store work grow with the number of spaces.
 Only items that few spaces hold at once read on their own: the runs of each

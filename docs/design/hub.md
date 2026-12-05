@@ -807,7 +807,7 @@ is the machine the space leaves:
   waits for the release;
 - **released**: its machine released it, and the hub continues it on the
   machine it placed it on, or places it again as each machine reports its
-  capacity. A chat waits here for the workspace it follows;
+  capacity;
 - **continuing**: the hub asked the chosen machine to continue it;
 - **importing**: that machine claimed it, in the write that records this
   state, and imports it;
@@ -831,10 +831,6 @@ stays where it was. However it reached claimed, the hub then has the machine
 it left retire its copy. A restart of the hub resumes each released,
 continuing or importing space from its state, since no claim of the new daemon
 run carries its step.
-
-The write that moves a workspace's hand-over to claimed moves the chats that
-wait in its worktree to continuing on the same machine. The write that ends
-it otherwise ends theirs, and they stay with it.
 
 A takeover without a hand-over, by `shoal restore` or
 [after going dark](#takeover-after-going-dark), starts in claimed. A placement
@@ -920,8 +916,7 @@ The machine first sends one small notice, naming each space whose package lags
 and since when. So the hub learns of the sleep however little else fits. It
 then sends the changed packages, one stream per space, all at once, until the
 platform's allowance runs out. An `always_on` machine keeps no packages, so it
-sends every space with work instead, with the workspace or chats that go with
-it.
+sends every space with work instead.
 
 The machine then keeps its link closed and admits no queued work until it
 fully wakes. So a dark wake neither cancels the wait nor races a takeover.
@@ -1002,10 +997,12 @@ rule that applies:
 5. A start held on spaces or queued agents goes to the machine they run on,
    since a machine's queue waits only for its own spaces. It stacks there on
    a done blocker's branch as on one machine.
-6. Otherwise the hub's placement policy chooses, among the machines that
+6. A start whose space reads other worktrees, with `--read`, goes to their
+   machine, since a reader reads only worktrees on its own.
+7. Otherwise the hub's placement policy chooses, among the machines that
    register the start's repository, or any machine for a start without one.
 
-Only spaces in the caller's scope count for rules 3 to 5, so neither the
+Only spaces in the caller's scope count for rules 3 to 6, so neither the
 start nor its refusal reveals where any other space runs. Two facts that
 point to different machines refuse the start, such as blockers on one
 machine and a workspace it reopens on another, or blockers on several. The

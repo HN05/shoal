@@ -37,14 +37,16 @@ fn facts() -> impl Strategy<Value = Facts> {
         option::of(located()),
         option::of(located()),
         vec(located(), 0..4),
+        vec(located(), 0..3),
     )
         .prop_map(
-            |(named, needs_here, in_workspace, reopened, blockers)| Facts {
+            |(named, needs_here, in_workspace, reopened, blockers, reads)| Facts {
                 named,
                 needs_here,
                 in_workspace,
                 reopened,
                 blockers,
+                reads,
             },
         )
 }
@@ -69,6 +71,7 @@ fn reached_only(facts: &Facts) -> Facts {
         in_workspace: facts.in_workspace.as_ref().and_then(reached),
         reopened: facts.reopened.as_ref().and_then(reached),
         blockers: facts.blockers.iter().filter_map(reached).collect(),
+        reads: facts.reads.iter().filter_map(reached).collect(),
     }
 }
 
@@ -83,6 +86,7 @@ fn pointed(facts: &Facts) -> Vec<String> {
     let located = (facts.in_workspace.iter())
         .chain(&facts.reopened)
         .chain(&facts.blockers)
+        .chain(&facts.reads)
         .map(|located| located.machine.clone());
     let mut names: Vec<String> = (facts.named.iter().cloned())
         .chain(here)

@@ -37,6 +37,8 @@ impl Spaces {
         self.store
             .write(move |tx| {
                 for id in &read {
+                    // A removal or conversion may have reserved it since.
+                    crate::store::require_ready(tx, id)?;
                     records::record(tx, &reader, id)?;
                 }
                 records::of(tx, &reader)

@@ -50,6 +50,7 @@ impl Spaces {
             in_workspace: self.located_in(daemon, launch, caller).await?,
             reopened: self.located_reopen(daemon, launch, caller).await?,
             blockers: self.located_blockers(daemon, launch, caller).await?,
+            reads: self.located_reads(daemon, launch, caller).await?,
         };
         decide::destination(&facts)
     }
@@ -136,6 +137,24 @@ impl Spaces {
                 .space_located(daemon, &selector, &named, caller)
                 .await?
             {
+                located.push(found);
+            }
+        }
+        Ok(located)
+    }
+
+    /// Each workspace `--read` names that runs here or, as the hub lists
+    /// it, on another machine.
+    async fn located_reads(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<Vec<Located>> {
+        let mut located = Vec::new();
+        for read in &launch.reads {
+            let named = read.to_string();
+            if let Some(found) = self.space_located(daemon, read, &named, caller).await? {
                 located.push(found);
             }
         }
