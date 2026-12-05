@@ -63,9 +63,12 @@ async fn adjacent_controls_child() {
                 cause: EndCause::Pressure { load: Load::Memory },
                 between_turns: false,
             },
-            reason: "critical memory pressure".into(),
         },
-        Control::stop(Some(EndCause::Removal), true, false),
+        Control::Stop {
+            cause: Some(EndCause::Removal),
+            removed: true,
+            keep_place: false,
+        },
     ] {
         protocol::write(&mut bytes, &control).await.unwrap();
     }
@@ -267,7 +270,11 @@ async fn reattachment_child() {
         .unwrap();
         protocol::write(
             daemon.get_mut(),
-            &Control::stop(Some(EndCause::Removal), false, false),
+            &Control::Stop {
+                cause: Some(EndCause::Removal),
+                removed: false,
+                keep_place: false,
+            },
         )
         .await
         .unwrap();
@@ -499,7 +506,6 @@ async fn ended_session_child() {
         }
         let control = Control::Pause {
             cause: EndCause::Shutdown,
-            reason: "the system is shutting down".into(),
             removed: false,
             shutdown: true,
             keep_place: false,
@@ -826,7 +832,11 @@ async fn a_start_the_daemon_goes_silent_on_fails_naming_what_it_waited_for() {
 #[test]
 fn a_stop_that_keeps_the_place_keeps_it_whether_it_saves_or_not() {
     let stopped = Outcome::stopped_by(
-        Ok(Control::stop(Some(EndCause::Conversion), false, true)),
+        Ok(Control::Stop {
+            cause: Some(EndCause::Conversion),
+            removed: false,
+            keep_place: true,
+        }),
         143,
     );
     assert!(
@@ -842,7 +852,6 @@ fn a_stop_that_keeps_the_place_keeps_it_whether_it_saves_or_not() {
     let paused = Outcome::stopped_by(
         Ok(Control::Pause {
             cause: EndCause::Removal,
-            reason: EndCause::Removal.to_string(),
             removed: true,
             shutdown: false,
             keep_place: true,

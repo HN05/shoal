@@ -190,11 +190,6 @@ pub enum Control {
     Stop {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cause: Option<EndCause>,
-        /// The cause's text, for wrappers from before typed causes, which
-        /// take a stop without it for their command's own exit. New
-        /// wrappers ignore it; #4301 removes it.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        reason: Option<String>,
         /// The workspace is being removed; its removal record keeps the agent
         /// whose restore this cancels.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -206,9 +201,6 @@ pub enum Control {
     /// Stop and save what `shoal resume` restores.
     Pause {
         cause: EndCause,
-        /// The cause as text, which wrappers an upgrade left running show.
-        /// #4301 removes it.
-        reason: String,
         /// The workspace is being removed; its removal record keeps the session.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         removed: bool,
@@ -227,9 +219,6 @@ pub enum Control {
     OverloadStop {
         recover: bool,
         protection: Protection,
-        /// The cause as text, which wrappers an upgrade left running show.
-        /// #4301 removes it.
-        reason: String,
     },
     Resume {
         ports: Vec<crate::model::PortReservation>,
@@ -284,17 +273,4 @@ pub enum Control {
     ProgramStatus {
         status: crate::program_status::ProgramStatus,
     },
-}
-
-impl Control {
-    /// A stop for `cause`, when the daemon gives one, with the text that
-    /// wrappers from before typed causes read.
-    pub fn stop(cause: Option<EndCause>, removed: bool, keep_place: bool) -> Self {
-        Self::Stop {
-            reason: cause.as_ref().map(ToString::to_string),
-            cause,
-            removed,
-            keep_place,
-        }
-    }
 }

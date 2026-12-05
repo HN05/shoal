@@ -890,7 +890,6 @@ fn prepare_overload_stop(
         cause: Some(protection.cause.clone()),
         control: Control::OverloadStop {
             recover: recovering,
-            reason: protection.cause.to_string(),
             protection,
         },
         recovery: Some(OverloadRecovery { recovering }),
@@ -905,7 +904,6 @@ fn prepare_restart() -> PreparedStop {
         cause: Some(protection.cause.clone()),
         control: Control::OverloadStop {
             recover: true,
-            reason: protection.cause.to_string(),
             protection,
         },
         recovery: Some(OverloadRecovery { recovering: true }),
@@ -925,11 +923,14 @@ fn requested_stop(request: Option<StopRequest>, stopping: Stopping<'_>) -> Contr
                 removed: request.keeps_removed_agents(),
                 shutdown: request.before_shutdown(),
                 keep_place,
-                reason: request.cause.to_string(),
                 cause: request.cause,
             }
         }
-        request => Control::stop(request.map(|request| request.cause), false, keep_place),
+        request => Control::Stop {
+            cause: request.map(|request| request.cause),
+            removed: false,
+            keep_place,
+        },
     }
 }
 
@@ -1092,7 +1093,11 @@ fn refusal(error: &anyhow::Error) -> Control {
     let cause = EndCause::Refused {
         error: format!("{error:#}"),
     };
-    Control::stop(Some(cause), false, false)
+    Control::Stop {
+        cause: Some(cause),
+        removed: false,
+        keep_place: false,
+    }
 }
 
 /// The cause a stop that refuses the wrapper's request names. None for any

@@ -87,7 +87,11 @@ impl Cancel {
 
     /// The control that tells the waiting wrapper.
     pub fn control(self) -> Control {
-        Control::stop(self.cause, self.removed, self.keep_place)
+        Control::Stop {
+            cause: self.cause,
+            removed: self.removed,
+            keep_place: self.keep_place,
+        }
     }
 }
 

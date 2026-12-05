@@ -3,7 +3,6 @@ use crate::agent_ends::EndCause;
 use crate::alerts::Alert;
 use crate::executions::ExecutionKind;
 use crate::model::{ExecutionPlan, Protection, Workspace};
-use serde::Deserialize;
 use serde_json::json;
 use shoal_ids::space_ids::SpaceId;
 
@@ -271,55 +270,6 @@ fn program_status_reports_keep_their_wire_spelling() {
     assert_eq!(status.state, ProgramState::Working { progress: Some(40) });
 }
 
-/// Wrappers an upgrade left running read a pause's and a protection stop's
-/// reason as text, which #4301 drops after a release.
-#[test]
-fn wrappers_from_before_typed_causes_read_their_reason() {
-    #[derive(Deserialize)]
-    #[serde(tag = "type", rename_all = "snake_case")]
-    enum Legacy {
-        Pause {
-            reason: Option<String>,
-            #[serde(default)]
-            shutdown: bool,
-        },
-        OverloadStop {
-            recover: bool,
-            reason: String,
-        },
-    }
-    let cause = EndCause::Shutdown;
-    let wire = serde_json::to_value(Control::Pause {
-        reason: cause.to_string(),
-        cause,
-        removed: false,
-        shutdown: true,
-        keep_place: false,
-    })
-    .unwrap();
-    assert!(matches!(
-        serde_json::from_value::<Legacy>(wire).unwrap(),
-        Legacy::Pause { reason: Some(reason), shutdown: true }
-            if reason == "the system is shutting down"
-    ));
-    let protection = Protection {
-        cause: EndCause::Pressure {
-            load: crate::agent_ends::Load::Memory,
-        },
-        between_turns: false,
-    };
-    let wire = serde_json::to_value(Control::OverloadStop {
-        recover: true,
-        reason: protection.cause.to_string(),
-        protection,
-    })
-    .unwrap();
-    assert!(matches!(
-        serde_json::from_value::<Legacy>(wire).unwrap(),
-        Legacy::OverloadStop { recover: true, reason } if reason == "critical memory pressure"
-    ));
-}
-
 /// A waiting wrapper from before typed causes reattaches naming its stop by
 /// text, and a newer one by its cause.
 #[test]
@@ -347,36 +297,23 @@ fn reattachments_name_the_stop_they_await_by_text_or_by_cause() {
 /// A stop names its cause when the daemon gives one, and a removal says so.
 #[test]
 fn stops_carry_their_cause_and_removal() {
-    let wire = serde_json::to_value(Control::stop(Some(EndCause::Removal), true, false)).unwrap();
+    let wire = serde_json::to_value(Control::Stop {
+        cause: Some(EndCause::Removal),
+        removed: true,
+        keep_place: false,
+    })
+    .unwrap();
     assert_eq!(
         wire,
-        json!({"type": "stop", "cause": {"kind": "removal"},
-            "reason": "the workspace is being removed", "removed": true})
+        json!({"type": "stop", "cause": {"kind": "removal"}, "removed": true})
     );
-    let wire = serde_json::to_value(Control::stop(None, false, false)).unwrap();
+    let wire = serde_json::to_value(Control::Stop {
+        cause: None,
+        removed: false,
+        keep_place: false,
+    })
+    .unwrap();
     assert_eq!(wire, json!({"type": "stop"}));
-}
-
-/// Wrappers from before typed causes and kept places read a stop with a
-/// cause by its text, which tells it from their command's own exit.
-#[test]
-fn wrappers_from_before_typed_causes_read_a_stops_text() {
-    let wire =
-        serde_json::to_value(Control::stop(Some(EndCause::Conversion), false, true)).unwrap();
-    #[derive(Deserialize)]
-    #[serde(tag = "type", rename_all = "snake_case")]
-    enum Legacy {
-        Stop {
-            reason: Option<String>,
-            #[serde(default)]
-            removed: bool,
-        },
-    }
-    assert!(matches!(
-        serde_json::from_value::<Legacy>(wire).unwrap(),
-        Legacy::Stop { reason: Some(reason), removed: false }
-            if reason == "its chat became a workspace"
-    ));
 }
 
 #[test]
