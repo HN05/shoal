@@ -403,7 +403,10 @@ impl Hub {
             link,
             member,
         } = welcomed;
-        let channel = transport.take_channel();
+        let channel = match transport.take_channel().framed() {
+            Ok(channel) => channel,
+            Err(error) => return self.link_failed(&error),
+        };
         let calls = Calls::new(channel.sender(), "the hub");
         self.member.serve(calls.clone(), link, member);
         let answer = |call| {
