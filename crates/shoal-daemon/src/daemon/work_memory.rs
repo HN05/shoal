@@ -143,11 +143,9 @@ fn differing(bytes: Option<u64>, throttle: u64, page: u64) -> Option<SliceMemory
     (cap != in_pages).then_some(SliceMemoryCap { bytes: cap })
 }
 
-/// The bytes in a page of memory, a common 4096 where it cannot be read.
+/// The bytes in a page of memory.
 fn page_size() -> u64 {
-    // SAFETY: sysconf has no memory-safety preconditions.
-    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-    u64::try_from(page).unwrap_or(4096)
+    rustix::param::page_size() as u64
 }
 
 /// `limit` in bytes on this machine; none for a share of RAM that cannot be

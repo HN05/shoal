@@ -229,8 +229,12 @@ async fn connections_are_accepted_and_answered_while_requests_hold_every_slot() 
 
 #[test]
 fn the_descriptor_limit_reaches_the_target_or_stays_higher() {
-    let hard = descriptor_limit().unwrap().rlim_max;
+    let hard = rustix::process::getrlimit(Resource::Nofile).maximum;
     let limit = raise_descriptor_limit();
-    assert!(limit >= hard.min(DESCRIPTOR_TARGET), "{limit}");
-    assert_eq!(descriptor_limit().unwrap().rlim_cur, limit);
+    assert!(
+        limit >= hard.unwrap_or(u64::MAX).min(DESCRIPTOR_TARGET),
+        "{limit}"
+    );
+    let current = rustix::process::getrlimit(Resource::Nofile).current;
+    assert_eq!(current.unwrap_or(u64::MAX), limit);
 }

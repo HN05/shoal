@@ -11,6 +11,10 @@ use std::{
 };
 
 use anyhow::{Result, bail};
+use rustix::{
+    io::Errno,
+    process::{Resource, Rlimit},
+};
 use tokio::{
     net::{UnixListener, UnixStream},
     sync::{OwnedSemaphorePermit, Semaphore},
@@ -172,36 +176,26 @@ const DESCRIPTOR_TARGET: u64 = 10_240;
 /// Raise the soft open-file limit toward the hard limit, since launchd starts
 /// services with 256, and return the limit in effect.
 pub(super) fn raise_descriptor_limit() -> u64 {
-    let Some(limit) = descriptor_limit() else {
-        return DESCRIPTOR_TARGET;
-    };
-    let target = limit.rlim_max.min(DESCRIPTOR_TARGET);
-    if limit.rlim_cur >= target {
-        return limit.rlim_cur;
+    let limit = rustix::process::getrlimit(Resource::Nofile);
+    // No limit is infinity, which no target exceeds.
+    let current = limit.current.unwrap_or(u64::MAX);
+    let target = limit
+        .maximum
+        .map_or(DESCRIPTOR_TARGET, |maximum| maximum.min(DESCRIPTOR_TARGET));
+    if current >= target {
+        return current;
     }
-    let raised = libc::rlimit {
-        rlim_cur: target,
-        rlim_max: limit.rlim_max,
+    let raised = Rlimit {
+        current: Some(target),
+        maximum: limit.maximum,
     };
-    // SAFETY: `raised` is a valid rlimit for the duration of the call.
-    if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &raised) } == 0 {
-        return target;
+    match rustix::process::setrlimit(Resource::Nofile, raised) {
+        Ok(()) => target,
+        Err(error) => {
+            log!("raise open file limit from {current} to {target}: {error}");
+            current
+        }
     }
-    let error = io::Error::last_os_error();
-    log!(
-        "raise open file limit from {} to {target}: {error}",
-        limit.rlim_cur
-    );
-    limit.rlim_cur
-}
-
-fn descriptor_limit() -> Option<libc::rlimit> {
-    let mut limit = libc::rlimit {
-        rlim_cur: 0,
-        rlim_max: 0,
-    };
-    // SAFETY: `limit` is a valid, writable rlimit for the duration of the call.
-    (unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } == 0).then_some(limit)
 }
 
 /// Wait before accepting again after a failure that clears on its own.
@@ -228,8 +222,8 @@ fn transient(error: &io::Error) -> bool {
         error.kind(),
         io::ErrorKind::ConnectionAborted | io::ErrorKind::Interrupted
     ) || matches!(
-        error.raw_os_error(),
-        Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::ENOMEM)
+        Errno::from_io_error(error),
+        Some(Errno::MFILE | Errno::NFILE | Errno::NOBUFS | Errno::NOMEM)
     )
 }
 
