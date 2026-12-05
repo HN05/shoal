@@ -149,6 +149,22 @@ impl Hub {
                 self.serve_alert_copies(member.id.clone(), out);
                 Reply::Streaming
             }
+            Call::ReportPolls { report } => {
+                ensure_machine(member)?;
+                self.poll_relay.report(member.id.clone(), report);
+                Reply::Delivered
+            }
+            Call::SharePoll { read } => {
+                ensure_machine(member)?;
+                self.poll_relay.share(member.id.clone(), read);
+                Reply::Delivered
+            }
+            Call::FollowPolls { stream } => {
+                ensure_machine(member)?;
+                let (out, _) = calls.streams().answering(stream, false);
+                self.serve_poll_news(member.id.clone(), out);
+                Reply::Streaming
+            }
             Call::FollowOpenItems { origin, stream } => {
                 ensure_machine(member)?;
                 let (out, _) = calls.streams().answering(stream, false);

@@ -64,6 +64,7 @@ mod packages;
 mod pairing;
 pub mod pieces;
 mod placement;
+mod polls;
 mod pool;
 pub mod presence;
 mod queue;
@@ -169,6 +170,11 @@ pub struct Hub {
     /// As the hub: the changes to its copies of the machines' alerts to
     /// the user.
     alert_changes: alerts::copies::Changes,
+    /// This machine's side of the polls the hub's machines share.
+    shared_polls: Arc<shoal_daemon_base::shared_polls::SharedPolls>,
+    /// As the hub: what each machine announced of the shared polls, and
+    /// the latest reads.
+    poll_relay: polls::relay::Relay,
     /// Keeps a look at the pool apart from holding this machine's claims
     /// before it goes dark, so the look lets no held launch go meanwhile.
     pool_turn: tokio::sync::Mutex<()>,
@@ -189,6 +195,7 @@ impl Hub {
         paths: Paths,
         records: Arc<dyn daemon::Records>,
         http: shoal_http::Client,
+        shared_polls: Arc<shoal_daemon_base::shared_polls::SharedPolls>,
     ) -> Self {
         Self {
             store,
@@ -226,6 +233,8 @@ impl Hub {
             placers: Default::default(),
             cut_off_jobs: Default::default(),
             alert_changes: Default::default(),
+            shared_polls,
+            poll_relay: Default::default(),
             pool_turn: Default::default(),
         }
     }
@@ -266,6 +275,7 @@ pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: boo
         hub.keep_rerunning_cut_off_jobs(&*daemon),
         hub.keep_sharing_own(&daemon),
         hub.keep_own_alert_copies(&*daemon),
+        hub.keep_own_polls(&*daemon),
         hub.keep_continuing(&daemon),
         hub.keep_tending_pool(&daemon),
         member::run(hub.clone(), daemon.clone()),

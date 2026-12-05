@@ -301,6 +301,25 @@ until the member closes the stream. The hub's machine reads a repository only
 while one of its own subscriptions or a member's stream follows it.
 [Open items](links.md#open-items) says why only the hub reads.
 
+### Shared polls
+
+Machines share the reads of the items their spaces link, as
+[shared polls](links.md#shared-polls) says. Each member, and the hub's own
+machine, does three things while its link is open:
+
+- It announces the items it follows and the forge hosts it polls, whole,
+  whenever they change. Its announcement replaces the one before.
+- It sends each read it makes.
+- It follows a stream of the hub's news. The hub writes every machine's
+  announcements at once and whenever one changes, then each read of an
+  item the member follows or whose forge it polls.
+
+The hub keeps all of this in memory. A machine whose link ends leaves the
+announcements at once, so it leaves every ranking. A member whose link is
+down polls its own items, as a machine joined to no hub does. Unlike
+[open items](#open-items), no machine reads for the hub: each machine
+computes the item's poller from the announcements it holds.
+
 ### The user's alerts
 
 [Alerts](coordination.md) says how the user's alerts form one set across a

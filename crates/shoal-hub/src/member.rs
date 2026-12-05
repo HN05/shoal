@@ -361,7 +361,7 @@ impl Hub {
     /// Serve the open link on `transport` until it ends or `stop` resolves. It
     /// answers what the hub passes this machine and sends what waited for the
     /// link. Meanwhile it reports this machine's spaces, describes the machine,
-    /// sends its packages and shares its shared items.
+    /// sends its packages and shares its shared items and polls.
     async fn serve_hub(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -390,6 +390,7 @@ impl Hub {
                 never = self.keep_reporting(&**daemon, &calls) => never,
                 never = self.keep_reporting_alerts(&**daemon, &calls) => never,
                 never = self.keep_following_alerts(&calls) => never,
+                never = self.keep_sharing_polls(&calls) => never,
                 never = self.keep_describing(&calls) => never,
                 never = self.keep_packaging(&**daemon, &calls) => never,
                 never = self.keep_sharing(daemon, &calls) => never,

@@ -393,6 +393,22 @@ pub enum Call {
     /// once, then each change, until the member closes the stream. Answered
     /// with [`Reply::Streaming`].
     FollowOpenItems { origin: String, stream: u64 },
+    /// What a machine follows and polls of the shared polls, which
+    /// replaces what it announced before. Answered with
+    /// [`Reply::Delivered`].
+    ReportPolls {
+        report: super::polls::PollsReport,
+    },
+    /// A read a machine made of an item, which the hub passes to the
+    /// machines that follow the item or poll its forge. Answered with
+    /// [`Reply::Delivered`].
+    SharePoll { read: super::polls::SharedRead },
+    /// The shared polls, which the hub writes on the stream `stream` the
+    /// member opened as [`PollNews`](super::polls::PollNews) messages,
+    /// framed as [`Call::FollowAlerts`]'s are: every machine's polls at
+    /// once, then each change and each read the member takes, until the
+    /// link closes. Answered with [`Reply::Streaming`].
+    FollowPolls { stream: u64 },
     /// What the caller did to the alerts to the user that the machine
     /// `machine` keeps, which the hub's copies take at once and the hub
     /// passes on to that machine, now or once its next report carries it.
@@ -721,6 +737,9 @@ impl Call {
             | Self::ReportAlerts { .. }
             | Self::FollowAlerts { .. }
             | Self::FollowOpenItems { .. }
+            | Self::ReportPolls { .. }
+            | Self::SharePoll { .. }
+            | Self::FollowPolls { .. }
             | Self::MarkAlerts { .. }
             | Self::AlertsMarked { .. }
             | Self::Describe { .. }

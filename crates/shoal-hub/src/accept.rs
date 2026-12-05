@@ -476,6 +476,7 @@ impl Hub {
         self.member_seen(&member.id, &version).await;
         // A link that another of the same installation replaced did not drop.
         if !self.links.connected().contains(&member.id) {
+            self.poll_relay.leave(&member.id);
             self.hear_drop(&**daemon, &member.id).await;
         }
         match end {

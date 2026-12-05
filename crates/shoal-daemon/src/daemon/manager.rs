@@ -82,6 +82,7 @@ impl Manager {
             paths.clone(),
             Arc::new(super::hub_service::HubRecords),
             http,
+            shared_polls.clone(),
         ));
         let runner = Arc::new(shoal_runner::Runner::new(
             store.clone(),
