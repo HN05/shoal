@@ -18,7 +18,7 @@ use super::{
     UpdatesExt,
     branch_report::{BranchReport, branch_conflicts, branch_report, watches_branch},
     delivery::receiving,
-    followed::{Follower, followed_activity, recorded_activity},
+    followed::{Follower, observed_item, recorded_activity},
     framing::own_batch,
     reads::Lookup,
     starts::PollStart,
@@ -175,7 +175,7 @@ impl Links {
     /// space's watch recorded of it: a merged PR has none, and once the
     /// space's assignment is done neither has an item seen closed nor a run
     /// seen finished, so a forge that cannot be reached fails no poll for
-    /// them. Which record says so is `follower`'s.
+    /// them, as [`Follower::looks_up`] decides for `follower`.
     pub async fn items_to_look_up(
         &self,
         space: &LinkSpace,
@@ -187,9 +187,9 @@ impl Links {
             .read(move |db| {
                 let mut open = Vec::new();
                 for item in items {
-                    let followed = followed_activity(db, follower, &id, item.url())?;
-                    if !followed.is_some_and(|followed| followed.activity_ended(done)) {
-                        let known = recorded_activity(db, &id, item.url())?;
+                    let known = recorded_activity(db, &id, item.url())?;
+                    let baseline = observed_item(db, &id, item.url())?;
+                    if follower.looks_up(known.as_ref(), baseline.as_ref(), done) {
                         open.push(Lookup { item, known });
                     }
                 }

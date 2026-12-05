@@ -200,8 +200,10 @@ checks the watch set again, so a cancelled watch cannot recreate its cursor.
 
 A merged PR is not looked up again, nor a closed item once the assignment is
 done. An unreachable forge thus cannot fail or wake the wait of a finished
-workspace. Each poll decides this by its own record: the background poll goes
-on after a watch saw the end, since it records the end.
+workspace. A watch stops once its cursor records the end. The background poll
+goes on until its baseline records the end too, where the end is logged and
+the coordinator told, and the cursor takes it only once an earlier delivery is
+acknowledged.
 
 ## Open items
 

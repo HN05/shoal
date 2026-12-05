@@ -231,28 +231,35 @@ pub fn recorded_activity(
     Ok(cursor_record(db, id, url)?.map(|record| record.snapshot))
 }
 
-/// Who follows an item's activity, by the record of it that says whether a
-/// poll still looks the item up.
+/// Who polls an item, which decides whose records of its activity must show
+/// it ended before the polls stop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Follower {
-    /// The space's watch, by its cursor.
+    /// The space's watch, which reads its cursor alone: an explicit watch
+    /// follows an item no baseline records.
     Watch,
-    /// The background poll, by its baseline. It goes on after the watch saw
-    /// an item end, since it logs the end and tells the coordinator.
+    /// The background poll, which records the end on the baseline, where
+    /// it is logged and told to the coordinator, and on the cursor, which
+    /// takes it only once its pending delivery is acknowledged.
     Background,
 }
 
-/// The activity of the item at `url` that `follower` recorded for the
-/// space `id`.
-pub fn followed_activity(
-    db: &rusqlite::Connection,
-    follower: Follower,
-    id: &SpaceId,
-    url: &str,
-) -> Result<Option<Snapshot>> {
-    match follower {
-        Follower::Watch => recorded_activity(db, id, url),
-        Follower::Background => observed_item(db, id, url),
+impl Follower {
+    /// Whether the poll still looks up an item whose activity the cursor
+    /// recorded as `watched` and the baseline as `baseline`, as
+    /// [`Snapshot::activity_ended`] decides once the assignment is `done`
+    /// or not.
+    pub fn looks_up(
+        self,
+        watched: Option<&Snapshot>,
+        baseline: Option<&Snapshot>,
+        done: bool,
+    ) -> bool {
+        let ended = |read: Option<&Snapshot>| read.is_some_and(|read| read.activity_ended(done));
+        match self {
+            Self::Watch => !ended(watched),
+            Self::Background => !(ended(watched) && ended(baseline)),
+        }
     }
 }
 

@@ -4,8 +4,7 @@ use shoal_forge_types::updates::SnapshotState;
 use shoal_refs::CommitId;
 
 use super::{
-    Follower, awaiting_activity, awaits_activity, conflict_reported, followed_activity,
-    watches_unfinished_run,
+    Follower, awaiting_activity, awaits_activity, conflict_reported, watches_unfinished_run,
 };
 use crate::wait::background::save_observation;
 use shoal_forge_types::items::link::LinkKind;
@@ -192,31 +191,24 @@ async fn a_space_awaits_a_merge_lookup_that_found_no_run_yet() {
     assert!(!before && after);
 }
 
-#[tokio::test]
-async fn the_background_poll_follows_a_merge_the_watch_saw_first_by_its_own_record() {
-    let root = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store_with(
-        root.path().join("state.db"),
-        crate::migrations::TESTED,
-    )
-    .await
-    .unwrap();
-    let states = store.write(|tx| {
-        let space = SpaceId::from("fix");
-        shoal_store::test_support::seeds::bare_space(tx, &space)?;
-        save_observation(tx, &space, PR, &conflicting(SnapshotState::Open))?;
-        let mut watched = shoal_forge::updates::WatchRecord::default();
-        watched.snapshot = conflicting(SnapshotState::Merged);
-        crate::wait::cursor::save_cursor_record(tx, &space, PR, &watched)?;
-        let state = |follower| {
-            let read = followed_activity(tx, follower, &space, PR)?;
-            anyhow::Ok(read.and_then(|read| read.state()))
-        };
-        Ok((state(Follower::Watch)?, state(Follower::Background)?))
-    });
-    let states = states.await.unwrap();
-    assert_eq!(
-        states,
-        (Some(SnapshotState::Merged), Some(SnapshotState::Open))
+#[test]
+fn the_background_poll_looks_up_a_merge_until_the_cursor_and_baseline_record_it() {
+    let (open, merged) = (
+        conflicting(SnapshotState::Open),
+        conflicting(SnapshotState::Merged),
     );
+    let background = Follower::Background;
+    // The watch saw the merge first, so the baseline has yet to log it.
+    assert!(background.looks_up(Some(&merged), Some(&open), false));
+    // A pending delivery kept the cursor from taking the merge.
+    assert!(background.looks_up(Some(&open), Some(&merged), false));
+    assert!(!background.looks_up(Some(&merged), Some(&merged), false));
+}
+
+#[test]
+fn a_watch_stops_looking_up_a_merge_its_cursor_recorded() {
+    let merged = conflicting(SnapshotState::Merged);
+    // An explicit watch follows an item no baseline records.
+    assert!(!Follower::Watch.looks_up(Some(&merged), None, false));
+    assert!(Follower::Watch.looks_up(None, Some(&merged), false));
 }
