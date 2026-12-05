@@ -192,9 +192,6 @@ pub async fn register(
         agent,
         recover,
         reattach,
-        started: false,
-        awaiting_restore: false,
-        resuming: false,
         unqueued: takes_entry.is_none(),
         // Registration requires this daemon's protocol.
         hears_restore_waits: true,
@@ -202,15 +199,11 @@ pub async fn register(
         // Its child's start says whether it does.
         reports_status: false,
         restores_unclaimed,
-        stopped: false,
-        stop_cause: None,
-        stop_asked: crate::executions::decide::AskedStop::None,
-        stop_resumed: false,
-        restore_cancelled: None,
+        connection: crate::executions::decide::Connection::registered(),
+        continues_wait: false,
         stop,
         records: RecordChange::of(&plan),
         source,
-        memory: Default::default(),
         skills,
     };
     Ok(Registered {

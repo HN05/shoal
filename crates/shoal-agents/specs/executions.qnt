@@ -2,8 +2,8 @@
 // docs/design/agent-lifecycle.md (Execution phases) describes them. Each
 // action names the code it models in `crates/shoal-agents/src`: the
 // decisions of `executions/lifecycle/decide.rs`, which
-// `executions/lifecycle.rs` applies, and the connection of
-// `execution_connection.rs`.
+// `executions/lifecycle.rs` applies, and those of `executions/decide.rs`,
+// which the connection of `execution_connection.rs` applies.
 module executions {
   // The execution's recorded phase (`ExecutionState`); gone once its record
   // is forgotten.
@@ -23,8 +23,8 @@ module executions {
   // Whether its wrapper is connected to the running daemon.
   var connected: bool
   // Whether the connection knows the wrapper saved its agent for a stop:
-  // as it paused on this connection (`saved_here`), or before a reattached
-  // wrapper's restart (`stop_resumed`).
+  // as it paused on this connection (the `Saving`, `Paused` and `Waiting`
+  // phases), or before a reattached wrapper's restart (`Stop::prior`).
   var connectionStop: bool
   // Whether a stop reached the wrapper, which then saved its agent as
   // stopped. Nothing clears it.
@@ -54,7 +54,7 @@ module executions {
   }
 
   // The connection sends the stop to a wrapper that runs its command
-  // (`prepare_stop`).
+  // (`decide`: `StopAsked` while `Running`).
   action deliverStop = all {
     connected,
     phase == Stopping,

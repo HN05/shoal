@@ -2,8 +2,9 @@
 // docs/design/agent-lifecycle.md (The daemon owns restarts) describes it.
 // Each action names the code it models in `crates/shoal-agents/src`: the
 // decisions of `restarts/decide.rs`, which `restarts/record.rs` applies, the
-// restart path of `execution_recovery.rs` and `control/restart.rs`, and the
-// new wrapper of `control/restart/renewal.rs`.
+// restart's wait that `executions/decide.rs` decides and
+// `execution_recovery.rs` and `control/restart.rs` carry out, and the new
+// wrapper of `control/restart/renewal.rs`.
 module restarts {
   // The restart's recorded stage (`RestartState`); none once it ended.
   type Step = NoRestart | Waiting | Begun | Settled | Renewing | Resumed

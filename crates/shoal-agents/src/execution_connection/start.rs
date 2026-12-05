@@ -12,22 +12,11 @@ use tokio::sync::OwnedRwLockReadGuard;
 use super::{Controls, agent_event, keepalive::keeping_alive};
 use crate::Agents;
 use crate::daemon::Daemon;
+use crate::executions::decide::StartedChild;
 use crate::follow_ups::FollowUps;
 use crate::model::Space;
-use crate::process::identity::Identity;
 use crate::protocol::Control;
 use shoal_daemon_base::events::{AgentEvent, EventKind};
-
-/// The child a wrapper reported starting.
-pub(super) struct StartedChild {
-    pub(super) child: Option<Identity>,
-    pub(super) group_id: u32,
-    /// The child restores a saved agent.
-    pub(super) restored: bool,
-    /// The executions whose saved agents and commands it restores, which
-    /// go as its start is recorded.
-    pub(super) restored_from: Vec<ExecutionId>,
-}
 
 /// The execution whose child started, as its connection knows it.
 pub(super) struct Starting<'a> {

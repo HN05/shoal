@@ -1,6 +1,9 @@
 // The state of spaces and their own agents, across a tree of spaces and the
 // machines of a hub, as docs/design/states.md describes it. Each action
-// names the code whose decision it models.
+// names the code whose decision it models. An agent action that an event
+// of its execution's connection makes names the event and phase that
+// `decide` decides it from, in
+// `crates/shoal-agents/src/executions/decide.rs`.
 module spaces {
   import presence.* from "../../shoal-protocol/specs/presence"
   import moveSteps.* from "../../shoal-spaces/specs/moves"
@@ -765,6 +768,7 @@ module spaces {
     },
   }
 
+  // `decide`: `Started` while `Starting`.
   action registers(s: str): bool = all {
     takesRegistration(s),
     isStarting(agentOf(s)),
@@ -808,7 +812,9 @@ module spaces {
 
   // Shoal stops an idle agent between turns: for being idle, to make room,
   // or, for a blocked space, until its blockers clear. A turn that hit a
-  // limit or an API error sleeps until Shoal retries it.
+  // limit or an API error sleeps until Shoal retries it. `decide`:
+  // `StopAsked` while `Running` sends the idle stop, and the agent it saves
+  // for its wrapper to restore enters `Waiting`.
   action sleeps(s: str, reason: SleepReason): bool = all {
     or {
       agentOf(s) == Idle and (reason == SleptIdle or reason == MakingRoom),
@@ -822,6 +828,8 @@ module spaces {
   }
 
   // Protection and signals from outside end an agent mid-turn too.
+  // `decide`: `StopAsked` while `Running` sends protection's stop, and
+  // `Paused` reports a signal's; either agent then waits in `Waiting`.
   action stopsFromOutside(s: str, reason: SleepReason): bool = all {
     Set(Working, Waiting, Idle).contains(agentOf(s)),
     reason == Protection or reason == OutsideSignal,
@@ -855,6 +863,8 @@ module spaces {
     | _ => a
   }
 
+  // `decide`: a waiting wrapper's restore wakes on `Admitted`, or on `Wake`
+  // when the user wakes it, in `Waiting`.
   action wakes(s: str): bool = all {
     mayWake(s),
     st' = { ...st,
@@ -882,6 +892,8 @@ module spaces {
     else home(s) == Ready or home(s) == Failed or home(s) == Preparing(AwaitingBlockers)
       or isMoving(home(s))
 
+  // `decide`: `StopAsked` sends the stop request while `Running`, and
+  // cancels the restore while `Waiting`.
   action userStops(s: str): bool = all {
     takesStop(s),
     or {
@@ -906,6 +918,9 @@ module spaces {
     },
   }
 
+  // `decide`: `Finished` while `Running` or `Stopping`, which is the
+  // agent's own exit unless its wrapper saved it for the stop
+  // (`ends_for_stop`).
   action exits(s: str, cause: StopCause): bool = all {
     Set(Working, Waiting, Idle).contains(agentOf(s)),
     leavesLastSession(cause),
@@ -977,11 +992,14 @@ module spaces {
     else st' = queueSaved(s, resumedIn(s)),
   }
 
+  // `decide`: `StopAsked` while `Running` sends the restart's stop.
   action restartBegins(s: str): bool = all {
     Set(Working, Waiting, Idle).contains(agentOf(s)),
     st' = { ...st, agent: setAgent(s, Restarting) },
   }
 
+  // `decide`: `Settled` while `Waiting` resumes the agent in place, or
+  // hands it to a new wrapper, which then registers.
   action restartEnds(s: str): bool = all {
     agentOf(s) == Restarting,
     takesRegistration(s),
@@ -989,6 +1007,8 @@ module spaces {
   }
 
   // A start that fails leaves the agent's record for `shoal resume`.
+  // `decide`: a failed step of the restart's wait fails it as it cancels
+  // the restore.
   action restartFails(s: str): bool = all {
     agentOf(s) == Restarting,
     st' = { ...st, agent: setAgent(s, Stopped(RestartFailed)) },
@@ -1032,7 +1052,8 @@ module spaces {
 
   // A waiting wrapper that reattaches after a daemon restart, to a restore
   // whose resume never arrived, queues it again for a fresh admission
-  // (`Waiting::admit`, `record_waiting_restore`), keeping the wrapper.
+  // (`record_waiting_restore`), keeping the wrapper. `decide`:
+  // `ReattachedWaiting` continues the wait from its proof.
   action waitingWrapperReattaches(s: str): bool = all {
     st.wrapperWaits.get(s),
     match agentOf(s) {
@@ -1045,7 +1066,8 @@ module spaces {
     }) },
   }
 
-  // A reattaching wrapper keeps the turn its agent is in.
+  // A reattaching wrapper keeps the turn its agent is in. `decide`: it
+  // returns `Running`, with the stop the previous daemon asked.
   action wrapperReattaches(s: str, turn: Agent): bool = all {
     agentOf(s) == Unknown,
     Set(Working, Waiting, Idle).contains(turn),

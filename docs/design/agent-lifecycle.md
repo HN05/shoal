@@ -379,6 +379,29 @@ next daemon leaves it running. A wrapper that stops with the daemon, as
 setup's and merge's do, is recorded as such when it registers, and an exit
 waits while one is connected.
 
+### One decision per event
+
+One pure decision, in `crates/shoal-agents/src/executions/decide.rs`, makes
+each move of a connected execution. Its events are the wrapper's reports,
+the daemon's stops, a reload of the overload policy, the wrapper's
+disconnect, and the result of each step it started. It decides from where
+the connection stands, what the execution's records held as the event
+arrived, read in one transaction, and the event. It returns where the
+connection stands next and the steps to run: controls to send the wrapper,
+operations, such as saving the paused agent, and a wait, such as the agent
+queue's admission.
+
+The connection only reads the next event, has the decision decide it and
+runs its steps. A step's result arrives as the next event. The wait of a
+[waiting wrapper](#waiting-wrappers) is the same loop: the proof that the
+agent's processes stopped, its place in the queue, its admission, a wake
+and a restart's settlement each arrive as an event.
+
+The connection keeps where it stands in memory. A wrapper that reattaches
+says whether it waits for its restore, and the record keeps the stop the
+previous daemon asked, so the next daemon's connection starts where the
+previous one stood.
+
 ## Unknown executions
 
 A record an earlier daemon left authorizes no signal. A reattaching wrapper
