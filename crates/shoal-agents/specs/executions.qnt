@@ -181,6 +181,37 @@ module executions {
     stopRecorded' = stopRecorded, wrapper' = wrapper, ended' = ended,
   }
 
+  // A wrapper that holds its agent paused to restore it reattaches with its
+  // pause, which its connection takes as saved (`Connection::reattached`).
+  // It returns to stopping while a stop is recorded, else to running.
+  action reattachPaused = all {
+    phase == Unknown,
+    wrapper == Runs,
+    phase' = if (stopRecorded) Stopping else Running,
+    connected' = true,
+    connectionStop' = true,
+    stopReached' = true,
+    stopRecorded' = stopRecorded, wrapper' = wrapper, ended' = ended,
+  }
+
+  // Reconciliation forgets an unknown execution whose wrapper is gone, with
+  // its stop request, and records no end (`forget_unknown_execution`).
+  action wrapperLost = all {
+    phase == Unknown,
+    phase' = Gone,
+    wrapper' = Ended,
+    stopRecorded' = false,
+    connected' = connected, connectionStop' = connectionStop, stopReached' = stopReached,
+    ended' = ended,
+  }
+
+  // The execution stays as it is, for a spec that composes it with what
+  // another record does.
+  action unchanged = all {
+    phase' = phase, stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected,
+    connectionStop' = connectionStop, stopReached' = stopReached, ended' = ended,
+  }
+
   action step = any {
     requestStop,
     deliverStop,
@@ -194,6 +225,8 @@ module executions {
     complete,
     daemonRestarts,
     reattach,
+    reattachPaused,
+    wrapperLost,
   }
 
   // The stopping phase always has its request recorded.
