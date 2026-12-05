@@ -172,3 +172,20 @@ async fn changed_submodules_cannot_be_archived() {
     fs::write(repo.join("sub/untracked"), "new\n").unwrap();
     assert_eq!(unsaved_bytes(&repo).await.unwrap(), None);
 }
+
+#[tokio::test]
+async fn snapshot_refuses_a_head_the_repository_lost() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    git(&repo, &["commit", "--allow-empty", "-q", "-m", "lost"]);
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    let head = head.trim();
+    let object = repo.join(".git/objects").join(&head[..2]).join(&head[2..]);
+    fs::remove_file(&object).unwrap();
+
+    for files in [false, true] {
+        let error = snapshot(&repo, "checkpoint", files).await.err().unwrap();
+        let error = format!("{error:#}");
+        assert!(error.contains(head), "{error}");
+    }
+}

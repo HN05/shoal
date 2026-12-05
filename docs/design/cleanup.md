@@ -226,6 +226,8 @@ A checkpoint keeps HEAD only when the unsaved files include an untracked nested
 repository or a changed submodule, whose files it cannot hold. A snapshot fails
 when HEAD or the branch moves while Shoal takes it, so its record's HEAD always
 matches its files.
+A snapshot also fails when the repository lacks the commit HEAD names, since a
+ref to a missing object breaks every fetch in the repository.
 
 ### When Shoal takes one
 

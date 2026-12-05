@@ -48,6 +48,12 @@ pub struct Snapshot {
 /// matches its files.
 pub async fn snapshot(worktree: &Path, message: &str, files: bool) -> Result<Snapshot> {
     let (branch, head) = head_state(worktree).await?;
+    // A checkpoint's ref would name HEAD, and a ref to a missing object
+    // breaks every fetch in the repository.
+    ensure!(
+        super::predicates::has_commit(worktree, head.as_str()).await?,
+        "HEAD names commit {head}, which the repository lacks, so no checkpoint can keep it"
+    );
     let commit = snapshot_commit(worktree, &head, message, files).await?;
     ensure!(
         head_state(worktree).await? == (branch.clone(), head.clone()),
