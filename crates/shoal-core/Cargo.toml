@@ -36,7 +36,7 @@ percent-encoding.workspace = true
 plist = "1"
 # The configuration every property test runs with.
 proptest = { workspace = true, optional = true }
-rustix = { workspace = true, features = ["process"] }
+rustix = { workspace = true, features = ["fs", "process", "stdio", "termios"] }
 # The pins read a type's schema and check samples against it.
 schemars = { workspace = true, optional = true }
 serde.workspace = true
