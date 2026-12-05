@@ -985,11 +985,33 @@ async fn a_stop_that_crosses_the_agents_exit_keeps_its_session() {
         read(&mut run.wrapper_side).await,
         Control::Pause { .. }
     ));
-    let workspace = run.workspace.id.clone();
-    let ends = run.finish(&manager).await;
+    finish_keeping_the_session(run, &manager).await;
     bounded(stopping).await.unwrap().unwrap();
+}
+
+/// A protection stop that crosses the agent's exit leaves the handoff it
+/// saved unused, whose discard keeps the session the exit leaves.
+#[tokio::test]
+async fn a_protection_stop_that_crosses_the_agents_exit_keeps_its_session() {
+    let (root, manager) = manager().await;
+    let mut run = running_agent(&manager, root.path()).await;
+    let pressure = crate::daemon::overload::Pressure::Memory;
+    assert!(manager.agents.stop_for_overload(&*manager, pressure).await);
+    assert!(matches!(
+        read(&mut run.wrapper_side).await,
+        Control::OverloadStop { .. }
+    ));
+    finish_keeping_the_session(run, &manager).await;
+}
+
+/// Finish `run`, whose wrapper ignored the stop it was sent since its
+/// command had exited, and check that the exit is the agent's own and
+/// leaves its last session.
+async fn finish_keeping_the_session(run: RunningAgent, manager: &Manager) {
+    let workspace = run.workspace.id.clone();
+    let ends = run.finish(manager).await;
     assert_eq!(ends, [("agent_exited".to_owned(), None, None)]);
-    let sessions = crate::daemon::test_support::last_sessions(&manager, &workspace).await;
+    let sessions = crate::daemon::test_support::last_sessions(manager, &workspace).await;
     assert_eq!(sessions.len(), 1, "{sessions:?}");
 }
 

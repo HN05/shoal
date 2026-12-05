@@ -1009,6 +1009,12 @@ async fn finish(
     // A wrapper that finished before the agent it resumed started failed to
     // restore it, so its record stays the agent's.
     let failed_restore = result.as_ref().ok().filter(|_| resuming);
+    // Before the agent's session ends, since discarding the handoff forgets
+    // every row of the execution, the last session an exit saves too.
+    if (overload_cause.is_some() || restarting) && !handoff_claimed && complete {
+        execution_recovery::discard_handoff(agents, &execution_id).await;
+        overload_cause = None;
+    }
     if let Some(agent) = &agent
         && result.is_ok()
     {
@@ -1016,10 +1022,6 @@ async fn finish(
         agents
             .end_agent_session(daemon, &space.id, agent, &execution_id, exited, turn)
             .await;
-    }
-    if (overload_cause.is_some() || restarting) && !handoff_claimed && complete {
-        execution_recovery::discard_handoff(agents, &execution_id).await;
-        overload_cause = None;
     }
     // A restore of the agent here that never started leaves its record
     // claimed for it.
