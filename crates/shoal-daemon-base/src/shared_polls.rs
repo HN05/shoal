@@ -54,6 +54,17 @@ struct Polls {
     /// made or took. It outlives the hub's link, so a read that began
     /// before it and arrives once the link opens again is ignored.
     newest: HashMap<String, UnixTime>,
+    /// How many reads this machine took, which numbers each read it keeps.
+    /// It outlives the hub's link, so no two reads share a number.
+    numbered: u64,
+}
+
+impl Polls {
+    /// The number of the next read this machine takes.
+    fn number(&mut self) -> u64 {
+        self.numbered += 1;
+        self.numbered
+    }
 }
 
 /// A read this machine made, waiting for the hub's link to send it.
@@ -117,6 +128,9 @@ pub struct ItemReads {
 /// A failed read of an item.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Failure {
+    /// This machine's number for the read, which tells it from the item's
+    /// other reads.
+    pub number: u64,
     /// When the read began, by this machine's clock.
     pub read_at: UnixTime,
     /// Each source it could not read, with its error.
@@ -126,6 +140,9 @@ pub struct Failure {
 /// A whole read of an item.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Latest {
+    /// This machine's number for the read, which tells it from the item's
+    /// other reads.
+    pub number: u64,
     /// When this machine received it, by its own clock.
     pub received_at: UnixTime,
     /// When the read began, by this machine's clock.
@@ -173,13 +190,16 @@ impl SharedPolls {
     /// Take `news` from the hub, received at `now`.
     pub fn take(&self, news: PollNews, now: UnixTime) {
         let mut polls = self.lock();
-        let Polls { joined, newest } = &mut *polls;
+        let number = polls.number();
+        let Polls { joined, newest, .. } = &mut *polls;
         let Some(joined) = joined.as_mut() else {
             return;
         };
         match news {
             PollNews::Roster(roster) => joined.take_roster(roster),
-            PollNews::Read { machine, read } => joined.take_read(machine, read, now, newest),
+            PollNews::Read { machine, read } => {
+                joined.take_read(machine, read, number, now, newest);
+            }
         }
     }
 
@@ -231,7 +251,8 @@ impl SharedPolls {
     pub fn share(&self, unsent: Unsent, now: UnixTime) {
         let read = unsent.aged();
         let mut polls = self.lock();
-        let Polls { joined, newest } = &mut *polls;
+        let number = polls.number();
+        let Polls { joined, newest, .. } = &mut *polls;
         let Some(joined) = joined.as_mut() else {
             if matches!(read.outcome, ReadOutcome::Read { .. }) {
                 note_newest(newest, &read.url, read.began(now));
@@ -239,7 +260,7 @@ impl SharedPolls {
             return;
         };
         let own = joined.own.clone();
-        joined.take_read(own, read, now, newest);
+        joined.take_read(own, read, number, now, newest);
         // Without a link to send it, a read only goes unshared.
         let _ = self.shared.send(unsent);
     }
@@ -285,6 +306,15 @@ impl SharedPolls {
             reads,
             wanted_since,
         })
+    }
+
+    /// The number of the read of the item at `url` that a follower takes
+    /// now: the failure since the latest whole read, or else that read.
+    pub fn taken_number(&self, url: &str) -> Option<u64> {
+        let state = self.lock();
+        let reads = state.joined.as_ref()?.reads.get(url)?;
+        let failure = reads.failure.as_ref().map(|failure| failure.number);
+        failure.or(reads.latest.as_ref().map(|latest| latest.number))
     }
 
     /// The items other machines follow on the forges among `hosts` that
@@ -338,13 +368,15 @@ impl Joined {
         self.roster = roster;
     }
 
-    /// Take `read`, which `machine` made, received at `now`. A read that
-    /// began before the item's `newest` whole read tells nothing newer, as
-    /// when two machines' reads cross on their way here.
+    /// Take `read`, which `machine` made, as the read numbered `number`,
+    /// received at `now`. A read that began before the item's `newest`
+    /// whole read tells nothing newer, as when two machines' reads cross on
+    /// their way here.
     fn take_read(
         &mut self,
         machine: MemberId,
         read: SharedRead,
+        number: u64,
         now: UnixTime,
         newest: &mut HashMap<String, UnixTime>,
     ) {
@@ -362,6 +394,7 @@ impl Joined {
             ReadOutcome::Read { snapshot, state } => {
                 *reads = ItemReads {
                     latest: Some(Latest {
+                        number,
                         received_at: now,
                         read_at,
                         machine,
@@ -378,7 +411,11 @@ impl Joined {
                 let later =
                     (reads.failure.as_ref()).is_none_or(|failure| read_at >= failure.read_at);
                 if later {
-                    reads.failure = Some(Failure { read_at, errors });
+                    reads.failure = Some(Failure {
+                        number,
+                        read_at,
+                        errors,
+                    });
                 }
             }
         }

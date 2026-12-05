@@ -49,7 +49,9 @@ impl Links {
     pub async fn poll_linked_item_activity(self: &Arc<Self>, daemon: &dyn Daemon) -> Result<()> {
         let now = UnixTime::now();
         let hosts = self.announce_polled_hosts(now);
-        let mut polls = stream::iter(self.polled_spaces(daemon).await?)
+        let spaces = self.polled_spaces(daemon).await?;
+        self.taken_reads.keep_spaces(&spaces);
+        let mut polls = stream::iter(spaces)
             .map(|space| async move {
                 let polled = self.poll_space_item_activity(daemon, &space).await;
                 (space, polled)
@@ -150,7 +152,7 @@ impl Links {
         if !lookups.any {
             return Ok(());
         }
-        let turns = self.take_turns(lookups.items, UnixTime::now());
+        let turns = self.take_turns(&space.id, lookups.items, UnixTime::now());
         let activity = (self.item_activity(turns.read, &Selection::default())).await;
         let mut observations = Vec::new();
         observations.extend(
@@ -163,6 +165,7 @@ impl Links {
             Ok(activity) => (activity, Ok(())),
             Err(error) => (Vec::new(), Err(error)),
         };
+        self.took_own_reads(&space.id, activity.iter().map(|(url, _)| url));
         activity.extend(turns.taken);
         if !activity.is_empty() {
             let recorded = self.record_background_activity(daemon, &space.id, activity.clone());

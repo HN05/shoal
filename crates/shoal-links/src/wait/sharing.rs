@@ -2,11 +2,12 @@
 //! [shared polls](../../../../docs/design/links.md#shared-polls) describes:
 //! what it announces, which items it reads in a background poll, and the
 //! reads it shares and makes for the other machines.
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Mutex};
 
 use futures_util::{StreamExt, stream};
 use shoal_forge::{transport::limits::rate_limited, updates::Snapshot};
-use shoal_forge_types::items::reference::ItemRef;
+use shoal_forge_types::items::{link::LinkKind, reference::ItemRef};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::polls::{Follow, ReadOutcome},
     time::UnixTime,
@@ -18,10 +19,10 @@ use super::{
     reads::Lookup,
     turns::{Turn, turn},
 };
-use crate::Links;
+use crate::{Links, space::LinkSpace};
 use shoal_daemon_base::{
     log,
-    shared_polls::{Latest, Unsent},
+    shared_polls::{Failure, Latest, Unsent},
 };
 
 /// How many items a machine reads at once for the other machines.
@@ -53,35 +54,52 @@ impl Links {
         self.shared_polls.announce_follows(follows);
     }
 
-    /// What a background poll at `now` does about `lookups`: it reads those
-    /// whose turn is this machine's, and takes the latest read of the
-    /// others: the failure a read met since the latest whole read, or else
-    /// that whole read. It leaves out an item another machine reads that no
-    /// read of came yet.
-    pub fn take_turns(&self, lookups: Vec<Lookup>, now: UnixTime) -> Turns {
+    /// What a background poll of `space` at `now` does about `lookups`: it
+    /// reads those whose turn is this machine's, and takes the latest read
+    /// of the others: the failure a read met since the latest whole read,
+    /// or else that whole read. It leaves out an item another machine reads
+    /// that no read of came yet, and one whose latest read the space took
+    /// already.
+    pub fn take_turns(&self, space: &SpaceId, lookups: Vec<Lookup>, now: UnixTime) -> Turns {
+        let urls: Vec<String> = lookups
+            .iter()
+            .map(|lookup| lookup.item.to_string())
+            .collect();
+        self.taken_reads.keep(space, &urls);
         let mut turns = Turns::default();
         for lookup in lookups {
             let item = self.shared_polls.item(&follow(&lookup.item), now);
-            match item.map(|item| turn(&item, now)) {
-                None | Some(Turn::Read) => turns.read.push(lookup),
-                Some(Turn::Take(latest)) => match taken_snapshot(latest) {
-                    Some((snapshot, began)) => {
-                        let url = lookup.item.to_string();
-                        turns.began.insert(url.clone(), began);
-                        turns.taken.push((url, snapshot));
-                    }
-                    None => turns.read.push(lookup),
-                },
-                Some(Turn::TakeFailure(failure)) => {
-                    let url = lookup.item.to_string();
-                    let snapshot = Snapshot::failed_elsewhere(lookup.item.kind(), failure.errors);
-                    turns.began.insert(url.clone(), failure.read_at);
-                    turns.taken.push((url, snapshot));
+            let taken = match item.map(|item| turn(&item, now)) {
+                None | Some(Turn::Read) => {
+                    turns.read.push(lookup);
+                    continue;
                 }
-                Some(Turn::Wait) => {}
+                Some(Turn::Wait) => continue,
+                Some(Turn::Take(latest)) => match Taken::whole(latest) {
+                    Some(taken) => taken,
+                    None => {
+                        turns.read.push(lookup);
+                        continue;
+                    }
+                },
+                Some(Turn::TakeFailure(failure)) => Taken::failure(lookup.item.kind(), failure),
+            };
+            let url = lookup.item.to_string();
+            if self.taken_reads.first(space, &url, taken.number) {
+                turns.take(url, taken);
             }
         }
         turns
+    }
+
+    /// Note that `space` took the reads it just made of the items at
+    /// `urls`, which are their latest, so it takes none of them again.
+    pub fn took_own_reads<'a>(&self, space: &SpaceId, urls: impl Iterator<Item = &'a String>) {
+        for url in urls {
+            if let Some(number) = self.shared_polls.taken_number(url) {
+                self.taken_reads.first(space, url, number);
+            }
+        }
     }
 
     /// Read the items other machines follow on `hosts`, which this machine
@@ -147,11 +165,70 @@ fn shared_outcome(snapshot: &Snapshot) -> ReadOutcome {
     }
 }
 
-/// The snapshot `latest` holds, with when its read began by this machine's
-/// clock.
-fn taken_snapshot(latest: Latest) -> Option<(Snapshot, UnixTime)> {
-    let snapshot: Snapshot = serde_json::from_value(latest.snapshot).ok()?;
-    Some((snapshot.with_state(latest.state), latest.read_at))
+impl Turns {
+    fn take(&mut self, url: String, taken: Taken) {
+        self.began.insert(url.clone(), taken.began);
+        self.taken.push((url, taken.snapshot));
+    }
+}
+
+/// A read a space takes: this machine's number for it, the snapshot the
+/// space observes, and when the read began by this machine's clock.
+struct Taken {
+    number: u64,
+    snapshot: Snapshot,
+    began: UnixTime,
+}
+
+impl Taken {
+    /// The snapshot `latest` holds; none when this release cannot read it.
+    fn whole(latest: Latest) -> Option<Self> {
+        let snapshot: Snapshot = serde_json::from_value(latest.snapshot).ok()?;
+        Some(Self {
+            number: latest.number,
+            snapshot: snapshot.with_state(latest.state),
+            began: latest.read_at,
+        })
+    }
+
+    /// The failed lookup of the `kind` item that `failure` reports.
+    fn failure(kind: LinkKind, failure: Failure) -> Self {
+        Self {
+            number: failure.number,
+            snapshot: Snapshot::failed_elsewhere(kind, failure.errors),
+            began: failure.read_at,
+        }
+    }
+}
+
+/// The read each space last took of each item it follows, so it takes
+/// each read once: observing one read twice would confirm what only that
+/// read saw, such as a passing merge conflict.
+#[derive(Default)]
+pub struct TakenReads(Mutex<HashMap<(SpaceId, String), u64>>);
+
+impl TakenReads {
+    /// Note that `space` takes the read numbered `number` of the item at
+    /// `url`, and whether it is the first time.
+    fn first(&self, space: &SpaceId, url: &str, number: u64) -> bool {
+        let key = (space.to_owned(), url.to_owned());
+        self.lock().insert(key, number) != Some(number)
+    }
+
+    /// Forget what `space` took of the items other than `urls`.
+    fn keep(&self, space: &SpaceId, urls: &[String]) {
+        (self.lock()).retain(|(taker, url), _| taker != space || urls.contains(url));
+    }
+
+    /// Forget what the spaces other than `spaces` took.
+    pub fn keep_spaces(&self, spaces: &[LinkSpace]) {
+        let kept = |taker: &SpaceId| spaces.iter().any(|space| space.id == *taker);
+        (self.lock()).retain(|(taker, _), _| kept(taker));
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(SpaceId, String), u64>> {
+        (self.0.lock()).unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 }
 
 #[cfg(test)]

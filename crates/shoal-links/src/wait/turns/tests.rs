@@ -20,6 +20,7 @@ fn machine(name: &str) -> MemberId {
 
 fn latest(received: u64) -> Latest {
     Latest {
+        number: 1,
         received_at: at(received),
         read_at: at(received),
         machine: machine("x"),
@@ -64,6 +65,7 @@ fn a_machine_that_cannot_reach_the_forge_takes_the_latest_read_or_waits_for_one(
 #[test]
 fn a_machine_that_cannot_reach_the_forge_takes_a_failure_since_the_latest_read() {
     let failure = Failure {
+        number: 2,
         read_at: at(20),
         errors: [("pull request".to_owned(), "HTTP 502".to_owned())].into(),
     };
