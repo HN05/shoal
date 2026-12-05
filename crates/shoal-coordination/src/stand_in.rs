@@ -235,6 +235,14 @@ impl Fixture {
         space.narrowing = narrowing.unwrap();
     }
 
+    /// Record that the space `reader` reads `read`, which may name a space
+    /// that is gone.
+    pub(crate) fn reads(&self, reader: &SpaceId, read: shoal_protocol::model::ReadWorktree) {
+        let mut spaces = self.recorded.0.spaces.lock().unwrap();
+        let space = spaces.iter_mut().find(|space| space.id == *reader).unwrap();
+        space.reads.push(read);
+    }
+
     /// The space `id`, as the daemon reads it.
     pub(crate) fn space_of(&self, id: &SpaceId) -> Space {
         self.recorded.find(id).unwrap()

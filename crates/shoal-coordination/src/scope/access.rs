@@ -302,7 +302,8 @@ impl Coordination {
     /// reaches, its own first, since scoped commands without a target act
     /// on the first one, and the spaces whose worktrees its space reads,
     /// last, after the spaces an approval of its command let it reach;
-    /// every space for an unscoped caller.
+    /// every space for an unscoped caller. A read space removed since its
+    /// relation was read is left out, as its removal ends the relation.
     pub async fn visible_spaces(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Space>> {
         let root = self.reach_root(daemon, caller).await?;
         let mut spaces = daemon.spaces().spaces_within(root.as_ref()).await?;
@@ -311,8 +312,10 @@ impl Coordination {
                 spaces.extend(daemon.spaces().spaces_within(Some(granted)).await?);
             }
             for read in daemon.spaces().read_spaces(root).await? {
-                if !spaces.iter().any(|space| space.id == read) {
-                    spaces.push(daemon.spaces().space_by_id(&read).await?);
+                if !spaces.iter().any(|space| space.id == read)
+                    && let Some(space) = daemon.spaces().find_space(&read).await?
+                {
+                    spaces.push(space);
                 }
             }
         }
