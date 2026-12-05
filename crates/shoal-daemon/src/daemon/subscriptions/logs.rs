@@ -10,6 +10,7 @@ use shoal_protocol::{
 };
 
 use crate::config::permissions::PermissionKey;
+use crate::daemon::notifications::AlertKind;
 use crate::daemon::{
     Manager,
     events::{retention, shoal_log, space_log},
@@ -128,9 +129,37 @@ impl Manager {
 
 impl Manager {
     /// Forget the events of each space gone for longer than its retention,
-    /// and Shoal's own events older than the global retention.
+    /// and Shoal's own events older than the global retention, then drop
+    /// each space's events past the journal's bound.
     pub(crate) async fn expire_events(&self) -> Result<()> {
-        retention::expire(&self.store, self).await
+        retention::expire(&self.store, self).await?;
+        for reached in retention::bound(&self.store).await? {
+            self.alert_bound(reached).await?;
+        }
+        Ok(())
+    }
+
+    /// Tell the user that the journal of a space reached its bound, which
+    /// normal use never does.
+    async fn alert_bound(&self, reached: retention::Reached) -> Result<()> {
+        let kind = AlertKind::JournalBounded;
+        let message = format!(
+            "The log of this space holds more than {} {} events, which normal use never \
+             reaches, so Shoal dropped the oldest",
+            shoal_store::journal::bound::BOUND,
+            reached.kind
+        );
+        match self.spaces.find_space(&reached.space).await? {
+            Some(space) => {
+                let coordination = &self.coordination;
+                (coordination.notify_space(self, &space.name, &space.id, kind, message)).await;
+            }
+            None => {
+                let message = format!("{message}: the removed space {}", reached.space);
+                self.coordination.notify(self, None, kind, message).await;
+            }
+        }
+        Ok(())
     }
 
     /// A consistent replay batch from a client's cursor, including an

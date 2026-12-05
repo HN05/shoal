@@ -88,6 +88,9 @@ states!(AlertKind: Variants {
     ChatMessageUnsent => "chat_message_unsent",
     /// The machine's memory, CPU or disk space runs short.
     LoadWarning => "load_warning",
+    /// A space's journal held more events of one high-volume kind than its
+    /// bound, so retention dropped the oldest.
+    JournalBounded => "journal_bounded",
     /// What blocks the space's work changed.
     BlockersChanged => "blockers_changed",
     /// Another space's work was absorbed into the space.

@@ -201,6 +201,7 @@ shoal-store = [
     "agent_handoffs",
     "applied_reports",
     "dictionaries",
+    "journal_bounds",
     "journal_pruned",
     "log",
     "log_block_kinds",

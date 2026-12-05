@@ -69,7 +69,12 @@ after its removal, and `shoal log` selects it by its ID, as `shoal files`
 does. Its removal record, or attached files that have not expired, keep its
 events longer. A restored workspace's log continues the removed one's.
 
-The [daemon design](../design/daemon.md#journal-retention) says why each space
+A space keeps at most 100,000 events of each high-volume kind: agent turn
+states, progress changes and forge activity. Normal use never reaches this
+bound. A space that does is an error: the daemon logs it, alerts the user
+once for the space, naming the kind, and drops that kind's oldest events
+past the bound. An item's closing, merging and reopening always stay. The
+[daemon design](../design/daemon.md#journal-retention) says why each space
 keeps its own events.
 
 ## Scope

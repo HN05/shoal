@@ -781,7 +781,9 @@ Each space keeps its own events, so a busy space cannot push out another's
 history. A removed space keeps them as long as its checkpoints and attached
 files, so a restore brings back its history with them. Packing keeps a busy
 space's full history cheap, so no rule drops events that normal use records.
-[Retention](../reference/log.md#retention) gives the periods.
+A bound on the high-volume kinds of event guards the store against a space
+whose events run away, and reaching it is an error the user hears of.
+[Retention](../reference/log.md#retention) gives the periods and the bound.
 
 ## Startup
 

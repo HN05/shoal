@@ -19,6 +19,7 @@ use crate::records::Json;
 use crate::workspace_records::WorkspaceRecord;
 use shoal_refs::BranchName;
 
+pub mod bound;
 mod files;
 mod functions;
 mod pruning;

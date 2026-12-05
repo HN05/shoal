@@ -322,6 +322,15 @@
       "seq": 1013
     },
     {
+      "created_at": 1795900600,
+      "id": 13,
+      "kind": "journal_bounded",
+      "message": "message 10",
+      "read": true,
+      "sender": "space",
+      "seq": 1013
+    },
+    {
       "created_at": 1795900660,
       "id": 14,
       "kind": "blockers_changed",

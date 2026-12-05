@@ -36,6 +36,7 @@ pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
     if back {
         return Ok(false);
     }
+    super::bound::forget_reached(tx, id)?;
     let removed = log::remove_stream(tx, Some(id), EntryClass::Journal, None, BATCH)?;
     mark_pruned(tx, removed)
 }
@@ -49,7 +50,7 @@ pub fn forget_shoal_before(tx: &Write<'_>, time: UnixTime) -> Result<bool> {
 
 /// Raise `journal_pruned` to `removed`, the last entry a removal took;
 /// whether it took one.
-fn mark_pruned(tx: &Write<'_>, removed: Option<Sequence>) -> Result<bool> {
+pub(super) fn mark_pruned(tx: &Write<'_>, removed: Option<Sequence>) -> Result<bool> {
     let Some(last) = removed else {
         return Ok(false);
     };

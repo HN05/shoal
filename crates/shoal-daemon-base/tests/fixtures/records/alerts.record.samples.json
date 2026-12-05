@@ -259,6 +259,13 @@
     "subject": null
   },
   {
+    "kind": "journal_bounded",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
     "kind": "blockers_changed",
     "message": "Seen",
     "relayed_files": [],

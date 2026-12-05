@@ -129,6 +129,7 @@
         "turn_retried",
         "chat_message_unsent",
         "load_warning",
+        "journal_bounded",
         "blockers_changed",
         "space_absorbed",
         "base_changed",

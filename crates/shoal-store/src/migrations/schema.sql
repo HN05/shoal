@@ -328,6 +328,8 @@ CREATE TABLE log_block_kinds (
     PRIMARY KEY(block, kind)
 ) WITHOUT ROWID;
 
+CREATE TABLE journal_bounds (space_id TEXT PRIMARY KEY) WITHOUT ROWID;
+
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
 
 CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);

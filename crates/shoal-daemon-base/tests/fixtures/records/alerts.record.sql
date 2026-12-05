@@ -71,6 +71,8 @@ INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
 INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
     VALUES (1,'load_warning','shoal','Seen','[]');
 INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
+    VALUES (1,'journal_bounded','shoal','Seen','[]');
+INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
     VALUES (1,'blockers_changed','shoal','Seen','[]');
 INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
     VALUES (1,'space_absorbed','shoal','Seen','[]');

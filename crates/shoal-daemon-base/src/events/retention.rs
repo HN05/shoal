@@ -1,8 +1,9 @@
 //! The expiry of journal events, whose retention `docs/design/daemon.md`
 //! states.
 use super::{EventItem, EventKind, newest};
+use crate::log;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_store::journal;
+use shoal_store::journal::{self, bound};
 
 use anyhow::Result;
 use rusqlite::Connection;
@@ -47,6 +48,48 @@ pub async fn expire(store: &Store, retention: &dyn Retention) -> Result<()> {
         .await?
     {}
     Ok(())
+}
+
+/// A space whose journal reached the bound for the first time, with the
+/// kind of event it passed it in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reached {
+    pub space: SpaceId,
+    pub kind: EventKind,
+}
+
+/// Drop each space's events past the journal's bound, a batch in each
+/// write, and return the spaces that reached it for the first time. Each
+/// pass that drops events logs it.
+pub async fn bound(store: &Store) -> Result<Vec<Reached>> {
+    let past = store
+        .read_log(|db| bound::past_bound(db, bound::BOUND))
+        .await?;
+    let mut reached = Vec::new();
+    for past in past {
+        log!(
+            "the journal of {} holds more than {} {} events; dropping the oldest {}",
+            past.space,
+            bound::BOUND,
+            past.kind,
+            past.dropped.len()
+        );
+        for batch in past.dropped.chunks(journal::BATCH as usize) {
+            let batch = batch.to_vec();
+            store.write(move |tx| bound::drop_past(tx, &batch)).await?;
+        }
+        let space = past.space.clone();
+        if store
+            .write(move |tx| bound::mark_reached(tx, &space))
+            .await?
+        {
+            reached.push(Reached {
+                space: past.space,
+                kind: past.kind,
+            });
+        }
+    }
+    Ok(reached)
 }
 
 /// The IDs of the `gone` spaces whose retention after their removal has

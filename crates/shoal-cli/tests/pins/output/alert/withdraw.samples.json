@@ -315,6 +315,15 @@
     "seq": 1034
   },
   {
+    "created_at": 1795901860,
+    "id": 34,
+    "kind": "journal_bounded",
+    "message": "message 31",
+    "read": false,
+    "sender": "space",
+    "seq": 1034
+  },
+  {
     "created_at": 1795901920,
     "id": 35,
     "kind": "blockers_changed",
