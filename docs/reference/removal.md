@@ -453,7 +453,6 @@ These keep a workspace from idle cleanup:
 
 - running or unknown commands,
 - saved stopped work,
-- a chat running in the worktree or saved there,
 - directory users, shells included,
 - dirty or unpushed work,
 - simulator leases,

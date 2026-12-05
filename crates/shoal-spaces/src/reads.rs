@@ -96,25 +96,28 @@ impl Spaces {
 
     /// End `reader`'s reading of the worktree of each of `targets`, and
     /// return the worktrees it still reads. Refuses a target it does not
-    /// read, before it ends any.
+    /// read, before it ends any, naming it as given: the caller may reach
+    /// the reader but not the target, so the refusal tells nothing of a
+    /// space the reader does not read.
     pub async fn unread(
         &self,
         reader: &SpaceId,
         targets: &[SpaceSelector],
     ) -> Result<Vec<ReadWorktree>> {
-        let mut ids = Vec::new();
+        let mut named = Vec::new();
         for target in targets {
-            ids.push(self.space(target).await?.id);
+            let id = self.space(target).await.ok().map(|space| space.id);
+            named.push((target.to_string(), id));
         }
         let reader = reader.to_owned();
         self.store
             .write(move |tx| {
                 let read = records::read_ids(tx, &reader)?;
-                if let Some(unread) = ids.iter().find(|id| !read.contains(id)) {
-                    let unread = crate::store::spaces::shown(tx, unread)?;
-                    anyhow::bail!("this space does not read the worktree of space {unread}");
+                let unread = |id: &Option<SpaceId>| id.as_ref().is_none_or(|id| !read.contains(id));
+                if let Some((target, _)) = named.iter().find(|(_, id)| unread(id)) {
+                    anyhow::bail!("this space does not read the worktree of space {target}");
                 }
-                for id in &ids {
+                for id in named.iter().filter_map(|(_, id)| id.as_ref()) {
                     records::forget(tx, &reader, id)?;
                 }
                 records::of(tx, &reader)

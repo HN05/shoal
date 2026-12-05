@@ -378,10 +378,8 @@ each failure. So `shoal move --ssh` keeps such a space here. Its record there,
 where the import made one, stays for `shoal restore <id>`.
 
 An imported chat opens as `shoal restore` reopens a
-[removed chat](removal.md#restore-a-removed-chat). It opens in the worktree it
-ran in where the importing machine has that workspace ready, such as one that
-moved there before. Otherwise it opens in the repository's checkout with a
-warning, or in `root_dir` without a repository.
+[removed chat](removal.md#restore-a-removed-chat): in its repository's
+checkout, or in `root_dir` without a repository.
 
 The import queues the restores of the agents the export stopped, as
 `shoal restore` does, under the importing machine's agent limits. With

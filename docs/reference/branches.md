@@ -318,9 +318,10 @@ and falls back to the merge base. Commits added to the base later stay out,
 even after a rebase. A workspace made at a commit compares with its merge base
 with that commit. A missing or unrelated base is an error.
 
-A chat's agent runs `shoal diff` as a plain process in the worktree, since its
-scope reads the workspace but runs nothing there. `--thread` prints a thread's
-[edits](threads.md#agents-edits) instead.
+The agent of a space that [reads](workspaces.md#read-another-spaces-worktree)
+the workspace's worktree runs `shoal diff` of it as a plain process in the
+worktree, since its scope reads the workspace but runs nothing there.
+`--thread` prints a thread's [edits](threads.md#agents-edits) instead.
 
 ### A workspace on another machine
 
