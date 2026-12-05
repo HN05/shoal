@@ -14,7 +14,7 @@ fn latest(outcome: ReadOutcome, read_at: UnixTime, received_at: UnixTime) -> Lat
         panic!("a whole read was expected, not {outcome:?}");
     };
     Latest {
-        number: 1,
+        id: ReadId::from_u128(1),
         received_at,
         read_at,
         machine: MemberId::from("b".to_owned()),
@@ -29,7 +29,7 @@ fn a_whole_read_shares_the_item_with_its_state() {
     let shared = latest(shared_outcome(&read), at(0), at(1));
     let taken = Taken::whole(shared).unwrap();
     assert_eq!(taken.snapshot.state(), Some(SnapshotState::Merged));
-    assert_eq!((taken.number, taken.began), (1, at(0)));
+    assert_eq!((taken.id, taken.began), (ReadId::from_u128(1), at(0)));
 }
 
 #[test]
@@ -37,14 +37,26 @@ fn a_space_takes_each_read_once() {
     let taken = TakenReads::default();
     let (space, other) = (SpaceId::from("space"), SpaceId::from("other"));
     let url = "https://forge.example/o/r/pulls/1";
-    assert!(taken.first(&space, url, 1), "the first read is new");
-    assert!(!taken.first(&space, url, 1), "the same read again is not");
-    assert!(taken.first(&other, url, 1), "another space takes it too");
-    assert!(taken.first(&space, url, 2), "a later read is new");
+    assert!(
+        taken.first(&space, url, ReadId::from_u128(1)),
+        "the first read is new"
+    );
+    assert!(
+        !taken.first(&space, url, ReadId::from_u128(1)),
+        "the same read again is not"
+    );
+    assert!(
+        taken.first(&other, url, ReadId::from_u128(1)),
+        "another space takes it too"
+    );
+    assert!(
+        taken.first(&space, url, ReadId::from_u128(2)),
+        "a later read is new"
+    );
 
     taken.keep(&space, &[]);
     assert!(
-        taken.first(&space, url, 2),
+        taken.first(&space, url, ReadId::from_u128(2)),
         "a space forgets what it no longer follows"
     );
 }

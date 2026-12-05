@@ -2,6 +2,7 @@ use super::*;
 
 fn aged(age_millis: u64) -> SharedRead {
     SharedRead {
+        id: ReadId::from_u128(1),
         url: "https://forge.example/o/r/pulls/1".to_owned(),
         version: "1.0.0".to_owned(),
         age_millis,

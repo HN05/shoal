@@ -9,7 +9,7 @@ use shoal_forge::{transport::limits::rate_limited, updates::Snapshot};
 use shoal_forge_types::items::{link::LinkKind, reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    hub::polls::{Follow, ReadOutcome},
+    hub::polls::{Follow, ReadId, ReadOutcome},
     time::UnixTime,
 };
 use tokio::time::Instant;
@@ -85,7 +85,7 @@ impl Links {
                 Some(Turn::TakeFailure(failure)) => Taken::failure(lookup.item.kind(), failure),
             };
             let url = lookup.item.to_string();
-            if self.taken_reads.first(space, &url, taken.number) {
+            if self.taken_reads.first(space, &url, taken.id) {
                 turns.take(url, taken);
             }
         }
@@ -96,8 +96,8 @@ impl Links {
     /// `urls`, which are their latest, so it takes none of them again.
     pub fn took_own_reads<'a>(&self, space: &SpaceId, urls: impl Iterator<Item = &'a String>) {
         for url in urls {
-            if let Some(number) = self.shared_polls.taken_number(url) {
-                self.taken_reads.first(space, url, number);
+            if let Some(id) = self.shared_polls.taken_id(url) {
+                self.taken_reads.first(space, url, id);
             }
         }
     }
@@ -172,10 +172,10 @@ impl Turns {
     }
 }
 
-/// A read a space takes: this machine's number for it, the snapshot the
-/// space observes, and when the read began by this machine's clock.
+/// A read a space takes: the snapshot the space observes, and when the
+/// read began by this machine's clock.
 struct Taken {
-    number: u64,
+    id: ReadId,
     snapshot: Snapshot,
     began: UnixTime,
 }
@@ -185,7 +185,7 @@ impl Taken {
     fn whole(latest: Latest) -> Option<Self> {
         let snapshot: Snapshot = serde_json::from_value(latest.snapshot).ok()?;
         Some(Self {
-            number: latest.number,
+            id: latest.id,
             snapshot: snapshot.with_state(latest.state),
             began: latest.read_at,
         })
@@ -194,7 +194,7 @@ impl Taken {
     /// The failed lookup of the `kind` item that `failure` reports.
     fn failure(kind: LinkKind, failure: Failure) -> Self {
         Self {
-            number: failure.number,
+            id: failure.id,
             snapshot: Snapshot::failed_elsewhere(kind, failure.errors),
             began: failure.read_at,
         }
@@ -205,14 +205,14 @@ impl Taken {
 /// each read once: observing one read twice would confirm what only that
 /// read saw, such as a passing merge conflict.
 #[derive(Default)]
-pub struct TakenReads(Mutex<HashMap<(SpaceId, String), u64>>);
+pub struct TakenReads(Mutex<HashMap<(SpaceId, String), ReadId>>);
 
 impl TakenReads {
-    /// Note that `space` takes the read numbered `number` of the item at
-    /// `url`, and whether it is the first time.
-    fn first(&self, space: &SpaceId, url: &str, number: u64) -> bool {
+    /// Note that `space` takes the read `id` of the item at `url`, and
+    /// whether it is the first time.
+    fn first(&self, space: &SpaceId, url: &str, id: ReadId) -> bool {
         let key = (space.to_owned(), url.to_owned());
-        self.lock().insert(key, number) != Some(number)
+        self.lock().insert(key, id) != Some(id)
     }
 
     /// Forget what `space` took of the items other than `urls`.
@@ -226,7 +226,7 @@ impl TakenReads {
         (self.lock()).retain(|(taker, _), _| kept(taker));
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(SpaceId, String), u64>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(SpaceId, String), ReadId>> {
         (self.0.lock()).unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }

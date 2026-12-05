@@ -40,6 +40,7 @@ pub struct Follow {
 /// follow the item or poll its forge.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SharedRead {
+    pub id: ReadId,
     /// The item's canonical URL.
     pub url: String,
     /// The release of Shoal that read it, since another release may read
@@ -51,6 +52,29 @@ pub struct SharedRead {
     /// it however the machines' clocks differ.
     pub age_millis: u64,
     pub outcome: ReadOutcome,
+}
+
+/// What names a read wherever it goes, so a machine that receives it again,
+/// as when its link opens again, knows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub struct ReadId(uuid::Uuid);
+
+impl ReadId {
+    /// The name of a read made now.
+    pub fn new() -> Self {
+        Self(uuid::Uuid::new_v4())
+    }
+
+    /// The read named by `id`, as a test names one.
+    pub const fn from_u128(id: u128) -> Self {
+        Self(uuid::Uuid::from_u128(id))
+    }
+}
+
+impl Default for ReadId {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl SharedRead {
