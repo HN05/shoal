@@ -195,6 +195,10 @@ jobs:
             curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/$helper" -o "$helper"
             chmod +x "$helper"
           done
+          # So does the uploader, which attaches one platform's files.
+          for helper in publish-assets.py release_metadata.py release_notes.py; do
+            curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/scripts/$helper" -o "source/scripts/$helper"
+          done
       # One step, so the Linux targets share one slot's host build scripts and
       # proc macros.
       - name: Build release binaries (holding a /ci-target slot)
@@ -242,6 +246,10 @@ jobs:
               macos-toolchain.sh lock-target-dir.sh; do
             curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/$helper" -o "$helper"
             chmod +x "$helper"
+          done
+          # So does the uploader, which attaches one platform's files.
+          for helper in publish-assets.py release_metadata.py release_notes.py; do
+            curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/scripts/$helper" -o "source/scripts/$helper"
           done
       - name: Build and sign release binaries (holding a target directory slot)
         env:
