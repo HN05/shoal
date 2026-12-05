@@ -57,7 +57,7 @@ pub struct SharedRead {
 /// What names a read wherever it goes, so a machine that receives it again,
 /// as when its link opens again, knows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-pub struct ReadId(uuid::Uuid);
+pub struct ReadId(#[schemars(with = "String")] uuid::Uuid);
 
 impl ReadId {
     /// The name of a read made now.
