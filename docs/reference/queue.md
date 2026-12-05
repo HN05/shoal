@@ -298,9 +298,9 @@ workspace or a chat, as a `failed` entry with its error.
 - Nothing admits it, and it keeps no space from cleanup.
 - Its failure reaches the agent of the nearest space above with one, or else
   your alerts. It names the reason, `shoal resume <space>`, which queues the
-  launch again exactly as it was, and `shoal rm <space>`. A launch the limits
-  never admit names what lets it start: a higher limit, or `shoal move` to a
-  machine that admits it, then `shoal start --in` there.
+  launch again exactly as it was under a new entry ID, and `shoal rm <space>`.
+  A launch the limits never admit names what lets it start: a higher limit, or
+  `shoal move` to a machine that admits it, then `shoal start --in` there.
 
 A new launch in the space replaces the failed entry. The space's removal drops
 it.

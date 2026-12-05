@@ -346,7 +346,7 @@ impl Agents {
     async fn return_start(&self, id: &QueueEntryId) -> Result<()> {
         let id = id.to_owned();
         (self.store)
-            .write(move |db| super::store::return_start(db, &id))
+            .write(move |db| super::store::requeue_start(db, &id))
             .await
     }
 

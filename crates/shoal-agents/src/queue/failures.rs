@@ -292,13 +292,15 @@ pub fn entries(db: &rusqlite::Connection) -> Result<Vec<QueueEntry>> {
 }
 
 /// Queue the failed launch `id` again as it was, behind the work already
-/// waiting, returning its space.
+/// waiting, returning its space and its new entry's ID. A new ID keeps what
+/// the failed start's worker sends later, such as its failure, from
+/// reaching the new start.
 fn requeue(
     tx: &Write<'_>,
     id: &QueueEntryId,
     records: &dyn Records,
     removals: &dyn Removals,
-) -> Result<(SpaceId, FollowUps)> {
+) -> Result<(SpaceId, QueueEntryId, FollowUps)> {
     let space: SpaceId = tx
         .query_row(
             "SELECT space_id FROM failed_launches WHERE id=?1",
@@ -309,13 +311,16 @@ fn requeue(
         .context("the launch no longer waits to be restored")?;
     (shoal_store::spaces::facts(tx, &space)?)
         .context("the launch no longer waits to be restored")?;
-    let launch = tx.query_row(
-        "SELECT * FROM failed_launches WHERE id=?1",
-        [id],
-        failed_launch,
-    )?;
+    let launch = Launch {
+        id: QueueEntryId::generate(),
+        ..tx.query_row(
+            "SELECT * FROM failed_launches WHERE id=?1",
+            [id],
+            failed_launch,
+        )?
+    };
     insert_launch(tx, records, removals, &launch)?;
-    Ok((space, FollowUps::wake_queue()))
+    Ok((space, launch.id, FollowUps::wake_queue()))
 }
 
 /// The launch the failed launch `row` keeps, waiting in the queue again.
@@ -375,8 +380,9 @@ impl Agents {
         Ok(())
     }
 
-    /// Queue the failed launch `id` again exactly as it was and start it as
-    /// `start` says, returning its entry as it waits or starts.
+    /// Queue the failed launch `id` again exactly as it was, under a new
+    /// entry, and start it as `start` says, returning its entry as it waits
+    /// or starts.
     pub async fn retry_failed_launch(
         &self,
         daemon: &dyn Daemon,
@@ -386,7 +392,7 @@ impl Agents {
         let _gate = self.claim_admission().await?;
         let (owned, records, removals) =
             (id.to_owned(), self.records.clone(), self.removals.clone());
-        let (space, follow_ups) = (self.store)
+        let (space, entry, follow_ups) = (self.store)
             .write(move |tx| requeue(tx, &owned, &*records, &*removals))
             .await?;
         daemon.links().settle_agent(&space);
@@ -396,16 +402,16 @@ impl Agents {
         match start {
             RetryStart::Queued => {}
             RetryStart::Now => {
-                let entry = self
-                    .waiting_entry(daemon, id.as_str(), Caller::root(), "")
+                let waiting = self
+                    .waiting_entry(daemon, entry.as_str(), Caller::root(), "")
                     .await?;
-                return self.start_waiting(daemon, entry, false).await;
+                return self.start_waiting(daemon, waiting, false).await;
             }
-            RetryStart::Here => self.agent_queue.keep_for_attach(id),
+            RetryStart::Here => self.agent_queue.keep_for_attach(&entry),
         }
         let entries = self.queue_entries(daemon).await?;
         (entries.into_iter())
-            .find(|entry| entry.id == *id)
+            .find(|queued| queued.id == entry)
             .context("the restored launch left the queue at once")
     }
 

@@ -61,6 +61,8 @@ module queue {
   var suspended: bool
   // Whether a launch was marked starting while blocked.
   var startedBlocked: bool
+  // Whether a worker ended or took over a start other than its own.
+  var actedOnAnotherStart: bool
 
   pure def present(state: Launch): bool = state == Queued or state == Starting
 
@@ -73,6 +75,9 @@ module queue {
 
   // Whether `w`'s entry starts.
   def starts(w: Worker): bool = w.id == ids.get(w.space) and launch.get(w.space) == Starting
+
+  // Whether `w` belongs to a start other than its entry's latest.
+  def stale(w: Worker): bool = w.attempt != attempts.get(w.space)
 
   // The heavy slots in use: starting entries and running agents.
   def slots: int =
@@ -103,6 +108,7 @@ module queue {
     stopped' = SPACES.mapBy(_ => false),
     suspended' = false,
     startedBlocked' = false,
+    actedOnAnotherStart' = false,
   }
 
   // Keep the variables an action leaves alone.
@@ -117,6 +123,7 @@ module queue {
 
   action keepHistory = all {
     suspended' = suspended, startedBlocked' = startedBlocked,
+    actedOnAnotherStart' = actedOnAnotherStart,
   }
 
   // `insert_launch`: a start records its launch, held by what it waits
@@ -159,7 +166,7 @@ module queue {
     unspawned' = unspawned.union(Set(s)),
     startedBlocked' = (startedBlocked or blocked.get(s)),
     ids' = ids, blocked' = blocked, workers' = workers, keepAgents,
-    suspended' = suspended,
+    suspended' = suspended, actedOnAnotherStart' = actedOnAnotherStart,
   }
 
   // `admit_waiting`: a pass admits an unblocked waiting entry that nothing
@@ -252,9 +259,11 @@ module queue {
     launch' = launch.set(w.space, Taken),
     agent' = agent.set(w.space, Runs),
     takeovers' = takeovers.set(w.space, takeovers.get(w.space) + 1),
+    actedOnAnotherStart' = (actedOnAnotherStart or stale(w)),
     updateWorker(w, { ...w, stage: Ended }),
     ids' = ids, blocked' = blocked, forced' = forced, attempts' = attempts,
-    unspawned' = unspawned, stopped' = stopped, keepHistory,
+    unspawned' = unspawned, stopped' = stopped, suspended' = suspended,
+    startedBlocked' = startedBlocked,
   }
 
   action register = {
@@ -262,17 +271,18 @@ module queue {
     registerAt(w)
   }
 
-  // `reserve_queue_entry` while admission is held back returns the entry to
-  // the queue and refuses the wrapper, whose worker then reports its
-  // failure.
+  // `reserve_queue_entry` while admission is held back returns the launch
+  // to its place under a new entry ID (`requeue_start`) and refuses the
+  // wrapper, whose worker then reports its failure.
   action registerWhileSuspendedAt(w: Worker): bool = all {
     gateFree,
     w.stage == Placed,
     suspended,
     starts(w),
     launch' = launch.set(w.space, Queued),
+    ids' = ids.set(w.space, ids.get(w.space) + 1),
     updateWorker(w, { ...w, stage: Refused }),
-    ids' = ids, blocked' = blocked, forced' = forced, attempts' = attempts,
+    blocked' = blocked, forced' = forced, attempts' = attempts,
     unspawned' = unspawned, keepAgents, keepHistory,
   }
 
@@ -287,9 +297,11 @@ module queue {
   action workerFailsAt(w: Worker): bool = all {
     w.stage != Ended,
     launch' = if (starts(w)) launch.set(w.space, Failed) else launch,
+    actedOnAnotherStart' = (actedOnAnotherStart or (starts(w) and stale(w))),
     updateWorker(w, { ...w, stage: Ended, holding: false }),
     ids' = ids, blocked' = blocked, forced' = forced, attempts' = attempts,
-    unspawned' = unspawned, keepAgents, keepHistory,
+    unspawned' = unspawned, keepAgents, suspended' = suspended,
+    startedBlocked' = startedBlocked,
   }
 
   action workerFails = {
@@ -314,14 +326,15 @@ module queue {
   }
 
   // `retry_failed_launch`: `shoal resume` queues the failed launch again as
-  // it was, under its entry ID.
+  // it was, under a new entry ID.
   action retryAt(s: str): bool = all {
     gateFree,
     launch.get(s) == Failed,
     launch' = launch.set(s, Queued),
+    ids' = ids.set(s, ids.get(s) + 1),
     forced' = forced.set(s, false),
     stopped' = stopped.set(s, false),
-    ids' = ids, blocked' = blocked, attempts' = attempts, unspawned' = unspawned,
+    blocked' = blocked, attempts' = attempts, unspawned' = unspawned,
     workers' = workers, agent' = agent, takeovers' = takeovers, keepHistory,
   }
 
@@ -380,7 +393,7 @@ module queue {
     gateFree,
     suspended' = not(suspended),
     keepEntries, workers' = workers, keepAgents,
-    startedBlocked' = startedBlocked,
+    startedBlocked' = startedBlocked, actedOnAnotherStart' = actedOnAnotherStart,
   }
 
   // The daemon stops and the next starts: its holds, its gate and the
@@ -392,7 +405,7 @@ module queue {
     workers' = workers.map(w => { ...w, holding: false }),
     suspended' = false,
     launch' = launch, ids' = ids, blocked' = blocked, forced' = forced, attempts' = attempts,
-    keepAgents, startedBlocked' = startedBlocked,
+    keepAgents, startedBlocked' = startedBlocked, actedOnAnotherStart' = actedOnAnotherStart,
   }
 
   action step = any {
@@ -433,12 +446,16 @@ module queue {
   // No launch starts while what it waits for is not done.
   val neverStartsBlocked = not(startedBlocked)
 
+  // A worker ends or takes over only the start it was spawned for.
+  val workersActOnTheirOwnStart = not(actedOnAnotherStart)
+
   val invariants = and {
     withinLimit,
     oneAgentPerLaunch,
     cancelledNeverStarts,
     stoppedStaysStopped,
     neverStartsBlocked,
+    workersActOnTheirOwnStart,
   }
 
   // A daemon restart while a launch starts: the next daemon restarts its
@@ -498,4 +515,39 @@ module queue {
       .then(placeRunsAt(worker("a", 1)))
       .then(all { assert(not(starts(worker("a", 1)))), workerFailsAt(worker("a", 1)) })
       .expect(launch.get("a") == Cancelled and agent.get("a") == NoAgent and invariants)
+
+  // The worker of an expired start reports its failure after `shoal
+  // resume` started the launch again, which waits under a new entry ID and
+  // goes on starting.
+  run aLateFailureLeavesTheRestoredStartTest =
+    init
+      .then(queueAt("a", false))
+      .then(admitAt("a"))
+      .then(spawnAt("a"))
+      .then(holdAt(worker("a", 1)))
+      .then(placeRunsAt(worker("a", 1)))
+      .then(expireAt("a"))
+      .then(retryAt("a"))
+      .then(admitAt("a"))
+      .then(spawnAt("a"))
+      .then(workerFailsAt(worker("a", 1)))
+      .expect(launch.get("a") == Starting and invariants)
+
+  // A wrapper refused while admission was held back reports its failure to
+  // the next daemon after it started the launch again, which waits under a
+  // new entry ID and goes on starting.
+  run aRefusedWrapperLeavesTheNextStartTest =
+    init
+      .then(queueAt("a", false))
+      .then(admitAt("a"))
+      .then(spawnAt("a"))
+      .then(holdAt(worker("a", 1)))
+      .then(placeRunsAt(worker("a", 1)))
+      .then(suspend)
+      .then(registerWhileSuspendedAt(worker("a", 1)))
+      .then(daemonRestarts)
+      .then(admitAt("a"))
+      .then(spawnAt("a"))
+      .then(workerFailsAt(worker("a", 1)))
+      .expect(launch.get("a") == Starting and invariants)
 }
