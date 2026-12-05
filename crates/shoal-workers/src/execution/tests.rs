@@ -106,3 +106,4 @@ async fn setup_reports_a_protocol_mismatch_before_the_error() {
 }
 
 mod overload;
+pub(super) mod terminal;

@@ -2,16 +2,15 @@
 //! editing or signal keys, so typing never garbles the status block and
 //! Ctrl-C reaches the block as a key.
 use std::{
-    ffi::CStr,
     fs::File,
     io::{IsTerminal, Read},
-    os::{
-        fd::AsRawFd,
-        unix::{ffi::OsStrExt, fs::OpenOptionsExt},
-    },
 };
 
 use anyhow::{Context, Result};
+use rustix::{
+    fs::{Mode, OFlags},
+    termios::{InputModes, LocalModes, OptionalActions, QueueSelector, SpecialCodeIndex, Termios},
+};
 use tokio::io::unix::AsyncFd;
 
 /// A key that decides the wait.
@@ -28,7 +27,7 @@ pub(in super::super) enum Key {
 /// which restores its previous settings.
 pub(super) struct Keys {
     terminal: AsyncFd<File>,
-    previous: libc::termios,
+    previous: Termios,
 }
 
 impl Keys {
@@ -51,19 +50,20 @@ impl Keys {
     fn read_terminal() -> Result<Self> {
         // A file of its own, so its non-blocking reads leave the agent's
         // standard input as it was.
-        let file = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK)
-            .open(stdin_terminal()?)
-            .context("open the terminal")?;
-        let previous = settings(&file)?;
+        let name =
+            rustix::termios::ttyname(std::io::stdin(), Vec::new()).context("name the terminal")?;
+        let flags = OFlags::RDONLY | OFlags::NOCTTY | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        let file = File::from(
+            rustix::fs::open(name.as_c_str(), flags, Mode::empty()).context("open the terminal")?,
+        );
+        let previous = rustix::termios::tcgetattr(&file).context("read the terminal's settings")?;
         // SAFETY: the `File` it owns keeps its descriptor open, naming the
         // same terminal, until the `AsyncFd` drops it.
         let terminal = unsafe { AsyncFd::register(file) };
         let terminal = terminal
             .map_err(std::io::Error::from)
             .context("watch the terminal")?;
-        apply(terminal.get_ref(), &key_mode(previous))?;
+        apply(terminal.get_ref(), &key_mode(previous.clone()))?;
         discard_typed(terminal.get_ref());
         Ok(Self { terminal, previous })
     }
@@ -109,60 +109,32 @@ fn key_in(input: &[u8]) -> Option<Key> {
 
 /// `settings` without echo, line editing, signal keys or flow control, so
 /// each key reaches the wrapper as it is typed and shows nothing.
-fn key_mode(mut settings: libc::termios) -> libc::termios {
-    settings.c_lflag &= !(libc::ICANON | libc::ECHO | libc::ISIG | libc::IEXTEN);
-    settings.c_iflag &= !libc::IXON;
-    settings.c_cc[libc::VMIN] = 1;
-    settings.c_cc[libc::VTIME] = 0;
+fn key_mode(mut settings: Termios) -> Termios {
+    (settings.local_modes)
+        .remove(LocalModes::ICANON | LocalModes::ECHO | LocalModes::ISIG | LocalModes::IEXTEN);
+    settings.input_modes.remove(InputModes::IXON);
+    settings.special_codes[SpecialCodeIndex::VMIN] = 1;
+    settings.special_codes[SpecialCodeIndex::VTIME] = 0;
     settings
 }
 
 /// Whether this process's group is the foreground of the terminal on
 /// standard input, which it reads without being stopped.
 fn foreground() -> bool {
-    // SAFETY: tcgetpgrp and getpgrp only inspect this process and stdin.
-    unsafe { libc::tcgetpgrp(libc::STDIN_FILENO) == libc::getpgrp() }
-}
-
-/// The device of the terminal on standard input.
-fn stdin_terminal() -> Result<std::path::PathBuf> {
-    let mut name = [0 as libc::c_char; 256];
-    // SAFETY: ttyname_r writes at most `name.len()` bytes, NUL included.
-    let failed = unsafe { libc::ttyname_r(libc::STDIN_FILENO, name.as_mut_ptr(), name.len()) };
-    if failed != 0 {
-        return Err(std::io::Error::from_raw_os_error(failed)).context("name the terminal");
-    }
-    // SAFETY: ttyname_r succeeded, so `name` holds a NUL-terminated path.
-    let name = unsafe { CStr::from_ptr(name.as_ptr()) };
-    Ok(std::ffi::OsStr::from_bytes(name.to_bytes()).into())
+    rustix::termios::tcgetpgrp(std::io::stdin())
+        .is_ok_and(|group| group == rustix::process::getpgrp())
 }
 
 /// Discard input not yet read, which was typed to the agent before it
 /// stopped, so only keys pressed at the block count.
 fn discard_typed(terminal: &File) {
-    // SAFETY: tcflush only drops the terminal's queued input.
-    unsafe {
-        libc::tcflush(terminal.as_raw_fd(), libc::TCIFLUSH);
-    }
+    let _ = rustix::termios::tcflush(terminal, QueueSelector::IFlush);
 }
 
-fn settings(terminal: &File) -> Result<libc::termios> {
-    let mut settings = std::mem::MaybeUninit::uninit();
-    // SAFETY: tcgetattr initializes settings on success.
-    if unsafe { libc::tcgetattr(terminal.as_raw_fd(), settings.as_mut_ptr()) } != 0 {
-        return Err(std::io::Error::last_os_error()).context("read the terminal's settings");
-    }
-    // SAFETY: tcgetattr succeeded.
-    Ok(unsafe { settings.assume_init() })
-}
-
-fn apply(terminal: &File, settings: &libc::termios) -> Result<()> {
-    // SAFETY: `settings` is a complete termios; TCSANOW neither drains output
-    // nor discards input.
-    if unsafe { libc::tcsetattr(terminal.as_raw_fd(), libc::TCSANOW, settings) } != 0 {
-        return Err(std::io::Error::last_os_error()).context("set the terminal's settings");
-    }
-    Ok(())
+fn apply(terminal: &File, settings: &Termios) -> Result<()> {
+    // TCSANOW neither drains output nor discards input.
+    rustix::termios::tcsetattr(terminal, OptionalActions::Now, settings)
+        .context("set the terminal's settings")
 }
 
 #[cfg(test)]

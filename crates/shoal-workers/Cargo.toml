@@ -15,7 +15,7 @@ anyhow.workspace = true
 base64.workspace = true
 futures-util.workspace = true
 libc.workspace = true
-rustix = { workspace = true, features = ["event"] }
+rustix = { workspace = true, features = ["event", "fs", "process", "termios"] }
 serde.workspace = true
 serde_json.workspace = true
 shoal-client.workspace = true
@@ -32,6 +32,8 @@ tokio = { workspace = true, features = ["macros", "net", "io-std", "io-util", "p
 uuid = { workspace = true, features = ["serde", "v4"] }
 
 [dev-dependencies]
+# The terminal tests open pseudo-terminals.
+rustix = { workspace = true, features = ["pty"] }
 shoal-core = { workspace = true, features = ["test-support"] }
 # The overload tests run the execution wrapper under a daemon.
 shoal-daemon = { workspace = true, features = ["test-support"] }

@@ -17,14 +17,18 @@ fn enter_wakes_ctrl_c_stops_and_other_keys_keep_waiting() {
 
 #[test]
 fn the_key_mode_reads_each_key_unechoed_and_without_signals() {
-    // SAFETY: an all-zero termios is a valid value to transform.
-    let mut settings: libc::termios = unsafe { std::mem::zeroed() };
-    settings.c_lflag = libc::ICANON | libc::ECHO | libc::ISIG | libc::IEXTEN | libc::ECHOE;
-    settings.c_iflag = libc::IXON | libc::ICRNL;
+    let (device, _controller) = crate::execution::tests::terminal::pair();
+    let mut settings = rustix::termios::tcgetattr(&device).unwrap();
+    settings.local_modes = LocalModes::ICANON
+        | LocalModes::ECHO
+        | LocalModes::ISIG
+        | LocalModes::IEXTEN
+        | LocalModes::ECHOE;
+    settings.input_modes = InputModes::IXON | InputModes::ICRNL;
     let keys = key_mode(settings);
-    assert_eq!(keys.c_lflag, libc::ECHOE);
+    assert_eq!(keys.local_modes, LocalModes::ECHOE);
     // Enter still reaches the screen as a newline.
-    assert_eq!(keys.c_iflag, libc::ICRNL);
-    assert_eq!(keys.c_cc[libc::VMIN], 1);
-    assert_eq!(keys.c_cc[libc::VTIME], 0);
+    assert_eq!(keys.input_modes, InputModes::ICRNL);
+    assert_eq!(keys.special_codes[SpecialCodeIndex::VMIN], 1);
+    assert_eq!(keys.special_codes[SpecialCodeIndex::VTIME], 0);
 }
