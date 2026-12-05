@@ -70,11 +70,11 @@ impl Links {
             .await
     }
 
-    /// The activity of `lookup`'s item. The forge failing to read a
-    /// `linked` item leaves an unread snapshot, so a watch reports the
-    /// failure as it reports one of the item's sources; an item named on
-    /// the command line still fails, so a mistyped number does not wait
-    /// silently.
+    /// The activity of `lookup`'s item. Failing to find or read a `linked`
+    /// item's forge leaves an unread snapshot, so a watch reports the
+    /// failure as it reports one of the item's sources, and the machines
+    /// that follow the item hear of it; an item named on the command line
+    /// still fails, so a mistyped number does not wait silently.
     async fn read_item_activity(
         &self,
         account: &Account,
@@ -83,11 +83,7 @@ impl Links {
     ) -> Result<Snapshot> {
         let item = &lookup.item;
         let began = Instant::now();
-        let forge = self.forges.item_forge(item).await?;
-        let read = match forge
-            .item_activity(account, item, lookup.known.as_ref())
-            .await
-        {
+        let read = match self.forge_item_activity(account, lookup).await {
             Err(error) if linked && rate_limited(&error).is_none() => {
                 Ok(Snapshot::unread_item(item.kind(), &error))
             }
@@ -98,6 +94,12 @@ impl Links {
             self.share_read(item, snapshot, began);
         }
         read
+    }
+
+    /// The forge's read of `lookup`'s item, from the forge its URL names.
+    async fn forge_item_activity(&self, account: &Account, lookup: &Lookup) -> Result<Snapshot> {
+        let forge = self.forges.item_forge(&lookup.item).await?;
+        (forge.item_activity(account, &lookup.item, lookup.known.as_ref())).await
     }
 
     /// Tell the user when `error` is a forge's rate limit, and whether it is.
@@ -115,3 +117,6 @@ impl Links {
         true
     }
 }
+
+#[cfg(test)]
+mod tests;
