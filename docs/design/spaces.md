@@ -504,8 +504,8 @@ daemon resolves the rest under the space's settings, `agent.default` for the
 agent. The agent works on the start's issue unless the request gives it an
 issue or a task.
 
-The kind decides only where the space goes: a chat goes in a checkout, a
-workspace's worktree or `root_dir`, and a workspace gets a new worktree. The
+The kind decides only where the space goes: a chat goes in a checkout or
+`root_dir`, and a workspace gets a new worktree. The
 daemon reads the issue the same way for both. Preparing a workspace is the only
 step that depends on the kind.
 

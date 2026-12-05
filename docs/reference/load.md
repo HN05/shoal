@@ -465,7 +465,7 @@ wrappers. The wrappers print what stopped them and how to restore them. The
 stop keeps work and resource leases.
 
 It stops the spaces below each selected one too, workspaces and chats, unless
-`--skip-children`. A chat started `--in` a workspace is not below it.
+`--skip-children`. A space that reads a workspace's worktree is not below it.
 
 Without a space, it takes the current workspace. Otherwise it opens a picker of
 the workspaces and the running chats, which never offers the chat it runs in.

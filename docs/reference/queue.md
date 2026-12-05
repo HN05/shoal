@@ -339,8 +339,7 @@ A start with `--replace`:
 3. queues its own agent.
 
 `--replace` applies only to a start of a workspace's own agent: with `--in`,
-or on a branch or issue the workspace has. A chat in the workspace's worktree
-refuses it. A scoped caller replaces only the agent of a space below its own,
+or on a branch or issue the workspace has. A scoped caller replaces only the agent of a space below its own,
 as it discards one.
 
 A last session, whose agent exited on its own, does not count: the new agent

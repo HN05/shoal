@@ -490,6 +490,61 @@ async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
         .unwrap();
 }
 
+/// A coordinator ends a reading by a space below it of a workspace its
+/// scope does not reach, which it could not grant.
+#[tokio::test]
+async fn a_coordinator_ends_a_child_s_reading_of_a_workspace_outside_its_scope() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let workspace = (manager.create_workspace(&repo.id, "audit".into(), None, None, None))
+        .await
+        .unwrap();
+    let chat = |name: &str, parent: Option<SpaceId>| crate::daemon::chats::NewChat {
+        pooled: None,
+        disposable: false,
+        priority: None,
+        name: name.into(),
+        agent: "claude".into(),
+        mode: "chat".into(),
+        narrowing: control_any_space(Acting::Propose),
+        origin: None,
+        parent,
+    };
+    let repository = || Some(repo.id.clone().into());
+    let lead = manager
+        .spaces
+        .start_new_chat(&*manager, repository(), chat("lead", None));
+    let lead = lead.await.unwrap();
+    let child = chat("child", Some(lead.id.clone()));
+    let child = manager
+        .spaces
+        .start_new_chat(&*manager, repository(), child);
+    let child = child.await.unwrap();
+    let read = [SpaceSelector::id(&workspace.id)];
+    (manager.spaces.read(&*manager, &child.id, &read))
+        .await
+        .unwrap();
+    let token = manager.spaces.chat_scope(&lead.id).await.unwrap();
+    let mut granting = crate::protocol::SpaceMethod::ReadWorktrees {
+        space: SpaceSelector::id(&child.id),
+        reads: read.to_vec(),
+    };
+    let refused = scope::authorize(&manager, Some(&token), &mut granting).await;
+    assert_eq!(outside(refused.map(drop)), Some(vec![workspace.id.clone()]));
+    let mut ending = crate::protocol::SpaceMethod::UnreadWorktrees {
+        space: SpaceSelector::id(&child.id),
+        reads: read.to_vec(),
+    };
+    scope::authorize(&manager, Some(&token), &mut ending)
+        .await
+        .unwrap();
+}
+
 /// The request `result` waits for.
 fn undecided<T>(result: anyhow::Result<T>) -> Box<crate::daemon::approvals::ApprovalRequest> {
     match result.map(drop).unwrap_err().downcast::<Undecided>() {
