@@ -26,7 +26,7 @@ use crate::{
     Hub,
     daemon::Daemon,
     directory, log,
-    streams::{Incoming, Outgoing, Streams},
+    streams::{Answering, Incoming, Outgoing},
     time::UnixTime,
 };
 
@@ -64,17 +64,17 @@ pub(crate) struct Continuation {
 }
 
 impl Hub {
-    /// Take the package `sent` that its machine writes up the duplex stream
-    /// `stream` of `streams`, ending this side of it once the package is
+    /// Take the package `sent` that its machine writes up the call's duplex
+    /// stream `answering`, ending this side of it once the package is
     /// kept whole, or with why not; refused at once while the hub's disk is
     /// low or the directory lists the space under another machine or none.
     pub(crate) async fn keep_package(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         sent: Sent,
-        streams: (&Streams, u64),
+        answering: Answering,
     ) -> Result<()> {
-        let (out, up) = self.accept_package(daemon, &sent, streams).await?;
+        let (out, up) = self.accept_package(daemon, &sent, answering).await?;
         let hub = self.clone();
         tokio::spawn(async move {
             let (kept, operation) = hub.take_package(sent, up).await;
@@ -84,7 +84,7 @@ impl Hub {
         Ok(())
     }
 
-    /// This side of the duplex stream `stream` of `streams` that the
+    /// This side of the call's duplex stream `answering` that the
     /// package `sent` comes up, and what comes up it; refused at once
     /// while the hub's disk is low or the directory lists the space under
     /// another machine or none.
@@ -92,7 +92,7 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         sent: &Sent,
-        (streams, stream): (&Streams, u64),
+        answering: Answering,
     ) -> Result<(Outgoing, Incoming)> {
         self.ensure_package_room(daemon).await?;
         let (member, space) = (sent.member.clone(), sent.space.clone());
@@ -102,7 +102,7 @@ impl Hub {
             "the hub lists space {} under another machine or none",
             sent.space
         );
-        let (out, up) = streams.answering(stream, true);
+        let (out, up) = answering.streams(true);
         Ok((out, up.context("a package comes up a duplex stream")?))
     }
 

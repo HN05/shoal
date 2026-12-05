@@ -62,7 +62,6 @@
     "crates/shoal-core/src/installed/resume.rs REGISTERED",
     "crates/shoal-core/src/sessions/tmux.rs SENT",
     "crates/shoal-hub/src/compression/samples.rs NEXT",
-    "crates/shoal-hub/src/pieces.rs NEXT",
     "crates/shoal-protocol/src/profile.rs UNIT",
     "crates/shoal-workers/src/execution/cancellation.rs CANCELLED",
 ]

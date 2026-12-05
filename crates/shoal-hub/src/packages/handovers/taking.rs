@@ -15,12 +15,12 @@ use crate::{
     Hub,
     daemon::Daemon,
     log,
-    streams::{Outgoing, Streams},
+    streams::{Answering, Outgoing},
 };
 
 impl Hub {
     /// Take the final package `sent` that a machine shutting down writes up the
-    /// duplex stream `stream`, and keep it as [`Self::keep_package`] does. Then
+    /// call's duplex stream `answering`, and keep it as [`Self::keep_package`] does. Then
     /// send its space where [`Self::destination`] says. Writes the destination
     /// on this side of the stream and ends it, for the machine to leave the
     /// space there. Refused at once as `keep_package` refuses.
@@ -28,9 +28,9 @@ impl Hub {
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
         sent: Sent,
-        streams: (&Streams, u64),
+        answering: Answering,
     ) -> Result<()> {
-        let (out, up) = self.accept_package(&**daemon, &sent, streams).await?;
+        let (out, up) = self.accept_package(&**daemon, &sent, answering).await?;
         self.record_leaving(&sent.member, true).await?;
         let (hub, daemon) = (self.clone(), daemon.clone());
         tokio::spawn(async move {

@@ -6,7 +6,6 @@ use crate::{
     packages::handovers::claims::{Connected, record_takeover, taken_from},
     packages::handovers::decide::Event,
     packages::tests::{hub, report, send},
-    test_support::linked,
 };
 
 /// Each space taken over from the laptop.
@@ -120,18 +119,17 @@ async fn the_hub_writes_an_offline_machine_s_package_to_the_machine_that_takes_i
     let hub = hub(&root, "", &["laptop", "desk"]).await;
     report(&hub, "laptop", &["plan"]).await;
     send(&hub, "laptop", "plan", b"the package").await.unwrap();
-    let link = linked();
-    let mut incoming = link.opener.streams().open();
+    let (asked, answering) = crate::streams::exchange();
+    let mut incoming = asked.incoming();
     let space = SpaceId::from("plan".to_owned());
-    let streams = (link.writer.streams(), incoming.number());
     let desk = MemberId::from("desk".to_owned());
-    hub.serve_fetch(&desk, &space, streams).await.unwrap();
+    hub.serve_fetch(&desk, &space, answering).await.unwrap();
     let mut fetched = Vec::new();
     while let Some(bytes) = incoming.next().await.unwrap() {
         fetched.extend(bytes);
     }
     assert_eq!(fetched, b"the package");
     let none = SpaceId::from("fix".to_owned());
-    let (_, streams) = (link.opener.streams().open(), link.writer.streams());
-    assert!(hub.serve_fetch(&desk, &none, (streams, 99)).await.is_err());
+    let (_, answering) = crate::streams::exchange();
+    assert!(hub.serve_fetch(&desk, &none, answering).await.is_err());
 }

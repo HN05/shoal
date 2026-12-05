@@ -58,7 +58,7 @@ impl Hub {
             .context("this machine joined no hub")?
             .membership
             .member;
-        let incoming = calls.stream(|stream| Call::FollowPolls { stream }).await?;
+        let incoming = calls.stream(Call::FollowPolls).await?;
         self.shared_polls.join(own);
         let _leaving = Leaving(&self.shared_polls);
         tokio::select! {

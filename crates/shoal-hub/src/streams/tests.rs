@@ -1,20 +1,51 @@
-use shoal_protocol::hub::link::{Call, Frame, Reply, STREAM_WINDOW};
-use tokio::io::{AsyncReadExt as _, BufReader};
+use std::sync::Arc;
 
-use super::{Incoming, Outgoing};
+use shoal_protocol::hub::link::{Call, Reply};
+use tokio::sync::mpsc;
+
+use super::{Answering, Incoming, Outgoing, pair, relay};
 use crate::{
     compression::tests::noise,
-    test_support::{Linked, linked},
-    transport::{Channel, tests::bulky},
+    session::{Calls, Side, open, serve},
 };
 
-impl Linked {
-    /// A new duplex stream: the opener's ends, then the other side's.
-    fn duplex(&self) -> ((Incoming, Outgoing), (Incoming, Outgoing)) {
-        let (down, up) = self.opener.streams().open_duplex();
-        let (to_opener, from_opener) = self.writer.streams().answering(down.number(), true);
-        ((down, up), (from_opener.unwrap(), to_opener))
-    }
+/// The answering side's ends of the streams a link's calls asked for.
+type Answered = (Outgoing, Option<Incoming>);
+
+/// A link over memory whose hub answers [`Call::FollowAlerts`] with a
+/// stream, and [`Call::Stay`] with a duplex one, whose ends come on the
+/// receiver; and the member's calls.
+fn linked() -> (Arc<Calls>, mpsc::UnboundedReceiver<Answered>) {
+    let (member, hub) = tokio::io::duplex(1 << 16);
+    let (calls, served) = open(member, Side::Member, "the hub");
+    let serving = calls.clone();
+    tokio::spawn(async move {
+        let answer = |_, _: Answering| std::future::ready((Reply::Left, ()));
+        let pending = std::future::pending();
+        serve(served, &serving, &Default::default(), answer, pending).await
+    });
+    let (hub_calls, served) = open(hub, Side::Hub, "the member");
+    let (answered, ends) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        let answer = |call, answering: Answering| {
+            let reply = match call {
+                Call::FollowAlerts => Some(answering.streams(false)),
+                Call::Stay => Some(answering.streams(true)),
+                _ => None,
+            };
+            let reply = match reply {
+                Some(ends) => {
+                    let _ = answered.send(ends);
+                    Reply::Streaming
+                }
+                None => Reply::Left,
+            };
+            std::future::ready((reply, ()))
+        };
+        let pending = std::future::pending();
+        serve(served, &hub_calls, &Default::default(), answer, pending).await
+    });
+    (calls, ends)
 }
 
 /// Everything `incoming` brings until it ends.
@@ -28,100 +59,63 @@ async fn read_all(incoming: &mut Incoming) -> Vec<u8> {
 
 #[tokio::test]
 async fn a_stalled_stream_holds_up_neither_calls_nor_other_streams() {
-    let link = linked();
-    let (mut stalled, mut stalled_writer) = link.stream();
-    let (mut other, other_writer) = link.stream();
-    let more_than_its_credit = noise(STREAM_WINDOW as usize * 2);
-    let write = tokio::spawn(async move {
-        stalled_writer.write(&more_than_its_credit).await.unwrap();
-        stalled_writer.end(None).await;
-    });
-    let writing = tokio::spawn(async move {
-        let mut other_writer = other_writer;
-        other_writer.write(b"other bytes").await.unwrap();
+    let (calls, mut ends) = linked();
+    let _stalled = calls.stream(Call::FollowAlerts).await.unwrap();
+    let (mut stalled_writer, _) = ends.recv().await.unwrap();
+    let flooding = tokio::spawn(async move { stalled_writer.write(&noise(4 << 20)).await });
+    let mut other = calls.stream(Call::FollowAlerts).await.unwrap();
+    let (mut other_writer, _) = ends.recv().await.unwrap();
+    let bytes = noise(1 << 20);
+    let written = bytes.clone();
+    // Past a stream's first window, so it goes as it is read.
+    tokio::spawn(async move {
+        other_writer.write(&written).await.unwrap();
         other_writer.end(None).await;
     });
-    assert_eq!(read_all(&mut other).await, b"other bytes");
-    writing.await.unwrap();
-    assert!(matches!(
-        link.opener.call(Call::Members).await.unwrap(),
-        Reply::Left
-    ));
-    assert!(!write.is_finished());
-    // Read, the stalled stream goes on to its end.
-    assert_eq!(
-        read_all(&mut stalled).await.len(),
-        STREAM_WINDOW as usize * 2
+    assert!(
+        read_all(&mut other).await == bytes,
+        "the other stream changed"
     );
-    write.await.unwrap();
+    let reply = calls.call(Call::Leave).await.unwrap();
+    assert!(matches!(reply, Reply::Left), "{reply:?}");
+    assert!(!flooding.is_finished());
 }
 
 #[tokio::test]
-async fn a_duplex_stream_carries_each_side_s_bytes_under_its_own_credit() {
-    let link = linked();
-    let ((mut down, mut up), (mut from_opener, mut to_opener)) = link.duplex();
-    // The other side stalls on what the opener sends past its credit,
-    // while its own bytes still reach the opener.
-    let more_than_its_credit = noise(STREAM_WINDOW as usize * 2);
-    let sending = tokio::spawn(async move {
-        up.write(&more_than_its_credit).await.unwrap();
-        up.end(None).await;
-    });
-    to_opener.write(b"from the demo").await.unwrap();
-    to_opener.end(None).await;
-    assert_eq!(read_all(&mut down).await, b"from the demo");
-    assert!(matches!(
-        link.writer.call(Call::Members).await.unwrap(),
-        Reply::Left
-    ));
-    assert!(!sending.is_finished());
-    assert_eq!(
-        read_all(&mut from_opener).await.len(),
-        STREAM_WINDOW as usize * 2
-    );
-    sending.await.unwrap();
-}
-
-#[tokio::test]
-async fn a_duplex_stream_s_numbers_name_no_stream_the_other_side_opened() {
-    let link = linked();
-    // Both sides open their first stream, each numbered 1.
-    let ((down, mut up), (mut from_opener, _to_opener)) = link.duplex();
-    let mut theirs = link.writer.streams().open();
-    let (mut writing_theirs, _) = link.opener.streams().answering(theirs.number(), false);
-    assert_eq!(down.number(), theirs.number());
+async fn a_duplex_stream_carries_each_side_s_bytes_to_the_other() {
+    let (calls, mut ends) = linked();
+    let (mut down, mut up) = calls.duplex(Call::Stay).await.unwrap();
+    let (mut to_caller, from_caller) = ends.recv().await.unwrap();
+    let mut from_caller = from_caller.unwrap();
     up.write(b"up").await.unwrap();
-    writing_theirs.write(b"theirs").await.unwrap();
-    assert_eq!(from_opener.next().await.unwrap().unwrap(), b"up");
-    assert_eq!(theirs.next().await.unwrap().unwrap(), b"theirs");
-    // Closing the other side's stream leaves the opener's writing.
-    drop(theirs);
-    writing_theirs.closed().await;
-    up.write(b"still read").await.unwrap();
-    assert_eq!(from_opener.next().await.unwrap().unwrap(), b"still read");
+    up.end(None).await;
+    assert_eq!(read_all(&mut from_caller).await, b"up");
+    to_caller.write(b"down").await.unwrap();
+    // Its end waits until the caller dropped the stream.
+    let ended = tokio::spawn(to_caller.end(None));
+    assert_eq!(read_all(&mut down).await, b"down");
+    drop((down, from_caller));
+    ended.await.unwrap();
 }
 
 #[tokio::test]
-async fn credit_counts_a_chunk_s_bytes_as_they_cross_the_link() {
-    let link = linked();
-    let (mut incoming, mut outgoing) = link.stream();
-    // Compressed, these come to far less than the window, so they all go
-    // before the reader takes any.
-    let compressible = vec![7; STREAM_WINDOW as usize * 4];
-    outgoing.write(&compressible).await.unwrap();
-    outgoing.end(None).await;
-    assert_eq!(read_all(&mut incoming).await, compressible);
+async fn a_reader_that_stops_stops_its_writer() {
+    let (calls, mut ends) = linked();
+    let incoming = calls.stream(Call::FollowAlerts).await.unwrap();
+    let (mut outgoing, _) = ends.recv().await.unwrap();
+    drop(incoming);
+    outgoing.closed().await;
+    assert!(outgoing.write(b"unread").await.is_err());
 }
 
 #[tokio::test]
 async fn a_relay_passes_each_chunk_on_whole() {
-    let (from, to) = (linked(), linked());
-    let (mut reader, relayed) = to.stream();
-    let (incoming, mut writer) = from.stream();
-    tokio::spawn(super::relay(incoming, relayed));
-    // A chunk that compresses, and others that do not, past the window.
+    let (mut reader, relayed) = pair();
+    let (incoming, mut writer) = pair();
+    tokio::spawn(relay(incoming, relayed));
+    // A chunk that compresses, and others that do not.
     let mut bytes = vec![7; 1000];
-    bytes.extend(noise(STREAM_WINDOW as usize * 2));
+    bytes.extend(noise(1 << 20));
     let written = bytes.clone();
     tokio::spawn(async move {
         writer.write(&written).await.unwrap();
@@ -134,103 +128,153 @@ async fn a_relay_passes_each_chunk_on_whole() {
 }
 
 #[tokio::test]
-async fn a_reader_that_stops_stops_its_writer() {
-    let link = linked();
-    let (incoming, mut outgoing) = link.stream();
-    drop(incoming);
-    outgoing.closed().await;
-    assert!(outgoing.write(b"unread").await.is_err());
-}
-
-#[tokio::test]
 async fn a_writer_that_fails_ends_its_stream_with_the_error() {
-    let link = linked();
-    let (mut incoming, mut outgoing) = link.stream();
+    let (mut incoming, mut outgoing) = pair();
     outgoing.write(b"partial").await.unwrap();
-    outgoing
-        .end(Some("the session's machine left".into()))
-        .await;
+    tokio::spawn(outgoing.end(Some("the session's machine left".into())));
     assert_eq!(incoming.next().await.unwrap().unwrap(), b"partial");
     let error = incoming.next().await.unwrap_err().to_string();
     assert!(error.contains("machine left"), "{error}");
 }
 
 #[tokio::test]
-async fn bytes_past_a_stream_s_credit_fail_the_link() {
-    let link = linked();
-    let (incoming, _outgoing) = link.stream();
-    let past = Frame::Data {
-        stream: incoming.number(),
-        data: vec![0; STREAM_WINDOW as usize + 1],
-        up: false,
-        compressed: false,
-    };
-    assert!(link.opener.streams().take(&past).is_err());
-}
-
-/// Fill `channel`'s send queue behind a frame its writer holds half
-/// written, once the other side, `theirs`, read the frame's first byte,
-/// which shows the writer took it. Returns that byte.
-async fn saturate(channel: &Channel, theirs: &mut tokio::io::DuplexStream) -> u8 {
-    channel.sender().send(&bulky()).await.unwrap();
-    let first = theirs.read_u8().await.unwrap();
-    while channel.sender().try_send(&bulky()).is_ok() {}
-    first
-}
-
-/// The data frame of `bytes` on the stream `stream`.
-fn data(stream: u64, bytes: &[u8]) -> Frame {
-    Frame::Data {
-        stream,
-        data: bytes.to_vec(),
-        up: false,
-        compressed: false,
-    }
+async fn a_writer_dropped_before_its_end_fails_its_stream() {
+    let (mut incoming, mut outgoing) = pair();
+    outgoing.write(b"partial").await.unwrap();
+    drop(outgoing);
+    assert_eq!(incoming.next().await.unwrap().unwrap(), b"partial");
+    let error = incoming.next().await.unwrap_err().to_string();
+    assert!(error.contains("its writer stopped"), "{error}");
 }
 
 #[tokio::test]
-async fn a_read_cancelled_while_the_link_is_saturated_loses_nothing() {
-    let (ours, mut theirs) = tokio::io::duplex(64);
-    let (read, write) = tokio::io::split(ours);
-    let channel = Channel::stream(BufReader::new(read), write);
-    let streams = super::Streams::new(channel.sender());
-    let mut incoming = streams.open();
-    let first = vec![1; STREAM_WINDOW as usize / 2];
-    streams.take(&data(incoming.number(), &first)).unwrap();
-    assert_eq!(incoming.next().await.unwrap().unwrap(), first);
-    let second = vec![2; 10];
-    streams.take(&data(incoming.number(), &second)).unwrap();
-    // The read owes credit it cannot send yet; cancelled, it keeps both.
-    saturate(&channel, &mut theirs).await;
+async fn a_duplex_writer_dropped_before_its_end_fails_what_the_other_side_reads() {
+    let (calls, mut ends) = linked();
+    let (mut down, up) = calls.duplex(Call::Stay).await.unwrap();
+    let (to_caller, from_caller) = ends.recv().await.unwrap();
+    let mut from_caller = from_caller.unwrap();
+    // Each side still reads the other direction, which keeps the stream open.
+    drop(up);
+    let error = from_caller.next().await.unwrap_err().to_string();
+    assert!(error.contains("its writer stopped"), "{error}");
+    drop(to_caller);
+    let error = down.next().await.unwrap_err().to_string();
+    assert!(error.contains("its writer stopped"), "{error}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_duplex_answer_whose_end_cannot_go_resets_its_stream() {
+    let (asked, answering) = super::exchange();
+    let (mut outgoing, _from_caller) = answering.streams(true);
+    let (mut down, _up) = asked.duplex();
+    // A chunk's frame that fills what the stream over memory holds, so its
+    // end cannot go until the caller reads.
+    let bytes = noise((1 << 16) - 5);
+    outgoing.write(&bytes).await.unwrap();
+    outgoing.end(None).await;
+    assert_eq!(down.next().await.unwrap().unwrap(), bytes);
+    let error = down.next().await.unwrap_err().to_string();
+    assert!(error.contains("dropped"), "{error}");
+}
+
+#[tokio::test]
+async fn a_writer_cancelled_partway_through_a_frame_resets_its_stream() {
+    let (mut incoming, mut outgoing) = pair();
+    let bytes = noise(1 << 20);
     tokio::select! {
         biased;
-        read = incoming.next() => panic!("read past a full queue: {read:?}"),
+        _ = outgoing.write(&bytes) => panic!("wrote more than the stream holds unread"),
         () = tokio::task::yield_now() => {}
     }
-    tokio::spawn(async move { tokio::io::copy(&mut theirs, &mut tokio::io::sink()).await });
-    assert_eq!(incoming.next().await.unwrap().unwrap(), second);
+    drop(outgoing);
+    let error = loop {
+        match incoming.next().await {
+            Ok(Some(_)) => continue,
+            Ok(None) => panic!("the stream ended as written whole"),
+            Err(error) => break error.to_string(),
+        }
+    };
+    assert!(error.contains("dropped"), "{error}");
 }
 
 #[tokio::test]
-async fn a_reader_dropped_while_the_link_is_saturated_still_closes_its_stream() {
-    let (ours, mut theirs) = tokio::io::duplex(64);
-    let (read, write) = tokio::io::split(ours);
-    let channel = Channel::stream(BufReader::new(read), write);
-    let streams = super::Streams::new(channel.sender());
-    let incoming = streams.open();
-    let stream = incoming.number();
-    let first = saturate(&channel, &mut theirs).await;
-    drop(incoming);
-    let mut length = [first, 0, 0, 0];
-    theirs.read_exact(&mut length[1..]).await.unwrap();
-    let mut rest = vec![0; u32::from_be_bytes(length) as usize];
-    theirs.read_exact(&mut rest).await.unwrap();
-    let (read, write) = tokio::io::split(theirs);
-    let mut theirs = Channel::stream(BufReader::new(read), write);
-    while let Some(frame) = theirs.receive::<Frame>().await.unwrap() {
-        if matches!(frame, Frame::Close { stream: closed, up: false } if closed == stream) {
-            return;
-        }
+async fn an_end_after_a_write_cancelled_partway_resets_its_stream() {
+    let (mut incoming, mut outgoing) = pair();
+    let bytes = noise(1 << 20);
+    tokio::select! {
+        biased;
+        _ = outgoing.write(&bytes) => panic!("wrote more than the stream holds unread"),
+        () = tokio::task::yield_now() => {}
     }
-    panic!("the link ended without closing stream {stream}");
+    outgoing.end(None).await;
+    let error = incoming.next().await.unwrap_err().to_string();
+    assert!(error.contains("dropped"), "{error}");
+}
+
+#[tokio::test]
+async fn a_duplex_reader_dropped_before_its_end_holds_up_no_writer() {
+    let (calls, mut ends) = linked();
+    let (down, mut up) = calls.duplex(Call::Stay).await.unwrap();
+    let (mut to_caller, from_caller) = ends.recv().await.unwrap();
+    // Each side drops what it reads, and writes past a stream's window
+    // while its writer keeps the stream open.
+    drop((down, from_caller));
+    up.write(&noise(1 << 20)).await.unwrap();
+    to_caller.write(&noise(1 << 20)).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_caller_that_ended_its_side_and_dropped_its_reader_is_gone() {
+    let (calls, mut ends) = linked();
+    let (down, up) = calls.duplex(Call::Stay).await.unwrap();
+    let (_to_caller, from_caller) = ends.recv().await.unwrap();
+    let mut from_caller = from_caller.unwrap();
+    up.end(None).await;
+    drop(down);
+    assert!(from_caller.next().await.unwrap().is_none());
+    tokio::time::timeout(HANG, from_caller.gone())
+        .await
+        .unwrap();
+}
+
+/// How long a test waits for what must come, as a guard against a hang.
+const HANG: std::time::Duration = std::time::Duration::from_secs(60);
+
+#[tokio::test(start_paused = true)]
+async fn an_end_cancelled_partway_resets_its_stream() {
+    let (asked, answering) = super::exchange();
+    let (mut outgoing, _from_caller) = answering.streams(true);
+    let (mut down, _up) = asked.duplex();
+    // A chunk's frame that fills what the stream over memory holds, so its
+    // end cannot go until the caller reads.
+    let bytes = noise((1 << 16) - 5);
+    outgoing.write(&bytes).await.unwrap();
+    tokio::select! {
+        biased;
+        () = outgoing.end(None) => panic!("an end went that the stream cannot hold"),
+        () = tokio::task::yield_now() => {}
+    }
+    assert_eq!(down.next().await.unwrap().unwrap(), bytes);
+    let error = down.next().await.unwrap_err().to_string();
+    assert!(error.contains("dropped"), "{error}");
+}
+
+#[tokio::test]
+async fn a_duplex_relay_ends_once_its_caller_ended_its_side_and_left() {
+    // The caller's stream through the hub, and the hub's to the machine
+    // that answers, which writes nothing.
+    let (caller, hub_answering) = super::exchange();
+    let (down, up) = caller.duplex();
+    let (to_caller, from_caller) = hub_answering.streams(true);
+    let (hub_asking, answerer) = super::exchange();
+    let (from_answerer, to_answerer) = hub_asking.duplex();
+    let (_idle, _answerer_reads) = answerer.streams(true);
+    let downstream = tokio::spawn(relay(from_answerer, to_caller));
+    tokio::spawn(relay(from_caller.unwrap(), to_answerer));
+    up.end(None).await;
+    drop(down);
+    tokio::time::timeout(HANG, downstream)
+        .await
+        .unwrap()
+        .unwrap();
 }

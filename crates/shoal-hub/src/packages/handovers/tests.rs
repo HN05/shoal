@@ -18,9 +18,6 @@ use crate::{
     packages::tests::{decision, hub, kept, report},
     packages::{Continuation, Sent},
     stand_in::{self, HANG, StandIn},
-    streams::Incoming,
-    streams::Outgoing,
-    test_support::linked,
     time::UnixTime,
 };
 
@@ -53,8 +50,8 @@ fn space(id: &str) -> SpaceId {
 /// What the hub writes back as the laptop hands its space `space` over
 /// with the package `bytes`, and how it ends the stream.
 async fn hand_over(hub: &Arc<Hub>, space: &str, bytes: &[u8]) -> (Vec<u8>, Result<()>) {
-    let link = linked();
-    let (mut answer, mut package): (Incoming, Outgoing) = link.opener.streams().open_duplex();
+    let (asked, answering) = crate::streams::exchange();
+    let (mut answer, mut package) = asked.duplex();
     let sent = Sent {
         member: member("laptop"),
         space: SpaceId::from(space.to_owned()),
@@ -65,9 +62,8 @@ async fn hand_over(hub: &Arc<Hub>, space: &str, bytes: &[u8]) -> (Vec<u8>, Resul
         },
         handed_over: true,
     };
-    let streams = (link.writer.streams(), answer.number());
     let daemon: Arc<dyn Daemon> = Arc::new(StandIn::default());
-    hub.take_handover(&daemon, sent, streams).await.unwrap();
+    hub.take_handover(&daemon, sent, answering).await.unwrap();
     package.write(bytes).await.unwrap();
     package.end(None).await;
     let mut written = Vec::new();

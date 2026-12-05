@@ -1,6 +1,7 @@
-//! A link's transport: its frames as WebSocket messages, or as frames of a
-//! byte stream. Each direction runs in a task of its own, so waiting for a
-//! frame never holds up sending one.
+//! A link's transport: its handshake's frames, then its sealed records, as
+//! WebSocket messages, or as frames of a byte stream. Each direction runs
+//! in a task of its own, so waiting for a frame never holds up sending
+//! one.
 //!
 //! A frame is MessagePack, compressed as [`binary`] says, sealed once the
 //! channel is, and goes as binary. The frames a side of another release
@@ -19,14 +20,16 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 use crate::sealing::{Keys, Opener, Sealer};
 
-/// The largest frame either side takes.
-const MAX_FRAME: usize = 16 << 20;
+/// The largest handshake frame either side takes, once decompressed.
+const MAX_FRAME: usize = 1 << 20;
 
 /// The largest frame the transport carries: a sealed record.
 const MAX_CARRIED: usize = records::RECORD + ring::aead::MAX_TAG_LEN;
 
-/// Frames waiting to be sent before a sender waits.
-const QUEUED: usize = 64;
+/// Frames and records waiting to be sent before a sender waits: few, so
+/// that what the link multiplexes waits in its streams, where it can
+/// interleave, rather than here.
+const QUEUED: usize = 4;
 
 /// How long closing a channel waits for its queued frames to go.
 const CLOSE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -55,12 +58,9 @@ struct Encoded {
 }
 
 impl Encoded {
-    /// `frame`, compressed unless it carries a stream's chunk, which
-    /// compressed itself so that the hub relays it as it came.
     fn binary(frame: &Frame) -> Result<Self> {
-        let compress = !matches!(frame, Frame::Data { .. });
         Ok(Self {
-            binary: binary::encode(frame, compress)?,
+            binary: binary::encode(frame, true)?,
             json: None,
         })
     }
@@ -128,58 +128,6 @@ impl Drop for Reader {
     }
 }
 
-/// What sends frames on a [`Channel`], which tasks other than its reader
-/// hold.
-#[derive(Clone)]
-pub struct Sender(mpsc::Sender<Out>);
-
-impl Sender {
-    pub async fn send(&self, frame: &Frame) -> Result<()> {
-        self.queue(Encoded::binary(frame)?, None).await
-    }
-
-    /// Send `frame` as JSON text, which a side of another release reads,
-    /// unless the channel is sealed by the time it goes.
-    pub async fn send_json(&self, frame: &impl Serialize) -> Result<()> {
-        self.queue(Encoded::readable(frame)?, None).await
-    }
-
-    /// Queue `frame` unless the queue is full, as it stays once the other
-    /// side stopped reading, so a loop that sends it never waits.
-    pub fn try_send(&self, frame: &Frame) -> Result<()> {
-        let out = Out::Frame {
-            frame: Encoded::binary(frame)?,
-            written: None,
-        };
-        self.0.try_send(out).map_err(|error| match error {
-            mpsc::error::TrySendError::Full(_) => anyhow!("the other side stopped reading"),
-            mpsc::error::TrySendError::Closed(_) => anyhow!("the link closed"),
-        })
-    }
-
-    /// Send `frame` and return once it is written to the transport. Fails once
-    /// the other side has read nothing for [`SILENCE`], whether the frame waited
-    /// to be queued or to be written.
-    pub async fn send_written(&self, frame: &Frame) -> Result<()> {
-        let written = async {
-            let (written, wrote) = oneshot::channel();
-            self.queue(Encoded::binary(frame)?, Some(written)).await?;
-            wrote
-                .await
-                .map_err(|_| anyhow!("the link closed before the frame went"))
-        };
-        match tokio::time::timeout(SILENCE, written).await {
-            Ok(written) => written,
-            Err(_) => bail!("the other side read nothing for {}s", SILENCE.as_secs()),
-        }
-    }
-
-    async fn queue(&self, frame: Encoded, written: Option<oneshot::Sender<()>>) -> Result<()> {
-        let out = Out::Frame { frame, written };
-        (self.0.send(out).await).map_err(|_| anyhow!("the link closed"))
-    }
-}
-
 impl Channel {
     /// A channel whose frames `read` passes on as it receives them, and
     /// `wire` writes.
@@ -199,16 +147,36 @@ impl Channel {
         }
     }
 
-    pub fn sender(&self) -> Sender {
-        Sender(self.outgoing.clone())
-    }
-
     pub async fn send(&self, frame: &Frame) -> Result<()> {
-        self.sender().send(frame).await
+        self.queue(Encoded::binary(frame)?, None).await
     }
 
+    /// Send `frame` and return once it is written to the transport. Fails
+    /// once the other side has read nothing for [`SILENCE`], whether the
+    /// frame waited to be queued or to be written.
+    pub async fn send_written(&self, frame: &Frame) -> Result<()> {
+        let written = async {
+            let (written, wrote) = oneshot::channel();
+            self.queue(Encoded::binary(frame)?, Some(written)).await?;
+            wrote
+                .await
+                .map_err(|_| anyhow!("the link closed before the frame went"))
+        };
+        match tokio::time::timeout(SILENCE, written).await {
+            Ok(written) => written,
+            Err(_) => bail!("the other side read nothing for {}s", SILENCE.as_secs()),
+        }
+    }
+
+    /// Send `frame` as JSON text, which a side of another release reads,
+    /// unless the channel is sealed by the time it goes.
     pub async fn send_json(&self, frame: &impl Serialize) -> Result<()> {
-        self.sender().send_json(frame).await
+        self.queue(Encoded::readable(frame)?, None).await
+    }
+
+    async fn queue(&self, frame: Encoded, written: Option<oneshot::Sender<()>>) -> Result<()> {
+        let out = Out::Frame { frame, written };
+        (self.outgoing.send(out).await).map_err(|_| anyhow!("the link closed"))
     }
 
     /// Seal the frames sent after those already queued, and open those
@@ -220,7 +188,7 @@ impl Channel {
             .map_err(|_| anyhow!("the link closed"))
     }
 
-    /// Send `frame` as [`Sender::send_json`] does, then close the channel
+    /// Send `frame` as [`Self::send_json`] does, then close the channel
     /// once it went, or the other side stopped reading.
     pub async fn close_with(self, frame: &impl Serialize) {
         let _ = self.send_json(frame).await;
@@ -296,8 +264,8 @@ trait Wire: Send + 'static {
 }
 
 /// Write each frame and record `to_send` passes to `wire`, until the
-/// channel closes or a write fails. Seals frames once it receives a sealer,
-/// and tells each waiting sender once its frame is written.
+/// channel closes or a write fails. Seals frames once it receives a
+/// sealer, and tells each waiting sender once its frame is written.
 async fn write_frames(mut wire: impl Wire, mut to_send: mpsc::Receiver<Out>) {
     let mut sealer = None;
     while let Some(out) = to_send.recv().await {

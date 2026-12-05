@@ -7,7 +7,7 @@ async fn frames(bytes: &[u8]) -> (Vec<Payload>, Option<String>) {
     let mut reader = bytes;
     let mut frames = Vec::new();
     loop {
-        match read_frame(&mut reader, MAX_CARRIED).await {
+        match read_frame(&mut reader).await {
             Ok(Some(frame)) => frames.push(frame),
             Ok(None) => return (frames, None),
             Err(error) => return (frames, Some(format!("{error:#}"))),

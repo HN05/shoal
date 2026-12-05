@@ -11,7 +11,7 @@ use shoal_protocol::hub::{
 use shoal_protocol::protocol::{LaunchMethod, Operation};
 use tokio::sync::OwnedRwLockReadGuard;
 
-use super::{queue::Held, session::Calls, streams::Streams};
+use super::{queue::Held, session::Calls, streams::Answering};
 use crate::{
     Hub,
     daemon::Daemon,
@@ -66,8 +66,8 @@ impl Hub {
     }
 
     /// Answer `request`, which the member `from` forwards to the machine
-    /// `machine` and whose answer goes on, on `from`'s stream `stream` of
-    /// `streams`: the hub's own machine writes it there, and any other's
+    /// `machine` and whose answer goes on, on the stream of `from`'s call,
+    /// `answering`: the hub's own machine writes it there, and any other's
     /// comes from its link and is relayed, with what `from` writes on a
     /// duplex stream relayed the other way. A device's goes as the user's,
     /// whatever it vouches.
@@ -77,14 +77,13 @@ impl Hub {
         from: &Member,
         machine: &MemberId,
         mut request: Forwarded,
-        (streams, stream): (&Streams, u64),
+        answering: Answering,
     ) -> Result<Reply> {
         if from.kind == MemberKind::Device {
             from_device(&mut request)?;
         }
         let machine = self.hub_machine(&**daemon, machine).await?;
-        self.stream_to(daemon, &machine, request, (streams, stream))
-            .await
+        self.stream_to(daemon, &machine, request, answering).await
     }
 
     /// Send `request` from the member `from` to `machine` with `delivery`.
@@ -106,22 +105,22 @@ impl Hub {
             .await
     }
 
-    /// Have `machine` answer `request` on the stream `stream` of `streams`.
+    /// Have `machine` answer `request` on the call's stream `answering`.
     async fn stream_to(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
         machine: &Member,
         request: Forwarded,
-        (streams, stream): (&Streams, u64),
+        answering: Answering,
     ) -> Result<Reply> {
         if machine.hub {
-            self.serve_streamed(daemon, request, (streams, stream))?;
+            self.serve_streamed(daemon, request, answering)?;
             return Ok(Reply::Streaming);
         }
         let Some(calls) = self.links.calls(&machine.id) else {
             return Err(offline(machine).into());
         };
-        relay_stream(&calls, request, (streams, stream)).await?;
+        relay_stream(&calls, request, answering).await?;
         Ok(Reply::Streaming)
     }
 
@@ -270,7 +269,7 @@ impl Hub {
         self: Arc<Self>,
         daemon: Arc<dyn Daemon>,
         call: Call,
-        calls: Arc<Calls>,
+        (calls, answering): (Arc<Calls>, Answering),
     ) -> (Reply, Option<OwnedRwLockReadGuard<()>>) {
         let Some(operation) = self.gates.operation_unless_exiting().await else {
             let message = "this machine's daemon is restarting; try again once it is back";
@@ -280,9 +279,7 @@ impl Hub {
             return (reply, None);
         };
         let answered = match call {
-            // Written on the hub's stream, whose number only its link knows.
-            Call::ServeStream { request, stream } => {
-                let answering = (calls.streams(), stream);
+            Call::ServeStream { request } => {
                 (self.serve_streamed(&daemon, request, answering)).map(|()| Reply::Streaming)
             }
             Call::Shared { copies } => {
@@ -348,20 +345,16 @@ fn launch_machine(
 }
 
 /// Ask the machine whose link `calls` serves for the stream that answers
-/// `request`, and relay it to the caller's stream `stream`. On a duplex
+/// `request`, and relay it to the caller's stream `answering`. On a duplex
 /// stream, what the caller writes is relayed back.
-async fn relay_stream(
-    calls: &Calls,
-    request: Forwarded,
-    (streams, stream): (&Streams, u64),
-) -> Result<()> {
+async fn relay_stream(calls: &Calls, request: Forwarded, answering: Answering) -> Result<()> {
     let duplex = super::serving::duplex(&request)?;
-    let call = |stream| Call::ServeStream { request, stream };
+    let call = Call::ServeStream { request };
     let (incoming, up) = match duplex {
         true => (calls.duplex(call).await).map(|(incoming, up)| (incoming, Some(up)))?,
         false => (calls.stream(call).await?, None),
     };
-    let (out, from_caller) = streams.answering(stream, duplex);
+    let (out, from_caller) = answering.streams(duplex);
     tokio::spawn(super::streams::relay(incoming, out));
     if let (Some(from_caller), Some(up)) = (from_caller, up) {
         tokio::spawn(super::streams::relay(from_caller, up));

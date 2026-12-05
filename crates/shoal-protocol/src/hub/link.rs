@@ -19,18 +19,20 @@
 //! is the channel's number in 4 bytes, then the frame's in 8, each
 //! big-endian. HKDF-SHA256 derives its key from the X25519 shared secret,
 //! with the member's nonce then the hub's as salt and [`MEMBER_TO_HUB`] or
-//! [`HUB_TO_MEMBER`] as info. A message too large for one frame goes as
-//! [`Frame::Piece`]s of its MessagePack. Stream bytes and other byte fields
-//! go as MessagePack binary, through `serde_bytes`.
+//! [`HUB_TO_MEMBER`] as info.
 //!
-//! The side that opens a byte stream names it by a number of its own and
-//! reads it. The writer sends [`Frame::Data`] and ends with [`Frame::End`].
-//! It sends at most [`STREAM_WINDOW`] bytes of data, as they cross the link,
-//! before the reader's first [`Frame::Credit`], and from then on no more
-//! than the credit granted in all. A reader that stops reading sends
-//! [`Frame::Close`]. A duplex stream carries the opener's bytes too, with
-//! credit of its own; frames about them say `up` and still name the stream
-//! by the opener's number.
+//! After the welcome, each side's sealed frames carry a byte stream, of at
+//! most 64 KiB per frame, which yamux multiplexes. Each [`Call`] goes on a
+//! yamux stream its caller opens, followed on the same stream by its
+//! [`Reply`] and, for a streaming call, the answer's bytes; a duplex
+//! call's bytes from the caller follow the call. Inside a yamux stream,
+//! each frame is its length in 4 bytes, big-endian, then a byte that says
+//! what it is, 0 a message, 1 a chunk of a stream's bytes or 2 the end of
+//! what one side writes, with 0x80 set when its bytes are compressed with
+//! zstd against the dictionary built into the binary, then its bytes. A
+//! message is the MessagePack of a call or reply, as `crate::encoding`
+//! writes it, and an end holds why its writer failed, if it did. Byte
+//! fields go as MessagePack binary, through `serde_bytes`.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
@@ -62,11 +64,8 @@ pub const HUB_TO_MEMBER: &[u8] = b"shoal hub link: hub to member";
 pub const PATH: &str = "/hub";
 
 /// How long a side waits without a frame from the other before it takes the
-/// link for lost; each side sends [`Frame::Ping`] at a third of it.
+/// link for lost; each side calls [`Call::Ping`] at a third of it.
 pub const SILENCE: std::time::Duration = std::time::Duration::from_secs(90);
-
-/// The bytes a stream's writer may send before the reader grants credit.
-pub const STREAM_WINDOW: u64 = 256 << 10;
 
 /// The method of a request that opens a link on the daemon's socket. The hub
 /// reads the hello it carries only after checking the request's protocol, so
@@ -158,7 +157,7 @@ pub struct Joining {
     pub key: PublicKey,
 }
 
-/// One message after the hello.
+/// One message of the handshake after the hello.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Frame {
@@ -188,64 +187,6 @@ pub enum Frame {
     /// The hub refused the link, which it then closes. Its spelling stays,
     /// so a member of another release reads it.
     Refused(Refusal),
-    Call {
-        id: u64,
-        call: Call,
-    },
-    Reply {
-        id: u64,
-        reply: Reply,
-    },
-    /// A piece of a call or reply too large for one frame: the next run of
-    /// the message `id`'s MessagePack, which the pieces after it continue
-    /// while `more`.
-    Piece {
-        id: u64,
-        #[serde(with = "serde_bytes")]
-        #[schemars(with = "Vec<u8>")]
-        data: Vec<u8>,
-        more: bool,
-    },
-    /// The next bytes of the stream `stream`, for the side that opened it,
-    /// or `up` from it, no more than its credit allows. `compressed` says
-    /// whether `data` is those bytes compressed with zstd against the link's
-    /// dictionary.
-    Data {
-        stream: u64,
-        #[serde(with = "serde_bytes")]
-        #[schemars(with = "Vec<u8>")]
-        data: Vec<u8>,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        up: bool,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        compressed: bool,
-    },
-    /// The end of the stream `stream`, or of the bytes its opener sends
-    /// `up`, with why it failed, if it did.
-    End {
-        stream: u64,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        error: Option<String>,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        up: bool,
-    },
-    /// The side that opened the stream `stream` takes `bytes` more of it,
-    /// or the other side of what its opener sends `up`.
-    Credit {
-        stream: u64,
-        bytes: u64,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        up: bool,
-    },
-    /// The side that opened the stream `stream` stopped reading it, or the
-    /// other side reading what its opener sends `up`.
-    Close {
-        stream: u64,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        up: bool,
-    },
-    Ping,
-    Pong,
 }
 
 /// Why the hub refused a link, and what the member's user reads.
@@ -379,20 +320,20 @@ pub enum Call {
     /// hub keeps for the machine.
     ReportAlerts { report: AlertsReport },
     /// The other machines' alerts to the user, which the hub writes on the
-    /// stream `stream` the member opened as
+    /// call's stream as
     /// [`AlertCopies`](super::alerts::AlertCopies) messages, each its
     /// length in 4 bytes, big-endian, then its MessagePack: every one at
     /// once, then each change as it comes, until the link closes. Answered
     /// with [`Reply::Streaming`].
-    FollowAlerts { stream: u64 },
+    FollowAlerts,
     /// The open issues and PRs of the repository whose origin is `origin`,
     /// which the hub's own machine reads while any member follows them and
-    /// writes on the stream `stream` the member opened as
+    /// writes on the call's stream as
     /// [`OpenItems`](crate::open_items::OpenItems) messages, framed as
     /// [`Call::FollowAlerts`]'s are: the last read at
     /// once, then each change, until the member closes the stream. Answered
     /// with [`Reply::Streaming`].
-    FollowOpenItems { origin: String, stream: u64 },
+    FollowOpenItems { origin: String },
     /// What a machine follows and polls of the shared polls, which
     /// replaces what it announced before. Answered with
     /// [`Reply::Delivered`].
@@ -401,12 +342,12 @@ pub enum Call {
     /// machines that follow the item or poll its forge. Answered with
     /// [`Reply::Delivered`].
     SharePoll { read: super::polls::SharedRead },
-    /// The shared polls, which the hub writes on the stream `stream` the
-    /// member opened as [`PollNews`](super::polls::PollNews) messages,
-    /// framed as [`Call::FollowAlerts`]'s are: every machine's polls at
-    /// once, then each change and each read the member takes, until the
-    /// link closes. Answered with [`Reply::Streaming`].
-    FollowPolls { stream: u64 },
+    /// The shared polls, which the hub writes on the call's stream as
+    /// [`PollNews`](super::polls::PollNews) messages, framed as
+    /// [`Call::FollowAlerts`]'s are: every machine's polls at once, then
+    /// each change and each read the member takes, until the link closes.
+    /// Answered with [`Reply::Streaming`].
+    FollowPolls,
     /// What the caller did to the alerts to the user that the machine
     /// `machine` keeps, which the hub's copies take at once and the hub
     /// passes on to that machine, now or once its next report carries it.
@@ -426,7 +367,7 @@ pub enum Call {
     /// with [`Reply::Delivered`].
     Availability { availability: Classified },
     /// The latest package of `space`, which a machine built at `built_at`
-    /// and writes up the duplex stream `stream`, for the hub to keep in
+    /// and writes up the call's duplex stream, for the hub to keep in
     /// place of the one before. `start` is the start its agent would make,
     /// which places a takeover.
     /// The hub ends its side of the stream once it kept the package whole,
@@ -434,7 +375,6 @@ pub enum Call {
     Keep {
         space: SpaceId,
         built_at: UnixTime,
-        stream: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         start: Option<shoal_schedule::placement::snapshot::Request>,
     },
@@ -475,15 +415,15 @@ pub enum Call {
     /// it keeps none of. Answered with [`Reply::PackagesLacking`].
     PackagesLacking,
     /// The bytes of the package [`Call::Kept`] names, which the hub writes
-    /// on the stream `stream` the caller opened while the space's machine
-    /// stays offline. Answered with [`Reply::Streaming`].
-    Fetch { space: SpaceId, stream: u64 },
+    /// on the call's stream while the space's machine stays offline.
+    /// Answered with [`Reply::Streaming`].
+    Fetch { space: SpaceId },
     /// The hub's call to a machine whose link opened, naming the spaces
     /// other machines took over from it meanwhile, which it ends here.
     /// Answered with [`Reply::Retired`].
     Retire { spaces: Vec<SpaceId> },
     /// The final package of `space` from a machine shutting down, written
-    /// up the duplex stream `stream` as for [`Call::Keep`]. The hub places
+    /// up the call's duplex stream as for [`Call::Keep`]. The hub places
     /// `start` among the other connected machines, and writes the
     /// placement on its side as an optional [`Decision`](super::placement::Decision) in JSON. It
     /// continues the space once the machine leaves it with
@@ -491,7 +431,6 @@ pub enum Call {
     HandOver {
         space: SpaceId,
         built_at: UnixTime,
-        stream: u64,
         start: shoal_schedule::placement::snapshot::Request,
     },
     /// A shutting-down machine's word that it read where the hub sends the
@@ -621,29 +560,26 @@ pub enum Call {
     Serve { request: Forwarded },
     /// A request for a space the machine `machine` owns, whose answer that
     /// machine's daemon writes as it goes, as following a session's does,
-    /// on the stream `stream` the caller opened; the hub passes it to that
+    /// on the call's stream; the hub passes it to that
     /// machine, or answers it itself for its own, and fails it at once
     /// while that machine is offline. A device's goes as the user's.
     /// Answered with [`Reply::Streaming`].
     Stream {
         machine: MemberId,
         request: Forwarded,
-        stream: u64,
     },
     /// A request whose answer goes on, for the space `space` names, as its
     /// caller named it, which the hub passes to the machine it resolves as
-    /// [`Call::Route`] does, answered on the stream `stream` the caller
-    /// opened. Answered with [`Reply::Streaming`], with [`Reply::Answered`]
+    /// [`Call::Route`] does, answered on the call's stream. Answered with [`Reply::Streaming`], with [`Reply::Answered`]
     /// for a refusal the hub writes itself, or with [`Reply::NoSpace`].
     RouteStream {
         space: SpaceSelector,
         request: Forwarded,
-        stream: u64,
     },
     /// The hub's call to the machine that owns a streamed request's space,
-    /// which writes the answer on the stream `stream` the hub opened.
-    /// Answered with [`Reply::Streaming`].
-    ServeStream { request: Forwarded, stream: u64 },
+    /// which writes the answer on the call's stream. Answered with
+    /// [`Reply::Streaming`].
+    ServeStream { request: Forwarded },
     /// An event for the space `told.above` and those above it, which the
     /// hub passes to its machine, queuing it while that machine is
     /// offline. Answered with [`Reply::Delivered`] or [`Reply::Queued`].
@@ -653,14 +589,13 @@ pub enum Call {
     Expired { expired: Expired },
     /// A request of an app's entries, which the hub answers from its own
     /// app store, writing the frames its socket would answer with on the
-    /// stream `stream`. A write carries its bytes in `data`; one without
+    /// call's stream. A write carries its bytes in `data`; one without
     /// them is only checked. Answered with [`Reply::Streaming`].
     App {
         method: crate::protocol::AppMethod,
         #[serde(default, with = "serde_bytes", skip_serializing_if = "Option::is_none")]
         #[schemars(with = "Option<Vec<u8>>")]
         data: Option<Vec<u8>>,
-        stream: u64,
     },
     /// A machine's `edits` of one kind of shared item, which the hub keeps
     /// as its copies where they change them and sends every other machine.
@@ -688,6 +623,9 @@ pub enum Call {
         setting: String,
         command: Vec<String>,
     },
+    /// A call that only shows the other side that this one is there.
+    /// Answered with [`Reply::Pong`].
+    Ping,
 }
 
 impl Call {
@@ -732,7 +670,7 @@ impl Call {
             | Self::FollowOpenItems { .. }
             | Self::ReportPolls { .. }
             | Self::SharePoll { .. }
-            | Self::FollowPolls { .. }
+            | Self::FollowPolls
             | Self::MarkAlerts { .. }
             | Self::AlertsMarked { .. }
             | Self::Describe { .. }
@@ -755,7 +693,8 @@ impl Call {
             | Self::Share { .. }
             | Self::Shared { .. }
             | Self::Value { .. }
-            | Self::RunValue { .. } => None,
+            | Self::RunValue { .. }
+            | Self::Ping => None,
         }
     }
 
@@ -809,7 +748,7 @@ pub enum Reply {
     /// machine's own, which the hub chose no other machine for.
     Unchosen(Vec<SpaceId>),
     Answered(Answered),
-    /// The answer goes on the stream the call named.
+    /// The answer goes on after the reply, on the call's stream.
     Streaming,
     Queued(Queued),
     /// No machine but the caller's has the space a routed request names,
@@ -828,6 +767,7 @@ pub enum Reply {
     Failed {
         message: String,
     },
+    Pong,
 }
 
 /// The side of a link that signs.

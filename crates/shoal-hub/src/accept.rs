@@ -25,7 +25,7 @@ use super::{
     members::{self, record::OpenLink},
     pairing, presence,
     sealing::Exchange,
-    session::{self, Calls, End},
+    session::{self, End, Side},
     shown,
     transport::Channel,
 };
@@ -202,7 +202,7 @@ impl Hub {
             name: member.name.clone(),
             hub: self.own_member().await?,
         };
-        channel.sender().send_written(&welcome).await
+        channel.send_written(&welcome).await
     }
 
     /// Register the link of `member` from `instance`, or why the hub
@@ -450,12 +450,13 @@ impl Hub {
         } = admitted;
         self.member_seen(&member.id, &version).await;
         self.refusal_alerts.taken(&member.id);
-        let channel = match channel.framed() {
-            Ok(channel) => channel,
+        let records = match channel.into_records() {
+            Ok(records) => records,
             Err(error) => return log_failed(&error),
         };
         log!("hub: {} {} connected", member.kind, member.name);
-        let calls = Calls::new(channel.sender(), format!("{} {}", member.kind, member.name));
+        let peer = format!("{} {}", member.kind, member.name);
+        let (calls, served) = session::open(records, Side::Hub, peer);
         registration.serve_calls(calls.clone());
         // A hand-over that waits to ask this member again can now reach it.
         self.follow_up(crate::follow_ups::FollowUps::handovers());
@@ -467,13 +468,13 @@ impl Hub {
         ));
         self.hear_back(&member.id).await;
         tokio::spawn((self.clone()).retire_taken_over(member.id.clone(), calls.clone()));
-        let answer = |call| {
+        let answer = |call, answering| {
             let (hub, daemon, member, calls) =
                 (self.clone(), daemon.clone(), member.clone(), calls.clone());
-            async move { hub.answer_member(&daemon, &member, call, &calls).await }
+            async move { (hub.answer_member(&daemon, &member, call, (&calls, answering))).await }
         };
         let stopped = registration.stopped();
-        let end = session::serve(channel, &calls, &self.slow_record, answer, stopped).await;
+        let end = session::serve(served, &calls, &self.slow_record, answer, stopped).await;
         let link = self.registered_link(&registration);
         drop(registration);
         self.record_link_end(&member.id, link).await;

@@ -297,10 +297,9 @@ impl Hub {
                 None
             }
         };
-        let keep = |stream| Call::Keep {
+        let keep = Call::Keep {
             space: space.id.clone(),
             built_at,
-            stream,
             start: start.clone(),
         };
         let (mut kept, mut package) = calls.duplex(keep).await?;

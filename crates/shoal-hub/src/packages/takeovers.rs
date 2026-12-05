@@ -17,7 +17,7 @@ use shoal_protocol::hub::{
 use super::handovers::records::HandoverState;
 use crate::{
     Hub, daemon::Daemon, directory::takeovers::owners_package, membership, session::unexpected,
-    streams::Streams, time::UnixTime,
+    streams::Answering, time::UnixTime,
 };
 
 impl Hub {
@@ -57,10 +57,7 @@ impl Hub {
             return off_runtime::run(move || Ok(std::fs::copy(kept, file).map(drop)?)).await;
         }
         let calls = self.hub_calls().await?;
-        let fetch = |stream| Call::Fetch {
-            space: id.clone(),
-            stream,
-        };
+        let fetch = Call::Fetch { space: id.clone() };
         let mut incoming = calls.stream(fetch).await?;
         let path = file.to_owned();
         let output = off_runtime::run(move || {
@@ -90,16 +87,16 @@ impl Hub {
     }
 
     /// As the hub: write the package it keeps of the space `id`, whose
-    /// machine is offline or handed it over to `taker`, on the stream
-    /// `stream` of `streams`, in the background.
+    /// machine is offline or handed it over to `taker`, on the call's
+    /// stream `answering`, in the background.
     pub(crate) async fn serve_fetch(
         self: &Arc<Self>,
         taker: &MemberId,
         id: &SpaceId,
-        (streams, stream): (&Streams, u64),
+        answering: Answering,
     ) -> Result<()> {
         let path = self.takeable_package_file(id, taker).await?;
-        let (mut out, _) = streams.answering(stream, false);
+        let (mut out, _) = answering.streams(false);
         tokio::spawn(async move {
             let written = out.write_file(&path).await;
             out.end(written.err().map(|error| format!("{error:#}")))

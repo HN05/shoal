@@ -17,6 +17,7 @@ use super::{
     alerts, directory, members,
     packages::{self, Continuation, Sent},
     session::{Calls, unexpected},
+    streams::Answering,
 };
 use crate::{
     Hub,
@@ -43,14 +44,15 @@ impl Drop for Held {
 }
 
 impl Hub {
-    /// The hub's reply to `member`'s `call`, with what it holds until the
-    /// reply is written.
+    /// The hub's reply to `member`'s `call` on the link whose calls are
+    /// `calls`, with what it holds until the reply is written. A stream
+    /// that answers the call goes on `answering`.
     pub(super) async fn answer_member(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
         member: &Member,
         call: Call,
-        calls: &Calls,
+        (calls, answering): (&Calls, Answering),
     ) -> (Reply, Held) {
         let Some(operation) = self.gates.operation_unless_exiting().await else {
             let message = "the hub's daemon is restarting; try again once it is back".into();
@@ -60,7 +62,8 @@ impl Hub {
             };
             return (Reply::Failed { message }, held);
         };
-        let reply = super::session::reply(self.answer_call(daemon, member, call, calls).await);
+        let answered = self.answer_call(daemon, member, call, (calls, answering));
+        let reply = super::session::reply(answered.await);
         let revoked_itself = match &reply {
             Reply::Left => true,
             Reply::Revoked(revoked) => revoked.member.id == member.id,
@@ -75,13 +78,13 @@ impl Hub {
 
     /// The hub's reply to `member`'s `call`, refused once the hub revoked
     /// the member, whose link may still be closing. A stream it asks for
-    /// goes on its link's `calls`.
+    /// goes on `answering`.
     async fn answer_call(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
         member: &Member,
         call: Call,
-        calls: &Calls,
+        (calls, answering): (&Calls, Answering),
     ) -> Result<Reply> {
         self.ensure_hub(&**daemon)?;
         // As the hub records it now, under a name a rename may have changed.
@@ -144,8 +147,8 @@ impl Hub {
                 self.take_alert_marks(&machine, marks).await?;
                 Reply::Delivered
             }
-            Call::FollowAlerts { stream } => {
-                let (out, _) = calls.streams().answering(stream, false);
+            Call::FollowAlerts => {
+                let (out, _) = answering.streams(false);
                 self.serve_alert_copies(member.id.clone(), out);
                 Reply::Streaming
             }
@@ -161,15 +164,15 @@ impl Hub {
                 self.poll_relay.share(member.id.clone(), read);
                 Reply::Delivered
             }
-            Call::FollowPolls { stream } => {
+            Call::FollowPolls => {
                 ensure_machine(member)?;
-                let (out, _) = calls.streams().answering(stream, false);
+                let (out, _) = answering.streams(false);
                 self.serve_poll_news(member.id.clone(), out);
                 Reply::Streaming
             }
-            Call::FollowOpenItems { origin, stream } => {
+            Call::FollowOpenItems { origin } => {
                 ensure_machine(member)?;
-                let (out, _) = calls.streams().answering(stream, false);
+                let (out, _) = answering.streams(false);
                 Self::serve_open_items(daemon.clone(), origin, out);
                 Reply::Streaming
             }
@@ -246,39 +249,24 @@ impl Hub {
             Call::Route { space, request } => {
                 (self.route_to_space(&**daemon, member, &space, request)).await?
             }
-            Call::RouteStream {
-                space,
-                request,
-                stream,
-            } => {
-                let answering = (calls.streams(), stream);
+            Call::RouteStream { space, request } => {
                 (self.route_stream_to_space(daemon, member, &space, request, answering)).await?
             }
-            Call::Stream {
-                machine,
-                request,
-                stream,
-            } => {
-                let answering = (calls.streams(), stream);
+            Call::Stream { machine, request } => {
                 (self.route_stream(daemon, member, &machine, request, answering)).await?
             }
             Call::Tell { told } => {
                 ensure_machine(member)?;
                 self.route_told(&**daemon, &member.id, told).await?
             }
-            Call::App {
-                method,
-                data,
-                stream,
-            } => {
-                let (out, _) = calls.streams().answering(stream, false);
+            Call::App { method, data } => {
+                let (out, _) = answering.streams(false);
                 (daemon.clone().apps()).serve_app_request(member, method, data, out)?;
                 Reply::Streaming
             }
             Call::Keep {
                 space,
                 built_at,
-                stream,
                 start,
             } => {
                 ensure_machine(member)?;
@@ -290,14 +278,12 @@ impl Hub {
                     continuation: Continuation { start },
                     handed_over: false,
                 };
-                let streams = (calls.streams(), stream);
-                self.keep_package(&**daemon, sent, streams).await?;
+                self.keep_package(&**daemon, sent, answering).await?;
                 Reply::Streaming
             }
             Call::HandOver {
                 space,
                 built_at,
-                stream,
                 start,
             } => {
                 ensure_machine(member)?;
@@ -309,8 +295,7 @@ impl Hub {
                     continuation: Continuation { start: Some(start) },
                     handed_over: true,
                 };
-                let streams = (calls.streams(), stream);
-                self.take_handover(daemon, sent, streams).await?;
+                self.take_handover(daemon, sent, answering).await?;
                 Reply::Streaming
             }
             Call::Release { space } => {
@@ -357,9 +342,9 @@ impl Hub {
                 ensure_machine(member)?;
                 Reply::Kept(self.local_kept_package(&space).await?.map(Box::new))
             }
-            Call::Fetch { space, stream } => {
+            Call::Fetch { space } => {
                 ensure_machine(member)?;
-                (self.serve_fetch(&member.id, &space, (calls.streams(), stream))).await?;
+                (self.serve_fetch(&member.id, &space, answering)).await?;
                 Reply::Streaming
             }
             Call::Share { edits } => {
@@ -383,6 +368,8 @@ impl Hub {
                 };
                 self.route_value(from, asked).await?
             }
+            // The link answers a ping itself.
+            Call::Ping => Reply::Pong,
             Call::Serve { .. }
             | Call::RunValue { .. }
             | Call::ServeStream { .. }

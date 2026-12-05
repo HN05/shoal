@@ -1,381 +1,105 @@
-//! Byte streams over a link, many at once beside its calls. Each stream has
-//! credit of its own, so a stream whose reader stalls holds up neither the
-//! link's calls nor its other streams. Each chunk of a stream compresses
-//! alone, as `docs/design/hub.md` says, and a relay passes it on as it came.
+//! Byte streams over a link: the answer to a streaming call, which follows
+//! its reply on the call's own stream of the link, and for a duplex call
+//! what its caller writes after the call. Each chunk compresses alone, as
+//! `docs/design/hub.md` says, and a relay passes it on as it came.
 use std::{
-    collections::HashMap,
     io::{Read as _, Write as _},
     path::Path,
-    sync::{
-        Arc, Mutex, PoisonError,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use shoal_protocol::hub::link::{Frame, STREAM_WINDOW};
-use tokio::sync::{Semaphore, mpsc};
+use shoal_core::fsutil::off_runtime;
+use shoal_protocol::hub::link::SILENCE;
+use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
 
 use crate::{
-    compression::{self, Kind},
-    transport::Sender,
+    frames::{self, CHUNK, Chunk, Frame},
+    multiplex::{Link, LinkStream, StreamReader, StreamWriter},
 };
-use shoal_core::fsutil::off_runtime;
 
-/// The most of a stream's bytes one [`Frame::Data`] carries.
-const CHUNK: usize = 64 << 10;
+pub(crate) type FrameReader = frames::Reader<StreamReader>;
+pub(crate) type FrameWriter = frames::Writer<StreamWriter>;
 
-/// The streams of one link, on one side.
-pub struct Streams {
-    sender: Sender,
-    next: AtomicU64,
-    state: Arc<Mutex<State>>,
-}
+/// The reading half of a stream, which an [`Incoming`] reads and the
+/// answer's [`Outgoing`] watches for the caller's going.
+type Shared = Arc<tokio::sync::Mutex<FrameReader>>;
 
-#[derive(Default)]
-struct State {
-    /// Whether the link ended, which ends every stream.
-    ended: bool,
-    /// The directions of streams this side reads: those it opened, and
-    /// the opener's bytes of the duplex ones the other side opened.
-    reading: HashMap<Key, Reading>,
-    /// The directions of streams this side writes: those the other side
-    /// opened, and its own bytes of the duplex ones it opened.
-    writing: HashMap<Key, Arc<Credit>>,
-}
-
-/// Which side opened a stream, whose number names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum Opener {
-    Here,
-    There,
-}
-
-/// A stream as this side knows it: its number, and which side opened it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-struct Key {
-    stream: u64,
-    opener: Opener,
-}
-
-impl Key {
-    /// Whether frames about this side's direction of the stream, the one
-    /// it writes when `writes`, concern the bytes its opener sends.
-    fn up(self, writes: bool) -> bool {
-        (self.opener == Opener::Here) == writes
-    }
-
-    /// The stream a frame from the other side names, sent by the writer of
-    /// the direction it concerns when `from_writer`.
-    fn named(stream: u64, up: bool, from_writer: bool) -> Self {
-        let opener = match up == from_writer {
-            true => Opener::There,
-            false => Opener::Here,
-        };
-        Self { stream, opener }
-    }
-
-    /// The data frame of `chunk`, as this side writes it.
-    fn data(self, chunk: Chunk) -> Frame {
-        Frame::Data {
-            stream: self.stream,
-            data: chunk.bytes,
-            up: self.up(true),
-            compressed: chunk.compressed,
-        }
-    }
-
-    /// The end of what this side writes, with `error` when it failed.
-    fn end(self, error: Option<String>) -> Frame {
-        Frame::End {
-            stream: self.stream,
-            error,
-            up: self.up(true),
-        }
-    }
-
-    /// The credit of `bytes` more of what this side reads.
-    fn credit(self, bytes: u64) -> Frame {
-        Frame::Credit {
-            stream: self.stream,
-            bytes,
-            up: self.up(false),
-        }
-    }
-
-    /// That this side stopped reading.
-    fn close(self) -> Frame {
-        Frame::Close {
-            stream: self.stream,
-            up: self.up(false),
-        }
-    }
-}
-
-/// The credit a stream this side writes has left, closed once its reader
-/// stopped reading it or the link ended.
-struct Credit {
-    bytes: Semaphore,
-    /// Wakes whoever waits for it to close.
-    closed: tokio::sync::Notify,
-}
-
-impl Credit {
-    fn close(&self) {
-        self.bytes.close();
-        self.closed.notify_waiters();
-    }
-}
-
-/// What a stream this side reads holds while it is open.
-struct Reading {
-    /// Where its bytes go, for [`Incoming`] to take.
-    received: mpsc::UnboundedSender<Received>,
-    /// The bytes its writer may still send.
-    allowed: u64,
-}
-
-/// What came of a stream this side reads.
-enum Received {
-    Chunk(Chunk),
-    End(Option<String>),
-}
-
-/// Some of a stream's bytes, as they cross the link: compressed, or as they
-/// are.
-struct Chunk {
-    bytes: Vec<u8>,
-    compressed: bool,
-}
-
-impl Chunk {
-    /// The chunk of `bytes`, at most [`CHUNK`] of them, compressed when that
-    /// makes it smaller.
-    fn of(bytes: &[u8]) -> Self {
-        match compression::compress(bytes, Kind::Chunk) {
-            Some(compressed) => Self {
-                bytes: compressed,
-                compressed: true,
-            },
-            None => Self {
-                bytes: bytes.to_vec(),
-                compressed: false,
-            },
-        }
-    }
-
-    /// The bytes it crosses the link as, which its stream's credit counts.
-    fn size(&self) -> u64 {
-        self.bytes.len() as u64
-    }
-
-    /// The stream's bytes it carries.
-    fn open(self) -> Result<Vec<u8>> {
-        match self.compressed {
-            true => compression::decompress(&self.bytes, CHUNK),
-            false => Ok(self.bytes),
-        }
-    }
-}
-
-/// The lock on `state`, which no panic holding it leaves inconsistent.
-fn lock(state: &Mutex<State>) -> std::sync::MutexGuard<'_, State> {
-    state.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-impl Streams {
-    pub fn new(sender: Sender) -> Self {
-        Self {
-            sender,
-            next: AtomicU64::new(1),
-            state: Arc::default(),
-        }
-    }
-
-    /// A new stream this side reads, with the number the call that asks
-    /// for it names.
-    pub fn open(&self) -> Incoming {
-        self.incoming(self.opened())
-    }
-
-    /// A new duplex stream, which this side reads and also writes, with
-    /// the number the call that asks for it names.
-    pub fn open_duplex(&self) -> (Incoming, Outgoing) {
-        let key = self.opened();
-        (self.incoming(key), self.outgoing(key))
-    }
-
-    /// This side's ends of the stream `stream` the other side opened and
-    /// named in its call: its writer, and for a duplex one the reader of
-    /// what the other side writes, taken before this side answers the
-    /// call, which is when the other side starts writing.
-    pub fn answering(&self, stream: u64, duplex: bool) -> (Outgoing, Option<Incoming>) {
-        let key = Key {
-            stream,
-            opener: Opener::There,
-        };
-        (self.outgoing(key), duplex.then(|| self.incoming(key)))
-    }
-
-    /// The key of a new stream this side opens.
-    fn opened(&self) -> Key {
-        Key {
-            stream: self.next.fetch_add(1, Ordering::Relaxed),
-            opener: Opener::Here,
-        }
-    }
-
-    /// The reader of `key`'s direction toward this side.
-    fn incoming(&self, key: Key) -> Incoming {
-        let (received, bytes) = mpsc::unbounded_channel();
-        let reading = Reading {
-            received: received.clone(),
-            allowed: STREAM_WINDOW,
-        };
-        let mut state = lock(&self.state);
-        match state.ended {
-            true => drop(received.send(Received::End(Some("the link closed".into())))),
-            false => drop(state.reading.insert(key, reading)),
-        }
-        Incoming {
-            key,
-            bytes,
-            state: self.state.clone(),
-            sender: self.sender.clone(),
-            taken: 0,
-            allowed_owed: false,
-            ended: false,
-        }
-    }
-
-    /// The writer of `key`'s direction from this side.
-    fn outgoing(&self, key: Key) -> Outgoing {
-        let credit = Arc::new(Credit {
-            bytes: Semaphore::new(STREAM_WINDOW as usize),
-            closed: tokio::sync::Notify::new(),
-        });
-        let mut state = lock(&self.state);
-        match state.ended {
-            true => credit.close(),
-            false => drop(state.writing.insert(key, credit.clone())),
-        }
-        Outgoing {
-            key,
-            credit,
-            state: self.state.clone(),
-            sender: self.sender.clone(),
-            ended: false,
-        }
-    }
-
-    /// Take the frame `frame` for one of the link's streams, failing the
-    /// link for a writer that sent past its credit; `false` for a frame of
-    /// no stream.
-    pub fn take(&self, frame: &Frame) -> Result<bool> {
-        match frame {
-            Frame::Data {
-                stream,
-                data,
-                up,
-                compressed,
-            } => {
-                let chunk = Chunk {
-                    bytes: data.clone(),
-                    compressed: *compressed,
-                };
-                self.received(Key::named(*stream, *up, true), chunk)?
-            }
-            Frame::End { stream, error, up } => {
-                self.ended(Key::named(*stream, *up, true), error.clone())
-            }
-            Frame::Credit { stream, bytes, up } => {
-                self.credited(Key::named(*stream, *up, false), *bytes)
-            }
-            Frame::Close { stream, up } => self.closed(Key::named(*stream, *up, false)),
-            _ => return Ok(false),
-        }
-        Ok(true)
-    }
-
-    /// Pass `chunk` of the stream `key` to its reader, or tell the writer
-    /// that no one reads it any longer.
-    fn received(&self, key: Key, chunk: Chunk) -> Result<()> {
-        let stream = key.stream;
-        let mut state = lock(&self.state);
-        let Some(reading) = state.reading.get_mut(&key) else {
-            drop(state);
-            send_soon(&self.sender, key.close());
-            return Ok(());
-        };
-        let Some(allowed) = reading.allowed.checked_sub(chunk.size()) else {
-            bail!("stream {stream} sent more than its credit");
-        };
-        reading.allowed = allowed;
-        let _ = reading.received.send(Received::Chunk(chunk));
-        Ok(())
-    }
-
-    /// End the stream `key` this side reads, with `error`.
-    fn ended(&self, key: Key, error: Option<String>) {
-        if let Some(reading) = lock(&self.state).reading.remove(&key) {
-            let _ = reading.received.send(Received::End(error));
-        }
-    }
-
-    /// Let the writer of the stream `key` send `bytes` more.
-    fn credited(&self, key: Key, bytes: u64) {
-        if let Some(credit) = lock(&self.state).writing.get(&key) {
-            let bytes = usize::try_from(bytes).unwrap_or(usize::MAX);
-            let room = Semaphore::MAX_PERMITS - credit.bytes.available_permits();
-            credit.bytes.add_permits(bytes.min(room));
-        }
-    }
-
-    /// Stop writing the stream `key`, whose reader stopped.
-    fn closed(&self, key: Key) {
-        if let Some(credit) = lock(&self.state).writing.remove(&key) {
-            credit.close();
-        }
-    }
-
-    /// End every stream once the link ended, and open none after it.
-    pub fn end(&self) {
-        let mut state = lock(&self.state);
-        state.ended = true;
-        for (_, reading) in state.reading.drain() {
-            let _ = (reading.received).send(Received::End(Some("the link closed".into())));
-        }
-        for (_, credit) in state.writing.drain() {
-            credit.close();
-        }
-    }
+/// The two halves of `stream`, with its link.
+pub(crate) fn split(stream: LinkStream) -> (FrameReader, FrameWriter, Arc<Link>) {
+    let link = stream.link().clone();
+    let (read, write) = stream.split();
+    (frames::Reader::new(read), frames::Writer::new(write), link)
 }
 
 /// A stream this side reads.
 pub struct Incoming {
-    key: Key,
-    bytes: mpsc::UnboundedReceiver<Received>,
-    state: Arc<Mutex<State>>,
-    sender: Sender,
-    /// The bytes taken since this side last granted credit.
-    taken: u64,
-    /// Whether the bytes it owes credit for already count as allowed,
-    /// while their credit waits to be sent.
-    allowed_owed: bool,
+    frames: Shared,
+    link: Arc<Link>,
+    writing: Writing,
     ended: bool,
 }
 
+/// What this side writes on a stream it reads.
+enum Writing {
+    /// Nothing: the caller of a call that only reads its answer keeps the
+    /// writing half, which keeps the stream open while it reads.
+    Kept { _writer: FrameWriter },
+    /// What its own writer of a duplex stream writes.
+    Sibling(Tie),
+}
+
+/// What ties this side's reader and writer of a duplex stream together.
+#[derive(Clone, Default)]
+struct Tie {
+    /// Cancelled once the writer is gone, so that the reader, dropped,
+    /// reads no longer.
+    writer_gone: CancellationToken,
+    /// Cancelled once the reader read the end or was dropped, so that the
+    /// writer may watch for the other side's going without taking what
+    /// the reader still reads.
+    reader_done: CancellationToken,
+}
+
+impl Drop for Incoming {
+    /// Read what still comes of a duplex stream dropped before its end, in
+    /// the background and while this side's own writer keeps the stream
+    /// open, so that the other side's writer never waits on a full window.
+    fn drop(&mut self) {
+        let Writing::Sibling(tie) = &self.writing else {
+            return;
+        };
+        tie.reader_done.cancel();
+        if self.ended || tie.writer_gone.is_cancelled() {
+            return;
+        }
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let (frames, writer_gone) = (self.frames.clone(), tie.writer_gone.clone());
+        runtime.spawn(async move {
+            tokio::select! {
+                () = async { frames.lock_owned().await.ended().await } => {}
+                () = writer_gone.cancelled() => {}
+            }
+        });
+    }
+}
+
 impl Incoming {
-    /// The number the call that asks for it names.
-    pub fn number(&self) -> u64 {
-        self.key.stream
+    fn new(frames: Shared, link: Arc<Link>, writing: Writing) -> Self {
+        Self {
+            frames,
+            link,
+            writing,
+            ended: false,
+        }
     }
 
     /// The stream's next bytes, none once it ended; an error once its
-    /// writer ended it with one or the link closed. Cancelling it, as
-    /// `tokio::select!` does, loses nothing: it grants the credit the bytes
-    /// it returned last earned before it waits for more, and holds them
-    /// back from no one.
+    /// writer ended it with one, dropped it, or the link ended. Cancelling
+    /// it, as `tokio::select!` does, loses nothing.
     pub async fn next(&mut self) -> Result<Option<Vec<u8>>> {
         self.next_chunk().await?.map(Chunk::open).transpose()
     }
@@ -385,25 +109,20 @@ impl Incoming {
         if self.ended {
             return Ok(None);
         }
-        self.grant().await?;
-        let received = self.bytes.recv().await;
-        let chunk = match received {
-            Some(Received::Chunk(chunk)) => chunk,
-            Some(Received::End(None)) => {
-                self.ended = true;
-                return Ok(None);
-            }
-            Some(Received::End(Some(error))) => {
-                self.ended = true;
-                bail!("{error}");
-            }
-            None => {
-                self.ended = true;
-                bail!("the link closed");
-            }
+        let link = &self.link;
+        let frame = self.frames.lock().await.next(|| link.dropped()).await;
+        let ended = match frame {
+            Ok(Frame::Chunk(chunk)) => return Ok(Some(chunk)),
+            Ok(Frame::End(None)) => Ok(None),
+            Ok(Frame::End(Some(error))) => Err(anyhow!("{error}")),
+            Ok(Frame::Message(_)) => Err(anyhow!("a hub link message inside a stream's bytes")),
+            Err(error) => Err(error),
         };
-        self.taken += chunk.size();
-        Ok(Some(chunk))
+        self.ended = true;
+        if let Writing::Sibling(tie) = &self.writing {
+            tie.reader_done.cancel();
+        }
+        ended
     }
 
     /// Write what comes until the stream ends to `file`, then sync it,
@@ -418,51 +137,45 @@ impl Incoming {
         Ok(size)
     }
 
-    /// Grant the writer the bytes taken again once they come to half the
-    /// window, so it never waits for a reader that keeps up. A cancelled
-    /// grant keeps what it owes for the next.
-    async fn grant(&mut self) -> Result<()> {
-        if self.taken < STREAM_WINDOW / 2 {
-            return Ok(());
-        }
-        // Allowed first, so bytes the credit lets through never count as
-        // past it.
-        if !self.allowed_owed {
-            if let Some(reading) = lock(&self.state).reading.get_mut(&self.key) {
-                reading.allowed += self.taken;
-            }
-            self.allowed_owed = true;
-        }
-        self.sender.send(&self.key.credit(self.taken)).await?;
-        (self.taken, self.allowed_owed) = (0, false);
-        Ok(())
+    /// Resolves once the stream's other side dropped it or the link ended;
+    /// for a stream whose writer ended it, which writes nothing more after.
+    pub async fn gone(&mut self) {
+        self.frames.lock().await.ended().await
     }
 }
 
-impl Drop for Incoming {
-    /// Tell the writer of a stream this side stops reading before its end.
-    fn drop(&mut self) {
-        if lock(&self.state).reading.remove(&self.key).is_some() {
-            send_soon(&self.sender, self.key.close());
-        }
-    }
+/// Where an [`Outgoing`] writes: once the reply to its call went, the
+/// call's stream.
+enum Slot {
+    Ready(FrameWriter),
+    /// The reply has yet to go, and its writer then hands the stream on.
+    Waiting(oneshot::Receiver<FrameWriter>),
+    /// The stream closed before the reply went.
+    Gone,
 }
 
-/// A stream this side writes: one the other side opened, or its own
-/// bytes of a duplex one it opened.
+/// A stream this side writes: the answer to a call the other side made,
+/// or what this side sends up a duplex call it made.
 pub struct Outgoing {
-    key: Key,
-    credit: Arc<Credit>,
-    state: Arc<Mutex<State>>,
-    sender: Sender,
-    ended: bool,
+    slot: Slot,
+    link: Arc<Link>,
+    /// The reading half of the stream of a call this side answers, which
+    /// tells once the caller dropped the stream.
+    watch: Option<Shared>,
+    /// How far [`Self::end`] went, which decides what dropping it does.
+    ending: Ending,
+    /// What ties it to this side's reader of a duplex stream.
+    tie: Option<Tie>,
 }
 
 impl Outgoing {
-    /// Send `bytes`, waiting for credit as the reader grants it; failing
-    /// once the reader stopped reading or the link closed.
+    /// Send `bytes`; failing once the reader stopped reading or the link
+    /// closed.
     pub async fn write(&mut self, bytes: &[u8]) -> Result<()> {
-        self.send_data(bytes, false).await
+        for chunk in bytes.chunks(CHUNK) {
+            self.send_chunk(Chunk::of(chunk)).await?;
+        }
+        Ok(())
     }
 
     /// Send the contents of the file `path`, a chunk at a time.
@@ -488,91 +201,288 @@ impl Outgoing {
         }
     }
 
-    /// [`Self::write`], returning once the bytes are written to the
-    /// link's transport, as an answer that reports a change is before the
-    /// daemon may exit.
-    pub async fn write_through(&mut self, bytes: &[u8]) -> Result<()> {
-        self.send_data(bytes, true).await
+    async fn send_chunk(&mut self, chunk: Chunk) -> Result<()> {
+        let link = self.link.clone();
+        let sent = self.writer().await?.chunk(&chunk).await;
+        sent.map_err(|_| anyhow!("{}", stopped(&link)))
     }
 
-    /// Send `bytes` as chunks, the last written to the transport before
-    /// this returns when `through`.
-    async fn send_data(&mut self, bytes: &[u8], through: bool) -> Result<()> {
-        let mut chunks = bytes.chunks(CHUNK).peekable();
-        while let Some(chunk) = chunks.next() {
-            let last = chunks.peek().is_none();
-            self.send_chunk(Chunk::of(chunk), through && last).await?;
+    /// The call's stream, once the reply went.
+    async fn writer(&mut self) -> Result<&mut FrameWriter> {
+        if let Slot::Waiting(handed) = &mut self.slot {
+            self.slot = handed.await.map_or(Slot::Gone, Slot::Ready);
         }
-        Ok(())
-    }
-
-    /// Send `chunk` once the reader granted credit for all of it, written to
-    /// the transport before this returns when `through`.
-    async fn send_chunk(&mut self, chunk: Chunk, through: bool) -> Result<()> {
-        self.take_credit(chunk.size()).await?;
-        let data = self.key.data(chunk);
-        match through {
-            true => self.sender.send_written(&data).await,
-            false => self.sender.send(&data).await,
+        match &mut self.slot {
+            Slot::Ready(writer) => Ok(writer),
+            Slot::Waiting(_) | Slot::Gone => bail!("the stream closed before its reply went"),
         }
     }
 
-    /// `bytes` of credit, once the reader granted them. A chunk is at most
-    /// [`CHUNK`], a quarter of the window, so the reader always grants it.
-    async fn take_credit(&self, bytes: u64) -> Result<()> {
-        let stopped = || anyhow!("the stream's reader stopped reading it");
-        let permits = u32::try_from(bytes).unwrap_or(u32::MAX);
-        let credit = self.credit.bytes.acquire_many(permits).await;
-        credit.map_err(|_| stopped())?.forget();
-        Ok(())
-    }
-
-    /// Resolves once the reader stopped reading the stream or the link
-    /// ended, so that whatever feeds it stops too.
-    pub async fn closed(&self) {
-        let closed = self.credit.closed.notified();
-        tokio::pin!(closed);
-        closed.as_mut().enable();
-        if !self.credit.bytes.is_closed() {
-            closed.await;
+    /// Resolves once the caller stopped reading the stream or the link
+    /// ended, so that whatever feeds it stops too: for the answer to a
+    /// duplex call, once this side's reader also read the caller's end or
+    /// was dropped. Never for what this side sends up a duplex call.
+    /// Cancelling it loses nothing.
+    pub async fn closed(&mut self) {
+        let Some(watch) = &self.watch else {
+            return std::future::pending().await;
+        };
+        if let Some(tie) = &self.tie {
+            tie.reader_done.cancelled().await;
         }
+        watch.lock().await.ended().await
     }
 
-    /// End the stream, with `error` when it failed, returning once its end
-    /// and so everything sent before it is written to the transport.
+    /// End what this side writes, with `error` when it failed. The answer
+    /// to a call returns once the caller dropped the stream, as once it
+    /// read the end, or after [`SILENCE`] in all: an answer that changed
+    /// something holds its daemon operation until then. An end that cannot
+    /// go, as after a write cancelled partway through a frame, or not by
+    /// then, resets the stream, which the other direction of a duplex
+    /// stream would otherwise keep open without it.
     pub async fn end(mut self, error: Option<String>) {
-        self.ended = true;
-        lock(&self.state).writing.remove(&self.key);
-        let _ = self.sender.send_written(&self.key.end(error)).await;
+        self.ending = Ending::Partway;
+        let watch = self.watch.take();
+        let ending = async {
+            let Ok(writer) = self.writer().await else {
+                return true;
+            };
+            if writer.end(error.as_deref()).await.is_err() {
+                return false;
+            }
+            if let Some(watch) = watch {
+                writer.close().await;
+                // A reader this side dropped reads no longer, so the
+                // caller's going is heard here.
+                if let Some(tie) = &self.tie {
+                    tie.writer_gone.cancel();
+                }
+                watch.lock().await.ended().await;
+            }
+            true
+        };
+        let ended = tokio::time::timeout(SILENCE, ending).await;
+        if !matches!(ended, Ok(true))
+            && let Slot::Ready(writer) = &self.slot
+        {
+            writer.io().reset();
+        }
+        self.ending = Ending::Done;
     }
+}
+
+/// How far an [`Outgoing`]'s end went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ending {
+    /// It has not begun.
+    Not,
+    /// It began, and was cancelled before it was done, so that what its
+    /// reader gets of the end cannot be known.
+    Partway,
+    Done,
 }
 
 impl Drop for Outgoing {
-    /// End a stream its writer left without ending it, as failed.
+    /// End a stream its writer left without ending it, as failed, in the
+    /// background: on a duplex stream the other direction keeps the stream
+    /// open, so the reader would otherwise wait for an end that never
+    /// comes. Reset it instead when a frame or its end went only partway,
+    /// or the end cannot go within [`SILENCE`].
     fn drop(&mut self) {
-        if self.ended {
-            return;
+        if let Some(tie) = &self.tie {
+            tie.writer_gone.cancel();
         }
-        lock(&self.state).writing.remove(&self.key);
-        send_soon(
-            &self.sender,
-            self.key.end(Some("its writer stopped".into())),
-        );
+        let partway = match self.ending {
+            Ending::Done => return,
+            Ending::Partway => true,
+            Ending::Not => false,
+        };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let slot = std::mem::replace(&mut self.slot, Slot::Gone);
+        runtime.spawn(async move {
+            let mut writer = match slot {
+                Slot::Ready(writer) => writer,
+                Slot::Waiting(handed) => match handed.await {
+                    Ok(writer) => writer,
+                    Err(_) => return,
+                },
+                Slot::Gone => return,
+            };
+            let ended = match partway || writer.partway() {
+                true => false,
+                false => {
+                    let ending = writer.end(Some("its writer stopped"));
+                    matches!(tokio::time::timeout(SILENCE, ending).await, Ok(Ok(())))
+                }
+            };
+            if !ended {
+                writer.io().reset();
+            }
+        });
     }
 }
 
-/// Send `frame`, which ends a stream for one side, without waiting: at
-/// once while the link's send queue has room, else once it has, so the
-/// other side hears of it while the link lasts and stops waiting for it.
-fn send_soon(sender: &Sender, frame: Frame) {
-    if sender.try_send(&frame).is_ok() {
-        return;
+/// Why writing failed on a stream of `link`.
+fn stopped(link: &Link) -> String {
+    match link.ended() {
+        Some(reason) => reason.to_owned(),
+        None => "the stream's reader stopped reading it".into(),
     }
-    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-        return;
+}
+
+/// A call's stream, as the side that answers it holds it until its answer
+/// takes the ends it writes and reads.
+pub struct Answering {
+    exchange: Arc<Mutex<Exchange>>,
+    link: Arc<Link>,
+    /// The stream's writer, when nothing writes a reply first.
+    #[cfg(any(test, feature = "test-support"))]
+    ready: Option<FrameWriter>,
+}
+
+/// What the side that answers a call shares with the answer, until the
+/// reply goes.
+pub(crate) struct Exchange {
+    /// What the caller writes after the call.
+    reader: Option<Shared>,
+    /// Who takes the stream's writer once the reply went.
+    handed: Option<oneshot::Sender<FrameWriter>>,
+    /// Whether the reply went.
+    replied: bool,
+}
+
+fn lock(exchange: &Mutex<Exchange>) -> std::sync::MutexGuard<'_, Exchange> {
+    exchange.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Answering {
+    /// The answering of a call whose stream reads on with `reader`, and the
+    /// exchange its reply goes by.
+    pub(crate) fn new(reader: FrameReader, link: Arc<Link>) -> (Self, Arc<Mutex<Exchange>>) {
+        let exchange = Arc::new(Mutex::new(Exchange {
+            reader: Some(Arc::new(tokio::sync::Mutex::new(reader))),
+            handed: None,
+            replied: false,
+        }));
+        let answering = Self {
+            exchange: exchange.clone(),
+            link,
+            #[cfg(any(test, feature = "test-support"))]
+            ready: None,
+        };
+        (answering, exchange)
+    }
+
+    /// This side's ends of the call's stream: its writer, which writes once
+    /// the reply went, and for a duplex call the reader of what the caller
+    /// writes.
+    pub fn streams(self, duplex: bool) -> (Outgoing, Option<Incoming>) {
+        let (handed, slot) = oneshot::channel();
+        let reader = {
+            let mut exchange = lock(&self.exchange);
+            if !exchange.replied {
+                exchange.handed = Some(handed);
+            }
+            exchange.reader.take()
+        };
+        #[cfg(any(test, feature = "test-support"))]
+        let slot = match self.ready {
+            Some(writer) => Slot::Ready(writer),
+            None => Slot::Waiting(slot),
+        };
+        #[cfg(not(any(test, feature = "test-support")))]
+        let slot = Slot::Waiting(slot);
+        let tie = duplex.then(Tie::default);
+        let incoming = (reader.clone())
+            .zip(tie.clone())
+            .map(|(reader, tie)| Incoming::new(reader, self.link.clone(), Writing::Sibling(tie)));
+        let outgoing = Outgoing {
+            slot,
+            link: self.link,
+            watch: reader,
+            ending: Ending::Not,
+            tie,
+        };
+        (outgoing, incoming)
+    }
+}
+
+impl Exchange {
+    /// Take what is left once the reply went: who takes the writer, else
+    /// the reader that tells when the caller is done.
+    pub(crate) fn replied(
+        exchange: &Mutex<Exchange>,
+    ) -> (Option<oneshot::Sender<FrameWriter>>, Option<Shared>) {
+        let mut exchange = lock(exchange);
+        exchange.replied = true;
+        (exchange.handed.take(), exchange.reader.take())
+    }
+}
+
+/// A call's stream, as its caller holds it once the reply came.
+pub struct Asked {
+    pub reader: FrameReader,
+    pub writer: FrameWriter,
+    pub link: Arc<Link>,
+}
+
+impl Asked {
+    /// The answer the other side writes after its reply.
+    pub fn incoming(self) -> Incoming {
+        let reader = Arc::new(tokio::sync::Mutex::new(self.reader));
+        Incoming::new(
+            reader,
+            self.link,
+            Writing::Kept {
+                _writer: self.writer,
+            },
+        )
+    }
+
+    /// The answer the other side writes after its reply, and the writer of
+    /// what this side sends up.
+    pub fn duplex(self) -> (Incoming, Outgoing) {
+        let tie = Tie::default();
+        let outgoing = Outgoing {
+            slot: Slot::Ready(self.writer),
+            link: self.link.clone(),
+            watch: None,
+            ending: Ending::Not,
+            tie: Some(tie.clone()),
+        };
+        let reader = Arc::new(tokio::sync::Mutex::new(self.reader));
+        let writing = Writing::Sibling(tie);
+        (Incoming::new(reader, self.link, writing), outgoing)
+    }
+}
+
+/// A stream between two ends over memory, without a link: the caller's,
+/// as it holds the call's stream once the reply came, and the answering
+/// side's, whose writer writes at once.
+#[cfg(any(test, feature = "test-support"))]
+pub fn exchange() -> (Asked, Answering) {
+    let (caller, answerer) = LinkStream::pair();
+    let (reader, writer, link) = split(caller);
+    let asked = Asked {
+        reader,
+        writer,
+        link,
     };
-    let sender = sender.clone();
-    runtime.spawn(async move { sender.send(&frame).await });
+    let (reader, writer, link) = split(answerer);
+    let (mut answering, _) = Answering::new(reader, link);
+    answering.ready = Some(writer);
+    (asked, answering)
+}
+
+/// A stream between two ends over memory: its reader, and the writer that
+/// answers.
+#[cfg(any(test, feature = "test-support"))]
+pub fn pair() -> (Incoming, Outgoing) {
+    let (asked, answering) = exchange();
+    let (outgoing, _) = answering.streams(false);
+    (asked.incoming(), outgoing)
 }
 
 /// Write what `incoming` brings to `outgoing` until it ends, ending
@@ -586,7 +496,7 @@ pub async fn relay(mut incoming: Incoming, mut outgoing: Outgoing) {
         };
         match next {
             Ok(Some(chunk)) => {
-                if outgoing.send_chunk(chunk, false).await.is_err() {
+                if outgoing.send_chunk(chunk).await.is_err() {
                     return;
                 }
             }

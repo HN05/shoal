@@ -14,7 +14,7 @@ use shoal_protocol::{
     scope_tokens::ScopeToken,
 };
 
-use super::streams::{Incoming, Outgoing, Streams};
+use super::streams::{Answering, Incoming, Outgoing};
 use crate::{Hub, daemon::Daemon};
 
 /// The callers that forwarded requests stand for while this machine
@@ -95,20 +95,20 @@ impl Hub {
     }
 
     /// Answer `request`, another machine's request whose answer goes on, as
-    /// this daemon answers its own callers. Writes the answer on the stream
-    /// `stream` as the daemon writes it, until either side ends. On a duplex
+    /// this daemon answers its own callers. Writes the answer on the call's
+    /// stream `answering` as the daemon writes it, until either side ends. On a duplex
     /// stream, it passes on what the caller writes there. Any other request is
     /// refused.
     pub fn serve_streamed(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
         request: Forwarded,
-        (streams, stream): (&Streams, u64),
+        answering: Answering,
     ) -> Result<()> {
         let Forwarded { caller, method, .. } = request;
         let method: Method =
             serde_json::from_value(method).context("unreadable forwarded request")?;
-        let ends = streams.answering(stream, duplex_method(&method)?);
+        let ends = answering.streams(duplex_method(&method)?);
         let (hub, daemon) = (self.clone(), daemon.clone());
         tokio::spawn(async move { hub.stream_answer(&*daemon, caller, method, ends).await });
         Ok(())

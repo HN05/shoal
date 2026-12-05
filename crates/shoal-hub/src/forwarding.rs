@@ -183,21 +183,16 @@ impl Hub {
         duplex: bool,
     ) -> Result<Option<Elsewhere>> {
         let calls = self.hub_calls().await?;
-        let (incoming, outgoing) = match duplex {
-            true => {
-                let (incoming, outgoing) = calls.streams().open_duplex();
-                (incoming, Some(outgoing))
-            }
-            false => (calls.streams().open(), None),
-        };
         let call = Call::RouteStream {
             space: space.clone(),
             request,
-            stream: incoming.number(),
         };
-        Ok(match (calls.call(call).await?, outgoing) {
-            (Reply::Streaming, Some(outgoing)) => Some(Elsewhere::Duplex(incoming, outgoing)),
-            (Reply::Streaming, None) => Some(Elsewhere::Streamed(incoming)),
+        Ok(match calls.exchange(call).await? {
+            (Reply::Streaming, asked) if duplex => {
+                let (incoming, outgoing) = asked.duplex();
+                Some(Elsewhere::Duplex(incoming, outgoing))
+            }
+            (Reply::Streaming, asked) => Some(Elsewhere::Streamed(asked.incoming())),
             (Reply::Answered(answered), _) => Some(Elsewhere::Answered(answered.frames)),
             (Reply::NoSpace, _) => None,
             (reply, _) => {
@@ -429,7 +424,7 @@ impl Hub {
     }
 
     /// The link a stream that answers `request` goes on, with the call
-    /// that asks `machine` for it on the stream's number: from the hub, the
+    /// that asks `machine` for it: from the hub, the
     /// link to that machine; else, this machine's link to the hub, which
     /// passes it on. Either fails at once while that machine is offline.
     async fn stream_route(
@@ -437,22 +432,17 @@ impl Hub {
         daemon: &dyn Daemon,
         machine: &Member,
         request: Forwarded,
-    ) -> Result<(Arc<Calls>, StreamCall)> {
+    ) -> Result<(Arc<Calls>, Call)> {
         if !self.is_hub(daemon) {
             let machine = machine.id.clone();
-            let call = move |stream| Call::Stream {
-                machine,
-                request,
-                stream,
-            };
-            return Ok((self.hub_calls().await?, Box::new(call)));
+            let call = Call::Stream { machine, request };
+            return Ok((self.hub_calls().await?, call));
         }
         let machine = self.hub_machine(daemon, &machine.id).await?;
         let Some(calls) = self.links.calls(&machine.id) else {
             return Err(super::routing::offline(&machine).into());
         };
-        let call = |stream| Call::ServeStream { request, stream };
-        Ok((calls, Box::new(call)))
+        Ok((calls, Call::ServeStream { request }))
     }
 
     /// What this machine vouches for `caller`: the user, or a space's
@@ -523,9 +513,6 @@ pub(crate) fn answered_body(frames: Vec<serde_json::Value>) -> Result<Body> {
         .context("the other machine's daemon closed the request unanswered")?
         .into_result()
 }
-
-/// The call that asks for a stream, on its number.
-type StreamCall = Box<dyn FnOnce(u64) -> Call + Send>;
 
 /// A client's request `method` as this machine vouches for it: without
 /// what belongs to this machine, such as an environment, which another

@@ -41,12 +41,7 @@ impl Manager {
         let data = bytes.map(<[u8]>::to_vec);
         let opened = async {
             let calls = self.hub.hub_calls().await?;
-            (calls.stream(|stream| Call::App {
-                method,
-                data,
-                stream,
-            }))
-            .await
+            (calls.stream(Call::App { method, data })).await
         };
         (opened.await).map_err(|error| Refusal::wrap(Reason::MachineUnreachable, error))
     }
@@ -177,7 +172,7 @@ impl Watcher for Link<'_> {
             return Ok(false);
         };
         // Its reader stopped reading it, or the link closed.
-        Ok(self.out.write_through(&frames(body)?).await.is_ok())
+        Ok(self.out.write(&frames(body)?).await.is_ok())
     }
 
     async fn gone(&mut self) {
