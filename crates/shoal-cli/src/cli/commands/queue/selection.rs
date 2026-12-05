@@ -209,20 +209,26 @@ fn space_entry<'a>(
 }
 
 pub(super) async fn pick(ctx: &Context, waiting: &[Waiting], prompt: &str) -> Result<Waiting> {
+    let picked = ui::pick(ctx, prompt, picker_entries(ctx, waiting).await?)?;
+    let index: usize = picked.parse().context("picker returned an invalid entry")?;
+    waiting
+        .get(index)
+        .cloned()
+        .context("picker returned an unknown entry")
+}
+
+/// The picker's entries for `waiting`, each labelled with its row in the
+/// queue's listing.
+async fn picker_entries(ctx: &Context, waiting: &[Waiting]) -> Result<ui::Entries> {
     let entries: Vec<MachineEntry> = waiting.iter().filter_map(Waiting::entry).cloned().collect();
     let pooled: Vec<PooledEntry> = waiting
         .iter()
         .filter_map(Waiting::pooled)
         .cloned()
         .collect();
-    let mut rows = queued_agents::rows(ctx, &entries, &pooled).await?;
-    let pooled_rows = rows.split_off(entries.len().min(rows.len()));
-    let picked = ui::pick(ctx, prompt, labelled(waiting, rows, pooled_rows))?;
-    let index: usize = picked.parse().context("picker returned an invalid entry")?;
-    waiting
-        .get(index)
-        .cloned()
-        .context("picker returned an unknown entry")
+    let mut entry_rows = queued_agents::rows(ctx, &entries, &pooled).await?;
+    let pooled_rows = entry_rows.split_off(entries.len().min(entry_rows.len()));
+    Ok(labelled(waiting, entry_rows, pooled_rows))
 }
 
 /// A picker entry for each of `waiting`, by its index, labelled with its
