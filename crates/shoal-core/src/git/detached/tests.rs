@@ -23,8 +23,7 @@ async fn a_detached_checkout_holds_the_commit_and_leaves_no_worktree_behind() {
     );
     assert!(!checkout.join("uncommitted").exists());
     // Root writes whatever the permissions say.
-    // SAFETY: geteuid has no arguments or memory-safety preconditions.
-    if unsafe { libc::geteuid() } != 0 {
+    if !rustix::process::geteuid().is_root() {
         assert!(std::fs::write(checkout.join("scratch"), "left by the reviewer").is_err());
         let tracked = std::fs::read_dir(&checkout)
             .unwrap()

@@ -327,8 +327,7 @@ async fn a_window_takes_a_new_name_only_while_tmux_sees_the_expected_one() {
 #[tokio::test]
 async fn a_server_tmux_cannot_reach_keeps_its_panes_from_cleanup() {
     use std::os::unix::fs::PermissionsExt as _;
-    // SAFETY: geteuid has no arguments or memory-safety preconditions.
-    if unsafe { libc::geteuid() } == 0 {
+    if rustix::process::geteuid().is_root() {
         eprintln!("skipping: root reaches a socket whatever its mode");
         return;
     }

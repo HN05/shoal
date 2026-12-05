@@ -20,6 +20,12 @@ use directories::WorkingDirectory;
 use identity::Identity;
 use std::{path::Path, time::Duration};
 
+/// The process ID `raw` as `rustix` takes it: `None` for 0, which names no
+/// single process, and for an ID beyond the system's range.
+pub(crate) fn pid(raw: u32) -> Option<rustix::process::Pid> {
+    rustix::process::Pid::from_raw(i32::try_from(raw).ok()?)
+}
+
 /// How long [`in_directory_besides`] waits for the Git commands this
 /// process runs in the directory to end before it counts them.
 const OWN_GIT_END: Duration = Duration::from_secs(60);

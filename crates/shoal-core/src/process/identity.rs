@@ -225,10 +225,9 @@ pub fn group_of(identity: &Identity) -> Option<u32> {
     if !alive(identity).unwrap_or(false) {
         return None;
     }
-    let pid = i32::try_from(identity.pid).ok()?;
     // Reading a process group sends no signal.
-    let group = unsafe { libc::getpgid(pid) };
-    u32::try_from(group).ok()
+    let group = rustix::process::getpgid(Some(super::pid(identity.pid)?)).ok()?;
+    u32::try_from(group.as_raw_pid()).ok()
 }
 
 /// Whether the process `identity` names has exited without its parent
@@ -481,7 +480,7 @@ pub(crate) fn programs() -> Result<Vec<PathBuf>> {
 }
 
 fn list_same_user() -> Result<Vec<(u32, u32, u32)>> {
-    let user = unsafe { libc::geteuid() };
+    let user = rustix::process::geteuid().as_raw();
     Ok(listed()?
         .into_iter()
         .filter(|process| process.uid == user)

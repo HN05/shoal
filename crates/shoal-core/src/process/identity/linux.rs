@@ -37,13 +37,13 @@ pub(super) fn current_boot() -> Option<&'static str> {
 }
 
 pub(super) fn lineage(pid: u32) -> Result<Option<Lineage>> {
-    proc_lineage(pid, |owner| owner == unsafe { libc::geteuid() })
+    proc_lineage(pid, |owner| owner == rustix::process::geteuid().as_raw())
 }
 
 /// The lineage of `pid`, a setuid program this user started, whose records
 /// another user owns.
 pub(super) fn elevated_lineage(pid: u32) -> Result<Option<Lineage>> {
-    proc_lineage(pid, |owner| owner != unsafe { libc::geteuid() })
+    proc_lineage(pid, |owner| owner != rustix::process::geteuid().as_raw())
 }
 
 /// The lineage of `pid` when `owned` accepts the owner of its records.
@@ -335,7 +335,8 @@ pub(super) fn group_members(group: u32) -> Result<Vec<u32>> {
             continue;
         };
         // Reading a process group sends no signal. A process that exited
-        // since the listing has none.
+        // since the listing has none. A kernel thread's group is 0, which
+        // rustix's `getpgid` asserts never comes back.
         let member = unsafe { libc::getpgid(pid) };
         if pid > 1 && u32::try_from(member) == Ok(group) {
             members.push(pid as u32);

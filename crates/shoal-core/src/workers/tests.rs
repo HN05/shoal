@@ -16,11 +16,11 @@ fn shoal_argv_names_even_the_default_state_directory() {
 #[tokio::test]
 async fn detached_command_starts_the_worker_in_a_session_of_its_own() -> anyhow::Result<()> {
     let mut child = detached_command(&["sleep".into(), "60".into()]).spawn()?;
-    let pid = child.id().context("the worker has an ID")? as libc::pid_t;
-    // SAFETY: getsid takes no pointers.
-    let session = unsafe { libc::getsid(pid) };
+    let pid = crate::process::pid(child.id().context("the worker has an ID")?)
+        .context("the worker's ID names a process")?;
+    let session = rustix::process::getsid(Some(pid));
     child.kill().await?;
-    assert_eq!(session, pid);
+    assert_eq!(session?, pid);
     Ok(())
 }
 
