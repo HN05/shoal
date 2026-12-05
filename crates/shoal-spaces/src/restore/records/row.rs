@@ -9,7 +9,7 @@ use shoal_ids::{
 };
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::executions::{LastSession, StoppedAgent};
-use shoal_protocol::model::{Base, Head, SpaceLinks, SpaceRef};
+use shoal_protocol::model::{Base, Head, QueuedStart, SpaceLinks, SpaceRef};
 use shoal_protocol::reviews::CarriedReview;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::transcripts::SessionFile;
@@ -51,6 +51,7 @@ impl Columns {
             agents,
             last_sessions,
             session_files,
+            launch,
             cause,
             removed_at,
             expires_at,
@@ -65,6 +66,7 @@ impl Columns {
             agents,
             last_sessions,
             session_files,
+            launch,
             cause,
             removed_at,
             kind,
@@ -100,6 +102,7 @@ pub(super) fn removed_space(row: &rusqlite::Row<'_>) -> rusqlite::Result<Removed
         agents,
         last_sessions,
         session_files,
+        launch,
         cause,
         removed_at,
         kind,
@@ -113,6 +116,7 @@ pub(super) fn removed_space(row: &rusqlite::Row<'_>) -> rusqlite::Result<Removed
         agents,
         last_sessions,
         session_files,
+        launch,
         cause,
         removed_at,
         expires_at: row.get("expires_at")?,
@@ -133,6 +137,8 @@ pub(super) struct StoredRemoval {
     last_sessions: Vec<LastSession>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     session_files: Vec<SessionFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    launch: Option<QueuedStart>,
     cause: EventCause,
     removed_at: UnixTime,
     #[serde(flatten)]

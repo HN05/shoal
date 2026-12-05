@@ -99,6 +99,11 @@ pub struct RemovedSpace {
     /// settings.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub session_files: Vec<crate::transcripts::SessionFile>,
+    /// The launch of its agent that waited in the queue when its package
+    /// for a hand-over was built, which the restore that opens the space
+    /// queues again behind its preparation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<super::QueuedStart>,
     pub cause: EventCause,
     pub removed_at: crate::time::UnixTime,
     pub expires_at: crate::time::UnixTime,

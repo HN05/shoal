@@ -130,6 +130,8 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
         json!({
             "parent": {"id": "chat", "name": "talk"},
             "links": links(), "cause": "idle", "removed_at": 41,
+            "launch": {"launch": {"agent": "claude", "prompt": "Fix the login",
+                "mode": "worker", "model": {"model": "opus"}}},
             "checkpoint": {"workspace_id": "work", "repository_id": "repo", "number": 2,
                 "expires_at": 201, "name": "before", "cause": "manual", "branch": null, "head": "a".repeat(40),
                 "commit": "a".repeat(40), "files_omitted": true, "created_at": 11},
@@ -148,10 +150,12 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
         json!({
             "parent": {"id": "parent", "name": "parent", "worktree": {}},
             "links": links(), "cause": "parent", "removed_at": 43,
+            "launch": {"launch": {"agent": "codex", "prompt": null, "narrowing": {"merge": "propose"}, "model": {"effort": "low"}, "args": ["--fast"], "fork": "parent-session", "issue": {"url": "https://forge.example/team/repo/issues/3", "title": "Fix it", "labels": ["bug"]}, "run": "https://forge.example/team/repo/actions/runs/6", "env": {"TERM": "xterm"}, "now": true, "here": true, "replace": true, "source": {"kind": "manual"}}, "pr": "https://forge.example/team/repo/pulls/4"},
             "checkpoint": checkpoint(4, "restore", 203), "at": {"commit": "d".repeat(40)},
         }),
         json!({
             "links": links(), "cause": "repository", "removed_at": 44,
+            "launch": {"launch": {"agent": "claude", "prompt": null, "issue": {"url": "https://forge.example/team/repo/issues/3", "title": "Fix it"}, "source": {"kind": "trigger", "name": "nightly"}}, "pr": "4"},
             "checkpoint": checkpoint(5, "start", 204), "branch": "copy",
         }),
         json!({
