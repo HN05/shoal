@@ -146,6 +146,14 @@ impl Typed {
                 let space = files_space(typed, acting).context("no current space")?;
                 coordination::attached_files(paths, space, target).await
             }
+            Target::SavedExecutions | Target::DiscardableExecutions | Target::Sessions => {
+                let space = (self.acting_space(self.workspace.as_ref(), &spaces))
+                    .context("no current space")?;
+                match target {
+                    Target::Sessions => agents::sessions(paths, &space.id).await,
+                    _ => agents::saved_executions(paths, &space.id, target).await,
+                }
+            }
             Target::Holds | Target::Blockers => {
                 let space = (self.acting_space(self.workspace.as_ref(), &spaces))
                     .context("no current space")?;

@@ -64,7 +64,7 @@ impl Target {
 
     /// The target's open sessions, each where an agent Shoal stopped waits
     /// marked with why.
-    pub(super) async fn sessions(&self, paths: &CommandPaths) -> Result<Vec<Session>> {
+    pub async fn sessions(&self, paths: &CommandPaths) -> Result<Vec<Session>> {
         let settings = crate::settings::of(paths, self.config()).await?;
         let space = SpaceSelector::id(self.id());
         let places = crate::client::places::places(paths, space).await?;

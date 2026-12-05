@@ -1,17 +1,21 @@
-//! What runs for a space's agents and work: queue entries, checkpoints
-//! and running demos.
+//! What runs for a space's agents and work: queue entries, saved
+//! executions, open sessions, checkpoints and running demos.
 use std::collections::HashMap;
 
 use anyhow::Result;
 use clap_complete::engine::CompletionCandidate;
 
+use super::super::decorate::Target;
 use crate::{
     client::connection::CommandPaths,
     model::{Checkpoint, QueueEntry},
     state::QueueKind,
+    terminal::Session,
 };
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+
 use shoal_protocol::demos::Running;
+use shoal_protocol::saved::{Saved, SavedSession};
 use shoal_protocol::space_names::SpaceSelector;
 
 /// This machine's queue entries.
@@ -39,6 +43,71 @@ pub(in crate::cli::completion) fn queue_entry_candidates(
             };
             let help = format!("{} ({})", entry.name, entry.state);
             CompletionCandidate::new(value).help(Some(help.into()))
+        })
+        .collect()
+}
+
+/// The executions `space` saved that `target` offers.
+pub(super) async fn saved_executions(
+    paths: &CommandPaths,
+    space: &SpaceId,
+    target: Target,
+) -> Result<Vec<CompletionCandidate>> {
+    let saved = crate::client::saved::read(paths, SpaceSelector::id(space)).await?;
+    let offered = offered_executions(saved, target);
+    Ok(saved_execution_candidates(&offered))
+}
+
+/// What `target` offers of `saved`: a discard leaves out an agent a
+/// wrapper waits to restore, as the discard itself does.
+pub(in crate::cli::completion) fn offered_executions(mut saved: Saved, target: Target) -> Saved {
+    if target == Target::DiscardableExecutions {
+        saved.retain_unattended();
+    }
+    saved
+}
+
+/// Each stopped agent, last session and stopped command by its execution's
+/// ID, described by its agent, else its command line, and what it is.
+pub(in crate::cli::completion) fn saved_execution_candidates(
+    saved: &Saved,
+) -> Vec<CompletionCandidate> {
+    let session = |session: &SavedSession, what: &str| {
+        let agent = (session.agent.as_ref()).map_or_else(|| "agent".to_owned(), |a| a.to_string());
+        let help = format!("{agent} ({what})");
+        CompletionCandidate::new(session.id.to_string()).help(Some(help.into()))
+    };
+    let agents = (saved.agents.iter()).map(|agent| session(agent, "stopped"));
+    let sessions = (saved.sessions.iter()).map(|last| session(last, "last session"));
+    let commands = (saved.commands.iter()).map(|command| {
+        let help = format!("{} (stopped command)", command.argv.join(" "));
+        CompletionCandidate::new(command.id.to_string()).help(Some(help.into()))
+    });
+    agents.chain(sessions).chain(commands).collect()
+}
+
+/// The sessions open where `space`'s agents run, as attach finds them.
+pub(super) async fn sessions(
+    paths: &CommandPaths,
+    space: &SpaceId,
+) -> Result<Vec<CompletionCandidate>> {
+    let target = shoal_workers::attach::Target::by_id(paths, space.clone()).await?;
+    Ok(session_candidates(&target.sessions(paths).await?))
+}
+
+/// Each session by its name, described by the agent there and whether
+/// Shoal stopped it or a terminal shows it.
+pub(in crate::cli::completion) fn session_candidates(
+    sessions: &[Session],
+) -> Vec<CompletionCandidate> {
+    (sessions.iter())
+        .map(|session| {
+            let agent = session.agent.as_ref().map(ToString::to_string);
+            let stopped = session.stopped.is_some().then(|| "stopped".to_owned());
+            let attached = (session.clients > 0).then(|| "attached".to_owned());
+            let parts: Vec<_> = [agent, stopped, attached].into_iter().flatten().collect();
+            let help = (!parts.is_empty()).then(|| parts.join(", ").into());
+            CompletionCandidate::new(session.name.clone()).help(help)
         })
         .collect()
 }
