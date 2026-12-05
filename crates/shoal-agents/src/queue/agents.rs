@@ -10,12 +10,14 @@ use crate::daemon::Daemon;
 use crate::forge::items::reference::ItemInput;
 use crate::model::QueueAdmission;
 use crate::model::QueueEntry;
+use crate::model::QueuedStart;
 use crate::model::Space;
 use crate::model::Workspace;
 use crate::protocol::operations::LaunchIssue;
 use crate::protocol::operations::LaunchRequest;
 use crate::protocol::operations::QueuedLaunch;
 use crate::start_plan::queued_agent_request;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Agents {
@@ -47,6 +49,16 @@ impl Agents {
             .await?
             .entry
             .context("the daemon queued the agent without an entry")
+    }
+
+    /// The start of the launch waiting to start the agent of the space `id`,
+    /// when another machine could queue it as it is, as
+    /// [`carried_launches`](super::store::carried_launches) reads them.
+    pub async fn carried_launch(&self, id: &SpaceId) -> Result<Option<QueuedStart>> {
+        let id = id.clone();
+        let read =
+            move |db: &rusqlite::Connection| Ok(super::store::carried_launches(db)?.remove(&id));
+        self.store.read(read).await
     }
 
     /// Queue `launch` in the `space` a start recorded, linking `pr` as it

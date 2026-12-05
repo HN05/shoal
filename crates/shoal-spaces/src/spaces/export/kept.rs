@@ -16,7 +16,9 @@ use crate::{
 };
 
 impl Spaces {
-    /// Leaves out the spaces below. `file` must be new.
+    /// Leaves out the spaces below. Carries the launch that waits to start
+    /// its agent, which the restore where it continues queues again. `file`
+    /// must be new.
     pub async fn write_kept_package(
         &self,
         daemon: &dyn Daemon,
@@ -24,6 +26,7 @@ impl Spaces {
         file: PathBuf,
     ) -> Result<ExportedSpace> {
         let mut record = self.record_now(daemon, space, None).await?;
+        record.launch = daemon.queue().carried_launch(&space.id).await?;
         super::carried::carry_review(daemon, &mut record).await?;
         let settings = self.agent_settings_of(daemon, std::iter::once(space)).await;
         let prepared = Prepared::of(daemon, record, Vec::new(), settings).await?;

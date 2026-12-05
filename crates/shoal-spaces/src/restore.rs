@@ -95,12 +95,42 @@ impl Spaces {
             ));
         }
         self.adopt_removal(&removed).await?;
+        (self.queue_carried_launch(daemon, &removed, &mut warnings)).await;
         let restored = Restored {
             removed,
             session_files,
             warnings,
         };
         self.restored(place, restored).await
+    }
+
+    /// Queue the launch of its agent that `removed` carried from the machine
+    /// its package came from, which waits for the space's preparation, as
+    /// it waited there. One that does not queue leaves a warning, and the
+    /// space opens without its agent.
+    async fn queue_carried_launch(
+        &self,
+        daemon: &dyn Daemon,
+        removed: &RemovedSpace,
+        warnings: &mut Vec<String>,
+    ) {
+        let Some(start) = removed.launch.clone() else {
+            return;
+        };
+        let queued = async {
+            let space = (self.find_space(&removed.space_id).await?)
+                .context("the space was removed meanwhile")?;
+            let follows = (start.pr, Vec::new());
+            (daemon.queue())
+                .queue_start_agent((&space, true), start.launch, follows)
+                .await
+        };
+        if let Err(error) = queued.await {
+            warnings.push(format!(
+                "the launch of its agent did not queue, so shoal start --in {} starts it: {error:#}",
+                removed.space_id
+            ));
+        }
     }
 
     /// A workspace's worktree goes back on its branch at the removed HEAD
