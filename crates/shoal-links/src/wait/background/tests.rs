@@ -195,3 +195,40 @@ fn a_watch_start_leaves_a_pr_merged_before_its_link_to_the_first_background_read
         Some(SnapshotState::Open)
     );
 }
+
+#[tokio::test]
+async fn a_taken_read_older_than_a_baseline_a_watch_start_set_up_leaves_it() {
+    let root = tempfile::tempdir().unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
+    let links = service(root.path(), store.clone(), "");
+    // The background poll took a read that began before the watch start.
+    let began = UnixTime::now() - std::time::Duration::from_secs(60);
+    let linking = links.clone();
+    let baseline = store.write(move |tx| {
+        seeds::ready_workspace(tx, "repo", fix().as_str(), "fix")?;
+        linking.record(tx, &fix(), Relation::Opened, LinkKind::Pr, PR, Some("Fix"))?;
+        // A watch start sets up a newer baseline of the PR meanwhile.
+        start_baseline(tx, &fix(), PR, &detailed(false, &["dev"]))?;
+        observed_item(tx, &fix(), PR)
+    });
+    let baseline = serde_json::to_value(baseline.await.unwrap()).unwrap();
+    let urls = [PR.to_owned()];
+    (links.observed).note(&fix(), Record::Baseline, urls.iter(), UnixTime::now());
+
+    let taken = HashMap::from([(PR.to_owned(), began)]);
+    let older = vec![(PR.to_owned(), detailed(true, &[]))];
+    let daemon = crate::stand_in::StandIn::default();
+    let id = fix();
+    let recorded = links.record_polled_baseline(&daemon, &id, older, &taken);
+    assert_eq!(recorded.await.unwrap(), FollowUps::default());
+    let after = store
+        .read(|db| observed_item(db, &fix(), PR))
+        .await
+        .unwrap();
+    assert_eq!(serde_json::to_value(after).unwrap(), baseline);
+}
