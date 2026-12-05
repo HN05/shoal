@@ -278,9 +278,7 @@ pub fn detached_command(argv: &[OsString]) -> tokio::process::Command {
     // SAFETY: setsid detaches the forked child without allocating, before exec.
     unsafe {
         command.pre_exec(|| {
-            if libc::setsid() == -1 {
-                return Err(std::io::Error::last_os_error());
-            }
+            rustix::process::setsid()?;
             Ok(())
         });
     }
