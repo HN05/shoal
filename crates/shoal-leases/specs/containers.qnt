@@ -38,6 +38,8 @@ module containers {
     // An acquisition returned the project as running while none of its
     // services ran.
     returnedDown: bool,
+    // The user acquired the project, or took it over, since it last started.
+    usersLease: bool,
     // A release decided for the agent stopped a project the user held.
     stoppedUsers: bool,
   }
@@ -52,6 +54,7 @@ module containers {
     exists: false,
     runs: false,
     returnedDown: false,
+    usersLease: false,
     stoppedUsers: false,
   }
 
@@ -61,12 +64,19 @@ module containers {
   // ---- Acquiring
 
   // `start_containers` under the gate, for `holder`: a running project is
-  // renewed (`record_renewed`) and returned as it is.
+  // renewed (`record_renewed`) and returned as it is. The user's
+  // acquisition makes it the user's, and an agent's leaves it as it is
+  // (`holder_after`). The model leaves out setup's start for the agent,
+  // which hands the project to the agent once it starts.
   action renew(holder: Holder): bool = all {
     st.op == Free,
     st.workspace == Ready,
     st.recorded == Running,
-    st' = { ...st, holder: holder, returnedDown: st.returnedDown or not(st.runs) },
+    st' = { ...st,
+      holder: if (holder == User) User else st.holder,
+      usersLease: st.usersLease or holder == User,
+      returnedDown: st.returnedDown or not(st.runs),
+    },
   }
 
   // Any other project is recorded starting before `compose up` runs
@@ -75,17 +85,21 @@ module containers {
     st.op == Free,
     st.workspace == Ready,
     st.recorded != Running,
-    st' = { ...st, recorded: Starting, holder: holder, op: UpNext },
+    st' = { ...st,
+      recorded: Starting,
+      holder: holder,
+      usersLease: holder == User,
+      op: UpNext,
+    },
   }
 
   // `start_containers`, which decides between the two by the record.
   action acquire(holder: Holder): bool = any { renew(holder), recordStarting(holder) }
 
-  // `compose up`, which may fail after some services started.
-  action composeUp = all {
+  // `compose up`, which succeeds when `ok` or fails after `some` services
+  // started.
+  action composeUp(ok: bool, some: bool): bool = all {
     st.op == UpNext,
-    nondet ok = Set(true, false).oneOf()
-    nondet some = Set(true, false).oneOf()
     st' = { ...st,
       exists: true,
       runs: ok or some or st.runs,
@@ -118,7 +132,7 @@ module containers {
     st' = { ...st,
       recorded: Stopping,
       op: ReleaseStopNext,
-      stoppedUsers: st.stoppedUsers or (forAgent and st.holder == User),
+      stoppedUsers: st.stoppedUsers or (forAgent and st.usersLease),
     },
   }
 
@@ -174,7 +188,7 @@ module containers {
 
   action forgetProject = all {
     st.op == DownRan,
-    st' = { ...st, recorded: NoRecord, holder: User, op: Free },
+    st' = { ...st, recorded: NoRecord, holder: User, usersLease: false, op: Free },
   }
 
   // The rest of the removal goes once `remove_containers` returned.
@@ -204,7 +218,7 @@ module containers {
   action giveToUser = all {
     st.op == Free,
     st.recorded != NoRecord,
-    st' = { ...st, holder: User },
+    st' = { ...st, holder: User, usersLease: true },
   }
 
   // The daemon stops and starts again: the gate is free, and quarantine
@@ -219,7 +233,9 @@ module containers {
   action step = any {
     nondet holder = Set(User, Agent).oneOf()
     acquire(holder),
-    composeUp,
+    nondet ok = Set(true, false).oneOf()
+    nondet some = Set(true, false).oneOf()
+    composeUp(ok, some),
     recordStarted,
     nondet forAgent = Set(true, false).oneOf()
     releaseBegins(forAgent),
@@ -272,7 +288,7 @@ module containers {
   run aReleaseCutOffByARestartStartsAgainTest =
     init
       .then(acquire(User))
-      .then(composeUp)
+      .then(composeUp(true, true))
       .then(recordStarted)
       .then(releaseBegins(false))
       .then(composeStop)
@@ -280,13 +296,24 @@ module containers {
       .then(acquire(User))
       .expect(st.op == UpNext and invariants)
 
+  // An agent's acquisition of a project the user took over leaves it the
+  // user's, so the agent's end does not stop it.
+  run anAgentRenewalKeepsTheUsersProjectTest =
+    init
+      .then(acquire(Agent))
+      .then(composeUp(true, true))
+      .then(recordStarted)
+      .then(giveToUser)
+      .then(acquire(Agent))
+      .expect(st.holder == User and invariants)
+
   // A removal that waits for the gate while the project starts takes it
   // down once the start returns.
   run aRemovalTakesDownAProjectThatStartedMeanwhileTest =
     init
       .then(acquire(Agent))
       .then(removalBegins)
-      .then(composeUp)
+      .then(composeUp(true, true))
       .then(recordStarted)
       .then(removeBegins)
       .then(composeDown)

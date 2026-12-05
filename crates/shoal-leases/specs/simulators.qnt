@@ -64,6 +64,9 @@ module simulators {
     erasedOthers: bool,
     // An erase ran without its request recorded in progress.
     erasedUnaudited: bool,
+    // The user acquired the lease of each workspace, or took it over, since
+    // the lease began.
+    usersLease: int -> bool,
     // A release for an agent's end released a lease the user held.
     releasedUsers: bool,
   }
@@ -86,6 +89,7 @@ module simulators {
     claimedHeld: false,
     erasedOthers: false,
     erasedUnaudited: false,
+    usersLease: WORKSPACES.mapBy(_ => false),
     releasedUsers: false,
   }
 
@@ -115,7 +119,8 @@ module simulators {
   // `acquire_simulator` under the gate, when the workspace holds a lease:
   // `check_existing_request` refuses a clean request, and
   // `check_existing_device` a lease that is not leased, and the lease is
-  // renewed (`record_holder` from leased).
+  // renewed (`record_holder` from leased). The user's acquisition makes
+  // it the user's, and an agent's leaves it as it is (`renewed_by`).
   action renew(w: int, holder: Holder): bool = all {
     st.op.step == Free,
     st.workspaces.get(w) == Ready,
@@ -123,7 +128,12 @@ module simulators {
     all {
       d != 0,
       st.devices.get(d).recorded == Leased,
-      st' = { ...st, devices: st.devices.setBy(d, device => { ...device, holder: holder }) },
+      st' = { ...st,
+        devices: st.devices.setBy(d, device => { ...device,
+          holder: if (holder == User) User else device.holder,
+        }),
+        usersLease: st.usersLease.set(w, st.usersLease.get(w) or holder == User),
+      },
     },
   }
 
@@ -138,6 +148,7 @@ module simulators {
     mayAllocate(d),
     st' = { ...st,
       audits: if (clean) st.audits.set(w, Requested) else st.audits,
+      usersLease: st.usersLease.set(w, holder == User),
       op: { ...free,
         step: Claim, workspace: w, device: d, holder: holder, clean: clean,
         reused: st.devices.get(d).recorded == Idle,
@@ -238,10 +249,10 @@ module simulators {
       if (device.recorded == Leased) st' = { ...st,
         devices: st.devices.set(d, { recorded: Idle, owner: 0, last: w, holder: User }),
         op: if (shutDown) { ...free, step: ShutDown, device: d } else free,
-        releasedUsers: st.releasedUsers or (forAgent and device.holder == User),
+        releasedUsers: st.releasedUsers or (forAgent and st.usersLease.get(w)),
       } else st' = { ...st,
         op: { ...free, step: Delete, workspace: w, device: d, purpose: ForRelease },
-        releasedUsers: st.releasedUsers or (forAgent and device.holder == User),
+        releasedUsers: st.releasedUsers or (forAgent and st.usersLease.get(w)),
       },
     },
   }
@@ -258,7 +269,10 @@ module simulators {
     val d = leaseOf(w)
     all {
       d != 0,
-      st' = { ...st, devices: st.devices.setBy(d, device => { ...device, holder: User }) },
+      st' = { ...st,
+        devices: st.devices.setBy(d, device => { ...device, holder: User }),
+        usersLease: st.usersLease.set(w, true),
+      },
     },
   }
 
@@ -420,6 +434,19 @@ module simulators {
   }
 
   // ---- Scenarios
+
+  // An agent's acquisition of a lease the user took over leaves it the
+  // user's, so the agent's end does not release it.
+  run anAgentRenewalKeepsTheUsersLeaseTest =
+    init
+      .then(allocate(1, Agent, false, 1))
+      .then(claim)
+      .then(create)
+      .then(boot)
+      .then(finish)
+      .then(giveToUser(1))
+      .then(renew(1, Agent))
+      .expect(st.devices.get(1).holder == User and invariants)
 
   // A removal that begins while a device boots fails the boot and deletes
   // the claim once the allocation lets the gate go.

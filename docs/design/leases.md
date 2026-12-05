@@ -101,6 +101,7 @@ say these things:
 - A clean request erases only the device it claimed, and only while its audit
   record says it is in progress.
 - A removed workspace keeps no device.
+- A release for an agent's end leaves a lease the user took over.
 
 ## Resource permits
 
