@@ -70,7 +70,7 @@ pub(super) fn lineage(pid: u32) -> Result<Option<Lineage>> {
     };
     let bsd = &info.bsd;
     // BSD SZOMB = 5. Zombies cannot execute or hold resources.
-    if bsd.pbi_uid != unsafe { libc::geteuid() } || bsd.pbi_status == 5 {
+    if bsd.pbi_uid != rustix::process::geteuid().as_raw() || bsd.pbi_status == 5 {
         return Ok(None);
     }
     Ok(Some(Lineage {
@@ -212,7 +212,7 @@ pub(super) fn unreaped(identity: &Identity) -> Result<bool> {
     };
     let bsd = &info.bsd;
     Ok(bsd.pbi_status == ZOMBIE
-        && bsd.pbi_uid == unsafe { libc::geteuid() }
+        && bsd.pbi_uid == rustix::process::geteuid().as_raw()
         && format!("{}:{}", bsd.pbi_start_tvsec, bsd.pbi_start_tvusec) == identity.birth)
 }
 

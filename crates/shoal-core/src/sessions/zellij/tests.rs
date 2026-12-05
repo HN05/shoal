@@ -949,8 +949,7 @@ fn without_escapes(text: &str) -> String {
 
 /// The end of Zellij's log, which every session of this user writes.
 fn zellij_log() -> String {
-    // SAFETY: getuid has no preconditions.
-    let uid = unsafe { libc::getuid() };
+    let uid = rustix::process::getuid();
     let file = format!("zellij-{uid}/zellij-log/zellij.log");
     [PathBuf::from("/tmp"), std::env::temp_dir()]
         .iter()

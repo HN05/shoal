@@ -104,8 +104,7 @@ pub fn control_group() -> Option<PathBuf> {
         return None;
     }
     let own = std::fs::read_to_string("/proc/self/cgroup").ok();
-    // SAFETY: getuid has no arguments or memory-safety preconditions.
-    let manager = manager_group(own.as_deref(), unsafe { libc::getuid() });
+    let manager = manager_group(own.as_deref(), rustix::process::getuid().as_raw());
     Some(
         PathBuf::from("/sys/fs/cgroup")
             .join(manager)

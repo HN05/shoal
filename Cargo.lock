@@ -3435,6 +3435,7 @@ dependencies = [
  "percent-encoding",
  "plist",
  "proptest",
+ "rustix",
  "schemars",
  "serde",
  "serde_json",

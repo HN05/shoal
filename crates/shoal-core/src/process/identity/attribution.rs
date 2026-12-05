@@ -169,7 +169,7 @@ pub(super) struct Listing {
 }
 
 pub(super) fn list_processes() -> Result<Listing> {
-    let user = unsafe { libc::geteuid() };
+    let user = rustix::process::geteuid().as_raw();
     let mut listing = Listing {
         own: Vec::new(),
         elevated: Vec::new(),

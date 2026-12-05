@@ -50,8 +50,7 @@ async fn run(tool: Tool, args: &[&str], check: bool, limit: Duration) -> Result<
 }
 
 pub(super) fn domain() -> String {
-    // SAFETY: geteuid has no arguments or memory-safety preconditions.
-    format!("gui/{}", unsafe { libc::geteuid() })
+    format!("gui/{}", rustix::process::geteuid())
 }
 
 #[cfg(test)]

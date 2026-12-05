@@ -20,7 +20,7 @@ pub(crate) fn account_home() -> Option<PathBuf> {
     let mut buffer = vec![0_u8; 16 * 1024];
     let result = unsafe {
         libc::getpwuid_r(
-            libc::geteuid(),
+            rustix::process::geteuid().as_raw(),
             &mut record,
             buffer.as_mut_ptr().cast(),
             buffer.len(),

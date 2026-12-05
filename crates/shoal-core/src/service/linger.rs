@@ -10,8 +10,7 @@ pub async fn lingers() -> Option<bool> {
     let Platform::Linux = Platform::current().ok()? else {
         return None;
     };
-    // SAFETY: geteuid has no arguments or memory-safety preconditions.
-    let user = unsafe { libc::geteuid() }.to_string();
+    let user = rustix::process::geteuid().to_string();
     let shown = query(Tool::Loginctl, &["show-user", &user, "-p", "Linger"]).await;
     linger(&shown.ok()?)
 }
