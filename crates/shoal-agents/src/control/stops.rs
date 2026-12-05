@@ -238,13 +238,23 @@ pub fn recorded(db: &Connection, id: &ExecutionId) -> Result<bool> {
     )?)
 }
 
+/// The protection stop whose restore a tracked agent awaits, of the one
+/// `recorded` for it: a stop request, as from `shoal stop` or a daemon
+/// shutdown, cancels it when `stopped`. A restart in progress owns the
+/// agent's stop when `restarting`, since a stop delivered before it refuses
+/// the restart, so a record beside it is one that lost and goes.
+pub fn awaited(
+    recorded: Option<Protection>,
+    stopped: bool,
+    restarting: bool,
+) -> Option<Protection> {
+    recorded.filter(|_| !stopped && !restarting)
+}
+
 impl Agents {
-    /// The protection stop whose restore the tracked agent of `id` awaits:
-    /// a stop request, as from `shoal stop` or a daemon shutdown, cancels
-    /// it, and one of an execution no agent connected for authorizes
-    /// nothing. A restart in progress owns the agent's stop, since a stop
-    /// delivered before it refuses the restart, so a record beside it is
-    /// one that lost and goes.
+    /// The protection stop whose restore the tracked agent of `id` awaits,
+    /// as [`awaited`] says. One of an execution no agent connected for
+    /// authorizes nothing.
     pub async fn agent_overload(&self, id: &ExecutionId) -> Option<Protection> {
         // A stop the store could not record cancels it, as a recorded one
         // does.
@@ -259,11 +269,8 @@ impl Agents {
             .store
             .read(move |db| {
                 let restarting = crate::restarts::record::under_way(db, &execution)?.is_some();
-                match stop_requests::get(db, &execution)? {
-                    Some(_) => Ok(None),
-                    None if restarting => Ok(None),
-                    None => get(db, &execution),
-                }
+                let stopped = stop_requests::get(db, &execution)?.is_some();
+                Ok(awaited(get(db, &execution)?, stopped, restarting))
             })
             .await;
         recorded.unwrap_or_else(|error| {
