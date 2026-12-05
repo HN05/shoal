@@ -338,12 +338,14 @@ async fn reconciliation_forgets_an_unstarted_execution_whose_wrapper_exited() {
     let wrapper = exited().await;
     unstarted(&locked, "unstarted", &wrapper).await;
     // A process group shows that its command started, though its child
-    // exited before its identity was read.
+    // exited before its identity was read. The group is one the test led
+    // and ended, so no process of the host holds it.
     unstarted(&locked, "started", &wrapper).await;
+    let group = exited().await.pid;
     (locked.fixture.agents.store)
-        .write(|db| {
+        .write(move |db| {
             crate::executions::records::update(db, &"started".into(), |record| {
-                record.group_id = Some(1)
+                record.group_id = Some(group)
             })?;
             Ok(())
         })
