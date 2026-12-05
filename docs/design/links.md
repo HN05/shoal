@@ -221,17 +221,28 @@ the time reads.
 
 When no read arrives, the k-th poller in rank reads k intervals after the
 latest whole read, so the grace period is one interval. A read that fails,
-or reads only part of the item, shares its failure, and its reader leaves the
-item's ranking until a whole read comes, so the next poller reads at once.
-A poller that drops off the hub leaves every ranking at once. Activity is
-thus delayed, never lost: a follower records each read it takes as it
-records its own.
+or reads only part of the item, shares its failure, and its reader moves to
+the end of the item's ranking until a whole read comes, so the next poller
+reads at once. A failed poller keeps its turn: a machine that missed a
+failure, such as one that joined after it, ranks the pollers otherwise, and
+would wait on a poller that waits on it. A poller that drops off the hub
+leaves every ranking at once. Activity is thus delayed, never lost: a
+follower records each read it takes as it records its own.
 
 A follower takes the latest whole read in each background poll, and waits
-while none came yet. It reads the item itself when no poller is left for the
+while none came yet. It reads the item itself when no machine polls the
 item's forge, as a [failed lookup](#failed-lookups) then reports where it
 cannot, or when a read came from another release of Shoal, whose snapshot it
 refuses.
+
+A shared read carries how long before it was sent it began, which each
+machine measures on its own clock, so the machines' clocks need not agree.
+A machine compares a taken read with its space's own changes, and with the
+reads its watches started from, by when the read began. Two machines' reads
+of an item may cross on their way, so a machine and the hub keep the read
+that began last, and ignore one that began before it.
+`crates/shoal-daemon/specs/polls.qnt` models the turns, the relay and the
+links that drop.
 
 Every read of an item's activity is shared, whatever made it, such as a
 watch or the start of a new session, and restarts the item's interval. A read

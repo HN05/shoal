@@ -314,8 +314,10 @@ machine, does three things while its link is open:
   announcements at once and whenever one changes, then each read of an
   item the member follows or whose forge it polls.
 
-The hub keeps all of this in memory. A machine whose link ends leaves the
-announcements at once, so it leaves every ranking. A member whose link is
+The hub keeps all of this in memory, with each followed item's whole read
+that began last. It passes a kept read to a machine that starts to follow
+the item, adding the time it held the read to its age. A machine whose link
+ends leaves the announcements at once, so it leaves every ranking. A member whose link is
 down polls its own items, as a machine joined to no hub does. Unlike
 [open items](#open-items), no machine reads for the hub: each machine
 computes the item's poller from the announcements it holds.
