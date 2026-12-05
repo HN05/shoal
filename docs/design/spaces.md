@@ -422,13 +422,26 @@ forks from come next, since its repository and settings otherwise follow from
 them. The start's repository follows, as a value every machine reads alike:
 the one its arguments, those spaces, its parent or its directory give, else
 one the caller picks. A start needs one unless its arguments need none and
-the mode it names, or its default mode, starts without one. The machine the
-start goes to comes next, by the rules of [Placement](hub.md#placement).
-What its settings refuse or leave open comes last, the mode before the
-choices it decides, such as a new workspace's source. A picker thus never
-asks for what would be refused whatever it picks. A refusal that depends on
-the pick, such as a copy in a mode the copied workspace's repository defines
-as a chat, follows it.
+its mode starts without one. The machine the start goes to comes next, by the
+rules of [Placement](hub.md#placement). What its settings refuse or leave
+open comes last, the mode before the choices it decides, such as a new
+workspace's source. A picker thus never asks for what would be refused
+whatever it picks. A refusal that depends on the pick, such as a copy in a
+mode the copied workspace's repository defines as a chat, follows it.
+
+A start whose mode alone decides whether it needs a repository asks for the
+mode before the repository. That is a start of an agent that found no
+repository, names no mode, takes none from a setup or an item's labels, and
+whose arguments call for no repository, as a bare `shoal start` outside a
+checkout. Its caller's machine offers the modes that fit, the usual mode
+first, from the config of the machine `--machine` names, else its own global
+and shared config. A mode only a repository's config defines is thus not
+offered; `--mode` or a named repository reaches it. The picked mode goes into
+the launch as a named one, so the repository step asks for a repository only
+where that mode has one, and the machine the start goes to refuses a mode it
+does not define, as it does for `--mode`. Placement does not choose a
+machine by its modes. A caller that does not pick takes the default mode,
+which needs a repository.
 
 The caller's machine runs the steps up to the machine the start goes to.
 Where that is another machine, it forwards every later step there through

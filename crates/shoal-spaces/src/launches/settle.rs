@@ -2,8 +2,9 @@
 //! round runs the steps on the launch with the answers so far, and ends at
 //! the first refusal or open choice, else with the settled start. What the
 //! arguments refuse comes first, a repository they name included, then the
-//! spaces the start copies, starts in or forks from, then its repository and
-//! the machine it goes to, which settles what its settings refuse or leave
+//! spaces the start copies, starts in or forks from, then its repository,
+//! after the mode where only the mode decides whether it needs one, and the
+//! machine it goes to, which settles what its settings refuse or leave
 //! open; the mode comes before the choices it decides.
 //! `docs/design/spaces.md` (Settling a start) describes the dialogue.
 use crate::Spaces;
@@ -39,6 +40,7 @@ mod elsewhere;
 #[cfg(test)]
 mod fixtures;
 mod mode;
+mod mode_first;
 mod picked;
 mod placing;
 mod reads;

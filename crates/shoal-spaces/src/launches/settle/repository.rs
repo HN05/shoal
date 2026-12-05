@@ -7,11 +7,12 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, anyhow};
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::launches::Launch;
+use shoal_protocol::launches::{Launch, settling::Starts};
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::elsewhere::carried_origin;
 use super::step::{Asks, Step};
+use crate::config::modes::ModeShapes;
 use crate::launches::destination::{Destination, Machine};
 use crate::launches::origins::named_elsewhere;
 use crate::repository::NotRegistered;
@@ -56,12 +57,14 @@ impl Spaces {
 
     /// The repository the start goes in: the one its arguments name, the
     /// space it starts in, copies or goes below, or its directory, else one
-    /// the caller picks among the hub's, where the start needs one.
+    /// the caller picks among the hub's, where the start needs one. Where
+    /// none is found, a mode the caller picks first decides whether it
+    /// does.
     pub(super) async fn settle_start_repository(
         &self,
         daemon: &dyn Daemon,
-        launch: &Launch,
-        (asks, starts): (Asks, shoal_protocol::launches::settling::Starts),
+        launch: &mut Launch,
+        (asks, starts): (Asks, Starts),
         caller: &Caller,
     ) -> Result<Step<Option<Chosen>>> {
         let found = match self.start_named_repository(daemon, launch, caller).await? {
@@ -72,7 +75,27 @@ impl Spaces {
             Step::Settled(found) => found,
             Step::Open(open) => return Ok(Step::Open(open)),
         };
-        let creates = starts == shoal_protocol::launches::settling::Starts::Workspace;
+        let first = (found.is_some(), asks, starts);
+        if let Step::Open(open) =
+            (self.mode_before_repository(daemon, launch, first, caller)).await?
+        {
+            return Ok(Step::Open(open));
+        }
+        self.picked_start_repository(daemon, launch, found, (asks, starts), caller)
+            .await
+    }
+
+    /// The repository of a start that found `found`, else one the caller
+    /// picks where the start needs one.
+    async fn picked_start_repository(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        found: Option<Chosen>,
+        (asks, starts): (Asks, Starts),
+        caller: &Caller,
+    ) -> Result<Step<Option<Chosen>>> {
+        let creates = starts == Starts::Workspace;
         let needs =
             found.is_none() && (creates || self.needs_repository(daemon, launch, caller).await?);
         if !needs {
@@ -131,14 +154,26 @@ impl Spaces {
             return Ok(false);
         }
         let mode = (launch.mode.clone()).unwrap_or_else(|| launches::default_mode(launch));
-        let modes = match self.launch_destination(daemon, launch, caller).await? {
+        let modes = self.repository_modes(daemon, launch, caller).await?;
+        Ok(modes.get(mode.as_str()).is_some_and(|mode| mode.repository))
+    }
+
+    /// The modes that decide whether a start that found no repository
+    /// needs one: as the machine its facts fix defines them, else this
+    /// machine, from the global and shared config.
+    pub(super) async fn repository_modes(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<ModeShapes> {
+        match self.launch_destination(daemon, launch, caller).await? {
             Destination::Fixed(Machine::Elsewhere(machine)) => {
                 self.modes_on_machine(daemon, &machine, launch, caller)
-                    .await?
+                    .await
             }
-            _ => self.local_launch_modes(daemon, launch, caller).await?,
-        };
-        Ok(modes.get(mode.as_str()).is_some_and(|mode| mode.repository))
+            _ => self.local_launch_modes(daemon, launch, caller).await,
+        }
     }
 
     /// This machine's repositories and the other machines', or only those

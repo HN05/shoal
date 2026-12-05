@@ -141,6 +141,43 @@ async fn a_terminal_start_picks_its_mode_source_and_agent() {
     assert_eq!(start.launch.mode, Some(ModeName::DEFAULT));
 }
 
+/// A bare start outside a checkout on a terminal picks its mode first,
+/// among this machine's, and its repository only where that mode has one.
+#[tokio::test]
+async fn a_bare_start_picks_its_mode_before_its_repository() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let bare = |mode| Start {
+        manager: &manager,
+        launch: Launch {
+            target: None,
+            mode,
+            ..in_repository(&repo, temp.path())
+        },
+        dialogue: terminal(Starts::Agent),
+    };
+    let OpenChoice::Mode { options } = bare(None).opened().await else {
+        panic!("no mode asked first");
+    };
+    assert_eq!(options[0].name, ModeName::DEFAULT, "{options:?}");
+    let OpenChoice::Agent { .. } = bare(Some(ModeName::ORCHESTRATE)).opened().await else {
+        panic!("a mode without a repository asked for more than its agent");
+    };
+    for mode in [ModeName::DEFAULT, ModeName::CHAT] {
+        let OpenChoice::Repository { options, .. } = bare(Some(mode.clone())).opened().await else {
+            panic!("no repository asked for {mode}");
+        };
+        assert!(
+            options.iter().any(|option| option.id == repo.id),
+            "{options:?}"
+        );
+    }
+    let mut unpicked = bare(None);
+    unpicked.dialogue.answers = Answers::Nothing;
+    let refusal = unpicked.refusal().await;
+    assert!(refusal.contains("--repo"), "{refusal}");
+}
+
 /// Without a terminal, a start takes the default mode and agent. Without a
 /// default agent here it leaves the agent unnamed for the launch, which the
 /// machine the hub places it on resolves or refuses; the launch keeps
