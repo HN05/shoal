@@ -289,6 +289,7 @@ const REQUESTS: &[&str] = &[
     r#"{"resolve_thread":{"thread":6,"outcome":"duplicate","of":{"space_number":2,"item":1,"number":"2.1"}}}"#,
     r#"{"list_threads":{"space":"fix","state":"open","for_user":true}}"#,
     r#"{"show_thread":{"thread":{"space_number":2,"item":6,"number":"2.6"}}}"#,
+    r#"{"answered_offer":{"thread":4,"from":"fix"}}"#,
     r#"{"link_thread":{"space":"fix","thread":{"space_number":2,"item":6,"number":"2.6"}}}"#,
     r#"{"unlink_thread":{"space":"fix","thread":{"space_number":2,"item":6,"number":"2.6"}}}"#,
     r#"{"await_post":{"space":"fix","item":6,"after":12}}"#,

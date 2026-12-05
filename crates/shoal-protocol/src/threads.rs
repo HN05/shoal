@@ -638,6 +638,12 @@ impl Thread {
         self.name.replace(['\n', '\t'], " ")
     }
 
+    /// The latest surface across from `side`, the only one an answer from
+    /// `side` takes.
+    pub fn offer_to(&self, side: Side) -> Option<&Post> {
+        self.surface_from(side.other())
+    }
+
     /// The latest post from `side` with a surface, the only one of that
     /// side's surfaces whose actions an answer takes.
     pub fn surface_from(&self, side: Side) -> Option<&Post> {

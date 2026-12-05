@@ -449,6 +449,7 @@ response_bodies! {
     Edits(Vec<crate::edits::Edit>),
     EditDiffs(Vec<crate::edits::EditDiff>),
     CurrentThread(Option<Box<crate::threads::Thread>>),
+    ThreadOffer(Option<Box<crate::threads::Post>>),
     ReviewPieces(Vec<ReviewPiece>),
     ReviewId(crate::reviews::ReviewId),
     SettledReviewer(crate::reviews::SettledReviewer),
