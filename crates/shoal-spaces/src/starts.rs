@@ -126,9 +126,7 @@ impl Spaces {
         new.name = (self.start_name(&**daemon, &home, named, issue.as_ref(), &preparing)).await?;
         (self.check_start(&**daemon, repository.as_ref(), &preparing, caller)).await?;
         let reads = std::mem::take(&mut new.reads);
-        for read in &reads {
-            self.readable_worktree(&**daemon, read).await?;
-        }
+        self.check_reads(&**daemon, caller, &reads).await?;
         // A pooled start settled its issue's claim where it was first
         // recorded, under the ID every machine records it with again.
         if new.pooled.is_none() {
@@ -141,15 +139,17 @@ impl Spaces {
         let mut recorded = self
             .record_space(&**daemon, home, new, agent, caller)
             .await?;
-        if !reads.is_empty() {
-            let reader = &recorded.space.id;
-            recorded.space.reads = self.read(&**daemon, reader, &reads).await?;
+        let (read, read_warnings) =
+            (self.read_for_start(&**daemon, &recorded.space.id, &reads)).await;
+        if let Some(read) = read {
+            recorded.space.reads = read;
         }
         // A reopened workspace keeps its priority unless one was asked for.
         let priority = if recorded.reused { asked } else { given };
         self.give_priority(&recorded.space.id, priority).await?;
-        self.begin_recorded(daemon, recorded, issue, preparing, caller)
-            .await
+        let mut started = (self.begin_recorded(daemon, recorded, issue, preparing, caller)).await?;
+        started.warnings.extend(read_warnings);
+        Ok(started)
     }
 
     /// Refuses before anything is recorded where `caller` may not queue the
