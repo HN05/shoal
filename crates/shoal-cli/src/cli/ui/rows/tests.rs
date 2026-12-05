@@ -90,6 +90,7 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         queue_rows(
             &[here(None, entry.clone())],
             &[],
+            &[],
             &SpaceNumbers::new(),
             plain
         ),
@@ -197,7 +198,7 @@ fn queue_rows_name_the_machine_once_an_entry_waits_on_another() {
     let alone = [here(Some("laptop"), waiting("ui"))];
     let none = SpaceNumbers::new();
     assert_eq!(
-        queue_rows(&alone, &[], &none, plain),
+        queue_rows(&alone, &[], &[], &none, plain),
         ["○ ui  queued, position 1"]
     );
     // Another machine's repository is named as that machine tells it.
@@ -216,7 +217,7 @@ fn queue_rows_name_the_machine_once_an_entry_waits_on_another() {
     };
     let both = [here(Some("laptop"), waiting("ui")), away];
     assert_eq!(
-        queue_rows(&both, &[], &none, plain),
+        queue_rows(&both, &[], &[], &none, plain),
         [
             "○ ui   unknown repository  laptop  queued, position 1",
             "○ api  shoal               fedora  queued, position 1",
@@ -238,7 +239,7 @@ fn queue_rows_lead_with_the_number_of_their_space() {
     ];
     let numbers = SpaceNumbers::from([("ui-space".into(), 12.into())]);
     assert_eq!(
-        queue_rows(&entries, &[], &numbers, plain),
+        queue_rows(&entries, &[], &[], &numbers, plain),
         [
             "○ 12  ui   queued, position 1",
             "○     api  queued, position 1",
@@ -254,7 +255,7 @@ fn a_seed_build_s_row_leads_with_its_task_space_s_number() {
     seed.kind = QueueKind::SeedBuild;
     seed.space_id = Some("task".into());
     let numbers = SpaceNumbers::from([("task".into(), 9.into())]);
-    let rows = queue_rows(&[here(None, seed)], &[], &numbers, plain);
+    let rows = queue_rows(&[here(None, seed)], &[], &[], &numbers, plain);
     assert_eq!(rows, ["○ 9  seed build  queued, position 1  Seed build"]);
 }
 
@@ -281,19 +282,29 @@ fn unreachable_queues_name_their_machine_and_why() {
 }
 
 #[test]
-fn a_pooled_start_lists_with_its_space_number_and_name() {
-    let queues = Queues {
-        pooled: vec![shoal_protocol::model::PooledEntry {
-            id: "pooled".to_owned().into(),
-            number: 7.into(),
-            name: "pooled".parse().unwrap(),
-            repository: None,
-        }],
-        ..Queues::default()
+fn a_pooled_start_lists_in_the_queue_s_table_with_the_pool_as_its_machine() {
+    let plain = Palette::stdout(true);
+    let pooled = shoal_protocol::model::PooledEntry {
+        id: "pooled".to_owned().into(),
+        number: 7.into(),
+        name: "docs".parse().unwrap(),
+        repository: None,
     };
+    let mut numbered = waiting("ui");
+    numbered.space_id = Some("ui-space".into());
+    let numbers = SpaceNumbers::from([("ui-space".into(), 12.into())]);
     assert_eq!(
-        pooled_queue_lines(&queues),
-        ["pool: space 7 pooled waits for a machine with room"]
+        queue_rows(
+            &[here(Some("laptop"), numbered)],
+            &[pooled],
+            &[],
+            &numbers,
+            plain
+        ),
+        [
+            "○ 12  ui    laptop  queued, position 1",
+            "○ 7   docs  pool    queued, waits for a machine with room",
+        ]
     );
 }
 

@@ -111,18 +111,19 @@ fn what_waits_is_each_queued_entry_then_each_pooled_start() {
 }
 
 #[test]
-fn the_picker_labels_entries_by_their_rows_and_pooled_starts_by_their_line() {
+fn the_picker_labels_entries_and_pooled_starts_by_their_rows() {
     let waiting = [
         Waiting::Entry(Box::new(listed("launch", "launch", "near", true))),
         Waiting::Pooled(pooled("pooled")),
         Waiting::Entry(Box::new(listed("tests", "command", "away", false))),
     ];
-    let labels = labelled(&waiting, vec!["3 near".into(), "7 away".into()]);
+    let entry_rows = vec!["3 near".into(), "7 away".into()];
+    let labels = labelled(&waiting, entry_rows, vec!["5 docs".into()]);
     assert_eq!(
         labels,
         [
             ("0".into(), "3 near".into()),
-            ("1".into(), ui::pooled_queue_line(&pooled("pooled"))),
+            ("1".into(), "5 docs".into()),
             ("2".into(), "7 away".into()),
         ]
     );

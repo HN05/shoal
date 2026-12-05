@@ -16,6 +16,7 @@ use crate::{
     state::{QueueKind, QueueState},
 };
 use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_protocol::model::PooledEntry;
 
 pub(super) use crate::client::queue::Hold;
 
@@ -51,15 +52,21 @@ pub(super) async fn listed(ctx: &Context, filter: &ListFilter) -> Result<Queues>
     Ok(queues)
 }
 
-/// Text rows for `entries`; JSON output needs none.
-pub(super) async fn rows(ctx: &Context, entries: &[MachineEntry]) -> Result<Vec<String>> {
-    if ctx.json || entries.is_empty() {
+/// Text rows for `entries`, then for the starts in the hub's `pooled`;
+/// JSON output needs none.
+pub(super) async fn rows(
+    ctx: &Context,
+    entries: &[MachineEntry],
+    pooled: &[PooledEntry],
+) -> Result<Vec<String>> {
+    if ctx.json || (entries.is_empty() && pooled.is_empty()) {
         return Ok(Vec::new());
     }
     let repositories = crate::client::repositories::list(&ctx.paths).await?;
     let numbers = space_numbers(ctx).await?;
     Ok(ui::queue_rows(
         entries,
+        pooled,
         &repositories,
         &numbers,
         Palette::stdout(ctx.json),

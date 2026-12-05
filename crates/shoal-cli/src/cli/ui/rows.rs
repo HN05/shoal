@@ -506,38 +506,65 @@ pub fn job_subject(queued: &crate::model::QueuedJob) -> String {
 /// `shoal queue start` and `cancel` take, its space's name, its repository
 /// when the entries span several, its machine when any waits on another,
 /// its mode, its place in its machine's queue, and what it starts.
+/// A row for each of `entries`, then for each start waiting in the hub's
+/// pool, in one table.
 pub fn queue_rows(
     entries: &[MachineEntry],
+    pooled: &[PooledEntry],
     repositories: &[Repository],
     numbers: &SpaceNumbers,
     palette: Palette,
 ) -> Vec<String> {
     let names = (entries.iter()).map(|listed| queue_repository(listed, repositories));
-    let names = named_repository_cells(names);
-    let machines = queue_machine_cells(entries);
-    let cells: Vec<[Cell; 7]> = (entries.iter().zip(names).zip(machines))
-        .map(|((listed, repository), machine)| {
+    let pooled_names = (pooled.iter()).map(|space| Some(pooled_repository(space)));
+    let mut names = named_repository_cells(names.chain(pooled_names)).into_iter();
+    let mut machines = queue_machine_cells(entries, !pooled.is_empty()).into_iter();
+    let mut cells: Vec<[Cell; 7]> = (entries.iter())
+        .map(|listed| {
             let entry = &listed.entry;
             let number = entry.space().and_then(|space| numbers.get(space));
             [
                 number.map_or((String::new(), None), |number| number_cell(*number)),
                 (entry.name.to_string(), Some(Style::Heading)),
-                (repository, None),
-                (machine, None),
+                (names.next().unwrap_or_default(), None),
+                (machines.next().unwrap_or_default(), None),
                 mode_cell(entry.mode.as_ref(), &ModeName::DEFAULT),
                 queue_status_cell(entry),
                 (queue_subject(entry), None),
             ]
         })
         .collect();
-    entries
-        .iter()
+    cells
+        .extend((pooled.iter()).map(|space| pooled_cells(space, names.next().unwrap_or_default())));
+    let statuses = (entries.iter())
+        .map(|listed| ListStatus::of_entry(&listed.entry))
+        .chain(pooled.iter().map(|_| ListStatus::Queued));
+    statuses
         .zip(aligned(cells, palette))
-        .map(|(listed, row)| {
-            let marker = ListStatus::of_entry(&listed.entry).marker(palette);
-            format!("{marker} {row}")
-        })
+        .map(|(status, row)| format!("{} {row}", status.marker(palette)))
         .collect()
+}
+
+/// The cells of a start that waits in the hub's pool, in `repository`,
+/// whose machine column names the pool.
+fn pooled_cells(space: &PooledEntry, repository: String) -> [Cell; 7] {
+    [
+        number_cell(space.number),
+        (space.name.to_string(), Some(Style::Heading)),
+        (repository, None),
+        ("pool".into(), None),
+        (String::new(), None),
+        (
+            "queued, waits for a machine with room".into(),
+            Some(ListStatus::Queued.style()),
+        ),
+        (String::new(), None),
+    ]
+}
+
+/// The name of the repository a pooled start starts in, as the hub has it.
+fn pooled_repository(space: &PooledEntry) -> &str {
+    (space.repository.as_ref()).map_or("unknown repository", |repository| repository.name.as_str())
 }
 
 /// The name of the repository `listed` starts in: one of this machine's
@@ -555,29 +582,15 @@ fn queue_repository<'a>(
 }
 
 /// Each entry's machine, or empty cells while every entry waits on this
-/// machine.
-fn queue_machine_cells(entries: &[MachineEntry]) -> Vec<String> {
-    let elsewhere = entries.iter().any(|listed| listed.elsewhere().is_some());
+/// machine and no start waits in the pool, which `pooled` says.
+fn queue_machine_cells(entries: &[MachineEntry], pooled: bool) -> Vec<String> {
+    let elsewhere = pooled || entries.iter().any(|listed| listed.elsewhere().is_some());
     (entries.iter())
         .map(|listed| match (elsewhere, &listed.machine) {
             (true, Some(machine)) => machine.name.clone(),
             _ => String::new(),
         })
         .collect()
-}
-
-/// A line for each start that waits in the hub's pool.
-pub fn pooled_queue_lines(queues: &Queues) -> Vec<String> {
-    queues.pooled.iter().map(pooled_queue_line).collect()
-}
-
-/// The line of a start that waits in the hub's pool, which `queue cancel`
-/// names by its space's number.
-pub fn pooled_queue_line(space: &PooledEntry) -> String {
-    format!(
-        "pool: space {} {} waits for a machine with room",
-        space.number, space.name
-    )
 }
 
 /// A line for each machine whose queue the listing lacks, with why.
