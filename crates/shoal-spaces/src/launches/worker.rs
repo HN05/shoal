@@ -19,7 +19,8 @@ impl Spaces {
     /// On the workspace's issue unless the launch names a task, once what
     /// blocks it is done. The agent it names, else `agent.default`, refused
     /// without either. A launch that replaces the workspace's stopped agent
-    /// discards it as it queues.
+    /// discards it as it queues. The workspace reads what the launch names
+    /// before its agent queues, so the agent starts with those worktrees.
     pub(super) async fn launch_worker(
         &self,
         daemon: &dyn Daemon,
@@ -29,7 +30,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Launched> {
         let mut selector = worker_selector(&launch)?;
-        let workspace = self.workspace(&selector).await?;
+        let mut workspace = self.workspace(&selector).await?;
         let request = agent_request(&launch, &shape.mode, source);
         if !caller.reaches_every_space() {
             let allowed = self
@@ -39,6 +40,9 @@ impl Spaces {
         }
         let work = AgentWork::of(&workspace);
         let blockers = self.launch_blockers(daemon, &launch, work, caller).await?;
+        if !launch.reads.is_empty() {
+            workspace.reads = self.read(daemon, &workspace.id, &launch.reads).await?;
+        }
         let entry = daemon
             .queue()
             .queue_agent(&selector, request, blockers, None)
@@ -78,6 +82,9 @@ impl Spaces {
         let work = AgentWork::of(&workspace);
         self.launch_blockers(daemon, launch, work, caller).await?;
         self.check_takes_worker(daemon, launch, &workspace).await?;
+        for read in &launch.reads {
+            self.readable_worktree(daemon, read).await?;
+        }
         Ok(workspace)
     }
 

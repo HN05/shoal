@@ -187,6 +187,37 @@ async fn a_creation_check_passes_a_workspace_with_a_stopped_agent() {
 }
 
 #[tokio::test]
+async fn a_start_of_a_workspace_s_own_agent_reads_what_it_names_before_queuing() {
+    let (temp, manager) = manager().await;
+    let (workspace, _stopped) = stopped_workspace(&manager, &temp).await;
+    let other =
+        manager.create_workspace(workspace.repository_id(), "other".into(), None, None, None);
+    let other = other.await.unwrap();
+    let launch = Launch {
+        reads: vec![SpaceSelector::id(&other.id)],
+        ..start_in(&workspace, true)
+    };
+
+    let launched = manager
+        .spaces
+        .launch(
+            &manager.daemon(),
+            launch,
+            LaunchSource::Manual,
+            Caller::root(),
+        )
+        .await
+        .and_then(LaunchAnswer::launched)
+        .unwrap();
+
+    assert!(launched.entry.is_some());
+    let reads: Vec<_> = (launched.space.reads.iter()).map(|read| &read.id).collect();
+    assert_eq!(reads, [&other.id]);
+    let recorded = manager.spaces.space_by_id(&workspace.id).await.unwrap();
+    assert_eq!(recorded.reads, launched.space.reads);
+}
+
+#[tokio::test]
 async fn a_chat_with_in_is_refused_and_replaces_nothing() {
     let (temp, manager) = manager().await;
     let (workspace, stopped) = stopped_workspace(&manager, &temp).await;

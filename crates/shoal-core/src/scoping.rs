@@ -30,8 +30,8 @@ impl Scoping {
 
     /// The spaces among `spaces`, those this process sees, that it acts on
     /// together: every one unscoped, and scoped those its scope reaches but
-    /// its own, the space of the process that inherited `env`, and the
-    /// spaces whose worktrees its own reads, which it sees and only reads.
+    /// its own, the space of the process that inherited `env`. A space its
+    /// own reads is seen for that alone, unless it is below its own.
     pub fn reached_below(self, spaces: Spaces, env: &crate::env::Environment) -> Vec<Space> {
         if self == Self::Unscoped {
             return spaces.0;
@@ -41,8 +41,13 @@ impl Scoping {
             .find(|space| own.as_ref() == Some(&space.id))
             .map(|space| space.reads.iter().map(|read| read.id.clone()).collect())
             .unwrap_or_default();
+        let below: Vec<SpaceId> = (own.as_ref().map(|own| spaces.below(own)).into_iter())
+            .flatten()
+            .map(|space| space.id)
+            .collect();
+        let only_read = |id: &SpaceId| read.contains(id) && !below.contains(id);
         (spaces.0.into_iter())
-            .filter(|space| Some(&space.id) != own.as_ref() && !read.contains(&space.id))
+            .filter(|space| Some(&space.id) != own.as_ref() && !only_read(&space.id))
             .collect()
     }
 
@@ -53,3 +58,6 @@ impl Scoping {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

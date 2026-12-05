@@ -472,6 +472,22 @@ async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
     };
     let refused = scope::authorize(&manager, Some(&token), &mut rename).await;
     assert_eq!(outside(refused.map(drop)), Some(vec![workspace.id.clone()]));
+    // Reading the workspace gives the reader no right to let a space read
+    // it, which a reach of the workspace would; it may stop reading it.
+    let reads = || vec![SpaceSelector::id(&workspace.id)];
+    let mut granting = crate::protocol::SpaceMethod::ReadWorktrees {
+        space: SpaceSelector::id(&chat.id),
+        reads: reads(),
+    };
+    let refused = scope::authorize(&manager, Some(&token), &mut granting).await;
+    assert_eq!(outside(refused.map(drop)), Some(vec![workspace.id.clone()]));
+    let mut ending = crate::protocol::SpaceMethod::UnreadWorktrees {
+        space: SpaceSelector::id(&chat.id),
+        reads: reads(),
+    };
+    scope::authorize(&manager, Some(&token), &mut ending)
+        .await
+        .unwrap();
 }
 
 /// The request `result` waits for.
