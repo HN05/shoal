@@ -338,21 +338,11 @@ pub(super) fn push(
 /// Claim the oldest call held for `member` that the hub has not sent and
 /// that has not expired by `now`, with its place in the queue.
 fn claim_first(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<Option<(i64, Lapsed)>> {
-    loop {
-        let row = tx
-            .query_row(
-                &format!("SELECT {COLUMNS} FROM hub_queue WHERE member_id=?1 AND NOT delivering AND expires_at > ?2 ORDER BY seq LIMIT 1"),
-                params![member, now],
-                row,
-            )
-            .optional()?;
-        let Some(row) = row else {
-            return Ok(None);
-        };
+    while let Some(row) = oldest_unsent(tx, member, now)? {
         let seq = row.0;
         match decode(row) {
             Ok((seq, lapsed)) => {
-                tx.execute("UPDATE hub_queue SET delivering=1 WHERE seq=?1", [seq])?;
+                mark_delivering(tx, seq)?;
                 return Ok(Some((seq, lapsed)));
             }
             Err(error) => {
@@ -361,22 +351,42 @@ fn claim_first(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<Optio
             }
         }
     }
+    Ok(None)
+}
+
+/// The oldest call held for `member` that the hub has not sent and that
+/// has not expired by `now`.
+fn oldest_unsent(tx: &Connection, member: &MemberId, now: UnixTime) -> Result<Option<Row>> {
+    Ok(tx
+        .query_row(
+            &format!("SELECT {COLUMNS} FROM hub_queue WHERE member_id=?1 AND NOT delivering AND expires_at > ?2 ORDER BY seq LIMIT 1"),
+            params![member, now],
+            row,
+        )
+        .optional()?)
+}
+
+fn mark_delivering(tx: &Write<'_>, seq: i64) -> Result<()> {
+    tx.execute("UPDATE hub_queue SET delivering=1 WHERE seq=?1", [seq])?;
+    Ok(())
 }
 
 /// Take the calls held for `member` that the hub sent without hearing
 /// back, oldest first, as when it stopped meanwhile.
 fn take_claimed(tx: &Write<'_>, member: &MemberId) -> Result<Vec<Lapsed>> {
+    Ok(readable(remove_claimed(tx, member)?))
+}
+
+/// Remove the calls held for `member` that the hub sent, returning them
+/// oldest first.
+fn remove_claimed(tx: &Write<'_>, member: &MemberId) -> Result<Vec<Row>> {
     let rows = tx
         .prepare(&format!(
-            "SELECT {COLUMNS} FROM hub_queue WHERE member_id=?1 AND delivering ORDER BY seq"
+            "DELETE FROM hub_queue WHERE member_id=?1 AND delivering RETURNING {COLUMNS}"
         ))?
         .query_map([member], row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    tx.execute(
-        "DELETE FROM hub_queue WHERE member_id=?1 AND delivering",
-        [member],
-    )?;
-    Ok(readable(rows))
+    Ok(oldest_first(rows))
 }
 
 fn release(tx: &Write<'_>, seq: i64) -> Result<()> {
@@ -458,17 +468,25 @@ fn remove(tx: &Write<'_>, seq: i64) -> Result<()> {
 
 /// Take the calls held past `now`, oldest first.
 fn take_expired(tx: &Write<'_>, now: UnixTime) -> Result<Vec<Lapsed>> {
+    Ok(readable(remove_expired(tx, now)?))
+}
+
+/// Remove the calls held past `now` that the hub is not sending, returning
+/// them oldest first.
+fn remove_expired(tx: &Write<'_>, now: UnixTime) -> Result<Vec<Row>> {
     let rows = tx
         .prepare(&format!(
-            "SELECT {COLUMNS} FROM hub_queue WHERE expires_at <= ?1 AND NOT delivering ORDER BY seq"
+            "DELETE FROM hub_queue WHERE expires_at <= ?1 AND NOT delivering RETURNING {COLUMNS}"
         ))?
         .query_map([now], row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    tx.execute(
-        "DELETE FROM hub_queue WHERE expires_at <= ?1 AND NOT delivering",
-        [now],
-    )?;
-    Ok(readable(rows))
+    Ok(oldest_first(rows))
+}
+
+/// `rows` in the order the hub queued them, which `RETURNING` does not keep.
+fn oldest_first(mut rows: Vec<Row>) -> Vec<Row> {
+    rows.sort_by_key(|row| row.0);
+    rows
 }
 
 /// The space the held `call` is for, an event's or a request's, none for
@@ -484,26 +502,38 @@ pub(super) fn held_for(call: &Call) -> Option<&SpaceId> {
 /// Hold for `to` the events and requests the hub holds for the space `id`
 /// on `from`, which `to` took over, but one it is sending now.
 pub(super) fn redirect(tx: &Write<'_>, id: &SpaceId, from: &MemberId, to: &MemberId) -> Result<()> {
+    for seq in held_for_space(unsent_calls(tx, from)?, id) {
+        move_to(tx, seq, to)?;
+    }
+    Ok(())
+}
+
+/// Each call held for `member` that the hub is not sending, with its place
+/// in the queue.
+fn unsent_calls(tx: &Connection, member: &MemberId) -> Result<Vec<(i64, Json<KeptMessage>)>> {
     let mut statement =
         tx.prepare("SELECT seq, call FROM hub_queue WHERE member_id=?1 AND NOT delivering")?;
-    let rows = statement.query_map([from], |row| Ok((row.get::<_, i64>(0)?, row.get(1)?)))?;
-    let mut moved = Vec::new();
-    for row in rows {
-        let (seq, call) = row?;
-        // A call this release no longer reads stays, for its delivery to drop.
-        let Ok(call) = kept_messages::read::<Call>(call) else {
-            continue;
-        };
-        if held_for(&call) == Some(id) {
-            moved.push(seq);
-        }
-    }
-    for seq in moved {
-        tx.execute(
-            "UPDATE hub_queue SET member_id=?2 WHERE seq=?1",
-            params![seq, to],
-        )?;
-    }
+    let rows = statement.query_map([member], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The places of the calls of `calls` held for the space `id`.
+fn held_for_space(calls: Vec<(i64, Json<KeptMessage>)>, id: &SpaceId) -> Vec<i64> {
+    // A call this release no longer reads stays, for its delivery to drop.
+    let readable = (calls.into_iter())
+        .filter_map(|(seq, call)| Some((seq, kept_messages::read::<Call>(call).ok()?)));
+    readable
+        .filter(|(_, call)| held_for(call) == Some(id))
+        .map(|(seq, _)| seq)
+        .collect()
+}
+
+/// Hold the call at `seq` for `member` instead.
+fn move_to(tx: &Write<'_>, seq: i64, member: &MemberId) -> Result<()> {
+    tx.execute(
+        "UPDATE hub_queue SET member_id=?2 WHERE seq=?1",
+        params![seq, member],
+    )?;
     Ok(())
 }
 
