@@ -1,25 +1,18 @@
 //! File descriptors this process hands to the programs it execs.
-use std::io;
+use std::os::fd::{AsFd, AsRawFd as _};
+
+use anyhow::{Context as _, Result};
+use rustix::io::{FdFlags, fcntl_getfd, fcntl_setfd};
 
 /// Set whether descriptor `fd` stays open in a program this process execs.
-pub fn set_inherited(fd: std::os::fd::RawFd, inherited: bool) -> anyhow::Result<()> {
-    // SAFETY: fcntl validates the descriptor; neither operation uses a pointer.
-    let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
-    anyhow::ensure!(
-        flags >= 0,
-        "inspect descriptor {fd}: {}",
-        io::Error::last_os_error()
-    );
+pub fn set_inherited(fd: impl AsFd, inherited: bool) -> Result<()> {
+    let fd = fd.as_fd();
+    let number = fd.as_raw_fd();
+    let flags = fcntl_getfd(fd).with_context(|| format!("inspect descriptor {number}"))?;
     let flags = if inherited {
-        flags & !libc::FD_CLOEXEC
+        flags - FdFlags::CLOEXEC
     } else {
-        flags | libc::FD_CLOEXEC
+        flags | FdFlags::CLOEXEC
     };
-    anyhow::ensure!(
-        // SAFETY: as above.
-        unsafe { libc::fcntl(fd, libc::F_SETFD, flags) } == 0,
-        "configure descriptor {fd}: {}",
-        io::Error::last_os_error()
-    );
-    Ok(())
+    fcntl_setfd(fd, flags).with_context(|| format!("configure descriptor {number}"))
 }

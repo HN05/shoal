@@ -1,4 +1,4 @@
-use std::fs;
+use std::{fs, os::fd::AsRawFd as _};
 
 use super::*;
 use crate::{env, fsutil::FileIdentity, process::executable::Invoked};
@@ -10,10 +10,8 @@ fn variable<'a>(replacement: &'a Replacement, name: &str) -> Option<&'a OsString
         .find_map(|(variable, value)| (*variable == name).then_some(value))
 }
 
-fn inherited(fd: RawFd) -> bool {
-    // SAFETY: F_GETFD only reads the descriptor's flags.
-    let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
-    flags >= 0 && flags & libc::FD_CLOEXEC == 0
+fn inherited(fd: impl std::os::fd::AsFd) -> bool {
+    rustix::io::fcntl_getfd(fd).is_ok_and(|flags| !flags.contains(rustix::io::FdFlags::CLOEXEC))
 }
 
 #[test]
@@ -38,7 +36,8 @@ fn a_replacement_runs_the_copy_and_hands_it_the_lock_and_the_invoked_path() {
     let identity: FileIdentity = serde_json::from_str(identity.to_str().unwrap()).unwrap();
     assert_eq!(Some(identity), invoked.identity);
     let locks = variable(&replacement, env::RELEASE_LOCKS).unwrap();
-    let lock: RawFd = locks.to_str().unwrap().parse().unwrap();
+    let lock = &replacement._lease.as_ref().unwrap().lock;
+    assert_eq!(locks.to_str().unwrap(), lock.as_raw_fd().to_string());
     assert!(inherited(lock), "the lock stays open across the exec");
 }
 
