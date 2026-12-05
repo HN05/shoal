@@ -10,11 +10,26 @@ fn aged(age_millis: u64) -> SharedRead {
 }
 
 #[test]
-fn a_read_began_its_age_before_it_arrived_rounded_earlier() {
+fn a_read_began_its_age_and_the_links_transit_before_it_arrived_rounded_earlier() {
     let received = UnixTime::from_seconds(1_000);
-    assert_eq!(aged(0).began(received), received);
-    assert_eq!(aged(2_000).began(received), UnixTime::from_seconds(998));
-    assert_eq!(aged(2_001).began(received), UnixTime::from_seconds(997));
+    let sent = received - LINK_TRANSIT;
+    assert_eq!(aged(0).began(received), sent);
+    assert_eq!(aged(2_000).began(received), sent - Duration::from_secs(2));
+    assert_eq!(aged(2_001).began(received), sent - Duration::from_secs(3));
+}
+
+#[test]
+fn news_the_hub_held_ages_its_read_and_leaves_a_roster_alone() {
+    let news = PollNews::Read {
+        machine: MemberId::from("a".to_owned()),
+        read: aged(500),
+    };
+    let PollNews::Read { read, .. } = news.held(Duration::from_millis(250)) else {
+        panic!("a read stays a read");
+    };
+    assert_eq!(read.age_millis, 750);
+    let roster = PollNews::Roster(Vec::new());
+    assert_eq!(roster.clone().held(Duration::from_secs(1)), roster);
 }
 
 #[test]

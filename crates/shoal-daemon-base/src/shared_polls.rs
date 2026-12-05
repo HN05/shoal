@@ -15,7 +15,10 @@ use shoal_protocol::{
     hub::polls::{Follow, MachinePolls, PollNews, PollsReport, ReadOutcome, SharedRead},
     time::UnixTime,
 };
-use tokio::sync::{broadcast, watch};
+use tokio::{
+    sync::{broadcast, watch},
+    time::Instant,
+};
 
 /// The release this machine runs, which a shared read must come from for
 /// this machine to take it.
@@ -30,7 +33,7 @@ pub struct SharedPolls {
     /// What this machine announces now.
     announced: watch::Sender<PollsReport>,
     /// The reads this machine shares, for the hub's link to send.
-    shared: broadcast::Sender<SharedRead>,
+    shared: broadcast::Sender<Unsent>,
 }
 
 impl Default for SharedPolls {
@@ -51,6 +54,38 @@ struct Polls {
     /// made or took. It outlives the hub's link, so a read that began
     /// before it and arrives once the link opens again is ignored.
     newest: HashMap<String, UnixTime>,
+}
+
+/// A read this machine made, waiting for the hub's link to send it.
+#[derive(Debug, Clone)]
+pub struct Unsent {
+    url: String,
+    outcome: ReadOutcome,
+    began: Instant,
+}
+
+impl Unsent {
+    /// The read of the item at `url` that began at `began` and found
+    /// `outcome`.
+    pub fn new(url: String, outcome: ReadOutcome, began: Instant) -> Self {
+        Self {
+            url,
+            outcome,
+            began,
+        }
+    }
+
+    /// The read as it is sent now, aged by the time since it began, so its
+    /// wait to be sent counts.
+    pub fn aged(&self) -> SharedRead {
+        let age = self.began.elapsed().as_millis();
+        SharedRead {
+            url: self.url.clone(),
+            version: RELEASE.to_owned(),
+            age_millis: u64::try_from(age).unwrap_or(u64::MAX),
+            outcome: self.outcome.clone(),
+        }
+    }
 }
 
 /// What the hub told a machine of the shared polls.
@@ -143,7 +178,7 @@ impl SharedPolls {
     }
 
     /// The reads this machine shares from now on.
-    pub fn reads_to_share(&self) -> broadcast::Receiver<SharedRead> {
+    pub fn reads_to_share(&self) -> broadcast::Receiver<Unsent> {
         self.shared.subscribe()
     }
 
@@ -180,9 +215,10 @@ impl SharedPolls {
         });
     }
 
-    /// Share `read`, which this machine made and shares at `now`, and keep
-    /// it as the item's latest.
-    pub fn share(&self, read: SharedRead, now: UnixTime) {
+    /// Share `unsent`, a read this machine made, at `now`, and keep it as
+    /// the item's latest.
+    pub fn share(&self, unsent: Unsent, now: UnixTime) {
+        let read = unsent.aged();
         let mut polls = self.lock();
         let Polls { joined, newest } = &mut *polls;
         let Some(joined) = joined.as_mut() else {
@@ -192,9 +228,9 @@ impl SharedPolls {
             return;
         };
         let own = joined.own.clone();
-        joined.take_read(own, read.clone(), now, newest);
+        joined.take_read(own, read, now, newest);
         // Without a link to send it, a read only goes unshared.
-        let _ = self.shared.send(read);
+        let _ = self.shared.send(unsent);
     }
 
     /// What this machine knows of the item `follow` names at `now`, for

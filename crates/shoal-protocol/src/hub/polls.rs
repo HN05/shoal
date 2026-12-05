@@ -62,9 +62,32 @@ impl SharedRead {
     }
 
     /// When the read began, by the clock of a machine that received it at
-    /// `received_at`: no later, since the age rounds up to whole seconds.
+    /// `received_at`. Each machine ages a read until it sends it, but no
+    /// clock measures its transit between them, so the read counts as begun
+    /// [`LINK_TRANSIT`] earlier still, and the age rounds up to whole
+    /// seconds.
     pub fn began(&self, received_at: UnixTime) -> UnixTime {
-        received_at - Duration::from_secs(self.age_millis.div_ceil(1000))
+        let transit = u64::try_from(LINK_TRANSIT.as_millis()).unwrap_or(u64::MAX);
+        let age = self.age_millis.saturating_add(transit);
+        received_at - Duration::from_secs(age.div_ceil(1000))
+    }
+}
+
+/// How long a shared read's way from its reader to a machine may take
+/// between the machines, where neither measures it. A link slower than
+/// this makes a read look newer than it is.
+pub const LINK_TRANSIT: Duration = Duration::from_secs(2);
+
+impl PollNews {
+    /// The news, written `held` after the hub took it.
+    pub fn held(self, held: Duration) -> Self {
+        match self {
+            Self::Read { machine, read } => Self::Read {
+                machine,
+                read: read.held(held),
+            },
+            roster => roster,
+        }
     }
 }
 

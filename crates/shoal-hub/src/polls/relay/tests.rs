@@ -143,3 +143,35 @@ async fn the_hub_keeps_the_read_that_began_last_whatever_order_they_came_in() {
         .collect();
     assert_eq!(readers, vec!["b".to_owned()]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_read_waiting_for_its_follower_ages_until_it_is_written() {
+    let relay = Relay::default();
+    relay.report(machine("a"), follows(&[PR], &[]));
+    let mut news = relay.follow(&machine("a")).news;
+    relay.share(machine("b"), read(PR, whole()));
+    tokio::time::advance(std::time::Duration::from_secs(3)).await;
+    let taken = std::iter::from_fn(|| news.try_recv().ok()).find_map(|relayed| {
+        match relay.taken(&machine("a"), relayed) {
+            Some(PollNews::Read { read, .. }) => Some(read.age_millis),
+            _ => None,
+        }
+    });
+    assert_eq!(taken, Some(3_000));
+}
+
+#[test]
+fn an_announcement_that_changes_nothing_of_its_reads_resends_none() {
+    let relay = Relay::default();
+    relay.report(machine("a"), follows(&[PR], &["forge.example"]));
+    relay.share(machine("b"), read(PR, whole()));
+    let mut news = relay.follow(&machine("c")).news;
+    relay.report(
+        machine("a"),
+        follows(
+            &[PR, "https://forge.example/o/r/pulls/2"],
+            &["forge.example"],
+        ),
+    );
+    assert_eq!(reads_taken(&relay, &machine("a"), &mut news), vec![]);
+}

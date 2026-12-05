@@ -1,5 +1,6 @@
 use super::*;
 use shoal_forge_types::items::link::LinkKind;
+use shoal_protocol::hub::polls::LINK_TRANSIT;
 
 fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(1_800_000_000 + seconds)
@@ -42,6 +43,11 @@ fn whole() -> ReadOutcome {
         snapshot: serde_json::json!({"comments": {}}),
         state: Some(SnapshotState::Open),
     }
+}
+
+/// A whole read of the PR this machine made, beginning now.
+fn unsent() -> Unsent {
+    Unsent::new(PR.to_owned(), whole(), Instant::now())
 }
 
 const PR: &str = "https://forge.example/o/r/pulls/1";
@@ -100,7 +106,7 @@ fn a_whole_read_clears_the_failures_before_it_and_the_wait_for_it() {
     assert_eq!(item.reads.failed, BTreeSet::from([machine("b")]));
     assert_eq!(item.wanted_since, at(0));
 
-    shared.share(read(PR, RELEASE, whole()), at(3));
+    shared.share(unsent(), at(3));
     let item = shared.item(&follow(PR, 30), at(4)).unwrap();
     assert!(item.reads.failed.is_empty(), "{item:?}");
     let latest = item.reads.latest.unwrap();
@@ -123,7 +129,8 @@ fn a_received_read_began_its_age_before_it_arrived() {
         at(10),
     );
     let item = shared.item(&follow(PR, 30), at(10)).unwrap();
-    assert_eq!(item.reads.latest.map(|latest| latest.read_at), Some(at(6)));
+    let began = at(6) - LINK_TRANSIT;
+    assert_eq!(item.reads.latest.map(|latest| latest.read_at), Some(began));
 }
 
 #[test]
@@ -143,7 +150,10 @@ fn a_read_that_began_before_the_latest_whole_read_is_ignored() {
     let item = shared.item(&follow(PR, 30), at(11)).unwrap();
     assert!(item.reads.failed.is_empty(), "{item:?}");
     let latest = item.reads.latest.unwrap();
-    assert_eq!((latest.read_at, latest.received_at), (at(10), at(10)));
+    assert_eq!(
+        (latest.read_at, latest.received_at),
+        (at(10) - LINK_TRANSIT, at(10))
+    );
 }
 
 #[test]
@@ -151,7 +161,7 @@ fn a_read_older_than_one_made_before_the_link_reopened_is_ignored() {
     let shared = SharedPolls::default();
     shared.announce_follows(vec![follow(PR, 30)]);
     // Made while no hub's news reached the machine.
-    shared.share(read(PR, RELEASE, whole()), at(10));
+    shared.share(unsent(), at(10));
     shared.join(machine("a"));
     let crossed = SharedRead {
         age_millis: 5_000,
@@ -198,7 +208,7 @@ fn a_roster_forgets_the_reads_of_items_nobody_follows() {
         at(0),
     );
     let mut reads = shared.reads_to_share();
-    shared.share(read(PR, RELEASE, whole()), at(1));
+    shared.share(unsent(), at(1));
     assert_eq!(reads.try_recv().unwrap().url, PR);
     shared.take(PollNews::Roster(vec![]), at(2));
     let item = shared.item(&follow(PR, 30), at(3)).unwrap();
@@ -236,4 +246,15 @@ fn announcing_what_it_announced_changes_nothing() {
     shared.announce_hosts(vec!["forge.example".to_owned()]);
     shared.announce_follows(vec![]);
     assert!(!announced.has_changed().unwrap());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_waiting_to_be_sent_ages_until_it_is_sent() {
+    let shared = SharedPolls::default();
+    shared.join(machine("a"));
+    let mut reads = shared.reads_to_share();
+    shared.share(unsent(), at(0));
+    tokio::time::advance(std::time::Duration::from_secs(7)).await;
+    let sent = reads.recv().await.unwrap().aged();
+    assert_eq!(sent.age_millis, 7_000);
 }

@@ -236,7 +236,10 @@ cannot, or when a read came from another release of Shoal, whose snapshot it
 refuses.
 
 A shared read carries how long before it was sent it began, which each
-machine measures on its own clock, so the machines' clocks need not agree.
+machine measures on its own clock until it sends the read, so the machines'
+clocks need not agree. No clock measures the links' transit, so a receiver
+counts a read as begun a fixed allowance earlier still; a link slower than
+the allowance makes a read look newer than it is.
 A machine compares a taken read with its space's own changes, and with the
 reads its watches started from, by when the read began. Two machines' reads
 of an item may cross on their way, so a machine and the hub keep the read

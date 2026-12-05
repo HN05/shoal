@@ -8,7 +8,7 @@ use futures_util::{StreamExt, stream};
 use shoal_forge::{transport::limits::rate_limited, updates::Snapshot};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_protocol::{
-    hub::polls::{Follow, ReadOutcome, SharedRead},
+    hub::polls::{Follow, ReadOutcome},
     time::UnixTime,
 };
 use tokio::time::Instant;
@@ -21,7 +21,7 @@ use super::{
 use crate::Links;
 use shoal_daemon_base::{
     log,
-    shared_polls::{Latest, RELEASE},
+    shared_polls::{Latest, Unsent},
 };
 
 /// How many items a machine reads at once for the other machines.
@@ -106,13 +106,7 @@ impl Links {
     /// Share `snapshot`, the activity of `item` from a read that began at
     /// `began`, with the machines that follow it or poll its forge.
     pub(super) fn share_read(&self, item: &ItemRef, snapshot: &Snapshot, began: Instant) {
-        let age = began.elapsed().as_millis();
-        let read = SharedRead {
-            url: item.to_string(),
-            version: RELEASE.to_owned(),
-            age_millis: u64::try_from(age).unwrap_or(u64::MAX),
-            outcome: shared_outcome(snapshot),
-        };
+        let read = Unsent::new(item.to_string(), shared_outcome(snapshot), began);
         self.shared_polls.share(read, UnixTime::now());
     }
 }

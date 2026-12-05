@@ -163,7 +163,7 @@ impl Hub {
                     self.poll_relay.report(own.clone(), report);
                 }
                 read = reads.recv() => match read {
-                    Ok(read) => self.poll_relay.share(own.clone(), read),
+                    Ok(unsent) => self.poll_relay.share(own.clone(), unsent.aged()),
                     // A read it missed only makes the others wait for the next.
                     Err(RecvError::Lagged(_)) => {}
                     Err(RecvError::Closed) => return Ok(()),
@@ -197,12 +197,13 @@ async fn report_polls(shared: &SharedPolls, calls: &Calls) -> Result<()> {
 async fn send_shared_reads(shared: &SharedPolls, calls: &Calls) -> Result<()> {
     let mut reads = shared.reads_to_share();
     loop {
-        let read = match reads.recv().await {
-            Ok(read) => read,
+        let unsent = match reads.recv().await {
+            Ok(unsent) => unsent,
             // A read it missed only makes the others wait for the next.
             Err(RecvError::Lagged(_)) => continue,
             Err(RecvError::Closed) => return Ok(()),
         };
+        let read = unsent.aged();
         expect_delivered(calls.call(Call::SharePoll { read }).await?)?;
     }
 }

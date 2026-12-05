@@ -19,11 +19,13 @@ pub(crate) struct Relay {
     news: broadcast::Sender<Relayed>,
 }
 
-/// News the relay passes on, to one machine or to each that takes it.
+/// News the relay passes on, to one machine or to each that takes it,
+/// with when the relay sent it, which ages a read until it is written.
 #[derive(Clone)]
 pub(crate) struct Relayed {
     to: Option<MemberId>,
     news: PollNews,
+    sent: Instant,
 }
 
 impl Default for Relay {
@@ -75,12 +77,14 @@ impl Relay {
         if state.machines.get(&machine) == Some(&report) {
             return;
         }
-        let before = state.latest_taken(&machine);
+        let before: Vec<String> = (state.latest_taken(&machine).iter())
+            .filter_map(read_url)
+            .collect();
         state.machines.insert(machine.clone(), report);
         state.forget_unfollowed();
         self.send(None, PollNews::Roster(state.roster()));
         for news in state.latest_taken(&machine) {
-            if !before.contains(&news) {
+            if read_url(&news).is_some_and(|url| !before.contains(&url)) {
                 self.send(Some(machine.clone()), news);
             }
         }
@@ -136,12 +140,13 @@ impl Relay {
     pub(crate) fn taken(&self, machine: &MemberId, relayed: Relayed) -> Option<PollNews> {
         let addressed = relayed.to.as_ref().is_none_or(|to| to == machine);
         let takes = addressed && self.lock().takes(machine, &relayed.news);
-        takes.then_some(relayed.news)
+        takes.then(|| relayed.news.held(relayed.sent.elapsed()))
     }
 
     fn send(&self, to: Option<MemberId>, news: PollNews) {
+        let sent = Instant::now();
         // Without a follower, nobody misses the news.
-        let _ = self.news.send(Relayed { to, news });
+        let _ = self.news.send(Relayed { to, news, sent });
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -200,6 +205,14 @@ impl State {
         let polls = (self.host(&read.url))
             .is_some_and(|host| report.hosts.iter().any(|polled| polled == host));
         follows || polls
+    }
+}
+
+/// The URL of the item a read in `news` read; none for a roster.
+fn read_url(news: &PollNews) -> Option<String> {
+    match news {
+        PollNews::Read { read, .. } => Some(read.url.clone()),
+        PollNews::Roster(_) => None,
     }
 }
 
