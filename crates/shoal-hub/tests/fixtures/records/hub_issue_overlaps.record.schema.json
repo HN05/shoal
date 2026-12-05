@@ -13,11 +13,15 @@
     },
     "attempted_at": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "found_at": {
+      "$ref": "#/$defs/UnixTime"
     }
   },
   "required": [
     "attempt",
-    "attempted_at"
+    "attempted_at",
+    "found_at"
   ],
   "title": "Attempt",
   "type": "object"

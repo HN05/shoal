@@ -239,8 +239,8 @@ coordinator of each, through its routing, which holds an alert for an
 offline machine. The hub records each pair it told, and each recipient
 it reached, so a pair hears once per issue however often its machines report.
 A delivery the hub cannot confirm, as when the receiving machine's reply is
-lost, is tried again, so its recipient may hear twice. Each machine finds the
-overlaps among its own spaces itself.
+lost, is tried again under the same delivery ID, so its recipient hears it
+once. Each machine finds the overlaps among its own spaces itself.
 
 ### Space numbers
 

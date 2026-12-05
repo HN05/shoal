@@ -45,6 +45,8 @@ pub(crate) struct Overlap {
     /// The attempt its report reserved it as, which its delivery claims
     /// it from.
     pub(crate) attempt: i64,
+    /// When the hub found the pair, which every attempt's deliveries name.
+    pub(crate) found_at: UnixTime,
 }
 
 /// A space of an [`Overlap`] with the space whose agent coordinates it,
@@ -132,6 +134,8 @@ impl Hub {
 }
 
 /// One alert of an [`Overlap`], with the recipient its delivery records.
+/// A routed one keeps its delivery's ID across attempts, so a machine that
+/// queued it before queues it no second time.
 struct Delivery {
     recipient: String,
     told: Telling,
@@ -153,9 +157,13 @@ fn deliveries(overlap: &Overlap, machines: &[Member]) -> Vec<Delivery> {
         worker(&other.listed, machines),
     );
     let url = &overlap.url;
-    let space = |party: &Party, message: String| Delivery {
-        recipient: format!("space {}", party.listed.space.id),
-        told: Telling::Routed(told_space(&party.listed, message)),
+    let space = |party: &Party, message: String| {
+        let recipient = format!("space {}", party.listed.space.id);
+        let delivery = delivery_id(overlap, &recipient);
+        Delivery {
+            recipient,
+            told: Telling::Routed(told_space(&party.listed, message, delivery)),
+        }
     };
     let pair = format!("{mine} and {theirs} both work {url}; the hub found both.");
     let mut deliveries = vec![
@@ -167,17 +175,30 @@ fn deliveries(overlap: &Overlap, machines: &[Member]) -> Vec<Delivery> {
             other,
             format!("{mine} also works {url}; the hub found both."),
         ),
-        coordinator(reported, pair.clone()),
+        coordinator(overlap, reported, pair.clone()),
     ];
     if reported.coordinator != other.coordinator {
-        deliveries.push(coordinator(other, pair));
+        deliveries.push(coordinator(overlap, other, pair));
     }
     deliveries
 }
 
-/// The pair's alert `message` for whoever coordinates `party`: the agent of
-/// its coordinator, or else the user.
-fn coordinator(party: &Party, message: String) -> Delivery {
+/// The ID of the delivery of `overlap`'s alert to `recipient`, the same
+/// for each attempt.
+fn delivery_id(overlap: &Overlap, recipient: &str) -> DeliveryId {
+    let (first, second) = ordered(
+        &overlap.reported.listed.space.id,
+        &overlap.other.listed.space.id,
+    );
+    let (url, found) = (&overlap.url, overlap.found_at.seconds());
+    DeliveryId::from(format!(
+        "issue overlap {url} {first} {second} {found}: {recipient}"
+    ))
+}
+
+/// The pair's alert `message` for whoever coordinates `party` of
+/// `overlap`: the agent of its coordinator, or else the user.
+fn coordinator(overlap: &Overlap, party: &Party, message: String) -> Delivery {
     let space = &party.listed.space;
     let Some(coordinator) = &party.coordinator else {
         let about = About::space(&space.name, &space.id);
@@ -186,6 +207,7 @@ fn coordinator(party: &Party, message: String) -> Delivery {
             told: Telling::User { about, message },
         };
     };
+    let recipient = format!("coordinator {coordinator}");
     let told = Told {
         above: coordinator.clone(),
         about: Some(ToldAbout {
@@ -195,24 +217,24 @@ fn coordinator(party: &Party, message: String) -> Delivery {
         for_user: true,
         exact: false,
         record: alert(message),
-        delivery: DeliveryId::generate(),
+        delivery: delivery_id(overlap, &recipient),
     };
     Delivery {
-        recipient: format!("coordinator {coordinator}"),
+        recipient,
         told: Telling::Routed(told),
     }
 }
 
-/// What tells the agent of `listed` `message`, which waits for that agent
-/// to start.
-fn told_space(listed: &Listed, message: String) -> Told {
+/// What tells the agent of `listed` `message` by `delivery`, which waits
+/// for that agent to start.
+fn told_space(listed: &Listed, message: String, delivery: DeliveryId) -> Told {
     Told {
         above: listed.space.id.clone(),
         about: None,
         for_user: false,
         exact: true,
         record: alert(message),
-        delivery: DeliveryId::generate(),
+        delivery,
     }
 }
 
@@ -262,8 +284,8 @@ pub(super) fn due_overlaps(
     {
         for url in space.space.worked_issues() {
             for other in listed {
-                if let Some(overlap) = tree.overlap(url.url(), space, other)
-                    && reserve_new(tx, &overlap, now)?
+                if let Some(overlap) = tree.overlap(url.url(), space, other, now)
+                    && reserve_new(tx, &overlap)?
                 {
                     overlaps.push(overlap);
                 }
@@ -273,12 +295,12 @@ pub(super) fn due_overlaps(
     for (url, first, second) in stale_pending(tx, now - RETRY_AFTER)? {
         let find = |id: &SpaceId| listed.iter().find(|listed| &listed.space.id == id);
         let overlap = match (find(&first), find(&second)) {
-            (Some(a), Some(b)) => tree.overlap(&url, a, b),
+            (Some(a), Some(b)) => tree.overlap(&url, a, b, now),
             _ => None,
         };
         match overlap {
             Some(mut overlap) => {
-                overlap.attempt = retry(tx, &overlap, now)?;
+                (overlap.attempt, overlap.found_at) = retry(tx, &overlap, now)?;
                 overlaps.push(overlap);
             }
             None => forget(tx, &url, &first, &second)?,
@@ -306,9 +328,10 @@ impl<'a> Tree<'a> {
         Self { parents, agents }
     }
 
-    /// The overlap `a` and `b` make on `url`: both work it, on different
-    /// machines, and neither is above the other.
-    fn overlap(&self, url: &str, a: &Listed, b: &Listed) -> Option<Overlap> {
+    /// The overlap `a` and `b` make on `url`, as the hub finds it
+    /// `found_at`: both work it, on different machines, and neither is
+    /// above the other.
+    fn overlap(&self, url: &str, a: &Listed, b: &Listed, found_at: UnixTime) -> Option<Overlap> {
         let works =
             |listed: &Listed| (listed.space.worked_issues()).any(|issue| issue.url() == url);
         let apart = a.machine != b.machine && !self.on_one_line(&a.space.id, &b.space.id);
@@ -317,6 +340,7 @@ impl<'a> Tree<'a> {
             reported: self.party(a),
             other: self.party(b),
             attempt: 0,
+            found_at,
         })
     }
 
