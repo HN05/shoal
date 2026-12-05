@@ -13,7 +13,7 @@ use super::{
     decorate::{Completion, Target, completion_of},
     settings::{layered_settings, running_triggers, space_targets, with_repository_triggers},
     typed::{RestoreAction, Typed, typed_acting, up_to_cursor},
-    values::{Fixed, permission_assignments},
+    values::{Fixed, choice_candidates, permission_assignments},
 };
 use crate::time::UnixTime;
 use crate::{
@@ -604,6 +604,7 @@ fn record_flags_complete_their_records() {
         (&["edits", "claim"][..], "edits", Target::Edits),
         (&["edits", "unclaim"], "edits", Target::Edits),
         (&["thread", "add"], "edits", Target::Edits),
+        (&["send"], "edits", Target::Edits),
         (&["review", "cancel"], "id", Target::Reviews),
         (&["start"], "issue", Target::LinkedIssues),
         (&["create"], "issue", Target::LinkedIssues),
@@ -616,6 +617,7 @@ fn record_flags_complete_their_records() {
         (&["move"], "checkpoint", Target::Checkpoints),
         (&["demo"], "name", Target::RunningDemos),
         (&["demo", "stop"], "name", Target::RunningDemos),
+        (&["demo", "start"], "port", Target::Ports),
         (&["resume"], "machine", Target::Machines),
         (&["start"], "machine", Target::Machines),
         (&["move"], "machine", Target::Machines),
@@ -728,6 +730,29 @@ fn a_queue_entry_completes_by_its_agents_space_else_its_id() {
 }
 
 #[test]
+fn an_action_completes_from_the_typed_threads_surface() {
+    assert_eq!(
+        completion_for(&["send"], "action"),
+        Some(Completion::Live(Target::SurfaceActions))
+    );
+    let words: Vec<OsString> = "shoal send 3.2 --action "
+        .split(' ')
+        .map(OsString::from)
+        .collect();
+    let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
+    assert_eq!(
+        typed.thread.map(|thread| thread.to_string()),
+        Some("3.2".into())
+    );
+    let choices = ["Keep".to_owned(), "Drop".to_owned()];
+    let surface = shoal_protocol::surfaces::Surface::choices(&choices, None, None);
+    assert_eq!(
+        shown(coordination::surface_action_candidates(&surface)),
+        [described("1", "Keep"), described("2", "Drop")]
+    );
+}
+
+#[test]
 fn a_checkpoint_completes_with_its_name_else_its_cause() {
     let checkpoint = |number: u32, name: Option<&str>| -> Checkpoint {
         record(serde_json::json!({
@@ -800,6 +825,39 @@ fn a_hub_member_completes_by_its_number_else_its_id() {
     assert_eq!(shown(machines::member_candidates(&members, true)), machines);
     let everyone = shown(machines::member_candidates(&members, false));
     assert_eq!(everyone.last(), Some(&described("3", "phone")));
+}
+
+#[test]
+fn a_recommendation_completes_the_typed_choices_by_number() {
+    assert_eq!(
+        completion_for(&["send"], "recommend"),
+        Some(Completion::Fixed(Fixed::Choices))
+    );
+    let line = "shoal send 3.2 Which? --choice Keep --choice Drop --recommend ";
+    let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+    let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
+    assert_eq!(typed.choices, ["Keep", "Drop"]);
+    assert_eq!(
+        shown(typed.fixed(Fixed::Choices, "".as_ref())),
+        [described("1", "Keep"), described("2", "Drop")]
+    );
+    assert_eq!(
+        shown(typed.fixed(Fixed::Choices, "2".as_ref())),
+        [described("2", "Drop")]
+    );
+}
+
+#[test]
+fn a_recommendation_completes_only_numbers_that_mark_their_own_choice() {
+    use shoal_protocol::surfaces::Surface;
+    // `2` names the first choice by its text before the second by number.
+    let choices = ["2".to_owned(), "Drop".to_owned()];
+    let offered = shown(choice_candidates(&choices));
+    assert_eq!(offered, [described("1", "2")]);
+    for (value, choice) in offered {
+        let surface = Surface::choices(&choices, Some(&value), None);
+        assert_eq!(surface.recommendation(), choice, "{value}");
+    }
 }
 
 #[test]

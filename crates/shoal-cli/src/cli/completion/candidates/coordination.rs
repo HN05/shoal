@@ -1,5 +1,5 @@
-//! The records spaces coordinate through: approval requests, threads,
-//! edits, reviews, linked issues, attached files and blockers.
+//! The records spaces coordinate through: approval requests, threads and
+//! the actions their posts answer, edits, reviews, linked issues, attached files and blockers.
 use anyhow::Result;
 use clap_complete::engine::CompletionCandidate;
 
@@ -12,7 +12,8 @@ use shoal_protocol::progress::{Progress, RecordedBlocker};
 use shoal_protocol::protocol::EditFilter;
 use shoal_protocol::reviews::Review;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_protocol::threads::ThreadState;
+use shoal_protocol::surfaces::Surface;
+use shoal_protocol::threads::{ThreadNumber, ThreadState};
 
 /// The pending approval requests the caller reads.
 pub(super) async fn approval_requests(paths: &CommandPaths) -> Result<Vec<CompletionCandidate>> {
@@ -39,6 +40,27 @@ pub(super) async fn threads(paths: &CommandPaths) -> Result<Vec<CompletionCandid
                 .help(Some(crate::cli::commands::thread_summary(thread).into()))
         })
         .collect())
+}
+
+/// The actions a post in `thread` answers, posted as the space `from`
+/// when the caller carries no token, as `send` posts.
+pub(super) async fn surface_actions(
+    paths: &CommandPaths,
+    thread: ThreadNumber,
+    from: Option<SpaceSelector>,
+) -> Result<Vec<CompletionCandidate>> {
+    let offer = crate::client::threads::answered_offer(paths, thread, from).await?;
+    let surface = offer.as_ref().and_then(|post| post.post.ui.as_ref());
+    Ok(surface.map_or_else(Vec::new, surface_action_candidates))
+}
+
+/// Each action of `surface` by its id, described by its button's label.
+pub(in crate::cli::completion) fn surface_action_candidates(
+    surface: &Surface,
+) -> Vec<CompletionCandidate> {
+    (surface.actions().into_iter())
+        .map(|action| CompletionCandidate::new(action.id).help(Some(action.label.into())))
+        .collect()
 }
 
 /// The edits in `space`, else in the caller's own.

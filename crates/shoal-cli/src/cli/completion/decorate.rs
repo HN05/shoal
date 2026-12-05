@@ -29,6 +29,8 @@ pub(super) enum Target {
     ResourceNames,
     ApprovalRequests,
     Threads,
+    /// The actions of the surface a post in the typed thread answers.
+    SurfaceActions,
     Ports,
     ReservedPorts,
     SimNames,
@@ -175,6 +177,7 @@ pub(super) fn completion_of(id: &str, parent: &str, name: &str) -> Option<Comple
         ("assignments", "config", "set") => Fixed::ConfigAssignments,
         ("keys", "config", "unset") => Fixed::ConfigKeys,
         ("reaction", _, "react") => Fixed::Reactions,
+        ("recommend", "", "send") => Fixed::Choices,
         _ => return None,
     };
     Some(Completion::Fixed(fixed))
@@ -193,6 +196,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("number" | "duplicate_of_approval", _, "approvals")
         | ("number", "approvals", "withdraw") => Some(Target::ApprovalRequests),
         ("thread", _, _) | ("of", "thread", "resolve") => Some(Target::Threads),
+        ("action", "", "send") => Some(Target::SurfaceActions),
         ("name", "", "run") => Some(Target::Commands),
         ("repository" | "repository_override" | "repo", _, _) => Some(Target::Repositories),
         // A branch that exists, or the ref a new branch starts from.
@@ -215,7 +219,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
             Some(Target::Spaces)
         }
         ("space", _, _) | ("spaces", "cleanup", "spaces") => Some(Target::Spaces),
-        ("name", "acquire", "port") => Some(Target::Ports),
+        ("name", "acquire", "port") | ("ports", "demo", "start") => Some(Target::Ports),
         ("pool", "acquire" | "release", "resource" | "repo") | ("resource", "acquire", "repo") => {
             Some(Target::Pools)
         }
@@ -226,9 +230,9 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("name", "release", "hold") => Some(Target::Holds),
         ("runtime", "acquire", "sim") => Some(Target::SimulatorRuntimes),
         ("device", "acquire", "sim") => Some(Target::SimulatorDevices),
-        ("edits", "edits", "claim" | "unclaim") | ("edits", "thread", "add" | "remove") => {
-            Some(Target::Edits)
-        }
+        ("edits", "edits", "claim" | "unclaim")
+        | ("edits", "thread", "add" | "remove")
+        | ("edits", "", "send") => Some(Target::Edits),
         ("id", "review", "cancel") => Some(Target::Reviews),
         // A space starts work on an issue it links, or a child on its parent's.
         ("issue", "", "start" | "create" | "progress") | ("issue", "convert", "workspace") => {

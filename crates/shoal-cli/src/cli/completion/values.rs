@@ -10,6 +10,7 @@ use crate::{
     config::permissions::{PermissionChange, PermissionKey},
     forge::items::reaction::allowed::AllowedReactions,
 };
+use shoal_protocol::surfaces::Surface;
 use shoal_schedule::priority::Priority;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,6 +37,9 @@ pub(super) enum Fixed {
     /// The demos config defines, which `demo start` starts by name.
     Demos,
     Triggers,
+    /// The choices `send --choice` offers, by number, which `--recommend`
+    /// names.
+    Choices,
 }
 
 impl Typed {
@@ -43,9 +47,16 @@ impl Typed {
         let Some(current) = current.to_str() else {
             return vec![];
         };
-        (self.fixed_values(fixed, current).into_iter())
-            .filter(|value| value.starts_with(current))
-            .map(CompletionCandidate::new)
+        let candidates = match fixed {
+            Fixed::Choices => choice_candidates(&self.choices),
+            fixed => (self.fixed_values(fixed, current).into_iter())
+                .map(CompletionCandidate::new)
+                .collect(),
+        };
+        (candidates.into_iter())
+            .filter(|candidate| {
+                (candidate.get_value().to_str()).is_some_and(|value| value.starts_with(current))
+            })
             .collect()
     }
 
@@ -67,6 +78,7 @@ impl Typed {
             Fixed::SimulatorProfiles => self.settings().names.simulator_profiles.clone(),
             Fixed::Demos => self.settings().names.demos.clone(),
             Fixed::Triggers => self.settings().names.triggers.clone(),
+            Fixed::Choices => vec![],
         }
     }
 
@@ -81,6 +93,19 @@ impl Typed {
             .into_iter()
             .collect()
     }
+}
+
+/// Each of `choices` by its number, from 1, described by its text: a
+/// number needs no quoting in the shell, where a choice's text may. A
+/// number that an earlier choice's text spells marks that choice, so it
+/// is left out.
+pub(super) fn choice_candidates(choices: &[String]) -> Vec<CompletionCandidate> {
+    (choices.iter().zip(1..))
+        .filter(|(_, number)| Surface::marked_choice(choices, &number.to_string()) == Some(*number))
+        .map(|(choice, number): (&String, usize)| {
+            CompletionCandidate::new(number.to_string()).help(Some(choice.clone().into()))
+        })
+        .collect()
 }
 
 /// The `--permission` assignments that continue `current`: `KEY=` for each

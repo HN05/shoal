@@ -133,7 +133,9 @@ such as an item's kind, lists them through its own type: its value enum, or
 its value parser's possible values. Help lists them from the same place, and
 parsing refuses any other. Values that are not a plain list get a completer in
 the completion module instead, such as a priority's names, which leave out the
-numbers it also takes. Free text and numbers complete nothing.
+numbers it also takes. A value that refers to another value on the line, such
+as `send --recommend`'s choice, completes from what the line typed. Free text
+and numbers complete nothing.
 
 Completion offers Shoal's records, such as threads, checkpoints, queue entries
 and hub members, from the daemon request that lists them, and never reads the
