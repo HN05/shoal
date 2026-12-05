@@ -421,6 +421,11 @@ merged branch, and nothing using the workspace for the idle period.
 [Merged workspaces](../reference/removal.md#merged-workspaces) lists what keeps
 one. A link, a watch or a recorded `done` does not.
 
+Merged cleanup is on by default. Every other rule waits for the agent to run
+`done`, which an agent that crashed, was killed or was quit never does. Its
+removal loses nothing: the checkpoint keeps uncommitted files, the branch
+stays and `shoal restore` reopens the workspace.
+
 Merged cleanup persists idle time, so restarts do not reset it. It walks a
 worktree again only once the newest change its last walk saw is older than the
 idle period, since change times only move forward.

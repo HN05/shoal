@@ -523,9 +523,9 @@ timers. `shoal rm`, `shoal cleanup` and disk-space removal do not wait.
 
 ### Merged workspaces
 
-Merged cleanup is off unless
+Merged cleanup is on unless
 [`[cleanup.merged] enabled`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#cleanup)
-turns it on. It removes a workspace whose branch merged into the default branch
+is `false`. It removes a workspace whose branch merged into the default branch
 once nothing has used it for `[cleanup.merged] idle_minutes`. It does so
 whether or not the agent ran `shoal done`, and whatever issues and PRs the
 workspace links.
@@ -548,6 +548,9 @@ These also keep it:
 - directory users,
 - leases and permits,
 - holds,
+- where Shoal follows [merge runs](links.md#merge-runs), a merge of its PR
+  that Shoal has not yet seen,
+- the default branch's CI runs of its merge, until they finish,
 - workspaces stacked on it, and any space below it, here or on another
   machine.
 

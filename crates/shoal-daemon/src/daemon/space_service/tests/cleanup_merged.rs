@@ -126,13 +126,6 @@ impl Fixture {
 }
 
 #[tokio::test]
-async fn merged_cleanup_is_off_by_default() {
-    let f = Fixture::with_config("").await;
-    f.squash_merge();
-    assert!(f.kept_after(24).await);
-}
-
-#[tokio::test]
 async fn a_space_below_keeps_a_merged_workspace_until_it_goes() {
     let f = Fixture::new().await;
     let child = (f.manager)

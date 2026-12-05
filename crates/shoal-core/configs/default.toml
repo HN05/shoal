@@ -332,7 +332,7 @@
 
 # [cleanup.merged]
 # Remove workspaces merged into the default branch once idle, done or not.
-# enabled = false
+# enabled = true
 # idle_minutes = 240
 
 # [cleanup.restore]
