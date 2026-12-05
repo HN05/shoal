@@ -6,13 +6,14 @@ use crate::paths::StateFiles;
 use shoal_ids::space_ids::SpaceId;
 use std::{
     os::{
-        fd::{FromRawFd as _, RawFd},
+        fd::{BorrowedFd, FromRawFd as _, RawFd},
         unix::process::CommandExt as _,
     },
     path::{Path, PathBuf},
 };
 
 use anyhow::{Context, Result, bail, ensure};
+use rustix::fs::FileType;
 use tokio::io::BufReader;
 
 use super::{Mode, link::Link};
@@ -200,12 +201,11 @@ pub(super) fn connection(fd: RawFd) -> Result<Link> {
 }
 
 fn is_socket(fd: RawFd) -> bool {
-    let mut status = std::mem::MaybeUninit::<libc::stat>::uninit();
-    // SAFETY: fstat fills `status` when it succeeds, and only then is it read.
-    unsafe {
-        libc::fstat(fd, status.as_mut_ptr()) == 0
-            && status.assume_init().st_mode & libc::S_IFMT == libc::S_IFSOCK
-    }
+    // SAFETY: the wrapper this process continues handed `fd` over open,
+    // and nothing in this process closes it while fstat reads it.
+    let fd = unsafe { BorrowedFd::borrow_raw(fd) };
+    rustix::fs::fstat(fd)
+        .is_ok_and(|status| FileType::from_raw_mode(status.st_mode) == FileType::Socket)
 }
 
 /// Register the execution again over `link` from `place`, where this
