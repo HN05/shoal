@@ -93,7 +93,6 @@ async fn reattached(
     let (client, server) = UnixStream::pair().unwrap();
     let reattaching = tokio::spawn(reattach(
         server,
-        crate::protocol::Encoding::MessagePack,
         crate::protocol::Envelope {
             protocol: crate::protocol::VERSION,
             id: 7,

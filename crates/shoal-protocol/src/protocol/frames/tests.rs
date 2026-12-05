@@ -138,12 +138,15 @@ async fn an_opening_reads_in_the_encoding_its_first_byte_shows() {
     }
 }
 
+/// A reply to a hub link's opening is a line of JSON, which a member of
+/// any release reads.
 #[tokio::test]
-async fn json_frames_round_trip_for_a_connection_that_opened_in_json() {
+async fn a_reply_in_json_is_one_line() {
     let mut wire = Vec::new();
     Encoding::Json.write(&mut wire, &finished(3)).await.unwrap();
-    assert_eq!(wire.first(), Some(&b'{'));
-    let event: ExecutionEvent = Encoding::Json.read(&mut wire.as_slice()).await.unwrap();
+    let (line, rest) = wire.split_at(wire.len() - 1);
+    assert_eq!(rest, b"\n");
+    let event: ExecutionEvent = Encoding::Json.decode(line).unwrap();
     assert!(
         matches!(event, ExecutionEvent::Finished { exit_code: 3, .. }),
         "{event:?}"

@@ -14,7 +14,7 @@ async fn background_loops_restart_after_a_panic() {
 
 #[tokio::test]
 async fn reattachment_is_served_at_every_protocol_version_without_scope() {
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::io::BufReader;
     let (_root, manager) = crate::daemon::test_support::manager().await;
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
@@ -32,31 +32,21 @@ async fn reattachment_is_served_at_every_protocol_version_without_scope() {
     let operation = manager.gates.owned_operation().await;
     let served = tokio::spawn(serve(stream, server(manager), operation));
     let mut client = BufReader::new(client);
-    client
-        .get_mut()
-        .write_all(format!("{request}\n").as_bytes())
-        .await
-        .unwrap();
-    let mut response = String::new();
-    timeout(Duration::from_secs(60), client.read_line(&mut response))
-        .await
-        .unwrap()
-        .unwrap();
-    let response: serde_json::Value = serde_json::from_str(&response).unwrap();
+    protocol::write(client.get_mut(), &request).await.unwrap();
+    let response = read_response(&mut client).await;
     assert_eq!(response["id"], 3);
     assert_eq!(response["data"]["code"], "execution_failed", "{response}");
     served.await.unwrap().unwrap();
 }
 
-/// A CLI of the release before MessagePack opens in JSON, and hears in JSON
-/// that the daemon speaks another protocol, so it hands over to the
-/// installed binary.
+/// Only a member's hub link opens in JSON; any other request that does is
+/// refused in JSON as unreadable.
 #[tokio::test]
-async fn a_request_in_json_is_refused_in_json_as_of_its_protocol() {
+async fn a_request_in_json_other_than_a_hub_link_is_refused_in_json() {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     let (_root, manager) = crate::daemon::test_support::manager().await;
     let request = serde_json::json!({
-        "protocol": 1, "id": 6, "method": {"type": "daemon_status"}
+        "protocol": crate::protocol::VERSION, "id": 6, "method": {"exit": "restart"}
     });
     let (client, stream) = UnixStream::pair().unwrap();
     let operation = manager.gates.owned_operation().await;
@@ -73,9 +63,7 @@ async fn a_request_in_json_is_refused_in_json_as_of_its_protocol() {
         .unwrap()
         .unwrap();
     let response: serde_json::Value = serde_json::from_str(&response).unwrap();
-    assert_eq!(response["id"], 6);
-    assert_eq!(response["protocol"], crate::protocol::VERSION);
-    assert_eq!(response["data"]["code"], "protocol_mismatch", "{response}");
+    assert_eq!(response["data"]["code"], "invalid_request", "{response}");
     served.await.unwrap().unwrap();
 }
 
@@ -288,4 +276,21 @@ async fn a_request_that_changes_state_finishes_after_a_hangup() {
         answer,
         Some(answer::Answer::Body(protocol::Body::Ok))
     ));
+}
+
+#[test]
+fn only_a_hub_link_opens_in_json() {
+    let read =
+        |frame: serde_json::Value| read_frame(Encoding::Json, &serde_json::to_vec(&frame).unwrap());
+    let link = serde_json::json!({
+        "protocol": crate::protocol::VERSION, "id": 1, "method": {"hub_link": {}}
+    });
+    assert!(
+        matches!(read(link), Ok(protocol_mismatch::Frame::Request(request)) if matches!(request.method, Method::HubLink(_))),
+        "a hub link opens in JSON"
+    );
+    let exit = serde_json::json!({
+        "protocol": crate::protocol::VERSION, "id": 2, "method": {"exit": "restart"}
+    });
+    assert!(read(exit).is_err(), "only a hub link opens in JSON");
 }

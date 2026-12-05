@@ -108,7 +108,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use futures_util::FutureExt;
 use tokio::{
     net::UnixStream,
@@ -753,9 +753,7 @@ async fn serve_request(
 
 /// Admit a connection's request `name`, resume an execution or accept it,
 /// then answer it in the connection's `encoding`, recording in `learned` the
-/// space its unit acts for. A connection in JSON is a wrapper of an earlier
-/// release that reattaches, or a member's hub link; any other is refused as
-/// of its protocol.
+/// space its unit acts for.
 async fn answer_request(
     mut stream: UnixStream,
     encoding: Encoding,
@@ -776,7 +774,6 @@ async fn answer_request(
         Method::Reattach(Reattachment::Reattach(reattach)) => {
             return execution_connection::reattach(
                 stream,
-                encoding,
                 Envelope {
                     protocol: request.protocol,
                     id: request.id,
@@ -811,11 +808,6 @@ async fn answer_request(
             )
             .await;
             return Ok(());
-        }
-        // Only an earlier release opens any other connection in JSON.
-        _ if encoding == Encoding::Json => {
-            let (id, protocol) = (request.id, request.protocol);
-            return (mismatches.refuse(&server.manager, &mut stream, encoding, id, protocol)).await;
         }
         // Service commands end a daemon of any release.
         Method::Exit(exit) => {
@@ -919,7 +911,7 @@ async fn read_request(
 ) -> Result<Option<(Encoding, protocol_mismatch::Frame)>> {
     let opening = timeout(timing::REQUEST_READ_TIMEOUT, protocol::read_opening(stream)).await?;
     let (encoding, error) = match opening {
-        Ok((encoding, payload)) => match protocol_mismatch::read(encoding, &payload) {
+        Ok((encoding, payload)) => match read_frame(encoding, &payload) {
             Ok(frame) => return Ok(Some((encoding, frame))),
             Err(error) => (encoding, error),
         },
@@ -928,6 +920,19 @@ async fn read_request(
     let response = Response::new(0, Body::error(ErrorCode::InvalidRequest, error));
     encoding.write(stream, &response).await?;
     Ok(None)
+}
+
+/// The request `payload`, a frame in `encoding`, holds. Only a member's hub
+/// link opens in JSON, as every release reads its opening.
+fn read_frame(encoding: Encoding, payload: &[u8]) -> Result<protocol_mismatch::Frame> {
+    let frame = protocol_mismatch::read(encoding, payload)?;
+    if let (Encoding::Json, protocol_mismatch::Frame::Request(request)) = (encoding, &frame) {
+        ensure!(
+            matches!(request.method, Method::HubLink(_)),
+            "only a hub link opens a connection in JSON"
+        );
+    }
+    Ok(frame)
 }
 
 /// A profile span over the request `name`, except one that keeps its
