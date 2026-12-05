@@ -38,19 +38,20 @@ fn each_completion_step_follows_only_the_phases_before_it() {
 }
 
 #[test]
-fn an_exit_ends_for_a_stop_this_connection_sent() {
-    assert!(ends_for_stop(true, ResumedStop::None, false));
-    assert!(!ends_for_stop(false, ResumedStop::None, false));
+fn a_saving_stop_ends_the_agent_only_once_it_was_saved() {
+    assert!(ends_for_stop(AskedStop::Saving, true));
+    // The command had already exited, so the wrapper ignored the stop.
+    assert!(!ends_for_stop(AskedStop::Saving, false));
 }
 
 #[test]
-fn a_resumed_saving_stop_ends_the_agent_only_once_it_was_saved() {
-    assert!(ends_for_stop(false, ResumedStop::Saving, true));
-    // The wrapper had already exited and ignored the stop sent again.
-    assert!(!ends_for_stop(true, ResumedStop::Saving, false));
+fn a_stop_that_saves_nothing_ends_the_agent() {
+    assert!(ends_for_stop(AskedStop::NotSaving, false));
 }
 
 #[test]
-fn a_resumed_stop_that_saves_nothing_ends_the_agent() {
-    assert!(ends_for_stop(false, ResumedStop::NotSaving, false));
+fn an_unasked_exit_ends_the_agent_only_once_the_wrapper_saved_it() {
+    // The wrapper paused as its own session ended.
+    assert!(ends_for_stop(AskedStop::None, true));
+    assert!(!ends_for_stop(AskedStop::None, false));
 }

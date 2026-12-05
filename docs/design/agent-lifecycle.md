@@ -445,6 +445,10 @@ on purpose. A last session thus takes no heavy slot and keeps nothing from
 cleanup. It comes back only when `shoal resume` names its space or `--all`
 queues it.
 
+An exit that crosses a stop keeps a last session too. A wrapper whose command
+already exited ignores the stop and saves nothing for it. The daemon counts
+an exit as the stop's only once the wrapper saved its agent as stopped.
+
 A workspace keeps one last session per agent, so resuming several agents that
 stopped together restores each. A new agent replaces them, since the user moved
 on. A restored agent consumes only its own, which its wrapper names when it

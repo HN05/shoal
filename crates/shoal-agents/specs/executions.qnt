@@ -22,8 +22,9 @@ module executions {
   var wrapper: Wrapper
   // Whether its wrapper is connected to the running daemon.
   var connected: bool
-  // Whether the connection knows of a stop it ends for: one it sent, or
-  // one it resumes for a reattached wrapper (`stop_resumed`).
+  // Whether the connection knows the wrapper saved its agent for a stop:
+  // as it paused on this connection (`saved_here`), or before a reattached
+  // wrapper's restart (`stop_resumed`).
   var connectionStop: bool
   // Whether a stop reached the wrapper, which then saved its agent as
   // stopped. Nothing clears it.
@@ -62,6 +63,17 @@ module executions {
     connectionStop' = true,
     stopReached' = true,
     phase' = phase, stopRecorded' = stopRecorded, connected' = connected, ended' = ended,
+  }
+
+  // The connection sends the stop to a wrapper whose command already
+  // exited and whose report is on its way. The wrapper ignores it and saves
+  // nothing, so the connection learns of no stop (`ends_for_stop`).
+  action stopCrossesExit = all {
+    connected,
+    phase == Stopping,
+    wrapper == Reported,
+    phase' = phase, stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected,
+    ended' = ended, connectionStop' = connectionStop, stopReached' = stopReached,
   }
 
   // The command exits, on its own or for the stop.
@@ -141,6 +153,7 @@ module executions {
   action step = any {
     requestStop,
     deliverStop,
+    stopCrossesExit,
     commandExits,
     reportExit,
     stopSurvivors,
@@ -206,6 +219,18 @@ module executions {
       .then(commandExits)
       .then(daemonRestarts)
       .then(reattach)
+      .then(reportExit)
+      .then(verify)
+      .then(complete)
+      .expect(ended == Exited and invariants)
+
+  // A stop sent once the command exited on its own, before the connection
+  // read its report: the exit stays its own.
+  run aStopThatCrossesTheExitLeavesTheExitItsOwnTest =
+    init
+      .then(requestStop)
+      .then(commandExits)
+      .then(stopCrossesExit)
       .then(reportExit)
       .then(verify)
       .then(complete)

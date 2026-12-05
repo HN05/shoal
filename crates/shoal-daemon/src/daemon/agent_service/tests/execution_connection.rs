@@ -966,6 +966,33 @@ async fn an_agents_stop_records_the_cause_the_daemon_stopped_it_for() {
     assert_eq!(ends, [("agent_stopped".to_owned(), None, Some(cause))]);
 }
 
+/// A stop that reaches a wrapper whose command already exited on its own
+/// saves nothing, so the exit stays the agent's and keeps its session.
+#[tokio::test]
+async fn a_stop_that_crosses_the_agents_exit_keeps_its_session() {
+    let (root, manager) = manager().await;
+    let mut run = running_agent(&manager, root.path()).await;
+    let stopping = tokio::spawn({
+        let (manager, id) = (manager.clone(), run.workspace.id.clone());
+        async move {
+            let request = crate::daemon::executions::StopRequest::manual();
+            (manager.agents)
+                .stop_space(&*manager, &SpaceSelector::id(&id), request)
+                .await
+        }
+    });
+    assert!(matches!(
+        read(&mut run.wrapper_side).await,
+        Control::Pause { .. }
+    ));
+    let workspace = run.workspace.id.clone();
+    let ends = run.finish(&manager).await;
+    bounded(stopping).await.unwrap().unwrap();
+    assert_eq!(ends, [("agent_exited".to_owned(), None, None)]);
+    let sessions = crate::daemon::test_support::last_sessions(&manager, &workspace).await;
+    assert_eq!(sessions.len(), 1, "{sessions:?}");
+}
+
 /// A wrapper that paused for the signal that ended its session, which the
 /// daemon did not send, has its agent's stop name that signal.
 #[tokio::test]

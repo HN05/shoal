@@ -28,7 +28,7 @@ use crate::execution_recovery;
 use crate::executions::ExecutionKind;
 use crate::executions::ReattachedExecution;
 use crate::executions::StopRequest;
-use crate::executions::lifecycle::decide::{self, ResumedStop};
+use crate::executions::lifecycle::decide::{self, AskedStop};
 use crate::model::Protection;
 use crate::model::Space;
 use crate::places::ExecutionPlace;
@@ -116,10 +116,12 @@ pub struct Connected {
     stopped: bool,
     /// What the stop the daemon sent names as its cause.
     stop_cause: Option<EndCause>,
-    /// The previous daemon asked the reattached wrapper to stop, which it
-    /// may report its exit for before this connection asks again. The exit
-    /// is that stop's only once the wrapper saved its agent for it.
-    stop_resumed: ResumedStop,
+    /// The stop last asked of the wrapper. The wrapper's exit is that
+    /// stop's only once the wrapper saved its agent for it.
+    stop_asked: AskedStop,
+    /// The previous daemon asked the reattached wrapper to stop, so the
+    /// wrapper may have saved its agent for it before this connection.
+    stop_resumed: bool,
     /// Why Shoal cancelled on its own the automatic restore the wrapper
     /// waited for, which the agent's exit alert reports.
     restore_cancelled: Option<EndCause>,
@@ -292,9 +294,10 @@ pub async fn reattach(
         stopped: false,
         // A wrapper that reports its exit at once still ends for the stop
         // the previous daemon asked.
-        stop_resumed: ResumedStop::of(
-            (stopping.as_ref()).map(|request| request.saves(request_agent)),
-        ),
+        stop_asked: (stopping.as_ref()).map_or(AskedStop::None, |request| {
+            AskedStop::of(request.saves(request_agent))
+        }),
+        stop_resumed: stopping.is_some(),
         stop_cause: stopping.map(|request| request.cause),
         restore_cancelled: None,
         stop,
@@ -485,6 +488,7 @@ async fn relay(
         restores_unclaimed,
         stopped,
         stop_cause,
+        stop_asked,
         stop_resumed,
         restore_cancelled,
         stop,
@@ -507,6 +511,8 @@ async fn relay(
     let mut resumed_pause = std::mem::take(awaiting_restore);
     let mut saved_before = false;
     let mut sent_stop = resumed_pause;
+    // The wrapper saved its agent as stopped on this connection.
+    let mut saved_here = false;
     let mut recovering = resumed_pause;
     // What the stop the daemon sent saves of the agent it pauses.
     let mut sent_halt = None;
@@ -547,6 +553,7 @@ async fn relay(
                                 return Ok(Ended::Detached);
                             }
                             sent_stop = true;
+                            *stop_asked = AskedStop::of(sent_halt.is_some());
                         }
                     }
                 }
@@ -592,11 +599,11 @@ async fn relay(
                 error,
                 memory: reported,
             } => {
-                let saved = match stop_resumed {
-                    ResumedStop::Saving => saved_for_stop(agents, execution_id).await,
-                    ResumedStop::None | ResumedStop::NotSaving => false,
-                };
-                *stopped = decide::ends_for_stop(sent_stop, *stop_resumed, saved);
+                let saved = saved_here
+                    || (*stop_resumed
+                        && *stop_asked == AskedStop::Saving
+                        && saved_for_stop(agents, execution_id).await);
+                *stopped = decide::ends_for_stop(*stop_asked, saved);
                 memory.finished(reported);
                 let exit = Exit {
                     code: exit_code,
@@ -622,6 +629,7 @@ async fn relay(
                 };
                 if let Some(cause) = refusal_cause(&control) {
                     sent_stop = true;
+                    *stop_asked = AskedStop::NotSaving;
                     *stop_cause = Some(cause);
                 }
                 controls.send(&control).await?;
@@ -664,6 +672,7 @@ async fn relay(
                 *skills = registered;
                 if let Some(cause) = refusal_cause(&control) {
                     sent_stop = true;
+                    *stop_asked = AskedStop::NotSaving;
                     *stop_cause = Some(cause);
                 }
                 controls.send(&control).await?;
@@ -704,6 +713,7 @@ async fn relay(
                 // A wrapper whose own session ended saves its agent unasked,
                 // which stops the agent as a requested pause does.
                 sent_stop = true;
+                saved_here = true;
                 if !recovering {
                     execution_recovery::stop_survivors(agents, daemon, execution_id, &space.id)
                         .await;
@@ -739,7 +749,9 @@ async fn relay(
                         awaiting_started = true;
                         *resuming = true;
                         sent_stop = false;
-                        *stop_resumed = ResumedStop::None;
+                        saved_here = false;
+                        *stop_asked = AskedStop::None;
+                        *stop_resumed = false;
                         let Resumed {
                             ports,
                             narrowing,
