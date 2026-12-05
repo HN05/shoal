@@ -441,18 +441,38 @@ async fn a_space_whose_restore_starts_has_something_to_do() {
     assert_eq!(spaces, [working.id, idle.id].into());
 }
 
-/// A workspace whose waiting launch no package carries stays here, and so
-/// do the chats in its worktree, which would otherwise take it along.
-#[test]
-fn a_launch_no_package_carries_keeps_its_workspace_and_its_chats_here() {
+/// A chat in `work`'s worktree, named `id`.
+fn chat_in_work(id: &str) -> Space {
     let path = std::path::Path::new("/repo");
-    let mut chat = shoal_protocol::test_support::chat("chat", Some("repo"), "chat", path);
+    let mut chat = shoal_protocol::test_support::chat(id, Some("repo"), "chat", path);
     chat.workdir = serde_json::from_value(serde_json::json!({"kind": "worktree",
         "workspace": {"id": "work", "name": "work", "branch": "topic"}, "path": "/work"}))
     .unwrap();
+    chat
+}
+
+/// A worktree group with a member whose waiting launch no package carries
+/// stays here whole: the workspace and every chat in its worktree, which
+/// would otherwise go along with it.
+#[test]
+fn a_launch_no_package_carries_keeps_its_worktree_group_here() {
+    let path = std::path::Path::new("/repo");
+    let work = shoal_protocol::test_support::chat("work", Some("repo"), "worker", path);
     let other = shoal_protocol::test_support::chat("other", Some("repo"), "chat", path);
-    let spaces = HashSet::from(["chat".into(), "work".into(), "other".into()]);
-    let held = HashSet::from(["work".into()]);
-    let handed = super::without_held(spaces, &[chat, other], &held);
-    assert_eq!(handed, HashSet::from(["other".into()]));
+    let present = [
+        work,
+        chat_in_work("working"),
+        chat_in_work("blocked"),
+        other,
+    ];
+    let spaces: HashSet<SpaceId> = ["work".into(), "working".into(), "other".into()].into();
+    for held in ["work", "blocked"] {
+        let held = HashSet::from([held.into()]);
+        let handing = Handing(super::without_held(spaces.clone(), &present, &held));
+        let taken: HashSet<&str> = (present.iter())
+            .filter(|space| handing.takes(space))
+            .map(|space| space.id.as_str())
+            .collect();
+        assert_eq!(taken, HashSet::from(["other"]), "{held:?}");
+    }
 }

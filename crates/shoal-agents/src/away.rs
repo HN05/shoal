@@ -312,22 +312,24 @@ fn launches_here(db: &rusqlite::Connection) -> Result<(HashSet<SpaceId>, HashSet
     Ok((launching, uncarried_launches(db)?))
 }
 
-/// `spaces` but those among `held`, whose waiting launch no package
-/// carries, and the chats of `present` in the worktree of such a workspace,
-/// which go only with it: all stay here, so the launch is not lost.
+/// `spaces` but the worktree groups of `present` with a member among
+/// `held`, whose waiting launch no package carries: a workspace and the
+/// chats in its worktree go only together, so all of them stay here and the
+/// launch is not lost.
 fn without_held(
     mut spaces: HashSet<SpaceId>,
     present: &[Space],
     held: &HashSet<SpaceId>,
 ) -> HashSet<SpaceId> {
-    let within_held = (present.iter())
-        .filter(|space| {
-            space
-                .within()
-                .is_some_and(|workspace| held.contains(workspace))
-        })
-        .map(|space| &space.id);
-    let staying: HashSet<&SpaceId> = held.iter().chain(within_held).collect();
+    let group = |space: &Space| space.within().unwrap_or(&space.id).clone();
+    let held_groups: HashSet<SpaceId> = (present.iter())
+        .filter(|space| held.contains(&space.id))
+        .map(group)
+        .collect();
+    let staying: HashSet<&SpaceId> = (present.iter())
+        .filter(|space| held_groups.contains(&group(space)))
+        .map(|space| &space.id)
+        .collect();
     spaces.retain(|space| !staying.contains(space));
     spaces
 }
