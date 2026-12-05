@@ -27,7 +27,7 @@ use crate::agent::ModelChoice;
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
 use crate::log;
-use crate::protocol::{AwaitingRestore, timing};
+use crate::protocol::timing;
 use crate::state::AgentState;
 use crate::state::TurnFailure;
 use shoal_daemon_base::alerts::AlertKind;
@@ -66,11 +66,6 @@ pub trait ProtectionExt {
     /// An idle agent whose turn retry waits for `failure` to pass, which
     /// Shoal puts to sleep until the retry's message restores it.
     fn retrying(failure: TurnFailure) -> Self;
-
-    /// The stop a reattaching wrapper waits to restore after. A wrapper from
-    /// before typed causes names it by text, which reads as the store's
-    /// migrations read what such a release recorded.
-    fn awaited(waiting: &AwaitingRestore) -> Self;
 
     /// Whether Shoal stopped the agent between turns, idle, blocked or
     /// waiting to retry its turn, not for load.
@@ -144,22 +139,6 @@ impl ProtectionExt for Protection {
 
     fn ends_with_assignment(&self) -> bool {
         !self.is_idle() || self.is_blocked()
-    }
-
-    fn awaited(waiting: &AwaitingRestore) -> Self {
-        match waiting {
-            AwaitingRestore::Protection(protection) => protection.clone(),
-            AwaitingRestore::Text {
-                reason,
-                resumes_when,
-            } => {
-                let cause = shoal_store::end_causes::cause(reason, Some(resumes_when));
-                Self {
-                    cause: serde_json::from_value(cause).unwrap_or(EndCause::Unknown),
-                    between_turns: shoal_store::end_causes::between_turns(resumes_when),
-                }
-            }
-        }
     }
 }
 
@@ -1219,5 +1198,3 @@ where
 
 #[cfg(test)]
 mod process_proof_tests;
-#[cfg(test)]
-mod tests;

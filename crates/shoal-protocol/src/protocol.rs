@@ -109,8 +109,7 @@ pub use workspaces::{
     CommitStart, CopyOrigin, CopySource, CreationOptions, NewBranch, PullHead, WorkspaceMethod,
 };
 pub use wrapper::{
-    AwaitingRestore, Control, ExecutionEvent, RESTORE_WAITS, RESUME_NARROWING, Reattach,
-    ScopeMemory,
+    Control, ExecutionEvent, RESTORE_WAITS, RESUME_NARROWING, Reattach, ScopeMemory,
 };
 
 #[cfg(test)]

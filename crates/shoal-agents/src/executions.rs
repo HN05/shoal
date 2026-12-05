@@ -1039,9 +1039,10 @@ impl Agents {
             )
             .await;
             match &request.awaiting_restore {
-                Some(waiting) => {
-                    let protection = Protection::awaited(waiting);
-                    (self.await_agent_restore(&request.execution, protection)).await
+                Some(protection) => {
+                    let protection = protection.clone();
+                    self.await_agent_restore(&request.execution, protection)
+                        .await
                 }
                 None => {
                     (self.restart_undelivered(&space.id, &request.execution, begun)).await;

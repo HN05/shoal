@@ -48,7 +48,7 @@ pub struct Reattach {
     /// Set while the wrapper waits to restore an agent that protection
     /// stopped; `child` and `group_id` then name the stopped child.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub awaiting_restore: Option<AwaitingRestore>,
+    pub awaiting_restore: Option<Protection>,
     /// Set from a demo's report that its child exited until the next run
     /// registers; `child` and `group_id` name the exited child, which the
     /// daemon may already have forgotten.
@@ -57,19 +57,6 @@ pub struct Reattach {
     /// The wrapper's terminal reads [`Control::ProgramStatus`] reports.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reports_status: bool,
-}
-
-/// The stop a reattaching wrapper waits to restore its agent after.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(untagged)]
-pub enum AwaitingRestore {
-    Protection(Protection),
-    /// The stop as a wrapper from before typed causes names it, by the
-    /// text of its cause and of what wakes it. #4301 removes it.
-    Text {
-        reason: String,
-        resumes_when: String,
-    },
 }
 
 /// Wrapper → daemon messages after an

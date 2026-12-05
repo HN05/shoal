@@ -270,30 +270,6 @@ fn program_status_reports_keep_their_wire_spelling() {
     assert_eq!(status.state, ProgramState::Working { progress: Some(40) });
 }
 
-/// A waiting wrapper from before typed causes reattaches naming its stop by
-/// text, and a newer one by its cause.
-#[test]
-fn reattachments_name_the_stop_they_await_by_text_or_by_cause() {
-    let text =
-        json!({"reason": "critical memory pressure", "resumes_when": "system load is healthy"});
-    assert_eq!(
-        serde_json::from_value::<AwaitingRestore>(text).unwrap(),
-        AwaitingRestore::Text {
-            reason: "critical memory pressure".into(),
-            resumes_when: "system load is healthy".into(),
-        }
-    );
-    let typed = AwaitingRestore::Protection(Protection {
-        cause: EndCause::Blocked,
-        between_turns: true,
-    });
-    let wire = serde_json::to_value(&typed).unwrap();
-    assert_eq!(
-        serde_json::from_value::<AwaitingRestore>(wire).unwrap(),
-        typed
-    );
-}
-
 /// A stop names its cause when the daemon gives one, and a removal says so.
 #[test]
 fn stops_carry_their_cause_and_removal() {

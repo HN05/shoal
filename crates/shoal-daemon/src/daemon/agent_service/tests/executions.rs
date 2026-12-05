@@ -702,9 +702,7 @@ async fn a_wrapper_awaiting_a_restore_reattaches_after_its_child_was_forgotten()
         .reattach_execution(
             &*manager,
             &Reattach {
-                awaiting_restore: Some(crate::protocol::AwaitingRestore::Protection(
-                    protection.clone(),
-                )),
+                awaiting_restore: Some(protection.clone()),
                 ..request
             },
         )

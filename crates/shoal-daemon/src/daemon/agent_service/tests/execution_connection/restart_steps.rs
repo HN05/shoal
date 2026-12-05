@@ -4,7 +4,6 @@ use super::*;
 use crate::config::permissions::PermissionChange;
 use crate::daemon::test_support::overload::restart;
 use crate::model::{AgentRestart, ExecutionPlan, Workspace};
-use crate::protocol::AwaitingRestore;
 use shoal_agents::control::ProtectionExt as _;
 use shoal_agents::restarts::steps::RestartState;
 use shoal_ids::execution_ids::ExecutionId;
@@ -107,9 +106,7 @@ async fn reattach_waiting(
         agent: Some("claude".into()),
         recover: true,
         running_ms: 0,
-        awaiting_restore: Some(AwaitingRestore::Protection(
-            crate::model::Protection::restart(),
-        )),
+        awaiting_restore: Some(crate::model::Protection::restart()),
         between_runs: false,
         reports_status: false,
     };
