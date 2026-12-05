@@ -251,7 +251,12 @@ impl Agents for Manager {
 
     fn cancel_restores<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
         let moving = &shoal_protocol::agent_ends::EndCause::Moving;
-        Box::pin(self.agents.cancel_stopped_restores(self, id, moving))
+        Box::pin(async move {
+            self.agents
+                .cancel_stopped_restores(self, id, moving)
+                .await?;
+            self.agents.set_launch_aside(id).await
+        })
     }
 }
 

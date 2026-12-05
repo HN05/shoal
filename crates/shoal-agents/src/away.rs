@@ -17,10 +17,11 @@ use crate::{
     daemon::Daemon,
     execution::recovery::{RecordExt as _, SavedValue},
     model::Space,
-    queue::store::restoring,
+    queue::store::{carried_launches, restoring, starting_launches},
     saved_agents,
     shutdown_stop::{HandoverWindow, Shutdown},
     state::AgentState,
+    state::WorkspaceState,
     turn_state,
 };
 
@@ -202,11 +203,14 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
     ) -> Result<HashSet<SpaceId>> {
-        // An agent's work goes from a working turn to a restore request to a
-        // queued restore, each written before the one before goes. Read in
-        // that order, work that moves meanwhile is in a later read.
+        // An agent's work goes from a waiting launch to a starting one to a
+        // working turn to a restore request to a queued restore, each
+        // written before the one before goes. Read in that order, work that
+        // moves meanwhile is in a later read.
+        let launching = self.store.read(launching_spaces).await?;
         let mut spaces = self.working_spaces().await?;
         let present = daemon.spaces().present_spaces().await?;
+        spaces.extend(launches_to_hand_over(&present, &launching));
         spaces.extend(self.restores_pending(&present).await?);
         Ok(spaces)
     }
@@ -291,6 +295,29 @@ impl Agents {
         let restoring = self.store.read(restoring).await?;
         Ok(restoring.into_iter().map(|(id, _)| id).collect())
     }
+}
+
+/// The spaces whose agent's launch starts, or waits in the queue as another
+/// machine could queue it.
+fn launching_spaces(db: &rusqlite::Connection) -> Result<HashSet<SpaceId>> {
+    let mut launching: HashSet<SpaceId> = carried_launches(db)?.into_keys().collect();
+    launching.extend(starting_launches(db)?);
+    Ok(launching)
+}
+
+/// Those of `spaces` among `launching` that a package holds as they are:
+/// a chat, or a workspace whose worktree is ready, since the package carries
+/// its files. A done space's launch waits for the user.
+fn launches_to_hand_over<'a>(
+    spaces: &'a [Space],
+    launching: &'a HashSet<SpaceId>,
+) -> impl Iterator<Item = SpaceId> + 'a {
+    (spaces.iter())
+        .filter(|space| launching.contains(&space.id) && !space.done())
+        .filter(|space| {
+            (space.worktree()).is_none_or(|worktree| worktree.state == WorkspaceState::Ready)
+        })
+        .map(|space| space.id.clone())
 }
 
 /// Whether the restore of `execution` continues a turn: one whose record

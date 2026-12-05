@@ -158,7 +158,9 @@ pub trait Agents: Send + Sync {
     fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Vec<String>>>>;
 
     /// Forget the restores of the stopped agents of the space `id`, which
-    /// leaves this machine, so it does not come back at boot.
+    /// leaves this machine, and set the launch that waits to start its
+    /// agent aside as its failed launch, so neither starts at boot.
+    /// [`Self::resume_space`] brings both back.
     fn cancel_restores<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 }
 

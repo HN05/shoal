@@ -939,6 +939,15 @@ machine sends the final package of each space at once, one stream each, with
 the start its agent would make. A space whose package did not arrive keeps
 its place.
 
+A space whose agent has yet to start goes too, while its launch waits in the
+queue for no more than admission and the space's preparation. Its package
+carries the launch, and the machine where the space continues queues it
+again behind the space's preparation there, so the agent starts where the
+space goes. A launch the daemon does not start itself, such as one a
+caller's terminal runs, or one forked from a session of this machine's,
+leaves its space here. So does a workspace still preparing its worktree,
+since its package carries the worktree's files.
+
 The hub keeps each package that arrives whole, as it keeps any. It places the
 space by its own profile, as it places a start, among the other connected
 machines, its own standing in for the caller's. So under `balanced` the hub
@@ -1034,8 +1043,8 @@ operations table, before each step that reaches the hub:
 - **released**: the hub confirmed the release;
 - **stayed**: the space stays here.
 
-The machine forgets a space's restores only after it recorded the release as
-unconfirmed, and keeps that record until the space either resumes or is known
+The machine forgets a space's restores, and sets its waiting launch aside as
+its failed launch, only after it recorded the release as unconfirmed, and keeps that record until the space either resumes or is known
 to have gone. So every space whose restores it forgot has a record that brings
 them back. A claim carries the step from the record to the forgetting, and
 asking the hub about an unconfirmed release waits until no claim carries it,
@@ -1347,7 +1356,10 @@ the hub.
 
 Once its claimer records it, a pooled start is that machine's, as a local
 start is. It waits its turn in that machine's queue, and the hub never
-takes it back. A claimer that has room when it claims but fills up before
+takes it back. A [hand-over](#hand-over) or a takeover carries its waiting
+launch to another machine, as it carries any space's, and the claim then
+settles as recorded. A claim at its first step stays out of every package,
+since recovery records it again here from the hub's grant. A claimer that has room when it claims but fills up before
 admission keeps the start waiting there; a claim that admission itself
 makes would close that gap.
 

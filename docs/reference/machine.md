@@ -105,8 +105,8 @@ under `finish`.
 
 On a machine joined to a hub, other than the hub's own, the spaces with
 something to do go to other machines as a [hand-over](hub.md#hand-over) sends
-them. A space has something to do while its agent works on a turn or waits in
-the queue to be restored. Its agent stops as `shoal stop` stops it, saving its
+them. A space has something to do while its agent works on a turn, waits in the
+queue to be restored, or waits there to start for the first time. Its agent stops as `shoal stop` stops it, saving its
 session, and its final package goes to the hub, which continues it on another
 machine. Spaces with nothing to do stay,
 and the sleep announcement covers them. An alert says where each space went.
