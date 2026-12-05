@@ -1100,9 +1100,9 @@ branch is unpushed.
 
 Unless a workspace process's `merge` permission is `direct`, its `merge` or
 `unmerge` first exits 2 with `approval_pending` for the PR's or branch's
-current head. After approval, the same command at the same head proceeds; a
-new commit needs a new request. `-s` acts on a space below. A merge that
-pushes asks for confirmation on a terminal, and `--yes` gives it.
+current head. After approval, the same command at the same head proceeds
+once; a new commit needs a new request. `-s` acts on a space below. A merge
+that pushes asks for confirmation on a terminal, and `--yes` gives it.
 
 ## Ports
 
