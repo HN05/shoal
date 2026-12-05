@@ -24,9 +24,17 @@ An admission pass takes the queue's gate, one [claim](daemon.md#claims) for
 the whole machine. So does each operation that changes the entries a pass
 reads, such as a start, a cancel, queueing a restore or suspending admission
 for a shutdown. Two passes thus never fill one slot, and an entry a pass
-admits stays admitted while its agent starts. A machine's sleep holds
-admission back without the gate, since a start may hold it for longer than
-the platform waits for a sleep.
+admits stays admitted while its agent starts.
+
+A pass first reads whether it has anything to do: an entry in the queue, a
+restore a stopped agent requested, a waiting one-shot run or a restart that
+starts from the queue. A pass with nothing to do claims nothing and writes
+nothing. Work added after that read wakes the queue again, through the
+store's [announced changes](daemon.md#announced-changes) or the queue's own
+wake, and the next pass takes the gate.
+
+A machine's sleep holds admission back without the gate, since a start may
+hold it for longer than the platform waits for a sleep.
 
 ## Weight
 

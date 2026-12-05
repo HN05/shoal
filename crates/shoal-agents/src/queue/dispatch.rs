@@ -163,8 +163,12 @@ fn oneshot_work(work: OneShotWork, after_stop: bool) -> Work {
 
 impl Agents {
     /// One dispatcher pass: settle the starting and stopped entries, then start
-    /// the waiting entries that fit.
+    /// the waiting entries that fit. A pass with nothing to settle or admit
+    /// claims nothing.
     pub async fn dispatch_queue(&self, daemon: &dyn Daemon) -> Result<()> {
+        if !self.dispatch_pending().await? {
+            return Ok(());
+        }
         let _gate = self.claim_admission().await?;
         self.expire_starting_entries(daemon).await?;
         self.return_failed_starts().await?;
