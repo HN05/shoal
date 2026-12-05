@@ -358,6 +358,12 @@
             "null"
           ]
         },
+        "reads": {
+          "items": {
+            "$ref": "#/$defs/SpaceSelector"
+          },
+          "type": "array"
+        },
         "replace": {
           "type": "boolean"
         },
