@@ -149,6 +149,10 @@ fn to_workspace(state: ToWorkspaceState, to: &ToWorkspace, event: &Event<'_>) ->
         (Creating | Preparing | Prepared | HandingOver | Repairing, Event::Proceed) => {
             Decision::to(moved(HandingOver), Some(Effect::HandOver))
         }
+        (_, Event::Held) => Decision::recording(Pending::Workspace(ToWorkspace {
+            held: true,
+            ..to.clone()
+        })),
         _ => Decision::stay(),
     }
 }

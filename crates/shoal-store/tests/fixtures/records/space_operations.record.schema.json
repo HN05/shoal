@@ -876,6 +876,9 @@
         "execution": {
           "$ref": "#/$defs/ExecutionId"
         },
+        "held": {
+          "type": "boolean"
+        },
         "hook_failure": {
           "type": [
             "string",

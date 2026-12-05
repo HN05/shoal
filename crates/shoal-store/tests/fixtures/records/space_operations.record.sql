@@ -71,6 +71,9 @@ INSERT INTO space_operations(subject,kind,state,record)
     VALUES ('space-21','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"blocker","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
 INSERT INTO space_operations(subject,kind,state,record)
     VALUES ('space-22','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"absorbed","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
+INSERT INTO spaces(id,name) VALUES ('space-held','space-held');
+INSERT INTO space_operations(subject,kind,state,record)
+    VALUES ('space-held','to_workspace','creating','{"chat":{"id":"c","mode":"chat"},"execution":"e7","held":true,"mode":"worker"}');
 -- The moves, as migration 432 writes them, follow the conversions.
 INSERT INTO spaces(id,name)
     VALUES ('space-23','space-23'),

@@ -61,6 +61,7 @@ impl ReplacedChat for Converting {
             execution,
             preparation: None,
             hook_failure: None,
+            held: false,
             carrying: self.carrying.clone(),
         });
         pending::record(tx, &self.chat.id, &pending).map(drop)
