@@ -505,6 +505,19 @@ runtime = "docker"      # Or "podman"; default: the first of them on PATH
 `runtime` is the engine whose `compose` runs every workspace's
 [containers](#containers).
 
+### Daemon log
+
+```toml
+[machine.log]
+level = "info"          # Shoal's own events: "off", "error", "warn", "info", "debug" or "trace"
+dependencies = "warn"   # The events of the libraries Shoal uses, at the same levels
+```
+
+The daemon writes each event at or above the level to its
+[log](../../../../../../docs/reference/daemon.md#the-log). `level` covers
+Shoal's own events, and `dependencies` those of the libraries it uses, such as
+its HTTP client. `shoal config reload` applies a change.
+
 ## Agents
 
 ### Agent

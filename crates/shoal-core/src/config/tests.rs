@@ -180,6 +180,19 @@ fn keep_awake_is_a_machine_setting() {
 }
 
 #[test]
+fn the_daemon_log_levels_are_machine_settings() {
+    use crate::config::daemon_log::LogLevel;
+    let paths = Paths::for_test("/home/test");
+    let text = "[machine.log]\nlevel = 'debug'\ndependencies = 'off'";
+    let log = Config::parse(text, &paths).unwrap().machine.log;
+    assert_eq!(
+        (log.level, log.dependencies),
+        (LogLevel::Debug, LogLevel::Off)
+    );
+    assert!(Config::parse("[machine.log]\nlevel = 'verbose'", &paths).is_err());
+}
+
+#[test]
 fn cleanup_policies_can_be_disabled_and_typos_are_rejected() {
     assert_eq!(
         Config::from_toml("[cleanup.pr]\nenabled=false")

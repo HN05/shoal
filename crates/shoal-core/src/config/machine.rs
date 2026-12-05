@@ -48,6 +48,7 @@ pub struct Machine {
     pub hub: Hub,
     pub app_store: AppStore,
     pub containers: Containers,
+    pub log: super::daemon_log::DaemonLog,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub sources: super::sources::Sources,
     /// The options of `[machine]` that take another's value.
@@ -78,6 +79,7 @@ impl Default for Machine {
             hub: Default::default(),
             app_store: Default::default(),
             containers: Default::default(),
+            log: Default::default(),
             sources: Default::default(),
             same_as: Default::default(),
         }

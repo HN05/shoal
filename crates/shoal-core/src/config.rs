@@ -4,6 +4,7 @@
 //! files against the config they leave.
 pub(crate) mod agents;
 pub(crate) mod apps;
+pub mod daemon_log;
 pub mod forges;
 pub mod gate;
 pub mod git_profiles;
