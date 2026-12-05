@@ -5,15 +5,25 @@
 # waiting, because a waiting job would occupy a runner slot (#203); the slot
 # count therefore never exceeds the jobs the runner runs at once. Lock files
 # live inside the shared directory, so they are the same inodes in every job
-# container, whichever repository it builds.
+# container, whichever repository it builds. The macOS jobs keep their slots
+# in a directory on the Mac.
 : "${CARGO_TARGET_DIR:?}"
+# macOS has no flock(1). Python locks the shell's descriptor there instead: the
+# lock belongs to the open file, which the shell's fd 9 keeps after Python exits.
+lock_target_try() {
+  if command -v flock >/dev/null 2>&1; then
+    flock -n 9
+  else
+    python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null
+  fi
+}
 lock_target_base=$CARGO_TARGET_DIR
 lock_target_slot=0
 while :; do
   CARGO_TARGET_DIR=$lock_target_base/slot-$lock_target_slot
   mkdir -p "$CARGO_TARGET_DIR"
   exec 9>"$CARGO_TARGET_DIR/.lock"
-  if flock -n 9; then
+  if lock_target_try; then
     break
   fi
   lock_target_slot=$((lock_target_slot + 1))
