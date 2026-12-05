@@ -91,6 +91,16 @@ A start that waits for a busy simulator asks for it again each second. That
 keeps its place in the simulators' queue, which drops a waiter that stops
 asking.
 
+### The spec
+
+`crates/shoal-demos/specs/starts.qnt` models the starts of one demo name in
+one workspace: each start's request, its worker and its demo's wrapper,
+through stops, a removal, the end of the agent that leased the simulator, and
+daemon restarts. Its invariants say that at most one demo of a name is
+recorded and runs its command, and that at most one start claims the name.
+It assumes that a worker places its wrapper within the hour that a start
+which ran or failed stays.
+
 ## How a demo reaches the user
 
 Shoal knows how a demo reaches the user only through its preset. A preset
