@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 use shoal_protocol::{
-    hub::directory::RegisteredRepository,
+    hub::repository_listing::RepositoryElsewhere,
     model::{Repository, RepositoryRemoval},
 };
 
@@ -23,30 +23,6 @@ pub struct LocalConfig {
 pub enum ListedRepository {
     Here(Repository),
     Elsewhere(RepositoryElsewhere),
-}
-
-/// A repository another joined machine registers, as the hub lists it.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct RepositoryElsewhere {
-    /// The machine's name.
-    pub machine: String,
-    pub machine_id: String,
-    #[serde(flatten)]
-    pub registered: RegisteredRepository,
-}
-
-impl RepositoryElsewhere {
-    pub fn name(&self) -> &str {
-        &self.registered.repository.name
-    }
-
-    /// Where it is cloned from, or its name where it has no origin.
-    pub fn source(&self) -> &str {
-        let repository = &self.registered.repository;
-        (repository.url.as_deref())
-            .or(repository.origin.as_deref())
-            .unwrap_or(&repository.name)
-    }
 }
 
 /// A repository `shoal repo rm` removed, on the machine it names, none

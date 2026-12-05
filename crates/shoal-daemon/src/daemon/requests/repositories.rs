@@ -1,6 +1,7 @@
 //! The daemon's answers to [`RepositoryMethod`] requests, who may send them,
 //! and what each requires of the space it acts on.
 pub(in crate::daemon) mod contributions;
+mod listing;
 
 use shoal_daemon_base::permitted_actions::Action;
 use std::sync::Arc;
@@ -48,6 +49,9 @@ pub(super) async fn handle(
                 .visible_repositories_elsewhere(&**manager, caller)
                 .await?,
         ),
+        RepositoryMethod::RepositoryListing => {
+            Body::RepositoryListing(listing::listing(manager, caller).await?)
+        }
         RepositoryMethod::RegisterRepository {
             source,
             name,
@@ -258,6 +262,7 @@ async fn administered_repository(
         RepositoryMethod::ListRepositories
         | RepositoryMethod::WorktreeRepository { .. }
         | RepositoryMethod::RepositoriesElsewhere
+        | RepositoryMethod::RepositoryListing
         | RepositoryMethod::RegisterRepository { .. }
         | RepositoryMethod::RegisterContribution { .. }
         | RepositoryMethod::HoldContribution { .. }
@@ -276,6 +281,7 @@ impl Checked for RepositoryMethod {
             Self::ListRepositories
             | Self::WorktreeRepository { .. }
             | Self::RepositoriesElsewhere
+            | Self::RepositoryListing
             | Self::RegisterRepository { .. }
             | Self::RegisterContribution { .. }
             | Self::HoldContribution { .. }
@@ -309,7 +315,8 @@ impl Scoped for RepositoryMethod {
         let repository = match self {
             RepositoryMethod::ListRepositories
             | RepositoryMethod::WorktreeRepository { .. }
-            | RepositoryMethod::RepositoriesElsewhere => {
+            | RepositoryMethod::RepositoriesElsewhere
+            | RepositoryMethod::RepositoryListing => {
                 return Ok(None);
             }
             // A start's commits, which another machine carries for a start

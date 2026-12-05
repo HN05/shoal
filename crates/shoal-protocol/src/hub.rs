@@ -24,6 +24,7 @@ pub mod pairing;
 pub mod placement;
 pub mod polls;
 pub mod pool;
+pub mod repository_listing;
 pub mod reruns;
 pub mod routing;
 pub mod shared_config;

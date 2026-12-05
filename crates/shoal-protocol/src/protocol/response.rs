@@ -263,6 +263,7 @@ response_bodies! {
     ExitWaits(Vec<Work>),
     Repositories(Vec<Repository>),
     RepositoriesElsewhere(Option<crate::hub::directory::HubView>),
+    RepositoryListing(crate::hub::repository_listing::RepositoryListing),
     Repository(Repository),
     Contribution(crate::model::Contribution),
     WorktreeRepository(crate::model::WorktreeRepository),

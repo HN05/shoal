@@ -1,7 +1,6 @@
 //! The repositories the other joined machines register.
 use anyhow::{Context as _, Result};
-use shoal_client::output::repositories::RepositoryElsewhere;
-use shoal_protocol::hub::directory::HubView;
+use shoal_protocol::hub::{directory::HubView, repository_listing::RepositoryElsewhere};
 
 use crate::cli::context::Context;
 
@@ -12,7 +11,9 @@ pub(super) async fn registered(
 ) -> Result<(Vec<RepositoryElsewhere>, Option<HubView>)> {
     let view = (crate::client::repositories::elsewhere(&ctx.paths).await)
         .context("cannot ask the hub for the other machines' repositories")?;
-    let listed = view.as_ref().map(of).unwrap_or_default();
+    let listed = (view.as_ref())
+        .map(HubView::repositories_elsewhere)
+        .unwrap_or_default();
     Ok((listed, view))
 }
 
@@ -25,20 +26,4 @@ pub(super) async fn registered_or_left_out(
         eprintln!("warning: the other machines' repositories are left out: {error:#}");
         (Vec::new(), None)
     })
-}
-
-fn of(view: &HubView) -> Vec<RepositoryElsewhere> {
-    let directory = &view.directory;
-    let mut listed: Vec<RepositoryElsewhere> = (directory.repositories.iter())
-        .filter_map(|listed| {
-            let machine = directory.machine(&listed.machine)?;
-            Some(RepositoryElsewhere {
-                machine: machine.name.clone(),
-                machine_id: machine.id.to_string(),
-                registered: listed.repository.clone(),
-            })
-        })
-        .collect();
-    listed.sort_by(|a, b| (&a.machine, a.name()).cmp(&(&b.machine, b.name())));
-    listed
 }

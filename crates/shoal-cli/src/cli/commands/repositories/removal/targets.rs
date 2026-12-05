@@ -1,9 +1,8 @@
 //! Where `shoal repo rm` removes a repository. Each other machine is matched by
 //! its own registration of the name or of the same origin.
 use anyhow::{Result, bail};
-use shoal_client::output::repositories::RepositoryElsewhere;
 use shoal_protocol::{
-    hub::{MachineSelector, Member, directory::HubView},
+    hub::{MachineSelector, Member, directory::HubView, repository_listing::RepositoryElsewhere},
     model::Repository,
     repository::url_key,
 };
