@@ -11,7 +11,6 @@ pub(crate) mod tier;
 
 use crate::Agents;
 use crate::config::repo::Cache;
-use crate::control::{Protection, ProtectionExt};
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
 use crate::hooks::HookKind;
