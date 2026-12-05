@@ -12,6 +12,7 @@ shoal daemon stop|start|restart
 shoal status                       # Outside a space: the daemon, alerts, stalls, cleanup, memory limit
 shoal daemon slow [--since 10m] [--machine M]  # Work that took over 100ms, newest first
 shoal daemon dump [--since 81234] [--space 3] [--class journal]  # The change log as JSON lines
+shoal daemon dump --records                # The records the store holds, as JSON lines
 ```
 
 ## The service
@@ -202,11 +203,20 @@ entry packed with others, then its decoded `body`. A remove has no body.
 shoal daemon dump                        # Every entry
 shoal daemon dump --since 81234          # The entries after sequence number 81234
 shoal daemon dump --space 3 --class journal
+shoal daemon dump --records              # Every record the store holds now
 ```
 
 `--class` takes `state`, `journal` or `edit`. `--space` takes a space's number
 or ID, and a removed space's ID while its journal keeps it. Only the user
 reads the log: it holds every space's records, whatever a scope reaches.
+
+`--records` prints the [records the store holds](../design/daemon.md#live-state)
+instead. Its first line holds the `sequence` number of the last state entry
+they hold, and each line after it a record's `kind`, `key` and the `record`
+itself. The log keeps
+state entries for a day, and until a snapshot holds them, so a dump of state
+entries after an older `--since` fails. Dump the records, then the entries
+after the sequence number they name.
 
 ## Daemon restarts
 

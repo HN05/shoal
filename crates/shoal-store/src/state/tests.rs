@@ -51,3 +51,14 @@ proptest! {
         prop_assert_eq!(records.index_differing(&records.rebuilt()), None);
     }
 }
+
+#[test]
+fn a_dump_names_each_record_by_its_kind_and_key_with_its_json() -> anyhow::Result<()> {
+    let mut state = State::empty(&[Notes::info()]);
+    state.kind_mut(Notes::info()).insert(Arc::new(note(1, 7)));
+    let dumped: Vec<_> = (state.dump()?.into_iter())
+        .map(|(kind, key, record)| (kind, key.as_str().to_owned(), record["text"].clone()))
+        .collect();
+    assert_eq!(dumped, [("notes", "1".to_owned(), serde_json::json!("7"))]);
+    Ok(())
+}
