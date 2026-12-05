@@ -194,9 +194,3 @@ shoal = [
     "tests/integration/workspaces/zellij.rs TIOCSWINSZ",
     "tests/integration/workspaces/zellij.rs winsize",
 ]
-shoal-daemon = [
-    "crates/shoal-daemon/src/daemon/space_service/tests/workspace_files.rs geteuid",
-    "crates/shoal-daemon/src/daemon/test_support.rs kill",
-    "crates/shoal-daemon/src/daemon/test_support.rs pid_t",
-    "crates/shoal-daemon/src/daemon/test_support.rs SIGKILL",
-]

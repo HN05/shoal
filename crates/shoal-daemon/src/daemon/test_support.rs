@@ -2,6 +2,7 @@
 //! beside the crate's own fixtures, which this module re-exports.
 use crate::daemon::scope::Access;
 use crate::daemon::scope::Caller;
+use rustix::process::{Pid, Signal};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::threads::ThreadOpening;
 use std::{fs, sync::Arc};
@@ -635,12 +636,12 @@ pub async fn chat_process(manager: &Manager, chat: &crate::model::Space) -> u32 
 
 /// Whether the process `pid` ends within a hang guard.
 pub fn ended(pid: u32) -> bool {
+    let pid = i32::try_from(pid).ok().and_then(Pid::from_raw);
+    let pid = pid.expect("a process ID");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    // SAFETY: kill with signal 0 only checks that the process exists.
-    while unsafe { libc::kill(pid as libc::pid_t, 0) } == 0 {
+    while rustix::process::test_kill_process(pid).is_ok() {
         if std::time::Instant::now() >= deadline {
-            // SAFETY: kill only sends a signal.
-            unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+            let _ = rustix::process::kill_process(pid, Signal::KILL);
             return false;
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
