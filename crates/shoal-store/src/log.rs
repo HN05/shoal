@@ -11,7 +11,7 @@ use shoal_protocol::time::UnixTime;
 
 pub use pack::pack;
 pub(crate) use pack::pack_all;
-pub use read::{entries, entry, first_sequence, headers, last_sequence};
+pub use read::{entries, entries_at, entry, first_sequence, headers, last_sequence};
 pub use remove::{remove, remove_stream};
 pub(crate) use rewrite::rewrite;
 pub use shoal_protocol::change_log::{EntryClass, Sequence};
@@ -114,6 +114,38 @@ pub(crate) fn append_at<T: Serialize>(
     entry: &NewEntry<'_, T>,
 ) -> Result<Sequence> {
     insert(tx, Some(sequence), entry)
+}
+
+/// The tables that keep the log. Every schema's migration may write them,
+/// to move the history its own tables kept into the log.
+pub const TABLES: [&str; 4] = ["log", "log_blocks", "log_block_kinds", "dictionaries"];
+
+/// What a migration of another schema calls to move the history its
+/// tables kept into the log, in its own transaction.
+pub mod migrating {
+    use anyhow::Result;
+    use rusqlite::Connection;
+    use serde::Serialize;
+    use shoal_protocol::time::UnixTime;
+
+    use super::{NewEntry, Sequence};
+
+    /// Store the shipped dictionaries, which the store inserts only once
+    /// it has migrated, before the first [`append`].
+    pub fn prepare(db: &Connection) -> Result<()> {
+        super::dictionaries::insert_shipped_on(db)
+    }
+
+    /// Append `entry` under the next sequence number.
+    pub fn append<T: Serialize>(db: &Connection, entry: &NewEntry<'_, T>) -> Result<Sequence> {
+        super::insert(db, None, entry)
+    }
+
+    /// Pack every day of history that has wholly left the resume window
+    /// at `now`, as the sweep would.
+    pub fn pack(db: &Connection, now: UnixTime) -> Result<()> {
+        super::pack_all(db, now)
+    }
 }
 
 /// Store `entry` under `sequence`, or under the next number without one.

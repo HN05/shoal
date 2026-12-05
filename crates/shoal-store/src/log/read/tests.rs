@@ -219,6 +219,25 @@ fn a_reference_finds_its_entry_in_a_block_or_a_row() -> Result<()> {
 }
 
 #[test]
+fn references_find_their_entries_in_blocks_and_rows_together() -> Result<()> {
+    let mut db = varied()?;
+    let all = Query::after(Sequence::START, 100);
+    let unpacked = said(entries(&db, &all)?)?;
+    pack_at(&mut db, NOW)?;
+
+    let after_last = last_sequence(&db)?.get() + 1;
+    // Every third entry, out of order, with one that names no entry.
+    let mut named: Vec<Sequence> = (unpacked.iter().step_by(3))
+        .map(|said| Sequence::new(said.0))
+        .rev()
+        .collect();
+    named.push(Sequence::new(after_last));
+    let expected: Vec<Said> = unpacked.into_iter().step_by(3).collect();
+    assert_eq!(said(entries_at(&db, &named)?)?, expected);
+    Ok(())
+}
+
+#[test]
 fn a_block_keeps_fewer_bytes_than_its_entries_did() -> Result<()> {
     let mut db = test_support::migrated()?;
     let path = test_support::records::records_dir(&CORE)?.join("log.journal.samples.json");

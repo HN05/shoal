@@ -504,8 +504,10 @@ beside the number other schemas read.
 
 A table references only tables of its own schema and of core. A migration
 writes only its own schema's tables, and reads core as core's migrations
-left it. Tests in `shoal-daemon` over every schema refuse a reference or a
-write across schemas.
+left it. It may also append to the [change log](#change-log), which keeps
+every schema's history, to move there what its own tables kept. Tests in
+`shoal-daemon` over every schema refuse a reference or a write across
+schemas.
 
 `shoal-daemon-base` declares a schema too. Every subsystem runs its code,
 so every subsystem's tests open that schema, and a subsystem's code may

@@ -1,5 +1,7 @@
 //! Reads of the log's entries in sequence order, from the rows of its tail
 //! and the blocks of its older history alike.
+use std::collections::{BTreeMap, BTreeSet};
+
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, params_from_iter, types::Value};
 
@@ -67,6 +69,41 @@ pub fn entry(db: &Connection, sequence: Sequence) -> Result<Option<Entry>> {
         }
     }
     Ok(None)
+}
+
+/// The entries `sequences` names, in sequence order, as references to them
+/// read them, unpacking each block they share once. A sequence number that
+/// names no entry is skipped.
+pub fn entries_at(db: &Connection, sequences: &[Sequence]) -> Result<Vec<Entry>> {
+    let mut found: BTreeMap<Sequence, Found> = BTreeMap::new();
+    let mut statement = db.prepare_cached(&format!(
+        "SELECT {HEADER_COLUMNS},body FROM log
+            WHERE sequence IN (SELECT value FROM json_each(?1))"
+    ))?;
+    let numbers: Vec<i64> = sequences.iter().map(|sequence| sequence.get()).collect();
+    let rows = statement.query_map([serde_json::to_string(&numbers)?], found_row)?;
+    for row in rows {
+        let row = row?;
+        found.insert(row.header.sequence, row);
+    }
+    let wanted: BTreeSet<Sequence> = sequences.iter().copied().collect();
+    let mut unpacked = BTreeSet::new();
+    for &sequence in &wanted {
+        if found.contains_key(&sequence) {
+            continue;
+        }
+        for block in blocks::covering(db, sequence)? {
+            if !unpacked.insert(block.id) {
+                continue;
+            }
+            let held = block.unpack(db)?;
+            let held = block
+                .found(held)
+                .filter(|f| wanted.contains(&f.header.sequence));
+            found.extend(held.map(|f| (f.header.sequence, f)));
+        }
+    }
+    found.into_values().map(|found| found.entry(db)).collect()
 }
 
 /// The sequence number of the last entry appended, which a retention that

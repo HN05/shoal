@@ -126,8 +126,8 @@ should take another shape, change it now, while that is cheap.
   [`docs/design/daemon.md`](docs/design/daemon.md#table-owners) says.
 - Change a table's shape with a migration of the schema that holds it: core's
   in `shoal-store`, or the schema of the subsystem crate that declares one. A
-  migration writes only its own schema's tables, and a table references only
-  its own schema's and core's, as
+  migration writes only its own schema's tables and the change log, and a
+  table references only its own schema's and core's, as
   [`docs/design/daemon.md`](docs/design/daemon.md#schemas) says.
 - Declare each record a JSON column holds once with `stored_record!`, and
   write and read it through the declaration's `Json`. Never bind serialized
