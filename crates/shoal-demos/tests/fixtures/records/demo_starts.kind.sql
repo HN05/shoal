@@ -1,5 +1,6 @@
 -- Demo starts came with migration 390, after v0.21.0, the floor, whose
 -- schema the rows below take.
+-- At core migration 390
 INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
 BEGIN;
 INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
@@ -20,3 +21,7 @@ INSERT INTO demo_starts(launch_id,workspace_id,name,state,record)
     VALUES ('launch-5','work','demo-5','placing','{"changed_at":1,"command":["cargo","run"],"place":{"host":"rex"}}');
 INSERT INTO demo_starts(launch_id,workspace_id,name,state,record)
     VALUES ('launch-6','work','demo-6','placing','{"changed_at":1,"command":["cargo","run"]}');
+INSERT INTO demo_starts(launch_id,workspace_id,name,state,record)
+    VALUES ('launch-7','work','demo-6','running','{"changed_at":2,"command":["cargo","run"]}');
+INSERT INTO demo_starts(launch_id,workspace_id,name,state,error,record)
+    VALUES ('launch-8','work','demo-6','failed','no host','{"changed_at":3,"command":["cargo","run"]}');

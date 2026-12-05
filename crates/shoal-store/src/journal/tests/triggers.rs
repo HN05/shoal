@@ -183,19 +183,10 @@ const LEASED: &str = r#"INSERT INTO simulators(id,state,workspace_id,record)
     VALUES ('sim','leased','work','{"udid":"U","device":"iPhone","runtime":"iOS 18",
         "lease_name":"default"}');"#;
 
-const DEMO: &str = r#"INSERT INTO executions(id,space_id,state) VALUES ('e','work','running');
-    INSERT INTO demos(execution_id,workspace_id,name,record,has_run)
-    VALUES ('e','work','app','{"preset":"simulator","environment":{"SHOAL_SIM_UDID":"U"}}',0);"#;
-
-const RUN_DEMO: &str = r#"INSERT INTO executions(id,space_id,state) VALUES ('e','work','running');
-    INSERT INTO demos(execution_id,workspace_id,name,record,has_run)
-    VALUES ('e','work','app','{"preset":"simulator","environment":{"SHOAL_SIM_UDID":"U"}}',1);"#;
-
 fn cases() -> Vec<Case> {
     let file = json!({"id": 7, "space": {"id": "work", "name": "fix"},
         "source": "added", "name": "notes.md", "path": "/files/notes.md", "bytes": 3,
         "created_at": 1, "attached_by": {"kind": "user"}});
-    let demo = json!({"name": "app", "preset": "simulator", "udid": "U"});
     let review = json!({"kind": "pr", "url": "https://forge.example/pulls/1"});
     let case = |trigger, setup, fire, recorded| Case {
         trigger,
@@ -278,19 +269,6 @@ fn cases() -> Vec<Case> {
             "INSERT INTO space_completion(space_id,record) VALUES ('work','{}')",
             "DELETE FROM space_completion WHERE space_id='work'",
             vec![json!({"space_id": "work", "kind": "undone"})],
-        ),
-        case(
-            "demo_started",
-            DEMO,
-            "UPDATE demos SET has_run=1",
-            vec![json!({"space_id": "work", "kind": "demo_started", "demo": demo})],
-        ),
-        case(
-            "demo_stopped",
-            RUN_DEMO,
-            // The execution's end deletes its demo.
-            "DELETE FROM executions",
-            vec![json!({"space_id": "work", "kind": "demo_stopped", "demo": demo})],
         ),
         case(
             "simulator_deleted",

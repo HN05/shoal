@@ -13,6 +13,8 @@
     "environment": {
       "PORT": "49200"
     },
+    "launch_id": "launch-0",
+    "name": "demo-0",
     "open": [
       "sh",
       "-c",
@@ -43,7 +45,9 @@
     },
     "preset": "web",
     "scheme": "https",
-    "tells": "agent-space"
+    "state": "placing",
+    "tells": "agent-space",
+    "workspace_id": "work"
   },
   {
     "changed_at": 1795721037,
@@ -53,25 +57,33 @@
     "environment": {
       "SHOAL_SIM_UDID": "UDID-1"
     },
+    "launch_id": "launch-1",
+    "name": "demo-1",
     "place": {
       "host": "tmux"
     },
     "preset": "simulator",
+    "state": "placing",
     "viewer_command": [
       "serve-sim",
       "{udid}"
-    ]
+    ],
+    "workspace_id": "work"
   },
   {
     "changed_at": 1,
     "command": [
       "./serve"
     ],
+    "launch_id": "launch-2",
+    "name": "demo-2",
     "place": {
       "host": "zellij"
     },
     "preset": "server",
-    "scheme": "http"
+    "scheme": "http",
+    "state": "placing",
+    "workspace_id": "work"
   },
   {
     "changed_at": 1,
@@ -79,9 +91,13 @@
       "cargo",
       "run"
     ],
+    "launch_id": "launch-3",
+    "name": "demo-3",
     "place": {
       "host": "terminal"
-    }
+    },
+    "state": "placing",
+    "workspace_id": "work"
   },
   {
     "changed_at": 1,
@@ -89,9 +105,13 @@
       "cargo",
       "run"
     ],
+    "launch_id": "launch-4",
+    "name": "demo-4",
     "place": {
       "host": "herdr"
-    }
+    },
+    "state": "placing",
+    "workspace_id": "work"
   },
   {
     "changed_at": 1,
@@ -99,15 +119,46 @@
       "cargo",
       "run"
     ],
+    "launch_id": "launch-5",
+    "name": "demo-5",
     "place": {
       "host": "rex"
-    }
+    },
+    "state": "placing",
+    "workspace_id": "work"
   },
   {
     "changed_at": 1,
     "command": [
       "cargo",
       "run"
-    ]
+    ],
+    "launch_id": "launch-6",
+    "name": "demo-6",
+    "state": "placing",
+    "workspace_id": "work"
+  },
+  {
+    "changed_at": 2,
+    "command": [
+      "cargo",
+      "run"
+    ],
+    "launch_id": "launch-7",
+    "name": "demo-6",
+    "state": "running",
+    "workspace_id": "work"
+  },
+  {
+    "changed_at": 3,
+    "command": [
+      "cargo",
+      "run"
+    ],
+    "error": "no host",
+    "launch_id": "launch-8",
+    "name": "demo-6",
+    "state": "failed",
+    "workspace_id": "work"
   }
 ]

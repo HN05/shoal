@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "ExecutionId": {
+      "type": "string"
+    },
     "Identity": {
       "properties": {
         "birth": {
@@ -47,6 +50,9 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "execution_id": {
+      "$ref": "#/$defs/ExecutionId"
+    },
     "port": {
       "format": "uint16",
       "maximum": 65535,
@@ -55,9 +61,13 @@
     },
     "process": {
       "$ref": "#/$defs/Identity"
+    },
+    "serving": {
+      "type": "boolean"
     }
   },
   "required": [
+    "execution_id",
     "port",
     "process"
   ],

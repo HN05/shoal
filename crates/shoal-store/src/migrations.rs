@@ -61,7 +61,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 445;
+pub const SCHEMA_VERSION: i64 = 446;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -724,6 +724,7 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         None,
     ),
     (445, include_str!("migrations/0445_snapshots.sql"), None),
+    (446, include_str!("migrations/0446_demo_records.sql"), None),
 ];
 
 /// The fields of a demo's launch that core's record drops once
@@ -1005,6 +1006,12 @@ const HANDED_OVER: &[HandedOver] = &[
     HandedOver {
         to: "demos",
         tables: &["demo_launches", "demo_starts", "demo_viewers"],
+    },
+    // Made by core's migrations, which keep it for the demos schema's
+    // migration that moves it into records.
+    HandedOver {
+        to: "demos",
+        tables: &["demos"],
     },
     // Made by core's migrations up to 417.
     HandedOver {

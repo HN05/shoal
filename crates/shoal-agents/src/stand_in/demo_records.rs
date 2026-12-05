@@ -1,10 +1,9 @@
 //! The demos' records, which hold no demo.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::demos::Launch;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use super::Recorded;
 use crate::daemon::DemoRecords;
@@ -14,7 +13,7 @@ impl DemoRecords for Recorded {
         Ok(())
     }
 
-    fn demo_launch(&self, _: &Connection, _: &ExecutionId) -> Result<Option<Launch>> {
+    fn demo_launch(&self, _: &State, _: &ExecutionId) -> Result<Option<Launch>> {
         Ok(None)
     }
 

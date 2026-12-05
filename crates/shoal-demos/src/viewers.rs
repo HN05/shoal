@@ -11,7 +11,6 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
-use rusqlite::{Connection, OptionalExtension, params};
 use rustix::process::{Pid, Signal, kill_process_group};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -19,7 +18,8 @@ use shoal_core::config::repo::ConflictPolicy;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::demos::Running;
-use shoal_store::records::Json;
+use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::{Key, State};
 use tokio::{
     net::TcpStream,
     process::{Child, Command},
@@ -27,6 +27,7 @@ use tokio::{
     time::Instant,
 };
 
+use crate::records::DemoKind;
 use crate::{
     Demos,
     daemon::{Daemon, Joining, Reserved},
@@ -38,14 +39,30 @@ use crate::{
 };
 
 shoal_store::stored_record! {
-    /// A simulator demo's viewer beside whether it serves.
-    ViewerRecord(StoredViewer) in demo_viewers.record;
+    /// A simulator demo's viewer, which goes with its demo.
+    pub(crate) ViewerKind(StoredViewer) kind demo_viewers {
+        const REFERENCES: &'static [Reference<StoredViewer>] = &[Reference::kind::<DemoKind>(
+            "demo",
+            |viewer| Some(Key::new(viewer.execution_id.as_str())),
+            OnRemove::Cascade,
+        )];
+
+        fn key(viewer: &StoredViewer) -> Key {
+            Key::new(viewer.execution_id.as_str())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = ViewerWriter;
     samples = tests::viewers();
 }
 
+/// A viewer's record: the demo's execution, whether it serves, its port
+/// and its process.
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredViewer {
+pub(crate) struct StoredViewer {
+    execution_id: ExecutionId,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    serving: bool,
     port: u16,
     process: Identity,
 }
@@ -212,8 +229,7 @@ impl Demos {
     }
 
     async fn recorded_viewer(&self, execution: &ExecutionId) -> Result<Option<Viewer>> {
-        let execution = execution.clone();
-        self.store.read(move |db| recorded(db, &execution)).await
+        Ok(recorded(&self.store.state(), execution))
     }
 
     /// The port of the viewer recorded for `demo` while it runs, once it
@@ -301,19 +317,15 @@ impl Demos {
         execution: &ExecutionId,
         viewer: &Viewer,
     ) -> Result<()> {
-        let execution = execution.clone();
-        let serving = viewer.serving;
-        let record = Json::<ViewerRecord>::new(StoredViewer {
+        let record = StoredViewer {
+            execution_id: execution.clone(),
+            serving: viewer.serving,
             port: viewer.port,
             process: viewer.process.clone(),
-        });
+        };
         self.store
             .write(move |tx| {
-                tx.execute(
-                    "INSERT OR REPLACE INTO demo_viewers(execution_id,serving,record)
-                     VALUES (?1,?2,?3)",
-                    params![execution, serving, record],
-                )?;
+                tx.put(&ViewerWriter::new(), record);
                 Ok(())
             })
             .await
@@ -321,12 +333,9 @@ impl Demos {
 
     /// Forget the viewer of the demo `execution` runs, which did not start.
     async fn forget_viewer(&self, execution: &ExecutionId) {
-        let execution = execution.clone();
+        let execution = Key::new(execution.as_str());
         let forgotten = (self.store).write(move |tx| {
-            tx.execute(
-                "DELETE FROM demo_viewers WHERE execution_id=?1",
-                [execution],
-            )?;
+            tx.remove(&ViewerWriter::new(), &execution);
             Ok(())
         });
         if let Err(error) = forgotten.await {
@@ -376,23 +385,13 @@ async fn reserve_viewer_port(daemon: &dyn Daemon, demo: &Running, caller: &Calle
 }
 
 /// The viewer recorded for the demo `execution` runs.
-fn recorded(db: &Connection, execution: &ExecutionId) -> Result<Option<Viewer>> {
-    let viewer = db
-        .query_row(
-            "SELECT serving,record FROM demo_viewers WHERE execution_id=?1",
-            [execution],
-            |row| {
-                let StoredViewer { port, process } =
-                    row.get::<_, Json<ViewerRecord>>("record")?.into_inner();
-                Ok(Viewer {
-                    port,
-                    process,
-                    serving: row.get("serving")?,
-                })
-            },
-        )
-        .optional()?;
-    Ok(viewer)
+fn recorded(state: &State, execution: &ExecutionId) -> Option<Viewer> {
+    let viewer = state.get::<ViewerKind>(&Key::new(execution.as_str()))?;
+    Some(Viewer {
+        port: viewer.port,
+        process: viewer.process.clone(),
+        serving: viewer.serving,
+    })
 }
 
 /// Kill the viewer `process` of the demo `execution` runs and its process

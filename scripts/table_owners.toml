@@ -70,12 +70,6 @@ shoal-daemon-base = [
     "run_usage",
     "started_spaces",
 ]
-shoal-demos = [
-    "demo_launches",
-    "demo_starts",
-    "demo_viewers",
-    "demos",
-]
 shoal-hub = [
     "hub_alert_numbers",
     "hub_ci_job_reruns",

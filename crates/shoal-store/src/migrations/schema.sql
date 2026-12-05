@@ -27,15 +27,6 @@ CREATE TABLE "agent_handoffs" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE "demos" (
-    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    has_run INTEGER NOT NULL DEFAULT 0 CHECK(has_run IN (0,1)),
-    UNIQUE(workspace_id,name)
-);
-
 CREATE TABLE "removed_spaces" (
     space_id TEXT PRIMARY KEY,
     repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
@@ -470,17 +461,6 @@ CREATE TRIGGER agent_handoff_started AFTER UPDATE OF session ON agent_handoffs
 WHEN OLD.session IS NULL AND NEW.session IS NOT NULL BEGIN
     SELECT journal_append('converted', NEW.space_id,
         json_object('record', json(NEW.record), 'session', NEW.session));
-END;
-
-CREATE TRIGGER demo_started AFTER UPDATE OF has_run ON demos
-WHEN NEW.has_run AND NOT OLD.has_run BEGIN
-    SELECT journal_append('demo_started', NEW.workspace_id,
-        json_object('name', NEW.name, 'record', json(NEW.record)));
-END;
-
-CREATE TRIGGER demo_stopped AFTER DELETE ON demos WHEN OLD.has_run BEGIN
-    SELECT journal_append('demo_stopped', OLD.workspace_id,
-        json_object('name', OLD.name, 'record', json(OLD.record)));
 END;
 
 CREATE TRIGGER simulator_acquired AFTER UPDATE OF state ON simulators

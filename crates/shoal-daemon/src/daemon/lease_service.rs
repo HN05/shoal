@@ -205,11 +205,8 @@ impl Queue for Manager {
 
 impl Demos for Manager {
     fn runs_demo<'a>(&'a self, execution: &'a ExecutionId) -> BoxFuture<'a, Result<bool>> {
-        let execution = execution.to_owned();
-        Box::pin(
-            self.store
-                .read(move |db| shoal_demos::records::runs_demo(db, &execution)),
-        )
+        let runs = shoal_demos::records::runs_demo(&self.store.state(), execution);
+        Box::pin(std::future::ready(Ok(runs)))
     }
 }
 

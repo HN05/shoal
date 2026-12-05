@@ -126,9 +126,7 @@ fn failed(answer: Result<Allocation<Box<Running>>>) -> String {
 
 /// The state of the start of `launch`.
 async fn state(fixture: &Fixture, launch: &str) -> Option<State> {
-    let launch = launch.to_owned();
-    let start = (fixture.demos.store).read(move |db| records::find(db, &launch));
-    start.await.unwrap().map(|start| start.state)
+    records::find(&fixture.demos.store.state(), launch).map(|start| start.state)
 }
 
 #[tokio::test]
@@ -261,8 +259,10 @@ async fn a_start_sent_again_after_its_start_was_forgotten_finds_its_running_demo
     run(&fixture, &execution).await;
     granted(first.await.unwrap().unwrap());
     // Its record went, and the demo is no longer configured.
-    let forget = (fixture.demos.store)
-        .write(|tx| records::forget_ended(tx, UnixTime::now() + std::time::Duration::from_secs(1)));
+    let forget = (fixture.demos.store).write(|tx| {
+        records::forget_ended(tx, UnixTime::now() + std::time::Duration::from_secs(1));
+        Ok(())
+    });
     forget.await.unwrap();
     fixture.unconfigure("site");
     let again = spawn(&fixture, &workspace, root(), start("launch"));

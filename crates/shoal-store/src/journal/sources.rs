@@ -47,6 +47,8 @@ pub(super) fn event(
         EventKind::ChildCreated | EventKind::ChildRemoved => built::<Child>,
         EventKind::ReviewReady | EventKind::ReviewCleared => built::<Review>,
         EventKind::AgentState => built::<State>,
+        // The demo triggers that core's migrations make until 442 drops
+        // them; the demos' records journal these events themselves.
         EventKind::DemoStarted | EventKind::DemoStopped => built::<Demo>,
         EventKind::SimulatorAcquired | EventKind::SimulatorReleased => built::<Simulator>,
         // The thread triggers that core's migrations make until 405 drops

@@ -43,11 +43,11 @@ impl Demos {
             .store
             .write(move |tx| {
                 let now = UnixTime::now();
-                records::forget_ended(tx, now - decide::KEPT)?;
+                records::forget_ended(tx, now - decide::KEPT);
                 let mut follow_ups = FollowUps::default();
                 let mut next: Option<UnixTime> = None;
-                for start in records::claiming(tx)? {
-                    let demos = crate::records::list(tx, Some(&start.workspace))?;
+                for start in records::claiming(&tx.state()) {
+                    let demos = crate::records::list(&tx.state(), Some(&start.workspace));
                     match decide::advance(&start, &demos, now) {
                         Some(Move::To(state, effect)) => {
                             let from = start.state.step();
@@ -79,10 +79,10 @@ impl Demos {
         let launch = launch.to_owned();
         (self.store)
             .write(move |tx| {
-                let Some(start) = records::find(tx, &launch)? else {
+                let Some(start) = records::find(&tx.state(), &launch) else {
                     return Ok(());
                 };
-                let demos = crate::records::list(tx, Some(&start.workspace))?;
+                let demos = crate::records::list(&tx.state(), Some(&start.workspace));
                 let now = UnixTime::now();
                 if !matches!(
                     decide::advance(&start, &demos, now),
