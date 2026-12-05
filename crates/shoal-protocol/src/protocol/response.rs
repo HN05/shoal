@@ -325,6 +325,7 @@ response_bodies! {
     Skills(crate::skills::SkillListing),
     SlowUnits(Vec<crate::slow_units::SlowUnit>),
     ChangeLogEntries(Vec<crate::change_log::Entry>),
+    ChangeLogRecords(Vec<crate::change_log::RecordLine>),
     PlacementAsked(crate::hub::placement::Asked),
     Queued(crate::hub::routing::Queued),
     AppConfig(
@@ -520,6 +521,7 @@ macro_rules! paged_bodies {
 paged_bodies!(
     LocatedSpaces,
     ChangeLogEntries,
+    ChangeLogRecords,
     SpacesEverywhere,
     SpaceOffers,
     Repositories,

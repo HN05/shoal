@@ -24,6 +24,10 @@ pub enum DaemonMethod {
     /// The entries of this machine's change log that the query returns,
     /// for the user alone. Answers with [`super::Body::ChangeLogEntries`].
     ChangeLog(crate::change_log::EntryQuery),
+    /// Every record this machine's store holds in memory, at the log's
+    /// last entry whose change it holds, for the user alone. Answers with
+    /// [`super::Body::ChangeLogRecords`].
+    ChangeLogRecords,
 }
 
 /// Ask the daemon to exit. Daemons answer it before their protocol check, so
@@ -171,20 +175,26 @@ impl DaemonMethod {
     pub(super) fn controls_daemon(&self) -> bool {
         match self {
             Self::Status | Self::ReloadConfig => true,
-            Self::SlowUnits { .. } | Self::ChangeLog(_) => false,
+            Self::SlowUnits { .. } | Self::ChangeLog(_) | Self::ChangeLogRecords => false,
         }
     }
 
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::Status | Self::SlowUnits { .. } | Self::ChangeLog(_) => true,
+            Self::Status | Self::SlowUnits { .. } | Self::ChangeLog(_) | Self::ChangeLogRecords => {
+                true
+            }
             Self::ReloadConfig => false,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::Status | Self::SlowUnits { .. } | Self::ReloadConfig | Self::ChangeLog(_) => true,
+            Self::Status
+            | Self::SlowUnits { .. }
+            | Self::ReloadConfig
+            | Self::ChangeLog(_)
+            | Self::ChangeLogRecords => true,
         }
     }
 }
@@ -195,14 +205,20 @@ impl DaemonMethod {
     /// read there, through the hub, while it is online.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::Status | Self::ReloadConfig | Self::ChangeLog(_) => Forwarding::Never,
+            Self::Status | Self::ReloadConfig | Self::ChangeLog(_) | Self::ChangeLogRecords => {
+                Forwarding::Never
+            }
             Self::SlowUnits { .. } => Forwarding::Online,
         }
     }
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::Status | Self::ReloadConfig | Self::SlowUnits { .. } | Self::ChangeLog(_) => None,
+            Self::Status
+            | Self::ReloadConfig
+            | Self::SlowUnits { .. }
+            | Self::ChangeLog(_)
+            | Self::ChangeLogRecords => None,
         }
     }
 }

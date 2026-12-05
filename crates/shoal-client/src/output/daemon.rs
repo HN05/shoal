@@ -108,3 +108,14 @@ one_of! {
         Exited(Running),
     }
 }
+
+one_of! {
+    /// A line `shoal daemon dump` prints: an entry of the log, or with
+    /// `--records` the live state's sequence number and then each record.
+    /// A sequence number alone reads as either, so it comes last.
+    pub enum Dumped {
+        Entry(shoal_protocol::change_log::Entry),
+        Record(shoal_protocol::change_log::Record),
+        StateAt(shoal_protocol::change_log::StateAt),
+    }
+}

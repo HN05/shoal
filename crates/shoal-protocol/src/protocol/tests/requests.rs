@@ -14,6 +14,7 @@ const REQUESTS: &[&str] = &[
     r#""reload_config""#,
     r#"{"slow_units":{"since":1795900000,"machine":"desk"}}"#,
     r#"{"change_log":{"after":81234,"space":"3","class":"journal","limit":500}}"#,
+    r#""change_log_records""#,
     // Repositories.
     r#""list_repositories""#,
     r#""repositories_elsewhere""#,

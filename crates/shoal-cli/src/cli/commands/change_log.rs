@@ -4,7 +4,7 @@ use std::ffi::OsString;
 
 use anyhow::Result;
 use shoal_protocol::{
-    change_log::{Entry, Sequence},
+    change_log::{RecordLine, Sequence},
     space_names::SpaceSelector,
 };
 
@@ -15,7 +15,10 @@ use crate::{
         leaf::LeafCommand,
         ui,
     },
-    client::change_log::Entries,
+    client::{
+        change_log::{self, Entries},
+        output::daemon::Dumped,
+    },
     installed::{
         self,
         arguments::{arguments, replace_option, without_option},
@@ -24,10 +27,30 @@ use crate::{
 
 impl LeafCommand for DaemonDumpArgs {
     const PATH: &'static [&'static str] = &["daemon", "dump"];
-    type Output = Entry;
+    type Output = Dumped;
 }
 
 pub(super) async fn run(ctx: &CommandContext<DaemonDumpArgs>, args: DaemonDumpArgs) -> Result<i32> {
+    match args.records {
+        true => print_records(ctx).await,
+        false => print_entries(ctx, args).await,
+    }
+}
+
+/// Print the live state's sequence number, then each record it holds.
+async fn print_records(ctx: &CommandContext<DaemonDumpArgs>) -> Result<i32> {
+    for line in change_log::records(&ctx.paths).await? {
+        let printed = match line {
+            RecordLine::State(at) => json_line::<DaemonDumpArgs, _>(at)?,
+            RecordLine::Record(record) => json_line::<DaemonDumpArgs, _>(record)?,
+        };
+        outln!("{printed}");
+    }
+    Ok(0)
+}
+
+/// Print the entries `args` selects, a page at a time.
+async fn print_entries(ctx: &CommandContext<DaemonDumpArgs>, args: DaemonDumpArgs) -> Result<i32> {
     let after = args.since.unwrap_or(Sequence::START);
     let space = ui::given_space(ctx, args.space, args.by_item).await?;
     let mut entries = Entries::new(after, space, args.class);

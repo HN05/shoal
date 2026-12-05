@@ -1,7 +1,7 @@
 //! Reading the daemon's change log, a page of entries at a time.
 use anyhow::Result;
 use shoal_protocol::{
-    change_log::{Entry, EntryClass, EntryQuery, Sequence},
+    change_log::{Entry, EntryClass, EntryQuery, RecordLine, Sequence},
     protocol::DaemonMethod,
     space_names::SpaceSelector,
 };
@@ -15,6 +15,12 @@ const PAGE: u32 = 500;
 /// first.
 pub async fn entries(daemon: &impl Daemon, query: EntryQuery) -> Result<Vec<Entry>> {
     request(daemon, DaemonMethod::ChangeLog(query)).await
+}
+
+/// The sequence number of this machine's live state, then every record it
+/// holds.
+pub async fn records(daemon: &impl Daemon) -> Result<Vec<RecordLine>> {
+    request(daemon, DaemonMethod::ChangeLogRecords).await
 }
 
 /// The entries after a sequence number, of a space and a class, read a

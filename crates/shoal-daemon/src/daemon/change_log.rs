@@ -1,7 +1,10 @@
 //! Reading this machine's change log for the user, a page of entries at a
-//! time, each body decoded from MessagePack.
+//! time, each body decoded from MessagePack, and the records its live
+//! state holds.
 use anyhow::{Result, ensure};
-use shoal_protocol::change_log::{Entry, EntryClass, EntryQuery, Sequence};
+use shoal_protocol::change_log::{
+    Entry, EntryClass, EntryQuery, Record, RecordLine, Sequence, StateAt,
+};
 use shoal_store::log;
 
 use super::Manager;
@@ -27,6 +30,22 @@ impl Manager {
             log::entries(db, &query)
         });
         read.await?.into_iter().map(entry).collect()
+    }
+
+    /// The live state's sequence number, then every record it holds.
+    pub(super) fn live_records(&self) -> Result<Vec<RecordLine>> {
+        let state = self.store.state();
+        let at = RecordLine::State(StateAt {
+            sequence: state.sequence(),
+        });
+        let records = (state.dump()?.into_iter()).map(|(kind, key, record)| {
+            RecordLine::Record(Record {
+                kind: kind.to_owned(),
+                key: key.as_str().to_owned(),
+                record,
+            })
+        });
+        Ok(std::iter::once(at).chain(records).collect())
     }
 }
 

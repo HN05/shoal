@@ -44,13 +44,18 @@ pub(super) async fn handle(
         DaemonMethod::ChangeLog(query) => {
             Body::ChangeLogEntries(server.manager.change_log(query).await?)
         }
+        DaemonMethod::ChangeLogRecords => Body::ChangeLogRecords(server.manager.live_records()?),
     }))
 }
 
 impl Checked for DaemonMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::Status | Self::ReloadConfig | Self::SlowUnits { .. } | Self::ChangeLog(_) => None,
+            Self::Status
+            | Self::ReloadConfig
+            | Self::SlowUnits { .. }
+            | Self::ChangeLog(_)
+            | Self::ChangeLogRecords => None,
         }
     }
 }
@@ -64,7 +69,7 @@ impl Scoped for DaemonMethod {
             DaemonMethod::Status | DaemonMethod::ReloadConfig | DaemonMethod::SlowUnits { .. } => {
                 None
             }
-            DaemonMethod::ChangeLog(_) => {
+            DaemonMethod::ChangeLog(_) | DaemonMethod::ChangeLogRecords => {
                 ensure!(
                     caller.reads_change_log(),
                     "only the user reads the change log, which holds every space's records"

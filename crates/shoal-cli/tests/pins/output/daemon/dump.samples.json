@@ -50,5 +50,16 @@
     "sequence": 81237,
     "space": "6b0f8e0e-1a8f-4c47-9a63-6c1b2e9a6d10",
     "thread": 12
+  },
+  {
+    "sequence": 81240
+  },
+  {
+    "key": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "kind": "demos",
+    "record": {
+      "has_run": true,
+      "name": "site"
+    }
   }
 ]

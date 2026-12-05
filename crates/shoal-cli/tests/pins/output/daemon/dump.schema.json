@@ -1,5 +1,72 @@
 {
   "$defs": {
+    "Entry": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "block": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "body": {},
+        "class": {
+          "$ref": "#/$defs/EntryClass"
+        },
+        "compressed": {
+          "type": "boolean"
+        },
+        "dictionary": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sequence": {
+          "$ref": "#/$defs/Sequence"
+        },
+        "space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "thread": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "sequence",
+        "at",
+        "class",
+        "compressed"
+      ],
+      "type": "object"
+    },
     "EntryClass": {
       "enum": [
         "state",
@@ -8,6 +75,23 @@
       ],
       "type": "string"
     },
+    "Record": {
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "record": true
+      },
+      "required": [
+        "kind",
+        "key",
+        "record"
+      ],
+      "type": "object"
+    },
     "Sequence": {
       "format": "int64",
       "type": "integer"
@@ -15,76 +99,33 @@
     "SpaceId": {
       "type": "string"
     },
+    "StateAt": {
+      "properties": {
+        "sequence": {
+          "$ref": "#/$defs/Sequence"
+        }
+      },
+      "required": [
+        "sequence"
+      ],
+      "type": "object"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {
-    "at": {
-      "$ref": "#/$defs/UnixTime"
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Entry"
     },
-    "block": {
-      "format": "int64",
-      "type": [
-        "integer",
-        "null"
-      ]
+    {
+      "$ref": "#/$defs/Record"
     },
-    "body": {},
-    "class": {
-      "$ref": "#/$defs/EntryClass"
-    },
-    "compressed": {
-      "type": "boolean"
-    },
-    "dictionary": {
-      "format": "int64",
-      "type": [
-        "integer",
-        "null"
-      ]
-    },
-    "key": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "kind": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "sequence": {
-      "$ref": "#/$defs/Sequence"
-    },
-    "space": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/SpaceId"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "thread": {
-      "format": "int64",
-      "type": [
-        "integer",
-        "null"
-      ]
+    {
+      "$ref": "#/$defs/StateAt"
     }
-  },
-  "required": [
-    "sequence",
-    "at",
-    "class",
-    "compressed"
   ],
-  "title": "Entry",
-  "type": "object"
+  "title": "Dumped"
 }

@@ -210,6 +210,10 @@ pub struct DaemonDumpArgs {
     /// Only the entries of this class.
     #[arg(long, value_enum)]
     pub class: Option<shoal_protocol::change_log::EntryClass>,
+    /// The records the store holds in memory, at the log's last entry whose
+    /// change they hold, instead of the entries.
+    #[arg(long, conflicts_with_all = ["since", "space", "ItemSpace", "class"])]
+    pub records: bool,
 }
 
 #[derive(Debug, Args)]

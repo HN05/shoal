@@ -122,6 +122,30 @@ pub struct Entry {
     pub body: Option<serde_json::Value>,
 }
 
+/// A line of the live state as `shoal daemon dump --records` reads it:
+/// first the state's sequence number, then each record it holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RecordLine {
+    State(StateAt),
+    Record(Record),
+}
+
+/// Where the live state stands: the log's last entry whose change it
+/// holds, which a reader that resyncs reads on after.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct StateAt {
+    pub sequence: Sequence,
+}
+
+/// A record the store holds in memory.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Record {
+    pub kind: String,
+    pub key: String,
+    pub record: serde_json::Value,
+}
+
 /// A field that is present, `null` included, which only its absence leaves
 /// `None`.
 fn present<'de, D: serde::Deserializer<'de>>(
