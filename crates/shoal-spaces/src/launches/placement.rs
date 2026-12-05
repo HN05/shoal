@@ -10,7 +10,7 @@ use anyhow::Result;
 use shoal_core::launches;
 use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId};
 use shoal_protocol::hub::placement::Decision;
-use shoal_protocol::launches::Launch;
+use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_protocol::protocol::{Launched, PooledLaunch};
 use shoal_schedule::placement::snapshot::{AgentStart, Lifetime, Request};
 
@@ -68,6 +68,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
+        source: &LaunchSource,
         caller: &Caller,
     ) -> Result<Placed> {
         let unplaced = launch.clone();
@@ -80,7 +81,7 @@ impl Spaces {
                 super::destination::fix_on(launch, &machine);
                 (None, None)
             }
-            Destination::Placed => self.place_launch(daemon, launch, caller).await?,
+            Destination::Placed => self.place_launch(daemon, launch, source, caller).await?,
         };
         if let Some(plan) = pool {
             return match self.pool_start(daemon, plan, launch, caller).await? {
@@ -100,7 +101,7 @@ impl Spaces {
             let why = "it is no longer connected";
             return Ok(Placed::Here(PlacedHere::instead(decision, why)));
         }
-        match self.launch_on_machine(daemon, launch, caller).await {
+        match self.launch_on_machine(daemon, launch, source, caller).await {
             Ok(Some(mut launched)) => {
                 launched.placement = decision;
                 Ok(Placed::Elsewhere(launched))
@@ -134,6 +135,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
+        source: &LaunchSource,
         caller: &Caller,
     ) -> Result<(Option<Decision>, Option<Box<PoolPlan>>)> {
         let Some(this) = daemon.machines().this_machine().await? else {
@@ -163,7 +165,7 @@ impl Spaces {
         }
         let waits = decision.as_ref().is_some_and(|decision| decision.waits);
         if let (true, Some(request)) = (waits, request) {
-            let plan = self.pool_plan(daemon, launch, request, caller).await?;
+            let plan = (self.pool_plan(daemon, (launch, source), request, caller)).await?;
             if plan.is_some() {
                 return Ok((decision, plan.map(Box::new)));
             }

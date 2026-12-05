@@ -10,7 +10,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::config::modes::ModeShapes;
 use shoal_protocol::hub::Member;
-use shoal_protocol::launches::{Carried, CarriedCopy, Launch, StartTarget};
+use shoal_protocol::launches::{Carried, CarriedCopy, Launch, LaunchSource, StartTarget};
 use shoal_protocol::protocol::{ConfigMethod, LaunchMethod, Launched, Operation};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::CommitId;
@@ -20,12 +20,14 @@ use crate::{git::clone_base::CloneBase, model::Repository, scope::Caller};
 use shoal_core::launches;
 
 impl Spaces {
-    /// None when the launch names no machine, or this one, where it starts
-    /// here.
+    /// Carries `source` there, which that machine records as what made the
+    /// start. None when the launch names no machine, or this one, where it
+    /// starts here.
     pub(super) async fn launch_on_machine(
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
+        source: &LaunchSource,
         caller: &Caller,
     ) -> Result<Option<Launched>> {
         let Some(machine) = self.machine_elsewhere(daemon, launch).await? else {
@@ -36,12 +38,13 @@ impl Spaces {
         let mut launch = std::mem::take(launch);
         self.forwarded_spaces(daemon, &mut launch, caller).await?;
         let copied = self.copy_as_carried(daemon, &mut launch, caller).await?;
-        let carried = self.carried(daemon, &mut launch, &machine, caller).await?;
+        let mut carried = self.carried(daemon, &mut launch, &machine, caller).await?;
         let forked = (launch.fork.as_ref()).map(|session| (copied.as_ref(), session));
         if let Some(forked) = forked {
             let origin = carried.origin.as_deref();
             (self.carry_forked(daemon, &launch, forked, &machine, origin, caller)).await?;
         }
+        carried.source = Some(source.clone());
         launch.forwarded = Some(carried);
         // That machine starts it as its own.
         launch.machine = None;

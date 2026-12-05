@@ -211,6 +211,10 @@ pub struct Carried {
     /// reads a launch's modes under where it has none of the repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tracked_config: Option<String>,
+    /// What made the start, which the other machine vouches for; none with
+    /// a request that starts nothing, such as one for its modes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<LaunchSource>,
 }
 
 /// A copy that another joined machine carried here for a launch.

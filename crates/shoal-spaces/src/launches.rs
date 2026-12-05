@@ -45,7 +45,7 @@ impl Spaces {
         self.launch_given_spaces(&**daemon, &mut launch, caller)
             .await?;
         let placement = match self
-            .launch_where_placed(&**daemon, &mut launch, caller)
+            .launch_where_placed(&**daemon, &mut launch, &source, caller)
             .await?
         {
             placement::Placed::Elsewhere(launched) => {

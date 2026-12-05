@@ -16,6 +16,10 @@ INSERT INTO trigger_runs(scope,name,at,origin,outcome,space_id,launch)
     VALUES ('global','trigger-6',6,'source','queued','work','{"key":null,"launch":{"pooled":{"role":"claimed","space":{"id":"space-7","number":7}}}}');
 INSERT INTO trigger_runs(scope,name,at,origin,outcome,space_id,launch)
     VALUES ('global','trigger-7',7,'source','queued','work','{"key":null,"launch":{"pooled":{"role":"waits"}}}');
+INSERT INTO trigger_runs(scope,name,at,origin,outcome,space_id,launch)
+    VALUES ('global','trigger-9',9,'source','queued','work','{"key":null,"launch":{"forwarded":{"source":{"kind":"trigger","name":"nightly"}}}}');
+INSERT INTO trigger_runs(scope,name,at,origin,outcome,space_id,launch)
+    VALUES ('global','trigger-10',10,'source','queued','work','{"key":"issue-12","launch":{"forwarded":{"source":{"kind":"manual"}}}}');
 -- At runner migration 6, where a launch names its pooled space alone:
 INSERT INTO trigger_runs(scope,name,origin,outcome,launch,record)
     VALUES ('global','trigger-8','source','queued','{"key":"issue-12","launch":{"pooled":{"id":"space-7","number":7}}}','{"at":8,"issue":null,"queue_entry":null,"reason":null,"space_id":"work"}');

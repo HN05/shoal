@@ -11,7 +11,7 @@ use shoal_protocol::hub::{
     directory::RepositoryOrigin,
     pool::{PooledTask, PooledWork},
 };
-use shoal_protocol::launches::{Carried, Launch};
+use shoal_protocol::launches::{Carried, Launch, LaunchSource};
 use shoal_protocol::protocol::PooledLaunch;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_schedule::placement::snapshot::Request;
@@ -51,14 +51,14 @@ pub fn poolable(launch: &Launch) -> bool {
 }
 
 impl Spaces {
-    /// The plan of `launch`, which placement found no machine to start now;
-    /// none where another machine could not start it from what the hub
-    /// keeps, as for a base only this machine has, so it goes where
-    /// placement put it.
+    /// The plan of `launch`, which placement found no machine to start now,
+    /// carrying its `source` to the claimer; none where another machine
+    /// could not start it from what the hub keeps, as for a base only this
+    /// machine has, so it goes where placement put it.
     pub(super) async fn pool_plan(
         &self,
         daemon: &dyn Daemon,
-        launch: &Launch,
+        (launch, source): (&Launch, &LaunchSource),
         request: Request,
         caller: &Caller,
     ) -> Result<Option<PoolPlan>> {
@@ -87,6 +87,7 @@ impl Spaces {
         carried.forwarded = Some(Carried {
             origin: Some(origin.clone()),
             base_branch,
+            source: Some(source.clone()),
             ..Carried::default()
         });
         Ok(Some(PoolPlan {

@@ -157,5 +157,26 @@
         "number": 7
       }
     }
+  },
+  {
+    "key": null,
+    "launch": {
+      "forwarded": {
+        "source": {
+          "kind": "trigger",
+          "name": "nightly"
+        }
+      }
+    }
+  },
+  {
+    "key": "issue-12",
+    "launch": {
+      "forwarded": {
+        "source": {
+          "kind": "manual"
+        }
+      }
+    }
   }
 ]

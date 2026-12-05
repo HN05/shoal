@@ -45,6 +45,16 @@
             "null"
           ]
         },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LaunchSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "tracked_config": {
           "type": [
             "string",
@@ -403,6 +413,38 @@
         }
       },
       "type": "object"
+    },
+    "LaunchSource": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "manual",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "trigger",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "ModeName": {
       "type": "string"
