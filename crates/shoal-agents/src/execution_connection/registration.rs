@@ -204,7 +204,7 @@ pub async fn register(
         restores_unclaimed,
         stopped: false,
         stop_cause: None,
-        stop_asked: crate::executions::lifecycle::decide::AskedStop::None,
+        stop_asked: crate::executions::decide::AskedStop::None,
         stop_resumed: false,
         restore_cancelled: None,
         stop,

@@ -36,22 +36,3 @@ fn each_completion_step_follows_only_the_phases_before_it() {
         assert_eq!(completion_sources(phase), None, "{phase}");
     }
 }
-
-#[test]
-fn a_saving_stop_ends_the_agent_only_once_it_was_saved() {
-    assert!(ends_for_stop(AskedStop::Saving, true));
-    // The command had already exited, so the wrapper ignored the stop.
-    assert!(!ends_for_stop(AskedStop::Saving, false));
-}
-
-#[test]
-fn a_stop_that_saves_nothing_ends_the_agent() {
-    assert!(ends_for_stop(AskedStop::NotSaving, false));
-}
-
-#[test]
-fn an_unasked_exit_ends_the_agent_only_once_the_wrapper_saved_it() {
-    // The wrapper paused as its own session ended.
-    assert!(ends_for_stop(AskedStop::None, true));
-    assert!(!ends_for_stop(AskedStop::None, false));
-}

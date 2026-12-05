@@ -1,6 +1,7 @@
 //! Registering and tracking executions. Terminal I/O stays in the execution
 //! wrapper.
 pub mod completion;
+pub mod decide;
 pub mod homes;
 pub mod lifecycle;
 pub mod records;

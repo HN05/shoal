@@ -46,40 +46,5 @@ pub fn completion_sources(step: ExecutionState) -> Option<&'static [ExecutionSta
     }
 }
 
-/// The stop asked of a connected execution's wrapper: by its connection,
-/// or, for a reattached wrapper, by the previous daemon.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AskedStop {
-    /// None: an exit ends the agent for a stop only once the wrapper saved
-    /// it unasked, as it does when its own session ends.
-    None,
-    /// A stop that saves the agent, which the wrapper does as it pauses.
-    Saving,
-    /// A stop that saves nothing, whose end keeps no session either way.
-    NotSaving,
-}
-
-impl AskedStop {
-    /// The stop whose control or request `saves` its agent or not.
-    pub fn of(saves: bool) -> Self {
-        match saves {
-            true => Self::Saving,
-            false => Self::NotSaving,
-        }
-    }
-}
-
-/// Whether the wrapper's reported exit ends its agent for a stop, rather
-/// than as its own exit, which keeps its session: `saved` says the wrapper
-/// saved its agent as stopped. A stop that saves the agent counts only once
-/// it was saved, since a wrapper whose command had already exited ignores
-/// the stop.
-pub fn ends_for_stop(asked: AskedStop, saved: bool) -> bool {
-    match asked {
-        AskedStop::None | AskedStop::Saving => saved,
-        AskedStop::NotSaving => true,
-    }
-}
-
 #[cfg(test)]
 mod tests;

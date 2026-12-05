@@ -1174,6 +1174,7 @@ fn restored_after(protection: &Protection, turn: Option<AgentState>) -> Protecti
 }
 
 /// What a paused agent's process check concluded.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pause {
     Paused,
     /// Processes survive, or the evidence cannot prove that none do.

@@ -28,7 +28,7 @@ use crate::execution_recovery;
 use crate::executions::ExecutionKind;
 use crate::executions::ReattachedExecution;
 use crate::executions::StopRequest;
-use crate::executions::lifecycle::decide::{self, AskedStop};
+use crate::executions::decide::{self, AskedStop};
 use crate::model::Protection;
 use crate::model::Space;
 use crate::places::ExecutionPlace;

@@ -1,0 +1,52 @@
+//! What a decision reads of an execution as its event arrives: its records
+//! in one transaction, and what the daemon keeps of it in memory.
+use crate::executions::StopRequest;
+use crate::model::Protection;
+use crate::restarts::steps::RestartState;
+
+/// What the store and the daemon hold of a connected execution.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Records {
+    /// The stop request recorded beside it.
+    pub stop: Option<StopRequest>,
+    /// The protection stop recorded for its agent.
+    pub protection: Option<Protection>,
+    /// Where the restart under way of its agent stands.
+    pub restart: Option<RestartState>,
+    /// Its wrapper saved its agent as stopped, as it does when it pauses.
+    pub saved_stopped: bool,
+    /// The daemon tracks its agent, with the stop asked of it that the
+    /// store could not record, as on a full disk.
+    pub tracked: Option<Option<StopRequest>>,
+    /// The daemon shuts down.
+    pub shutting_down: bool,
+    /// The overload policy restores what load stopped.
+    pub recovery_enabled: bool,
+}
+
+impl Records {
+    /// The stop the daemon asked of it: the one recorded, else one its
+    /// agent keeps since the store could not record it.
+    pub fn stop_request(&self) -> Option<StopRequest> {
+        let unrecorded = self.tracked.clone().flatten();
+        self.stop.clone().or(unrecorded)
+    }
+
+    /// The protection stop whose restore its tracked agent awaits, as
+    /// [`crate::control::stops::awaited`] says.
+    pub fn protection(&self) -> Option<Protection> {
+        let unrecorded_stop = self.tracked.as_ref()?.is_some();
+        let stopped = unrecorded_stop || self.stop.is_some();
+        let protection = self.protection.clone();
+        crate::control::stops::awaited(protection, stopped, self.restart.is_some())
+    }
+
+    /// Whether a restart stops its agent, or stopped it and has not resumed
+    /// it yet.
+    pub fn restarting(&self) -> bool {
+        matches!(
+            self.restart,
+            Some(RestartState::Begun | RestartState::Settled)
+        )
+    }
+}
