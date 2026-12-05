@@ -3,7 +3,10 @@ use crate::client::connection::CommandPaths;
 use crate::model::Space;
 use crate::test_support::install_test_script;
 use anyhow::Result;
-use rustix::process::{Pid, Signal};
+use rustix::{
+    io::Errno,
+    process::{Pid, Signal},
+};
 use shoal_core::execution::recovery::LastSessionExt;
 use shoal_daemon::test_daemon::{
     Manager, StopRequest,
@@ -1307,10 +1310,14 @@ async fn only_execution_record(
         .remove(0)
 }
 
-/// Send `signal` to the agent's own process group.
+/// Send `signal` to the agent's own process group, which a wrapper signalled
+/// first may already have stopped.
 fn signal_agent(execution: &crate::model::Execution, signal: Signal) {
     let group = Pid::from_raw(execution.group_id.unwrap().cast_signed()).unwrap();
-    rustix::process::kill_process_group(group, signal).unwrap();
+    match rustix::process::kill_process_group(group, signal) {
+        Ok(()) | Err(Errno::SRCH) => {}
+        Err(error) => panic!("signal the agent's group: {error}"),
+    }
 }
 
 /// The idle agent of `execution` sleeps: its restore waits in the agent
