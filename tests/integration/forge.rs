@@ -897,9 +897,9 @@ fn a_chat_opens_issues_and_acts_on_its_linked_items() {
 }
 
 #[test]
-fn a_chat_in_a_workspaces_worktree_acts_as_itself_with_repo() {
+fn a_chat_reading_a_workspaces_worktree_acts_as_itself_with_repo() {
     let fixture = Fixture::new(Forge::Forgejo, "");
-    let (mut agent, chat) = fixture.run_chat("reader", &["--in", &fixture.id("topic")]);
+    let (mut agent, chat) = fixture.run_chat("reader", &["--read", &fixture.id("topic")]);
     fixture.respond(json!({
         "GET repos/team/project/issues/40": {"body": {"number": 40, "title": "Flaky",
             "state": "open", "labels": []}},
@@ -912,7 +912,7 @@ fn a_chat_in_a_workspaces_worktree_acts_as_itself_with_repo() {
         command.env(name, value.as_str().unwrap());
     }
     // As without --repo, the chat changes its repository's items as itself,
-    // never as the workspace it runs in.
+    // never as the workspace whose worktree it reads.
     let comment = [
         "--json", "issue", "comment", "40", "--body", "Seen", "--repo",
     ];

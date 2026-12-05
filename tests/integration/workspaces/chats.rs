@@ -1122,17 +1122,15 @@ fn removing_a_chat_removes_the_workspaces_below_it_and_stops_its_agent() {
     }
 
     let removed = fixture.ok(&["rm", "--wait", &fixture.id("planning"), "--yes"]);
-    assert_eq!(removed["failed"], serde_json::json!([]), "{removed}");
-    let spaces = removed["removed"].as_array().unwrap();
-    assert_eq!(spaces.len(), 1, "{removed}");
-    assert_eq!(spaces[0]["space"], "planning", "{removed}");
+    assert_eq!(removed["removed"], true, "{removed}");
     assert_eq!(
-        spaces[0]["children"],
-        serde_json::json!(["below", "opened"])
+        removed["children"],
+        serde_json::json!(["below", "opened"]),
+        "{removed}"
     );
     assert_eq!(fixture.ok(&["list"]), serde_json::json!([]));
     assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
-    // Their wrappers end once they stopped their agents.
+    // Its wrapper ends once it stopped its agent.
     agent.wait().unwrap();
 }
 
@@ -2036,7 +2034,8 @@ fn a_chat_reads_a_workspaces_worktree_and_outlives_it() {
     );
     let args = chat_args(&fixture);
     let worktree_arg = worktree.to_str().unwrap();
-    assert!(args.iter().any(|arg| arg == worktree_arg), "{args:?}");
+    let add_dir = format!("--add-dir={worktree_arg}");
+    assert!(args.contains(&add_dir), "{args:?}");
     assert!(args[1].contains(worktree_arg), "{}", args[1]);
     let chats = fixture.ok(&["list", "--chats"]);
     let chat = &chats[0];
