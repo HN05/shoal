@@ -19,6 +19,16 @@ const STATEMENT_CACHE_CAPACITY: usize = 128;
 pub(super) const WAL_SIZE_LIMIT: i64 = 16 << 20;
 type Job = Box<dyn FnOnce(&mut Option<Connection>, &Path, Syncs) + Send>;
 
+/// Whether an operation's committed changes wake the waits on
+/// [`Store::watch_changes`](super::Store::watch_changes).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Announce {
+    Changes,
+    /// For a transaction that only takes or releases claims, whose waits
+    /// the claims' own signal wakes.
+    Nothing,
+}
+
 /// How long an operation waited for the connection's thread, and how long
 /// it ran there. The thread measures both with the system clock, since it
 /// runs outside the async runtime.
@@ -74,9 +84,10 @@ impl Worker {
     /// there and how long it ran.
     pub(super) async fn run<T: Send + 'static>(
         &self,
+        announce: Announce,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> Result<(Result<T>, Timing)> {
-        let (job, receive) = self.job(operation);
+        let (job, receive) = self.job(announce, operation);
         // Callers are bounded by the daemon's client limit, so waiting for queue
         // space applies backpressure instead of failing ordinary requests.
         let sender = self
@@ -97,9 +108,10 @@ impl Worker {
     /// the queue is full or shut down.
     pub(super) fn try_run<T: Send + 'static>(
         &self,
+        announce: Announce,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> Option<oneshot::Receiver<(Result<T>, Timing)>> {
-        let (job, receive) = self.job(operation);
+        let (job, receive) = self.job(announce, operation);
         let sender = self.sender.lock().unwrap().clone()?;
         sender.try_send(job).ok()?;
         Some(receive)
@@ -109,6 +121,7 @@ impl Worker {
     /// arrives with how long it waited and ran.
     fn job<T: Send + 'static>(
         &self,
+        announce: Announce,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> (Job, oneshot::Receiver<(Result<T>, Timing)>) {
         let (send, receive) = oneshot::channel();
@@ -127,6 +140,7 @@ impl Worker {
                     Watches {
                         changed: &changed,
                         published: &published,
+                        announce,
                     },
                     #[cfg(test)]
                     &opens,
@@ -160,6 +174,7 @@ impl Worker {
 struct Watches<'a> {
     changed: &'a watch::Sender<()>,
     published: &'a watch::Sender<Sequence>,
+    announce: Announce,
 }
 
 /// Run one admitted operation on the worker thread, opening the connection when
@@ -185,7 +200,9 @@ fn execute_operation<T>(
     let result = operation(db);
     if db.total_changes() != before {
         publish_sequence(db, watches.published);
-        watches.changed.send_replace(());
+        if watches.announce == Announce::Changes {
+            watches.changed.send_replace(());
+        }
     }
     result
 }

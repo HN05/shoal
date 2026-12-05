@@ -414,6 +414,17 @@ would hold back every operation that waits for it until the daemon exits.
 The gates of `shoal-daemon-base` keep only what orders side effects outside
 the store, such as Git, simctl and file writes, and the daemon's exits.
 
+### Announced changes
+
+Each commit that changes a row announces the change. The announcement wakes
+every wait on the store's changes, such as the agent queue, the hub report and
+each subscription. A transaction that only takes or releases claims announces
+nothing: a wait for a claim wakes through `Signals`, and no wait on the store's
+changes reads claims. Claims change far more often than what those waits
+read, so announcing them would keep the waits running with nothing to do. A
+transaction that writes a claim beside other records, such as an operation's
+step, announces them as any other commit does.
+
 ### Operations recorded in the store
 
 A workflow that takes several steps and must survive a restart, such as a
