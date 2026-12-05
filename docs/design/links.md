@@ -173,8 +173,13 @@ through one path, so an asleep space hears what wakes it.
 
 The poll keeps an activity snapshot of each item. It appends an
 `item_activity` event for each newly observed comment, edit, completed check,
-conflict, closure, merge, reopening or lookup failure. The first observation
-sets the baseline. Watch acknowledgements do not affect this stream.
+conflict, closure, merge, reopening or lookup failure. Watch acknowledgements
+do not affect this stream.
+
+The first observation sets the baseline, counting from what the space's watch
+read when it linked the item. A PR that merges or closes before the first
+background poll thus still appends its event and
+[tells the coordinator](spaces.md#activity-of-the-spaces-below).
 
 The same poll queues each change on the space's watch cursor and wakes a
 running watch. An agent thus receives activity without watching for it, as
@@ -195,7 +200,8 @@ checks the watch set again, so a cancelled watch cannot recreate its cursor.
 
 A merged PR is not looked up again, nor a closed item once the assignment is
 done. An unreachable forge thus cannot fail or wake the wait of a finished
-workspace.
+workspace. A watch that sees the end first does not stop the lookups until the
+background poll has seen it too, since that poll records the end.
 
 ## Open items
 

@@ -18,6 +18,16 @@ async fn last_read(reads: Vec<Snapshot>) -> FollowUps {
 /// The follow-ups of the last of the background poll's `reads` of a PR the
 /// workspace `fix` links under `relation`, with `agents` of their own.
 async fn last_read_of(relation: Relation, agents: &OwnAgents, reads: Vec<Snapshot>) -> FollowUps {
+    last_read_after(relation, agents, None, reads).await
+}
+
+/// [`last_read_of`], once the workspace's watch read the PR as `linked`.
+async fn last_read_after(
+    relation: Relation,
+    agents: &OwnAgents,
+    linked: Option<Snapshot>,
+    reads: Vec<Snapshot>,
+) -> FollowUps {
     let root = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store_with(
         root.path().join("state.db"),
@@ -31,6 +41,11 @@ async fn last_read_of(relation: Relation, agents: &OwnAgents, reads: Vec<Snapsho
         let id = SpaceId::from("fix");
         seeds::ready_workspace(tx, "repo", id.as_str(), "fix")?;
         links.record(tx, &id, relation, LinkKind::Pr, PR, Some("Fix"))?;
+        if let Some(linked) = linked {
+            let mut record = shoal_forge::updates::WatchRecord::default();
+            record.snapshot = linked;
+            crate::wait::cursor::save_cursor_record(tx, &id, PR, &record)?;
+        }
         let mut follow_ups = FollowUps::default();
         for read in reads {
             follow_ups = record_baseline(tx, &id, vec![(PR.into(), read)], None, &agents)?;
@@ -121,13 +136,33 @@ async fn a_read_that_changes_nothing_follows_up_with_nothing() {
 #[tokio::test]
 async fn an_assigned_pr_closing_in_a_space_with_its_own_agent_tells_its_coordinator() {
     let agents = OwnAgents::new([fix()], []);
-    let closed = read(json!({})).with_state(Some(SnapshotState::Closed));
-    let follow_ups = last_read_of(Relation::Assigned, &agents, vec![read(json!({})), closed]).await;
-    let ended = crate::wait::pr_ends::PrEnded {
+    let closed = pr().with_state(Some(SnapshotState::Closed));
+    let follow_ups = last_read_of(Relation::Assigned, &agents, vec![pr(), closed]).await;
+    let told = FollowUp::TellPrEnded(fix_ended(PrEnd::Closed));
+    assert_eq!(follow_ups, FollowUps::call(told));
+}
+
+#[tokio::test]
+async fn a_merge_before_the_first_background_read_counts_from_the_watchs_link() {
+    let agents = OwnAgents::new([fix()], []);
+    let merged = pr().with_state(Some(SnapshotState::Merged));
+    let follow_ups = last_read_after(Relation::Assigned, &agents, Some(pr()), vec![merged]).await;
+    let told = FollowUp::TellPrEnded(fix_ended(PrEnd::Merged));
+    let synced = FollowUp::SyncRepository(RepositoryId::from("repo"));
+    assert_eq!(follow_ups, FollowUps::call(synced).then(told));
+}
+
+/// An open PR, read as one.
+fn pr() -> Snapshot {
+    read(json!({"kind": "pr"}))
+}
+
+/// The PR of the workspace `fix`, which ended as `end`.
+fn fix_ended(end: PrEnd) -> crate::wait::pr_ends::PrEnded {
+    crate::wait::pr_ends::PrEnded {
         id: fix(),
         name: SpaceName::from("fix".to_owned()),
         url: PR.to_owned(),
-        end: PrEnd::Closed,
-    };
-    assert_eq!(follow_ups, FollowUps::call(FollowUp::TellPrEnded(ended)));
+        end,
+    }
 }

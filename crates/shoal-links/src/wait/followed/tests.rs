@@ -3,7 +3,9 @@ use shoal_forge::updates::Snapshot;
 use shoal_forge_types::updates::SnapshotState;
 use shoal_refs::CommitId;
 
-use super::{awaiting_activity, awaits_activity, conflict_reported, watches_unfinished_run};
+use super::{
+    activity_to_come, awaiting_activity, awaits_activity, conflict_reported, watches_unfinished_run,
+};
 use crate::wait::background::save_observation;
 use shoal_forge_types::items::link::LinkKind;
 use shoal_ids::space_ids::SpaceId;
@@ -187,4 +189,15 @@ async fn a_space_awaits_a_merge_lookup_that_found_no_run_yet() {
         .await
         .unwrap();
     assert!(!before && after);
+}
+
+#[test]
+fn a_merge_only_the_watch_saw_is_looked_up_until_the_background_poll_sees_it() {
+    let (open, merged) = (
+        conflicting(SnapshotState::Open),
+        conflicting(SnapshotState::Merged),
+    );
+    assert!(activity_to_come(Some(&merged), Some(&open), false));
+    assert!(activity_to_come(Some(&merged), None, false));
+    assert!(!activity_to_come(Some(&merged), Some(&merged), false));
 }

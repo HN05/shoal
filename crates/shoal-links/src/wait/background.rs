@@ -26,6 +26,7 @@ use super::{
     activity::{Delivery, Polled},
     branch_report::{BranchReport, branch_report},
     conflict_cancels::Conflict,
+    cursor::cursor_record,
     followed::{followed_items, observed_item, opened_open_prs},
     merge_lookups::{MergeTarget, follow_merge, followed_pr},
     pr_ends::PrEnd,
@@ -244,7 +245,10 @@ struct Observed<'a> {
 }
 
 /// Record `observed` on the space `id`'s baseline, adding what changed
-/// since the last read to `seen`. The first read establishes the baseline.
+/// since the last read to `seen`. Without a baseline, the change counts
+/// from what the space's watch read when it linked the item, so an end
+/// before the first background read is seen; without either, the first
+/// read establishes the baseline.
 fn record_baseline_item(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -253,7 +257,10 @@ fn record_baseline_item(
     seen: &mut Seen,
 ) -> Result<()> {
     let (url, mut snapshot) = (observed.url, observed.snapshot);
-    let previous = observed_item(tx, id, url)?;
+    let previous = match observed_item(tx, id, url)? {
+        Some(previous) => Some(previous),
+        None => linked_read(tx, id, url)?,
+    };
     if previous.is_none() && snapshot.unread() {
         return Ok(());
     }
@@ -283,6 +290,13 @@ fn record_baseline_item(
         }
     }
     save_observation(tx, id, url, &snapshot)
+}
+
+/// What the watch of the space `id` has read of the item at `url`, once it
+/// has.
+fn linked_read(db: &Connection, id: &SpaceId, url: &str) -> Result<Option<Snapshot>> {
+    let record = cursor_record(db, id, url)?.filter(|record| record.has_read());
+    Ok(record.map(|record| record.snapshot))
 }
 
 /// The conflict of the PR at `url` at the head `snapshot` shows, when the

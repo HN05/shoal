@@ -231,6 +231,20 @@ pub fn recorded_activity(
     Ok(cursor_record(db, id, url)?.map(|record| record.snapshot))
 }
 
+/// Whether a poll still looks up an item whose activity the space's watch
+/// recorded as `watched` and its background poll as `baseline`: until both
+/// saw it end, as [`Snapshot::activity_ended`] decides once the assignment
+/// is `done` or not. The background poll logs the end and tells the
+/// coordinator, so a watch that saw it first must not stop its reads.
+pub fn activity_to_come(
+    watched: Option<&Snapshot>,
+    baseline: Option<&Snapshot>,
+    done: bool,
+) -> bool {
+    let ended = |read: Option<&Snapshot>| read.is_some_and(|read| read.activity_ended(done));
+    !(ended(watched) && ended(baseline))
+}
+
 /// Whether the space `id` follows the item at `url`.
 pub fn follows(db: &rusqlite::Connection, id: &SpaceId, url: &str) -> Result<bool> {
     Ok(followed_items(db, id, None)?
