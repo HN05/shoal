@@ -298,3 +298,28 @@ async fn a_daemon_restart_after_a_restarts_pause_ends_the_agent_for_it() {
     assert_eq!(saved.agents.len(), 1);
     assert!(saved.sessions.is_empty());
 }
+
+#[tokio::test]
+async fn an_exit_after_a_handoff_saved_since_the_reattach_stays_the_agents_own() {
+    let (root, manager) = manager().await;
+    let (workspace, StartedExecution { plan, .. }, child) = running(&manager, root.path()).await;
+
+    let reopened = restart(&manager).await;
+    let (mut wrapper_side, reattaching) =
+        reattached(&reopened, &plan, &child, Some("claude")).await;
+    // A restart begun after the reattach saved its handoff, and the agent
+    // exited on its own before the restart's stop reached it.
+    let agent = TrackedAgent::named("claude");
+    (reopened.agents)
+        .seed_stopping(&workspace.id, &plan.id, &agent)
+        .await
+        .unwrap();
+    report_exit(&mut wrapper_side).await;
+    bounded(reattaching).await.unwrap().unwrap();
+    assert_eq!(
+        agent_ends(&reopened, &workspace).await,
+        [("agent_exited".to_owned(), serde_json::Value::Null)]
+    );
+    let saved = reopened.agents.saved(&workspace.id).await.unwrap();
+    assert_eq!(saved.sessions.len(), 1);
+}

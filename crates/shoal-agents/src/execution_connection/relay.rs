@@ -15,6 +15,7 @@ use super::keepalive::keeping_alive;
 use super::{Connected, Controls, Ended, RecordedPause, record_pause, register_again, start};
 use crate::Agents;
 use crate::daemon::Daemon;
+use crate::execution::recovery::{SavedValue, Stage};
 use crate::execution_recovery::{self, Restore, Resumes};
 use crate::executions::decide::{
     self, Connection, Decision, End, Event, Hold, Records, Slot, StartedChild, Step, Task,
@@ -193,6 +194,13 @@ fn started_task<'a>(
     }
 }
 
+/// Whether `saved` shows the agent saved as stopped once its wrapper
+/// paused. A restart saves a `stopping` record before its stop, which may
+/// never arrive, so that record shows no pause.
+fn paused_saved(saved: &SavedValue) -> bool {
+    matches!(saved, SavedValue::Stopped(record) if record.stage == Some(Stage::Stopped))
+}
+
 /// The records of execution `id` as `event` arrives. A wrapper that
 /// reported its child waits for the start's acknowledgement under a time
 /// limit, so the read for that start sends it keepalives, as recording the
@@ -226,12 +234,7 @@ async fn read_records(agents: &Agents, id: &ExecutionId) -> Records {
                 protection: crate::control::stops::get(db, &execution)?,
                 restart: (crate::restarts::record::under_way(db, &execution)?)
                     .map(|under_way| under_way.state),
-                saved_stopped: saved.is_some_and(|(_, entry)| {
-                    matches!(
-                        entry.value,
-                        crate::execution::recovery::SavedValue::Stopped(_)
-                    )
-                }),
+                saved_stopped: saved.is_some_and(|(_, entry)| paused_saved(&entry.value)),
                 ..Records::default()
             })
         })
