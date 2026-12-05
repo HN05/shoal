@@ -1,14 +1,16 @@
 use std::{
-    ffi::{CString, c_int},
+    ffi::CString,
     os::unix::ffi::OsStringExt,
     time::{Duration, Instant},
 };
+
+use rustix::process::{Pid, RawPid, Signal, WaitOptions, kill_process, waitpid};
 
 use super::macos::{Attributes, Image};
 use crate::{env, process::executable::Invoked, releases::Replacement};
 
 unsafe extern "C" {
-    fn responsibility_get_pid_responsible_for_pid(pid: libc::pid_t) -> libc::pid_t;
+    fn responsibility_get_pid_responsible_for_pid(pid: RawPid) -> RawPid;
 }
 
 #[test]
@@ -62,7 +64,7 @@ fn disclaimed_process_is_responsible_for_what_it_starts() {
 }
 
 /// The first process `parent` starts, waiting as long as a slow machine could need.
-fn child_of(parent: libc::pid_t) -> Option<libc::pid_t> {
+fn child_of(parent: RawPid) -> Option<RawPid> {
     let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {
         let output = std::process::Command::new("pgrep")
@@ -82,14 +84,11 @@ fn child_of(parent: libc::pid_t) -> Option<libc::pid_t> {
 
 /// Kill the test's processes, children first so none outlives its parent,
 /// and reap the outer shell. SIGKILL ends a stopped process too.
-fn end(pids: impl IntoIterator<Item = libc::pid_t>) {
-    let mut status: c_int = 0;
-    for pid in pids {
-        // SAFETY: each pid is a process this test started that has not been
-        // reaped, so it names no other process.
-        unsafe {
-            libc::kill(pid, libc::SIGKILL);
-            libc::waitpid(pid, &mut status, 0);
-        }
+fn end(pids: impl IntoIterator<Item = RawPid>) {
+    // Each pid is a process this test started that has not been reaped, so
+    // it names no other process.
+    for pid in pids.into_iter().filter_map(Pid::from_raw) {
+        let _ = kill_process(pid, Signal::KILL);
+        let _ = waitpid(Some(pid), WaitOptions::empty());
     }
 }
