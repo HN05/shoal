@@ -4,6 +4,7 @@ use shoal_protocol::{alerts::MarkedAlert, model::Workspace, space_names::SpaceSe
 use super::{Delivery, mark_delivered, queue_shoal_message};
 use crate::{follow_ups::FollowUps, stand_in::Fixture};
 use shoal_daemon_base::signals::Wake;
+use shoal_ids::delivery_ids::DeliveryId;
 
 /// Check that what the agent of `workspace` receives of its unread alerts
 /// stays within their limit.
@@ -206,4 +207,88 @@ async fn a_new_alert_wakes_the_waits_for_alerts_and_its_delivery_the_agents() {
             FollowUps::wake(Wake::Agents)
         )
     );
+}
+
+/// An alert that stands for the delivery `delivery` from another machine.
+fn delivered(delivery: &str) -> NewAlert {
+    NewAlert {
+        delivery: Some(DeliveryId::from(delivery)),
+        ..NewAlert::shoal(AlertKind::IssueShared, Default::default(), "both".into())
+    }
+}
+
+/// Mark every unread alert of `workspace` as its agent's delivery does.
+async fn read_all(fixture: &Fixture, workspace: &Workspace) {
+    let unread = (fixture.agents.unread_messages(&workspace.id).await)
+        .unwrap()
+        .alerts;
+    let marks = unread.iter().map(MarkedAlert::of).collect();
+    let to = SpaceSelector::id(&workspace.id);
+    (fixture
+        .agents
+        .mark_agent_messages_delivered(&*fixture.daemon, &to, marks))
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_delivery_sent_again_after_its_agent_read_it_queues_nothing() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("receiver").await;
+    let queue =
+        || (fixture.agents).queue_alert(&workspace.id, delivered("overlap: space receiver"), false);
+    let first = queue().await.unwrap();
+    read_all(&fixture, &workspace).await;
+
+    let again = queue().await.unwrap();
+
+    assert_eq!(again, first);
+    let unread = fixture.agents.unread_messages(&workspace.id).await.unwrap();
+    assert!(unread.alerts.is_empty(), "{:?}", unread.alerts);
+}
+
+#[tokio::test]
+async fn a_delivery_an_identical_unread_alert_took_queues_nothing_once_read() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("receiver").await;
+    let agents = &fixture.agents;
+    let plain = NewAlert {
+        delivery: None,
+        ..delivered("")
+    };
+    agents
+        .queue_alert(&workspace.id, plain, false)
+        .await
+        .unwrap();
+    let alert = delivered("overlap: space receiver");
+    (agents.queue_alert(&workspace.id, alert.clone(), false))
+        .await
+        .unwrap();
+    read_all(&fixture, &workspace).await;
+
+    agents
+        .queue_alert(&workspace.id, alert, false)
+        .await
+        .unwrap();
+
+    let unread = agents.unread_messages(&workspace.id).await.unwrap();
+    assert!(unread.alerts.is_empty(), "{:?}", unread.alerts);
+}
+
+#[tokio::test]
+async fn another_delivery_of_the_same_text_is_queued_once_the_first_was_read() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("receiver").await;
+    let agents = &fixture.agents;
+    (agents.queue_alert(&workspace.id, delivered("first"), false))
+        .await
+        .unwrap();
+    read_all(&fixture, &workspace).await;
+
+    (agents.queue_alert(&workspace.id, delivered("second"), false))
+        .await
+        .unwrap();
+
+    let unread = agents.unread_messages(&workspace.id).await.unwrap();
+    assert_eq!(unread.alerts.len(), 1);
 }

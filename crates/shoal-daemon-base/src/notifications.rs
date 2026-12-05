@@ -77,9 +77,21 @@ pub struct Recorded {
     pub new: bool,
 }
 
-/// Record `alert` for the user in the caller's transaction. Callers wake
-/// watchers with [`Notifications::recorded`] after committing a new one.
+/// Record `alert` for the user in the caller's transaction, once for the
+/// delivery it comes by. Callers wake watchers with
+/// [`Notifications::recorded`] after committing a new one.
 pub fn insert(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
+    if let Some(id) = alerts::delivered(tx, alert)? {
+        return Ok(Recorded { id, new: false });
+    }
+    let recorded = insert_new(tx, alert)?;
+    alerts::record_delivery(tx, alert, recorded.id)?;
+    Ok(recorded)
+}
+
+/// Record `alert` for the user, or collapse it into an identical unread
+/// one.
+fn insert_new(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
     if alert.kind.collapses()
         && let Some(id) = identical_unread(tx, alert)?
     {

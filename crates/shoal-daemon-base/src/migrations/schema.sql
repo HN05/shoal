@@ -70,6 +70,11 @@ CREATE TABLE "alert_sequence" (
 
 CREATE TABLE started_spaces (space_id TEXT PRIMARY KEY) WITHOUT ROWID;
 
+CREATE TABLE alert_deliveries (
+    delivery TEXT PRIMARY KEY,
+    alert_id INTEGER NOT NULL REFERENCES alerts(id) ON DELETE CASCADE ON UPDATE CASCADE
+) WITHOUT ROWID;
+
 CREATE INDEX alert_attachments_path ON alert_attachments(path);
 
 CREATE INDEX claim_subjects_by_subject ON claim_subjects(subject);
@@ -83,5 +88,7 @@ CREATE INDEX alerts_unread ON alerts(recipient_id, read, id);
 CREATE UNIQUE INDEX alerts_by_seq ON alerts(seq);
 
 CREATE INDEX alerts_created ON alerts(recipient_id, created_at);
+
+CREATE INDEX alert_deliveries_alert ON alert_deliveries(alert_id);
 
 INSERT INTO "alert_sequence" VALUES (1, '{"last":0}');

@@ -5,8 +5,8 @@ use shoal_store::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use rusqlite::{Connection, Params, params};
-use shoal_ids::space_ids::SpaceId;
+use rusqlite::{Connection, OptionalExtension as _, Params, params};
+use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_protocol::alerts::MarkedAlert;
 pub use shoal_protocol::alerts::{Alert, AlertKind, Recipient, Sender, Sent};
 use shoal_protocol::files::SentFile;
@@ -83,6 +83,9 @@ pub struct NewAlert {
     pub message: String,
     pub attachments: Vec<PathBuf>,
     pub relayed: Vec<SentFile>,
+    /// The delivery from another machine it stands for, which queues it
+    /// once however often that machine sends it.
+    pub delivery: Option<DeliveryId>,
 }
 
 impl NewAlert {
@@ -95,6 +98,7 @@ impl NewAlert {
             message,
             attachments: Vec::new(),
             relayed: Vec::new(),
+            delivery: None,
         }
     }
 
@@ -270,6 +274,34 @@ fn attach(tx: &Write<'_>, id: i64, paths: &[PathBuf]) -> Result<()> {
     )?;
     for (position, path) in (0_i64..).zip(paths) {
         statement.execute(params![id, position, path.to_string_lossy()])?;
+    }
+    Ok(())
+}
+
+/// The alert that stands for the delivery `alert` comes by, while this
+/// machine keeps it.
+pub fn delivered(db: &Connection, alert: &NewAlert) -> Result<Option<i64>> {
+    let Some(delivery) = &alert.delivery else {
+        return Ok(None);
+    };
+    let id = db
+        .query_row(
+            "SELECT alert_id FROM alert_deliveries WHERE delivery=?1",
+            [delivery],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(id)
+}
+
+/// Record that the alert `id` stands for the delivery `alert` comes by, if
+/// it comes by one, as an identical unread alert stands for a new one.
+pub fn record_delivery(tx: &Write<'_>, alert: &NewAlert, id: i64) -> Result<()> {
+    if let Some(delivery) = &alert.delivery {
+        tx.execute(
+            "INSERT INTO alert_deliveries(delivery,alert_id) VALUES (?1,?2)",
+            params![delivery, id],
+        )?;
     }
     Ok(())
 }
