@@ -21,12 +21,16 @@ these jobs:
   workflow, and the binary's tests when it touches the binary, the
   dependencies or the workflow.
 
-`ci.yml`'s `macos` job builds the workspace for macOS on the [Mac
-runner](#the-mac-runner) and runs the tests of the packages with macOS code,
-which `scripts/macos_packages.py` names. It runs on pushes to `main` and on
-dispatches, never on PRs, so a PR never waits for the Mac. The release waits
-for its status on `main`, so a macOS build or link failure shows before a
-release does.
+`ci.yml`'s `macos` job checks macOS code on the [Mac
+runner](#the-mac-runner). It runs on pushes to `main` and on dispatches, never
+on PRs, so a PR never waits for the Mac. The release waits for its status on
+`main`, so a macOS build or link failure shows before a release does.
+
+A push runs only what its changes need, which `scripts/macos_checks.py`
+decides. A change that can affect a package with macOS code gets `cargo
+check`, which compiles the code only macOS builds. One that changes the
+dependencies or macOS code also links the binary, and runs the tests of the
+packages whose macOS code it changes. A dispatch runs everything.
 
 `ci.yml`'s `spec (quint)` job is not required. It checks the Quint specs, as
 [space states](design/states.md#the-spec) describes, on the Docker runner,

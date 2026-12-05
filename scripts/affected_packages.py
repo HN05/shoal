@@ -16,7 +16,6 @@ import argparse
 import json
 import subprocess
 import sys
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -176,6 +175,9 @@ def modules_by_crate(root=Path(__file__).resolve().parent.parent):
     """What INTEGRATION_TESTS lists: each crate's integration test modules,
     each a module path such as `hub` or `hub::apps` whose file
     exists."""
+    # Imported here: ci.yml's macOS job runs the rest of this module with
+    # macOS's own Python 3.9, which lacks tomllib.
+    import tomllib
     listed = tomllib.loads((root / INTEGRATION_TESTS).read_text())["crates"]
     for crate, modules in listed.items():
         for module in modules:

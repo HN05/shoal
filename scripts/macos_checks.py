@@ -1,0 +1,121 @@
+"""Print the steps ci.yml's macOS job runs for the commits since a base, one
+per line:
+
+- `check`: `cargo check --all-targets`, which compiles the code only macOS
+  builds, when the commits can affect a package with such code.
+- `link`: `cargo build`, which links against Apple's frameworks, when they
+  change the dependencies, Cargo's configuration or macOS code.
+- `test <filterset>`: the tests of the packages whose macOS code they change.
+
+Without a base, or one Git shares no history with, it prints every step, with
+the tests of every package with macOS code. macOS code is a Rust file that
+names `target_os = "macos"` or `target_vendor = "apple"`, or a module declared
+under such a `cfg`, and the modules within it.
+
+The macOS job runs this with macOS's own Python 3.9."""
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import sys
+
+from affected_packages import ALL, Workspace, cargo_metadata, changed_paths, under
+
+MACOS = r'target_os\s*=\s*"macos"|target_vendor\s*=\s*"apple"'
+MACOS_CODE = re.compile(MACOS)
+# A `cfg` attribute, then any other attributes and a visibility, before a module.
+DECLARATION = r'#\[cfg\(([^\]]*)\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+{}\s*;'
+# Changes that can make the link need another framework or symbol.
+LINK_INPUTS = ("Cargo.lock", ".cargo/")
+SOURCE_DIRECTORIES = ("src", "tests")
+
+
+def declaration(path, read):
+    """The file that declares the module *path* holds, and the module's name,
+    or None for a crate or test root."""
+    path = PurePosixPath(path)
+    if path.name in ("lib.rs", "main.rs") or path.parent.name == "tests":
+        return None
+    if path.name == "mod.rs":
+        name, container = path.parent.name, path.parent.parent
+    else:
+        name, container = path.stem, path.parent
+    for candidate in (container / "mod.rs", container.with_suffix(".rs"),
+                      container / "lib.rs", container / "main.rs"):
+        if read(str(candidate)) is not None:
+            return str(candidate), name
+    return None
+
+
+def macos_only(path, read):
+    """Whether macOS alone builds the module *path* holds: its declaration, or
+    that of a module around it, sits under a macOS `cfg`."""
+    declared = declaration(path, read)
+    if declared is None:
+        return False
+    parent, name = declared
+    pattern = re.compile(DECLARATION.format(re.escape(name)))
+    if any(MACOS_CODE.search(cfg) and "not(" not in cfg for cfg in pattern.findall(read(parent))):
+        return True
+    return macos_only(parent, read)
+
+
+def touches_macos(path, read):
+    """Whether *path*, as *read* gives it, is or holds macOS code."""
+    text = read(path)
+    return path.endswith(".rs") and text is not None and (
+        MACOS_CODE.search(text) is not None or macos_only(path, read))
+
+
+def macos_packages(metadata):
+    """The sorted names of *metadata*'s members whose sources name macOS. A
+    module declared under a macOS `cfg` sits in the package that declares it."""
+    members = set(metadata["workspace_members"])
+    return sorted(package["name"] for package in metadata["packages"]
+                  if package["id"] in members
+                  and any(MACOS_CODE.search(path.read_text(errors="replace"))
+                          for source in SOURCE_DIRECTORIES
+                          for path in (Path(package["manifest_path"]).parent / source).rglob("*.rs")))
+
+
+def filterset(packages):
+    return " | ".join(f"package(={package})" for package in packages)
+
+
+def steps(workspace, macos, paths, touches):
+    """The steps for changes to *paths*, or for everything when *paths* is None.
+    *macos* names the packages with macOS code, and *touches* says whether a
+    path is macOS code."""
+    if paths is None:
+        return ["check", "link", f"test {filterset(macos)}"]
+    affected = workspace.affected(paths)
+    if affected != ALL and not set(affected) & set(macos):
+        return []
+    changed = sorted({workspace.owner(path) for path in paths if touches(path)} & set(macos))
+    link = changed or any(under(path, prefix) or PurePosixPath(path).name == "Cargo.toml"
+                          for path in paths for prefix in LINK_INPUTS)
+    return ["check"] + (["link"] if link else []) + ([f"test {filterset(changed)}"] if changed else [])
+
+
+def reader(base):
+    """Read a path as the checkout holds it, or as *base* did once it is gone."""
+    def read(path):
+        if Path(path).is_file():
+            return Path(path).read_text(errors="replace")
+        shown = subprocess.run(["git", "show", f"{base}:{path}"], stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, universal_newlines=True)
+        return shown.stdout if shown.returncode == 0 else None
+    return read
+
+
+def main():
+    base = sys.argv[1] if len(sys.argv) > 1 else ""
+    metadata = cargo_metadata()
+    paths = changed_paths(base) if base else None
+    read = reader(base)
+    for step in steps(Workspace.from_metadata(metadata), macos_packages(metadata), paths,
+                      lambda path: touches_macos(path, read)):
+        print(step)
+
+
+if __name__ == "__main__":
+    main()

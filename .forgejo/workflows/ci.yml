@@ -46,9 +46,8 @@
 # targets, so they gain nothing from a seeded workspace and stay on Docker.
 #
 # The macos job runs on the Mac runner (docs/ci.md#the-mac-runner), which
-# waits while the Mac is offline. It builds the workspace for macOS and runs
-# the tests of the packages with macOS code, on main and dispatches only, so
-# PRs never wait for the Mac.
+# waits while the Mac is offline. It runs on main and dispatches only, so PRs
+# never wait for the Mac, and only what each push needs.
 
 name: ci
 
@@ -417,7 +416,8 @@ jobs:
 
   # Named `macos (build, tests of macOS code)` by its matrix, which waits on
   # the gate (see the top of the file). A skipped gate skips this job without
-  # a status. PRs skip it: the release waits for it on main instead.
+  # a status. PRs skip it: the release waits for it on main instead. A push
+  # runs only what its changes need (scripts/macos_checks.py).
   macos:
     name: macos
     needs: gate
@@ -428,33 +428,52 @@ jobs:
     runs-on: macos
     timeout-minutes: 60
     steps:
+      # The checkout is shallow; the steps read the previous main head, which
+      # it fetches too.
       - name: Checkout
+        id: checkout
         env:
+          BASE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
           TOKEN: ${{ github.token }}
         run: |
-          # Without a named remote and cleaned, should the host keep the
-          # directory from an earlier job.
+          # Reset and cleaned, should the host keep the directory from an
+          # earlier job.
           git init -q .
+          git remote remove origin 2>/dev/null || true
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c http.extraheader="$auth" fetch -q --depth 1 \
-            "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
           git checkout -q -f FETCH_HEAD
           git clean -fdxq
+          .forgejo/scripts/fetch-base.sh
 
       # One step, because the target directory slot lasts as long as the
-      # step's shell. Nextest builds every test binary of the workspace, and
-      # the binary they run, and links them against Apple's frameworks.
-      - name: cargo nextest run (holding a target directory slot)
+      # step's shell.
+      - name: cargo check, build and nextest run as the change needs (holding a target directory slot)
         shell: bash
+        env:
+          # Empty for a dispatch and without a base the checkout could fetch.
+          BASE: ${{ steps.checkout.outputs.base }}
         run: |
           set -euo pipefail
           . .forgejo/scripts/macos-toolchain.sh
+          steps=$(python3 scripts/macos_checks.py ${BASE:+"$BASE"})
+          if [ -z "$steps" ]; then
+            echo "the change reaches no macOS code: skipping the checks"
+            exit 0
+          fi
+          printf 'steps:\n%s\n' "$steps"
           CARGO_TARGET_DIR=$MACOS_CI_DIR/target
           . .forgejo/scripts/lock-target-dir.sh
-          filter=$(printf 'package(=%s) | ' $(python3 scripts/macos_packages.py))
-          filter=${filter% | }
-          echo "tests: $filter"
-          CARGO_BUILD_WARNINGS=deny cargo nextest run --locked --profile ci -E "$filter"
+          export CARGO_BUILD_WARNINGS=deny
+          while read -r step filter; do
+            case "$step" in
+              check) cargo check --locked --all-targets ;;
+              link) cargo build --locked ;;
+              test) cargo nextest run --locked --profile ci -E "$filter" ;;
+            esac
+          done <<< "$steps"
 
   # Each crate's specs/ models its state in Quint (docs/design/states.md).
   # The job is not a required check; the CI image carries Quint.
