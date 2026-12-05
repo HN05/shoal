@@ -194,7 +194,7 @@ pub async fn run(
     managed: bool,
     mut handoff: Option<crate::daemon_handoff::Handoff>,
 ) -> Result<()> {
-    // Before anything logs; the config's levels apply once it is loaded.
+    // Before anything logs; the config's levels apply once the store opens.
     let levels = log::install(Default::default())?;
     // Read before an upgrade can replace it, as the update below is, since
     // wrappers continue only from the binary the daemon runs.
@@ -216,7 +216,7 @@ pub async fn run(
     #[cfg(target_os = "linux")]
     oom_scores::lower_own_score(&inherited);
     let http = http_client::from_environment(&inherited)?;
-    let manager = start(&startup, &paths, (&inherited, http.clone())).await?;
+    let manager = start(&startup, &paths, (&inherited, http.clone()), &levels).await?;
     if managed {
         crate::service::apart::start_apart_from_service(&inherited).await;
         manager.refresh_service_definition().await;
@@ -485,9 +485,12 @@ async fn start(
     startup: &startup::Startup,
     paths: &Paths,
     (inherited, http): (&shoal_core::env::Environment, shoal_http::Client),
+    levels: &log::Levels,
 ) -> Result<Arc<Manager>> {
     let opening = Manager::open_through(paths.clone(), inherited.clone(), http, Workers::Real);
     let manager = startup.step("opening the state database", opening).await?;
+    // Before recovery logs; the log levels loop follows later reloads.
+    levels.set(manager.config().machine.log);
     startup.follow(manager.file_access.clone());
     let claims = manager.claims.release_earlier_runs();
     startup
