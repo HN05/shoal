@@ -29,7 +29,7 @@ pub fn give_gate(tx: &Write<'_>, key: &str) -> Result<bool> {
 pub fn deciding(db: &Connection) -> Result<Vec<ApprovalRequest>> {
     Ok(pending(db)?
         .into_iter()
-        .filter(|request| request.gate == Some(GateStep::Deciding))
+        .filter(ApprovalRequest::gate_decides)
         .collect())
 }
 
@@ -58,7 +58,7 @@ fn pending(db: &Connection) -> Result<Vec<ApprovalRequest>> {
 fn with_gate(tx: &Connection, key: &str) -> Result<ApprovalRequest> {
     let request = by_key(tx, key)?.context("the approval request no longer exists")?;
     ensure!(
-        request.status == DecisionStatus::Pending && request.gate == Some(GateStep::Deciding),
+        request.gate_decides(),
         "approval request {} is no longer the gate's to decide",
         request.number
     );

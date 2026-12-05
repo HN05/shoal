@@ -422,9 +422,10 @@ fetches. The agent's launch refuses it rather than leave those pushes unheld.
 ### Approval runs the push
 
 Approval runs the push without the agent, with the agent's Git profile, as
-`pr open`'s push does. The end of that operation decides the request. Nothing
-decides, withdraws or replaces a request while its push runs, since the push
-lands regardless. Pushes Shoal authorized itself run without the rewrites.
+`pr open`'s push does. The end of that operation decides the request. Nothing,
+the gate included, decides, withdraws or replaces a request while its push
+runs, since the push lands regardless. Pushes Shoal authorized itself run
+without the rewrites.
 
 ### Merges and reverts
 

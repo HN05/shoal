@@ -127,6 +127,19 @@ impl Reviews {
         }
     }
 
+    /// Record the gate's verdict on `request` with `write`, under the claim
+    /// on its space's items that an approval holds from starting a push
+    /// until the request names it, so no verdict lands on a request whose
+    /// push runs.
+    async fn write_verdict<T: Send + 'static>(
+        &self,
+        request: &ApprovalRequest,
+        write: impl FnOnce(&Write<'_>) -> anyhow::Result<T> + Send + 'static,
+    ) -> anyhow::Result<T> {
+        let _claim = self.claims.space_items([&request.space_id]).await?;
+        self.store.write(write).await
+    }
+
     /// Approve `request`, which the gate allowed, as the user's approval
     /// would.
     async fn gate_allows(
@@ -139,8 +152,7 @@ impl Reviews {
         let (key, action, kind) = (request.key.clone(), case.action.clone(), recorded.kind);
         let (gate, requests) = (gate_event(request, &recorded), self.requests.clone());
         let allowed = self
-            .store
-            .write(move |tx| {
+            .write_verdict(request, move |tx| {
                 let allowed = requests.allow(tx, &key)?;
                 record(tx, &allowed, &action, kind, &gate)?;
                 Ok(allowed)
@@ -213,8 +225,7 @@ impl Reviews {
         let (key, action, kind) = (request.key.clone(), action.to_owned(), recorded.kind);
         let (gate, requests) = (gate_event(request, &recorded), self.requests.clone());
         let denied = self
-            .store
-            .write(move |tx| {
+            .write_verdict(request, move |tx| {
                 let denied = requests.deny(tx, &key)?;
                 record(tx, &denied, &action, kind, &gate)?;
                 Ok(denied)
@@ -254,8 +265,7 @@ impl Reviews {
         let rule = rule.to_owned();
         let (gate, requests) = (gate_event(request, &recorded), self.requests.clone());
         let escalated = self
-            .store
-            .write(move |tx| {
+            .write_verdict(request, move |tx| {
                 let escalated = requests.escalate(tx, &key, &reason, &rule)?;
                 record(tx, &escalated, &action, kind, &gate)?;
                 Ok(escalated)
