@@ -94,8 +94,9 @@ impl Spaces {
                 removed.name
             ));
         }
-        self.adopt_removal(&removed).await?;
+        // Queued before the record goes, so a crash between keeps the launch.
         (self.queue_carried_launch(daemon, &removed, &mut warnings)).await;
+        self.adopt_removal(&removed).await?;
         let restored = Restored {
             removed,
             session_files,
