@@ -396,9 +396,7 @@ pub enum Call {
     /// What a machine follows and polls of the shared polls, which
     /// replaces what it announced before. Answered with
     /// [`Reply::Delivered`].
-    ReportPolls {
-        report: super::polls::PollsReport,
-    },
+    ReportPolls { report: super::polls::PollsReport },
     /// A read a machine made of an item, which the hub passes to the
     /// machines that follow the item or poll its forge. Answered with
     /// [`Reply::Delivered`].
