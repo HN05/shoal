@@ -170,8 +170,10 @@ restore.
   reaches it with the next one.
 - Once nothing blocks the space, the restored agent's first message names
   what cleared.
-- Once a turn an alert started ends with the space still blocked, Shoal
-  stops the agent again.
+- An agent an alert restores is told that it is still blocked, on what, and
+  to drop a blocker that no longer applies with
+  `shoal progress --remove-blocker`. Once that turn ends with the space still
+  blocked, Shoal stops it again.
 - The waiting restore keeps the space from cleanup, as other automatic
   restores do.
 

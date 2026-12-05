@@ -552,6 +552,12 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
         .await
         .unwrap();
     assert!(due().await, "a message leaves it stopped");
+    assert!(
+        (manager.agents)
+            .restore_alerted(&*manager, &workspace.id, &execution.plan.id)
+            .await
+            .unwrap()
+    );
     // `shoal resume` restores it now, telling it what still blocks it.
     let entries = manager.agents.queue_entries(&*manager).await.unwrap();
     assert_eq!(entries[0].blockers, ["https://github.com/team/app/pull/8"]);

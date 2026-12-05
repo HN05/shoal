@@ -8,7 +8,8 @@ pub enum BlockedRestore {
     /// Nothing blocks the space: the restore is due.
     Unblocked,
     /// The space is still blocked, but an alert that wakes the agent is
-    /// unread: the restore is due.
+    /// unread: the restore is due, and the agent hears that it is still
+    /// blocked.
     Alerted,
     /// The space is still blocked and no alert wakes the agent: the restore
     /// waits.
@@ -31,6 +32,17 @@ impl BlockedRestore {
     pub fn due(self) -> bool {
         self != Self::Waiting
     }
+}
+
+/// Why an agent stopped because its space was blocked restores while the
+/// space is still blocked, which decides what it is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StillBlocked {
+    /// `shoal resume` restored it.
+    Resumed,
+    /// An alert that wakes it restored it, as [`BlockedRestore::Alerted`]
+    /// says.
+    Alerted,
 }
 
 #[cfg(test)]

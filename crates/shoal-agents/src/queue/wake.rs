@@ -22,7 +22,7 @@ use crate::time::UnixTime;
 use shoal_protocol::space_names::SpaceSelector;
 
 mod blocked;
-pub use blocked::BlockedRestore;
+pub use blocked::{BlockedRestore, StillBlocked};
 
 /// What admitted a restore.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -293,6 +293,18 @@ impl Agents {
             .await?;
         let waking_alert = alerted && !self.wakes_held(id).await?;
         Ok(BlockedRestore::decide(blocked, waking_alert))
+    }
+
+    /// Whether an alert restores the agent stopped as `execution` while
+    /// the space `id` is still blocked.
+    pub async fn restore_alerted(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        execution: &ExecutionId,
+    ) -> Result<bool> {
+        Ok(self.restore_waits_for_unblock(execution).await?
+            && self.restore_of_blocked(daemon, id).await? == BlockedRestore::Alerted)
     }
 
     /// Whether disk space allows a restore an update woke: with disk

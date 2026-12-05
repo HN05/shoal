@@ -137,3 +137,33 @@ fn the_cleared_message_names_what_cleared_and_what_still_blocks() {
     let message = cleared_message(&cleared, None);
     assert!(!message.contains("Still open"), "{message}");
 }
+
+#[test]
+fn an_alerted_restore_names_what_still_blocks_and_how_to_drop_it() {
+    let progress = Progress {
+        status: None,
+        steps: Vec::new(),
+        current: None,
+        blockers: vec![RecordedBlocker {
+            kind: BlockerKind::Pr,
+            target: PR.into(),
+            name: PR.into(),
+            reason: "Needs it".into(),
+            lookup_failed: None,
+            recorded: None,
+        }],
+        updated_at: crate::time::UnixTime::EPOCH,
+    };
+    let alerted = still_blocked_message(&progress, StillBlocked::Alerted);
+    assert!(
+        alerted.contains(&format!("\n- PR {PR}, Needs it\n")),
+        "{alerted}"
+    );
+    assert!(alerted.contains("--remove-blocker"), "{alerted}");
+    let resumed = still_blocked_message(&progress, StillBlocked::Resumed);
+    assert!(
+        resumed.contains(&format!("\n- PR {PR}, Needs it")),
+        "{resumed}"
+    );
+    assert!(!resumed.contains("alerts"), "{resumed}");
+}
