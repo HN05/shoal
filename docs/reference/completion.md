@@ -10,8 +10,8 @@ notifies the space's [coordinator](create.md#coordinators).
 Completion does not check or claim that the work merged.
 
 Only `done` completes an assignment. Closing an issue or merging a PR does
-not. Where it is on, [merged cleanup](removal.md#merged-workspaces) removes a
-merged workspace nobody uses, whether or not its agent ran `done`.
+not. [Merged cleanup](removal.md#merged-workspaces) removes a merged workspace
+nobody uses, whether or not its agent ran `done`.
 
 A scoped agent marks only its own space or a space below it done.
 

@@ -67,7 +67,7 @@ pub struct AutoCleanupConfig {
 #[serde(default, deny_unknown_fields)]
 #[options(resolved = MergedCleanup)]
 pub struct MergedCleanupConfig {
-    #[option(default = false)]
+    #[option(default = true)]
     pub(crate) enabled: Option<bool>,
     #[option(default = 240)]
     pub(crate) idle_minutes: Option<u64>,

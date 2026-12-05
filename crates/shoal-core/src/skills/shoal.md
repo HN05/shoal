@@ -633,7 +633,7 @@ Where `[pr] watch_merge_runs` is on, the space's own merge into the default
 branch also links that commit's CI runs on the default branch as related. Its
 own merge is the merge of a PR linked as assigned or opened, or a local
 `shoal merge` that pushes its branch. Shoal reports
-their ends, and they keep a done space until they finish.
+their ends, and they keep the space until they finish.
 
 Hooks deliver activity to Claude Code, and to a workspace's Codex in a place
 its host types into, when Shoal launched them. The activity arrives as context
@@ -960,8 +960,8 @@ work under new commits. Until its HEAD moves, its unpushed commits no longer
 keep it. `--undo` withdraws a recorded completion and reopens the threads it
 closed. Links and watches stay, and cleanup goes on as if `done` had not run.
 
-Where `[cleanup.merged]` is on, merged cleanup removes a merged workspace
-nobody has used for hours, whether or not `done` ran.
+Merged cleanup removes a merged workspace nobody has used for hours, whether
+or not `done` ran, unless `[cleanup.merged] enabled = false`.
 
 ```sh
 shoal acquire hold --name <name> --reason <why> [--space <space>]
