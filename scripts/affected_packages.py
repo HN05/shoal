@@ -35,12 +35,10 @@ WORKSPACE_INPUTS = (
     ".forgejo/scripts/check-toolchain.sh",
     ".forgejo/scripts/fetch-base.sh",
     ".forgejo/scripts/lock-target-dir.sh",
-    ".forgejo/scripts/macos-toolchain.sh",
     ".forgejo/scripts/rustc-checksums.sh",
     "scripts/affected_packages.py",
     "scripts/check_package_sources.py",
     "scripts/integration_tests.toml",
-    "scripts/macos_packages.py",
 )
 # The root package's directory is the workspace's, so it owns only these.
 ROOT_PACKAGE_DIRECTORIES = ("src/", "tests/")

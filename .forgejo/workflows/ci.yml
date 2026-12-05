@@ -47,9 +47,8 @@
 #
 # The macos job runs on the Mac runner (docs/ci.md#the-mac-runner), which
 # waits while the Mac is offline. It builds the workspace for macOS and runs
-# the tests of the packages with macOS code that a PR can affect, which the
-# macos-tests job on Docker chooses: the Mac's Python cannot run
-# scripts/affected_packages.py.
+# the tests of the packages with macOS code, on main and dispatches only, so
+# PRs never wait for the Mac.
 
 name: ci
 
@@ -416,81 +415,20 @@ jobs:
             echo "the change leaves the binary and the dependencies alone: skipping the allocator test"
           fi
 
-  # The nextest filterset of the tests the macos job runs: those of the
-  # packages with macOS code (scripts/macos_packages.py) among the ones the
-  # change can affect, and empty when there are none.
-  macos-tests:
-    name: macos tests
-    needs: gate
-    runs-on: docker
-    container:
-      image: git.henriknordvik.com/hn05/ci-shoal:1.100
-    outputs:
-      filter: ${{ steps.tests.outputs.filter }}
-    steps:
-      # The checkout is shallow; the affected packages read the base, which it
-      # fetches too.
-      - name: Checkout
-        id: checkout
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          SHA: ${{ github.sha }}
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q .
-          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
-          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
-          git checkout -q FETCH_HEAD
-          .forgejo/scripts/fetch-base.sh
-
-      - name: Tests of the macOS code the change affects
-        id: tests
-        env:
-          # Empty outside PRs and without a base the checkout could fetch.
-          BASE: ${{ steps.checkout.outputs.base }}
-        run: |
-          set -eu
-          packages=all
-          affected=all
-          if [ -n "$BASE" ]; then
-            packages=$(python3 scripts/affected_packages.py "$BASE")
-            affected=$(python3 scripts/affected_packages.py --nextest-filter "$BASE")
-          fi
-          macos=
-          if [ -n "$packages" ]; then
-            macos=$(python3 scripts/macos_packages.py $packages)
-          fi
-          filter=
-          if [ -n "$macos" ]; then
-            filter=$(printf 'package(=%s) | ' $macos)
-            filter=${filter% | }
-            # The affected tests narrow the root package's to some modules.
-            if [ "$affected" != all ]; then
-              filter="($affected) & ($filter)"
-            fi
-          fi
-          echo "tests: ${filter:-none}"
-          echo "filter=$filter" >> "$GITHUB_OUTPUT"
-
   # Named `macos (build, tests of macOS code)` by its matrix, which waits on
   # the gate (see the top of the file). A skipped gate skips this job without
-  # a status.
+  # a status. PRs skip it: the release waits for it on main instead.
   macos:
     name: macos
-    needs: [gate, macos-tests]
-    if: "!cancelled()"
+    needs: gate
+    if: "!cancelled() && github.event_name != 'pull_request'"
     strategy:
       matrix:
         checks: ["${{ needs.gate.outputs.macos_checks }}"]
     runs-on: macos
     timeout-minutes: 60
-    env:
-      FILTER: ${{ needs.macos-tests.outputs.filter }}
-      CHOSEN: ${{ needs.macos-tests.result }}
     steps:
       - name: Checkout
-        if: env.FILTER != ''
         env:
           TOKEN: ${{ github.token }}
         run: |
@@ -510,19 +448,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "$CHOSEN" != success ]; then
-            echo "the macos tests job did not choose the tests: $CHOSEN" >&2
-            exit 1
-          fi
-          if [ -z "$FILTER" ]; then
-            echo "the change affects no package with macOS code: skipping the checks"
-            exit 0
-          fi
           . .forgejo/scripts/macos-toolchain.sh
           CARGO_TARGET_DIR=$MACOS_CI_DIR/target
           . .forgejo/scripts/lock-target-dir.sh
-          echo "tests: $FILTER"
-          CARGO_BUILD_WARNINGS=deny cargo nextest run --locked --profile ci --no-tests=pass -E "$FILTER"
+          filter=$(printf 'package(=%s) | ' $(python3 scripts/macos_packages.py))
+          filter=${filter% | }
+          echo "tests: $filter"
+          CARGO_BUILD_WARNINGS=deny cargo nextest run --locked --profile ci -E "$filter"
 
   # Each crate's specs/ models its state in Quint (docs/design/states.md).
   # The job is not a required check; the CI image carries Quint.

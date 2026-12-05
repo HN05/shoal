@@ -23,10 +23,10 @@ these jobs:
 
 `ci.yml`'s `macos` job builds the workspace for macOS on the [Mac
 runner](#the-mac-runner) and runs the tests of the packages with macOS code,
-which `scripts/macos_packages.py` names. A PR runs those its change can
-affect, and skips the job's steps when it affects none. The release waits for
-the job's status on `main` too, so a macOS build or link failure shows before
-a release does.
+which `scripts/macos_packages.py` names. It runs on pushes to `main` and on
+dispatches, never on PRs, so a PR never waits for the Mac. The release waits
+for its status on `main`, so a macOS build or link failure shows before a
+release does.
 
 `ci.yml`'s `spec (quint)` job is not required. It checks the Quint specs, as
 [space states](design/states.md#the-spec) describes, on the Docker runner,

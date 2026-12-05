@@ -30,12 +30,6 @@ class MacosPackagesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             self.assertEqual(macos_packages(self.metadata(Path(root))), ["hub", "power"])
 
-    def test_limits_the_list_to_the_given_packages(self):
-        with tempfile.TemporaryDirectory() as root:
-            metadata = self.metadata(Path(root))
-            self.assertEqual(macos_packages(metadata, {"power", "daemon"}), ["power"])
-            self.assertEqual(macos_packages(metadata, set()), [])
-
 
 if __name__ == "__main__":
     unittest.main()
