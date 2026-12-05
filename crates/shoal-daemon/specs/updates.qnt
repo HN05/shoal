@@ -3,20 +3,15 @@
 // docs/design/distribution.md (Automatic updates) and docs/design/hub.md
 // (Versions) describe them. Each action names the code it models: the
 // daemon's `latest_release.rs` in `crates/shoal-daemon/src/daemon`, and
-// `join.rs` and `follow.rs` in `crates/shoal-hub/src/member`.
+// `join.rs` and `follow.rs` in `crates/shoal-hub/src/member`, whose states
+// and decisions the membership spec models.
 module updates {
+  import membershipSteps.* from "../../shoal-hub/specs/membership"
+
   // Releases, oldest first: the one the machine and the hub start at, and
   // the latest.
   pure val OLD = 1
   pure val LATEST = 2
-
-  // Who holds the membership claim (`ClaimKind::Membership`).
-  pure val NOBODY = ""
-  pure val JOIN = "join"
-  pure val UPDATE = "update"
-
-  // Where a `shoal hub join` request stands.
-  type Join = JoinIdle | WaitsForClaim | WaitsForWelcome
 
   // Where the daemon's automatic update stands.
   type Update = UpdateIdle | Staged | Holding
@@ -28,7 +23,7 @@ module updates {
   var installed: int
   // Whether the machine joined the hub.
   var joined: bool
-  var claim: str
+  var claim: Holder
   var join: Join
   var update: Update
 
@@ -37,7 +32,7 @@ module updates {
     running' = OLD,
     installed' = OLD,
     joined' = false,
-    claim' = NOBODY,
+    claim' = Free,
     join' = JoinIdle,
     update' = UpdateIdle,
   }
@@ -56,11 +51,11 @@ module updates {
   }
 
   // `Hub::hold_membership`, once the release is staged.
-  val mayHold = update == Staged and claim == NOBODY
+  val mayHold = update == Staged and claim == Free
 
   action hold = all {
     mayHold,
-    claim' = UPDATE,
+    claim' = Held,
     update' = Holding,
     hub' = hub, running' = running, installed' = installed, joined' = joined,
     join' = join,
@@ -71,7 +66,7 @@ module updates {
   action install = all {
     update == Holding,
     installed' = if (not(joined) and installed == running) LATEST else installed,
-    claim' = NOBODY,
+    claim' = Free,
     update' = UpdateIdle,
     hub' = hub, running' = running, joined' = joined, join' = join,
   }
@@ -85,18 +80,18 @@ module updates {
     claim' = claim, update' = update,
   }
 
-  // `Hub::join_hub` takes the claim, and `ensure_joinable` refuses a
-  // machine that joined, or whose binary an update replaced.
-  val mayClaimJoin = join == WaitsForClaim and claim == NOBODY
+  // `Hub::join_hub` takes the claim, and `joinable` refuses a machine that
+  // joined, or whose binary an update replaced.
+  val mayClaimJoin = join == WaitsForClaim and claim == Free
 
   action claimJoin = all {
     mayClaimJoin,
-    if (joined or installed != running) all {
+    if (not(joinable(installed != running, joined))) all {
       join' = JoinIdle,
-      claim' = NOBODY,
+      claim' = Free,
     } else all {
       join' = WaitsForWelcome,
-      claim' = JOIN,
+      claim' = Joining,
     },
     hub' = hub, running' = running, installed' = installed, joined' = joined,
     update' = update,
@@ -105,8 +100,8 @@ module updates {
   // The hub welcomes a machine that runs its release, and refuses another.
   action welcome = all {
     join == WaitsForWelcome,
-    joined' = (running == hub),
-    claim' = NOBODY,
+    joined' = takes(running, hub),
+    claim' = Free,
     join' = JoinIdle,
     hub' = hub, running' = running, installed' = installed, update' = update,
   }
@@ -114,7 +109,7 @@ module updates {
   // `Hub::leave_hub`, under the claim it takes and releases.
   action leave = all {
     joined,
-    claim == NOBODY,
+    claim == Free,
     joined' = false,
     hub' = hub, running' = running, installed' = installed, claim' = claim,
     join' = join, update' = update,
@@ -132,9 +127,8 @@ module updates {
   // release, unless that release cannot read the state this one keeps.
   action follow = all {
     joined,
-    running != hub,
-    installed == running,
-    hub >= running,
+    not(takes(running, hub)),
+    follows(hub, schema(running)),
     installed' = hub,
     hub' = hub, running' = running, joined' = joined, claim' = claim,
     join' = join, update' = update,
@@ -145,7 +139,7 @@ module updates {
   // release.
   action restart = all {
     installed != running,
-    claim == NOBODY,
+    claim == Free,
     join == JoinIdle,
     running' = installed,
     update' = UpdateIdle,

@@ -1,0 +1,565 @@
+// A machine's membership of the hub, its link and its following of the
+// hub's release, as docs/design/hub.md (The link, Versions, Claims)
+// describes them: the machine's record of its membership, the claim that
+// orders its joins and leaves, its link and the hub's admission of it, and
+// the release each side runs. Each action names the code it models: on the
+// machine `join.rs`, `follow.rs` and the link's loop in `member.rs`, in
+// `crates/shoal-hub/src/member`; on the hub `accept.rs` and `answers.rs` in
+// `crates/shoal-hub/src`.
+//
+// Every step that waits on the other side is an action of its own, and the
+// hub's half of a call may happen without its answer reaching the machine,
+// so the simulator tries each restart and lost answer between them.
+
+// The closed sets of a membership's states and the decisions over them,
+// which the updates spec imports.
+module membershipSteps {
+  // Who holds the membership claim (`ClaimKind::Membership`): a join, a
+  // leave, or another caller of `Hub::hold_membership`, such as the
+  // automatic update.
+  type Holder = Free | Joining | Leaving | Held
+
+  // The member a join's welcome names, and the release the hub ran then.
+  type Welcome = { member: int, release: int }
+
+  // Where a `shoal hub join` request stands.
+  type Join = JoinIdle | WaitsForClaim | WaitsForWelcome | Welcomed(Welcome)
+
+  // The state version each release writes, which any migration raises:
+  // release 3 migrates nothing.
+  pure def schema(release: int): int = if (release >= 3) 2 else release
+
+  // `follow::reads_state`: an older release cannot start on state a newer
+  // one migrated past it.
+  pure def readsState(schema: int, own: int): bool = schema >= own
+
+  // `accept::same_release`: the hub takes only its own release.
+  pure def takes(member: int, hub: int): bool = member == hub
+
+  // `join::joinable`: a join refuses a machine that joined and was
+  // not revoked, or whose binary an update replaced.
+  pure def joinable(updated: bool, joined: bool): bool = not(updated) and not(joined)
+
+  // `Hub::follow_hub`: a machine whose state is at version `own` installs
+  // the hub's `release` only where that release reads its state.
+  pure def follows(release: int, own: int): bool = readsState(schema(release), own)
+}
+
+module membership {
+  import membershipSteps.*
+
+  pure val RELEASES = Set(1, 2, 3)
+
+  // No member: the hub numbers its members from 1.
+  pure val NO_MEMBER = 0
+
+  // A member the machine joined as, and whether it recorded the hub's
+  // revocation of it.
+  type Member = { member: int, revoked: bool }
+
+  // The machine's record of its membership (`membership::Joined`).
+  type Membership = NotJoined | Joined(Member)
+
+  // Where a `shoal hub leave` request stands: the membership it read under
+  // its claim, and once it called the hub, the revocation it reports.
+  type Leave = LeaveIdle | LeaveWaits | Calling(Member) | Called(Member)
+
+  // The machine's link to the hub: down, opening as a member, or open.
+  type Link = Down | Opening(int) | Served(int)
+
+  // The hub's release a follow downloads, for the member the hub refused.
+  type Followed = { release: int, member: int }
+
+  // Following the hub's release, which the link's loop awaits.
+  type Follow = NoFollow | Downloading(Followed)
+
+  // The hub's admission of a link (`Hub::admit`): the member it took, then
+  // the link it registered.
+  type Admission = NoAdmission | Taken(int) | Registered(int)
+
+  type State = {
+    // ---- The machine
+    // The release its daemon runs, the one its binary's path holds, and
+    // the state version its store holds.
+    running: int,
+    installed: int,
+    written: int,
+    membership: Membership,
+    claim: Holder,
+    join: Join,
+    leave: Leave,
+    link: Link,
+    follow: Follow,
+    // ---- The hub
+    // The release it runs.
+    hub: int,
+    // The members it recorded, numbered 1 to `recorded`, and those it
+    // revoked.
+    recorded: int,
+    revoked: Set[int],
+    // The revocations whose end of the member's links has yet to run.
+    stopDue: Set[int],
+    // The members a leave's own call revoked, whose link the machine
+    // closes.
+    released: Set[int],
+    // The members whose link it serves.
+    served: Set[int],
+    admission: Admission,
+  }
+
+  var st: State
+
+  action init = all {
+    st' = {
+      running: 1,
+      installed: 1,
+      written: schema(1),
+      membership: NotJoined,
+      claim: Free,
+      join: JoinIdle,
+      leave: LeaveIdle,
+      link: Down,
+      follow: NoFollow,
+      hub: 1,
+      recorded: 0,
+      revoked: Set(),
+      stopDue: Set(),
+      released: Set(),
+      served: Set(),
+      admission: NoAdmission,
+    },
+  }
+
+  pure def maxOf(a: int, b: int): int = if (a > b) a else b
+
+  // Whether the machine is a member the hub has not revoked, as it records
+  // it.
+  def joined(s: State): bool = match s.membership {
+    | Joined(j) => not(j.revoked)
+    | NotJoined => false
+  }
+
+  def updated(s: State): bool = s.installed != s.running
+
+  // `membership::revoked`: the machine records the hub's revocation of
+  // `m`, unless a later join replaced that membership.
+  pure def revokedHere(ms: Membership, m: int): Membership = match ms {
+    | Joined(j) => if (j.member == m) Joined({ ...j, revoked: true }) else ms
+    | NotJoined => ms
+  }
+
+  // The member of a membership, none without one.
+  pure def memberOf(ms: Membership): int = match ms {
+    | Joined(j) => j.member
+    | NotJoined => NO_MEMBER
+  }
+
+  // The member a link opens as, is open as, or an admission took or
+  // registered; none in any other state.
+  pure def opening(l: Link): int = match l { | Opening(m) => m | _ => NO_MEMBER }
+  pure def served(l: Link): int = match l { | Served(m) => m | _ => NO_MEMBER }
+  pure def taken(a: Admission): int = match a { | Taken(m) => m | _ => NO_MEMBER }
+  pure def registered(a: Admission): int = match a { | Registered(m) => m | _ => NO_MEMBER }
+
+  pure def welcomed(j: Join): bool = match j { | Welcomed(_) => true | _ => false }
+  pure def downloading(f: Follow): bool = match f { | Downloading(_) => true | _ => false }
+  pure def calling(l: Leave): bool = match l { | Calling(_) => true | _ => false }
+  pure def called(l: Leave): bool = match l { | Called(_) => true | _ => false }
+
+  // ---- Joining (`join.rs`)
+
+  // `shoal hub join` reaches the daemon.
+  action requestJoin = all {
+    st.join == JoinIdle,
+    st' = { ...st, join: WaitsForClaim },
+  }
+
+  // `Hub::join_hub` takes the claim, and `ensure_joinable` refuses a
+  // machine that joined, or whose binary an update replaced.
+  val mayClaimJoin = st.join == WaitsForClaim and st.claim == Free
+
+  action claimJoin = all {
+    mayClaimJoin,
+    if (joinable(updated(st), joined(st)))
+      st' = { ...st, claim: Joining, join: WaitsForWelcome }
+    else
+      st' = { ...st, join: JoinIdle },
+  }
+
+  // The hub answers the join's hello (`Hub::accept_member`): it refuses
+  // another release, which the join reports, and records a new member for
+  // its own (`join_member`). The welcome may be lost, which fails the join
+  // and leaves that member on the hub.
+  action answerJoin(answered: bool): bool = all {
+    st.join == WaitsForWelcome,
+    if (not(takes(st.running, st.hub)))
+      st' = { ...st, claim: Free, join: JoinIdle }
+    else
+      st' = { ...st,
+        recorded: st.recorded + 1,
+        join: if (answered) Welcomed({ member: st.recorded + 1, release: st.hub }) else JoinIdle,
+        claim: if (answered) st.claim else Free,
+      },
+  }
+
+  // The join's link fails before the hub records anything.
+  action failJoin = all {
+    st.join == WaitsForWelcome,
+    st' = { ...st, claim: Free, join: JoinIdle },
+  }
+
+  // `save_membership` records the welcome, replacing any membership, and
+  // wakes the link; the claim drops.
+  action saveJoin = all {
+    welcomed(st.join),
+    st' = match st.join {
+      | Welcomed(w) => { ...st,
+          membership: Joined({ member: w.member, revoked: false }),
+          claim: Free,
+          join: JoinIdle,
+        }
+      | _ => st
+    },
+  }
+
+  // ---- Leaving (`Hub::leave_hub`)
+
+  // `shoal hub leave` reaches the daemon.
+  action requestLeave = all {
+    st.leave == LeaveIdle,
+    st' = { ...st, leave: LeaveWaits },
+  }
+
+  // The leave takes the claim and reads the membership, refusing a
+  // machine that joined none.
+  action claimLeave = all {
+    st.leave == LeaveWaits,
+    st.claim == Free,
+    st' = match st.membership {
+      | NotJoined => { ...st, leave: LeaveIdle }
+      | Joined(j) => { ...st, claim: Leaving, leave: Calling(j) }
+    },
+  }
+
+  // The leave calls the hub over the link, unless it recorded the hub's
+  // revocation. The hub revokes the member whose link the call came on
+  // (`release_member`), unless it revoked it already (`admitted_member`),
+  // and its answer may be lost. A call without a link fails.
+  action callLeave(answered: bool): bool = all {
+    calling(st.leave),
+    st' = match st.leave {
+      | Calling(j) =>
+        val on = match st.link {
+          | Served(l) => if (j.revoked or st.revoked.contains(l)) NO_MEMBER else l
+          | _ => NO_MEMBER
+        }
+        if (on == NO_MEMBER) { ...st, leave: Called(j) }
+        else { ...st,
+          revoked: st.revoked.union(Set(on)),
+          released: st.released.union(Set(on)),
+          leave: Called({ member: j.member, revoked: answered }),
+        }
+      | _ => st
+    },
+  }
+
+  // The leave forgets the membership and wakes the link; the claim drops.
+  action forgetLeave = all {
+    called(st.leave),
+    st' = { ...st, membership: NotJoined, leave: LeaveIdle, claim: Free },
+  }
+
+  // ---- The link (`member.rs`)
+
+  // `link_attempt`: a machine whose membership stands opens a link as its
+  // member, once a follow under way ended.
+  action attempt = all {
+    st.link == Down,
+    st.follow == NoFollow,
+    st.admission == NoAdmission,
+    joined(st),
+    st' = { ...st, link: Opening(memberOf(st.membership)) },
+  }
+
+  // The hub refuses a link of another release with its own, signed
+  // (`refuse_version`). The machine follows it (`Hub::refused`,
+  // `follow_hub`): it downloads the hub's release where that reads its
+  // state.
+  action refuseVersion = all {
+    opening(st.link) != NO_MEMBER,
+    not(takes(st.running, st.hub)),
+    st' = { ...st,
+      link: Down,
+      follow:
+        if (follows(st.hub, st.written)) Downloading({ release: st.hub, member: opening(st.link) })
+        else NoFollow,
+    },
+  }
+
+  // `claimant` and `take`: the hub refuses a member it revoked, sealed,
+  // which the machine records (`record_revoked`), and otherwise takes it.
+  action take = all {
+    st.admission == NoAdmission,
+    opening(st.link) != NO_MEMBER,
+    takes(st.running, st.hub),
+    val m = opening(st.link)
+    if (st.revoked.contains(m))
+      st' = { ...st, link: Down, membership: revokedHere(st.membership, m) }
+    else
+      st' = { ...st, admission: Taken(m) },
+  }
+
+  // `register_link` registers the member's link.
+  action register = all {
+    taken(st.admission) != NO_MEMBER,
+    st' = { ...st, admission: Registered(taken(st.admission)) },
+  }
+
+  // `register_link` then reads the member's record again: a revocation
+  // since `take` refuses it, sealed. Otherwise the hub welcomes the member,
+  // and the machine serves the link (`open_attempt`). A revocation's end of
+  // the links stops a registered link too, which a revocation recorded
+  // first refuses here anyway.
+  action recheck = all {
+    registered(st.admission) != NO_MEMBER,
+    val m = registered(st.admission)
+    if (st.revoked.contains(m))
+      st' = { ...st,
+        admission: NoAdmission,
+        link: Down,
+        membership: revokedHere(st.membership, m),
+      }
+    else
+      st' = { ...st,
+        admission: NoAdmission,
+        served: st.served.union(Set(m)),
+        link: Served(m),
+      },
+  }
+
+  // `link_changed`: a join, a leave or a recorded revocation wakes the
+  // link, which ends once its member's membership no longer stands.
+  action linkChanged = all {
+    served(st.link) != NO_MEMBER,
+    st.membership != Joined({ member: served(st.link), revoked: false }),
+    st' = { ...st, link: Down, served: st.served.exclude(Set(served(st.link))) },
+  }
+
+  // The link drops, while it opens or once it is open, and both sides see
+  // it end.
+  action loseLink = all {
+    st.link != Down or st.served != Set() or st.admission != NoAdmission,
+    st' = { ...st, link: Down, served: Set(), admission: NoAdmission },
+  }
+
+  // ---- Revocation on the hub (`revoke_member`)
+
+  // `shoal hub revoke` records the revocation of member `m`.
+  action revoke(m: int): bool = all {
+    m >= 1,
+    m <= st.recorded,
+    not(st.revoked.contains(m)),
+    st' = { ...st,
+      revoked: st.revoked.union(Set(m)),
+      stopDue: st.stopDue.union(Set(m)),
+    },
+  }
+
+  // The revocation then ends the member's links.
+  action stopLinks(m: int): bool = all {
+    st.stopDue.contains(m),
+    st' = { ...st,
+      stopDue: st.stopDue.exclude(Set(m)),
+      served: st.served.exclude(Set(m)),
+      link: if (st.link == Served(m)) Down else st.link,
+    },
+  }
+
+  // ---- Releases
+
+  // The machine installs the release its follow downloaded
+  // (`install_hub_version`).
+  action installFollowed = all {
+    downloading(st.follow),
+    st' = match st.follow {
+      | Downloading(f) => { ...st, installed: f.release, follow: NoFollow }
+      | _ => st
+    },
+  }
+
+  // The follow's download fails.
+  action failFollow = all {
+    downloading(st.follow),
+    st' = { ...st, follow: NoFollow },
+  }
+
+  // The hub's daemon restarts on release `r`: `shoal hub update`, or
+  // `shoal update` on the hub, which may install an older release. Every
+  // link and admission ends.
+  action restartHub(r: int): bool = all {
+    st' = { ...st,
+      hub: r,
+      served: Set(),
+      stopDue: Set(),
+      admission: NoAdmission,
+      link: Down,
+    },
+  }
+
+  // The machine's daemon restarts, on a crash or onto a replaced binary
+  // (`auto_update`): it runs the binary installed and migrates its state to
+  // that release's. Startup releases the claims of the earlier run, whose
+  // operations and link end.
+  action restartMachine = all {
+    st' = { ...st,
+      running: st.installed,
+      written: maxOf(st.written, schema(st.installed)),
+      claim: Free,
+      join: JoinIdle,
+      leave: LeaveIdle,
+      link: Down,
+      follow: NoFollow,
+      served: Set(),
+      admission: NoAdmission,
+    },
+  }
+
+  action step = {
+    nondet r = RELEASES.oneOf()
+    nondet m = 1.to(maxOf(st.recorded, 1)).oneOf()
+    nondet answered = Bool.oneOf()
+    any {
+      requestJoin,
+      claimJoin,
+      answerJoin(answered),
+      failJoin,
+      saveJoin,
+      requestLeave,
+      claimLeave,
+      callLeave(answered),
+      forgetLeave,
+      attempt,
+      refuseVersion,
+      take,
+      register,
+      recheck,
+      linkChanged,
+      loseLink,
+      revoke(m),
+      stopLinks(m),
+      installFollowed,
+      failFollow,
+      restartHub(r),
+      restartMachine,
+    }
+  }
+
+  // ---- Invariants
+
+
+  // The membership claim has one holder: each operation past its claim
+  // holds it.
+  val oneHolder = and {
+    (st.join == WaitsForWelcome or welcomed(st.join)) implies st.claim == Joining,
+    (calling(st.leave) or called(st.leave)) implies st.claim == Leaving,
+  }
+
+  // The machine records only a revocation the hub made: a revocation counts
+  // only when it arrives sealed.
+  val revokedByTheHub = match st.membership {
+    | Joined(j) => j.revoked implies st.revoked.contains(j.member)
+    | NotJoined => true
+  }
+
+  // The machine's membership names a member the hub recorded.
+  val memberRecorded = match st.membership {
+    | Joined(j) => j.member >= 1 and j.member <= st.recorded
+    | NotJoined => true
+  }
+
+  // The hub serves no link of a member it revoked once the revocation ended
+  // its links, but the one a leave's own call came on, which the machine
+  // closes: a revocation never races an admission.
+  val noLinkPastItsRevocation = st.served.forall(m =>
+    st.revoked.contains(m) implies (st.stopDue.contains(m) or st.released.contains(m)))
+
+  // The machine never installs a release too old to read its state.
+  val readsItsState = readsState(schema(st.installed), st.written)
+
+  val invariants = and {
+    oneHolder,
+    revokedByTheHub,
+    memberRecorded,
+    noLinkPastItsRevocation,
+    readsItsState,
+  }
+
+  // ---- Scenarios
+
+  // The machine joins the hub, as `shoal hub join` does when the hub
+  // answers.
+  run joins = requestJoin.then(claimJoin).then(answerJoin(true)).then(saveJoin)
+
+  // The machine leaves the hub, as `shoal hub leave` does.
+  run leaves = requestLeave.then(claimLeave).then(callLeave(true)).then(forgetLeave)
+
+  // The machine opens its link, which the hub admits.
+  run connects = attempt.then(take).then(register).then(recheck)
+
+  // The machine follows the hub's release and restarts on it.
+  run followsTheHub = refuseVersion.then(installFollowed).then(restartMachine)
+
+  // A joined machine follows the hub to its new release, and connects once
+  // its daemon restarts on it.
+  run aJoinedMachineFollowsTheHubTest =
+    init
+      .then(joins)
+      .then(restartHub(2))
+      .then(attempt)
+      .then(followsTheHub)
+      .then(connects)
+      .expect(st.link == Served(1) and st.running == 2 and invariants)
+
+  // A revocation between the hub's take of a member and its welcome
+  // refuses the link, sealed, which the machine records.
+  run aRevocationDuringAdmissionRefusesTheLinkTest =
+    init
+      .then(joins)
+      .then(attempt)
+      .then(take)
+      .then(revoke(1))
+      .then(stopLinks(1))
+      .then(register)
+      .then(recheck)
+      .expect(st.served == Set() and st.membership == Joined({ member: 1, revoked: true }))
+
+  // The hub's revocation of an earlier membership, arriving after a later
+  // join, leaves the later membership standing.
+  run aLateRevocationLeavesALaterMembershipTest =
+    init
+      .then(joins)
+      .then(revoke(1))
+      .then(stopLinks(1))
+      .then(attempt)
+      .then(leaves)
+      .then(joins)
+      .then(take)
+      .expect(st.membership == Joined({ member: 2, revoked: false }))
+
+  // A machine follows the hub back to an older release only where that
+  // release reads its state.
+  run aMachineFollowsTheHubBackOnlyWhereItReadsItsStateTest =
+    init
+      .then(joins)
+      .then(restartHub(3))
+      .then(attempt)
+      .then(followsTheHub)
+      .then(restartHub(2))
+      .then(attempt)
+      .then(followsTheHub)
+      .expect(st.running == 2)
+      .then(restartHub(1))
+      .then(attempt)
+      .then(refuseVersion)
+      .expect(st.follow == NoFollow and invariants)
+}
