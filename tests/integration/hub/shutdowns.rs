@@ -31,13 +31,10 @@ fn hosting(machine: Base) -> Base {
     machine
 }
 
-/// The space `id` that `machine` runs itself, among its workspaces or,
-/// with `chats`, its chats; none while it runs no such space.
-fn own(machine: &Base, id: &str, chats: bool) -> Option<Value> {
-    let listed = match chats {
-        true => machine.ok(&["list", "--chats"]),
-        false => machine.ok(&["list"]),
-    };
+/// The workspace `id` that `machine` runs itself; none while it runs no
+/// such workspace.
+fn own(machine: &Base, id: &str) -> Option<Value> {
+    let listed = machine.ok(&["list"]);
     (listed.as_array().unwrap().iter())
         .find(|space| space["id"] == id && space["machine"].is_null())
         .cloned()
@@ -100,9 +97,6 @@ fn a_machine_away_past_its_wait_has_a_space_with_something_to_do_continue_elsewh
     let (hub, mut laptop) = machines_with(&laptop);
     let repo = laptop.repo.to_str().unwrap().to_owned();
     let work = running(&laptop, &["start", &repo, "--branch", "work"], "work");
-    // A chat in the workspace's worktree goes with it.
-    let side = ["start", "--in", &work, "--mode", "chat"];
-    let side = running(&laptop, &side, "side");
     let idle = running(&laptop, &["start", &repo, "--branch", "idle"], "idle");
 
     shut_down(&mut laptop);
@@ -110,21 +104,18 @@ fn a_machine_away_past_its_wait_has_a_space_with_something_to_do_continue_elsewh
     alert(&hub, &work);
 
     // The hub, the only other machine, continues it under its ID and
-    // restores its agents.
-    for (id, chats) in [(&work, false), (&side, true)] {
-        wait_for("the space's agent running on the hub", || {
-            (own(&hub, id, chats).is_some() && runs_agent(&hub, id)).then_some(())
-        });
-    }
+    // restores its agent.
+    wait_for("the space's agent running on the hub", || {
+        (own(&hub, &work).is_some() && runs_agent(&hub, &work)).then_some(())
+    });
     // Back, the laptop retires its copies and keeps the space that had
     // nothing to do.
     laptop.restart();
-    wait_for("the laptop's copies retired", || {
-        let gone = |id, chats| own(&laptop, id, chats).is_none();
-        (gone(&work, false) && gone(&side, true)).then_some(())
+    wait_for("the laptop's copy retired", || {
+        own(&laptop, &work).is_none().then_some(())
     });
-    assert!(own(&laptop, &idle, false).is_some());
-    assert!(own(&hub, &idle, false).is_none());
+    assert!(own(&laptop, &idle).is_some());
+    assert!(own(&hub, &idle).is_none());
 }
 
 #[test]
@@ -145,6 +136,6 @@ fn a_machine_back_within_its_wait_keeps_every_space() {
             .any(|alert| alert["message"] == "Continue")
             .then_some(())
     });
-    assert!(own(&laptop, &work, false).is_some());
-    assert!(own(&hub, &work, false).is_none());
+    assert!(own(&laptop, &work).is_some());
+    assert!(own(&hub, &work).is_none());
 }

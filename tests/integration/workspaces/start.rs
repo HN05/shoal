@@ -1377,21 +1377,6 @@ fn open_hands_a_chat_in_a_checkout_to_a_desktop_app_there() {
 }
 
 #[test]
-fn open_hands_a_chat_in_a_worktree_to_a_desktop_app_there() {
-    let fixture = chat_opening_fixture();
-    let workspace = fixture.add("worker");
-    let worktree = fs::canonicalize(workspace["path"].as_str().unwrap()).unwrap();
-    let id = fixture.id("worker");
-    let start = [
-        "start", "--in", &id, "--mode", "chat", "--here", "--agent", "claude",
-    ];
-    let hand_offs = chat_hand_offs(&fixture, fixture.root.path(), &start);
-    for hand_off in hand_offs {
-        assert_eq!(hand_off, (worktree.clone(), repository_trust(&fixture)));
-    }
-}
-
-#[test]
 fn open_hands_a_chat_without_a_repository_to_a_desktop_app_in_root_dir() {
     let fixture = chat_opening_fixture();
     let start = [
@@ -3062,14 +3047,14 @@ fn start_takes_the_mode_an_issues_labels_name() {
     assert!(rows.contains("worker") && rows.contains("plan"), "{rows}");
     assert_eq!(started_in(), (true, false));
 
-    // In an existing workspace, the issue's mode starts a chat in its
-    // worktree, in the workspace's repository.
-    fixture.add("reader");
-    let reader = fixture.id("reader");
+    // Reading an existing workspace, the issue's mode starts a chat that
+    // reads its worktree.
+    fixture.add("read");
+    let read = fixture.id("read");
     let (output, rows) = fixture.pick_in(
         &fixture.repo,
         &[
-            "start", "--in", &reader, "--issue", "9", "--yes", "--agent", "pi", "--here",
+            "start", "--wait", "--read", &read, "--issue", "9", "--yes", "--agent", "pi", "--here",
         ],
         "",
         "",
