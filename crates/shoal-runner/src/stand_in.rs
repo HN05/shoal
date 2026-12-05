@@ -84,6 +84,7 @@ impl Fixture {
         let path = root.path().join("repo");
         let repository = Repository {
             id: "repo".into(),
+            number: 1.into(),
             source: path.display().to_string(),
             path,
             last_used: 1,

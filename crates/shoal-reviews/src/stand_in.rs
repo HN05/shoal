@@ -200,6 +200,7 @@ impl Fixture {
 fn repository(path: PathBuf, workspaces_dir: PathBuf) -> Repository {
     Repository {
         id: "repo".into(),
+        number: 1.into(),
         source: path.to_string_lossy().into_owned(),
         path,
         last_used: 1,

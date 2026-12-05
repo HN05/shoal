@@ -11,7 +11,7 @@ fn spaces() -> Result<Connection> {
     let db = migrated()?;
     db.execute_batch(
         "BEGIN;
-         INSERT INTO repositories(id,path,record) VALUES ('repo','/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
+         INSERT INTO repositories(id,number,path,record) VALUES ('repo',1,'/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('base','/base','api','ready','abc','/admin');
          INSERT INTO spaces(id,repository_id,record) VALUES ('base','repo','{\"name\":\"api\",\"created_at\":0}');

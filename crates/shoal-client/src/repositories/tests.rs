@@ -30,6 +30,7 @@ async fn a_contribution_hold_resumes_after_the_daemon_closes_the_registration() 
     let request: Request = protocol::read(&mut stream).await?;
     let repo = Repository {
         id: "r1".into(),
+        number: 1.into(),
         path: "/work/b/.checkout".into(),
         source: "https://forge.example/a/b".into(),
         last_used: 1,

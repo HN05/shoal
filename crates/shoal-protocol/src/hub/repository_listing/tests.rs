@@ -8,11 +8,11 @@ use super::*;
 fn an_entry_keeps_whether_this_machine_registers_it_across_the_wire() {
     let entries: Vec<RepositoryEntry> = serde_json::from_value(json!([
         {
-            "id": "web-here", "path": "/web", "source": "/web", "last_used": 0,
+            "id": "web-here", "number": 1, "path": "/web", "source": "/web", "last_used": 0,
             "workspaces_dir": "/shoal/web",
-            "elsewhere": [{"machine": "desk", "machine_id": "m-desk", "id": "web-desk", "name": "web"}],
+            "elsewhere": [{"machine": "desk", "machine_id": "m-desk", "id": "web-desk", "number": 1, "name": "web"}],
         },
-        {"elsewhere": [{"machine": "desk", "machine_id": "m-desk", "id": "api-desk", "name": "api"}]},
+        {"elsewhere": [{"machine": "desk", "machine_id": "m-desk", "id": "api-desk", "number": 2, "name": "api"}]},
     ]))
     .unwrap();
     let wire = crate::encoding::encode(&entries).unwrap();

@@ -5,6 +5,7 @@ use shoal_protocol::space_state::SpaceState;
 fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
     let repository = crate::model::Repository {
         id: "repo".into(),
+        number: 1.into(),
         path: "/repos/shoal".into(),
         source: "/repos/shoal".into(),
         last_used: 0,

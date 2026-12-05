@@ -59,7 +59,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 445;
+pub const SCHEMA_VERSION: i64 = 446;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -726,6 +726,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0445_space_reads.sql"),
         Some(Step::Fields(SPACE_READS_FIELDS)),
     ),
+    (
+        446,
+        include_str!("migrations/0446_repository_numbers.sql"),
+        None,
+    ),
 ];
 
 /// The workspace a chat ran in, which the records of a removed chat and of
@@ -803,7 +808,7 @@ const CONTROL_ANY_SPACE_FIELDS: &[FieldEdit] = &[
 /// The migrations that rebuild a table others reference.
 const REBUILDS: &[i64] = &[
     341, 344, 352, 353, 372, 383, 384, 386, 387, 401, 403, 406, 409, 410, 413, 416, 418, 419, 420,
-    445,
+    445, 446,
 ];
 
 /// The tables and views of other schemas that core's migrations make.

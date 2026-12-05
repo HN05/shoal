@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 use crate::forge::repo::remote_url::{RemoteUrl, source_name};
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
 
 /// What names a repository: the ID of a registered one, or the caller's
 /// argument, an ID, name, path or source, with a path resolved in its
@@ -35,7 +35,15 @@ impl Selector {
     }
 
     /// The path or URL a registration of the selected repository reads.
+    /// Digits select a registered repository by its number alone, even
+    /// where a directory has them as its name, so they name no source.
     pub fn source(&self) -> Result<&str> {
+        if RepositoryNumber::selects(self.value()) {
+            bail!(
+                "{} selects a repository by its number, not a path or URL to register",
+                self.value()
+            );
+        }
         match self {
             Self::Id(id) => bail!("repository ID {id} is not a path or URL to register"),
             Self::Value(value) => Ok(value),

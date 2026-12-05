@@ -102,3 +102,50 @@ async fn naming_refuses_a_selectors_shape() {
     let renamed = repositories.rename(registered.unwrap().id, "pr4".into());
     assert!(renamed.await.is_err());
 }
+
+#[tokio::test]
+async fn registering_a_repository_by_its_number_renames_it() {
+    let fixture = Fixture::new().await;
+    let repositories = &fixture.repositories;
+    let path = repository(fixture.root.path(), "app");
+    let registered = repositories.register(path.to_str().unwrap().into(), None, None);
+    let registered = registered.await.unwrap();
+
+    let renamed = repositories.register("1".into(), Some("web".into()), None);
+
+    let renamed = renamed.await.unwrap();
+    assert_eq!(renamed.id, registered.id);
+    assert_eq!(renamed.display_name(), "web");
+}
+
+#[tokio::test]
+async fn registering_a_number_no_repository_holds_is_refused() {
+    let fixture = Fixture::new().await;
+    let repositories = &fixture.repositories;
+    let path = repository(fixture.root.path(), "12");
+    let registered = repositories.register(path.to_str().unwrap().into(), None, None);
+    let registered = registered.await.unwrap();
+
+    let refused = repositories.register("12".into(), Some("web".into()), None);
+
+    let error = refused.await.unwrap_err();
+    assert!(
+        shoal_core::repository::NotRegistered::refused(&error),
+        "{error:#}"
+    );
+    let kept = repositories.list().await.unwrap();
+    assert_eq!(kept[0].display_name(), registered.display_name());
+}
+
+#[tokio::test]
+async fn each_registration_takes_the_smallest_number_free() {
+    let fixture = Fixture::new().await;
+    let repositories = &fixture.repositories;
+    let mut numbers = Vec::new();
+    for name in ["web", "app"] {
+        let path = repository(fixture.root.path(), name);
+        let registered = repositories.register(path.to_str().unwrap().into(), None, None);
+        numbers.push(registered.await.unwrap().number);
+    }
+    assert_eq!(numbers, [1, 2]);
+}

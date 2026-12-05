@@ -46,6 +46,13 @@ changes no record that refers to it. A selector keeps the caller's argument
 beside its canonical path. [Select a repository](../reference/repo.md#select-a-repository)
 says which match wins.
 
+### Numbers
+
+A repository's number selects it as briefly as a space's, since a name can
+be long to type. A selector made only of digits is always a number, so a
+name never is one, and no repository takes a name of digits or of a
+selector's shape.
+
 ## File access that waits
 
 ### Writing a new directory

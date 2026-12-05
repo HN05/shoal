@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail, ensure};
 use rusqlite::params;
 use shoal_core::{config, git, repository};
 use shoal_forge::repo::fork::ForkRequests;
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
 use shoal_protocol::{model::Repository, validate};
 use shoal_store as store;
 use uuid::Uuid;
@@ -87,15 +87,15 @@ impl Repositories {
         let repositories = self.list().await?;
         let origins = repository::Origins::default();
         let source = match repository::select_with(&repositories, &source, &origins).await {
-            Ok(existing)
-                if existing.id == source.value()
-                    || existing.source == source.value()
-                    || existing.display_name() == source.value() =>
-            {
-                existing.source.clone()
-            }
+            Ok(existing) if names_itself(existing, &source) => existing.source.clone(),
             Ok(_) => source.source()?.to_owned(),
-            Err(error) if repository::NotRegistered::refused(&error) => source.source()?.to_owned(),
+            // Digits select by number alone, so a number nothing holds names no path.
+            Err(error)
+                if repository::NotRegistered::refused(&error)
+                    && !RepositoryNumber::selects(source.value()) =>
+            {
+                source.source()?.to_owned()
+            }
             Err(error) => return Err(error),
         };
         if let Some(path) = &clone_path {
@@ -180,6 +180,7 @@ impl Repositories {
             .write(move |db| {
                 let repository = Repository {
                     id,
+                    number: store::free_repository_number(db)?,
                     path: PathBuf::from(&path),
                     source,
                     last_used: crate::records::next_use(&crate::records::all(db)?),
@@ -189,10 +190,11 @@ impl Repositories {
                     shared_url: None,
                 };
                 db.execute(
-                    "INSERT INTO repositories (id,path,contribution,record) VALUES (?1,?2,?3,?4)
-                        ON CONFLICT(path) DO NOTHING",
+                    "INSERT INTO repositories (id,number,path,contribution,record)
+                        VALUES (?1,?2,?3,?4,?5) ON CONFLICT(path) DO NOTHING",
                     params![
                         repository.id,
+                        repository.number,
                         path,
                         repository.contribution,
                         store::repository_record(&repository)
@@ -227,10 +229,22 @@ async fn contribution_fork(forges: &ForgeAccess, source: &str) -> Result<Option<
     fork.remote_like(source).map(Some)
 }
 
+/// Whether `selector` names `existing` itself, by its number, ID, source
+/// or name, rather than a checkout or origin that leads to it.
+fn names_itself(existing: &Repository, selector: &repository::Selector) -> bool {
+    let value = selector.value();
+    // Digits select by number alone, so a repository they select is the one they name.
+    RepositoryNumber::selects(value)
+        || existing.id == value
+        || existing.source == value
+        || existing.display_name() == value
+}
+
 /// The name to register `source` under when the one inferred from it would
 /// read as a number or a selector: that name with the smallest suffix no
-/// registered repository's name takes, as in `r12-1`, shortened to fit. A registration nobody
-/// named, such as a clone a start on another machine makes, still succeeds.
+/// registered repository's name takes, as in `r12-1`, shortened to fit. A
+/// registration nobody named, such as a clone a start on another machine
+/// makes, still succeeds.
 fn selectable_name(source: &str, repositories: &[Repository]) -> Option<String> {
     let inferred = shoal_forge_types::repo::remote_url::source_name(source);
     validate::repository_name_reads_as_name(inferred).err()?;

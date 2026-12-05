@@ -118,6 +118,7 @@ impl Fixture {
         std::fs::create_dir_all(&path).unwrap();
         let repository = Repository {
             id: name.into(),
+            number: 1.into(),
             path: path.clone(),
             source: path.display().to_string(),
             last_used: 1,

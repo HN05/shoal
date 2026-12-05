@@ -41,6 +41,7 @@ fn forge_urls_match_transports_and_reject_other_repositories() {
 async fn issue_urls_select_exactly_one_registered_repository() {
     let repo = |id: &str, source: &str| Repository {
         id: id.into(),
+        number: 1.into(),
         path: format!("/nonexistent/{id}").into(),
         source: source.into(),
         last_used: 0,

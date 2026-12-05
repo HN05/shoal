@@ -241,7 +241,7 @@ fn a_launch_trusts_each_added_directory_its_repository_does_not_cover() {
         root.join("tmp"),
     );
     let repository: Repository = serde_json::from_value(json!({
-        "id": "r", "path": checkout, "source": checkout, "last_used": 0,
+        "id": "r", "path": checkout, "source": checkout, "number": 1, "last_used": 0,
         "workspaces_dir": workspaces,
     }))
     .unwrap();
@@ -285,7 +285,7 @@ fn a_launch_keeps_its_config_for_each_repository_whose_workspaces_it_trusts() {
     let repository = |id: &str, workspaces: &Path| -> Repository {
         serde_json::from_value(json!({
             "id": id, "path": workspaces.join("checkout"), "source": id,
-            "last_used": 0, "workspaces_dir": workspaces,
+            "number": 1, "last_used": 0, "workspaces_dir": workspaces,
         }))
         .unwrap()
     };

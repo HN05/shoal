@@ -22,17 +22,20 @@ use crate::executions::{ExecutionRecord, StoredExecution};
 use crate::records::Json;
 use crate::{made_for_column, narrowing_column};
 
-/// Record `repository`, unless a repository of its ID is recorded.
+/// Record `repository`, unless a repository of its ID is recorded, under
+/// the smallest number free in place of the record's.
 pub fn repository(db: &Connection, repository: &Repository) -> Result<()> {
+    let number = crate::free_repository_number(db)?;
     db.execute(
-        "INSERT INTO repositories(id,path,name,contribution,record) VALUES (?1,?2,?3,?4,?5)
-            ON CONFLICT(id) DO NOTHING",
+        "INSERT INTO repositories(id,number,path,name,contribution,record)
+            VALUES (?1,?6,?2,?3,?4,?5) ON CONFLICT(id) DO NOTHING",
         params![
             repository.id,
             repository.path.to_str(),
             repository.name,
             repository.contribution,
             crate::repository_record(repository),
+            number,
         ],
     )?;
     Ok(())

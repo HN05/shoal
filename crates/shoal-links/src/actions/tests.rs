@@ -35,7 +35,7 @@ async fn a_merge_naming_no_method_takes_the_configured_one() {
         "id": "repo",
         "path": root.path(),
         "source": root.path(),
-        "last_used": 0,
+        "number": 1, "last_used": 0,
         "workspaces_dir": root.path(),
     }))
     .unwrap();

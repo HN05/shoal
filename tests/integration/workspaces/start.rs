@@ -3962,10 +3962,9 @@ fn an_issue_start_refuses_a_workspace_that_cannot_reopen_before_prompting() {
 #[test]
 fn a_copy_takes_a_numeric_repository_beside_a_branch() {
     let fixture = Fixture::new();
-    fixture.ok(&["repo", "rename", fixture.repo.to_str().unwrap(), "007"]);
     let source = fixture.add("source");
     let id = source["id"].as_str().unwrap();
-    let copy = fixture.ok(&["create", "007", "--copy", id, "--branch", "new"]);
+    let copy = fixture.ok(&["create", "1", "--copy", id, "--branch", "new"]);
     assert_eq!(copy["branch"], "new");
 }
 

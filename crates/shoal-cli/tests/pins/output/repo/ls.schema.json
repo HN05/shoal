@@ -24,6 +24,9 @@
             "null"
           ]
         },
+        "number": {
+          "$ref": "#/$defs/RepositoryNumber"
+        },
         "path": {
           "type": "string"
         },
@@ -56,6 +59,9 @@
         "name": {
           "type": "string"
         },
+        "number": {
+          "$ref": "#/$defs/RepositoryNumber"
+        },
         "origin": {
           "type": [
             "string",
@@ -76,12 +82,18 @@
         "machine",
         "machine_id",
         "id",
+        "number",
         "name"
       ],
       "type": "object"
     },
     "RepositoryId": {
       "type": "string"
+    },
+    "RepositoryNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

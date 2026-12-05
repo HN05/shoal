@@ -256,14 +256,6 @@ CREATE TABLE "resource_leases" (
     FOREIGN KEY(scope,pool) REFERENCES resource_pools(scope,name)
 );
 
-CREATE TABLE "repositories" (
-    id TEXT PRIMARY KEY,
-    path TEXT NOT NULL UNIQUE,
-    name TEXT,
-    contribution INTEGER NOT NULL DEFAULT 0 CHECK(contribution IN (0,1)),
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
 CREATE TABLE repository_operations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     subject TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
@@ -340,6 +332,15 @@ CREATE TABLE space_reads (
     PRIMARY KEY(reader_id, read_id)
 );
 
+CREATE TABLE "repositories" (
+    id TEXT PRIMARY KEY,
+    number INTEGER NOT NULL UNIQUE,
+    path TEXT NOT NULL UNIQUE,
+    name TEXT,
+    contribution INTEGER NOT NULL DEFAULT 0 CHECK(contribution IN (0,1)),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
 
 CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);
@@ -395,8 +396,6 @@ CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
 
 CREATE INDEX resource_lease_acquirers ON resource_leases(acquirer_id);
 
-CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
-
 CREATE INDEX repository_operations_subjects ON repository_operations(subject, kind);
 
 CREATE INDEX repository_operations_ages ON repository_operations(created_at);
@@ -420,6 +419,8 @@ CREATE INDEX log_block_kinds_by_kind ON log_block_kinds(kind, block);
 CREATE INDEX space_reads_read ON space_reads(read_id);
 
 CREATE INDEX spaces_repository ON spaces(repository_id);
+
+CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

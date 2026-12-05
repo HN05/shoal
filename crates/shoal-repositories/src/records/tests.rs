@@ -1,3 +1,4 @@
+use shoal_core::repository::Selector;
 use shoal_core::test_support::{git, repository};
 
 use crate::stand_in::Fixture;
@@ -44,4 +45,19 @@ async fn a_contribution_that_becomes_shared_is_no_longer_removed_on_its_own() {
         .await
         .unwrap();
     assert!(!shared.contribution);
+}
+
+#[tokio::test]
+async fn sharing_a_numbered_repository_checks_it_rather_than_a_directory_named_by_the_number() {
+    let fixture = Fixture::new().await;
+    let unshareable = repository(fixture.root.path(), "1");
+    let selector = Selector::Path {
+        value: "1".into(),
+        path: unshareable,
+    };
+    fixture
+        .repositories
+        .ensure_shareable(&selector)
+        .await
+        .unwrap();
 }

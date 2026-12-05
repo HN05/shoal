@@ -3,6 +3,7 @@ use super::*;
 fn repository(id: &str) -> Repository {
     Repository {
         id: id.into(),
+        number: 1.into(),
         path: format!("/work/{id}/.checkout").into(),
         source: format!("https://forge.example/{id}"),
         last_used: 0,

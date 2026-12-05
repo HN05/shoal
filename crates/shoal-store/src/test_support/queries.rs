@@ -30,7 +30,7 @@ fn add_owners(db: &Connection, start: i64, end: i64) -> Result<()> {
     for n in start..end {
         let owner = format!("owner-{n}");
         db.execute(
-            "INSERT INTO repositories(id,path,record) VALUES (?1,?1,'{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}')",
+            "INSERT INTO repositories(id,number,path,record) VALUES (?1,(SELECT COALESCE(MAX(number),0)+1 FROM repositories),?1,'{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}')",
             [&owner],
         )?;
         db.execute(

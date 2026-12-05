@@ -21,3 +21,8 @@ fn a_repository_name_refuses_a_selectors_shape() {
     assert!(repository_name("shoal").is_ok());
     assert!(repository_name("r12").is_err());
 }
+
+#[test]
+fn a_repository_name_refuses_digits_alone() {
+    assert!(repository_name("2048").is_err());
+}

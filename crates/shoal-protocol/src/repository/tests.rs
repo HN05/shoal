@@ -25,3 +25,19 @@ fn a_selector_keeps_its_wire_forms_and_spells_an_id_apart() {
     ));
     assert!(matches!(read(wire(&path)), Selector::Path { .. }));
 }
+
+#[test]
+fn digits_name_no_source_even_as_a_directory_s_name() {
+    let path = Selector::Path {
+        value: "12".into(),
+        path: "/work/12".into(),
+    };
+    for selector in [Selector::Value("12".into()), path] {
+        assert!(selector.source().is_err(), "{selector:?}");
+    }
+    let path = Selector::Path {
+        value: "./12".into(),
+        path: "/work/12".into(),
+    };
+    assert_eq!(path.source().unwrap(), "/work/12");
+}

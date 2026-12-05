@@ -3,12 +3,14 @@ use super::Execution;
 use crate::forge::repo::remote_url::source_name;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Repository {
     pub id: RepositoryId,
+    /// The number that selects it, as `shoal repo ls` shows.
+    pub number: RepositoryNumber,
     pub path: PathBuf,
     pub source: String,
     /// Monotonic usage counter; higher means more recently used.

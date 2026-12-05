@@ -78,20 +78,18 @@ pub(in crate::cli::commands) async fn offer_registration(
 }
 
 /// Offer to register an explicit checkout or URL that matches no registered
-/// repository, so the command can continue with the new registration. An
-/// ID names a registered repository, so it is never offered.
+/// repository, so the command can continue with the new registration.
 pub(in crate::cli::commands) async fn offer_unregistered(
     ctx: &Context,
     selector: &repository::Selector,
 ) -> Result<Option<Repository>> {
-    let id = matches!(selector, repository::Selector::Id(_));
-    if !ctx.interactive() || id || !repository::registrable(selector.source()?) {
+    let Some(source) = repository::registrable(selector).filter(|_| ctx.interactive()) else {
         return Ok(None);
-    }
+    };
     let repos = crate::client::repositories::list(&ctx.paths).await?;
     match repository::select(&repos, selector).await {
         Err(error) if repository::NotRegistered::refused(&error) => {
-            match offer_registration(ctx, selector.source()?).await? {
+            match offer_registration(ctx, source).await? {
                 Some(repo) => Ok(Some(repo)),
                 None => Err(error),
             }

@@ -18,6 +18,7 @@ use crate::{
     model::Repository,
     refusal::{Reason, Refusal},
 };
+use shoal_ids::repository_ids::RepositoryNumber;
 pub use shoal_protocol::repository::*;
 
 /// Local checkouts use origin; clones retain their original source URL even
@@ -116,6 +117,9 @@ pub async fn select_with<'a>(
     origins: &Origins,
 ) -> Result<&'a Repository> {
     let selector = selector.into();
+    if RepositoryNumber::selects(selector.value()) {
+        return by_number(repositories, selector.value());
+    }
     if let Selector::Id(id) = &selector {
         return repositories
             .iter()
@@ -189,6 +193,23 @@ pub async fn select_with<'a>(
     Err(Refusal::because(Reason::NotFound, unregistered).into())
 }
 
+/// The registered repository whose number `selector`, made only of digits,
+/// is. A miss refuses as [`NotRegistered`], so callers can still look for
+/// the number on other machines.
+fn by_number<'a>(repositories: &'a [Repository], selector: &str) -> Result<&'a Repository> {
+    let number = selector.parse::<RepositoryNumber>().ok();
+    (repositories.iter())
+        .find(|repo| Some(repo.number) == number)
+        .ok_or_else(|| {
+            let unregistered = NotRegistered {
+                value: selector.to_owned(),
+                path: None,
+                item: None,
+            };
+            Refusal::because(Reason::NotFound, unregistered).into()
+        })
+}
+
 /// No registered repository matches the selector.
 #[derive(Debug)]
 pub struct NotRegistered {
@@ -211,6 +232,13 @@ impl std::fmt::Display for NotRegistered {
                 f,
                 "{} is {}, not a repository; {item}",
                 self.value, item.kind
+            );
+        }
+        if RepositoryNumber::selects(&self.value) {
+            return write!(
+                f,
+                "no registered repository has the number {}; see shoal repo ls",
+                self.value
             );
         }
         write!(f, "repository is not registered: {}", self.value)?;
@@ -272,12 +300,16 @@ impl std::fmt::Display for ItemOf {
 
 impl std::error::Error for NotRegistered {}
 
-/// A local checkout or clone URL that registration can accept, which an
-/// item's URL is not. An item's URL ends in its number, so no repository URL
-/// is taken for one, as a GitLab group named `tree` would be for a branch.
-pub fn registrable(selector: &str) -> bool {
-    Path::new(selector).exists()
-        || RemoteUrl::parse(selector).is_some() && selector.parse::<ItemRef>().is_err()
+/// The local checkout or clone URL `selector` names that registration can
+/// accept, if any. An ID names a registered repository and digits select by
+/// number alone, so neither names one. An item's URL ends in its number, so
+/// no repository URL is taken for one, as a GitLab group named `tree` would
+/// be for a branch.
+pub fn registrable(selector: &Selector) -> Option<&str> {
+    let source = selector.source().ok()?;
+    let accepted = Path::new(source).exists()
+        || RemoteUrl::parse(source).is_some() && source.parse::<ItemRef>().is_err();
+    accepted.then_some(source)
 }
 
 /// The registered repository with the remote identity of `source`, reading

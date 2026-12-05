@@ -4,7 +4,7 @@ use super::*;
 
 fn desks() -> RepositoryElsewhere {
     serde_json::from_value(json!({
-        "machine": "desk", "machine_id": "m-desk", "id": "r-desk", "name": "web",
+        "machine": "desk", "machine_id": "m-desk", "id": "r-desk", "number": 1, "name": "web",
         "origin": "forge/web",
     }))
     .unwrap()

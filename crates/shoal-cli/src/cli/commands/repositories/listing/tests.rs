@@ -1,11 +1,15 @@
+use std::path::Path;
+
 use serde_json::json;
-use shoal_protocol::{hub::repository_listing::RepositoryElsewhere, model::Repository};
+use shoal_protocol::{
+    hub::repository_listing::RepositoryElsewhere, model::Repository, test_support,
+};
 
 use super::*;
 
 fn local(shared: bool) -> Repository {
     serde_json::from_value(json!({
-        "id": "web-here", "path": "/web", "source": "https://forge.test/team/web",
+        "id": "web-here", "number": 4, "path": "/web", "source": "https://forge.test/team/web",
         "last_used": 0, "name": "web", "workspaces_dir": "/shoal/web",
         "shared_url": shared.then_some("https://forge.test/team/web"),
     }))
@@ -15,14 +19,34 @@ fn local(shared: bool) -> Repository {
 fn other(machine: &str, shared: bool) -> RepositoryElsewhere {
     serde_json::from_value(json!({
         "machine": machine, "machine_id": machine, "id": format!("{machine}-web"),
-        "name": "web", "origin": "forge.test/team/web",
+        "number": 7, "name": "web", "origin": "forge.test/team/web",
         "url": "https://forge.test/team/web", "shared": shared,
     }))
     .unwrap()
 }
 
 fn shown(entry: Entry) -> String {
-    row(&entry, "fedora", Palette::stdout(true))
+    rows(&[entry], "fedora", Palette::stdout(true)).remove(0)
+}
+
+fn here(repository: Repository) -> Entry {
+    Entry {
+        here: Some(repository),
+        elsewhere: Vec::new(),
+    }
+}
+
+#[test]
+fn each_repository_here_leads_with_its_number() {
+    let mut web = test_support::repository("web", Path::new("/src/web"));
+    web.number = 12.into();
+    let mut app = test_support::repository("app", Path::new("/src/app"));
+    app.number = 3.into();
+    app.shared_url = Some("https://example.test/app.git".into());
+
+    let rows = rows(&[here(web), here(app)], "fedora", Palette::stdout(true));
+
+    assert_eq!(rows, ["12  web  /src/web", "3   app  /src/app  shared"]);
 }
 
 #[test]
@@ -33,17 +57,16 @@ fn a_repository_several_machines_register_names_them_this_machine_first() {
     };
     assert_eq!(
         shown(entry),
-        "web  https://forge.test/team/web  on fedora, desk, laptop  shared"
+        "4  web  https://forge.test/team/web  on fedora, desk, laptop  shared"
     );
 }
 
 #[test]
 fn a_repository_only_this_machine_registers_names_no_machine() {
-    let entry = Entry {
-        here: Some(local(false)),
-        elsewhere: Vec::new(),
-    };
-    assert_eq!(shown(entry), "web  https://forge.test/team/web");
+    assert_eq!(
+        shown(here(local(false))),
+        "4  web  https://forge.test/team/web"
+    );
 }
 
 #[test]

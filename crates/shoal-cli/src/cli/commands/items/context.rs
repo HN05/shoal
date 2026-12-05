@@ -152,11 +152,15 @@ pub(in crate::cli::commands) async fn select_open_context(
     repo: Option<String>,
     acting: &Acting,
 ) -> Result<RepoTarget> {
-    if space.is_none()
-        && let Some(target) = registered_target(ctx, repo.as_deref()).await?
-    {
-        return Ok(target);
-    }
+    // The space a command names opens the issue, so a registered repository
+    // is only its origin there.
+    let repo = match space {
+        Some(_) => forge_repository(ctx, repo).await?,
+        None => match registered_target(ctx, repo.as_deref()).await? {
+            Some(target) => return Ok(target),
+            None => repo,
+        },
+    };
     // Refuse a bad repository before the picker asks for anything.
     repo.as_deref().map(ForgeRepo::check_named).transpose()?;
     if space.is_none() && named_by_url(repo.as_deref()) && current_context(ctx).await?.is_none() {
@@ -192,29 +196,57 @@ async fn in_chat_outside_repositories(ctx: &Context) -> Result<bool> {
     Ok(space.is_some_and(|space| space.worktree().is_none() && space.repository_id().is_none()))
 }
 
-/// The checkout of the registered repository `repo` names, where the user's
-/// command, or a chat's without a repository, acts without a workspace; a
-/// workspace process acts only through its own. It also names the
-/// repository by its `origin`, so an item's, run's or workflow's URL of
-/// another one is refused rather than followed; without an `origin` it has
-/// no forge to act on.
+/// The registered repository `repo` names, by its number, name or path,
+/// which the target names by its `origin`, so an item's, run's or
+/// workflow's URL of another one is refused rather than followed; without
+/// an `origin` it has no forge to act on. The user's command, or a chat's
+/// without a repository, acts in its checkout without a workspace; a
+/// workspace process acts only through its own space and reaches the
+/// repository from there, as the daemon permits.
 async fn registered_target(ctx: &Context, repo: Option<&str>) -> Result<Option<RepoTarget>> {
     let Some(named) = repo else {
         return Ok(None);
     };
-    if ctx.inherits_scope() && !in_chat_outside_repositories(ctx).await? {
+    let Some((checkout, origin)) = registered_origin(ctx, named).await? else {
         return Ok(None);
-    }
+    };
+    let context = match acts_in_checkouts(ctx).await? {
+        true => Some(ItemContext::Checkout(checkout.id)),
+        false => current_context(ctx).await?,
+    };
+    Ok(Some(RepoTarget {
+        repository: Some(origin),
+        context,
+    }))
+}
+
+/// `repo`, with the origin of the registered repository it names in its
+/// place, since only the origin names that repository to its forge.
+async fn forge_repository(ctx: &Context, repo: Option<String>) -> Result<Option<String>> {
+    let Some(named) = repo else {
+        return Ok(None);
+    };
+    let origin = registered_origin(ctx, &named).await?;
+    Ok(Some(origin.map_or(named, |(_, origin)| origin)))
+}
+
+/// The registered repository `named` names, with its origin; without one
+/// it has no forge to act on.
+async fn registered_origin(ctx: &Context, named: &str) -> Result<Option<(Repository, String)>> {
     let Some(checkout) = registered(ctx, named).await? else {
         return Ok(None);
     };
     let origin = repository::remote_url_from_path(&checkout.path).await?;
     let origin = origin
         .with_context(|| format!("{named} has no origin remote, so it has no forge to act on"))?;
-    Ok(Some(RepoTarget {
-        repository: Some(origin),
-        context: Some(ItemContext::Checkout(checkout.id)),
-    }))
+    Ok(Some((checkout, origin)))
+}
+
+/// Whether this command acts in a registered repository's checkout without
+/// a workspace, which only the user's command, or a chat's without a
+/// repository, does.
+async fn acts_in_checkouts(ctx: &Context) -> Result<bool> {
+    Ok(!ctx.inherits_scope() || in_chat_outside_repositories(ctx).await?)
 }
 
 /// The chat this runs in, which a chat in a workspace's worktree is, else

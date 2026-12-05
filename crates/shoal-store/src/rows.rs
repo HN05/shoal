@@ -6,6 +6,7 @@ use rusqlite::Row;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::numbers::PullNumber;
+use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::model::{Base, Checkout, Head, MadeFor, Repository, StartingCommit, Workspace};
 use shoal_refs::CommitId;
 
@@ -76,12 +77,13 @@ pub fn repository_record(repository: &Repository) -> Json<RepositoryRecord> {
     })
 }
 
-pub const REPOSITORY_COLUMNS: &str = "id,path,name,contribution,record";
+pub const REPOSITORY_COLUMNS: &str = "id,number,path,name,contribution,record";
 
 pub fn repository(row: &Row<'_>) -> rusqlite::Result<Repository> {
     let stored = row.get::<_, Json<RepositoryRecord>>("record")?.into_inner();
     Ok(Repository {
         id: row.get("id")?,
+        number: row.get("number")?,
         path: PathBuf::from(row.get::<_, String>("path")?),
         source: stored.source,
         last_used: stored.last_used,
@@ -90,6 +92,17 @@ pub fn repository(row: &Row<'_>) -> rusqlite::Result<Repository> {
         contribution: row.get("contribution")?,
         shared_url: stored.shared_url,
     })
+}
+
+/// The smallest number no registered repository holds, which a repository
+/// registered next takes until its hub numbers it.
+pub fn free_repository_number(db: &rusqlite::Connection) -> rusqlite::Result<RepositoryNumber> {
+    db.query_row(
+        "SELECT MIN(n) FROM (SELECT 1 AS n UNION ALL SELECT number+1 FROM repositories)
+            WHERE n NOT IN (SELECT number FROM repositories)",
+        [],
+        |row| row.get(0),
+    )
 }
 
 /// Every registered repository, the most recently used first.

@@ -106,6 +106,7 @@ async fn a_repository_registered_here_measures_the_capacity_again() {
     daemon.register(Registered {
         repository: Repository {
             id: "lone".into(),
+            number: 1.into(),
             path: root.path().join("lone"),
             source: "https://example.com/owner/lone".into(),
             last_used: 0,

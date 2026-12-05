@@ -23,38 +23,55 @@ pub(super) async fn list(ctx: &CommandContext<RepoLsArgs>) -> Result<i32> {
     }
     let here = listing.machine.as_deref().unwrap_or("this machine");
     ctx.show(listing.entries, |entries| {
-        let palette = Palette::stdout(ctx.json);
-        for entry in entries {
-            outln!("{}", row(entry, here, palette));
+        for row in rows(entries, here, Palette::stdout(ctx.json)) {
+            outln!("{row}");
         }
     })?;
     Ok(0)
 }
 
-/// `entry`'s row: its name and source, the machines that register it,
-/// `here` first, where another machine does, and whether it is shared.
-fn row(entry: &Entry, here: &str, palette: Palette) -> String {
-    let mut row = label(entry, palette);
-    if let Some(machines) = machines(entry, here) {
-        row = format!("{row}  {}", palette.paint(Style::Muted, machines));
-    }
-    if shared(entry) {
-        row = format!("{row}  {}", palette.paint(Style::Muted, "shared"));
-    }
-    row
+/// A row for each of `entries`: its number, its name and source, the
+/// machines that register it, `here` first, where another machine does,
+/// and whether it is shared.
+fn rows(entries: &[Entry], here: &str, palette: Palette) -> Vec<String> {
+    let rows = (entries.iter()).map(|entry| {
+        let (name, source) = label(entry);
+        let shared = match shared(entry) {
+            true => "shared".to_owned(),
+            false => String::new(),
+        };
+        [
+            (number(entry), Some(Style::Muted)),
+            (name, Some(Style::Heading)),
+            (source, Some(Style::Muted)),
+            (
+                machines(entry, here).unwrap_or_default(),
+                Some(Style::Muted),
+            ),
+            (shared, Some(Style::Muted)),
+        ]
+    });
+    ui::aligned(rows.collect(), palette)
+}
+
+/// The number of `entry`'s registration here; none where only other
+/// machines register it.
+fn number(entry: &Entry) -> String {
+    (entry.here.as_ref())
+        .map(|repository| repository.number.to_string())
+        .unwrap_or_default()
 }
 
 /// The name and source of `entry`'s registration here, or else of another
 /// machine's.
-fn label(entry: &Entry, palette: Palette) -> String {
+fn label(entry: &Entry) -> (String, String) {
     match (&entry.here, entry.elsewhere.first()) {
-        (Some(repository), _) => ui::repository_label(repository, palette),
-        (None, Some(other)) => format!(
-            "{}  {}",
-            palette.paint(Style::Heading, other.name()),
-            palette.paint(Style::Muted, other.source()),
+        (Some(repository), _) => (
+            repository.display_name().to_owned(),
+            repository.source.clone(),
         ),
-        (None, None) => String::new(),
+        (None, Some(other)) => (other.name().to_owned(), other.source().to_owned()),
+        (None, None) => Default::default(),
     }
 }
 

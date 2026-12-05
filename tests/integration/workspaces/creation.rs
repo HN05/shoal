@@ -2598,9 +2598,7 @@ fn create_inside_a_workspace_makes_a_child_and_reopens_it() {
 #[test]
 fn create_takes_a_numeric_repository_beside_a_branch() {
     let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
-    fixture.ok(&["repo", "rename", fixture.repo.to_str().unwrap(), "123"]);
-
-    let created = fixture.ok(&["create", "123", "--branch", "fix"]);
+    let created = fixture.ok(&["create", "1", "--branch", "fix"]);
 
     assert_eq!(created["branch"], "fix");
 }

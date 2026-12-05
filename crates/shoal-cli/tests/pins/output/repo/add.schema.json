@@ -2,6 +2,11 @@
   "$defs": {
     "RepositoryId": {
       "type": "string"
+    },
+    "RepositoryNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -22,6 +27,9 @@
         "null"
       ]
     },
+    "number": {
+      "$ref": "#/$defs/RepositoryNumber"
+    },
     "path": {
       "type": "string"
     },
@@ -40,6 +48,7 @@
   },
   "required": [
     "id",
+    "number",
     "path",
     "source",
     "last_used",

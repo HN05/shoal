@@ -597,6 +597,7 @@ fn issue(title: &str) -> crate::model::LinkedItem {
 fn repository(id: &str, source: &str) -> Repository {
     Repository {
         id: id.into(),
+        number: 1.into(),
         path: source.into(),
         source: source.into(),
         last_used: 0,
