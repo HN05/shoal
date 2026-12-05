@@ -1,0 +1,542 @@
+# The `libc` uses that `scripts/check_libc.py` accepts. AGENTS.md, under
+# Code, states the rule: make system calls through `rustix`, and use `libc`
+# only for what `rustix` does not offer. An entry names a file and the `libc`
+# item it uses, a call, type or constant alike. The check fails on an entry
+# whose file uses no such item.
+
+# Uses that stay on `libc`, each with what `rustix` lacks.
+[kept]
+"crates/shoal-cli/src/cli/ui/prompt.rs SIG_DFL" = "rustix sets no signal dispositions"
+"crates/shoal-cli/src/cli/ui/prompt.rs sigaction" = "rustix sets no signal dispositions"
+"crates/shoal-cli/src/cli/ui/prompt.rs sigemptyset" = "the empty mask of a `sigaction`, which rustix does not build"
+"crates/shoal-cli/src/cli/ui/prompt.rs SIGINT" = "the signal whose disposition it sets, which rustix's `Signal` cannot pass to `sigaction`"
+"crates/shoal-core/src/execution/terminal.rs SIG_BLOCK" = "rustix changes no signal masks"
+"crates/shoal-core/src/execution/terminal.rs SIG_IGN" = "rustix sets no signal dispositions"
+"crates/shoal-core/src/execution/terminal.rs SIG_SETMASK" = "rustix changes no signal masks"
+"crates/shoal-core/src/execution/terminal.rs sigaddset" = "rustix changes no signal masks"
+"crates/shoal-core/src/execution/terminal.rs sigemptyset" = "rustix changes no signal masks"
+"crates/shoal-core/src/execution/terminal.rs sighandler_t" = "rustix sets no signal dispositions"
+"crates/shoal-core/src/execution/terminal.rs signal" = "rustix sets no signal dispositions"
+"crates/shoal-core/src/execution/terminal.rs sigprocmask" = "rustix changes no signal masks"
+"crates/shoal-core/src/execution/terminal.rs sigset_t" = "rustix changes no signal masks"
+"crates/shoal-core/src/execution/terminal.rs SIGTTOU" = "the signal it ignores and blocks, which rustix's `Signal` cannot pass to `signal` or a mask"
+"crates/shoal-core/src/fsutil/copy.rs clonefile" = "rustix has no macOS `clonefile`"
+"crates/shoal-core/src/fsutil/home.rs getpwuid_r" = "rustix has no user database reads"
+"crates/shoal-core/src/fsutil/home.rs passwd" = "rustix has no user database reads"
+"crates/shoal-core/src/fsutil/subvolume.rs _IOW" = "the btrfs ioctl numbers, which rustix does not define"
+"crates/shoal-core/src/fsutil/subvolume.rs _IOWR" = "the btrfs ioctl numbers, which rustix does not define"
+"crates/shoal-core/src/fsutil/subvolume.rs Ioctl" = "the btrfs ioctl numbers, which rustix does not define"
+"crates/shoal-core/src/process/directories.rs proc_bsdshortinfo" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/directories.rs PROC_PIDT_SHORTBSDINFO" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/directories.rs PROC_PIDVNODEPATHINFO" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/directories.rs proc_vnodepathinfo" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/identity/macos.rs _SC_ARG_MAX" = "the size of `KERN_PROCARGS2`'s buffer: rustix's `param` has no `ARG_MAX`"
+"crates/shoal-core/src/process/identity/macos.rs c_char" = "a parameter of `devname`, which rustix has no wrapper for"
+"crates/shoal-core/src/process/identity/macos.rs c_int" = "a parameter of `devname`, which rustix has no wrapper for"
+"crates/shoal-core/src/process/identity/macos.rs CTL_KERN" = "rustix has no `sysctl`"
+"crates/shoal-core/src/process/identity/macos.rs dev_t" = "a parameter of `devname`, which rustix has no wrapper for"
+"crates/shoal-core/src/process/identity/macos.rs ENOENT" = "an error the `proc_*` reads report, which rustix does not make"
+"crates/shoal-core/src/process/identity/macos.rs EPERM" = "an error the `proc_*` reads report, which rustix does not make"
+"crates/shoal-core/src/process/identity/macos.rs ESRCH" = "an error the `proc_*` reads report, which rustix does not make"
+"crates/shoal-core/src/process/identity/macos.rs KERN_PROC" = "rustix has no `sysctl`"
+"crates/shoal-core/src/process/identity/macos.rs KERN_PROC_PID" = "rustix has no `sysctl`"
+"crates/shoal-core/src/process/identity/macos.rs KERN_PROCARGS2" = "rustix has no `sysctl`"
+"crates/shoal-core/src/process/identity/macos.rs mode_t" = "a parameter of `devname`, which rustix has no wrapper for"
+"crates/shoal-core/src/process/identity/macos.rs pid_t" = "the element of `proc_listpids`'s buffer, which rustix's `Pid` does not lay out"
+"crates/shoal-core/src/process/identity/macos.rs proc_bsdinfo" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/identity/macos.rs proc_bsdshortinfo" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/identity/macos.rs proc_listpids" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/identity/macos.rs proc_pidinfo" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/identity/macos.rs proc_pidpath" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/identity/macos.rs PROC_PIDPATHINFO_MAXSIZE" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/identity/macos.rs PROC_PIDT_SHORTBSDINFO" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/identity/macos.rs PROC_PIDVNODEPATHINFO" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/identity/macos.rs proc_vnodepathinfo" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/identity/macos.rs S_IFCHR" = "the kind of device `devname` names, which rustix has no wrapper for"
+"crates/shoal-core/src/process/identity/macos.rs sysconf" = "the size of `KERN_PROCARGS2`'s buffer: rustix's `param` has no `ARG_MAX`"
+"crates/shoal-core/src/process/identity/macos.rs sysctl" = "rustix has no `sysctl`"
+"crates/shoal-core/src/process/identity/macos.rs sysctlbyname" = "rustix has no `sysctl`"
+"crates/shoal-core/src/process/identity/macos/tests.rs EACCES" = "an error the `proc_*` reads report, which rustix does not make"
+"crates/shoal-core/src/process/identity/macos/tests.rs ENOENT" = "an error the `proc_*` reads report, which rustix does not make"
+"crates/shoal-core/src/process/identity/macos/tests.rs EPERM" = "an error the `proc_*` reads report, which rustix does not make"
+"crates/shoal-core/src/process/identity/macos/tests.rs ESRCH" = "an error the `proc_*` reads report, which rustix does not make"
+"crates/shoal-core/src/process/identity/macos/tests.rs proc_bsdinfo" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/identity/tests.rs proc_pidpath" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/identity/tests.rs PROC_PIDPATHINFO_MAXSIZE" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/load/cpu.rs CPU_STATE_IDLE" = "rustix has no Mach `host_statistics`"
+"crates/shoal-core/src/process/load/cpu.rs CPU_STATE_NICE" = "rustix has no Mach `host_statistics`"
+"crates/shoal-core/src/process/load/cpu.rs HOST_CPU_LOAD_INFO" = "rustix has no Mach `host_statistics`"
+"crates/shoal-core/src/process/load/cpu.rs host_cpu_load_info" = "rustix has no Mach `host_statistics`"
+"crates/shoal-core/src/process/load/cpu.rs HOST_CPU_LOAD_INFO_COUNT" = "rustix has no Mach `host_statistics`"
+"crates/shoal-core/src/process/load/cpu.rs host_statistics" = "rustix has no Mach `host_statistics`"
+"crates/shoal-core/src/process/load/cpu.rs KERN_SUCCESS" = "rustix has no Mach `host_statistics`"
+"crates/shoal-core/src/process/load/cpu.rs mach_host_self" = "rustix has no Mach `host_statistics`"
+"crates/shoal-core/src/process/load/cpu.rs mach_port_t" = "rustix has no Mach `host_statistics`"
+"crates/shoal-core/src/process/load/memory.rs c_int" = "the value `sysctlbyname` reads, as rustix has no `sysctl`"
+"crates/shoal-core/src/process/load/memory.rs sysctlbyname" = "rustix has no `sysctl`"
+"crates/shoal-core/src/process/machine.rs gethostuuid" = "rustix has no `gethostuuid`"
+"crates/shoal-core/src/process/machine.rs timespec" = "the timeout of `gethostuuid`, which rustix has no wrapper for"
+"crates/shoal-core/src/process/tier.rs c_int" = "the arguments of the `ioprio` syscalls and macOS's `setiopolicy_np`, which rustix has no wrappers for"
+"crates/shoal-core/src/process/tier.rs c_long" = "the result of the `ioprio` syscalls, which rustix has no wrapper for"
+"crates/shoal-core/src/process/tier.rs SYS_ioprio_get" = "rustix has no Linux `ioprio_get`"
+"crates/shoal-core/src/process/tier.rs SYS_ioprio_set" = "rustix has no Linux `ioprio_set`"
+"crates/shoal-core/src/process/tier.rs syscall" = "rustix has no Linux `ioprio_get` or `ioprio_set`"
+"crates/shoal-core/src/process/tier/tests.rs c_int" = "the arguments of the `ioprio` syscalls, which rustix has no wrapper for"
+"crates/shoal-core/src/process/tier/tests.rs c_long" = "the result of the `ioprio` syscalls, which rustix has no wrapper for"
+"crates/shoal-core/src/process/tier/tests.rs SYS_ioprio_get" = "rustix has no Linux `ioprio_get`"
+"crates/shoal-core/src/process/tier/tests.rs syscall" = "rustix has no Linux `ioprio_get`"
+"crates/shoal-core/src/process/usage.rs c_int" = "the result of `mach_timebase_info`, which rustix has no wrapper for"
+"crates/shoal-core/src/process/usage.rs ENOENT" = "an error `proc_pid_rusage` reports, which rustix does not make"
+"crates/shoal-core/src/process/usage.rs ESRCH" = "an error `proc_pid_rusage` reports, which rustix does not make"
+"crates/shoal-core/src/process/usage.rs KERN_SUCCESS" = "the result of `mach_timebase_info`, which rustix has no wrapper for"
+"crates/shoal-core/src/process/usage.rs proc_pid_rusage" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/usage.rs rusage_info_v2" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/usage.rs RUSAGE_INFO_V2" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/releases/responsibility.rs c_short" = "rustix has no `posix_spawn` or its attributes"
+"crates/shoal-core/src/releases/responsibility.rs pid_t" = "rustix has no `posix_spawn` or its attributes"
+"crates/shoal-core/src/releases/responsibility.rs posix_spawn" = "rustix has no `posix_spawn` or its attributes"
+"crates/shoal-core/src/releases/responsibility.rs POSIX_SPAWN_SETEXEC" = "rustix has no `posix_spawn` or its attributes"
+"crates/shoal-core/src/releases/responsibility.rs posix_spawnattr_destroy" = "rustix has no `posix_spawn` or its attributes"
+"crates/shoal-core/src/releases/responsibility.rs posix_spawnattr_init" = "rustix has no `posix_spawn` or its attributes"
+"crates/shoal-core/src/releases/responsibility.rs posix_spawnattr_setflags" = "rustix has no `posix_spawn` or its attributes"
+"crates/shoal-core/src/releases/responsibility.rs posix_spawnattr_t" = "rustix has no `posix_spawn` or its attributes"
+"crates/shoal-core/src/test_support.rs clonefile" = "rustix has no macOS `clonefile`"
+"crates/shoal-core/src/test_support.rs ENOTSUP" = "the error `clonefile` reports where the file system cannot clone, which rustix does not make"
+"crates/shoal-core/src/update.rs RENAME_SWAP" = "rustix has no macOS `renamex_np`"
+"crates/shoal-core/src/update.rs renamex_np" = "rustix has no macOS `renamex_np`"
+"crates/shoal-daemon-base/src/frameworks.rs dlopen" = "rustix loads no dynamic libraries"
+"crates/shoal-daemon-base/src/frameworks.rs dlsym" = "rustix loads no dynamic libraries"
+"crates/shoal-daemon-base/src/frameworks.rs RTLD_LAZY" = "rustix loads no dynamic libraries"
+"crates/shoal-daemon-base/src/frameworks.rs RTLD_LOCAL" = "rustix loads no dynamic libraries"
+"crates/shoal-workers/src/execution/own_group.rs SIG_IGN" = "rustix sets no signal dispositions"
+"crates/shoal-workers/src/execution/own_group.rs signal" = "rustix sets no signal dispositions"
+"crates/shoal-workers/src/execution/own_group.rs SIGTTOU" = "the signal whose disposition it sets, which rustix's `Signal` cannot pass to `signal`"
+"crates/shoal-workers/src/execution/spawn.rs SIG_DFL" = "rustix sets no signal dispositions"
+"crates/shoal-workers/src/execution/spawn.rs sigaction" = "rustix sets no signal dispositions"
+"crates/shoal-workers/src/execution/spawn.rs SIGTTIN" = "the signal whose disposition it sets, which rustix's `Signal` cannot pass to `sigaction`"
+"crates/shoal-workers/src/execution/spawn.rs SIGTTOU" = "the signal whose disposition it sets, which rustix's `Signal` cannot pass to `sigaction`"
+"tests/integration/workspaces/executions.rs SIG_IGN" = "rustix sets no signal dispositions"
+"tests/integration/workspaces/executions.rs sigaction" = "rustix sets no signal dispositions"
+"tests/integration/workspaces/executions.rs SIGTTIN" = "the signal whose disposition it sets, which rustix's `Signal` cannot pass to `sigaction`"
+"tests/integration/workspaces/executions.rs SIGTTOU" = "the signal whose disposition it sets, which rustix's `Signal` cannot pass to `sigaction`"
+
+# Uses not yet moved to `rustix`, under the package whose files make them.
+# Each sweep removes its package's list. New code never adds to them: it
+# makes the call through `rustix`, or lists the use under [kept] with its
+# reason.
+[pending]
+shoal = [
+    "tests/integration/daemon.rs ECHILD",
+    "tests/integration/daemon.rs kill",
+    "tests/integration/daemon.rs mkfifo",
+    "tests/integration/daemon.rs O_NONBLOCK",
+    "tests/integration/daemon.rs SIGTERM",
+    "tests/integration/daemon.rs waitpid",
+    "tests/integration/daemon.rs WNOHANG",
+    "tests/integration/fixtures.rs kill",
+    "tests/integration/fixtures.rs SIGKILL",
+    "tests/integration/hub/attaching.rs ICANON",
+    "tests/integration/hub/attaching.rs kill",
+    "tests/integration/hub/attaching.rs SIGTERM",
+    "tests/integration/hub/attaching.rs tcgetattr",
+    "tests/integration/hub/shutdowns.rs kill",
+    "tests/integration/hub/shutdowns.rs SIGTERM",
+    "tests/integration/shell.rs setsid",
+    "tests/integration/support/daemon.rs kill",
+    "tests/integration/support/daemon.rs pid_t",
+    "tests/integration/support/daemon.rs setpgid",
+    "tests/integration/support/daemon.rs SIGKILL",
+    "tests/integration/support/daemon.rs SIGTERM",
+    "tests/integration/support/fixture.rs ioctl",
+    "tests/integration/support/fixture.rs kill",
+    "tests/integration/support/fixture.rs pid_t",
+    "tests/integration/support/fixture.rs setsid",
+    "tests/integration/support/fixture.rs SIGKILL",
+    "tests/integration/support/fixture.rs STDIN_FILENO",
+    "tests/integration/support/fixture.rs TIOCSCTTY",
+    "tests/integration/support/fixture.rs waitpid",
+    "tests/integration/support/fixture.rs WNOHANG",
+    "tests/integration/support/home.rs ESRCH",
+    "tests/integration/support/home.rs getpgid",
+    "tests/integration/support/home.rs kill",
+    "tests/integration/support/home.rs setsid",
+    "tests/integration/support/home.rs SIGKILL",
+    "tests/integration/support/mod.rs close",
+    "tests/integration/support/mod.rs dup2",
+    "tests/integration/support/mod.rs pipe",
+    "tests/integration/support/mod.rs STDOUT_FILENO",
+    "tests/integration/support/ports.rs EAFNOSUPPORT",
+    "tests/integration/support/prompt.rs ioctl",
+    "tests/integration/support/prompt.rs setsid",
+    "tests/integration/support/prompt.rs STDIN_FILENO",
+    "tests/integration/support/prompt.rs TIOCSCTTY",
+    "tests/integration/support/pty.rs F_SETFL",
+    "tests/integration/support/pty.rs fcntl",
+    "tests/integration/support/pty.rs O_NONBLOCK",
+    "tests/integration/support/pty.rs openpty",
+    "tests/integration/workspaces/branches.rs kill",
+    "tests/integration/workspaces/branches.rs SIGINT",
+    "tests/integration/workspaces/chats.rs kill",
+    "tests/integration/workspaces/chats.rs SIGTERM",
+    "tests/integration/workspaces/creation.rs kill",
+    "tests/integration/workspaces/creation.rs SIGTERM",
+    "tests/integration/workspaces/demos.rs getpgid",
+    "tests/integration/workspaces/demos.rs kill",
+    "tests/integration/workspaces/demos.rs SIGKILL",
+    "tests/integration/workspaces/happy.rs kill",
+    "tests/integration/workspaces/recovery.rs kill",
+    "tests/integration/workspaces/recovery.rs SIGKILL",
+    "tests/integration/workspaces/recovery.rs SIGTERM",
+    "tests/integration/workspaces/ui.rs rmdir",
+    "tests/integration/workspaces/zellij.rs getuid",
+    "tests/integration/workspaces/zellij.rs ioctl",
+    "tests/integration/workspaces/zellij.rs setsid",
+    "tests/integration/workspaces/zellij.rs TIOCSCTTY",
+    "tests/integration/workspaces/zellij.rs TIOCSWINSZ",
+    "tests/integration/workspaces/zellij.rs winsize",
+]
+shoal-agents = [
+    "crates/shoal-agents/src/executions.rs kill",
+    "crates/shoal-agents/src/executions.rs pid_t",
+    "crates/shoal-agents/src/executions.rs SIGKILL",
+    "crates/shoal-agents/src/oom_scores/tests.rs SIGKILL",
+]
+shoal-cli = [
+    "crates/shoal-cli/src/cli/commands/service/daemon.rs SIGTERM",
+    "crates/shoal-cli/src/cli/commands/viewer.rs cfmakeraw",
+    "crates/shoal-cli/src/cli/commands/viewer.rs STDIN_FILENO",
+    "crates/shoal-cli/src/cli/commands/viewer.rs tcgetattr",
+    "crates/shoal-cli/src/cli/commands/viewer.rs TCSANOW",
+    "crates/shoal-cli/src/cli/commands/viewer.rs tcsetattr",
+    "crates/shoal-cli/src/cli/commands/viewer.rs termios",
+]
+shoal-core = [
+    "crates/shoal-core/src/daemon_handoff.rs pid_t",
+    "crates/shoal-core/src/daemon_handoff.rs waitpid",
+    "crates/shoal-core/src/daemon_handoff/tests.rs ECHILD",
+    "crates/shoal-core/src/daemon_handoff/tests.rs pid_t",
+    "crates/shoal-core/src/daemon_handoff/tests.rs waitpid",
+    "crates/shoal-core/src/daemon_handoff/tests.rs WNOHANG",
+    "crates/shoal-core/src/execution/detached.rs dup2",
+    "crates/shoal-core/src/execution/detached.rs kill",
+    "crates/shoal-core/src/execution/detached.rs pid_t",
+    "crates/shoal-core/src/execution/detached.rs SIGINT",
+    "crates/shoal-core/src/execution/detached.rs STDERR_FILENO",
+    "crates/shoal-core/src/execution/detached.rs STDOUT_FILENO",
+    "crates/shoal-core/src/execution/detached/tests.rs kill",
+    "crates/shoal-core/src/execution/detached/tests.rs pid_t",
+    "crates/shoal-core/src/execution/terminal.rs getpgrp",
+    "crates/shoal-core/src/execution/terminal.rs ioctl",
+    "crates/shoal-core/src/execution/terminal.rs kill",
+    "crates/shoal-core/src/execution/terminal.rs O_NOCTTY",
+    "crates/shoal-core/src/execution/terminal.rs O_NONBLOCK",
+    "crates/shoal-core/src/execution/terminal.rs SIGCONT",
+    "crates/shoal-core/src/execution/terminal.rs STDIN_FILENO",
+    "crates/shoal-core/src/execution/terminal.rs tcgetattr",
+    "crates/shoal-core/src/execution/terminal.rs tcgetpgrp",
+    "crates/shoal-core/src/execution/terminal.rs TCSANOW",
+    "crates/shoal-core/src/execution/terminal.rs tcsetattr",
+    "crates/shoal-core/src/execution/terminal.rs tcsetpgrp",
+    "crates/shoal-core/src/execution/terminal.rs termios",
+    "crates/shoal-core/src/execution/terminal.rs TIOCGWINSZ",
+    "crates/shoal-core/src/execution/terminal.rs winsize",
+    "crates/shoal-core/src/fsutil/descriptors.rs F_GETFD",
+    "crates/shoal-core/src/fsutil/descriptors.rs F_SETFD",
+    "crates/shoal-core/src/fsutil/descriptors.rs fcntl",
+    "crates/shoal-core/src/fsutil/descriptors.rs FD_CLOEXEC",
+    "crates/shoal-core/src/fsutil/disk_space.rs statvfs",
+    "crates/shoal-core/src/fsutil/home.rs geteuid",
+    "crates/shoal-core/src/fsutil/subvolume.rs ioctl",
+    "crates/shoal-core/src/fsutil/subvolume.rs O_DIRECTORY",
+    "crates/shoal-core/src/fsutil/subvolume.rs O_NOFOLLOW",
+    "crates/shoal-core/src/fsutil/subvolume.rs statfs",
+    "crates/shoal-core/src/git/detached/tests.rs geteuid",
+    "crates/shoal-core/src/hooks.rs kill",
+    "crates/shoal-core/src/hooks.rs SIGKILL",
+    "crates/shoal-core/src/hooks.rs SIGTERM",
+    "crates/shoal-core/src/process/code_signing.rs c_int",
+    "crates/shoal-core/src/process/code_signing.rs pid_t",
+    "crates/shoal-core/src/process/execution/tests.rs SIGKILL",
+    "crates/shoal-core/src/process/identity.rs ESRCH",
+    "crates/shoal-core/src/process/identity.rs geteuid",
+    "crates/shoal-core/src/process/identity.rs getpgid",
+    "crates/shoal-core/src/process/identity.rs kill",
+    "crates/shoal-core/src/process/identity.rs killpg",
+    "crates/shoal-core/src/process/identity.rs memchr",
+    "crates/shoal-core/src/process/identity.rs SIGKILL",
+    "crates/shoal-core/src/process/identity.rs SIGTERM",
+    "crates/shoal-core/src/process/identity/attribution.rs EPERM",
+    "crates/shoal-core/src/process/identity/attribution.rs geteuid",
+    "crates/shoal-core/src/process/identity/attribution.rs kill",
+    "crates/shoal-core/src/process/identity/linux.rs _SC_CLK_TCK",
+    "crates/shoal-core/src/process/identity/linux.rs c_int",
+    "crates/shoal-core/src/process/identity/linux.rs CLOCK_BOOTTIME",
+    "crates/shoal-core/src/process/identity/linux.rs clock_gettime",
+    "crates/shoal-core/src/process/identity/linux.rs EACCES",
+    "crates/shoal-core/src/process/identity/linux.rs ENOENT",
+    "crates/shoal-core/src/process/identity/linux.rs EPERM",
+    "crates/shoal-core/src/process/identity/linux.rs ESRCH",
+    "crates/shoal-core/src/process/identity/linux.rs geteuid",
+    "crates/shoal-core/src/process/identity/linux.rs getpgid",
+    "crates/shoal-core/src/process/identity/linux.rs sysconf",
+    "crates/shoal-core/src/process/identity/linux.rs timespec",
+    "crates/shoal-core/src/process/identity/linux/subreaper.rs SIGKILL",
+    "crates/shoal-core/src/process/identity/linux/tests.rs EACCES",
+    "crates/shoal-core/src/process/identity/linux/tests.rs EIO",
+    "crates/shoal-core/src/process/identity/linux/tests.rs ENOENT",
+    "crates/shoal-core/src/process/identity/linux/tests.rs EPERM",
+    "crates/shoal-core/src/process/identity/linux/tests.rs ESRCH",
+    "crates/shoal-core/src/process/identity/macos.rs geteuid",
+    "crates/shoal-core/src/process/identity/spaces/tests.rs PR_SET_CHILD_SUBREAPER",
+    "crates/shoal-core/src/process/identity/spaces/tests.rs prctl",
+    "crates/shoal-core/src/process/identity/tests.rs ESRCH",
+    "crates/shoal-core/src/process/identity/tests.rs kill",
+    "crates/shoal-core/src/process/identity/tests.rs P_PID",
+    "crates/shoal-core/src/process/identity/tests.rs siginfo_t",
+    "crates/shoal-core/src/process/identity/tests.rs SIGKILL",
+    "crates/shoal-core/src/process/identity/tests.rs waitid",
+    "crates/shoal-core/src/process/identity/tests.rs WEXITED",
+    "crates/shoal-core/src/process/identity/tests.rs WNOWAIT",
+    "crates/shoal-core/src/process/machine.rs gethostname",
+    "crates/shoal-core/src/process/oom.rs close",
+    "crates/shoal-core/src/process/oom.rs O_WRONLY",
+    "crates/shoal-core/src/process/oom.rs open",
+    "crates/shoal-core/src/process/oom.rs write",
+    "crates/shoal-core/src/process/tier.rs getpriority",
+    "crates/shoal-core/src/process/tier.rs PRIO_PROCESS",
+    "crates/shoal-core/src/process/tier.rs setpriority",
+    "crates/shoal-core/src/process/tier/tests.rs getpriority",
+    "crates/shoal-core/src/process/tier/tests.rs PRIO_PROCESS",
+    "crates/shoal-core/src/process/tty.rs ICANON",
+    "crates/shoal-core/src/process/tty.rs O_NOCTTY",
+    "crates/shoal-core/src/process/tty.rs O_NONBLOCK",
+    "crates/shoal-core/src/process/tty.rs tcgetattr",
+    "crates/shoal-core/src/process/tty.rs termios",
+    "crates/shoal-core/src/process/tty/tests.rs c_char",
+    "crates/shoal-core/src/process/tty/tests.rs ECHO",
+    "crates/shoal-core/src/process/tty/tests.rs ICANON",
+    "crates/shoal-core/src/process/tty/tests.rs ioctl",
+    "crates/shoal-core/src/process/tty/tests.rs openpty",
+    "crates/shoal-core/src/process/tty/tests.rs setsid",
+    "crates/shoal-core/src/process/tty/tests.rs tcgetattr",
+    "crates/shoal-core/src/process/tty/tests.rs TCSANOW",
+    "crates/shoal-core/src/process/tty/tests.rs tcsetattr",
+    "crates/shoal-core/src/process/tty/tests.rs termios",
+    "crates/shoal-core/src/process/tty/tests.rs TIOCSCTTY",
+    "crates/shoal-core/src/process/tty/tests.rs ttyname_r",
+    "crates/shoal-core/src/process/usage.rs _SC_CLK_TCK",
+    "crates/shoal-core/src/process/usage.rs _SC_PAGESIZE",
+    "crates/shoal-core/src/process/usage/tests.rs killpg",
+    "crates/shoal-core/src/process/usage/tests.rs SIGKILL",
+    "crates/shoal-core/src/process/work_slice.rs getuid",
+    "crates/shoal-core/src/releases/responsibility/tests.rs kill",
+    "crates/shoal-core/src/releases/responsibility/tests.rs pid_t",
+    "crates/shoal-core/src/releases/responsibility/tests.rs SIGKILL",
+    "crates/shoal-core/src/releases/responsibility/tests.rs waitpid",
+    "crates/shoal-core/src/releases/tests.rs F_GETFD",
+    "crates/shoal-core/src/releases/tests.rs fcntl",
+    "crates/shoal-core/src/releases/tests.rs FD_CLOEXEC",
+    "crates/shoal-core/src/service/control.rs geteuid",
+    "crates/shoal-core/src/service/linger.rs geteuid",
+    "crates/shoal-core/src/sessions/tmux/tests.rs geteuid",
+    "crates/shoal-core/src/sessions/zellij/tests.rs getuid",
+    "crates/shoal-core/src/sessions/zellij/tests.rs ioctl",
+    "crates/shoal-core/src/sessions/zellij/tests.rs openpty",
+    "crates/shoal-core/src/sessions/zellij/tests.rs setsid",
+    "crates/shoal-core/src/sessions/zellij/tests.rs TIOCSCTTY",
+    "crates/shoal-core/src/sessions/zellij/tests.rs winsize",
+    "crates/shoal-core/src/test_support.rs EINVAL",
+    "crates/shoal-core/src/test_support.rs ENOSYS",
+    "crates/shoal-core/src/test_support.rs ENOTTY",
+    "crates/shoal-core/src/test_support.rs EOPNOTSUPP",
+    "crates/shoal-core/src/test_support.rs EPERM",
+    "crates/shoal-core/src/test_support.rs EXDEV",
+    "crates/shoal-core/src/test_support.rs FICLONE",
+    "crates/shoal-core/src/test_support.rs ioctl",
+    "crates/shoal-core/src/test_support.rs kill",
+    "crates/shoal-core/src/test_support.rs openpty",
+    "crates/shoal-core/src/test_support.rs pid_t",
+    "crates/shoal-core/src/test_support.rs setsid",
+    "crates/shoal-core/src/test_support.rs SIGKILL",
+    "crates/shoal-core/src/test_support.rs TIOCSCTTY",
+    "crates/shoal-core/src/workers.rs setsid",
+    "crates/shoal-core/src/workers/tests.rs getsid",
+    "crates/shoal-core/src/workers/tests.rs pid_t",
+]
+shoal-daemon = [
+    "crates/shoal-daemon/src/daemon/connections.rs EMFILE",
+    "crates/shoal-daemon/src/daemon/connections.rs ENFILE",
+    "crates/shoal-daemon/src/daemon/connections.rs ENOBUFS",
+    "crates/shoal-daemon/src/daemon/connections.rs ENOMEM",
+    "crates/shoal-daemon/src/daemon/connections.rs getrlimit",
+    "crates/shoal-daemon/src/daemon/connections.rs rlimit",
+    "crates/shoal-daemon/src/daemon/connections.rs RLIMIT_NOFILE",
+    "crates/shoal-daemon/src/daemon/connections.rs setrlimit",
+    "crates/shoal-daemon/src/daemon/runner_service/tests.rs SIGKILL",
+    "crates/shoal-daemon/src/daemon/space_service/tests/spaces_export.rs SIGKILL",
+    "crates/shoal-daemon/src/daemon/space_service/tests/workspace_files.rs geteuid",
+    "crates/shoal-daemon/src/daemon/test_support.rs kill",
+    "crates/shoal-daemon/src/daemon/test_support.rs pid_t",
+    "crates/shoal-daemon/src/daemon/test_support.rs SIGKILL",
+    "crates/shoal-daemon/src/daemon/viewer_terminals.rs dup2",
+    "crates/shoal-daemon/src/daemon/viewer_terminals.rs F_SETFD",
+    "crates/shoal-daemon/src/daemon/viewer_terminals.rs fcntl",
+    "crates/shoal-daemon/src/daemon/viewer_terminals.rs ioctl",
+    "crates/shoal-daemon/src/daemon/viewer_terminals.rs setsid",
+    "crates/shoal-daemon/src/daemon/viewer_terminals.rs TIOCSCTTY",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs c_int",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs EIO",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs F_GETFD",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs F_GETFL",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs F_SETFD",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs F_SETFL",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs fcntl",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs FD_CLOEXEC",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs ioctl",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs O_NONBLOCK",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs openpty",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs read",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs TIOCSWINSZ",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs winsize",
+    "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs write",
+    "crates/shoal-daemon/src/daemon/work_memory.rs _SC_PAGESIZE",
+    "crates/shoal-daemon/src/daemon/work_memory.rs sysconf",
+]
+shoal-daemon-base = [
+    "crates/shoal-daemon-base/src/log/tests.rs ENOSPC",
+    "crates/shoal-daemon-base/src/operations/worker.rs SIGTERM",
+    "crates/shoal-daemon-base/src/ownership.rs O_DIRECTORY",
+    "crates/shoal-daemon-base/src/ownership.rs O_PATH",
+]
+shoal-demos = [
+    "crates/shoal-demos/src/test_support.rs SIGKILL",
+    "crates/shoal-demos/src/viewers.rs kill",
+    "crates/shoal-demos/src/viewers.rs SIGKILL",
+]
+shoal-leases = [
+    "crates/shoal-leases/src/ports.rs EAFNOSUPPORT",
+]
+shoal-power = [
+    "crates/shoal-power/src/presence/logind.rs getuid",
+]
+shoal-repositories = [
+    "crates/shoal-repositories/src/seed/builds/tests.rs kill",
+    "crates/shoal-repositories/src/seed/steps.rs id_t",
+    "crates/shoal-repositories/src/seed/steps.rs killpg",
+    "crates/shoal-repositories/src/seed/steps.rs P_PID",
+    "crates/shoal-repositories/src/seed/steps.rs siginfo_t",
+    "crates/shoal-repositories/src/seed/steps.rs SIGKILL",
+    "crates/shoal-repositories/src/seed/steps.rs waitid",
+    "crates/shoal-repositories/src/seed/steps.rs WEXITED",
+    "crates/shoal-repositories/src/seed/steps.rs WNOWAIT",
+]
+shoal-reviews = [
+    "crates/shoal-reviews/src/oneshot.rs id_t",
+    "crates/shoal-reviews/src/oneshot.rs killpg",
+    "crates/shoal-reviews/src/oneshot.rs P_PID",
+    "crates/shoal-reviews/src/oneshot.rs siginfo_t",
+    "crates/shoal-reviews/src/oneshot.rs SIGKILL",
+    "crates/shoal-reviews/src/oneshot.rs waitid",
+    "crates/shoal-reviews/src/oneshot.rs WEXITED",
+    "crates/shoal-reviews/src/oneshot.rs WNOHANG",
+    "crates/shoal-reviews/src/oneshot.rs WNOWAIT",
+    "crates/shoal-reviews/src/oneshot/tests.rs kill",
+    "crates/shoal-reviews/src/tests.rs geteuid",
+    "crates/shoal-reviews/src/tests.rs kill",
+]
+shoal-spaces = [
+    "crates/shoal-spaces/src/workspace/ownership/tests.rs ENXIO",
+    "crates/shoal-spaces/src/workspace/ownership/tests.rs mkfifo",
+    "crates/shoal-spaces/src/workspace/ownership/tests.rs O_NONBLOCK",
+    "crates/shoal-spaces/src/workspace_files/tests.rs geteuid",
+]
+shoal-subprocess = [
+    "crates/shoal-subprocess/src/tests.rs kill",
+]
+shoal-time = [
+    "crates/shoal-time/src/calendar.rs gmtime_r",
+    "crates/shoal-time/src/calendar.rs localtime_r",
+    "crates/shoal-time/src/calendar.rs tm",
+]
+shoal-workers = [
+    "crates/shoal-workers/src/agent_hooks/input.rs c_int",
+    "crates/shoal-workers/src/agent_hooks/input.rs poll",
+    "crates/shoal-workers/src/agent_hooks/input.rs pollfd",
+    "crates/shoal-workers/src/agent_hooks/input.rs POLLIN",
+    "crates/shoal-workers/src/execution/own_group.rs getpgrp",
+    "crates/shoal-workers/src/execution/own_group.rs getpid",
+    "crates/shoal-workers/src/execution/own_group.rs setpgid",
+    "crates/shoal-workers/src/execution/own_group.rs STDIN_FILENO",
+    "crates/shoal-workers/src/execution/own_group.rs tcgetpgrp",
+    "crates/shoal-workers/src/execution/own_group.rs tcsetpgrp",
+    "crates/shoal-workers/src/execution/pause.rs SIGHUP",
+    "crates/shoal-workers/src/execution/pause.rs SIGTERM",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs c_char",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs ECHO",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs getpgrp",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs ICANON",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs IEXTEN",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs ISIG",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs IXON",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs O_NOCTTY",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs O_NONBLOCK",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs STDIN_FILENO",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs tcflush",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs tcgetattr",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs tcgetpgrp",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs TCIFLUSH",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs TCSANOW",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs tcsetattr",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs termios",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs ttyname_r",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs VMIN",
+    "crates/shoal-workers/src/execution/pause/place/keys.rs VTIME",
+    "crates/shoal-workers/src/execution/pause/place/keys/tests.rs ECHO",
+    "crates/shoal-workers/src/execution/pause/place/keys/tests.rs ECHOE",
+    "crates/shoal-workers/src/execution/pause/place/keys/tests.rs ICANON",
+    "crates/shoal-workers/src/execution/pause/place/keys/tests.rs ICRNL",
+    "crates/shoal-workers/src/execution/pause/place/keys/tests.rs IEXTEN",
+    "crates/shoal-workers/src/execution/pause/place/keys/tests.rs ISIG",
+    "crates/shoal-workers/src/execution/pause/place/keys/tests.rs IXON",
+    "crates/shoal-workers/src/execution/pause/place/keys/tests.rs termios",
+    "crates/shoal-workers/src/execution/pause/place/keys/tests.rs VMIN",
+    "crates/shoal-workers/src/execution/pause/place/keys/tests.rs VTIME",
+    "crates/shoal-workers/src/execution/program_status.rs O_NOCTTY",
+    "crates/shoal-workers/src/execution/program_status/query.rs ECHO",
+    "crates/shoal-workers/src/execution/program_status/query.rs ICANON",
+    "crates/shoal-workers/src/execution/program_status/query.rs poll",
+    "crates/shoal-workers/src/execution/program_status/query.rs pollfd",
+    "crates/shoal-workers/src/execution/program_status/query.rs POLLIN",
+    "crates/shoal-workers/src/execution/program_status/query.rs tcgetattr",
+    "crates/shoal-workers/src/execution/program_status/query.rs TCSANOW",
+    "crates/shoal-workers/src/execution/program_status/query.rs tcsetattr",
+    "crates/shoal-workers/src/execution/program_status/query.rs termios",
+    "crates/shoal-workers/src/execution/program_status/query.rs VMIN",
+    "crates/shoal-workers/src/execution/program_status/query.rs VTIME",
+    "crates/shoal-workers/src/execution/program_status/tests.rs openpty",
+    "crates/shoal-workers/src/execution/program_status/tests.rs SIGKILL",
+    "crates/shoal-workers/src/execution/scope_memory.rs SIGKILL",
+    "crates/shoal-workers/src/execution/signal_report.rs SIGHUP",
+    "crates/shoal-workers/src/execution/signal_report.rs SIGTERM",
+    "crates/shoal-workers/src/execution/supervise.rs kill",
+    "crates/shoal-workers/src/execution/supervise.rs SIGCONT",
+    "crates/shoal-workers/src/execution/supervise.rs SIGHUP",
+    "crates/shoal-workers/src/execution/supervise.rs SIGINT",
+    "crates/shoal-workers/src/execution/supervise.rs SIGKILL",
+    "crates/shoal-workers/src/execution/supervise.rs SIGQUIT",
+    "crates/shoal-workers/src/execution/supervise.rs SIGTERM",
+    "crates/shoal-workers/src/execution/supervise/tests.rs kill",
+    "crates/shoal-workers/src/execution/supervise/tests.rs SIGHUP",
+    "crates/shoal-workers/src/execution/supervise/tests.rs SIGINT",
+    "crates/shoal-workers/src/execution/supervise/tests.rs SIGTERM",
+    "crates/shoal-workers/src/execution/takeover.rs fstat",
+    "crates/shoal-workers/src/execution/takeover.rs S_IFMT",
+    "crates/shoal-workers/src/execution/takeover.rs S_IFSOCK",
+    "crates/shoal-workers/src/execution/takeover.rs stat",
+    "crates/shoal-workers/src/execution/tests/overload.rs kill",
+    "crates/shoal-workers/src/execution/tests/overload.rs SIGHUP",
+    "crates/shoal-workers/src/execution/tests/overload.rs SIGKILL",
+    "crates/shoal-workers/src/execution/tests/overload.rs SIGTERM",
+    "crates/shoal-workers/src/execution/tests/overload/admitted_commands.rs kill",
+    "crates/shoal-workers/src/execution/tests/overload/admitted_commands.rs SIGTERM",
+]

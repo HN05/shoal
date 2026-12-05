@@ -281,6 +281,9 @@ jobs:
       - name: Production code keeps no process-global state
         run: python3 scripts/check_process_globals.py
 
+      - name: System calls go through rustix
+        run: python3 scripts/check_libc.py
+
       - name: Specs import only the specs their crates may depend on
         run: python3 scripts/check_spec_imports.py
 

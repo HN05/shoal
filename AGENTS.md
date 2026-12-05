@@ -45,6 +45,9 @@ tell decisions apart from proposals.
   read or environment change, outside what `scripts/process_globals.toml`
   lists with its reason.
 - Invoke external tools with argument arrays.
+- Make system calls through `rustix`. Use `libc` only for what `rustix` does
+  not offer, as `scripts/libc_uses.toml` lists with the reason. CI's
+  `scripts/check_libc.py` refuses any other `libc` use, tests included.
 - Run a tool whose failure you only report through `shoal_subprocess`
   (`Run::checked`, `checked_output`), which bounds its diagnostics. Keep
   `Command::new` for interactive and long-running children, and for those

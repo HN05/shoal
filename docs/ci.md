@@ -71,6 +71,12 @@ startup module, and a change to the environment. It names each one's file and
 line. It skips what `scripts/process_globals.toml` lists, and refuses an entry
 there that matches nothing.
 
+It also runs `scripts/check_libc.py`. It refuses each `libc` item, a call,
+type or constant, that a Rust file of the repository names, tests included, as
+AGENTS.md's [Code](../AGENTS.md#code) rules say. It names each one's file, line
+and item. It skips what `scripts/libc_uses.toml` lists, and refuses an entry
+there that matches nothing.
+
 It also runs `scripts/check_spec_imports.py`. It refuses a Quint file or an
 import that [space states](design/states.md#the-spec) rules out, and names each
 file.
