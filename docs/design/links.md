@@ -255,9 +255,10 @@ that began last, and ignore one that began before it.
 `crates/shoal-daemon/specs/polls.qnt` models the turns, the relay and the
 links that drop.
 
-Every read of an item's activity is shared, whatever made it, such as a
-watch or the start of a new session, and restarts the item's interval. A read
-is shared whichever account made it: a snapshot holds the item and its
+Every read a background poll makes is shared, and restarts the item's
+interval. A watch's reads stay its own: the background poll of its space
+could otherwise take one between the watch's read and its recording, and
+record it twice. A read is shared whichever account made it: a snapshot holds the item and its
 authors, nothing about the reader, and the hub trusts its machines as one
 user's. Writes stay with the machine that makes them.
 

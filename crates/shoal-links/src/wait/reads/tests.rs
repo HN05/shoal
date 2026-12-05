@@ -21,9 +21,7 @@ async fn a_linked_item_whose_forge_cannot_be_found_shares_its_failure() {
     // Nothing listens on port 1, so no forge answers for the host.
     let item: ItemRef = "http://127.0.0.1:1/team/repo/issues/3".parse().unwrap();
 
-    let read = links
-        .item_activity(vec![item.clone().into()], &Selection::default())
-        .await;
+    let read = links.polled_item_activity(vec![item.clone().into()]).await;
     assert!(read.is_err(), "{read:?}");
     let shared = links.shared_polls.item(&follow(&item), UnixTime::now());
     let failure = shared.and_then(|item| item.reads.failure);

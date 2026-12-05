@@ -153,7 +153,7 @@ impl Links {
             return Ok(());
         }
         let turns = self.take_turns(&space.id, lookups.items, UnixTime::now());
-        let activity = (self.item_activity(turns.read, &Selection::default())).await;
+        let activity = self.polled_item_activity(turns.read).await;
         let mut observations = Vec::new();
         observations.extend(
             self.background_branch_observation(daemon, space, lookups.report)

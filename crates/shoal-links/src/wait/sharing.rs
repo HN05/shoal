@@ -107,7 +107,7 @@ impl Links {
             .map(Lookup::from);
         let reads = stream::iter(due)
             .map(|lookup| async move {
-                let read = self.item_activity(vec![lookup], &Default::default()).await;
+                let read = self.polled_item_activity(vec![lookup]).await;
                 // A rate limit withdraws this machine as the forge's poller
                 // with the next poll's announcement.
                 if let Err(error) = read.as_ref()
@@ -253,6 +253,22 @@ impl Observed {
         let key = (space.to_owned(), url.to_owned(), record);
         let noted = self.lock().get(&key).copied();
         began > noted.map_or(self.since, |noted| noted.max(self.since))
+    }
+
+    /// Which of `urls` `space` recorded on `record` since the read of each
+    /// began, as `began` gives it, or before this daemon started: their
+    /// observations would observe a read twice, or one older than the
+    /// record holds.
+    pub(super) fn recorded_since<'a>(
+        &self,
+        space: &SpaceId,
+        record: Record,
+        urls: impl Iterator<Item = &'a String>,
+        began: impl Fn(&String) -> UnixTime,
+    ) -> Vec<String> {
+        urls.filter(|url| !self.began_since(space, url, record, began(url)))
+            .cloned()
+            .collect()
     }
 
     /// Forget what `space` recorded of the items other than `urls`.

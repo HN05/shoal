@@ -82,7 +82,12 @@ impl Links {
         let _claim = self.claims.space_items([id]).await?;
         let merges = self.merge_target(daemon, id, &observations).await?;
         let urls = observations.iter().map(|(url, _)| url);
-        let stale = (self.watch_starts()).stale(id, urls, polled.start, &polled.taken);
+        let mut stale = (self.watch_starts()).stale(id, urls, polled.start, &polled.taken);
+        // Checked again under the space's claim, which every recording on
+        // its cursor holds, so a watch's recording meanwhile counts.
+        let taken = polled.taken.keys();
+        let began = |url: &String| polled.taken[url];
+        stale.extend((self.observed).recorded_since(id, Record::Cursor, taken, began));
         let poll = Poll {
             selection: polled.selection.clone(),
             report: polled.report,
