@@ -33,6 +33,7 @@ use shoal_protocol::model::{
 };
 use shoal_protocol::progress::{Progress, RecordedBlocker};
 use shoal_protocol::reviews::Review;
+use shoal_protocol::saved::Saved;
 use shoal_protocol::sim::SimulatorCatalog;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::space_state::SpaceState;
@@ -780,6 +781,76 @@ fn a_new_blocker_completes_spaces_by_id_and_queued_agents() {
     assert_eq!(
         shown(coordination::queued_agent_candidates(&entries)),
         [described("launch", "Fix login (queued)")]
+    );
+}
+
+#[test]
+fn a_saved_execution_completes_by_its_id_with_what_it_is() {
+    assert_eq!(
+        completion_for(&["resume"], "execution"),
+        Some(Completion::Live(Target::SavedExecutions))
+    );
+    assert_eq!(
+        completion_for(&["restore"], "execution"),
+        Some(Completion::Live(Target::DiscardableExecutions))
+    );
+    let session = |id: &str| {
+        serde_json::json!({
+            "id": id,
+            "agent": "claude",
+            "stopped_at": null,
+            "cause": null,
+            "idle": true,
+            "waits_in_wrapper": id == "waiting",
+            "origin": null,
+        })
+    };
+    let saved: Saved = record(serde_json::json!({
+        "agents": [session("stopped")],
+        "sessions": [session("exited")],
+        "commands": [{"id": "build", "argv": ["cargo", "build"]}],
+    }));
+    assert_eq!(
+        shown(agents::saved_execution_candidates(&saved)),
+        [
+            described("stopped", "claude (stopped)"),
+            described("exited", "claude (last session)"),
+            described("build", "cargo build (stopped command)"),
+        ]
+    );
+    // A discard leaves an agent a wrapper waits to restore.
+    let waiting: Saved = record(serde_json::json!({
+        "agents": [session("stopped"), session("waiting")],
+        "sessions": [],
+        "commands": [],
+    }));
+    let offered = |target| {
+        let saved = agents::offered_executions(waiting.clone(), target);
+        shown(agents::saved_execution_candidates(&saved)).len()
+    };
+    assert_eq!(offered(Target::SavedExecutions), 2);
+    assert_eq!(offered(Target::DiscardableExecutions), 1);
+}
+
+#[test]
+fn a_session_completes_by_its_name_with_its_agent_and_state() {
+    use shoal_protocol::sessions::{HostName, Origin};
+    assert_eq!(
+        completion_for(&["attach"], "session"),
+        Some(Completion::Live(Target::Sessions))
+    );
+    let place = Origin::created(HostName::Zmx, "work".to_owned());
+    let attached = crate::terminal::Session {
+        agent: Some("claude".into()),
+        ..crate::terminal::Session::open("work".into(), 1, &place)
+    };
+    let bare = crate::terminal::Session::open("shell".into(), 0, &place);
+    assert_eq!(
+        shown(agents::session_candidates(&[attached, bare])),
+        [
+            described("work", "claude, attached"),
+            ("shell".into(), None)
+        ]
     );
 }
 

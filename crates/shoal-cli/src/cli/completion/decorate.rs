@@ -40,6 +40,14 @@ pub(super) enum Target {
     /// The issues the current space links.
     LinkedIssues,
     QueueEntries,
+    /// The sessions open where a space's agents run.
+    Sessions,
+    /// The executions a space saved: stopped agents, last sessions and
+    /// stopped commands.
+    SavedExecutions,
+    /// The saved executions a discard takes: all but an agent a wrapper
+    /// waits to restore.
+    DiscardableExecutions,
     Checkpoints,
     RunningDemos,
     /// The hub's machines.
@@ -250,6 +258,9 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
             Some(Target::LinkedIssues)
         }
         ("entry", "queue", _) => Some(Target::QueueEntries),
+        ("session", "", "attach") => Some(Target::Sessions),
+        ("execution", "", "resume") => Some(Target::SavedExecutions),
+        ("execution", "", "restore") => Some(Target::DiscardableExecutions),
         ("checkpoint", "", "restore" | "start" | "create" | "move") => Some(Target::Checkpoints),
         ("name", "", "demo") | ("name", "demo", "stop" | "screen" | "send") => {
             Some(Target::RunningDemos)
