@@ -47,6 +47,18 @@ pub(super) enum Target {
     Pooled(PooledEntry),
 }
 
+impl From<Waiting> for Target {
+    /// The target of what a picker offered, kept as it was listed: a
+    /// pooled start a machine claimed meanwhile is then refused rather
+    /// than named again as that machine's entry.
+    fn from(waiting: Waiting) -> Self {
+        match waiting {
+            Waiting::Entry(listed) => Self::Entry(Box::new(Selected::of(&listed))),
+            Waiting::Pooled(space) => Self::Pooled(space),
+        }
+    }
+}
+
 /// What waits to start, as the queue's pickers offer it.
 #[derive(Clone)]
 pub(super) enum Waiting {
@@ -78,7 +90,7 @@ impl Waiting {
         }
     }
 
-    /// What `queue start` and `queue cancel` take to name it.
+    /// The ID that names it to the daemon.
     pub(super) fn selector(&self) -> String {
         match self {
             Self::Entry(listed) => listed.entry.id.to_string(),
@@ -105,10 +117,7 @@ pub(super) async fn target(
     let waiting = waiting(ctx).await?;
     ensure!(!waiting.is_empty(), "no agents wait in the queue");
     ui::require_argument(ctx, "queue entry", "entry")?;
-    Ok(match pick(ctx, &waiting, prompt).await? {
-        Waiting::Entry(listed) => Target::Entry(Box::new(Selected::of(&listed))),
-        Waiting::Pooled(space) => Target::Pooled(space),
-    })
+    Ok(pick(ctx, &waiting, prompt).await?.into())
 }
 
 /// The start in the hub's pool whose space `selector` names, else the

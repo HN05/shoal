@@ -27,11 +27,10 @@ pub(super) async fn choose(ctx: &CommandContext<QueueArgs>) -> Result<i32> {
     let may_start = crate::cli::commands::authorization::permits(ctx, limits).await?;
     let actions = actions(&picked, may_start);
     let action = ui::pick_choice(ctx, &format!("{}> ", picked.name()), &actions)?;
-    let entry = Some(picked.selector());
     match action {
-        Action::Start => changes::start(ctx, entry, false).await,
-        Action::StartAttached => changes::start(ctx, entry, true).await,
-        Action::Cancel => changes::cancel(ctx, entry).await,
+        Action::Start => changes::start(ctx, Some(picked.selector()), false).await,
+        Action::StartAttached => changes::start(ctx, Some(picked.selector()), true).await,
+        Action::Cancel => changes::cancel_target(ctx, picked.into()).await,
     }
 }
 
