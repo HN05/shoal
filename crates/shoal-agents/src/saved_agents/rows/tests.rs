@@ -179,6 +179,37 @@ fn only_a_stop_that_never_reached_its_agent_is_undelivered() -> Result<()> {
 }
 
 #[test]
+fn a_pause_the_daemon_never_heard_moves_only_a_stopping_record() -> Result<()> {
+    let mut db = migrated_with(crate::migrations::TESTED)?;
+    let tx = write(&mut db)?;
+    let space = SpaceId::from("space");
+    seeds::bare_space(&tx, &space)?;
+    let (stopping, last) = (ExecutionId::from("stopping"), ExecutionId::from("last"));
+    let _ = save_agent(
+        &tx,
+        (&space, &stopping),
+        record(Stage::Stopping, None),
+        None,
+        at(1),
+    )?;
+    let session = record(Stage::Stopped, None).into_last_session(last.clone(), None);
+    let _ = save_last_session(&tx, &space, session, at(1))?;
+
+    assert!(paused_unheard(&tx, &stopping)?.0);
+    assert!(!paused_unheard(&tx, &last)?.0);
+    let (_, entry) = of_execution(&tx, &stopping)?.expect("the record stays");
+    assert_eq!(stopped(&entry).stage, Some(Stage::Stopped));
+    assert_eq!(
+        kinds(&of_space(&tx, &space)?),
+        [
+            ("stopping", SavedKind::Stopped),
+            ("last", SavedKind::LastSession)
+        ]
+    );
+    Ok(())
+}
+
+#[test]
 fn a_claimed_agent_refuses_another_claim_and_changes_until_released() -> Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
     let tx = write(&mut db)?;

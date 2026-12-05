@@ -25,7 +25,7 @@ mod saving;
 
 pub use changes::{
     change_permission, clear_load_mark, clear_restore_request, keep_as_last_session, keep_turn,
-    name_cancellation, request_restore,
+    name_cancellation, paused_unheard, request_restore,
 };
 pub use claims::{
     claim, claim_of, claims_in, claims_in_any, refuse_claimed, release_with_execution,

@@ -298,16 +298,17 @@ module restarts {
   // keeps the restart's record.
   action daemonRestarts = all { X::daemonRestarts, r' = r }
 
-  // A wrapper that waits to restore the agent reattaches with its pause
-  // (`await_agent_restore`). `record::reattached` continues the restart
-  // under way, settled again when the resume never reached it, or else one
-  // in a new wrapper.
+  // A wrapper that waits to restore the agent reattaches with its pause,
+  // which saves a handoff at `stopped` (`await_agent_restore`).
+  // `record::reattached` continues the restart under way, settled again
+  // when the resume never reached it, or else one in a new wrapper.
   action reattachWaiting = all {
     r.old == Paused,
     X::reattachPaused,
     val fresh = r.stage == NoRestart or r.stage == Waiting
     r' = {
       ...r,
+      saved: if (r.saved == SavedStopping) SavedStopped else r.saved,
       stage: if (r.stage == Resumed) Settled else if (fresh) Begun else r.stage,
       inPlace: if (fresh) false else r.inPlace,
     },
@@ -448,6 +449,15 @@ module restarts {
   // it.
   val savedBeforeTheStop = r.old == Pausing implies r.saved != NoSaved
 
+  // A wrapper the daemon hears, which holds its agent paused, has it saved
+  // as stopped: no update waits for its pause.
+  val waitingAgentsSavedStopped = (X::connected and r.old == Paused)
+    implies r.saved == SavedStopped
+
+  // A stopped agent keeps a record for `shoal resume` until a wrapper runs
+  // it again.
+  val stoppedAgentsKept = r.paused implies r.saved != NoSaved
+
   // An agent that exited on its own keeps a last session.
   val ownExitsKeepALastSession = (X::ended == X::Exited and not(r.paused))
     implies r.saved == SavedLast
@@ -459,8 +469,8 @@ module restarts {
       implies r.saved == NoSaved
 
   val invariants = X::invariants and oneNewWrapper and oneRunningAgent and placeKept
-    and stoppedByAWrapper and savedBeforeTheStop and ownExitsKeepALastSession
-    and noRecordBesideTheAgent
+    and stoppedByAWrapper and savedBeforeTheStop and waitingAgentsSavedStopped
+    and stoppedAgentsKept and ownExitsKeepALastSession and noRecordBesideTheAgent
 
   // A daemon restart before the wrapper settled the restart: the
   // reattached wrapper continues it in place.
@@ -556,6 +566,30 @@ module restarts {
       .then(complete)
       .then(all { assert(X::ended == X::Stopped), keepAsLastSession })
       .expect(r.outcome == Failed and r.saved == SavedLast and invariants)
+
+  // A daemon restart after the restart's stop reached the wrapper but
+  // before its pause did: the reattached wrapper's pause saves its agent
+  // as stopped, so no update waits for that pause and a later reattach
+  // keeps the record for the new wrapper.
+  run aPauseNoDaemonHeardSavesTheAgentAsStoppedTest =
+    init
+      .then(beginAt(false))
+      .then(saveHandoff)
+      .then(deliver)
+      .then(daemonRestarts)
+      .then(pauseUnheard)
+      .then(reattachWaiting)
+      .then(all { assert(r.saved == SavedStopped), settle })
+      .then(handOver)
+      .then(daemonRestarts)
+      .then(reattachRunning)
+      .then(reportExit)
+      .then(verify)
+      .then(complete)
+      .then(all { assert(r.saved == SavedStopped), startFresh })
+      .then(freshRegisters)
+      .then(freshStartsAgent)
+      .expect(r.outcome == Ran and invariants)
 
   // A new wrapper that fails to start leaves the agent's record for
   // `shoal resume`.

@@ -74,7 +74,8 @@ stops the agent. It stops it as `shoal stop` does and leaves it for
 
 A record names the stop's stage. The daemon saves `stopping` before it
 delivers a stop, and `stopped` once the wrapper reports that the agent
-stopped.
+stopped. A wrapper that reattaches holding its agent paused reports that
+too, since the previous daemon may have gone before it heard the pause.
 
 A saved record stands for unfinished work until a restore uses it or the user
 discards it. Records persist across daemon restarts, so manual recovery does
