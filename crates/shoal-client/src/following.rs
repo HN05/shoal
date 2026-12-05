@@ -311,7 +311,7 @@ impl Input {
     async fn send_to(&mut self, keys: &mut Keys) {
         // The size may have changed while the attach was asked for.
         if let Some(size) = self.size
-            && keys.send(&ToSession::Resize(size)).await.is_err()
+            && keys.send(ToSession::Resize(size)).await.is_err()
         {
             return;
         }
@@ -319,7 +319,7 @@ impl Input {
             if let ToSession::Resize(size) = frame {
                 self.size = Some(size);
             }
-            if keys.send(&frame).await.is_err() {
+            if keys.send(frame).await.is_err() {
                 return;
             }
         }

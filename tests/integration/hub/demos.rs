@@ -262,8 +262,8 @@ fn a_device_s_stream_shows_a_terminal_demo_on_another_machine_and_types_into_it(
                             columns: 100,
                         };
                         let keys = &mut stream.keys;
-                        keys.send(&ToSession::Resize(size)).await.unwrap();
-                        keys.send(&ToSession::Keys(b"hello\r".to_vec()))
+                        keys.send(ToSession::Resize(size)).await.unwrap();
+                        keys.send(ToSession::Keys(b"hello\r".to_vec()))
                             .await
                             .unwrap();
                     }

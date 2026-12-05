@@ -6,8 +6,10 @@ use shoal_ids::space_ids::SpaceNumber;
 use shoal_refs::test_support::commit;
 
 use crate::{
+    attaching::{ChosenSession, FromSession, TerminalSize, ToSession},
     item_numbers::ItemNumber,
     model::{Completion, HandedBack, Head, Space, SpaceTask, StartingCommit},
+    sessions::{HostName, Origin},
     state::WorkspaceState,
 };
 
@@ -25,6 +27,30 @@ pub fn completion() -> impl Strategy<Value = Completion> {
             error,
         },
     )
+}
+
+/// Any frame a viewer sends.
+pub fn to_session() -> impl Strategy<Value = ToSession> {
+    let size = any::<(u16, u16)>().prop_map(|(rows, columns)| TerminalSize { rows, columns });
+    prop_oneof![
+        vec(any::<u8>(), 0..64).prop_map(ToSession::Keys),
+        size.prop_map(ToSession::Resize),
+    ]
+}
+
+/// Any frame an attach's machine sends, the session it chose in any host.
+pub fn from_session() -> impl Strategy<Value = FromSession> {
+    let host = proptest::sample::select(HostName::ALL);
+    let chosen = (line(), host, line()).prop_map(|(name, host, place)| ChosenSession {
+        name,
+        place: Origin::created(host, place),
+    });
+    prop_oneof![
+        vec(any::<u8>(), 0..64).prop_map(FromSession::Screen),
+        chosen.prop_map(FromSession::Session),
+        any::<bool>().prop_map(FromSession::Left),
+        any::<i32>().prop_map(FromSession::Exited),
+    ]
 }
 
 /// The number of a thread or approval request of any space.

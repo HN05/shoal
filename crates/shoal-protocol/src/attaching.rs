@@ -1,10 +1,15 @@
 //! The frames that attach a terminal on one machine to an agent's session
 //! on another: the screen one way, the viewer's keys and size the other,
 //! each as a tag, a length and the bytes.
+use std::{borrow::Cow, marker::PhantomData};
+
 use anyhow::{Context as _, Result, bail, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncRead, AsyncReadExt as _};
+use tokio_util::{
+    bytes::{Buf as _, BufMut as _, BytesMut},
+    codec::{Decoder, Encoder},
+};
 
 use crate::sessions::{HostName, Origin};
 
@@ -117,46 +122,101 @@ const SESSION: u8 = 4;
 const EXITED: u8 = 5;
 const LEFT: u8 = 6;
 
-impl ToSession {
-    pub fn encode(&self) -> Vec<u8> {
-        match self {
-            Self::Keys(keys) => frame(KEYS, keys),
-            Self::Resize(size) => frame(RESIZE, &size_bytes(*size)),
-        }
-    }
+/// The bytes before a frame's own: its tag and its length.
+const HEADER: usize = 5;
 
-    /// The next frame on `reader`; none once it ends between frames.
-    pub async fn read(reader: &mut (impl AsyncRead + Unpin)) -> Result<Option<Self>> {
-        let Some((tag, bytes)) = read_frame(reader).await? else {
-            return Ok(None);
-        };
-        Ok(Some(match tag {
-            KEYS => Self::Keys(bytes),
-            RESIZE => Self::Resize(size_of(&bytes)?),
-            tag => bail!("unknown attach frame {tag}"),
-        }))
+/// A frame that [`AttachCodec`] reads and writes: a tag that says what it
+/// is, and its bytes.
+pub trait AttachFrame: Sized {
+    /// The frame's tag and its bytes.
+    fn parts(&self) -> (u8, Cow<'_, [u8]>);
+
+    /// The frame that `tag` and `bytes` make; an error for a tag this side
+    /// never reads or bytes that do not fit it.
+    fn from_parts(tag: u8, bytes: Vec<u8>) -> Result<Self>;
+}
+
+/// Reads and writes one side's frames on a connection, each as its tag, its
+/// length as a big-endian `u32` and its bytes. Decoding waits for a whole
+/// frame, so a reader that stops keeps a partial one for its next read.
+pub struct AttachCodec<F>(PhantomData<fn() -> F>);
+
+impl<F> Default for AttachCodec<F> {
+    fn default() -> Self {
+        Self(PhantomData)
     }
 }
 
-impl FromSession {
-    pub fn encode(&self) -> Vec<u8> {
+impl<F: AttachFrame> Decoder for AttachCodec<F> {
+    type Item = F;
+    type Error = anyhow::Error;
+
+    fn decode(&mut self, src: &mut BytesMut) -> Result<Option<F>> {
+        let Some(&[tag, l0, l1, l2, l3]) = src.get(..HEADER) else {
+            return Ok(None);
+        };
+        let length = u32::from_be_bytes([l0, l1, l2, l3]) as usize;
+        ensure!(length <= MAX_FRAME, "an attach frame of {length} bytes");
+        if src.len() < HEADER + length {
+            src.reserve(HEADER + length - src.len());
+            return Ok(None);
+        }
+        src.advance(HEADER);
+        let bytes = src.split_to(length);
+        F::from_parts(tag, bytes.into()).map(Some)
+    }
+}
+
+impl<F: AttachFrame> Encoder<F> for AttachCodec<F> {
+    type Error = anyhow::Error;
+
+    fn encode(&mut self, frame: F, dst: &mut BytesMut) -> Result<()> {
+        let (tag, bytes) = frame.parts();
+        ensure!(
+            bytes.len() <= MAX_FRAME,
+            "an attach frame of {} bytes",
+            bytes.len()
+        );
+        dst.reserve(HEADER + bytes.len());
+        dst.put_u8(tag);
+        dst.put_u32(bytes.len() as u32);
+        dst.extend_from_slice(&bytes);
+        Ok(())
+    }
+}
+
+impl AttachFrame for ToSession {
+    fn parts(&self) -> (u8, Cow<'_, [u8]>) {
         match self {
-            Self::Screen(bytes) => frame(SCREEN, bytes),
-            Self::Session(chosen) => frame(
-                SESSION,
-                &serde_json::to_vec(chosen).expect("a session serializes"),
-            ),
-            Self::Left(open) => frame(LEFT, &[u8::from(*open)]),
-            Self::Exited(code) => frame(EXITED, &code.to_be_bytes()),
+            Self::Keys(keys) => (KEYS, Cow::Borrowed(keys)),
+            Self::Resize(size) => (RESIZE, Cow::Owned(size_bytes(*size).to_vec())),
         }
     }
 
-    /// The next frame on `reader`; none once it ends between frames.
-    pub async fn read(reader: &mut (impl AsyncRead + Unpin)) -> Result<Option<Self>> {
-        let Some((tag, bytes)) = read_frame(reader).await? else {
-            return Ok(None);
-        };
-        Ok(Some(match tag {
+    fn from_parts(tag: u8, bytes: Vec<u8>) -> Result<Self> {
+        Ok(match tag {
+            KEYS => Self::Keys(bytes),
+            RESIZE => Self::Resize(size_of(&bytes)?),
+            tag => bail!("unknown attach frame {tag}"),
+        })
+    }
+}
+
+impl AttachFrame for FromSession {
+    fn parts(&self) -> (u8, Cow<'_, [u8]>) {
+        match self {
+            Self::Screen(bytes) => (SCREEN, Cow::Borrowed(bytes)),
+            Self::Session(chosen) => (
+                SESSION,
+                Cow::Owned(serde_json::to_vec(chosen).expect("a session serializes")),
+            ),
+            Self::Left(open) => (LEFT, Cow::Owned(vec![u8::from(*open)])),
+            Self::Exited(code) => (EXITED, Cow::Owned(code.to_be_bytes().to_vec())),
+        }
+    }
+
+    fn from_parts(tag: u8, bytes: Vec<u8>) -> Result<Self> {
+        Ok(match tag {
             SCREEN => Self::Screen(bytes),
             SESSION => Self::Session(serde_json::from_slice(&bytes).context("a chosen session")?),
             LEFT => match bytes.as_slice() {
@@ -168,32 +228,8 @@ impl FromSession {
                 Self::Exited(i32::from_be_bytes(code))
             }
             tag => bail!("unknown attach frame {tag}"),
-        }))
+        })
     }
-}
-
-fn frame(tag: u8, bytes: &[u8]) -> Vec<u8> {
-    let length = u32::try_from(bytes.len()).expect("a frame fits in MAX_FRAME");
-    let mut frame = Vec::with_capacity(5 + bytes.len());
-    frame.push(tag);
-    frame.extend_from_slice(&length.to_be_bytes());
-    frame.extend_from_slice(bytes);
-    frame
-}
-
-/// A frame's tag and bytes; none when `reader` ends before its tag.
-async fn read_frame(reader: &mut (impl AsyncRead + Unpin)) -> Result<Option<(u8, Vec<u8>)>> {
-    let mut tag = [0; 1];
-    if reader.read(&mut tag).await? == 0 {
-        return Ok(None);
-    }
-    let mut length = [0; 4];
-    reader.read_exact(&mut length).await?;
-    let length = u32::from_be_bytes(length) as usize;
-    ensure!(length <= MAX_FRAME, "an attach frame of {length} bytes");
-    let mut bytes = vec![0; length];
-    reader.read_exact(&mut bytes).await?;
-    Ok(Some((tag[0], bytes)))
 }
 
 fn size_bytes(size: TerminalSize) -> [u8; 4] {

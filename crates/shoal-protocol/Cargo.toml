@@ -58,6 +58,7 @@ shoal-states.workspace = true
 shoal-text.workspace = true
 shoal-time.workspace = true
 tokio = { workspace = true, features = ["io-util", "rt"] }
+tokio-util = { workspace = true, features = ["codec"] }
 toml.workspace = true
 uuid = { workspace = true, features = ["serde", "v4"] }
 

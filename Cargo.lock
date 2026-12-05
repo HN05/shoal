@@ -3357,6 +3357,7 @@ name = "shoal-client"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "futures-util",
  "proptest",
  "schemars",
  "serde",
@@ -3371,6 +3372,7 @@ dependencies = [
  "shoal-states",
  "tempfile",
  "tokio",
+ "tokio-util",
  "toml",
 ]
 
@@ -3487,6 +3489,7 @@ dependencies = [
  "shoal-store",
  "tempfile",
  "tokio",
+ "tokio-util",
 ]
 
 [[package]]
@@ -3763,6 +3766,7 @@ dependencies = [
  "shoal-time",
  "tempfile",
  "tokio",
+ "tokio-util",
  "toml",
  "uuid",
 ]

@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
+futures-util = { workspace = true, features = ["sink"] }
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -21,6 +22,7 @@ shoal-protocol.workspace = true
 shoal-schedule.workspace = true
 shoal-states.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-util = { workspace = true, features = ["codec"] }
 toml.workspace = true
 
 [dev-dependencies]

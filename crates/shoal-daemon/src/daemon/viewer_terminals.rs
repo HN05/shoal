@@ -14,12 +14,13 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
+use futures_util::{SinkExt as _, StreamExt as _};
 use shoal_protocol::{
-    attaching::{AttachReport, FromSession, Terminal, ToSession},
+    attaching::{AttachCodec, AttachReport, FromSession, Terminal, ToSession},
     protocol::{self, Body, Response},
 };
 use tokio::{
-    io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, Lines},
+    io::{AsyncBufReadExt as _, BufReader, Lines},
     net::{
         UnixStream,
         unix::{OwnedReadHalf, OwnedWriteHalf},
@@ -28,6 +29,7 @@ use tokio::{
     sync::mpsc,
     task::JoinHandle,
 };
+use tokio_util::codec::{FramedRead, FramedWrite};
 
 use self::pty::Pty;
 use crate::daemon::{Manager, answer::OperationGuard};
@@ -86,7 +88,7 @@ impl Manager {
         drop(startup);
         let mut viewer = Viewing {
             manager: &self,
-            writer,
+            writer: FramedWrite::new(writer, AttachCodec::default()),
         };
         let mut input = ViewerInput::start(terminal.pty.clone(), reader);
         let mut until = std::pin::pin!(until);
@@ -358,8 +360,9 @@ impl ViewerInput {
 }
 
 /// Pass the viewer's frames on `reader` to `typed` until the viewer goes.
-async fn read_input(mut reader: OwnedReadHalf, typed: mpsc::UnboundedSender<ToSession>) {
-    while let Ok(Some(frame)) = ToSession::read(&mut reader).await {
+async fn read_input(reader: OwnedReadHalf, typed: mpsc::UnboundedSender<ToSession>) {
+    let mut frames = FramedRead::new(reader, AttachCodec::default());
+    while let Some(Ok(frame)) = frames.next().await {
         if typed.send(frame).is_err() {
             return;
         }
@@ -381,7 +384,7 @@ async fn type_input(pty: Arc<Pty>, mut typed: mpsc::UnboundedReceiver<ToSession>
 /// Where a worker's terminal writes for its viewer: the viewer's connection.
 struct Viewing<'a> {
     manager: &'a Manager,
-    writer: OwnedWriteHalf,
+    writer: FramedWrite<OwnedWriteHalf, AttachCodec<FromSession>>,
 }
 
 impl Viewing<'_> {
@@ -393,7 +396,7 @@ impl Viewing<'_> {
             return Ok(false);
         };
         // A viewer that went ends the worker as a hangup does.
-        Ok(self.writer.write_all(&frame.encode()).await.is_ok())
+        Ok(self.writer.send(frame).await.is_ok())
     }
 }
 

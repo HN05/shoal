@@ -1,12 +1,18 @@
 use std::io;
 
+use futures_util::{SinkExt as _, StreamExt as _};
 use shoal_protocol::{
+    attaching::AttachCodec,
     model::QueueEntry,
     paths::Paths,
     protocol::{self, Body, Method, Operation, Request, Response, SpaceMethod},
     sessions::Origin,
 };
-use tokio::net::{UnixListener, UnixStream};
+use tokio::net::{
+    UnixListener,
+    unix::{OwnedReadHalf, OwnedWriteHalf},
+};
+use tokio_util::codec::{FramedRead, FramedWrite};
 
 use super::*;
 
@@ -133,9 +139,15 @@ async fn bounded<T>(future: impl Future<Output = T>) -> T {
         .expect("the follower stalled")
 }
 
+/// The machine's side of an attach: the viewer's frames, and its screen.
+struct Attached {
+    keys: FramedRead<OwnedReadHalf, AttachCodec<ToSession>>,
+    screen: FramedWrite<OwnedWriteHalf, AttachCodec<FromSession>>,
+}
+
 /// Answer the next attach on `listener`, returning where it attaches again
 /// and the connection.
-async fn answer(listener: &UnixListener) -> anyhow::Result<(Option<Origin>, UnixStream)> {
+async fn answer(listener: &UnixListener) -> anyhow::Result<(Option<Origin>, Attached)> {
     let (mut stream, _) = bounded(listener.accept()).await?;
     let request: Request = protocol::read(&mut stream).await?;
     let Method::Operation(Operation::Space(SpaceMethod::AttachSession { viewer, .. })) =
@@ -144,21 +156,25 @@ async fn answer(listener: &UnixListener) -> anyhow::Result<(Option<Origin>, Unix
         panic!("not an attach: {:?}", request.method);
     };
     protocol::write(&mut stream, &Response::new(request.id, Body::Ok)).await?;
-    Ok((viewer.again, stream))
+    let (keys, screen) = stream.into_split();
+    let attached = Attached {
+        keys: FramedRead::new(keys, AttachCodec::default()),
+        screen: FramedWrite::new(screen, AttachCodec::default()),
+    };
+    Ok((viewer.again, attached))
 }
 
 async fn next(follower: &mut Follower) -> Event {
     bounded(follower.events.recv()).await.expect("an event")
 }
 
-async fn sent(stream: &mut UnixStream) -> ToSession {
-    let frame = bounded(ToSession::read(stream)).await;
-    frame.unwrap().expect("a frame")
+async fn sent(attached: &mut Attached) -> ToSession {
+    let frame = bounded(attached.keys.next()).await;
+    frame.expect("a frame").unwrap()
 }
 
-async fn send(stream: &mut UnixStream, frame: FromSession) {
-    use tokio::io::AsyncWriteExt as _;
-    stream.write_all(&frame.encode()).await.unwrap();
+async fn send(attached: &mut Attached, frame: FromSession) {
+    attached.screen.send(frame).await.unwrap();
 }
 
 #[tokio::test]
@@ -175,13 +191,13 @@ async fn a_dropped_link_attaches_again_to_the_chosen_place_with_the_last_size() 
     }
     let mut follower = follow(&paths, followed, "fedora".into(), Again::OnceAttached);
 
-    let (again, mut stream) = answer(&listener).await?;
+    let (again, mut attached) = answer(&listener).await?;
     assert_eq!(again, None);
-    assert_eq!(sent(&mut stream).await, ToSession::Resize(size(24, 80)));
+    assert_eq!(sent(&mut attached).await, ToSession::Resize(size(24, 80)));
     assert!(matches!(next(&mut follower).await, Event::Attached));
-    send(&mut stream, FromSession::Session(chosen())).await;
+    send(&mut attached, FromSession::Session(chosen())).await;
     assert!(matches!(next(&mut follower).await, Event::Chosen(_)));
-    drop(stream);
+    drop(attached);
     let Event::Lost { running, wait } = next(&mut follower).await else {
         panic!("the link did not drop");
     };
@@ -190,15 +206,15 @@ async fn a_dropped_link_attaches_again_to_the_chosen_place_with_the_last_size() 
     // Keys typed while the link is down go nowhere; the size waits.
     follower.input.send(ToSession::Keys(b"lost".to_vec()))?;
     follower.input.send(ToSession::Resize(size(40, 120)))?;
-    let (again, mut stream) = answer(&listener).await?;
+    let (again, mut attached) = answer(&listener).await?;
     assert_eq!(again, Some(chosen().place));
-    assert_eq!(sent(&mut stream).await, ToSession::Resize(size(40, 120)));
+    assert_eq!(sent(&mut attached).await, ToSession::Resize(size(40, 120)));
     assert!(matches!(next(&mut follower).await, Event::Attached));
     follower.input.send(ToSession::Keys(b"back".to_vec()))?;
-    assert_eq!(sent(&mut stream).await, ToSession::Keys(b"back".to_vec()));
+    assert_eq!(sent(&mut attached).await, ToSession::Keys(b"back".to_vec()));
 
-    send(&mut stream, FromSession::Left(true)).await;
-    send(&mut stream, FromSession::Exited(3)).await;
+    send(&mut attached, FromSession::Left(true)).await;
+    send(&mut attached, FromSession::Exited(3)).await;
     let Event::Ended(ended) = next(&mut follower).await else {
         panic!("the attach did not end");
     };
