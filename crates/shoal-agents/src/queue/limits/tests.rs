@@ -898,3 +898,16 @@ fn a_command_waits_for_the_pass_that_measures_a_job_started_before_it() {
     let waiting = [job("ci", 8 * GIB), command("test", 8 * GIB)];
     assert_eq!(admit(&[], &waiting, &limits, false), ["ci"]);
 }
+
+#[tokio::test]
+async fn disk_admission_reads_the_directory_of_a_repository_without_workspaces() {
+    let fixture = crate::stand_in::Fixture::new().await;
+    // Its seed builds there, on a disk no workspace may share.
+    let repo = fixture.repository().await;
+    let paths = fixture
+        .agents
+        .admission_paths(&*fixture.daemon)
+        .await
+        .unwrap();
+    assert!(paths.contains(&repo.workspaces_dir), "{paths:?}");
+}

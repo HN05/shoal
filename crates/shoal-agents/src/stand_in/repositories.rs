@@ -14,4 +14,9 @@ impl Repositories for Recorded {
         let found = found.cloned().context(NOT_HERE);
         Box::pin(async { found })
     }
+
+    fn list(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
+        let repositories = self.repositories.lock().unwrap().clone();
+        Box::pin(async { Ok(repositories) })
+    }
 }

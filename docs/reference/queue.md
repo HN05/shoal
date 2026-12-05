@@ -102,7 +102,9 @@ These readings start no agent:
 - free disk below `machine.overload.disk.stop_free_gib`,
 - a failed memory or disk reading.
 
-With free disk below `[machine.overload.warning] disk_free_gib`, no agent
+Free disk is the least free space across the state directory, every
+workspace, and each repository's directory of workspaces, which holds its
+seed. With free disk below `[machine.overload.warning] disk_free_gib`, no agent
 starts beside running work. Turning memory or disk protection off ignores its
 readings here.
 

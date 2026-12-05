@@ -686,10 +686,13 @@ impl Agents {
     }
 
     /// The paths whose free space admission reads: daemon state first, then
-    /// every workspace.
+    /// every workspace, then each repository's directory of workspaces, which
+    /// also holds its seed and the workspaces it has none of yet.
     async fn admission_paths(&self, daemon: &dyn Daemon) -> Result<Vec<PathBuf>> {
+        let repositories = daemon.repositories().list().await?;
         Ok(std::iter::once(self.paths.state.clone())
             .chain(daemon.spaces().workspace_paths().await?)
+            .chain(repositories.into_iter().map(|repo| repo.workspaces_dir))
             .collect())
     }
 }

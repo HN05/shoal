@@ -10,4 +10,8 @@ impl Repositories for Manager {
     fn repository<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Repository>> {
         Box::pin(self.repositories.repository(id))
     }
+
+    fn list(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
+        Box::pin(self.repositories.list())
+    }
 }

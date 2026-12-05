@@ -387,6 +387,9 @@ pub trait Turns: Send + Sync {
 #[interface]
 pub trait Repositories: Send + Sync {
     fn repository<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Repository>>;
+
+    /// Every registered repository.
+    fn list(&self) -> BoxFuture<'_, Result<Vec<Repository>>>;
 }
 
 /// The settings of spaces and repositories, as their config layers
