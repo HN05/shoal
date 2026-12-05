@@ -10,6 +10,7 @@ use shoal_forge_types::items::{link::LinkKind, reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::polls::{Follow, ReadOutcome},
+    model::Space,
     time::UnixTime,
 };
 use tokio::time::Instant;
@@ -19,7 +20,7 @@ use super::{
     reads::Lookup,
     turns::{Turn, turn},
 };
-use crate::{Links, space::LinkSpace};
+use crate::Links;
 use shoal_daemon_base::{
     log,
     shared_polls::{Failure, Latest, Unsent},
@@ -277,7 +278,7 @@ impl Observed {
     }
 
     /// Forget what the spaces other than `spaces` recorded.
-    pub fn keep_spaces(&self, spaces: &[LinkSpace]) {
+    pub fn keep_spaces(&self, spaces: &[Space]) {
         let kept = |taker: &SpaceId| spaces.iter().any(|space| space.id == *taker);
         (self.lock()).retain(|(taker, _, _), _| kept(taker));
     }

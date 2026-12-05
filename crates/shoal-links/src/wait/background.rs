@@ -49,9 +49,10 @@ impl Links {
     pub async fn poll_linked_item_activity(self: &Arc<Self>, daemon: &dyn Daemon) -> Result<()> {
         let now = UnixTime::now();
         let hosts = self.announce_polled_hosts(now);
-        let spaces = self.polled_spaces(daemon).await?;
-        self.observed.keep_spaces(&spaces);
-        let mut polls = stream::iter(spaces)
+        let present = daemon.spaces().present_spaces().await?;
+        // A space busy for a while, such as one updating, keeps its guard.
+        self.observed.keep_spaces(&present);
+        let mut polls = stream::iter(polled(present)?)
             .map(|space| async move {
                 let polled = self.poll_space_item_activity(daemon, &space).await;
                 (space, polled)
@@ -81,10 +82,7 @@ impl Links {
     /// ready space of a repository, whether or not its agent runs. A space
     /// without a repository records no links to read.
     pub async fn polled_spaces(&self, daemon: &dyn Daemon) -> Result<Vec<LinkSpace>> {
-        let spaces = daemon.spaces().present_spaces().await?.into_iter();
-        (spaces.filter(|space| space.repository_id().is_some() && is_ready(space)))
-            .map(LinkSpace::own)
-            .collect()
+        polled(daemon.spaces().present_spaces().await?)
     }
 
     /// Link the runs of the space's merges, then read the activity of its
@@ -247,6 +245,15 @@ impl Links {
         (self.observed).note(id, Record::Baseline, observed.iter(), recorded_at);
         Ok(follow_ups)
     }
+}
+
+/// The spaces of `present` a background poll reads the links of: those
+/// ready, in a repository.
+fn polled(present: Vec<Space>) -> Result<Vec<LinkSpace>> {
+    (present.into_iter())
+        .filter(|space| space.repository_id().is_some() && is_ready(space))
+        .map(LinkSpace::own)
+        .collect()
 }
 
 /// What a background poll of one space found: the items it follows, which

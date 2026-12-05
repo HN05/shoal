@@ -87,3 +87,21 @@ fn a_failure_read_elsewhere_keeps_the_previous_observation_beside_its_errors() {
     assert!(taken.unread(), "{taken:?}");
     assert_eq!(taken.errors().collect::<Vec<_>>(), [("checks", "HTTP 502")]);
 }
+
+#[test]
+fn a_space_that_is_still_present_keeps_what_it_recorded() {
+    let observed = Observed {
+        since: at(0),
+        noted: Mutex::default(),
+    };
+    let url = "https://forge.example/o/r/pulls/1".to_owned();
+    let workspace = shoal_protocol::test_support::workspace("busy", "repo", "fix", "/r".as_ref());
+    let space = Space::from(workspace);
+    observed.note(&space.id, Record::Cursor, [&url].into_iter(), at(6));
+
+    // A space updating for a while is present, though no poll reads it.
+    observed.keep_spaces(std::slice::from_ref(&space));
+    assert!(!observed.began_since(&space.id, &url, Record::Cursor, at(5)));
+    observed.keep_spaces(&[]);
+    assert!(observed.began_since(&space.id, &url, Record::Cursor, at(5)));
+}
