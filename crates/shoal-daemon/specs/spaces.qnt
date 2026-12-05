@@ -148,6 +148,11 @@ module spaces {
     // admission holds back while blockers stand (`restore_wake`,
     // `restore_due`).
     blockedRestore: str -> bool,
+    // Whether an alert that wakes the space's agent is unread, such as a
+    // thread post or a space below's ready mark, which restores a blocked
+    // stop's agent while its space is still blocked (`blocked_restore`).
+    // Activity on the agent's own items is no alert.
+    wakingAlert: str -> bool,
     // Whether the agent's wrapper waits, recorded as an execution: every
     // stop that puts an agent to sleep keeps it (`pause_agent_execution`),
     // through the restore it carries out, until the agent runs again or
@@ -312,6 +317,7 @@ module spaces {
     prepStopped: SPACES.mapBy(s => false),
     recoveryRestore: SPACES.mapBy(s => false),
     blockedRestore: SPACES.mapBy(s => false),
+    wakingAlert: SPACES.mapBy(s => false),
     wrapperWaits: SPACES.mapBy(s => false),
     resumeOnReady: SPACES.mapBy(s => false),
     pooled: SPACES.mapBy(s => false),
@@ -762,7 +768,8 @@ module spaces {
   def mayAdmit(s: str): bool = and {
     takesAgents(s),
     agentOf(s) == LaunchQueued or isQueuedRestore(agentOf(s)),
-    not(isQueuedRestore(agentOf(s)) and st.blockedRestore.get(s) and st.blocked.get(s)),
+    not(isQueuedRestore(agentOf(s)) and st.blockedRestore.get(s) and st.blocked.get(s)
+      and not(st.wakingAlert.get(s))),
   }
 
   action admit(s: str): bool = all {
@@ -772,11 +779,15 @@ module spaces {
     },
   }
 
-  // `decide`: `Started` while `Starting`.
+  // `decide`: `Started` while `Starting`. The started agent reads its
+  // alerts with its first prompt.
   action registers(s: str): bool = all {
     takesRegistration(s),
     isStarting(agentOf(s)),
-    st' = { ...st, agent: setAgent(s, Idle) },
+    st' = { ...st,
+      agent: setAgent(s, Idle),
+      wakingAlert: st.wakingAlert.set(s, false),
+    },
   }
 
   action startFails(s: str): bool = all {
@@ -794,9 +805,22 @@ module spaces {
     st' = { ...st, agent: setAgent(s, LaunchFailed) },
   }
 
+  // A turn starts with the alerts that wait, which hooks deliver.
   action turnStarts(s: str): bool = all {
     agentOf(s) == Idle,
-    st' = { ...st, agent: setAgent(s, Working) },
+    st' = { ...st,
+      agent: setAgent(s, Working),
+      wakingAlert: st.wakingAlert.set(s, false),
+    },
+  }
+
+  // An alert that wakes the agent arrives for the space, whatever its
+  // agent's state: a thread post, a message from its coordinator or the
+  // user, its timer, or a space below's ready mark, completion or blocked
+  // notice.
+  action alertArrives(s: str): bool = all {
+    not(gone(s)),
+    st' = { ...st, wakingAlert: st.wakingAlert.set(s, true) },
   }
 
   action turnEnds(s: str): bool = all {
@@ -846,7 +870,8 @@ module spaces {
   // What wakes an asleep agent arrives. The daemon queues its automatic
   // restores only for ready workspaces and chats whose assignment is not
   // done; a waiting wrapper's restore wakes on an update whatever the
-  // assignment. A blocked agent waits for its blockers to clear.
+  // assignment. A blocked agent waits for its blockers to clear, or for an
+  // alert that wakes it.
   // A restore with no waiting wrapper is queued by the daemon, which needs
   // a ready workspace or a chat (`queue_requested_restores`, `insert`);
   // a waiting wrapper's carries on during an operation.
@@ -855,7 +880,7 @@ module spaces {
     st.wrapperWaits.get(s) or home(s) == Ready,
     match agentOf(s) {
       | Asleep(r) => and {
-          r != SleptBlocked or not(st.blocked.get(s)),
+          r != SleptBlocked or not(st.blocked.get(s)) or st.wakingAlert.get(s),
           sleepCarrier(r, st.wrapperWaits.get(s)) == ByWrapper or not(isDone(st.work.get(s))),
         }
       | _ => false
@@ -1310,6 +1335,7 @@ module spaces {
       waitingWrapperReattaches(s),
       blockerAdded(s),
       blockersClear(s),
+      alertArrives(s),
       done(s, flag),
       undoDone(s),
       hold(s),
@@ -2290,6 +2316,36 @@ module spaces {
       .then(blockerAdded("solo"))
       .expect(not(mayAdmit("solo")))
       .then(blockersClear("solo"))
+      .expect(mayAdmit("solo"))
+
+  // An alert restores a blocked agent while its space is still blocked, and
+  // the agent sleeps blocked again once its turn ends, until the next alert.
+  run anAlertRestoresABlockedAgentTest =
+    init.then(soloRuns)
+      .then(blockerAdded("solo"))
+      .then(sleeps("solo", SleptBlocked))
+      .expect(not(mayWake("solo")))
+      .then(alertArrives("solo"))
+      .then(wakes("solo"))
+      .then(admit("solo"))
+      .then(registers("solo"))
+      .expect(agentOf("solo") == Idle and st.blocked.get("solo") and not(st.wakingAlert.get("solo")))
+      .then(turnStarts("solo"))
+      .then(turnEnds("solo"))
+      .then(sleeps("solo", SleptBlocked))
+      .expect(agentOf("solo") == Asleep(SleptBlocked) and not(mayWake("solo")))
+
+  // An alert that arrives after a blocked stop's restore was queued lets
+  // admission start it while the space is still blocked.
+  run anAlertAdmitsAQueuedBlockedRestoreTest =
+    init.then(soloRuns)
+      .then(blockerAdded("solo"))
+      .then(sleeps("solo", SleptBlocked))
+      .then(blockersClear("solo"))
+      .then(wakes("solo"))
+      .then(blockerAdded("solo"))
+      .expect(not(mayAdmit("solo")))
+      .then(alertArrives("solo"))
       .expect(mayAdmit("solo"))
 
   // A manual stop keeps a failed removal's saved record as a last session,

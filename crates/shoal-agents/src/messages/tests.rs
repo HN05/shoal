@@ -207,3 +207,38 @@ async fn a_new_alert_wakes_the_waits_for_alerts_and_its_delivery_the_agents() {
         )
     );
 }
+
+#[tokio::test]
+async fn only_an_alert_besides_its_blocked_stops_notice_restores_a_blocked_agent() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("blocked").await;
+    let child = fixture.workspace("child").await;
+    let alerted = || async {
+        let id = workspace.id.clone();
+        (fixture.agents.store)
+            .read(move |db| super::alerted_while_blocked(db, &id))
+            .await
+            .unwrap()
+    };
+    let notice = crate::queue::blockers::STOPPED_BLOCKED.to_owned();
+    (fixture.agents)
+        .queue_agent_message(&workspace.id, AlertKind::SpaceBlocked, notice)
+        .await
+        .unwrap();
+    let next_turn = Delivery::NextTurn;
+    (fixture.agents)
+        .queue_agent_message_delivered(&workspace.id, AlertKind::Message, "Later".into(), next_turn)
+        .await
+        .unwrap();
+    assert!(!alerted().await, "its own notice and a next turn's alert");
+    let about = alerts::About {
+        id: Some(child.id.clone()),
+        ..alerts::About::default()
+    };
+    let blocked_below = NewAlert::shoal(AlertKind::SpaceBlocked, about, "Child is blocked".into());
+    (fixture.agents)
+        .queue_alert(&workspace.id, blocked_below, false)
+        .await
+        .unwrap();
+    assert!(alerted().await, "a space below's blocked notice");
+}

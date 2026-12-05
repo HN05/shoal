@@ -523,26 +523,35 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
             .is_empty()
     );
     drop(link);
-    // An update does not make its restore due; the space clearing does.
+    // Its stop's own notice does not make its restore due; a waking alert
+    // does, while the space is still blocked.
     manager.publish_config(crate::daemon::test_support::global_config(
         "[machine.overload.disk]\nenabled = false",
     ));
+    let due = || async {
+        manager
+            .agents
+            .restore_due(&*manager, &workspace.id, &execution.plan.id)
+            .await
+            .unwrap()
+    };
+    let stopped_notice = crate::daemon::alerts::AlertKind::SpaceBlocked;
+    let notice = shoal_agents::queue::blockers::STOPPED_BLOCKED.to_owned();
+    (manager.agents)
+        .queue_agent_message(&workspace.id, stopped_notice, notice)
+        .await
+        .unwrap();
+    assert!(!due().await, "its stop's notice restores it");
     manager
         .agents
         .queue_agent_message(
             &workspace.id,
             crate::daemon::alerts::AlertKind::Message,
-            "PR activity".into(),
+            "A question from the coordinator".into(),
         )
         .await
         .unwrap();
-    assert!(
-        !manager
-            .agents
-            .restore_due(&*manager, &workspace.id, &execution.plan.id)
-            .await
-            .unwrap()
-    );
+    assert!(due().await, "a message leaves it stopped");
     // `shoal resume` restores it now, telling it what still blocks it.
     let entries = manager.agents.queue_entries(&*manager).await.unwrap();
     assert_eq!(entries[0].blockers, ["https://github.com/team/app/pull/8"]);

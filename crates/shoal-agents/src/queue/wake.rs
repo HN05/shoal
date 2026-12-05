@@ -21,6 +21,9 @@ use crate::state::QueueState;
 use crate::time::UnixTime;
 use shoal_protocol::space_names::SpaceSelector;
 
+mod blocked;
+pub use blocked::BlockedRestore;
+
 /// What admitted a restore.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Grant {
@@ -77,7 +80,8 @@ fn queued_restores(db: &Connection, workspace_id: &SpaceId) -> Result<Vec<Queued
 /// what the agent's restore waits for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stopped {
-    /// Its space was blocked: the restore waits until nothing blocks it.
+    /// Its space was blocked: the restore waits until nothing blocks it or
+    /// an alert wakes the agent, as [`BlockedRestore`] decides.
     Blocked,
     /// Between turns: the restore waits for an update or a message.
     BetweenTurns,
@@ -251,7 +255,9 @@ impl Agents {
     }
 
     /// Whether the restore of `execution`, stopped between turns in
-    /// `workspace_id`, is due by its record, and free disk space allows it.
+    /// `workspace_id`, is due by its record, and free disk space allows it:
+    /// a blocked stop's as [`Self::restore_of_blocked`] decides, any other's
+    /// once an update or a waking alert waits.
     pub async fn restore_due(
         &self,
         daemon: &dyn Daemon,
@@ -262,12 +268,31 @@ impl Agents {
             return Ok(false);
         }
         if self.restore_waits_for_unblock(execution).await? {
-            return Ok(!daemon.completions().space_blocked(workspace_id).await?);
+            return Ok(self.restore_of_blocked(daemon, workspace_id).await?.due());
         }
         daemon
             .links()
             .updates_waiting(&SpaceSelector::id(workspace_id))
             .await
+    }
+
+    /// What the restore of an agent stopped because the space `id` was
+    /// blocked waits for, by whether the space is still blocked and whether
+    /// an alert that wakes the agent is unread, besides the notice its stop
+    /// left it. A turn retry that waits out a rate limit holds such an alert
+    /// back, as it holds back any wake.
+    pub async fn restore_of_blocked(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> Result<BlockedRestore> {
+        let blocked = daemon.completions().space_blocked(id).await?;
+        let space = id.to_owned();
+        let alerted = (self.store)
+            .read(move |db| crate::messages::alerted_while_blocked(db, &space))
+            .await?;
+        let waking_alert = alerted && !self.wakes_held(id).await?;
+        Ok(BlockedRestore::decide(blocked, waking_alert))
     }
 
     /// Whether disk space allows a restore an update woke: with disk
@@ -284,8 +309,8 @@ impl Agents {
     }
 
     /// Whether the recovery record of `execution` says Shoal stopped it
-    /// because its space was blocked, so its restore waits until nothing
-    /// blocks the space.
+    /// because its space was blocked, so its restore waits as
+    /// [`Self::restore_of_blocked`] decides.
     pub async fn restore_waits_for_unblock(&self, execution: &ExecutionId) -> Result<bool> {
         Ok(self.stopped_as(execution).await? == Stopped::Blocked)
     }

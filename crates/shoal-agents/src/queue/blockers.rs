@@ -22,9 +22,11 @@ use crate::state::QueueKind;
 use crate::state::QueueState;
 
 /// What Shoal tells an agent it stops because its space is blocked, which
-/// waits for the agent's restore and so starts its turn there.
+/// waits for the agent's restore and so starts its turn there. The restore
+/// may come while the space is still blocked, for an alert, which other
+/// alerts then say.
 pub const STOPPED_BLOCKED: &str =
-    "Shoal stopped you while your work was blocked and restored you to continue it.";
+    "Shoal stopped you once a turn ended while your work was blocked, and has restored you.";
 
 /// One blocker as admission sees it.
 #[derive(Debug, Clone)]
