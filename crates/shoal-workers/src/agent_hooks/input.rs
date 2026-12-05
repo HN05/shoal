@@ -1,9 +1,11 @@
 //! Reading the event an agent passes its hook on stdin.
 use std::{
     io::{IsTerminal, Read},
-    os::fd::{AsFd, AsRawFd, BorrowedFd},
-    time::{Duration, Instant},
+    os::fd::AsFd,
+    time::Duration,
 };
+
+use crate::readiness::readable_within;
 
 /// How long stdin may stay silent before the hook stops waiting for its
 /// event: hooks receive theirs before they start, while a caller that
@@ -18,24 +20,6 @@ pub(super) fn event() -> Option<serde_json::Value> {
         return None;
     }
     first_value(stdin.lock())
-}
-
-/// Whether `fd` has input or has reached its end within `wait`.
-fn readable_within(fd: BorrowedFd<'_>, wait: Duration) -> bool {
-    let deadline = Instant::now() + wait;
-    loop {
-        let mut poll = libc::pollfd {
-            fd: fd.as_raw_fd(),
-            events: libc::POLLIN,
-            revents: 0,
-        };
-        let timeout = deadline.saturating_duration_since(Instant::now());
-        let timeout = libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX);
-        match unsafe { libc::poll(&mut poll, 1, timeout) } {
-            -1 if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted => {}
-            ready => return ready > 0,
-        }
-    }
 }
 
 /// The first JSON value in `input`, read without waiting for it to close.

@@ -4023,6 +4023,7 @@ dependencies = [
  "base64",
  "futures-util",
  "libc",
+ "rustix",
  "serde",
  "serde_json",
  "shoal-client",

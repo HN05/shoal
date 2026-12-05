@@ -5,9 +5,11 @@
 use std::{
     fs::File,
     io::{Read as _, Write as _},
-    os::fd::AsRawFd,
+    os::fd::{AsFd, AsRawFd},
     time::{Duration, Instant},
 };
+
+use crate::readiness::readable_within;
 
 const QUERY: &[u8] = b"\x1b]7501;?\x1b\\\x1b[c";
 /// How a terminal's reply to the protocol's query starts.
@@ -35,7 +37,7 @@ pub(super) fn reads_protocol(terminal: &File, limit: Duration) -> bool {
         let Some(left) = deadline.checked_duration_since(Instant::now()) else {
             break;
         };
-        if !readable(terminal, left) {
+        if !readable_within(terminal.as_fd(), left) {
             break;
         }
         let mut read = [0; 256];
@@ -81,18 +83,6 @@ fn find(bytes: &[u8], wanted: &[u8]) -> Option<usize> {
 
 fn contains(bytes: &[u8], wanted: &[u8]) -> bool {
     find(bytes, wanted).is_some()
-}
-
-/// Whether `terminal` has input within `limit`.
-fn readable(terminal: &File, limit: Duration) -> bool {
-    let mut poll = libc::pollfd {
-        fd: terminal.as_raw_fd(),
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    let millis = limit.as_millis().clamp(1, i32::MAX as u128) as i32;
-    // SAFETY: polls one descriptor this process holds open.
-    unsafe { libc::poll(&mut poll, 1, millis) > 0 }
 }
 
 /// The terminal with echo and line editing off, so its replies are read as

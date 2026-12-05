@@ -461,10 +461,6 @@ shoal-time = [
     "crates/shoal-time/src/calendar.rs tm",
 ]
 shoal-workers = [
-    "crates/shoal-workers/src/agent_hooks/input.rs c_int",
-    "crates/shoal-workers/src/agent_hooks/input.rs poll",
-    "crates/shoal-workers/src/agent_hooks/input.rs pollfd",
-    "crates/shoal-workers/src/agent_hooks/input.rs POLLIN",
     "crates/shoal-workers/src/execution/own_group.rs getpgrp",
     "crates/shoal-workers/src/execution/own_group.rs getpid",
     "crates/shoal-workers/src/execution/own_group.rs setpgid",
@@ -506,9 +502,6 @@ shoal-workers = [
     "crates/shoal-workers/src/execution/program_status.rs O_NOCTTY",
     "crates/shoal-workers/src/execution/program_status/query.rs ECHO",
     "crates/shoal-workers/src/execution/program_status/query.rs ICANON",
-    "crates/shoal-workers/src/execution/program_status/query.rs poll",
-    "crates/shoal-workers/src/execution/program_status/query.rs pollfd",
-    "crates/shoal-workers/src/execution/program_status/query.rs POLLIN",
     "crates/shoal-workers/src/execution/program_status/query.rs tcgetattr",
     "crates/shoal-workers/src/execution/program_status/query.rs TCSANOW",
     "crates/shoal-workers/src/execution/program_status/query.rs tcsetattr",
