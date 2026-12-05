@@ -86,6 +86,10 @@ pub async fn sweep(manager: &Manager, timers: &mut Timers) -> Result<(), SweepFa
         "change log packing",
         shoal_store::log::pack(&manager.store, UnixTime::now()).await,
     );
+    step(
+        "change log state entries",
+        shoal_store::log::forget_state(&manager.store, UnixTime::now()).await,
+    );
     step("free pages", manager.store.release_free_pages().await);
     step("grace periods", spaces.end_unclaimed_grace().await);
     failed.into_result()
