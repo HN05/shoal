@@ -45,7 +45,9 @@ impl Origins {
 
     async fn source_url(&self, source: &str) -> Result<Option<String>> {
         let path = Path::new(source);
-        if path.exists() {
+        // On the blocking pool, so a checkout on a stalled volume holds no
+        // runtime thread and a caller's time limit ends the wait.
+        if crate::fsutil::off_runtime::exists(path).await? {
             self.of(path).await
         } else {
             Ok(Some(source.to_owned()))

@@ -1,6 +1,9 @@
 //! `shoal repo ls`'s listing: the repositories the caller sees on the hub's
 //! machines, one entry per repository.
+use std::time::Duration;
+
 use anyhow::Result;
+use futures_util::future::join_all;
 use shoal_protocol::{
     hub::{
         directory::HubView,
@@ -11,6 +14,10 @@ use shoal_protocol::{
 };
 
 use super::super::super::{Manager, scope::Caller};
+
+/// How long the listing waits on a checkout's origin, as on a volume that
+/// stopped answering, before listing the repository on its own.
+const ORIGIN_READ_LIMIT: Duration = Duration::from_secs(3);
 
 /// This machine's repositories and the other machines', each matched to
 /// this machine's of its origin. While the hub cannot list them, the
@@ -33,15 +40,22 @@ pub(super) async fn listing(manager: &Manager, caller: &Caller) -> Result<Reposi
     })
 }
 
-/// This machine's repositories, each with the key of its origin. One whose
-/// origin cannot be read matches no other machine's.
+/// This machine's repositories, each with the key of its origin, all read
+/// at once. One whose origin cannot be read within [`ORIGIN_READ_LIMIT`]
+/// matches no other machine's.
 async fn keyed_here(here: Vec<Repository>) -> Vec<(Repository, Option<String>)> {
-    let mut keyed = Vec::with_capacity(here.len());
-    for repository in here {
-        let key = shoal_core::repository::identity(&repository.source).await;
-        keyed.push((repository, key.ok().flatten()));
+    let keys = join_all(here.iter().map(|repository| origin_key(&repository.source))).await;
+    here.into_iter().zip(keys).collect()
+}
+
+/// The key of the origin of `source`, a checkout or a URL; none where it
+/// has none or it cannot be read in time.
+async fn origin_key(source: &str) -> Option<String> {
+    let read = shoal_core::repository::identity(source);
+    match tokio::time::timeout(ORIGIN_READ_LIMIT, read).await {
+        Ok(Ok(key)) => key,
+        _ => None,
     }
-    keyed
 }
 
 /// The other machines' repositories in `view`, each with the key of its
