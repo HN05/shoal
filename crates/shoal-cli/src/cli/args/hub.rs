@@ -56,7 +56,8 @@ pub struct HubRevokeArgs {
 #[derive(Debug, Args)]
 pub struct HubRenameArgs {
     pub member: String,
-    /// The new name: at most 40 characters, not made only of digits, and no other member's.
+    /// The new name: at most 40 characters, neither digits alone nor lowercase letters followed
+    /// by digits, and no other member's.
     pub name: String,
 }
 
@@ -68,8 +69,8 @@ pub struct JoinArgs {
     /// A command whose standard input and output reach the hub's daemon.
     #[arg(long, value_name = "COMMAND")]
     pub connect: Option<String>,
-    /// The name this machine takes on the hub, not made only of digits; its host name by
-    /// default.
+    /// The name this machine takes on the hub, neither digits alone nor lowercase letters
+    /// followed by digits; its host name by default.
     #[arg(long)]
     pub name: Option<String>,
 }

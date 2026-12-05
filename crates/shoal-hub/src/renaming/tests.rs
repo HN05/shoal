@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use shoal_core::config::Config;
+use shoal_ids::member_ids::MemberNumber;
 use shoal_protocol::hub::FetchedFrom;
 
 use super::*;
@@ -67,6 +68,7 @@ fn a_name_is_one_short_line_that_reads_as_no_number() {
         ("desk\nlaptop", "control"),
         (&*"é".repeat(MAX_NAME_CHARS + 1), "at most"),
         ("42", "digits"),
+        ("m2", "selector"),
     ] {
         let error = checked_name(name).unwrap_err().to_string();
         assert!(error.contains(refusal), "{name:?}: {error}");

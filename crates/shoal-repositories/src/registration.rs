@@ -53,7 +53,7 @@ impl Repositories {
         let _guard = self.claims.registry().await?;
         let repositories = self.list().await?;
         let taken = (repositories.iter()).any(|repo| repo.name.as_deref() == Some(&name));
-        let name = (!taken && validate::name("repository", &name).is_ok()).then_some(name);
+        let name = (!taken && validate::repository_name(&name).is_ok()).then_some(name);
         (self.register_locked(url.into(), name, None, Registration::Regular)).await
     }
 
@@ -82,7 +82,7 @@ impl Repositories {
         registration: Registration,
     ) -> Result<Repository> {
         if let Some(name) = &name {
-            validate::name("repository", name)?;
+            validate::repository_name(name)?;
         }
         let repositories = self.list().await?;
         let origins = repository::Origins::default();
@@ -119,6 +119,7 @@ impl Repositories {
                 None => Ok(existing.clone()),
             };
         }
+        let name = name.or_else(|| selectable_name(&source, &repositories));
         let root = self.configured_root()?;
         let state = fs::canonicalize(&self.paths.state)?;
         let directory_name = name
@@ -224,6 +225,25 @@ async fn contribution_fork(forges: &ForgeAccess, source: &str) -> Result<Option<
     }
     let fork = forge.fork(&account).await?;
     fork.remote_like(source).map(Some)
+}
+
+/// The name to register `source` under when the one inferred from it would
+/// read as a number or a selector: that name with the smallest suffix no
+/// registered repository's name takes, as in `r12-1`, shortened to fit. A registration nobody
+/// named, such as a clone a start on another machine makes, still succeeds.
+fn selectable_name(source: &str, repositories: &[Repository]) -> Option<String> {
+    let inferred = shoal_forge_types::repo::remote_url::source_name(source);
+    validate::repository_name_reads_as_name(inferred).err()?;
+    let taken = |name: &str| repositories.iter().any(|repo| repo.display_name() == name);
+    (1..)
+        .map(|suffix| {
+            let suffix = format!("-{suffix}");
+            // Shorten the name to keep room for the suffix: a selector's
+            // shape holds only ASCII.
+            let kept = inferred.len().min(validate::MAX_NAME_LEN - suffix.len());
+            format!("{}{suffix}", &inferred[..kept])
+        })
+        .find(|name| !taken(name))
 }
 
 /// A registration with the same source string or the same remote identity,

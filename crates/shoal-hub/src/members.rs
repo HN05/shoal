@@ -52,14 +52,26 @@ fn recorded(row: MemberRow, own: &PublicKey) -> Recorded {
     }
 }
 
+/// Why `name` cannot name a member: it reads as a member's number, or as a
+/// selector, which no machine's name may.
+pub fn unselectable_name(name: &str) -> Option<&'static str> {
+    if MemberNumber::selects(name) {
+        Some("a name made only of digits would read as a member's number")
+    } else if shoal_protocol::validate::selector_shaped(name) {
+        Some("a name of lowercase letters followed by digits would read as a selector")
+    } else {
+        None
+    }
+}
+
 /// Record the hub's own machine, holding `own`, named `name`, unless it is.
-/// A host name made only of digits takes a suffix, so it never reads as a
-/// number.
+/// A host name that [`unselectable_name`] refuses takes a suffix, so it
+/// reads as a name.
 pub fn record_own(tx: &Write<'_>, own: &PublicKey, name: &str) -> Result<()> {
     if !holds(tx, own)? {
-        let name = match MemberNumber::selects(name) {
-            true => format!("{name}-1"),
-            false => name.to_owned(),
+        let name = match unselectable_name(name) {
+            Some(_) => format!("{name}-1"),
+            None => name.to_owned(),
         };
         join(tx, MemberKind::Machine, &name, own)?;
     }

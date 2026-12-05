@@ -23,6 +23,32 @@ pub fn name(kind: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
+/// A repository's name: a [`name`] that [`repository_name_reads_as_name`].
+pub fn repository_name(value: &str) -> Result<()> {
+    name("repository", value)?;
+    repository_name_reads_as_name(value)
+}
+
+/// Refuse a repository's name, given or inferred from its source, that
+/// would read as a selector.
+pub fn repository_name_reads_as_name(value: &str) -> Result<()> {
+    ensure!(
+        !selector_shaped(value),
+        "{value} has the shape of a selector, a lowercase prefix followed by digits, so it cannot name a repository"
+    );
+    Ok(())
+}
+
+/// Whether `value` has the shape of a selector, such as `r12` or `pr42`:
+/// lowercase letters followed by digits. A machine or repository never
+/// takes such a name, so a selector never reads as a name.
+pub fn selector_shaped(value: &str) -> bool {
+    let digits = value.trim_start_matches(|c: char| c.is_ascii_lowercase());
+    digits.len() < value.len()
+        && !digits.is_empty()
+        && digits.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 /// Lowercase identifier used for ports and resources, which also map onto
 /// environment variables and configuration keys.
 pub fn lowercase_name(kind: &str, value: &str) -> Result<()> {
@@ -86,3 +112,6 @@ pub fn file_title(value: &str) -> Result<()> {
     );
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
