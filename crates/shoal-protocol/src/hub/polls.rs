@@ -1,0 +1,84 @@
+//! The polls of linked items that a hub's machines share: what each machine
+//! follows and polls, and the reads they share through the hub.
+//! [Shared polls](../../../../docs/design/links.md#shared-polls) says how the
+//! machines take turns reading.
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use shoal_forge_types::{items::link::LinkKind, updates::SnapshotState};
+use shoal_ids::member_ids::MemberId;
+
+use crate::time::UnixTime;
+
+/// What a machine announces of its polls, which replaces what it announced
+/// before.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PollsReport {
+    /// The items its spaces follow.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub follows: Vec<Follow>,
+    /// The forge hosts it polls items on for the others, as it names them
+    /// in items' URLs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hosts: Vec<String>,
+}
+
+/// An item a machine's spaces follow.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Follow {
+    /// The item's canonical URL.
+    pub url: String,
+    pub kind: LinkKind,
+    /// The host of the forge that serves it.
+    pub host: String,
+    /// How often the machine wants it read, in seconds.
+    pub interval_seconds: u64,
+}
+
+/// A machine's read of an item, which it shares with the machines that
+/// follow the item or poll its forge.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SharedRead {
+    /// The item's canonical URL.
+    pub url: String,
+    /// The release of Shoal that read it, since another release may read
+    /// an item into another shape.
+    pub version: String,
+    /// When the read began, by the reader's clock.
+    pub read_at: UnixTime,
+    pub outcome: ReadOutcome,
+}
+
+/// What a shared read found.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadOutcome {
+    /// The whole item: its activity snapshot as the reader's release
+    /// records it, and its state, which the record keeps apart.
+    Read {
+        snapshot: serde_json::Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        state: Option<SnapshotState>,
+    },
+    /// The read failed, or read only part of the item, so the next poller
+    /// takes it over.
+    Failed,
+}
+
+/// The polls a machine announced, as the hub tells the others.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MachinePolls {
+    pub machine: MemberId,
+    pub report: PollsReport,
+}
+
+/// What the hub writes on the stream a machine follows the shared polls on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PollNews {
+    /// Every connected machine's polls, which replace what the machine had:
+    /// as the stream opens, and whenever a machine announces or leaves.
+    Roster(Vec<MachinePolls>),
+    /// A read that `machine` shared of an item the follower follows or
+    /// whose forge it polls.
+    Read { machine: MemberId, read: SharedRead },
+}

@@ -22,6 +22,7 @@ pub mod numbering;
 pub mod packages;
 pub mod pairing;
 pub mod placement;
+pub mod polls;
 pub mod pool;
 pub mod reruns;
 pub mod routing;
