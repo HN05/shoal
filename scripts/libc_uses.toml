@@ -461,12 +461,6 @@ shoal-time = [
     "crates/shoal-time/src/calendar.rs tm",
 ]
 shoal-workers = [
-    "crates/shoal-workers/src/execution/own_group.rs getpgrp",
-    "crates/shoal-workers/src/execution/own_group.rs getpid",
-    "crates/shoal-workers/src/execution/own_group.rs setpgid",
-    "crates/shoal-workers/src/execution/own_group.rs STDIN_FILENO",
-    "crates/shoal-workers/src/execution/own_group.rs tcgetpgrp",
-    "crates/shoal-workers/src/execution/own_group.rs tcsetpgrp",
     "crates/shoal-workers/src/execution/pause.rs SIGHUP",
     "crates/shoal-workers/src/execution/pause.rs SIGTERM",
     "crates/shoal-workers/src/execution/scope_memory.rs SIGKILL",

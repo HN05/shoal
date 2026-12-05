@@ -2,7 +2,8 @@
 //! process that started it, such as a scoped caller's `start --here`.
 use std::io::IsTerminal;
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result};
+use rustix::process::Pid;
 
 use shoal_core::execution::take_foreground;
 
@@ -11,7 +12,7 @@ use shoal_core::execution::take_foreground;
 /// this process took it from that group.
 pub(super) struct OwnGroup {
     /// The starter's group, when it held the terminal this process took.
-    returns_terminal_to: Option<i32>,
+    returns_terminal_to: Option<Pid>,
 }
 
 impl OwnGroup {
@@ -19,23 +20,17 @@ impl OwnGroup {
     /// one, keeping the terminal on standard input when its starter's group
     /// held it.
     pub(super) fn lead() -> Result<Self> {
-        // SAFETY: getpgrp, getpid and tcgetpgrp only inspect this process
-        // and its standard input.
-        let starter = unsafe { libc::getpgrp() };
-        if starter == unsafe { libc::getpid() } {
+        let starter = rustix::process::getpgrp();
+        if starter == rustix::process::getpid() {
             return Ok(Self {
                 returns_terminal_to: None,
             });
         }
         let foreground = std::io::stdin().is_terminal()
-            && unsafe { libc::tcgetpgrp(libc::STDIN_FILENO) } == starter;
-        // SAFETY: setpgid(0, 0) moves only this process, which leads no
-        // group and so no session.
-        ensure!(
-            unsafe { libc::setpgid(0, 0) } == 0,
-            "leave the starter's process group: {}",
-            std::io::Error::last_os_error()
-        );
+            && rustix::termios::tcgetpgrp(std::io::stdin()).is_ok_and(|group| group == starter);
+        // This process leads no group, so it leads no session, which setpgid
+        // would refuse to move.
+        rustix::process::setpgid(None, None).context("leave the starter's process group")?;
         if foreground {
             take_foreground();
         }
@@ -52,10 +47,9 @@ impl Drop for OwnGroup {
         };
         // SAFETY: ignore SIGTTOU while handing this terminal back from this
         // process's group, which may be in the background by now.
-        unsafe {
-            let previous = libc::signal(libc::SIGTTOU, libc::SIG_IGN);
-            libc::tcsetpgrp(libc::STDIN_FILENO, group);
-            libc::signal(libc::SIGTTOU, previous);
-        }
+        let previous = unsafe { libc::signal(libc::SIGTTOU, libc::SIG_IGN) };
+        let _ = rustix::termios::tcsetpgrp(std::io::stdin(), group);
+        // SAFETY: restores the disposition that the call above replaced.
+        unsafe { libc::signal(libc::SIGTTOU, previous) };
     }
 }
