@@ -119,8 +119,8 @@ impl Hub {
         (intermittent, busy): (bool, &HashSet<SpaceId>),
     ) -> Result<Vec<Space>> {
         let spaces = daemon.spaces().listed_spaces(Caller::root()).await?;
-        // Recovery records a cut-off claim again from the hub's grant.
-        let recording = self.recording_here(daemon).await;
+        // Recovery records a claim cut off before its record ended again.
+        let recording = self.recording_here().await;
         let spaces: Vec<Space> = (spaces.into_iter())
             .filter(|space| packageable(space) && !recording.contains(&space.id))
             .collect();
