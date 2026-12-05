@@ -58,6 +58,7 @@ impl Manager {
             http.clone(),
         ));
         let operations = Arc::new(Operations::new(paths.clone(), gates.clone()));
+        let shared_polls = Arc::new(shoal_daemon_base::shared_polls::SharedPolls::default());
         match workers {
             Workers::Real => {}
             #[cfg(any(test, feature = "test-support"))]
@@ -114,6 +115,7 @@ impl Manager {
             forges.clone(),
             operations.clone(),
             Arc::new(super::links::records::LinkRecords),
+            shared_polls,
         ));
         let repositories = Arc::new(shoal_repositories::Repositories::new(
             store.clone(),

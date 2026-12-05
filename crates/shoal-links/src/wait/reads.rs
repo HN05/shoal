@@ -1,5 +1,6 @@
 //! The reads of item activity that watches and polls make with the user's
-//! own logins, and the alert when a forge limits them.
+//! own logins, which they share with the hub's other machines, and the
+//! alert when a forge limits them.
 use anyhow::Result;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use shoal_daemon_base::alerts::{About, NewAlert};
@@ -8,7 +9,7 @@ use shoal_forge::{
     updates::Snapshot,
 };
 use shoal_forge_types::items::{link::Selection, reference::ItemRef};
-use shoal_protocol::alerts::AlertKind;
+use shoal_protocol::{alerts::AlertKind, time::UnixTime};
 
 use crate::Links;
 
@@ -80,8 +81,9 @@ impl Links {
         linked: bool,
     ) -> Result<Snapshot> {
         let item = &lookup.item;
+        let read_at = UnixTime::now();
         let forge = self.forges.item_forge(item).await?;
-        match forge
+        let read = match forge
             .item_activity(account, item, lookup.known.as_ref())
             .await
         {
@@ -89,7 +91,12 @@ impl Links {
                 Ok(Snapshot::unread_item(item.kind(), &error))
             }
             read => read,
+        };
+        // A rate limit withdraws this machine as the forge's poller instead.
+        if let Ok(snapshot) = &read {
+            self.share_read(item, snapshot, read_at);
         }
+        read
     }
 
     /// Tell the user when `error` is a forge's rate limit, and whether it is.

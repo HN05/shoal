@@ -169,7 +169,9 @@ and forge failures come back as warnings or alerts.
 
 The daemon polls the linked items of ready workspaces, and of the chats of a
 repository, every 30 seconds. It polls them whether or not their agents run,
-through one path, so an asleep space hears what wakes it.
+through one path, so an asleep space hears what wakes it. On a hub, it
+takes the reads the other machines share, as [shared polls](#shared-polls)
+says.
 
 The poll keeps an activity snapshot of each item. It appends an
 `item_activity` event for each newly observed comment, edit, completed check,
@@ -184,6 +186,58 @@ thus still appends its event and
 The same poll queues each change on the space's watch cursor and wakes a
 running watch. An agent thus receives activity without watching for it, as
 [Alerts, threads and edits](coordination.md) says.
+
+### Shared polls
+
+On a machine joined to a hub, each linked item is read by one machine of the
+hub at a time, and its read reaches every machine whose spaces follow it. A
+machine that cannot reach a forge, or has no login for it, thus still hears
+of its items. Without a hub, each machine polls its own items.
+
+A machine takes two roles, and announces each in its own message, since they
+change at different times:
+
+- A *follower* is a machine whose spaces follow an item. Each background
+  poll announces the items it looked up, with the interval it wants them
+  read at.
+- A *poller* is a machine that polls a forge host for the others. It
+  announces each host it has a login of its own for, and withdraws the host
+  while the forge limits its requests or since the forge refused its login,
+  for ten minutes.
+
+The hub relays and decides nothing. It tells every machine each machine's
+announcements, and passes each read to the item's followers and the pollers
+of its forge. It keeps an item's latest whole read in memory, while a
+follower follows the item, for a machine that starts to follow it.
+
+Every machine ranks the pollers of an item's forge alike: the pollers that
+also follow the item first, then by a hash of the item's URL and the
+machine's ID. The hash is fixed in the code, never seeded per process, so
+every machine and release computes the same order, and no read needs a
+message to claim it. The first in rank is the item's poller. It reads the
+item once its interval has passed since the latest whole read. The
+follower's polls run at that interval, so a poll within half an interval of
+the time reads.
+
+When no read arrives, the k-th poller in rank reads k intervals after the
+latest whole read, so the grace period is one interval. A read that fails,
+or reads only part of the item, shares its failure, and its reader leaves the
+item's ranking until a whole read comes, so the next poller reads at once.
+A poller that drops off the hub leaves every ranking at once. Activity is
+thus delayed, never lost: a follower records each read it takes as it
+records its own.
+
+A follower takes the latest whole read in each background poll, and waits
+while none came yet. It reads the item itself when no poller is left for the
+item's forge, as a [failed lookup](#failed-lookups) then reports where it
+cannot, or when a read came from another release of Shoal, whose snapshot it
+refuses.
+
+Every read of an item's activity is shared, whatever made it, such as a
+watch or the start of a new session, and restarts the item's interval. A read
+is shared whichever account made it: a snapshot holds the item and its
+authors, nothing about the reader, and the hub trusts its machines as one
+user's. Writes stay with the machine that makes them.
 
 ### Reads
 
@@ -564,7 +618,8 @@ request comes from and the repository it acts in, and reads the forge. It also:
 
 - links items to spaces under their relations, and keeps the spaces' PR
   watches, merge acknowledgements and merge runs,
-- polls linked items, in watches and in the background,
+- polls linked items, in watches and in the background, and takes its turn
+  in the polls a hub's machines share,
 - starts, reads, reruns, cancels and approves CI runs,
 - lists and deletes the forge's branches, and reads failed check logs and item
   views,

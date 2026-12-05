@@ -19,7 +19,9 @@ use shoal_forge_types::{
     updates::{SnapshotState, UpdateKind},
 };
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{model::Space, space_names::SpaceName, state::WorkspaceState, time::UnixTime};
+use shoal_protocol::{
+    hub::polls::Follow, model::Space, space_names::SpaceName, state::WorkspaceState, time::UnixTime,
+};
 use shoal_store::tree::OwnAgents;
 
 use super::{
@@ -30,6 +32,7 @@ use super::{
     merge_lookups::{MergeTarget, follow_merge, followed_pr},
     pr_ends::PrEnd,
     reads::Lookup,
+    sharing::{self, Turns},
     starts::PollStart,
 };
 use crate::{Links, daemon::Daemon, follow_ups::FollowUps, space::LinkSpace};
@@ -41,17 +44,22 @@ const POLLED_SPACES_AT_ONCE: usize = 4;
 
 impl Links {
     /// Poll the linked items of every polled space and queue the changes on
-    /// each space's cursor.
+    /// each space's cursor. Announce what this machine follows and polls to
+    /// the hub's other machines, and read the items it polls for them.
     pub async fn poll_linked_item_activity(self: &Arc<Self>, daemon: &dyn Daemon) -> Result<()> {
+        let now = UnixTime::now();
+        let hosts = self.announce_polled_hosts(now);
         let mut polls = stream::iter(self.polled_spaces(daemon).await?)
             .map(|space| async move {
-                let result = self.poll_space_item_activity(daemon, &space).await;
-                (space, result)
+                let polled = self.poll_space_item_activity(daemon, &space).await;
+                (space, polled)
             })
             .buffer_unordered(POLLED_SPACES_AT_ONCE);
         let mut failure = None;
-        while let Some((space, result)) = polls.next().await {
-            let Err(error) = result else {
+        let mut follows = Vec::new();
+        while let Some((space, polled)) = polls.next().await {
+            follows.extend(polled.follows);
+            let Err(error) = polled.outcome else {
                 continue;
             };
             // The limit is the forge's, not the space's; a later poll retries.
@@ -62,6 +70,8 @@ impl Links {
                 error.context(format!("background item activity for {}", space.name))
             });
         }
+        self.announce_follows(follows);
+        self.poll_for_others(&hosts, UnixTime::now()).await;
         failure.map_or(Ok(()), Err)
     }
 
@@ -82,44 +92,85 @@ impl Links {
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         space: &LinkSpace,
-    ) -> Result<()> {
+    ) -> SpacePoll {
         let followed = self.follow_merge_runs(daemon, space).await;
-        let polled = self.poll_space_items(daemon, space).await;
-        polled.and(followed)
+        let mut polled = self.poll_space_items(daemon, space).await;
+        polled.outcome = polled.outcome.and(followed);
+        polled
     }
 
     /// Read the activity of the space's polled items, and of the opened PRs
-    /// whose merges it follows, and record and queue what changed.
-    async fn poll_space_items(&self, daemon: &dyn Daemon, space: &LinkSpace) -> Result<()> {
+    /// whose merges it follows, and record and queue what changed. Takes
+    /// the reads other machines of the hub share where it is their turn to
+    /// read.
+    async fn poll_space_items(&self, daemon: &dyn Daemon, space: &LinkSpace) -> SpacePoll {
+        let lookups = match self.space_lookups(daemon, space).await {
+            Ok(lookups) => lookups,
+            Err(error) => return SpacePoll::failed(error),
+        };
+        let follows = (lookups.items.iter())
+            .map(|lookup| sharing::follow(&lookup.item))
+            .collect();
+        let outcome = self.poll_lookups(daemon, space, lookups).await;
+        SpacePoll { follows, outcome }
+    }
+
+    /// The items the background poll looks up for `space`: those it follows
+    /// whose activity is still to come, and the opened PRs whose merges it
+    /// follows.
+    async fn space_lookups(&self, daemon: &dyn Daemon, space: &LinkSpace) -> Result<SpaceLookups> {
         let id = space.id.to_owned();
-        let items = self
+        let followed = self
             .store
             .read(move |db| followed_items(db, &id, None))
             .await?;
         let opened = self.opened_prs_to_follow(daemon, &space.id).await?;
-        if items.is_empty() && opened.is_empty() {
+        let any = !followed.is_empty() || !opened.is_empty();
+        // The poll begins before it reads what the space knows of each item.
+        let start = self.poll_start();
+        let report = branch_report(&followed);
+        let mut items = (self.items_to_look_up(space, followed, Follower::Background)).await?;
+        items.extend(opened.into_iter().map(Lookup::from));
+        Ok(SpaceLookups {
+            items,
+            report,
+            any,
+            start,
+        })
+    }
+
+    /// Read or take the activity of `lookups`, and record and queue what
+    /// changed of them and of the space's branch.
+    async fn poll_lookups(
+        &self,
+        daemon: &dyn Daemon,
+        space: &LinkSpace,
+        lookups: SpaceLookups,
+    ) -> Result<()> {
+        if !lookups.any {
             return Ok(());
         }
-        let start = self.poll_start();
-        let report = branch_report(&items);
-        let mut items = (self.items_to_look_up(space, items, Follower::Background)).await?;
-        items.extend(opened.into_iter().map(Lookup::from));
-        let activity = (self.item_activity(items, &Selection::default())).await;
+        let turns = self.take_turns(lookups.items, UnixTime::now());
+        let mut start = lookups.start;
+        start.at = taken_since(&turns, start.at);
+        let activity = (self.item_activity(turns.read, &Selection::default())).await;
         let mut observations = Vec::new();
         observations.extend(
-            self.background_branch_observation(daemon, space, report)
+            self.background_branch_observation(daemon, space, lookups.report)
                 .await,
         );
-        // A failed item lookup must not hold back the branch's changes.
-        let looked_up = match activity {
-            Ok(activity) => {
-                let recorded = self.record_background_activity(daemon, &space.id, activity.clone());
-                self.follow_up(daemon, recorded.await?).await;
-                observations.splice(0..0, activity);
-                Ok(())
-            }
-            Err(error) => Err(error),
+        // A failed item lookup must hold back neither the branch's changes
+        // nor the reads other machines made.
+        let (mut activity, looked_up) = match activity {
+            Ok(activity) => (activity, Ok(())),
+            Err(error) => (Vec::new(), Err(error)),
         };
+        activity.extend((turns.taken.into_iter()).map(|(url, snapshot, _)| (url, snapshot)));
+        if !activity.is_empty() {
+            let recorded = self.record_background_activity(daemon, &space.id, activity.clone());
+            self.follow_up(daemon, recorded.await?).await;
+            observations.splice(0..0, activity);
+        }
         self.queue_background_updates(daemon, &space.id, observations, start)
             .await?;
         looked_up
@@ -176,6 +227,41 @@ impl Links {
             .write(move |tx| record_baseline(tx, &id, observations, merges.as_ref(), &agents))
             .await
     }
+}
+
+/// What a background poll of one space found: the items it follows, which
+/// the machine announces, and whether it polled them.
+pub struct SpacePoll {
+    pub follows: Vec<Follow>,
+    pub outcome: Result<()>,
+}
+
+impl SpacePoll {
+    fn failed(error: anyhow::Error) -> Self {
+        Self {
+            follows: Vec::new(),
+            outcome: Err(error),
+        }
+    }
+}
+
+/// The items a background poll looks up for a space, and what its check of
+/// the space's branch reports.
+struct SpaceLookups {
+    items: Vec<Lookup>,
+    report: BranchReport,
+    /// Whether the space follows any item, so its branch is checked.
+    any: bool,
+    start: PollStart,
+}
+
+/// When the poll that began at `began` and takes `turns` began, as the
+/// space's own changes are compared with: no later than the earliest read
+/// it takes.
+fn taken_since(turns: &Turns, began: UnixTime) -> UnixTime {
+    (turns.taken.iter())
+        .map(|(_, _, read_at)| *read_at)
+        .fold(began, UnixTime::min)
 }
 
 /// Record `observations` on the background baseline of the space `id`, one

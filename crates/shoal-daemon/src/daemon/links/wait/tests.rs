@@ -3123,7 +3123,8 @@ async fn sensitive_files_changed_on_both_sides_are_reported_beside_a_linked_pr()
     let polled = manager
         .links
         .poll_space_item_activity(&*manager, &space)
-        .await;
+        .await
+        .outcome;
     assert!(polled.is_err(), "the PR lookup fails");
     let queued = manager
         .links
@@ -3188,7 +3189,8 @@ async fn a_stalled_worktree_fails_the_background_branch_check_at_once() {
     let polled = manager
         .links
         .poll_space_item_activity(&*manager, &space)
-        .await;
+        .await
+        .outcome;
     assert!(polled.is_err(), "the PR lookup fails");
     let queued = manager
         .links

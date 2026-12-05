@@ -48,7 +48,7 @@ pub use migrations::SCHEMA;
 
 use shoal_daemon_base::{
     config_state::ConfigState, file_access::FileAccess, forge_access::ForgeAccess, gates::Gates,
-    notifications::Notifications, signals::Signals,
+    notifications::Notifications, shared_polls::SharedPolls, signals::Signals,
 };
 use shoal_store::Store;
 
@@ -66,6 +66,8 @@ pub struct Links {
     forges: Arc<ForgeAccess>,
     operations: Arc<Operations>,
     records: Arc<dyn daemon::Records>,
+    /// This machine's side of the polls the hub's machines share.
+    shared_polls: Arc<SharedPolls>,
     waits: wait::ActiveWaits,
     watch_starts: wait::starts::WatchStarts,
     agent_settles: issue::agent_settles::AgentSettles,
@@ -88,6 +90,7 @@ impl Links {
         forges: Arc<ForgeAccess>,
         operations: Arc<Operations>,
         records: Arc<dyn daemon::Records>,
+        shared_polls: Arc<SharedPolls>,
     ) -> Self {
         Self {
             store,
@@ -101,6 +104,7 @@ impl Links {
             forges,
             operations,
             records,
+            shared_polls,
             waits: Default::default(),
             watch_starts: Default::default(),
             agent_settles: Default::default(),

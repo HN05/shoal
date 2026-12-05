@@ -289,7 +289,7 @@ impl Following {
     async fn poll(&self) {
         let space = LinkSpace::from(self.workspace.clone());
         let polled = self.links.poll_space_item_activity(&self.daemon, &space);
-        polled.await.unwrap();
+        polled.await.outcome.unwrap();
     }
 }
 

@@ -314,6 +314,7 @@ impl Following {
             .links
             .poll_space_item_activity(&*self.manager, &space))
         .await
+        .outcome
         .unwrap();
     }
 }

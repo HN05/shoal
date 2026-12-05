@@ -150,7 +150,7 @@ impl Conflicting {
         let space = LinkSpace::from(self.workspace.clone());
         for _ in 0..times {
             let polled = self.links.poll_space_item_activity(&self.daemon, &space);
-            polled.await.unwrap();
+            polled.await.outcome.unwrap();
         }
     }
 
