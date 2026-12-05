@@ -1,37 +1,58 @@
-//! `shoal queue` on a terminal: pick a waiting entry, then what to do with it.
+//! `shoal queue` on a terminal: pick a waiting entry or pooled start, then
+//! what to do with it.
 use anyhow::Result;
 
-use super::{changes, listing, selection};
+use super::{
+    changes, listing,
+    selection::{self, Waiting},
+};
 use crate::cli::{args::sessions::QueueArgs, context::CommandContext, ui};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
     Start,
     StartAttached,
     Cancel,
 }
 
-/// Pick a waiting entry, then an action, starting one only where the
-/// `limits` permission lets; with nothing waiting, list the queue.
+/// Pick a waiting entry or pooled start, then an action; with nothing
+/// waiting, list the queue.
 pub(super) async fn choose(ctx: &CommandContext<QueueArgs>) -> Result<i32> {
     let waiting = selection::waiting(ctx).await?;
     if waiting.is_empty() {
         return listing::list(ctx, None).await;
     }
-    let listed = selection::pick_entry(ctx, &waiting, "Queue> ").await?;
-    let mut actions = vec![(Action::Cancel, "Cancel")];
+    let picked = selection::pick(ctx, &waiting, "Queue> ").await?;
     let limits = crate::config::permissions::PermissionKey::Limits;
-    if crate::cli::commands::authorization::permits(ctx, limits).await? {
-        actions.insert(0, (Action::Start, "Start now"));
-        if super::attach::offered(&listed) {
-            actions.insert(1, (Action::StartAttached, "Start and attach"));
-        }
-    }
-    let action = ui::pick_choice(ctx, &format!("{}> ", listed.entry.name), &actions)?;
-    let entry = Some(listed.entry.id.into());
+    let may_start = crate::cli::commands::authorization::permits(ctx, limits).await?;
+    let actions = actions(&picked, may_start);
+    let action = ui::pick_choice(ctx, &format!("{}> ", picked.name()), &actions)?;
+    let entry = Some(picked.selector());
     match action {
         Action::Start => changes::start(ctx, entry, false).await,
         Action::StartAttached => changes::start(ctx, entry, true).await,
         Action::Cancel => changes::cancel(ctx, entry).await,
     }
 }
+
+/// What the picker offers for `waiting`: an entry starts only where the
+/// `limits` permission lets, which `may_start` says, and a pooled start,
+/// which no machine's queue holds, only cancels.
+fn actions(waiting: &Waiting, may_start: bool) -> Vec<(Action, &'static str)> {
+    let cancel = (Action::Cancel, "Cancel");
+    let Waiting::Entry(listed) = waiting else {
+        return vec![cancel];
+    };
+    if !may_start {
+        return vec![cancel];
+    }
+    let mut actions = vec![(Action::Start, "Start now")];
+    if super::attach::offered(listed) {
+        actions.push((Action::StartAttached, "Start and attach"));
+    }
+    actions.push(cancel);
+    actions
+}
+
+#[cfg(test)]
+mod tests;

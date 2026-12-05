@@ -1,13 +1,15 @@
-//! The entry a `shoal queue` command acts on, named or picked.
+//! The entry or pooled start a `shoal queue` command acts on, named or
+//! picked.
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::member_ids::MemberId;
+use shoal_protocol::model::PooledEntry;
 
 use crate::{
     cli::{commands::queued_agents, context::Context, ui},
     model::{MachineEntry, Queues},
     state::{QueueKind, QueueState},
 };
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
 /// The entry a command acts on: its ID, with the other machine whose
 /// queue holds it, if any.
@@ -38,19 +40,86 @@ impl Selected {
     }
 }
 
-/// The waiting entries of every joined machine's queue.
-pub(super) async fn waiting(ctx: &Context) -> Result<Vec<MachineEntry>> {
-    let mut entries = queued_agents::everywhere(ctx).await?.entries;
-    entries.retain(|listed| listed.entry.state == QueueState::Queued);
-    Ok(entries)
+/// What `shoal queue cancel` acts on: a queue's entry, or a start that
+/// waits in the hub's pool.
+pub(super) enum Target {
+    Entry(Box<Selected>),
+    Pooled(PooledEntry),
 }
 
-pub(super) async fn selected(
+/// What waits to start, as the queue's pickers offer it.
+#[derive(Clone)]
+pub(super) enum Waiting {
+    Entry(Box<MachineEntry>),
+    Pooled(PooledEntry),
+}
+
+impl Waiting {
+    /// The waiting entries of `queues`, then the starts in the hub's pool.
+    fn in_queues(queues: Queues) -> Vec<Self> {
+        let entries = (queues.entries.into_iter())
+            .filter(|listed| listed.entry.state == QueueState::Queued)
+            .map(|listed| Self::Entry(Box::new(listed)));
+        let pooled = queues.pooled.into_iter().map(Self::Pooled);
+        entries.chain(pooled).collect()
+    }
+
+    fn entry(&self) -> Option<&MachineEntry> {
+        match self {
+            Self::Entry(listed) => Some(listed.as_ref()),
+            Self::Pooled(_) => None,
+        }
+    }
+
+    pub(super) fn name(&self) -> &SpaceName {
+        match self {
+            Self::Entry(listed) => &listed.entry.name,
+            Self::Pooled(space) => &space.name,
+        }
+    }
+
+    /// What `queue start` and `queue cancel` take to name it.
+    pub(super) fn selector(&self) -> String {
+        match self {
+            Self::Entry(listed) => listed.entry.id.to_string(),
+            Self::Pooled(space) => space.id.to_string(),
+        }
+    }
+}
+
+/// What waits in every joined machine's queue and in the hub's pool.
+pub(super) async fn waiting(ctx: &Context) -> Result<Vec<Waiting>> {
+    Ok(Waiting::in_queues(queued_agents::everywhere(ctx).await?))
+}
+
+/// The pooled start or entry `selector` names, else the one picked among
+/// all that wait.
+pub(super) async fn target(
     ctx: &Context,
     selector: Option<String>,
     prompt: &str,
-) -> Result<Selected> {
-    selected_among(ctx, selector, prompt, |_| true).await
+) -> Result<Target> {
+    if let Some(selector) = selector {
+        return named_target(ctx, selector).await;
+    }
+    let waiting = waiting(ctx).await?;
+    ensure!(!waiting.is_empty(), "no agents wait in the queue");
+    ui::require_argument(ctx, "queue entry", "entry")?;
+    Ok(match pick(ctx, &waiting, prompt).await? {
+        Waiting::Entry(listed) => Target::Entry(Box::new(Selected::of(&listed))),
+        Waiting::Pooled(space) => Target::Pooled(space),
+    })
+}
+
+/// The start in the hub's pool whose space `selector` names, else the
+/// entry it names.
+async fn named_target(ctx: &Context, selector: String) -> Result<Target> {
+    let queues = queued_agents::everywhere(ctx).await?;
+    if let Some(space) = queues.find_pooled(&selector) {
+        return Ok(Target::Pooled(space.clone()));
+    }
+    let selected = named_in(ctx, &queues, selector).await?;
+    Ok(Target::Entry(Box::new(selected)))
 }
 
 pub(super) async fn selected_among(
@@ -63,10 +132,12 @@ pub(super) async fn selected_among(
         return named(ctx, selector).await;
     }
     let mut waiting = waiting(ctx).await?;
-    waiting.retain(|listed| offered(listed));
+    waiting.retain(|waiting| waiting.entry().is_some_and(&offered));
     ensure!(!waiting.is_empty(), "no agents wait in the queue");
     ui::require_argument(ctx, "queue entry", "entry")?;
-    Ok(Selected::of(&pick_entry(ctx, &waiting, prompt).await?))
+    let picked = pick(ctx, &waiting, prompt).await?;
+    let listed = picked.entry().context("picker returned a pooled start")?;
+    Ok(Selected::of(listed))
 }
 
 /// The entry `selector` names on any machine: an entry by its ID, else a
@@ -75,6 +146,11 @@ pub(super) async fn selected_among(
 /// to refuse.
 async fn named(ctx: &Context, selector: String) -> Result<Selected> {
     let queues = queued_agents::everywhere(ctx).await?;
+    named_in(ctx, &queues, selector).await
+}
+
+/// [`named`] among `queues`.
+async fn named_in(ctx: &Context, queues: &Queues, selector: String) -> Result<Selected> {
     if let Some(listed) = queues.find(&selector) {
         return Ok(Selected::of(listed));
     }
@@ -82,7 +158,7 @@ async fn named(ctx: &Context, selector: String) -> Result<Selected> {
         return Ok(Selected::unlisted(selector));
     };
     let numbers = queued_agents::space_numbers(ctx).await?;
-    match space_entry(&queues, &numbers, &space)? {
+    match space_entry(queues, &numbers, &space)? {
         Some(listed) => Ok(Selected::of(listed)),
         None => Ok(Selected::unlisted(selector)),
     }
@@ -116,26 +192,31 @@ fn space_entry<'a>(
     }
 }
 
-pub(super) async fn pick_entry(
-    ctx: &Context,
-    entries: &[MachineEntry],
-    prompt: &str,
-) -> Result<MachineEntry> {
-    let id = ui::pick(ctx, prompt, labelled(ctx, entries).await?)?;
-    entries
-        .iter()
-        .find(|listed| listed.entry.id == id)
+pub(super) async fn pick(ctx: &Context, waiting: &[Waiting], prompt: &str) -> Result<Waiting> {
+    let entries: Vec<MachineEntry> = waiting.iter().filter_map(Waiting::entry).cloned().collect();
+    let rows = queued_agents::rows(ctx, &entries).await?;
+    let picked = ui::pick(ctx, prompt, labelled(waiting, rows))?;
+    let index: usize = picked.parse().context("picker returned an invalid entry")?;
+    waiting
+        .get(index)
         .cloned()
         .context("picker returned an unknown entry")
 }
 
-async fn labelled(ctx: &Context, entries: &[MachineEntry]) -> Result<ui::Entries> {
-    let rows = queued_agents::rows(ctx, entries).await?;
-    Ok(entries
-        .iter()
-        .map(|listed| listed.entry.id.to_string())
-        .zip(rows)
-        .collect())
+/// A picker entry for each of `waiting`, by its index: an entry's label is
+/// the next of `rows`, which the queue lists for its entries in order, and a
+/// pooled start's is its line in the listing.
+fn labelled(waiting: &[Waiting], rows: Vec<String>) -> ui::Entries {
+    let mut rows = rows.into_iter();
+    (waiting.iter().enumerate())
+        .map(|(index, waiting)| {
+            let label = match waiting {
+                Waiting::Entry(_) => rows.next().unwrap_or_default(),
+                Waiting::Pooled(space) => ui::pooled_queue_line(space),
+            };
+            (index.to_string(), label)
+        })
+        .collect()
 }
 
 #[cfg(test)]

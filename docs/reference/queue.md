@@ -17,7 +17,7 @@ shoal resume -A                               # Queues the restore of every stop
 shoal queue                                   # Waiting and starting entries; on a terminal, pick one to act on
 shoal queue start <entry>                     # Starts a waiting entry, by its space's number or its ID, now regardless of the limits
 shoal queue start --attach <entry>            # Starts it and attaches this terminal to its agent's session
-shoal queue cancel <entry>                    # Removes a waiting entry or a failed launch; a restore's agent stays stopped
+shoal queue cancel <entry>                    # Removes a waiting entry, a failed launch or a pooled start; a restore's agent stays stopped
 shoal start <issue-url> --priority urgent      # Its queued launch and new space rank ahead of the rest
 shoal priority urgent [space]                 # Ranks the space's queued work ahead of the rest
 shoal priority 30 [space]                     # Any number from 0 to 100; low is 25, normal 50
@@ -517,15 +517,17 @@ and a command its `shoal run` command.
 
 A start that waits in the hub's [pool](hub.md#the-pool) is in no machine's
 queue until one claims it. The listing names it after the entries, with its
-space's number and name.
+space's number and name. `queue cancel` takes it out of the pool by that
+number, and its picker offers it after the entries.
 
 A machine that is offline, or does not answer within 5 seconds, is listed as
 unreachable, with why, after the entries. When the hub cannot be asked, the
 listing names that and lists this machine's entries alone.
 `shoal list` shows the entries after the workspaces.
 
-On a terminal, `shoal queue` picks a waiting entry. It then starts it, with or
-without attaching to the agent it starts, or cancels it.
+On a terminal, `shoal queue` picks a waiting entry or a pooled start. It then
+starts an entry, with or without attaching to the agent it starts, or cancels
+it. A pooled start, which no machine's queue holds, only cancels.
 
 ### The queue as JSON
 
