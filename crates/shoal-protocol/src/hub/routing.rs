@@ -2,7 +2,7 @@
 //! space the other owns, and an event a space passes to the space above it.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_ids::{delivery_ids::DeliveryId, member_ids::MemberId, space_ids::SpaceId};
 
 use crate::{
     alerts::AlertKind, config::permissions::Permissions, files::SentFile, space_names::SpaceName,
@@ -156,6 +156,10 @@ pub struct Told {
     pub exact: bool,
     /// What it tells, from which the receiving machine builds its alert.
     pub record: ToldRecord,
+    /// Its delivery, which the receiving machine queues once however often
+    /// it is sent: a sender that cannot tell whether it went sends it again
+    /// under the same ID.
+    pub delivery: DeliveryId,
 }
 
 /// What a [`Told`] tells, which the machine that receives it turns into

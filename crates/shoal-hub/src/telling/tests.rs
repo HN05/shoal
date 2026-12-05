@@ -1,12 +1,12 @@
 use serde_json::json;
 
 use super::*;
-use shoal_protocol::files::KeptCopy;
+use shoal_protocol::{alerts::MarkedAlert, files::KeptCopy};
 
 fn told(files: &[&str]) -> Told {
     serde_json::from_value(json!({
         "above": "coordinator", "about": {"space": "child", "name": "child"},
-        "for_user": true,
+        "for_user": true, "delivery": "delivery-1",
         "record": {"alert": {"kind": "workspace_done", "message": "child: done", "files": files}},
     }))
     .unwrap()
@@ -143,4 +143,24 @@ fn the_outbox_drops_an_event_another_release_kept_and_sends_the_next() {
     assert_eq!(told.record.texts().1, "current");
     remove_outbox(&tx, seq).unwrap();
     assert!(next_outbox(&tx).unwrap().is_none());
+}
+
+#[tokio::test]
+async fn an_event_sent_again_after_its_reply_was_lost_queues_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = crate::stand_in::hub(&root, shoal_core::config::Config::default()).await;
+    let daemon =
+        (crate::stand_in::StandIn::default().without_spaces()).telling_user(&hub.notifications);
+    let event = told(&[]);
+    // It went, but its reply never reached the sender, which sends it again
+    // once the user read it.
+    hub.deliver_told(&daemon, event.clone()).await.unwrap();
+    let unread = hub.notifications.list(true, 10).await.unwrap();
+    let marks = unread.iter().map(MarkedAlert::of).collect();
+    hub.notifications.mark_read(marks).await.unwrap();
+
+    hub.deliver_told(&daemon, event).await.unwrap();
+
+    let alerts = hub.notifications.list(false, 10).await.unwrap();
+    assert_eq!(alerts.len(), 1, "{alerts:?}");
 }

@@ -626,6 +626,12 @@ request's message, carries the text its agent would read here. The sending
 machine builds that text. A thread names such a space by the number and name
 the hub listed when the thread named it.
 
+Each event that goes to another machine carries the ID of its delivery. The
+receiving machine records the ID with the alert it queues, and an event that
+comes again under an ID it recorded queues nothing, read or not. So a sender
+that cannot tell whether an event went, as when the reply is lost, sends it
+again under the same ID. The machine keeps the ID while it keeps the alert.
+
 ### Offline machines
 
 The hub holds what can wait for an offline machine, in order, until it

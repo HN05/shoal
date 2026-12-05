@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use shoal_daemon_base::notifications::About;
-use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_ids::{delivery_ids::DeliveryId, member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
     hub::{
@@ -195,6 +195,7 @@ fn coordinator(party: &Party, message: String) -> Delivery {
         for_user: true,
         exact: false,
         record: alert(message),
+        delivery: DeliveryId::generate(),
     };
     Delivery {
         recipient: format!("coordinator {coordinator}"),
@@ -211,6 +212,7 @@ fn told_space(listed: &Listed, message: String) -> Told {
         for_user: false,
         exact: true,
         record: alert(message),
+        delivery: DeliveryId::generate(),
     }
 }
 
