@@ -1,5 +1,7 @@
 //! Recording activity on watch cursors, and acknowledging the updates
 //! delivered from them.
+use std::collections::HashMap;
+
 use anyhow::{Result, ensure};
 use shoal_daemon_base::signals::Wake;
 use shoal_forge::updates::Snapshot;
@@ -59,6 +61,7 @@ impl Links {
             selection,
             report,
             start,
+            taken: HashMap::new(),
             delivery: Delivery::Caller,
         };
         self.record_poll(daemon, id, observations, polled).await
@@ -76,11 +79,12 @@ impl Links {
         let _claim = self.claims.space_items([id]).await?;
         let merges = self.merge_target(daemon, id, &observations).await?;
         let urls = observations.iter().map(|(url, _)| url);
-        let stale = self.watch_starts().stale(id, urls, polled.start.read());
+        let stale = (self.watch_starts()).stale(id, urls, polled.start, &polled.taken);
         let poll = Poll {
             selection: polled.selection.clone(),
             report: polled.report,
             observed_at: polled.start.at,
+            taken: polled.taken,
             delivery: polled.delivery,
             merges,
             stale,
@@ -148,6 +152,9 @@ pub(super) struct Polled<'a> {
     /// What the poll's check of the workspace branch reports.
     pub report: BranchReport,
     pub start: PollStart,
+    /// When the read of each item the poll took from another read began,
+    /// by this machine's clock, by the item's URL.
+    pub taken: HashMap<String, UnixTime>,
     pub delivery: Delivery,
 }
 
@@ -166,6 +173,9 @@ struct Poll {
     /// What the poll's check of the workspace branch reports.
     report: BranchReport,
     observed_at: UnixTime,
+    /// When the read of each item taken from another read began, which it
+    /// was observed at instead.
+    taken: HashMap<String, UnixTime>,
     delivery: Delivery,
     /// Where the merges the poll saw are followed, when they are.
     merges: Option<MergeTarget>,
@@ -186,7 +196,6 @@ fn record_observations(
     poll: &Poll,
     agents: &OwnAgents,
 ) -> Result<(Vec<Update>, FollowUps)> {
-    let observed_at = poll.observed_at;
     shoal_store::require_ready_space(tx, id)?;
     let followed = recorded_urls(records, tx, id, poll, agents)?;
     let mut updates = Vec::new();
@@ -195,6 +204,7 @@ fn record_observations(
         if unfollowed || poll.stale.contains(&url) {
             continue;
         }
+        let observed_at = (poll.taken.get(&url).copied()).unwrap_or(poll.observed_at);
         let mut record = cursor_record(tx, id, &url)?.unwrap_or_default();
         // Recorded as the spaces' own once changed.
         if super::start::shoal_changing(tx, &url)? {

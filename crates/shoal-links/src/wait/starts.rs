@@ -21,20 +21,13 @@ pub struct PollStart {
     read: u64,
 }
 
-impl PollStart {
-    /// Its place among the daemon's reads.
-    pub fn read(self) -> u64 {
-        self.read
-    }
-}
-
 /// The daemon's reads of items for watches, numbered in the order they
 /// began, and the read each watch last started from. A read in flight
 /// ends with the daemon, so none of this outlives it.
 #[derive(Default)]
 pub struct WatchStarts {
     reads: AtomicU64,
-    started: Mutex<HashMap<(SpaceId, String), u64>>,
+    started: Mutex<HashMap<(SpaceId, String), PollStart>>,
 }
 
 impl WatchStarts {
@@ -43,8 +36,9 @@ impl WatchStarts {
         self.reads.fetch_add(1, Ordering::SeqCst)
     }
 
-    /// Note that the watches of the space `id` of `urls` started from `read`.
-    pub fn started(&self, id: &SpaceId, urls: Vec<String>, read: u64) {
+    /// Note that the watches of the space `id` of `urls` started from the
+    /// read that began at `read`.
+    pub fn started(&self, id: &SpaceId, urls: Vec<String>, read: PollStart) {
         let mut started = self
             .started
             .lock()
@@ -55,22 +49,27 @@ impl WatchStarts {
     }
 
     /// Which of `urls` the space `id` started watching from a read that
-    /// began after `read`, so a poll that began at `read` may show them
-    /// before it.
+    /// began after the poll that began at `poll`, so the poll may show them
+    /// before it. An item in `taken`, which the poll took from another
+    /// read, compares when that read began instead: a time, so a watch
+    /// started in the same second counts as later.
     pub fn stale<'a>(
         &self,
         id: &SpaceId,
         urls: impl Iterator<Item = &'a String>,
-        read: u64,
+        poll: PollStart,
+        taken: &HashMap<String, UnixTime>,
     ) -> Vec<String> {
         let started = self
             .started
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         urls.filter(|url| {
-            started
-                .get(&(id.to_owned(), (*url).clone()))
-                .is_some_and(|start| *start > read)
+            let start = started.get(&(id.to_owned(), (*url).clone()));
+            start.is_some_and(|start| match taken.get(*url) {
+                Some(began) => start.at >= *began,
+                None => start.read > poll.read,
+            })
         })
         .cloned()
         .collect()
@@ -97,3 +96,6 @@ impl Links {
         &self.watch_starts
     }
 }
+
+#[cfg(test)]
+mod tests;

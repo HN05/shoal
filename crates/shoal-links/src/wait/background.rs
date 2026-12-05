@@ -4,7 +4,7 @@ mod seen;
 
 use shoal_store::records::Json;
 use shoal_store::{Write, spaces};
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use anyhow::{Context, Result};
 use futures_util::{StreamExt, stream};
@@ -32,7 +32,7 @@ use super::{
     merge_lookups::{MergeTarget, follow_merge, followed_pr},
     pr_ends::PrEnd,
     reads::Lookup,
-    sharing::{self, Turns},
+    sharing,
     starts::PollStart,
 };
 use crate::{Links, daemon::Daemon, follow_ups::FollowUps, space::LinkSpace};
@@ -151,8 +151,6 @@ impl Links {
             return Ok(());
         }
         let turns = self.take_turns(lookups.items, UnixTime::now());
-        let mut start = lookups.start;
-        start.at = taken_since(&turns, start.at);
         let activity = (self.item_activity(turns.read, &Selection::default())).await;
         let mut observations = Vec::new();
         observations.extend(
@@ -165,14 +163,16 @@ impl Links {
             Ok(activity) => (activity, Ok(())),
             Err(error) => (Vec::new(), Err(error)),
         };
+        let taken = (turns.taken.iter())
+            .map(|(url, _, began)| (url.clone(), *began))
+            .collect();
         activity.extend((turns.taken.into_iter()).map(|(url, snapshot, _)| (url, snapshot)));
         if !activity.is_empty() {
             let recorded = self.record_background_activity(daemon, &space.id, activity.clone());
             self.follow_up(daemon, recorded.await?).await;
             observations.splice(0..0, activity);
         }
-        self.queue_background_updates(daemon, &space.id, observations, start)
-            .await?;
+        (self.queue_polled_updates(daemon, &space.id, observations, lookups.start, taken)).await?;
         looked_up
     }
 
@@ -202,11 +202,26 @@ impl Links {
         observations: Vec<(String, Snapshot)>,
         start: PollStart,
     ) -> Result<()> {
+        (self.queue_polled_updates(daemon, id, observations, start, HashMap::new())).await
+    }
+
+    /// Queue `observations` as [`Self::queue_background_updates`] does,
+    /// those of the items in `taken` from the other reads they were taken
+    /// from, which began at the given times.
+    async fn queue_polled_updates(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        observations: Vec<(String, Snapshot)>,
+        start: PollStart,
+        taken: HashMap<String, UnixTime>,
+    ) -> Result<()> {
         let polled = Polled {
             selection: &Selection::default(),
             // A background poll checks the branch only beside a linked PR.
             report: BranchReport::ChangedOnBothSides,
             start,
+            taken,
             delivery: Delivery::Queued,
         };
         (self.record_poll(daemon, id, observations, polled).await).map(drop)
@@ -253,15 +268,6 @@ struct SpaceLookups {
     /// Whether the space follows any item, so its branch is checked.
     any: bool,
     start: PollStart,
-}
-
-/// When the poll that began at `began` and takes `turns` began, as the
-/// space's own changes are compared with: no later than the earliest read
-/// it takes.
-fn taken_since(turns: &Turns, began: UnixTime) -> UnixTime {
-    (turns.taken.iter())
-        .map(|(_, _, read_at)| *read_at)
-        .fold(began, UnixTime::min)
 }
 
 /// Record `observations` on the background baseline of the space `id`, one

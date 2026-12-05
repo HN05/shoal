@@ -19,6 +19,7 @@ fn record_for(delivery: Delivery) -> FollowUps {
         selection: Selection::default(),
         report: BranchReport::Conflicts,
         observed_at: UnixTime::now(),
+        taken: HashMap::new(),
         delivery,
         merges: None,
         stale: Vec::new(),
