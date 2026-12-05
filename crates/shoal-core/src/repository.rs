@@ -34,11 +34,7 @@ const ORIGIN_READ_LIMIT: Duration = Duration::from_secs(3);
 /// stopped answering: none where the origin cannot be read within
 /// [`ORIGIN_READ_LIMIT`].
 pub async fn identity_in_time(source: &str) -> Option<String> {
-    identity_within(source, ORIGIN_READ_LIMIT).await
-}
-
-async fn identity_within(source: &str, limit: Duration) -> Option<String> {
-    match tokio::time::timeout(limit, identity(source)).await {
+    match tokio::time::timeout(ORIGIN_READ_LIMIT, identity(source)).await {
         Ok(Ok(key)) => key,
         _ => None,
     }

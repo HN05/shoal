@@ -315,28 +315,39 @@ async fn another_machine_s_origin_names_the_registration_with_that_origin() {
 /// An origin read that waits, as on a volume whose file access stalls,
 /// gives no origin once its limit passes, and holds no runtime thread
 /// meanwhile, which would keep the limit from ending it.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_origin_read_that_waits_ends_at_its_limit() {
-    use rustix::fs::{CWD, FileType, Mode, OFlags};
+    use rustix::{
+        fs::{CWD, FileType, Mode, OFlags},
+        io::Errno,
+    };
 
     let temp = tempfile::tempdir().unwrap();
     let checkout = crate::test_support::repository(temp.path(), "stalled");
-    // Opening a FIFO for reading waits for a writer, as opening a file
-    // waits on a volume whose file access stalls.
+    // Opening a FIFO for reading waits for a writer, and reading it then
+    // waits for the writer's data, as file access waits on a volume that
+    // stopped answering.
     let config = checkout.join(".git/config");
     std::fs::remove_file(&config).unwrap();
     rustix::fs::mknodat(CWD, &config, FileType::Fifo, Mode::RUSR | Mode::WUSR, 0).unwrap();
 
-    let source = checkout.to_str().unwrap();
-    assert_eq!(
-        identity_within(source, Duration::from_millis(100)).await,
-        None
-    );
-    // A writer opens only while a read waits for one, so the limit ended the
-    // read, not a failure; closing the writer lets the read finish.
-    let writer = rustix::fs::open(&config, OFlags::WRONLY | OFlags::NONBLOCK, Mode::empty());
-    assert!(
-        writer.is_ok(),
-        "the origin read had stopped waiting: {writer:?}"
-    );
+    let source = checkout.to_str().unwrap().to_owned();
+    let read = tokio::spawn(async move { identity_in_time(&source).await });
+    // A writer opens only once the read waits for one. Held open without
+    // data, it keeps the read waiting, and dropping it, on any exit, lets
+    // the read end so the runtime can shut down.
+    let mut tries = 0;
+    let _writer = loop {
+        match rustix::fs::open(&config, OFlags::WRONLY | OFlags::NONBLOCK, Mode::empty()) {
+            Ok(writer) => break writer,
+            Err(Errno::NXIO) if tries < 6000 => {
+                tries += 1;
+                tokio::task::yield_now().await;
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(error) => panic!("the origin read never waited on its config: {error}"),
+        }
+    };
+    tokio::time::advance(Duration::from_secs(60)).await;
+    assert_eq!(read.await.unwrap(), None);
 }
