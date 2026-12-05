@@ -365,14 +365,6 @@ shoal-core = [
     "crates/shoal-core/src/workers/tests.rs getsid",
     "crates/shoal-core/src/workers/tests.rs pid_t",
 ]
-shoal-daemon = [
-    "crates/shoal-daemon/src/daemon/runner_service/tests.rs SIGKILL",
-    "crates/shoal-daemon/src/daemon/space_service/tests/spaces_export.rs SIGKILL",
-    "crates/shoal-daemon/src/daemon/space_service/tests/workspace_files.rs geteuid",
-    "crates/shoal-daemon/src/daemon/test_support.rs kill",
-    "crates/shoal-daemon/src/daemon/test_support.rs pid_t",
-    "crates/shoal-daemon/src/daemon/test_support.rs SIGKILL",
-]
 shoal-daemon-base = [
     "crates/shoal-daemon-base/src/log/tests.rs ENOSPC",
     "crates/shoal-daemon-base/src/operations/worker.rs SIGTERM",

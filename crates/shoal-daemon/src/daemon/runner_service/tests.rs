@@ -1,5 +1,6 @@
 use crate::daemon::scope::Access;
 use crate::daemon::scope::Caller;
+use rustix::process::Signal;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -1488,7 +1489,7 @@ struct Leftover(crate::process::identity::Identity);
 
 impl Drop for Leftover {
     fn drop(&mut self) {
-        let _ = crate::process::identity::signal(&self.0, libc::SIGKILL);
+        let _ = crate::process::identity::signal(&self.0, Signal::KILL.as_raw());
     }
 }
 

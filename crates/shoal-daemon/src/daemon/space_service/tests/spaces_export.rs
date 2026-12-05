@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, fs, os::unix::process::CommandExt, path::Path, sync::Arc};
 
 use anyhow::Result;
+use rustix::process::Signal;
 
 use crate::{
     daemon::{
@@ -213,7 +214,7 @@ async fn a_chat_ends_with_the_agent_its_launcher_started() {
         .unwrap();
     let survived = identity::alive(&agent).unwrap();
     // A survivor would hold the test runner's output open.
-    identity::signal(&agent, libc::SIGKILL).unwrap();
+    identity::signal(&agent, Signal::KILL.as_raw()).unwrap();
     assert!(!survived);
     assert_eq!(identity::capture(pid).unwrap(), None);
 }

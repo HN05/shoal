@@ -26,7 +26,6 @@ test-support = [
 [dependencies]
 anyhow.workspace = true
 futures-util = { workspace = true, features = ["sink"] }
-libc.workspace = true
 rustix = { workspace = true, features = ["fs", "param", "process", "pty", "stdio", "termios"] }
 rusqlite = { workspace = true, features = ["bundled"] }
 serde.workspace = true

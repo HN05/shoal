@@ -3460,7 +3460,6 @@ version = "0.26.1"
 dependencies = [
  "anyhow",
  "futures-util",
- "libc",
  "rusqlite",
  "rustix",
  "serde",
