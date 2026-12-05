@@ -1,0 +1,178 @@
+use super::*;
+use shoal_forge_types::items::link::LinkKind;
+
+fn at(seconds: i64) -> UnixTime {
+    UnixTime::from_seconds(1_800_000_000 + seconds)
+}
+
+fn machine(name: &str) -> MemberId {
+    MemberId::from(name.to_owned())
+}
+
+fn follow(url: &str, interval_seconds: u64) -> Follow {
+    Follow {
+        url: url.to_owned(),
+        kind: LinkKind::Pr,
+        host: "forge.example".to_owned(),
+        interval_seconds,
+    }
+}
+
+fn polls(name: &str, follows: Vec<Follow>, hosts: &[&str]) -> MachinePolls {
+    MachinePolls {
+        machine: machine(name),
+        report: PollsReport {
+            follows,
+            hosts: hosts.iter().map(|host| (*host).to_owned()).collect(),
+        },
+    }
+}
+
+fn read(url: &str, version: &str, outcome: ReadOutcome) -> SharedRead {
+    SharedRead {
+        url: url.to_owned(),
+        version: version.to_owned(),
+        read_at: at(0),
+        outcome,
+    }
+}
+
+fn whole() -> ReadOutcome {
+    ReadOutcome::Read {
+        snapshot: serde_json::json!({"comments": {}}),
+        state: Some(SnapshotState::Open),
+    }
+}
+
+const PR: &str = "https://forge.example/o/r/pulls/1";
+
+#[test]
+fn a_machine_without_the_hubs_news_knows_no_item() {
+    let shared = SharedPolls::default();
+    assert_eq!(shared.item(&follow(PR, 30), at(0)), None);
+    shared.join(machine("a"));
+    shared.leave();
+    assert_eq!(shared.item(&follow(PR, 30), at(0)), None);
+}
+
+#[test]
+fn an_item_lists_its_followers_and_its_forges_pollers_with_the_shortest_interval() {
+    let shared = SharedPolls::default();
+    shared.join(machine("a"));
+    shared.take(
+        PollNews::Roster(vec![
+            polls("b", vec![follow(PR, 20)], &["forge.example"]),
+            polls("c", vec![], &["forge.example", "other.example"]),
+            polls("d", vec![], &["other.example"]),
+            // What the hub last heard of this machine yields to what it announces now.
+            polls("a", vec![], &["forge.example"]),
+        ]),
+        at(0),
+    );
+    shared.announce_follows(vec![follow(PR, 30)]);
+    let item = shared.item(&follow(PR, 30), at(5)).unwrap();
+    assert_eq!(item.followers, vec![machine("b"), machine("a")]);
+    assert_eq!(item.pollers, vec![machine("b"), machine("c")]);
+    assert_eq!(item.interval, Duration::from_secs(20));
+    assert_eq!(item.wanted_since, at(5));
+    let later = shared.item(&follow(PR, 30), at(9)).unwrap();
+    assert_eq!(later.wanted_since, at(5), "{later:?}");
+}
+
+#[test]
+fn a_whole_read_clears_the_failures_before_it_and_the_wait_for_it() {
+    let shared = SharedPolls::default();
+    shared.join(machine("a"));
+    shared.take(
+        PollNews::Roster(vec![polls("b", vec![follow(PR, 30)], &[])]),
+        at(0),
+    );
+    shared.item(&follow(PR, 30), at(0));
+    let failed = read(PR, RELEASE, ReadOutcome::Failed);
+    shared.take(
+        PollNews::Read {
+            machine: machine("b"),
+            read: failed,
+        },
+        at(1),
+    );
+    let item = shared.item(&follow(PR, 30), at(2)).unwrap();
+    assert_eq!(item.reads.failed, BTreeSet::from([machine("b")]));
+    assert_eq!(item.wanted_since, at(0));
+
+    shared.share(read(PR, RELEASE, whole()), at(3));
+    let item = shared.item(&follow(PR, 30), at(4)).unwrap();
+    assert!(item.reads.failed.is_empty(), "{item:?}");
+    let latest = item.reads.latest.unwrap();
+    assert_eq!((latest.machine, latest.received_at), (machine("a"), at(3)));
+}
+
+#[test]
+fn a_read_from_another_release_is_refused() {
+    let shared = SharedPolls::default();
+    shared.join(machine("a"));
+    shared.take(
+        PollNews::Roster(vec![polls("b", vec![follow(PR, 30)], &[])]),
+        at(0),
+    );
+    let other = read(PR, "0.0.1", whole());
+    shared.take(
+        PollNews::Read {
+            machine: machine("b"),
+            read: other,
+        },
+        at(1),
+    );
+    let item = shared.item(&follow(PR, 30), at(2)).unwrap();
+    assert!(item.reads.refused, "{item:?}");
+    assert_eq!(item.reads.latest, None);
+}
+
+#[test]
+fn a_roster_forgets_the_reads_of_items_nobody_follows() {
+    let shared = SharedPolls::default();
+    shared.join(machine("a"));
+    shared.take(
+        PollNews::Roster(vec![polls("b", vec![follow(PR, 30)], &[])]),
+        at(0),
+    );
+    let mut reads = shared.reads_to_share();
+    shared.share(read(PR, RELEASE, whole()), at(1));
+    assert_eq!(reads.try_recv().unwrap().url, PR);
+    shared.take(PollNews::Roster(vec![]), at(2));
+    let item = shared.item(&follow(PR, 30), at(3)).unwrap();
+    assert_eq!(item.reads, ItemReads::default());
+}
+
+#[test]
+fn a_machine_polls_for_others_the_items_on_its_hosts_it_does_not_follow() {
+    let shared = SharedPolls::default();
+    shared.join(machine("a"));
+    let other = "https://forge.example/o/r/pulls/2";
+    let elsewhere = Follow {
+        host: "other.example".to_owned(),
+        ..follow("https://other.example/o/r/pulls/3", 30)
+    };
+    shared.take(
+        PollNews::Roster(vec![
+            polls("b", vec![follow(PR, 30), follow(other, 60)], &[]),
+            polls("c", vec![follow(other, 20), elsewhere], &[]),
+        ]),
+        at(0),
+    );
+    shared.announce_follows(vec![follow(PR, 30)]);
+    let polled = shared.followed_elsewhere(&["forge.example".to_owned()]);
+    assert_eq!(polled, vec![follow(other, 20)]);
+}
+
+#[test]
+fn announcing_what_it_announced_changes_nothing() {
+    let shared = SharedPolls::default();
+    let mut announced = shared.announcements();
+    shared.announce_hosts(vec!["forge.example".to_owned(), "forge.example".to_owned()]);
+    assert!(announced.has_changed().unwrap());
+    announced.borrow_and_update();
+    shared.announce_hosts(vec!["forge.example".to_owned()]);
+    shared.announce_follows(vec![]);
+    assert!(!announced.has_changed().unwrap());
+}
