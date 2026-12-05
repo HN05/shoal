@@ -2,6 +2,7 @@
 //! write it.
 use std::collections::BTreeSet;
 
+use serde::Deserialize;
 use serde::de::{self, Deserializer, Visitor};
 
 use super::*;
