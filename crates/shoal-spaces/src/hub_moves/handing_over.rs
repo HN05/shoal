@@ -14,7 +14,7 @@ use crate::{
 
 impl Spaces {
     /// The origin of its repository, the tool of the agent that continues
-    /// there, else each machine's default one, the mode whose definition
+    /// there or of the launch it carries, else each machine's default one, the mode whose definition
     /// its mode takes, which a setup's is, and its lifetime. Its mode must
     /// start a space in its repository or without one as it is, which it
     /// keeps. Its kind may differ from its mode's, as a chat that a start
@@ -28,7 +28,8 @@ impl Spaces {
         let origin = self.handover_origin(daemon, space).await?;
         let stopped = packaged.agents.iter().map(|agent| &agent.record.agent);
         let last = packaged.last_sessions.iter().map(|last| &last.agent);
-        let agent = stopped.chain(last).next();
+        let launching = packaged.launch.iter().map(|start| &start.launch.agent);
+        let agent = stopped.chain(last).chain(launching).next();
         let mode = space.mode.clone().unwrap_or(ModeName::DEFAULT);
         let mode = modes::defining(&mode, space.mode_space())?;
         Ok(Request {
