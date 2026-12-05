@@ -5,7 +5,7 @@ use crate::{
 };
 use crate::{
     daemon::{
-        agent_service::tests::queue::{add, create, launch_in, limit_globally, register},
+        agent_service::tests::queue::{add, admitted, create, launch_in, limit_globally, register},
         test_support::manager,
     },
     protocol::QueuedLaunches,
@@ -30,7 +30,7 @@ async fn a_stop_cancels_the_launches_waiting_to_open_its_workspace() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     limit_globally(&manager, 1);
-    add(&manager, &repo, "first").await;
+    let first = add(&manager, &repo, "first").await.entry.unwrap();
     let parent = manager
         .create_workspace(&repo.id, "parent".into(), None, None, None)
         .await
@@ -56,7 +56,8 @@ async fn a_stop_cancels_the_launches_waiting_to_open_its_workspace() {
     let later = add(&manager, &repo, "later").await.entry.unwrap();
     assert_eq!(waiting(&manager).await, ["child", "later"]);
 
-    // `shoal stop --all` stops the workspace; `shoal daemon stop` leaves it.
+    // `shoal stop --all` stops the workspaces, the starting launch's too;
+    // `shoal daemon stop` leaves them.
     let targets = async |launches| {
         manager
             .agents
@@ -68,12 +69,12 @@ async fn a_stop_cancels_the_launches_waiting_to_open_its_workspace() {
             .collect::<Vec<_>>()
     };
     let cancelling = targets(QueuedLaunches::Cancel).await;
-    assert_eq!(cancelling.len(), 2, "{cancelling:?}");
+    assert_eq!(cancelling.len(), 3, "{cancelling:?}");
+    let space_of = |entry: &crate::model::QueueEntry| entry.space_id.clone().unwrap();
     assert!(
         cancelling.contains(&child.id)
-            && later
-                .space_id
-                .is_some_and(|later| cancelling.contains(&later)),
+            && cancelling.contains(&space_of(&first))
+            && cancelling.contains(&space_of(&later)),
         "{cancelling:?}"
     );
     assert!(targets(QueuedLaunches::Keep).await.is_empty());
@@ -108,6 +109,45 @@ async fn a_stop_cancels_the_launches_waiting_to_open_its_workspace() {
     assert_eq!(cancelled, [launch.id]);
     // The launch in another workspace stays queued.
     assert_eq!(waiting(&manager).await, ["later"]);
+}
+
+/// `shoal stop` cancels a launch whose worker is starting its agent, which
+/// the queue's spec shows registering after the stop otherwise.
+#[tokio::test]
+async fn a_stop_cancels_a_starting_launch_before_its_agent_registers() {
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    limit_globally(&manager, 1);
+    let admission = add(&manager, &repo, "first").await;
+    assert!(admitted(&admission));
+    let launch = admission.entry.unwrap();
+    let space = SpaceSelector::id(launch.space_id.as_ref().unwrap());
+    let targets = manager
+        .agents
+        .stop_targets(&*manager, QueuedLaunches::Cancel)
+        .await
+        .unwrap();
+    assert!(
+        targets
+            .iter()
+            .any(|target| launch.space_id.as_ref() == Some(&target.id))
+    );
+
+    let stopped = manager
+        .agents
+        .stop_space_manually(&*manager, &space, false, QueuedLaunches::Cancel)
+        .await
+        .unwrap();
+
+    let cancelled: Vec<_> = stopped
+        .cancelled
+        .into_iter()
+        .map(|entry| entry.id)
+        .collect();
+    assert_eq!(cancelled, std::slice::from_ref(&launch.id));
+    let refused = manager.agents.reserve_queue_entry(&launch.id).await;
+    let refusal = format!("{:#}", refused.unwrap_err());
+    assert!(refusal.contains("cancelled"), "{refusal}");
 }
 
 #[tokio::test]

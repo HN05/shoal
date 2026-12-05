@@ -121,14 +121,14 @@ enum Keep {
     /// Their recovery records, as the stop saved them.
     Records,
     /// Last sessions, which stay down until `shoal resume`, cancelling
-    /// the waiting launches as `launches` says.
+    /// the waiting and starting launches as `launches` says.
     LastSessions { launches: QueuedLaunches },
 }
 
 impl Agents {
     /// The spaces `shoal stop --all` stops: the settled spaces with a running
     /// execution or a stopped agent whose restore is requested or queued. When
-    /// the stop cancels `launches`, also the workspaces a waiting launch opens,
+    /// the stop cancels `launches`, also the spaces a launch waits or starts in,
     /// the spaces where a command waits to run, and the workspaces whose
     /// preparation waits unstopped. The queue gate keeps
     /// restores and launches from moving between the queue and their agents
@@ -160,7 +160,7 @@ impl Agents {
         targets.extend(converting.iter().cloned());
         targets.extend(self.pending_restore_workspaces().await?);
         if launches == QueuedLaunches::Cancel {
-            targets.extend(self.waiting_launch_workspaces().await?);
+            targets.extend(self.launch_spaces().await?);
             targets.extend(self.agent_queue.waiting_command_spaces());
         }
         let cancels = launches == QueuedLaunches::Cancel;
@@ -207,7 +207,7 @@ impl Agents {
     /// the stopped agents as last sessions, which stay down until something
     /// resumes them. With `acknowledge_unproven`, executions whose launch
     /// identity was never recorded count as ended once nothing of them is
-    /// visible, because the caller confirmed it. Returns the waiting launches
+    /// visible, because the caller confirmed it. Returns the launches
     /// it cancelled as `launches` says. A CI job's workspace cancels the job's
     /// run on the forge instead, whose runner then stops it.
     pub async fn stop_space_manually(
@@ -401,8 +401,8 @@ impl Agents {
         result
     }
 
-    /// Cancel the launches waiting to open the space `id` where `keep` says
-    /// so, returning them.
+    /// Cancel the launches waiting or starting in the space `id` where `keep`
+    /// says so, returning them.
     async fn cancel_launches(
         &self,
         daemon: &dyn Daemon,
@@ -417,7 +417,7 @@ impl Agents {
                 // A command waiting for memory runs in no execution the
                 // stop reaches, so it is cancelled here.
                 (self.agent_queue).cancel_waiting_in(id, "its space was stopped");
-                self.cancel_waiting_launches(daemon, id).await
+                self.cancel_launches_in(daemon, id).await
             }
             Keep::LastSessions { .. } | Keep::Records => Ok(Vec::new()),
         }
@@ -452,7 +452,7 @@ impl Agents {
     }
 
     /// Stop the executions of the space `id` as `stopping` says and keep
-    /// what they saved, returning the waiting launches it cancels.
+    /// what they saved, returning the launches it cancels.
     async fn stop_and_keep(
         &self,
         daemon: &dyn Daemon,

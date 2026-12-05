@@ -245,7 +245,7 @@ async fn a_release_after_its_agent_was_stopped_keeps_the_preparation_waiting() {
     // The stop lands after the pass found the blocker done.
     manager
         .agents
-        .cancel_waiting_launches(&*manager, &ui.id)
+        .cancel_launches_in(&*manager, &ui.id)
         .await
         .unwrap();
     manager

@@ -251,9 +251,10 @@ impl Agents {
         Ok(entry)
     }
 
-    /// Cancel the launches waiting to open `workspace_id`, returning them.
-    /// One already starting belongs to its agent.
-    pub async fn cancel_waiting_launches(
+    /// Cancel the launches waiting or starting in `workspace_id`, returning
+    /// them. The agent of a starting one then finds its start cancelled when
+    /// it registers, which the queue gate orders after the cancel.
+    pub async fn cancel_launches_in(
         &self,
         daemon: &dyn Daemon,
         workspace_id: &SpaceId,
@@ -261,7 +262,7 @@ impl Agents {
         let _gate = self.claim_admission().await?;
         let id = workspace_id.to_owned();
         let cancelled = (self.store)
-            .write(move |tx| delete_waiting_launches(tx, &id))
+            .write(move |tx| delete_launches(tx, &id))
             .await?;
         if !cancelled.is_empty() {
             daemon.links().settle_agent(workspace_id);
@@ -269,7 +270,7 @@ impl Agents {
         Ok(cancelled)
     }
 
-    /// [`Self::cancel_waiting_launches`] while the preparation of
+    /// [`Self::cancel_launches_in`] while the preparation of
     /// `workspace_id` waits, recording that it now waits for its stopped agent.
     /// The check and the cancellation share one transaction, so they exclude
     /// the preparation's release, which needs the launch it waits for. `None`
@@ -286,7 +287,7 @@ impl Agents {
                 if records.setups().preparation_waits(tx, &id)?.is_none() {
                     return Ok(None);
                 }
-                let cancelled = delete_waiting_launches(tx, &id)?;
+                let cancelled = delete_launches(tx, &id)?;
                 records.setups().note_preparation_stopped(tx, &id)?;
                 Ok(Some(cancelled))
             })
@@ -300,19 +301,17 @@ impl Agents {
         Ok(cancelled)
     }
 
-    /// The workspaces a waiting launch opens. Requires the queue gate, which
-    /// keeps them waiting until it is released.
-    pub async fn waiting_launch_workspaces(&self) -> Result<HashSet<SpaceId>> {
+    /// The spaces, workspaces and chats, a launch waits or starts in.
+    /// Requires the queue gate, which keeps them there until it is released.
+    pub async fn launch_spaces(&self) -> Result<HashSet<SpaceId>> {
         self.store
             .read(|db| {
                 Ok(db
                     .prepare(
                         "SELECT DISTINCT space_id FROM agent_queue
-                         WHERE space_id IN (SELECT id FROM workspaces) AND kind=?1 AND state=?2",
+                         WHERE space_id IS NOT NULL AND kind=?1",
                     )?
-                    .query_map(params![QueueKind::Launch, QueueState::Queued], |row| {
-                        row.get(0)
-                    })?
+                    .query_map(params![QueueKind::Launch], |row| row.get(0))?
                     .collect::<rusqlite::Result<_>>()?)
             })
             .await
@@ -378,15 +377,15 @@ pub fn delete_waiting(db: &Write<'_>, records: &dyn Records, id: &QueueEntryId) 
     Ok(deleted == 1)
 }
 
-/// Delete the launches waiting to open `workspace_id`, returning them in
-/// queue order.
-fn delete_waiting_launches(tx: &Write<'_>, workspace_id: &SpaceId) -> Result<Vec<QueueEntry>> {
-    const WAITING: &str = "FROM agent_queue WHERE space_id=?1 AND kind=?2 AND state=?3";
-    let selection = params![workspace_id, QueueKind::Launch, QueueState::Queued];
+/// Delete the launches waiting or starting in `workspace_id`, returning them
+/// in queue order.
+fn delete_launches(tx: &Write<'_>, workspace_id: &SpaceId) -> Result<Vec<QueueEntry>> {
+    const LAUNCHES: &str = "FROM agent_queue WHERE space_id=?1 AND kind=?2";
+    let selection = params![workspace_id, QueueKind::Launch];
     let launches = tx
-        .prepare(&format!("SELECT {ENTRY_COLUMNS} {WAITING} ORDER BY seq"))?
+        .prepare(&format!("SELECT {ENTRY_COLUMNS} {LAUNCHES} ORDER BY seq"))?
         .query_map(selection, queue_entry)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    tx.execute(&format!("DELETE {WAITING}"), selection)?;
+    tx.execute(&format!("DELETE {LAUNCHES}"), selection)?;
     Ok(launches)
 }

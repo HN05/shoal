@@ -592,7 +592,8 @@ invariants are these:
 - Admission fills no more heavy slots than `max_heavy_agents`, and only `--now`
   starts past it.
 - At most one agent takes each launch over.
-- A cancelled launch never starts an agent.
+- A cancelled launch never starts an agent, and no agent runs in a space
+  `shoal stop` stopped until `shoal resume`.
 - No launch starts while it has a blocker.
 
 The order among the entries admission may start is the policy's, a pure
