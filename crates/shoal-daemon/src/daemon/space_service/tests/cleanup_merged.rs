@@ -600,6 +600,32 @@ async fn merged_cleanup_waits_for_a_poll_to_see_a_watched_prs_merge() {
 }
 
 #[tokio::test]
+async fn the_runs_of_its_merge_keep_a_merged_workspace() {
+    let f = Fixture::new().await;
+    let (pr, _forge) = watching_a_pr(&f, true).await;
+
+    // The poll sees the merge and starts looking up its default branch runs.
+    let id = f.workspace.id.clone();
+    let mut merged = shoal_forge::updates::Snapshot::default();
+    merged.adopt_state(Some(SnapshotState::Merged));
+    (f.manager.store)
+        .write(move |tx| {
+            shoal_links::wait::background::save_observation(tx, &id, &pr, &merged)?;
+            shoal_links::wait::merge_lookups::start_lookup(
+                tx,
+                &id,
+                &shoal_links::wait::merge_lookups::Merged::Pr(pr.parse()?),
+                &shoal_refs::CommitId::from("squash"),
+                &shoal_refs::BranchName::from("main"),
+                UnixTime::now(),
+            )
+        })
+        .await
+        .unwrap();
+    assert!(f.kept_after(5).await, "its merge's runs are looked up");
+}
+
+#[tokio::test]
 async fn a_watched_pr_left_open_does_not_keep_a_merged_workspace() {
     let f = Fixture::new().await;
     let _forge = watching_a_pr(&f, false).await;
