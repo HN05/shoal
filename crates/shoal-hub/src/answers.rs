@@ -151,7 +151,8 @@ impl Hub {
             }
             Call::ReportPolls { report } => {
                 ensure_machine(member)?;
-                let linked = || self.links.connected().contains(&member.id);
+                // Only the link that serves the member now speaks for it.
+                let linked = || self.links.serving(&member.id, calls).is_some();
                 (self.poll_relay).report_while(member.id.clone(), report, linked);
                 Reply::Delivered
             }

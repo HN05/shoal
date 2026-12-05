@@ -84,10 +84,11 @@ impl Relay {
         self.report_while(machine, report, || true);
     }
 
-    /// Take `report` as [`Self::report`] does while `linked` says the
-    /// machine's link is still open. It asks under the relay's lock, and a
-    /// link's teardown closes the link before it leaves the relay, so an
-    /// announcement that comes late cannot bring back a machine that left.
+    /// Take `report` as [`Self::report`] does while `linked` says the link
+    /// that sent it still serves the machine. It asks under the relay's
+    /// lock, and a link's teardown closes the link before it leaves the
+    /// relay, so an announcement that comes late can neither bring back a
+    /// machine that left nor undo what a newer link of it announced.
     pub(crate) fn report_while(
         &self,
         machine: MemberId,
