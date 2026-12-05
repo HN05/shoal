@@ -779,15 +779,12 @@ module spaces {
     },
   }
 
-  // `decide`: `Started` while `Starting`. The started agent reads its
-  // alerts with its first prompt.
+  // `decide`: `Started` while `Starting`. The started agent reports itself
+  // idle, and reads its alerts only once its first prompt starts a turn.
   action registers(s: str): bool = all {
     takesRegistration(s),
     isStarting(agentOf(s)),
-    st' = { ...st,
-      agent: setAgent(s, Idle),
-      wakingAlert: st.wakingAlert.set(s, false),
-    },
+    st' = { ...st, agent: setAgent(s, Idle) },
   }
 
   action startFails(s: str): bool = all {
@@ -838,6 +835,15 @@ module spaces {
     st' = { ...st, agent: setAgent(s, Working) },
   }
 
+  // An idle agent sleeps for its blocked space only once no alert that
+  // wakes it is unread (`BlockedStop`): one that is starts its next turn,
+  // as the first prompt of an agent an alert restored delivers it.
+  def maySleepBlocked(s: str): bool = and {
+    agentOf(s) == Idle,
+    st.blocked.get(s),
+    not(st.wakingAlert.get(s)),
+  }
+
   // Shoal stops an idle agent between turns: for being idle, to make room,
   // or, for a blocked space, until its blockers clear. A turn that hit a
   // limit or an API error sleeps until Shoal retries it. `decide`:
@@ -846,7 +852,7 @@ module spaces {
   action sleeps(s: str, reason: SleepReason): bool = all {
     or {
       agentOf(s) == Idle and (reason == SleptIdle or reason == MakingRoom),
-      agentOf(s) == Idle and reason == SleptBlocked and st.blocked.get(s),
+      reason == SleptBlocked and maySleepBlocked(s),
       agentOf(s) == Working and reason == TurnRetry,
     },
     st' = { ...st,
@@ -2318,8 +2324,9 @@ module spaces {
       .then(blockersClear("solo"))
       .expect(mayAdmit("solo"))
 
-  // An alert restores a blocked agent while its space is still blocked, and
-  // the agent sleeps blocked again once its turn ends, until the next alert.
+  // An alert restores a blocked agent while its space is still blocked.
+  // Idle before its first prompt reads the alert, it stays up for that
+  // turn, and sleeps blocked again once the turn ends, until the next alert.
   run anAlertRestoresABlockedAgentTest =
     init.then(soloRuns)
       .then(blockerAdded("solo"))
@@ -2329,7 +2336,7 @@ module spaces {
       .then(wakes("solo"))
       .then(admit("solo"))
       .then(registers("solo"))
-      .expect(agentOf("solo") == Idle and st.blocked.get("solo") and not(st.wakingAlert.get("solo")))
+      .expect(agentOf("solo") == Idle and st.blocked.get("solo") and not(maySleepBlocked("solo")))
       .then(turnStarts("solo"))
       .then(turnEnds("solo"))
       .then(sleeps("solo", SleptBlocked))

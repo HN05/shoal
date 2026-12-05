@@ -255,9 +255,15 @@ blocks it and how to drop a blocker that no longer applies. Once its turn ends
 with the space still blocked, Shoal stops it again as a blocked stop, so a
 conversation with a space below takes one restore per turn.
 
-Whether a blocked stop's restore is due is a pure decision over whether the
-space is blocked and whether a waking alert is unread, which the queue reads
-for it.
+An idle agent in a blocked space stops only once no waking alert is unread
+for it, its stop's own notice included. A restored agent reports itself idle
+before its first prompt delivers its alerts, and a stop in between would only
+restore it again. An unread waking alert starts an idle agent's next turn
+anyway.
+
+Whether a blocked stop's restore is due, and whether an idle agent in a
+blocked space stops, are pure decisions over whether the space is blocked and
+whether a waking alert is unread.
 
 `shoal done` removes the blockers and cancels the restore.
 
