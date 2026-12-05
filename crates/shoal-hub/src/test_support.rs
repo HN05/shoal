@@ -13,15 +13,14 @@ use shoal_protocol::{
     },
     time::UnixTime,
 };
-use tokio::{io::BufReader, task::JoinHandle};
+use tokio::task::JoinHandle;
 
 use crate::{
     Hub,
     identity::{Identity, KeyPair},
     membership::{self, Joined},
-    session::{Calls, serve},
-    streams::{Incoming, Outgoing},
-    transport::Channel,
+    session::{self, Calls, Side, serve},
+    streams::{Answering, Incoming, Outgoing},
 };
 
 /// Two sides of a link, each serving it, whose calls each answer with
@@ -40,26 +39,18 @@ pub fn linked() -> Linked {
 /// with `answer` and whose opener answers with [`Reply::Left`].
 pub fn answering(answer: impl Fn(Call) -> Reply + Send + Sync + 'static) -> Linked {
     let (ours, theirs) = tokio::io::duplex(1 << 20);
-    let side = |stream: tokio::io::DuplexStream, peer: &str, answer: Answer| {
-        let (read, write) = tokio::io::split(stream);
-        let channel = Channel::stream(BufReader::new(read), write);
-        let calls = Calls::new(channel.sender(), peer);
-        let served = calls.clone();
+    let side = |stream: tokio::io::DuplexStream, side: Side, peer: &str, answer: Answer| {
+        let (calls, served) = session::open(stream, side, peer);
+        let serving = calls.clone();
         let task = tokio::spawn(async move {
-            let answer = |call: Call| std::future::ready((answer(call), ()));
-            serve(
-                channel,
-                &served,
-                &Default::default(),
-                answer,
-                std::future::pending(),
-            )
-            .await;
+            let answer = |call: Call, _: Answering| std::future::ready((answer(call), ()));
+            let pending = std::future::pending();
+            serve(served, &serving, &Default::default(), answer, pending).await;
         });
         (calls, task)
     };
-    let (opener, first) = side(ours, "the writer", Arc::new(|_| Reply::Left));
-    let (writer, second) = side(theirs, "the opener", Arc::new(answer));
+    let (opener, first) = side(ours, Side::Member, "the writer", Arc::new(|_| Reply::Left));
+    let (writer, second) = side(theirs, Side::Hub, "the opener", Arc::new(answer));
     Linked {
         opener,
         writer,
@@ -118,11 +109,10 @@ pub(crate) async fn serve_welcomed(hub: &Hub, calls: Arc<Calls>) {
 }
 
 impl Linked {
-    /// A new stream the opener reads and the writer writes.
+    /// A new stream the opener reads and the writer writes, as the answer
+    /// to a call.
     pub fn stream(&self) -> (Incoming, Outgoing) {
-        let incoming = self.opener.streams().open();
-        let (outgoing, _) = self.writer.streams().answering(incoming.number(), false);
-        (incoming, outgoing)
+        crate::streams::pair()
     }
 }
 

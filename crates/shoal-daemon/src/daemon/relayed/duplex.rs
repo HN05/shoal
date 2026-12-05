@@ -120,16 +120,13 @@ async fn pass_down(
 }
 
 /// Write what the caller sends to `outgoing`, ending it once the caller
-/// ends its side; then never resolves. Once the other machine stops
-/// reading, as when its side of the connection ended, it passes nothing
-/// more up and leaves what still comes down to end the connection.
+/// ends its side; then never resolves. Once the other machine's side of
+/// the stream ended, it passes nothing more up and leaves what still comes
+/// down to end the connection.
 async fn pass_up(mut reader: OwnedReadHalf, mut outgoing: Outgoing) -> Result<()> {
     let mut bytes = vec![0; READ_BYTES];
     loop {
-        let read = tokio::select! {
-            read = reader.read(&mut bytes) => read?,
-            () = outgoing.closed() => return std::future::pending().await,
-        };
+        let read = reader.read(&mut bytes).await?;
         if read == 0 {
             break;
         }

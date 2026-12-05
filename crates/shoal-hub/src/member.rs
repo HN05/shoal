@@ -19,7 +19,7 @@ use tokio::sync::Notify;
 use super::{
     identity::Identity,
     membership::{self, Joined, LinkNumber},
-    session::{self, Calls, End},
+    session::{self, Calls, End, Side},
     shown,
 };
 use crate::{
@@ -370,17 +370,16 @@ impl Hub {
         route: &Route,
         stop: impl Future<Output = ()>,
     ) -> Kept {
-        let channel = match transport.take_channel().framed() {
-            Ok(channel) => channel,
+        let records = match transport.take_channel().into_records() {
+            Ok(records) => records,
             Err(error) => return self.link_failed(&error),
         };
-        let calls = Calls::new(channel.sender(), "the hub");
+        let (calls, served) = session::open(records, Side::Member, "the hub");
         self.member.serve(calls.clone(), link);
-        let answer = |call| {
-            self.clone()
-                .answer_from_hub(daemon.clone(), call, calls.clone())
+        let answer = |call, answering| {
+            (self.clone()).answer_from_hub(daemon.clone(), call, (calls.clone(), answering))
         };
-        let serving = session::serve(channel, &calls, &self.slow_record, answer, stop);
+        let serving = session::serve(served, &calls, &self.slow_record, answer, stop);
         let reporting = async {
             // Kept for removals to go by while the link is down.
             if let Err(error) = self.hub_directory(&**daemon).await {

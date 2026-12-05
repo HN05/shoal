@@ -26,7 +26,7 @@ use crate::{
     refusal::{Reason, Refusal},
     routing::files_stay_here,
     session,
-    streams::Streams,
+    streams::Answering,
     tree::reaches_in,
 };
 
@@ -80,8 +80,8 @@ impl Hub {
     }
 
     /// The reply to `request`, whose answer goes on, which the member `from`
-    /// sends for the space `space` names on its stream `stream` of
-    /// `streams`: [`Reply::Streaming`] once the machine that has the space
+    /// sends for the space `space` names on its call's stream `answering`:
+    /// [`Reply::Streaming`] once the machine that has the space
     /// answers there, else as [`Self::route_to_space`] replies.
     pub(crate) async fn route_stream_to_space(
         self: &Arc<Self>,
@@ -89,7 +89,7 @@ impl Hub {
         from: &Member,
         space: &SpaceSelector,
         request: Forwarded,
-        streams: (&Streams, u64),
+        answering: Answering,
     ) -> Result<Reply> {
         let passed = async {
             match self.resolve_route(&**daemon, from, space, request).await? {
@@ -97,7 +97,7 @@ impl Hub {
                     let Passed {
                         machine, request, ..
                     } = *passed;
-                    let streamed = self.stream_to(daemon, &machine, request, streams).await;
+                    let streamed = self.stream_to(daemon, &machine, request, answering).await;
                     // Refusals of the request itself come on the stream, so
                     // what fails here is reaching the machine.
                     streamed.map_err(|error| Refusal::wrap(Reason::MachineUnreachable, error))

@@ -14,8 +14,6 @@ use crate::{
     Hub,
     directory::Held,
     stand_in::{self, StandIn},
-    streams::{Incoming, Outgoing},
-    test_support::linked,
     time::UnixTime,
 };
 
@@ -99,10 +97,10 @@ pub(crate) async fn send_handed_over(
 /// What the hub answers the package `sent`, which holds `bytes`, once it
 /// ends the stream.
 async fn send_sent(hub: &Arc<Hub>, sent: Sent, bytes: &[u8]) -> Result<()> {
-    let link = linked();
-    let (mut answer, mut package): (Incoming, Outgoing) = link.opener.streams().open_duplex();
-    let streams = (link.writer.streams(), answer.number());
-    hub.keep_package(&StandIn::default(), sent, streams).await?;
+    let (asked, answering) = crate::streams::exchange();
+    let (mut answer, mut package) = asked.duplex();
+    hub.keep_package(&StandIn::default(), sent, answering)
+        .await?;
     package.write(bytes).await.unwrap();
     package.end(None).await;
     while answer.next().await?.is_some() {}

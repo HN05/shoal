@@ -33,7 +33,7 @@ impl Hub {
     /// Follow the other machines' alerts on a stream from the hub until it
     /// ends.
     async fn follow_alerts(&self, calls: &Calls) -> Result<()> {
-        let incoming = calls.stream(|stream| Call::FollowAlerts { stream }).await?;
+        let incoming = calls.stream(Call::FollowAlerts).await?;
         let mut messages = Messages::new(incoming);
         while let Some(copies) = messages.next::<AlertCopies>().await? {
             let taken = self.notifications.take_copies(copies);

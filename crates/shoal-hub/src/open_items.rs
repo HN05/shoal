@@ -30,7 +30,7 @@ impl Hub {
     pub async fn follow_open_items(&self, origin: &str, sink: &Sink) -> Result<()> {
         let origin = origin.to_owned();
         let calls = self.hub_calls().await?;
-        let incoming = (calls.stream(|stream| Call::FollowOpenItems { origin, stream })).await?;
+        let incoming = (calls.stream(Call::FollowOpenItems { origin })).await?;
         let mut messages = Messages::new(incoming);
         while let Some(items) = messages.next::<OpenItems>().await? {
             sink.take(items);

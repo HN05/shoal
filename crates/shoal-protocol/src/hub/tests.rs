@@ -146,83 +146,33 @@ fn what_a_joiner_signs_names_its_key() {
 }
 
 #[test]
-fn a_stream_s_frames_and_call_keep_their_shape() {
+fn a_streaming_call_and_a_ping_keep_their_shape() {
     use super::{
-        link::{Call, Frame},
+        link::{Call, Reply},
         routing::{Forwarded, Vouched},
     };
-    let frames = [
-        Frame::Data {
-            stream: 3,
-            data: vec![1, 2],
-            up: false,
-            compressed: false,
+    let stream = Call::Stream {
+        machine: "laptop".into(),
+        request: Forwarded {
+            caller: Vouched::User,
+            method: serde_json::json!({"follow_session": {"space": "s"}}),
+            summary: "follow_session for space s".into(),
+            space: None,
+            unheard: false,
         },
-        Frame::Data {
-            stream: 3,
-            data: vec![1, 2],
-            up: true,
-            compressed: true,
-        },
-        Frame::End {
-            stream: 3,
-            error: None,
-            up: false,
-        },
-        Frame::End {
-            stream: 3,
-            error: Some("lost".into()),
-            up: true,
-        },
-        Frame::Credit {
-            stream: 3,
-            bytes: 131072,
-            up: false,
-        },
-        Frame::Credit {
-            stream: 3,
-            bytes: 131072,
-            up: true,
-        },
-        Frame::Close {
-            stream: 3,
-            up: false,
-        },
-        Frame::Close {
-            stream: 3,
-            up: true,
-        },
-        Frame::Call {
-            id: 7,
-            call: Call::Stream {
-                machine: "laptop".into(),
-                request: Forwarded {
-                    caller: Vouched::User,
-                    method: serde_json::json!({"follow_session": {"space": "s"}}),
-                    summary: "follow_session for space s".into(),
-                    space: None,
-                    unheard: false,
-                },
-                stream: 3,
-            },
-        },
+    };
+    // JSON shows the shape the messages' MessagePack holds.
+    let json = [
+        serde_json::to_string(&stream).unwrap(),
+        serde_json::to_string(&Call::Ping).unwrap(),
+        serde_json::to_string(&Reply::Pong).unwrap(),
     ];
-    // JSON shows the shape the frames' MessagePack holds.
-    let json: Vec<_> = (frames.iter())
-        .map(|frame| serde_json::to_string(frame).unwrap())
-        .collect();
     assert_eq!(
         json,
         [
-            r#"{"data":{"stream":3,"data":[1,2]}}"#,
-            r#"{"data":{"stream":3,"data":[1,2],"up":true,"compressed":true}}"#,
-            r#"{"end":{"stream":3}}"#,
-            r#"{"end":{"stream":3,"error":"lost","up":true}}"#,
-            r#"{"credit":{"stream":3,"bytes":131072}}"#,
-            r#"{"credit":{"stream":3,"bytes":131072,"up":true}}"#,
-            r#"{"close":{"stream":3}}"#,
-            r#"{"close":{"stream":3,"up":true}}"#,
-            r#"{"call":{"id":7,"call":{"stream":{"machine":"laptop","request":{"caller":"user","method":{"follow_session":{"space":"s"}},"summary":"follow_session for space s"},"stream":3}}}}"#,
+            r#"{"stream":{"machine":"laptop","request":{"caller":"user","method":{"follow_session":{"space":"s"}},"summary":"follow_session for space s"}}}"#,
+            r#""ping""#,
+            r#""pong""#,
         ]
     );
 }

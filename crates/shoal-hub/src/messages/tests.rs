@@ -11,7 +11,8 @@ async fn messages_read_back_whole_however_their_bytes_arrive() {
     let (head, tail) = framed.split_at(3);
     out.write(head).await.unwrap();
     out.write(tail).await.unwrap();
-    out.end(None).await;
+    // Its end waits until the reader dropped the stream.
+    tokio::spawn(out.end(None));
     let mut messages = Messages::new(incoming);
     assert_eq!(messages.next::<String>().await.unwrap().unwrap(), "first");
     assert_eq!(messages.next::<Vec<u64>>().await.unwrap().unwrap(), [1, 2]);
@@ -23,7 +24,7 @@ async fn a_stream_that_ends_inside_a_message_fails() {
     let link = linked();
     let (incoming, mut out) = link.stream();
     out.write(&[0, 0, 0, 9, 1]).await.unwrap();
-    out.end(None).await;
+    tokio::spawn(out.end(None));
     let error = Messages::new(incoming).next::<String>().await.unwrap_err();
     let error = format!("{error:#}");
     assert!(error.contains("inside a message"), "{error}");

@@ -68,21 +68,21 @@ fn a_struct_reads_as_a_map_of_its_named_fields() {
     assert_eq!(as_json, serde_json::to_value(sample()).unwrap());
 }
 
+/// A message with a byte field, as the link's calls carry them.
+#[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Carried {
+    #[serde(with = "serde_bytes")]
+    data: Vec<u8>,
+}
+
 #[test]
-fn stream_bytes_go_raw() {
+fn byte_fields_go_raw() {
     let bytes = vec![0xff; 300];
-    let frame = crate::hub::link::Frame::Data {
-        stream: 1,
+    let carried = Carried {
         data: bytes.clone(),
-        up: false,
-        compressed: false,
     };
-    let encoded = encode(&frame).unwrap();
+    let encoded = encode(&carried).unwrap();
     assert!(encoded.len() < bytes.len() + 32, "{} bytes", encoded.len());
     assert!(encoded.windows(bytes.len()).any(|window| window == bytes));
-    let decoded: crate::hub::link::Frame = decode(&encoded).unwrap();
-    assert!(
-        matches!(&decoded, crate::hub::link::Frame::Data { data, .. } if *data == bytes),
-        "{decoded:?}"
-    );
+    assert_eq!(decode::<Carried>(&encoded).unwrap(), carried);
 }

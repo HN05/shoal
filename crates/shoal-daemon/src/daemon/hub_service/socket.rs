@@ -2,7 +2,7 @@
 //! its own callers, with the frames written to the hub's stream.
 use std::path::Path;
 
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 use shoal_hub::streams::{Incoming, Outgoing};
 use shoal_protocol::protocol::{self, FrameBuffer, Request, Response};
 use tokio::{
@@ -89,9 +89,10 @@ async fn pass_down(
 
 /// Write what the caller sends `up` a duplex stream to `socket`, closing
 /// its side for writing once the caller ends; with nothing sent up, as on
-/// a stream that is not duplex, never resolves. A socket that no longer
-/// takes what comes up, as once the daemon's answer ended, takes nothing
-/// more, and what the daemon still writes goes down.
+/// a stream that is not duplex, never resolves. Fails once the caller
+/// dropped the stream. A socket that no longer takes what comes up, as
+/// once the daemon's answer ended, takes nothing more, and what the daemon
+/// still writes goes down.
 async fn pass_up(up: Option<Incoming>, mut socket: OwnedWriteHalf) -> Result<()> {
     let Some(mut up) = up else {
         return std::future::pending().await;
@@ -102,5 +103,6 @@ async fn pass_up(up: Option<Incoming>, mut socket: OwnedWriteHalf) -> Result<()>
         }
     }
     let _ = socket.shutdown().await;
-    std::future::pending().await
+    up.gone().await;
+    bail!("the caller dropped the stream")
 }

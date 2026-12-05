@@ -44,7 +44,8 @@ async fn ask(hub: &Arc<Hub>, member: &Member) -> Reply {
     };
     let daemon: Arc<dyn Daemon> = Arc::new(StandIn::default());
     let link = linked();
-    hub.answer_member(&daemon, member, call, &link.opener)
+    let (_, answering) = crate::streams::exchange();
+    hub.answer_member(&daemon, member, call, (&link.opener, answering))
         .await
         .0
 }
@@ -111,39 +112,29 @@ async fn a_device_has_no_machine_run_a_command() {
 /// A link whose other side answers every call with a failure, as a machine
 /// whose command failed does, and the task that serves that side.
 fn failing_link() -> (Arc<crate::session::Calls>, tokio::task::JoinHandle<()>) {
-    use crate::{session::serve, transport::Channel};
+    use crate::session::{Side, open, serve};
     let (ours, theirs) = tokio::io::duplex(1 << 16);
-    let side = |stream: tokio::io::DuplexStream| {
-        let (read, write) = tokio::io::split(stream);
-        Channel::stream(tokio::io::BufReader::new(read), write)
-    };
-    let (ours, theirs) = (side(ours), side(theirs));
-    let calls = crate::session::Calls::new(ours.sender(), "desk");
+    let (calls, ours) = open(ours, Side::Member, "desk");
     let served = calls.clone();
     tokio::spawn(async move {
+        let left = |_, _| async { (Reply::Left, ()) };
         serve(
             ours,
             &served,
             &Default::default(),
-            |_| async { (Reply::Left, ()) },
+            left,
             std::future::pending(),
         )
         .await;
     });
-    let answering = crate::session::Calls::new(theirs.sender(), "laptop");
+    let (answering, theirs) = open(theirs, Side::Hub, "laptop");
     let task = tokio::spawn(async move {
-        let failed = |_| async {
+        let failed = |_, _| async {
             let message = "security exited with 44".to_owned();
             (Reply::Failed { message }, ())
         };
-        serve(
-            theirs,
-            &answering,
-            &Default::default(),
-            failed,
-            std::future::pending(),
-        )
-        .await;
+        let pending = std::future::pending();
+        serve(theirs, &answering, &Default::default(), failed, pending).await;
     });
     (calls, task)
 }

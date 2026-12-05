@@ -10,7 +10,6 @@ use crate::protocol::{Body, Response};
 use crate::state::{QueueKind, QueueState};
 
 use crate::config::permissions::{PermissionKey, PermissionsConfig};
-use shoal_hub::test_support::linked;
 
 use crate::daemon::{
     executions::ExecutionKind,
@@ -122,9 +121,8 @@ async fn a_streamed_request_s_vouch_stands_for_its_caller_only_until_its_answer_
         space: None,
         unheard: false,
     };
-    let link = linked();
-    let mut incoming = link.opener.streams().open();
-    let answering = (link.writer.streams(), incoming.number());
+    let (asked, answering) = shoal_hub::streams::exchange();
+    let mut incoming = asked.incoming();
     manager
         .hub
         .serve_streamed(

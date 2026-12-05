@@ -135,7 +135,8 @@ async fn renaming_a_machine_names_the_settings_others_fetched_from_it() {
         command: vec!["printf".into(), "sk-hub".into()],
     };
     let link = linked();
-    hub.answer_member(&daemon, &laptop, call, &link.opener)
+    let (_, answering) = crate::streams::exchange();
+    hub.answer_member(&daemon, &laptop, call, (&link.opener, answering))
         .await;
 
     let renamed = hub.rename_member(own.as_str(), "hub").await.unwrap();
@@ -193,7 +194,7 @@ async fn told(machine: &Arc<Hub>, calls: &Arc<Calls>, name: &str, revision: u64)
     };
     let daemon: Arc<dyn Daemon> = Arc::new(StandIn::default());
     let (reply, _) = (machine.clone())
-        .answer_from_hub(daemon, call, calls.clone())
+        .answer_from_hub(daemon, call, (calls.clone(), crate::streams::exchange().1))
         .await;
     assert!(matches!(reply, Reply::Delivered), "{reply:?}");
 }

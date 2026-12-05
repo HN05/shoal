@@ -3,28 +3,20 @@ use shoal_protocol::config::permissions::{Permissions, PermissionsConfig};
 use shoal_protocol::hub::link::{Call, Reply};
 use shoal_protocol::hub::routing::{Forwarded, Vouched, VouchedSpace};
 use shoal_schedule::priority::Priority;
-use tokio::io::BufReader;
+use std::sync::Arc;
 
-use super::{Calls, End, serve};
-use crate::transport::Channel;
+use super::{Answering, Calls, End, Side, open, serve};
+use crate::{frames::Message, streams::split};
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn a_call_fails_once_its_session_ends_without_waiting_for_its_timeout() {
     let (ours, theirs) = tokio::io::duplex(1 << 16);
-    let (read, write) = tokio::io::split(ours);
-    let channel = Channel::stream(BufReader::new(read), write);
-    let calls = Calls::new(channel.sender(), "the hub");
-    let answer = |_: Call| async { (Reply::Left, ()) };
+    let (calls, served) = open(ours, Side::Member, "the hub");
+    let answer = |_: Call, _: Answering| async { (Reply::Left, ()) };
     let (end, call) = tokio::join!(
         async {
-            let ended = serve(
-                channel,
-                &calls,
-                &Default::default(),
-                answer,
-                std::future::pending(),
-            )
-            .await;
+            let pending = std::future::pending();
+            let ended = serve(served, &calls, &Default::default(), answer, pending).await;
             assert!(matches!(ended, End::Closed));
         },
         async {
@@ -46,18 +38,67 @@ async fn a_call_fails_once_its_session_ends_without_waiting_for_its_timeout() {
     assert!(calls.call(Call::Members).await.is_err());
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_call_its_caller_gives_up_on_waits_for_no_reply() {
-    let (ours, _theirs) = tokio::io::duplex(1 << 16);
-    let (read, write) = tokio::io::split(ours);
-    let channel = Channel::stream(BufReader::new(read), write);
-    let calls = Calls::new(channel.sender(), "the hub");
-    let waited = std::time::Duration::from_secs(3);
-    let given_up = tokio::time::timeout(waited, calls.call(Call::Members)).await;
-    assert!(given_up.is_err());
-    let pending = calls.pending.lock().unwrap();
-    assert_eq!(pending.as_ref().map(|pending| pending.len()), Some(0));
+/// Both sides of a link over memory that carries `bytes` at a time, each
+/// serving it: the member's calls, and the hub's, which answer
+/// [`Call::Members`] with a reply of `reply` bytes and any other call with
+/// [`Reply::Left`].
+fn linked(bytes: usize, reply: usize) -> (Arc<Calls>, Arc<Calls>) {
+    let (member, hub) = tokio::io::duplex(bytes);
+    let side = |io, side, answer: fn(Call, usize) -> Reply| {
+        let (calls, served) = open(io, side, "the other side");
+        let serving = calls.clone();
+        tokio::spawn(async move {
+            let answer = |call, _: Answering| std::future::ready((answer(call, reply), ()));
+            let pending = std::future::pending();
+            serve(served, &serving, &Default::default(), answer, pending).await
+        });
+        calls
+    };
+    let member = side(member, Side::Member, |_, _| Reply::Left);
+    let hub = side(hub, Side::Hub, |call, reply| match call {
+        Call::Members => Reply::Unreachable {
+            message: incompressible(reply),
+        },
+        _ => Reply::Left,
+    });
+    (member, hub)
 }
+
+/// `length` letters that compress to far more than a stream's first window.
+fn incompressible(length: usize) -> String {
+    (crate::compression::tests::noise(length).into_iter())
+        .map(|byte| char::from(b'a' + byte % 26))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_small_call_completes_while_a_large_message_s_reader_has_yet_to_read_it() {
+    let reply = 8 << 20;
+    let (member, _hub) = linked(16 << 10, reply);
+    // The large reply's reader reads none of it until the small call is
+    // answered, so the large reply cannot have crossed before.
+    let stream = member.multiplexer.open().await.unwrap();
+    let (mut reader, mut writer, link) = split(stream);
+    let members = Message::of(&Call::Members).unwrap();
+    writer.message(&members).await.unwrap();
+    let small = member.call_within(Call::Leave, HANG).await.unwrap();
+    assert!(matches!(small, Reply::Left), "{small:?}");
+    let large = reader.message::<Reply>(|| link.dropped()).await.unwrap();
+    assert!(
+        matches!(&large, Reply::Unreachable { message } if message.len() == reply),
+        "the large reply did not come whole"
+    );
+}
+
+#[tokio::test]
+async fn a_ping_is_answered_with_a_pong() {
+    let (member, _hub) = linked(1 << 16, 0);
+    let pong = member.call(Call::Ping).await.unwrap();
+    assert!(matches!(pong, Reply::Pong), "{pong:?}");
+}
+
+/// How long a test waits for what must come, as a guard against a hang.
+const HANG: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// A request that `caller` forwards, for the space `space` when given.
 fn forwarded(caller: Vouched, space: Option<&str>) -> Call {

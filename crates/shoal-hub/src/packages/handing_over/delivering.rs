@@ -101,10 +101,9 @@ impl Hub {
         let built_at = UnixTime::now();
         let packaged = daemon.packages().write_package(space, &file).await?;
         let start = daemon.packages().package_start(space, &packaged).await?;
-        let hand_over = |stream| Call::HandOver {
+        let hand_over = Call::HandOver {
             space: space.id.clone(),
             built_at,
-            stream,
             start,
             within: within.cloned(),
         };
