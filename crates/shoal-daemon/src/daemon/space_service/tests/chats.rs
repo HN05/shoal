@@ -477,19 +477,16 @@ async fn a_chat_has_its_own_tmpdir_until_it_is_removed() {
     assert!(manager.spaces.chats().await.unwrap().is_empty());
     // The journal ends the start it recorded.
     let ended = (manager.store)
-        .write(|db| {
-            Ok(db.query_row(
-                "SELECT kind FROM space_events
-                 WHERE space_id=(SELECT space_id FROM space_events
-                     WHERE kind='created' ORDER BY id DESC LIMIT 1)
-                 ORDER BY id DESC LIMIT 1",
-                [],
-                |row| row.get::<_, String>(0),
-            )?)
+        .read(|db| {
+            let entries = shoal_store::test_support::journal::entries(db)?;
+            let created = (entries.iter().rev()).find(|entry| entry.kind == "created");
+            let space = created.and_then(|created| created.space.clone());
+            let mut of_space = entries.iter().filter(|entry| entry.space == space);
+            Ok(of_space.next_back().map(|entry| entry.kind.clone()))
         })
         .await
         .unwrap();
-    assert_eq!(ended, EventKind::Removed.to_string());
+    assert_eq!(ended, Some(EventKind::Removed.to_string()));
 }
 
 #[tokio::test]

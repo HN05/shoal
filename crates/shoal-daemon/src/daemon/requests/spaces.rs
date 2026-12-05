@@ -248,8 +248,10 @@ pub(in crate::daemon) async fn watch_space_events(
         )
         .await;
     }
-    // Subscribe before the first read so a concurrent commit cannot be missed.
-    let mut changed = manager.store.watch_changes();
+    // Subscribe before the first read so a concurrent commit cannot be
+    // missed: the store publishes the log's last entry after each commit
+    // that appends.
+    let mut changed = manager.store.watch_log();
     let end = crate::daemon::events::latest_id(&manager.store).await?;
     protocol::write(&mut stream, &Response::new(request_id, Body::Ok)).await?;
     let _finite_request = if follow {

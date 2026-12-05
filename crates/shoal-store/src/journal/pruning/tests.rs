@@ -1,43 +1,83 @@
 use super::*;
-use crate::test_support::{migrated, seeds, write};
-use rusqlite::{Connection, params};
+use crate::journal::JournalRecord;
+use crate::test_support::{journal, migrated, seeds, write};
+use rusqlite::Connection;
 use shoal_protocol::events::{ShoalEventDetails, ShoalEventKind, SpaceEvent};
 use std::path::Path;
 
-/// Journal an event of the space `id`, `age` seconds ago.
-fn journal(db: &Connection, id: &str, age: i64) -> Result<()> {
+const DAY: i64 = 24 * 60 * 60;
+
+/// Noon on day 30, when packing packs days up to 28.
+const NOW: i64 = 30 * DAY + 12 * 60 * 60;
+
+fn at(seconds: i64) -> UnixTime {
+    UnixTime::from_seconds(seconds)
+}
+
+/// Journal an event of the space `id` at `seconds`, and return its
+/// sequence number.
+fn journal_at(db: &Connection, id: &str, seconds: i64) -> Result<i64> {
     let details = shoal_protocol::test_support::workspace_event(
         id,
         id,
         Path::new("/work"),
         SpaceEvent::Renamed,
     );
-    let row = seeds::space_event(db, &details)?;
-    db.execute(
-        "UPDATE space_events SET created_at=unixepoch()-?2 WHERE id=?1",
-        params![row, age],
-    )?;
+    seeds::space_event_at(db, &details, at(seconds))
+}
+
+/// Journal an event of Shoal itself at `seconds`.
+fn journal_shoal(db: &Write<'_>, seconds: i64) -> Result<()> {
+    let record = JournalRecord::Shoal(ShoalEventDetails::new(ShoalEventKind::DaemonStarted));
+    let entry = log::NewEntry {
+        at: at(seconds),
+        space: None,
+        thread: None,
+        change: log::Change::Journal {
+            kind: "daemon_started",
+            value: &record,
+        },
+    };
+    log::append(db, &entry)?;
     Ok(())
 }
 
-/// Journal an event of Shoal itself, `age` seconds ago.
-fn journal_shoal(db: &Write<'_>, age: i64) -> Result<()> {
-    crate::journal::append_shoal(db, &ShoalEventDetails::new(ShoalEventKind::DaemonStarted))?;
-    db.execute(
-        "UPDATE space_events SET created_at=unixepoch()-?2 WHERE id=?1",
-        params![db.last_insert_rowid(), age],
-    )?;
-    Ok(())
-}
-
-/// The space of each event left, in order, and the highest ID pruned.
+/// The space of each event left, in order, and the highest sequence
+/// number pruned.
 fn left(db: &Connection) -> Result<(Vec<Option<String>>, i64)> {
-    let spaces = db
-        .prepare("SELECT space_id FROM space_events ORDER BY id")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    let spaces = (journal::entries(db)?.into_iter())
+        .map(|entry| entry.space.map(|space| space.as_str().to_owned()))
+        .collect();
     let pruned = db.query_row("SELECT id FROM journal_pruned", [], |row| row.get(0))?;
     Ok((spaces, pruned))
+}
+
+#[test]
+fn forgetting_a_gone_space_removes_its_events_a_batch_at_a_time() -> Result<()> {
+    let mut db = migrated()?;
+    let db = &write(&mut db)?;
+    journal::clear(db)?;
+    // A day of events that packing moves into a block, then a batch and
+    // more in rows.
+    for _ in 0..3 {
+        journal_at(db, "gone", 27 * DAY)?;
+    }
+    journal_at(db, "kept", 27 * DAY)?;
+    log::pack_all(db, at(NOW))?;
+    let mut newest_gone = 0;
+    for _ in 0..BATCH + 1 {
+        newest_gone = journal_at(db, "gone", 30 * DAY)?;
+    }
+
+    let mut writes = 0;
+    while forget_space(db, &"gone".into())? {
+        writes += 1;
+    }
+
+    let (spaces, pruned) = left(db)?;
+    assert_eq!((writes, spaces), (2, vec![Some("kept".to_owned())]));
+    assert_eq!(pruned, newest_gone);
+    Ok(())
 }
 
 #[test]
@@ -50,21 +90,43 @@ fn forgetting_spaces_keeps_those_that_came_back() -> Result<()> {
          INSERT INTO removed_spaces(space_id,repository_id,chat,expires_at,record)
              VALUES ('restored',NULL,1,unixepoch()+60,'{}');",
     )?;
-    db.execute("DELETE FROM space_events", [])?;
-    journal(db, "gone", 0)?;
-    journal(db, "kept", 0)?;
-    journal(db, "gone", 0)?;
-    let newest_gone = db.last_insert_rowid();
-    journal(db, "restored", 0)?;
-    journal(db, "back", 0)?;
-    forget_spaces(db, &["gone".into(), "restored".into(), "back".into()])?;
+    journal::clear(db)?;
+    journal_at(db, "restored", NOW)?;
+    journal_at(db, "back", NOW)?;
+
+    assert!(!forget_space(db, &"restored".into())?);
+    assert!(!forget_space(db, &"back".into())?);
     let (spaces, pruned) = left(db)?;
     let spaces: Vec<_> = spaces.into_iter().flatten().collect();
-    assert_eq!(spaces, ["kept", "restored", "back"]);
-    assert!(
-        pruned >= newest_gone,
-        "pruned up to {pruned}, below {newest_gone}"
+    assert_eq!(
+        (spaces, pruned),
+        (vec!["restored".into(), "back".into()], 0)
     );
+    Ok(())
+}
+
+#[test]
+fn the_gone_spaces_are_those_with_events_and_nothing_else_that_keeps_them() -> Result<()> {
+    let mut db = migrated()?;
+    let db = &write(&mut db)?;
+    db.execute_batch(
+        "INSERT INTO spaces(id,repository_id,record) VALUES ('here',NULL,'{\"name\":\"here\",\"created_at\":0}');
+         INSERT INTO removed_spaces(space_id,repository_id,chat,expires_at,record)
+             VALUES ('restorable',NULL,1,unixepoch()+60,'{}');
+         INSERT INTO removed_space_files(space_id,expires_at) VALUES ('filed',unixepoch()+60);",
+    )?;
+    journal::clear(db)?;
+    for space in ["here", "restorable", "filed", "packed"] {
+        journal_at(db, space, 27 * DAY)?;
+    }
+    log::pack_all(db, at(NOW))?;
+    journal_at(db, "recent", NOW)?;
+
+    let mut gone: Vec<String> = (gone_spaces(db)?.into_iter())
+        .map(|id| id.as_str().to_owned())
+        .collect();
+    gone.sort();
+    assert_eq!(gone, ["packed", "recent"]);
     Ok(())
 }
 
@@ -72,48 +134,20 @@ fn forgetting_spaces_keeps_those_that_came_back() -> Result<()> {
 fn forgetting_shoal_s_events_keeps_newer_ones_and_every_space_s() -> Result<()> {
     let mut db = migrated()?;
     let db = &write(&mut db)?;
-    db.execute("DELETE FROM space_events", [])?;
-    journal_shoal(db, 120)?;
-    let oldest = db.last_insert_rowid();
-    journal(db, "space", 120)?;
-    journal_shoal(db, 0)?;
-    forget_shoal_before(db, UnixTime::now() - std::time::Duration::from_secs(60))?;
-    assert_eq!(left(db)?, (vec![Some("space".to_owned()), None], oldest));
-    Ok(())
-}
+    journal::clear(db)?;
+    // A block of Shoal's events on day 27 that the cutoff splits.
+    journal_shoal(db, 27 * DAY)?;
+    let oldest = log::last_sequence(db)?.get();
+    journal_shoal(db, 27 * DAY + 12 * 60 * 60)?;
+    journal_at(db, "space", 27 * DAY)?;
+    log::pack_all(db, at(NOW))?;
+    journal_shoal(db, NOW)?;
 
-#[test]
-fn a_space_keeps_only_its_newest_high_volume_events() -> Result<()> {
-    let mut db = migrated()?;
-    let db = &write(&mut db)?;
-    db.execute("DELETE FROM space_events", [])?;
-    let bulk = |id: &str| {
-        let details = shoal_protocol::test_support::workspace_event(
-            id,
-            id,
-            Path::new("/work"),
-            SpaceEvent::AgentState {
-                agent_state: shoal_protocol::events::AgentStateEvent { state: None },
-            },
-        );
-        seeds::space_event(db, &details)
-    };
-    journal(db, "busy", 0)?;
-    let oldest_bulk = bulk("busy")?;
-    let second_bulk = bulk("busy")?;
-    bulk("other")?;
-    for _ in 1..BULK_KEPT {
-        bulk("busy")?;
-    }
-    let kept: i64 = db.query_row(
-        "SELECT COUNT(*) FROM space_events WHERE space_id='busy' AND bulk AND id>=?1",
-        [second_bulk],
-        |row| row.get(0),
-    )?;
-    let (spaces, pruned) = left(db)?;
+    while forget_shoal_before(db, at(27 * DAY + 60 * 60))? {}
+
     assert_eq!(
-        (spaces.len() as i64, kept, pruned),
-        (BULK_KEPT + 2, BULK_KEPT, oldest_bulk)
+        left(db)?,
+        (vec![None, Some("space".to_owned()), None], oldest)
     );
     Ok(())
 }

@@ -742,7 +742,8 @@ fn forget_unstarted(tx: &Write<'_>, id: &SpaceId, error: &str) -> Result<()> {
         store::spaces::is_chat(tx, id)? && crate::executions::execution_count(tx, id, None)? == 0;
     if unstarted {
         let cause = crate::model::EventCause::StartFailed;
-        events::record(tx, id, events::SpaceEvent::Removed, cause, Some(error))?;
+        let removal = shoal_store::journal::removal(tx, id)?;
+        events::record(tx, id, removal, cause, Some(error))?;
         spaces::records::remove(tx, id)?;
     }
     Ok(())

@@ -50,13 +50,29 @@ async fn seed(manager: &Manager, count: usize) {
     journal(manager, count, r#"{"kind":"ready","space_id":"w","worktree":{"path":"/work","branch":"worker"},"repository_id":"r","name":"worker","cause":null,"error":null}"#).await;
 }
 
-/// Journal `count` turn states of one workspace, which keeps its newest 500.
+/// Journal `count` turn states of one workspace.
 async fn seed_turns(manager: &Manager, count: usize) {
     journal(manager, count, r#"{"kind":"agent_state","space_id":"w","worktree":{"path":"/work","branch":"worker"},"repository_id":"r","name":"worker","cause":null,"error":null,"agent_state":{"state":"idle"}}"#).await;
 }
 
+/// Journal `count` events of the space `gone`, which no space records.
+async fn seed_gone(manager: &Manager, count: usize) {
+    journal(manager, count, r#"{"kind":"renamed","space_id":"gone","repository_id":null,"name":"gone","cause":null,"error":null}"#).await;
+}
+
+/// Forget the events of the space `gone`, as retention does once they
+/// expire.
+async fn forget_gone(manager: &Manager) {
+    let gone = shoal_ids::space_ids::SpaceId::from("gone");
+    let forgetting = manager.store.write(move |tx| {
+        while shoal_store::journal::forget_space(tx, &gone)? {}
+        Ok(())
+    });
+    forgetting.await.unwrap();
+}
+
 /// Journal `record`, an event's details, `count` times through the
-/// journal's insert, which keeps a space's newest bulk events.
+/// journal's insert.
 async fn journal(manager: &Manager, count: usize, record: &'static str) {
     let details: shoal_protocol::events::EventDetails = serde_json::from_str(record).unwrap();
     manager
@@ -115,7 +131,9 @@ async fn replay_drains_multiple_batches_and_live_readers_do_not_consume_notifica
 #[tokio::test]
 async fn finite_replay_reports_gaps_and_survives_reopen() {
     let (_temp, manager) = manager().await;
-    seed_turns(&manager, 1005).await;
+    seed_gone(&manager, 505).await;
+    seed_turns(&manager, 500).await;
+    forget_gone(&manager).await;
     let reopened = Manager::open(
         manager.paths.clone(),
         Default::default(),
@@ -403,9 +421,9 @@ async fn boundary_future_and_empty_cursors_have_explicit_gap_semantics() {
             after,
             oldest_id,
             latest_id,
-        } if (after.id(), oldest_id.id(), latest_id.id()) == (1006, 506, 1005)
+        } if (after.id(), oldest_id.id(), latest_id.id()) == (1006, 1, 1005)
     ));
-    assert_eq!(future.len(), 501);
+    assert_eq!(future.len(), 1001);
     assert!(
         manager
             .space_events(Some(EventCursor::new(-1)), 100)
@@ -418,9 +436,11 @@ async fn boundary_future_and_empty_cursors_have_explicit_gap_semantics() {
 async fn a_cursor_below_what_retention_pruned_reports_the_gap() {
     let (_temp, manager) = manager().await;
     seed(&manager, 1).await;
-    // Ids 2 to 601; the space keeps the newest 500, so 2 to 101 go.
-    seed_turns(&manager, 600).await;
+    // Ids 2 to 101, which retention forgets, then 102 to 601.
+    seed_gone(&manager, 100).await;
+    seed_turns(&manager, 500).await;
     seed(&manager, 1).await;
+    forget_gone(&manager).await;
     let behind = manager
         .space_events(Some(EventCursor::new(50)), 1000)
         .await
@@ -447,9 +467,12 @@ async fn a_cursor_below_what_retention_pruned_reports_the_gap() {
 async fn a_paged_full_replay_keeps_every_event_retention_left() {
     let (_temp, manager) = manager().await;
     seed(&manager, 1).await;
-    // Another space's turns, of which retention deletes ids 2 to 101.
-    seed_turns(&manager, 600).await;
+    // A gone space's events, ids 2 to 101, which retention forgets, then
+    // another space's turns.
+    seed_gone(&manager, 100).await;
+    seed_turns(&manager, 500).await;
     seed(&manager, 1).await;
+    forget_gone(&manager).await;
     let (mut stream, task) = connect(manager, None, false).await;
     let mut ids = Vec::new();
     loop {

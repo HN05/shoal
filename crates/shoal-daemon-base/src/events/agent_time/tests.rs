@@ -34,11 +34,8 @@ fn journal(
         cause: None,
     };
     insert_agent(db, &SpaceId::from(space), kind, agent).unwrap();
-    db.execute(
-        "UPDATE space_events SET created_at=?1 WHERE id=last_insert_rowid()",
-        [at],
-    )
-    .unwrap();
+    let at = UnixTime::from_seconds(at);
+    shoal_store::test_support::journal::retime_newest(db, at).unwrap();
 }
 
 /// Record that the execution `id` of the space `space` runs now.

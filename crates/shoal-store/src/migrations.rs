@@ -20,6 +20,7 @@ mod github_activity;
 mod hub_numbers;
 mod item_activity_states;
 mod job_handles;
+mod journal_in_log;
 mod journal_shapes;
 mod json_rows;
 mod known_machines;
@@ -33,6 +34,7 @@ mod post_files;
 mod post_surfaces;
 mod queued_plans;
 mod removal_directories;
+mod removal_parents;
 mod removed_space_columns;
 mod repository_operations;
 mod request_branches;
@@ -57,7 +59,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 441;
+pub const SCHEMA_VERSION: i64 = 443;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -699,7 +701,21 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0440_parent_records.sql"),
         None,
     ),
-    (441, include_str!("migrations/0441_log_entry_kinds.sql"), None),
+    (
+        441,
+        include_str!("migrations/0441_log_entry_kinds.sql"),
+        None,
+    ),
+    (
+        442,
+        include_str!("migrations/0442_removal_parents.sql"),
+        Some(Step::Before(removal_parents::name_parents)),
+    ),
+    (
+        443,
+        include_str!("migrations/0443_journal_in_log.sql"),
+        Some(Step::Before(journal_in_log::move_events)),
+    ),
 ];
 
 /// The fields of a demo's launch that core's record drops once

@@ -4,14 +4,15 @@
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use rusqlite::params;
+use rusqlite::{Connection, params};
 use serde::{Serialize, de::DeserializeOwned};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 
 pub use pack::pack;
-pub use read::{entries, entry, headers, last_sequence};
-pub use remove::remove;
+pub(crate) use pack::pack_all;
+pub use read::{entries, entry, first_sequence, headers, last_sequence};
+pub use remove::{remove, remove_stream};
 pub(crate) use rewrite::rewrite;
 pub use shoal_protocol::change_log::{EntryClass, Sequence};
 
@@ -93,15 +94,44 @@ pub struct NewEntry<'a, T> {
 /// Append `entry` in `tx`, so it commits with the transaction's other
 /// changes, and return its sequence number.
 pub fn append<T: Serialize>(tx: &Write<'_>, entry: &NewEntry<'_, T>) -> Result<Sequence> {
+    append_on(tx, entry)
+}
+
+/// [`append`] on the connection a trigger's function receives, which writes
+/// inside the statement that fired it.
+pub(crate) fn append_on<T: Serialize>(
+    tx: &Connection,
+    entry: &NewEntry<'_, T>,
+) -> Result<Sequence> {
+    insert(tx, None, entry)
+}
+
+/// Append `entry` as entry `sequence`, for a migration that moves history
+/// into the log under the numbers its readers resume after.
+pub(crate) fn append_at<T: Serialize>(
+    tx: &Connection,
+    sequence: Sequence,
+    entry: &NewEntry<'_, T>,
+) -> Result<Sequence> {
+    insert(tx, Some(sequence), entry)
+}
+
+/// Store `entry` under `sequence`, or under the next number without one.
+fn insert<T: Serialize>(
+    tx: &Connection,
+    sequence: Option<Sequence>,
+    entry: &NewEntry<'_, T>,
+) -> Result<Sequence> {
     let class = entry.change.class();
     let (kind, key) = entry.change.record();
     let body = (entry.change.value())
         .map(|value| bodies::encode(class, value))
         .transpose()?;
     tx.execute(
-        "INSERT INTO log(at,class,kind,key,space,thread,dictionary,compressed,body)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+        "INSERT INTO log(sequence,at,class,kind,key,space,thread,dictionary,compressed,body)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
         params![
+            sequence,
             entry.at,
             class,
             kind,
@@ -115,6 +145,30 @@ pub fn append<T: Serialize>(tx: &Write<'_>, entry: &NewEntry<'_, T>) -> Result<S
     )
     .context("append to the change log")?;
     Ok(Sequence::new(tx.last_insert_rowid()))
+}
+
+/// Store `value` as the body of entry `sequence`, of `class`, while a row
+/// keeps it: the one change to what an entry says within the resume
+/// window, which a journaled creation takes once setup records its base.
+/// An entry a block keeps is left as it is.
+pub(crate) fn replace_row_body<T: Serialize>(
+    tx: &Connection,
+    sequence: Sequence,
+    class: EntryClass,
+    value: &T,
+) -> Result<()> {
+    let body = bodies::encode(class, value)?;
+    tx.execute(
+        "UPDATE log SET dictionary=?3,compressed=?4,body=?5 WHERE sequence=?1 AND class=?2",
+        params![
+            sequence,
+            class,
+            body.dictionary,
+            body.compressed,
+            body.bytes
+        ],
+    )?;
+    Ok(())
 }
 
 /// What an entry's header records: everything but its body.

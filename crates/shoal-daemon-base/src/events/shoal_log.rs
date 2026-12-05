@@ -10,7 +10,7 @@ use shoal_protocol::log::{LogEntry, LogFilter};
 /// first.
 pub async fn read(store: &Store, filter: LogFilter, limit: u32) -> Result<Vec<LogEntry>> {
     store
-        .read(move |tx| newest_shown(tx, Journal::Shoal, filter, limit))
+        .read_log(move |tx| newest_shown(tx, Journal::Shoal, filter, limit))
         .await
 }
 

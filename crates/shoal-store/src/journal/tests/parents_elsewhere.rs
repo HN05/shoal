@@ -1,7 +1,7 @@
 //! The events that name a parent another joined machine runs, which this
 //! machine knows only from what its link keeps.
 use super::*;
-use serde_json::json;
+use serde_json::{Value, json};
 
 const LISTED: &str = r#"{"elsewhere":{"name":"Plan the release"}}"#;
 

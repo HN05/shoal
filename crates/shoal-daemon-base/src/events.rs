@@ -2,7 +2,7 @@
 
 use crate::model::EventCause;
 use anyhow::{Context as _, Result, bail, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
@@ -15,56 +15,66 @@ pub use shoal_protocol::events::{
     ShoalEventKind, SpaceEvent, StoppedProcess,
 };
 use shoal_protocol::events::{ItemActivityEvent, ItemActivityUpdate, ItemEvent, LinkEvent};
-use shoal_store::journal::{self, EventRecord, JournalRecord};
-use shoal_store::records::Json;
+use shoal_store::journal::{self, JournalRecord};
+use shoal_store::log::{self as change_log, EntryClass, Query, Sequence};
 
-/// The columns [`Stored::read`] reads a journal row by.
-const STORED: &str = "id,created_at,kind,record";
-
-/// A journal row as stored. Its kind says which record it holds: file
+/// The event a journal entry of the log holds, with its sequence number as
+/// its journal ID and its time. Its kind says which record it holds: file
 /// events carry the space's identity in place of its fields, and Shoal's
 /// own events no space.
-struct Stored {
-    id: EventCursor,
-    created_at: UnixTime,
-    kind: String,
-    record: String,
+fn decode(entry: change_log::Entry) -> Result<EventItem> {
+    let id = EventCursor::new(entry.header.sequence.get());
+    let created_at = entry.header.at;
+    let kind = entry.header.kind.unwrap_or_default();
+    let body = (entry.body).with_context(|| format!("journal event {id} has no body"))?;
+    let record: JournalRecord =
+        (body.decode()).with_context(|| format!("decode journal event {id} of kind {kind}"))?;
+    Ok(match record {
+        JournalRecord::File(details) => EventItem::File(Box::new(FileEvent {
+            id,
+            created_at,
+            details: *details,
+        })),
+        JournalRecord::Shoal(details) => EventItem::Shoal(Box::new(ShoalEvent {
+            id,
+            created_at,
+            details,
+        })),
+        JournalRecord::Space(details) => EventItem::Event(Box::new(JournaledSpaceEvent {
+            id,
+            created_at,
+            details: *details,
+        })),
+    })
 }
 
-impl Stored {
-    /// The row's [`STORED`] columns.
-    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
-        Ok(Self {
-            id: row.get(0)?,
-            created_at: row.get(1)?,
-            kind: row.get(2)?,
-            record: row.get(3)?,
-        })
+/// `query` narrowed to the journal's entries, of the space `space` where
+/// one is named, and of `kinds` where they are given.
+fn journal_query(space: Option<&SpaceId>, kinds: Option<&[EventKind]>, query: Query) -> Query {
+    let kinds = kinds.map(|kinds| {
+        (kinds.iter())
+            .map(|kind| kind.as_str().to_owned())
+            .collect()
+    });
+    Query {
+        space: space.cloned(),
+        class: Some(EntryClass::Journal),
+        kinds,
+        ..query
     }
+}
 
-    /// The event the row holds, with its journal ID and time.
-    fn decode(self) -> Result<EventItem> {
-        let (id, created_at) = (self.id, self.created_at);
-        let record = Json::<EventRecord>::decode(&self.record)
-            .with_context(|| format!("decode journal event {} of kind {}", self.id, self.kind))?;
-        Ok(match record {
-            JournalRecord::File(details) => EventItem::File(Box::new(FileEvent {
-                id,
-                created_at,
-                details: *details,
-            })),
-            JournalRecord::Shoal(details) => EventItem::Shoal(Box::new(ShoalEvent {
-                id,
-                created_at,
-                details,
-            })),
-            JournalRecord::Space(details) => EventItem::Event(Box::new(JournaledSpaceEvent {
-                id,
-                created_at,
-                details: *details,
-            })),
-        })
-    }
+/// The events `query` reads of the journal.
+fn read_events(db: &Connection, query: &Query) -> Result<Vec<EventItem>> {
+    (change_log::entries(db, query)?.into_iter())
+        .map(decode)
+        .collect()
+}
+
+/// The newest event of the space `id`, of `kinds` where they are given.
+fn newest(db: &Connection, id: &SpaceId, kinds: Option<&[EventKind]>) -> Result<Option<EventItem>> {
+    let query = journal_query(Some(id), kinds, Query::newest(1));
+    Ok(read_events(db, &query)?.pop())
 }
 
 /// The log entry of the journal's `item`; a gap is none.
@@ -103,16 +113,12 @@ struct Bounds {
 
 impl Bounds {
     fn read(db: &Connection) -> Result<Self> {
-        let (oldest, latest, pruned): (Option<EventCursor>, Option<EventCursor>, EventCursor) = db
-            .query_row(
-                "SELECT MIN(id),MAX(id),(SELECT id FROM journal_pruned) FROM space_events",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )?;
+        let latest = EventCursor::new(change_log::last_sequence(db)?.get());
+        let oldest = change_log::first_sequence(db, EntryClass::Journal)?;
+        let pruned = db.query_row("SELECT id FROM journal_pruned", [], |row| row.get(0))?;
         Ok(Self {
-            oldest: oldest.unwrap_or(EventCursor::new(1)),
-            // Deleting the newest event does not move a follower's cursor ahead.
-            latest: latest.unwrap_or(EventCursor::new(0)).max(pruned),
+            oldest: oldest.map_or(latest.next(), |first| EventCursor::new(first.get())),
+            latest,
             pruned,
         })
     }
@@ -148,11 +154,8 @@ impl Bounds {
 
 /// The first `limit` events after `cursor`.
 fn events_after(db: &Connection, cursor: EventCursor, limit: u32) -> Result<Vec<EventItem>> {
-    let mut statement = db.prepare(&format!(
-        "SELECT {STORED} FROM space_events WHERE id>?1 ORDER BY id LIMIT ?2"
-    ))?;
-    let rows = statement.query_map(params![cursor, limit], Stored::read)?;
-    rows.map(|row| row?.decode()).collect()
+    let after = Query::after(Sequence::new(cursor.id()), limit);
+    read_events(db, &journal_query(None, None, after))
 }
 
 /// Append in the transaction that owns the transition, before deleting ownership.
@@ -177,16 +180,7 @@ pub fn record(
 
 /// The newest event of the space `id`; none when the newest is a file's.
 fn newest_event(db: &Connection, id: &SpaceId) -> Result<Option<EventDetails>> {
-    let newest = db
-        .query_row(
-            &format!(
-                "SELECT {STORED} FROM space_events WHERE space_id=?1 ORDER BY id DESC LIMIT 1"
-            ),
-            [id],
-            Stored::read,
-        )
-        .optional()?;
-    Ok(match newest.map(Stored::decode).transpose()? {
+    Ok(match newest(db, id, None)? {
         Some(EventItem::Event(event)) => Some(event.details),
         _ => None,
     })
@@ -198,19 +192,7 @@ pub fn newest_of(
     id: &SpaceId,
     kinds: &[EventKind],
 ) -> Result<Option<EventDetails>> {
-    let listed = vec!["?"; kinds.len()].join(",");
-    let parameters = std::iter::once(id.as_str()).chain(kinds.iter().map(|kind| kind.as_str()));
-    let newest = db
-        .query_row(
-            &format!(
-                "SELECT {STORED} FROM space_events WHERE space_id=?
-                    AND kind IN ({listed}) ORDER BY id DESC LIMIT 1"
-            ),
-            rusqlite::params_from_iter(parameters),
-            Stored::read,
-        )
-        .optional()?;
-    Ok(match newest.map(Stored::decode).transpose()? {
+    Ok(match newest(db, id, Some(kinds))? {
         Some(EventItem::Event(event)) => Some(event.details),
         _ => None,
     })
@@ -346,6 +328,9 @@ fn insert_agent(db: &Write<'_>, id: &SpaceId, kind: EventKind, agent: AgentEvent
     if kind != EventKind::AgentStarted && agent_ended(db, id, agent.execution_id.as_ref())? {
         return Ok(());
     }
+    if kind == EventKind::AgentStarted {
+        mark_started(db, id)?;
+    }
     let agent = Box::new(agent);
     let event = match kind {
         EventKind::AgentStarted => SpaceEvent::AgentStarted { agent },
@@ -356,15 +341,36 @@ fn insert_agent(db: &Write<'_>, id: &SpaceId, kind: EventKind, agent: AgentEvent
     journal::append(db, id, event)
 }
 
+/// Record that an agent started in the space `id`, which the agent queue's
+/// ranking reads.
+fn mark_started(db: &Write<'_>, id: &SpaceId) -> Result<()> {
+    db.execute(
+        "INSERT OR IGNORE INTO started_spaces(space_id) VALUES (?1)",
+        [id],
+    )?;
+    Ok(())
+}
+
+/// Forget that an agent started in the gone space `id`, as its events are
+/// forgotten, unless it came back since.
+fn forget_started(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    tx.execute(
+        "DELETE FROM started_spaces WHERE space_id=?1
+            AND ?1 NOT IN (SELECT id FROM spaces)
+            AND ?1 NOT IN (SELECT space_id FROM removed_spaces)",
+        [id],
+    )?;
+    Ok(())
+}
+
 /// When the agent of the space `id` last stopped or exited, as its log
 /// records; none before it did.
 pub fn agent_stopped_at(db: &Connection, id: &SpaceId) -> Result<Option<UnixTime>> {
-    Ok(db.query_row(
-        "SELECT MAX(created_at) FROM space_events WHERE space_id=?1
-             AND kind IN (?2,?3)",
-        params![id, EventKind::AgentStopped, EventKind::AgentExited],
-        |row| row.get(0),
-    )?)
+    let ended = [EventKind::AgentStopped, EventKind::AgentExited];
+    let query = journal_query(Some(id), Some(&ended), Query::newest(1));
+    Ok(change_log::headers(db, &query)?
+        .pop()
+        .map(|header| header.at))
 }
 
 /// The removal of the space `id`, which no space has any longer, while the
@@ -533,17 +539,11 @@ pub fn record_command_ran(
     journal::append(db, id, SpaceEvent::CommandRan { command })
 }
 
-/// The ID of the journal's newest event.
+/// The sequence number of the log's last entry, which no event of the
+/// journal comes after.
 pub async fn latest_id(store: &Store) -> Result<EventCursor> {
-    store
-        .read(|db| {
-            Ok(
-                db.query_row("SELECT COALESCE(MAX(id),0) FROM space_events", [], |r| {
-                    r.get(0)
-                })?,
-            )
-        })
-        .await
+    let last = store.read_log(change_log::last_sequence).await?;
+    Ok(EventCursor::new(last.get()))
 }
 
 /// A replay batch after `cursor` and the highest ID retention had deleted,
@@ -560,7 +560,7 @@ pub async fn page(
         "event cursor must be nonnegative"
     );
     store
-        .read(move |db| replay(db, cursor, pruned, limit))
+        .read_log(move |db| replay(db, cursor, pruned, limit))
         .await
 }
 

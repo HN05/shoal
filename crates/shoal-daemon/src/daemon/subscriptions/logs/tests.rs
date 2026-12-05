@@ -31,9 +31,14 @@ fn journal(db: &rusqlite::Connection) -> anyhow::Result<()> {
     let working = AgentStateEvent {
         state: Some(AgentState::Working),
     };
+    let plan = SpaceRef {
+        id: "plan".into(),
+        name: "plan".into(),
+        worktree: Some(RefWorktree { branch: None }),
+    };
     let removed = EventDetails {
         cause: Some(EventCause::Manual),
-        ..fix(SpaceEvent::Removed)
+        ..fix(SpaceEvent::Removed { parent: Some(plan) })
     };
     let child = SpaceRef {
         id: "fix-id".into(),

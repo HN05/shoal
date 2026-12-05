@@ -1,4 +1,4 @@
-//! What a journal row keeps as JSON: an event of a space, of an attached
+//! What a journal entry's body keeps: an event of a space, of an attached
 //! file or of Shoal itself.
 use schemars::JsonSchema;
 use serde::de::{Deserializer, Error as _};
@@ -7,8 +7,8 @@ use shoal_protocol::events::ShoalEventKind;
 use shoal_protocol::events::{EventDetails, FileEventDetails, FileEventKind, ShoalEventDetails};
 
 crate::stored_record! {
-    /// An event, as its journal row keeps it.
-    pub EventRecord(JournalRecord) in space_events.record;
+    /// An event, as the body of its journal entry of the log keeps it.
+    pub EventRecord(JournalRecord) in log.journal;
     samples = tests::samples();
 }
 

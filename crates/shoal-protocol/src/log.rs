@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
 use crate::{
-    events::{EventCursor, EventKind, FileEvent, JournaledSpaceEvent, ShoalEvent},
+    events::{EventCursor, EventKind, FileEvent, JournaledSpaceEvent, ShoalEvent, ShoalEventKind},
     space_names::SpaceSelector,
     time::UnixTime,
 };
@@ -18,6 +18,23 @@ states!(
         All => "all",
     }
 );
+
+impl LogFilter {
+    /// The kinds of the events the filter may show, by which a read
+    /// selects them; none for every kind. Forge activity is among them,
+    /// though the filter shows only the activity
+    /// [`LogEntry::is_entry`] names.
+    pub fn kinds(self) -> Option<Vec<&'static str>> {
+        match self {
+            Self::All => None,
+            Self::Entries => {
+                let spaces = ENTRY_KINDS.iter().chain([&EventKind::ItemActivity]);
+                let shoal = ShoalEventKind::ALL.iter().map(|kind| kind.as_str());
+                Some(spaces.map(|kind| kind.as_str()).chain(shoal).collect())
+            }
+        }
+    }
+}
 
 /// The entries of a space's log, or Shoal's without `space`, that a
 /// subscription follows: the newest `limit` that `filter` shows.

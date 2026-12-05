@@ -186,7 +186,7 @@ fn a_reference_finds_its_entry_in_a_block_or_a_row() -> Result<()> {
 #[test]
 fn a_block_keeps_fewer_bytes_than_its_entries_did() -> Result<()> {
     let mut db = test_support::migrated()?;
-    let path = test_support::records::records_dir(&CORE)?.join("space_events.record.samples.json");
+    let path = test_support::records::records_dir(&CORE)?.join("log.journal.samples.json");
     let samples: Vec<serde_json::Value> = serde_json::from_slice(&std::fs::read(path)?)?;
     let worker = SpaceId::from("worker");
     let tx = test_support::write(&mut db)?;

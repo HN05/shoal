@@ -83,6 +83,12 @@ pub(super) fn current(class: EntryClass) -> Option<&'static Current> {
 /// kept one under a shipped ID must hold the same content, since entries
 /// name it by that ID.
 pub(crate) fn insert_shipped(tx: &Write<'_>) -> Result<()> {
+    insert_shipped_on(tx)
+}
+
+/// [`insert_shipped`] in a migration's transaction, which compresses the
+/// bodies it moves into the log before the store inserts them.
+pub(crate) fn insert_shipped_on(tx: &Connection) -> Result<()> {
     for shipped in SHIPPED {
         let kept: Option<Vec<u8>> = (tx.query_row(
             "SELECT content FROM dictionaries WHERE id=?1",

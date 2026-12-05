@@ -1221,10 +1221,21 @@
             "kind": {
               "const": "removed",
               "type": "string"
+            },
+            "parent": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SpaceRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
-            "kind"
+            "kind",
+            "parent"
           ],
           "type": "object"
         },

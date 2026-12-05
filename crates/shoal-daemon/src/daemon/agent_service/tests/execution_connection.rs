@@ -885,16 +885,11 @@ impl RunningAgent {
         bounded(self.executing).await.unwrap().unwrap();
         let id = self.workspace.id.clone();
         (manager.store)
-            .write(move |db| {
-                let mut query = db.prepare(
-                    "SELECT kind, record FROM space_events WHERE space_id=?1
-                     AND kind IN ('agent_stopped','agent_exited')",
-                )?;
-                let rows = query.query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?;
-                let rows = rows.collect::<rusqlite::Result<Vec<(String, String)>>>()?;
-                Ok((rows.into_iter())
+            .read(move |db| {
+                let rows = shoal_store::test_support::journal::records(db, &id)?.into_iter();
+                Ok(rows
+                    .filter(|(kind, _)| matches!(kind.as_str(), "agent_stopped" | "agent_exited"))
                     .map(|(kind, record)| {
-                        let record: serde_json::Value = serde_json::from_str(&record).unwrap();
                         let agent = &record["agent"];
                         let cause = Some(agent["cause"].clone()).filter(|cause| !cause.is_null());
                         (kind, agent["oom_kills"].as_i64(), cause)

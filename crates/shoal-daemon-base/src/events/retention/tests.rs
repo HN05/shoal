@@ -1,6 +1,5 @@
 use super::*;
 use futures_util::future::BoxFuture;
-use rusqlite::params;
 use shoal_protocol::events::{EventDetails, ShoalEventDetails, ShoalEventKind, SpaceEvent};
 use shoal_protocol::test_support;
 use shoal_store::{journal, test_support::seeds};
@@ -31,19 +30,20 @@ async fn store() -> (tempfile::TempDir, Store) {
 
 /// The spaces with events, in the order of their first one.
 fn spaces(db: &Connection) -> Result<Vec<String>> {
-    Ok(db
-        .prepare("SELECT space_id FROM space_events GROUP BY space_id ORDER BY MIN(id)")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+    let mut spaces = Vec::new();
+    for entry in shoal_store::test_support::journal::entries(db)? {
+        let space = entry.space.map(|space| space.as_str().to_owned());
+        if let Some(space) = space.filter(|space| !spaces.contains(space)) {
+            spaces.push(space);
+        }
+    }
+    Ok(spaces)
 }
 
 /// Journal `details`, `age` seconds ago.
 fn journal_at(db: &Connection, details: &EventDetails, age: i64) -> Result<()> {
-    let row = seeds::space_event(db, details)?;
-    db.execute(
-        "UPDATE space_events SET created_at=unixepoch()-?2 WHERE id=?1",
-        params![row, age],
-    )?;
+    let at = UnixTime::now() - Duration::from_secs(age.unsigned_abs());
+    seeds::space_event_at(db, details, at)?;
     Ok(())
 }
 
@@ -68,18 +68,33 @@ async fn gone_spaces_keep_their_events_for_the_retention_after_their_removal() {
     store
         .write(move |db| {
             journal(db, "long-gone", created(), decade + 60)?;
-            journal(db, "long-gone", SpaceEvent::Removed, decade)?;
+            journal(
+                db,
+                "long-gone",
+                SpaceEvent::Removed { parent: None },
+                decade,
+            )?;
             // A later event of a gone space, such as one its kept files
             // record as they expire, does not extend its retention.
             journal(db, "long-gone", SpaceEvent::Renamed, 0)?;
-            journal(db, "just-removed", SpaceEvent::Removed, 0)?;
-            journal(db, "restorable", SpaceEvent::Removed, decade)?;
+            journal(db, "just-removed", SpaceEvent::Removed { parent: None }, 0)?;
+            journal(
+                db,
+                "restorable",
+                SpaceEvent::Removed { parent: None },
+                decade,
+            )?;
             let repository = test_support::repository("repo", Path::new("/repo"));
             seeds::repository(db, &repository)?;
             seeds::removal_record(db, &"restorable".into(), "repo")?;
             let chat = EventDetails {
                 worktree: None,
-                ..test_support::workspace_event("chat", "chat", Path::new("/"), SpaceEvent::Removed)
+                ..test_support::workspace_event(
+                    "chat",
+                    "chat",
+                    Path::new("/"),
+                    SpaceEvent::Removed { parent: None },
+                )
             };
             journal_at(db, &chat, decade)
         })
@@ -94,14 +109,12 @@ async fn gone_spaces_keep_their_events_for_the_retention_after_their_removal() {
 async fn shoal_s_own_events_stay_for_the_global_retention() {
     let (_temp, store) = store().await;
     let decade = 3651 * 24 * 3600;
-    let shoal = |db: &shoal_store::Write<'_>, version: &str, age: i64| {
+    let shoal = |db: &shoal_store::Write<'_>, version: &str, age: u64| {
         let mut started = ShoalEventDetails::new(ShoalEventKind::DaemonStarted);
         started.version = Some(version.into());
         journal::append_shoal(db, &started)?;
-        db.execute(
-            "UPDATE space_events SET created_at=unixepoch()-?2 WHERE id=?1",
-            params![db.last_insert_rowid(), age],
-        )?;
+        let at = UnixTime::now() - Duration::from_secs(age);
+        shoal_store::test_support::journal::retime_newest(db, at)?;
         anyhow::Ok(())
     };
     store
@@ -113,18 +126,15 @@ async fn shoal_s_own_events_stay_for_the_global_retention() {
         .await
         .unwrap();
     expire(&store, &Fixed).await.unwrap();
-    let left: Vec<String> = store
-        .write(|db| {
-            Ok(db
-                .prepare("SELECT record FROM space_events")?
-                .query_map([], |row| row.get(0))?
-                .collect::<rusqlite::Result<_>>()?)
-        })
+    let left = store
+        .read(shoal_store::test_support::journal::entries)
         .await
         .unwrap();
-    let left: Vec<_> = (left.iter())
-        .map(|record| serde_json::from_str::<ShoalEventDetails>(record).unwrap())
-        .map(|details| details.version)
+    let left: Vec<_> = (left.into_iter())
+        .filter_map(|entry| match entry.record {
+            shoal_store::journal::JournalRecord::Shoal(details) => Some(details.version),
+            _ => None,
+        })
         .collect();
     assert_eq!(left, [Some("new".to_owned())]);
 }

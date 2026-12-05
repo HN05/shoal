@@ -1,6 +1,6 @@
 use serde_json::json;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_protocol::events::{EventDetails, SpaceEvent};
+use shoal_protocol::events::SpaceEvent;
 use shoal_protocol::model::QueuedJob;
 
 use super::*;
@@ -53,14 +53,10 @@ async fn peak(fixture: &Fixture, id: &QueueEntryId) -> i64 {
 async fn ends(fixture: &Fixture, workspace: &SpaceId) -> Vec<String> {
     let workspace = workspace.clone();
     (fixture.runner.store)
-        .write(move |db| {
-            let mut query = db.prepare(
-                "SELECT record FROM space_events WHERE space_id=?1 AND kind='job_ended'",
-            )?;
-            let records = query.query_map([workspace], |row| row.get::<_, String>(0))?;
+        .read(move |db| {
+            let events = shoal_store::test_support::journal::space_events(db, &workspace)?;
             let mut reasons = Vec::new();
-            for record in records {
-                let details: EventDetails = serde_json::from_str(&record?)?;
+            for details in events {
                 if let SpaceEvent::JobEnded { job } = details.event {
                     reasons.push(job.reason);
                 }

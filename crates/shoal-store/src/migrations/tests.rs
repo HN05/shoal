@@ -36,6 +36,18 @@ fn migrate_to(db: &mut Connection, version: i64) -> Result<()> {
     migrate_until(db, version)
 }
 
+/// The record of each event the journal keeps, oldest first, as JSON.
+fn journal_records(db: &Connection) -> Result<Vec<serde_json::Value>> {
+    let all = crate::log::Query {
+        class: Some(crate::log::EntryClass::Journal),
+        ..crate::log::Query::after(crate::log::Sequence::START, u32::MAX)
+    };
+    (crate::log::entries(db, &all)?.into_iter())
+        .filter_map(|entry| entry.body)
+        .map(|body| body.json())
+        .collect()
+}
+
 #[test]
 fn a_migration_s_writes_journal_nothing_whatever_shape_the_tables_had() -> Result<()> {
     let mut db = at_floor()?;
@@ -47,8 +59,7 @@ fn a_migration_s_writes_journal_nothing_whatever_shape_the_tables_had() -> Resul
         [],
     )?;
     migrate(&mut db)?;
-    let events: i64 = db.query_row("SELECT COUNT(*) FROM space_events", [], |row| row.get(0))?;
-    assert_eq!(events, 0);
+    assert_eq!(journal_records(&db)?, Vec::<serde_json::Value>::new());
     Ok(())
 }
 
@@ -508,10 +519,7 @@ fn the_hub_s_kept_placement_requests_become_lasting_work() -> Result<()> {
 fn a_resolution_s_pick_becomes_the_opener_s_answer_before_it() -> Result<()> {
     let mut db = at_floor()?;
     thread_with_picks(&db)?;
-    let journaled = |db: &Connection| -> Result<i64> {
-        Ok(db.query_row("SELECT COUNT(*) FROM space_events", [], |row| row.get(0))?)
-    };
-    let before = journaled(&db)?;
+    let before: i64 = db.query_row("SELECT COUNT(*) FROM space_events", [], |row| row.get(0))?;
     migrate(&mut db)?;
     let (id, side, sender, text, created_at): (i64, String, String, String, i64) = db.query_row(
         "SELECT id,side,sender,text,created_at FROM thread_posts ORDER BY id DESC LIMIT 1",
@@ -537,6 +545,6 @@ fn a_resolution_s_pick_becomes_the_opener_s_answer_before_it() -> Result<()> {
     let outcome: String =
         db.query_row("SELECT outcome FROM thread_states", [], |row| row.get(0))?;
     assert_eq!(outcome, "answered");
-    assert_eq!(journaled(&db)?, before);
+    assert_eq!(journal_records(&db)?.len() as i64, before);
     Ok(())
 }

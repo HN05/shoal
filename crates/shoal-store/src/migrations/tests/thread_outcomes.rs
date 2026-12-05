@@ -75,11 +75,9 @@ fn each_outcome_keeps_its_kind_and_cause_in_columns() -> Result<()> {
         ]
     );
     // Splitting an outcome journals no resolution.
-    let resolved: i64 = db.query_row(
-        "SELECT COUNT(*) FROM space_events WHERE kind='thread_resolved'",
-        [],
-        |row| row.get(0),
-    )?;
+    let resolved = (journal_records(&db)?.into_iter())
+        .filter(|record| record["kind"] == "thread_resolved")
+        .count();
     assert_eq!(resolved, 0);
     Ok(())
 }

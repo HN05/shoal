@@ -18,11 +18,7 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
     )?;
     tx.execute("UPDATE workspaces SET state='ready' WHERE id='w'", [])?;
     tx.rollback()?;
-    assert_eq!(
-        db.query_row("SELECT COUNT(*) FROM space_events", [], |r| r
-            .get::<_, i64>(0))?,
-        0
-    );
+    assert_eq!(journal_records(&db)?.len(), 0);
 
     db.execute_batch(
         "BEGIN;
@@ -46,11 +42,7 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
     )?;
     db.execute("DELETE FROM space_completion WHERE space_id='w'", [])?;
     db.execute("DELETE FROM spaces WHERE id='w'", [])?;
-    let records = db
-        .prepare("SELECT record FROM space_events ORDER BY id")?
-        .query_map([], |r| r.get::<_, String>(0))?
-        .map(|r| Ok(serde_json::from_str::<serde_json::Value>(&r?)?))
-        .collect::<Result<Vec<_>>>()?;
+    let records = journal_records(&db)?;
     let kinds: Vec<_> = records
         .iter()
         .map(|r| r["kind"].as_str().unwrap())
@@ -65,9 +57,8 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
 
 /// The journal's records, oldest first.
 fn journal(db: &Connection) -> Result<Vec<shoal_protocol::events::EventDetails>> {
-    db.prepare("SELECT record FROM space_events ORDER BY id")?
-        .query_map([], |row| row.get::<_, String>(0))?
-        .map(|record| Ok(serde_json::from_str(&record?)?))
+    (journal_records(db)?.into_iter())
+        .map(|record| Ok(serde_json::from_value(record)?))
         .collect()
 }
 

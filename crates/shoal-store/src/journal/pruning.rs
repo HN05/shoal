@@ -1,71 +1,60 @@
-//! Deleting the events retention no longer keeps. Each deletion first
-//! raises `journal_pruned` to the highest ID it deletes, which followers
-//! read as a gap.
+//! Removing the events retention no longer keeps from the log, a batch in
+//! each write. Each removal first raises `journal_pruned` to the highest
+//! sequence number it removes, which followers read as a gap.
 use crate::Write;
+use crate::log::{self, EntryClass, Sequence};
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 
-/// The high-volume events each space keeps, the newest.
-const BULK_KEPT: i64 = 500;
+/// The most rows, and the most blocks, one write of retention removes.
+pub const BATCH: u32 = 200;
 
-/// Forget the events of the gone spaces `ids`, except those of a space
-/// that came back since its removal was read.
-pub fn forget_spaces(tx: &Write<'_>, ids: &[SpaceId]) -> Result<()> {
-    for id in ids {
-        tx.execute(
-            "UPDATE journal_pruned SET id=MAX(id, (SELECT COALESCE(MAX(id),0)
-                FROM space_events WHERE space_id=?1))",
-            [id],
-        )?;
-        tx.execute(
-            "DELETE FROM space_events WHERE space_id=?1
-                AND ?1 NOT IN (SELECT id FROM spaces)
-                AND ?1 NOT IN (SELECT space_id FROM removed_spaces)",
-            [id],
-        )?;
+/// The spaces whose events the log keeps that are gone, without a removal
+/// record or attached files that have not expired.
+pub fn gone_spaces(db: &Connection) -> Result<Vec<SpaceId>> {
+    let gone = "space IS NOT NULL AND class='journal'
+        AND space NOT IN (SELECT id FROM spaces)
+        AND space NOT IN (SELECT space_id FROM removed_spaces)
+        AND space NOT IN (SELECT space_id FROM removed_space_files WHERE expires_at > unixepoch())";
+    let mut statement = db.prepare(&format!(
+        "SELECT space FROM log WHERE {gone} UNION SELECT space FROM log_blocks WHERE {gone}"
+    ))?;
+    let spaces = statement.query_map([], |row| row.get(0))?;
+    Ok(spaces.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Remove a batch of the events of the gone space `id`, unless it came
+/// back since its removal was read; whether it removed any.
+pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
+    let back = crate::exists(
+        tx,
+        "SELECT 1 FROM spaces WHERE id=?1 UNION SELECT 1 FROM removed_spaces WHERE space_id=?1",
+        [id],
+    )?;
+    if back {
+        return Ok(false);
     }
-    Ok(())
+    let removed = log::remove_stream(tx, Some(id), EntryClass::Journal, None, BATCH)?;
+    mark_pruned(tx, removed)
 }
 
-/// Forget Shoal's own events recorded before `time`.
-pub fn forget_shoal_before(tx: &Write<'_>, time: UnixTime) -> Result<()> {
-    tx.execute(
-        "UPDATE journal_pruned SET id=MAX(id, (SELECT COALESCE(MAX(id),0)
-            FROM space_events WHERE space_id IS NULL AND created_at<?1))",
-        [time],
-    )?;
-    tx.execute(
-        "DELETE FROM space_events WHERE space_id IS NULL AND created_at<?1",
-        [time],
-    )?;
-    Ok(())
+/// Remove a batch of Shoal's own events recorded before `time`; whether
+/// it removed any.
+pub fn forget_shoal_before(tx: &Write<'_>, time: UnixTime) -> Result<bool> {
+    let removed = log::remove_stream(tx, None, EntryClass::Journal, Some(time), BATCH)?;
+    mark_pruned(tx, removed)
 }
 
-/// Forget the high-volume events of the space `id` beyond the newest
-/// [`BULK_KEPT`], on the connection the journal writes.
-pub(super) fn cap_bulk(db: &Connection, id: &SpaceId) -> Result<()> {
-    let Some(newest_forgotten) = db
-        .query_row(
-            "SELECT id FROM space_events WHERE space_id=?1 AND bulk
-                ORDER BY id DESC LIMIT 1 OFFSET ?2",
-            params![id, BULK_KEPT],
-            |row| row.get::<_, i64>(0),
-        )
-        .optional()?
-    else {
-        return Ok(());
+/// Raise `journal_pruned` to `removed`, the last entry a removal took;
+/// whether it took one.
+fn mark_pruned(tx: &Write<'_>, removed: Option<Sequence>) -> Result<bool> {
+    let Some(last) = removed else {
+        return Ok(false);
     };
-    db.execute(
-        "UPDATE journal_pruned SET id=MAX(id, ?1)",
-        [newest_forgotten],
-    )?;
-    db.execute(
-        "DELETE FROM space_events WHERE space_id=?1 AND bulk AND id<=?2",
-        params![id, newest_forgotten],
-    )?;
-    Ok(())
+    tx.execute("UPDATE journal_pruned SET id=MAX(id, ?1)", [last])?;
+    Ok(true)
 }
 
 #[cfg(test)]

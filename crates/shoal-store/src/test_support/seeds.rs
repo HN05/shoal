@@ -327,10 +327,18 @@ pub fn space_file(db: &Connection, space: &SpaceId, name: &str, path: &Path) -> 
 }
 
 /// Journal `details` as the journal stores an event, whether or not its
-/// space is still recorded, and return its row's ID.
+/// space is still recorded, and return its sequence number.
 pub fn space_event(db: &Connection, details: &EventDetails) -> Result<i64> {
-    crate::journal::store_space_event(db, details)?;
-    Ok(db.last_insert_rowid())
+    Ok(crate::journal::store_space_event(db, details)?.get())
+}
+
+/// [`space_event`] as an event recorded `at`.
+pub fn space_event_at(
+    db: &Connection,
+    details: &EventDetails,
+    at: shoal_protocol::time::UnixTime,
+) -> Result<i64> {
+    Ok(crate::journal::store_space_event_at(db, details, at)?.get())
 }
 
 #[cfg(test)]

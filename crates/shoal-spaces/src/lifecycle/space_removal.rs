@@ -394,7 +394,8 @@ fn delete_record(
         "spaces were opened below it during removal; retaining it"
     );
     let (_, dependencies) = crate::progress::remove_blockers(tx, id, now)?;
-    events::record(tx, id, events::SpaceEvent::Removed, cause, None)?;
+    let removal = shoal_store::journal::removal(tx, id)?;
+    events::record(tx, id, removal, cause, None)?;
     let notification = records.alerts().hand_alerts_to_user(tx, id)?;
     workspace_files::keep_removed(tx, id, expires_at)?;
     // In the same transaction, so no request is left with a removed decider.

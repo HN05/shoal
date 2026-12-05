@@ -209,15 +209,10 @@ impl Fixture {
         self.manager
             .store
             .read(move |tx| {
-                let mut statement = tx.prepare(
-                    "SELECT record FROM space_events
-                     WHERE space_id=?1 AND kind='gate_decided' ORDER BY id",
-                )?;
-                let records = statement.query_map([&id], |row| row.get::<_, String>(0))?;
-                let records = records.collect::<rusqlite::Result<Vec<_>>>()?;
-                (records.iter())
-                    .map(|record| {
-                        let record: serde_json::Value = serde_json::from_str(record)?;
+                let records = shoal_store::test_support::journal::records(tx, &id)?;
+                (records.into_iter())
+                    .filter(|(kind, _)| kind == "gate_decided")
+                    .map(|(_, record)| {
                         Ok(serde_json::from_value(record["gate"]["verdict"].clone())?)
                     })
                     .collect()

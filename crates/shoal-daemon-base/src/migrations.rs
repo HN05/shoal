@@ -10,7 +10,7 @@ use shoal_store::schema::{Floor, Migration, Schema};
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
-    version: 3,
+    version: 4,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[3],
@@ -27,6 +27,7 @@ pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA];
 const MIGRATIONS: &[Migration] = &[
     (2, include_str!("migrations/0002_base_records.sql"), None),
     (3, include_str!("migrations/0003_alert_records.sql"), None),
+    (4, include_str!("migrations/0004_started_spaces.sql"), None),
 ];
 
 #[cfg(test)]

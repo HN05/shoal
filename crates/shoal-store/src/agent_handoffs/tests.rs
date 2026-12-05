@@ -60,14 +60,13 @@ fn the_new_tools_first_session_completes_the_handoff_and_journals_it() -> Result
     let continued = continued_from(db, &space())?;
     assert_eq!(continued.len(), 1);
     assert_eq!(continued[&AgentSessionId::from("after")], from);
-    let events: Vec<String> = db
-        .prepare("SELECT record FROM space_events WHERE kind='converted'")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    let events: Vec<_> = (crate::test_support::journal::records(db, &space())?.into_iter())
+        .filter(|(kind, _)| kind == "converted")
+        .map(|(_, record)| record)
+        .collect();
     let [event] = events.as_slice() else {
         panic!("one converted event: {events:?}");
     };
-    let event: serde_json::Value = serde_json::from_str(event)?;
     assert_eq!(
         event["handoff"],
         serde_json::json!({
@@ -76,7 +75,7 @@ fn the_new_tools_first_session_completes_the_handoff_and_journals_it() -> Result
         })
     );
     assert_eq!(event.get("worktree"), None);
-    let details: shoal_protocol::events::EventDetails = serde_json::from_value(event)?;
+    let details: shoal_protocol::events::EventDetails = serde_json::from_value(event.clone())?;
     let shoal_protocol::events::SpaceEvent::Converted { handoff } = details.event else {
         anyhow::bail!("not a conversion: {:?}", details.event);
     };

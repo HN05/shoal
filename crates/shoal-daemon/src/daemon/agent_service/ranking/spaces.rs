@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 
 use super::{
     Settings,
@@ -15,7 +15,7 @@ use crate::{
     forge::{items::link::LinkKind, updates::SnapshotState},
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{events::EventKind, time::UnixTime};
+use shoal_protocol::time::UnixTime;
 use shoal_schedule::{
     priority::Priority,
     rank::Tier,
@@ -32,7 +32,7 @@ struct Row {
     ready: bool,
     /// Whether an agent has worked in it.
     started: bool,
-    created_at: Option<UnixTime>,
+    created_at: UnixTime,
 }
 
 /// Every space, by ID.
@@ -53,22 +53,20 @@ fn rows(db: &Connection) -> Result<Vec<Row>> {
                 EXISTS(SELECT 1 FROM space_review WHERE space_id=s.id),
                 s.id NOT IN (SELECT id FROM workspaces)
                     OR EXISTS(SELECT 1 FROM space_agent_state WHERE space_id=s.id)
-                    OR EXISTS(SELECT 1 FROM space_events WHERE space_id=s.id AND NOT bulk
-                        AND kind=?1),
-                (SELECT created_at FROM space_events WHERE space_id=s.id AND NOT bulk
-                    ORDER BY id LIMIT 1)
+                    OR EXISTS(SELECT 1 FROM started_spaces WHERE space_id=s.id)
              FROM spaces s WHERE NOT {}",
             shoal_store::spaces::built_in("s.id")
         ))?
-        .query_map(params![EventKind::AgentStarted], |row| {
+        .query_map([], |row| {
+            let stored = shoal_store::space_records::stored(row, "space_record")?;
             Ok(Row {
                 id: row.get(0)?,
                 number: row.get(1)?,
-                name: shoal_store::space_records::name(row, "space_record")?.to_string(),
+                name: stored.name.to_string(),
                 priority: row.get(3)?,
                 ready: row.get(4)?,
                 started: row.get(5)?,
-                created_at: row.get(6)?,
+                created_at: stored.created_at,
             })
         })?
         .collect::<rusqlite::Result<_>>()?)
@@ -94,7 +92,7 @@ fn space(db: &Connection, row: &Row) -> Result<Space> {
         priority: row.priority,
         tier,
         steps: steps.unwrap_or_default(),
-        created_at: row.created_at.unwrap_or(UnixTime::from_seconds(0)),
+        created_at: row.created_at,
     })
 }
 

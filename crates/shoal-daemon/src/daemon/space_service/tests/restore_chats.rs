@@ -65,18 +65,11 @@ async fn a_removed_chat_comes_back_under_its_id_below_its_parent() {
     assert_eq!(chat.parent.map(|parent| parent.id), Some(parent.id));
     assert!(manager.spaces.removed_spaces().await.unwrap().is_empty());
     let id = chat.id.clone();
-    let last: String = (manager.store)
-        .read(move |db| {
-            Ok(db.query_row(
-                "SELECT kind FROM space_events
-                    WHERE space_id=?1 ORDER BY id DESC LIMIT 1",
-                [&id],
-                |row| row.get(0),
-            )?)
-        })
+    let kinds = (manager.store)
+        .read(move |db| shoal_store::test_support::journal::kinds(db, &id))
         .await
         .unwrap();
-    assert_eq!(last, "restored");
+    assert_eq!(kinds.last().map(String::as_str), Some("restored"));
 }
 
 #[tokio::test]

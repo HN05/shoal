@@ -69,10 +69,8 @@ after its removal, and `shoal log` selects it by its ID, as `shoal files`
 does. Its removal record, or attached files that have not expired, keep its
 events longer. A restored workspace's log continues the removed one's.
 
-A space keeps only its newest 500 agent turn states, progress changes and
-forge activity events. This cap leaves out an item's closing, merging and
-reopening. The [daemon design](../design/daemon.md#journal-retention) says why each space keeps
-its own events.
+The [daemon design](../design/daemon.md#journal-retention) says why each space
+keeps its own events.
 
 ## Scope
 
@@ -124,6 +122,9 @@ Each line has a `type`:
 - `gap` reports events that are [gone](#gaps).
 
 Every line but a gap has an increasing `id` and a Unix-seconds `created_at`.
+The `id` is the event's sequence number in the store's
+[change log](daemon.md#the-change-log), which numbers other entries too, so
+IDs skip numbers.
 
 A space event names its space by `space_id` and `name`. Its `worktree` holds
 the `path` and `branch` of the worktree the space had then, and is left out

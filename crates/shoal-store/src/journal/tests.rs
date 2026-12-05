@@ -1,6 +1,5 @@
 use super::*;
 use crate::test_support::migrated;
-use serde_json::Value;
 use shoal_protocol::model::{RefWorktree, SpaceRef};
 
 mod parents_elsewhere;
@@ -20,28 +19,23 @@ fn spaces() -> Result<Connection> {
              VALUES ('work','/work','fix','ready','abc','/admin','base');
          INSERT INTO spaces(id,repository_id,record) VALUES ('work','repo','{\"name\":\"fix\",\"created_at\":0}');
          INSERT INTO spaces(id,repository_id,record) VALUES ('chat',NULL,'{\"name\":\"planner\",\"created_at\":0}');
-         DELETE FROM space_events;
          COMMIT;",
     )?;
+    crate::test_support::journal::clear(&db)?;
     Ok(db)
 }
 
-/// The journal's records, each decoded after checking that encoding it
-/// again gives it back.
+/// The events of spaces the journal keeps, each checked to name its
+/// entry's space and kind.
 fn journaled(db: &Connection) -> Result<Vec<EventDetails>> {
-    let mut statement = db.prepare("SELECT space_id,record FROM space_events ORDER BY id")?;
-    let rows = statement.query_map([], |row| {
-        Ok((row.get::<_, SpaceId>(0)?, row.get::<_, String>(1)?))
-    })?;
-    rows.map(|row| {
-        let (space, text) = row?;
-        let stored: Value = serde_json::from_str(&text)?;
-        let details: EventDetails = serde_json::from_value(stored.clone())?;
-        assert_eq!(serde_json::to_value(&details)?, stored);
-        assert_eq!(details.space_id, space);
-        Ok(details)
-    })
-    .collect()
+    (crate::test_support::journal::entries(db)?.into_iter())
+        .filter_map(|entry| {
+            let details = entry.space_event()?.clone();
+            assert_eq!(Some(&details.space_id), entry.space.as_ref());
+            assert_eq!(details.kind().as_str(), entry.kind);
+            Some(Ok(details))
+        })
+        .collect()
 }
 
 #[test]
@@ -52,7 +46,7 @@ fn an_event_records_its_space_as_it_is() -> Result<()> {
     append_caused(
         db,
         &"chat".into(),
-        SpaceEvent::Removed,
+        SpaceEvent::Removed { parent: None },
         Some(EventCause::Idle),
         Some("busy"),
     )?;

@@ -17,7 +17,8 @@ fn migrated_columns(records: &[Value]) -> Result<Vec<String>> {
         "DELETE FROM space_events WHERE id=(SELECT MAX(id) FROM space_events)",
         [],
     )?;
-    migrate(&mut db)?;
+    // Migration 443 moves the journal into the change log.
+    migrate_to(&mut db, 442)?;
     let mut statement = db.prepare(
         "SELECT id,space_id,kind,bulk,repository_id,child_id FROM space_events ORDER BY id",
     )?;

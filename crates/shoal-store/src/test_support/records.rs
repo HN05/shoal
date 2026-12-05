@@ -9,8 +9,9 @@ use schemars::JsonSchema;
 use shoal_core::test_support::pins::pin_in;
 
 use super::schemas::{checked, created, owned, package_dir};
+use crate::log::EntryClass;
 use crate::records::StoredRecord;
-use crate::schema::Schema;
+use crate::schema::{LOG, Schema};
 
 /// The SQL function whose `CHECK` marks a column as JSON.
 const MARK: &str = "json_valid";
@@ -32,6 +33,14 @@ where
     let dir = records_dir(schema)?;
     let marked = marked_columns(schema)?;
     for &(table, column) in R::COLUMNS {
+        if table == LOG {
+            ensure!(
+                is_log_class(column),
+                "the change log has no class {column} to keep a record in"
+            );
+            pin_in(&dir, &format!("{table}.{column}"), samples)?;
+            continue;
+        }
         ensure!(
             marked.contains(&(table.to_owned(), column.to_owned())),
             "the {} schema does not mark {table}.{column} as JSON: give the column \
@@ -42,6 +51,12 @@ where
         pin_in(&dir, &format!("{table}.{column}"), samples)?;
     }
     Ok(())
+}
+
+/// Whether `column` names a class of the change log's entries, which a
+/// record of the log names as its column.
+fn is_log_class(column: &str) -> bool {
+    serde_json::from_value::<EntryClass>(column.into()).is_ok()
 }
 
 /// The `tests/fixtures/records` of the package that declares `schema`.
@@ -103,8 +118,15 @@ fn named(columns: impl IntoIterator<Item = Column>) -> String {
 /// directory and those with a migration sample there are one set.
 pub fn check_columns(schema: &'static Schema) -> Result<()> {
     let dir = records_dir(schema)?;
-    let marked = marked_columns(schema)?;
     let pinned = columns_with(&dir, SAMPLES_FILE)?;
+    let mut marked = marked_columns(schema)?;
+    // The log's bodies are no JSON column: a record of the log is marked
+    // by its pin.
+    marked.extend(
+        (pinned.iter())
+            .filter(|(table, column)| table == LOG && is_log_class(column))
+            .cloned(),
+    );
     let schemas = columns_with(&dir, SCHEMA_FILE)?;
     let sampled = columns_with(&dir, MIGRATION_SAMPLE)?;
     let problems = [

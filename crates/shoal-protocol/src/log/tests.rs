@@ -58,6 +58,17 @@ fn the_log_shows_lifecycle_work_and_coordination_but_not_turns_or_comments() {
     ];
     assert!(shown.iter().all(LogEntry::is_entry));
     assert!(!hidden.iter().any(LogEntry::is_entry));
+    let kinds = LogFilter::Entries.kinds().unwrap_or_default();
+    let kind = |entry: &LogEntry| match entry {
+        LogEntry::Event(event) => event.details.kind().as_str(),
+        _ => unreachable!("only events"),
+    };
+    let unread: Vec<_> = (shown.iter().map(kind))
+        .filter(|shown| !kinds.contains(shown))
+        .collect();
+    assert!(unread.is_empty(), "a read leaves out {unread:?}");
+    assert!(!kinds.contains(&"agent_state"), "{kinds:?}");
+    assert!(kinds.contains(&"daemon_started"), "{kinds:?}");
 }
 
 #[test]

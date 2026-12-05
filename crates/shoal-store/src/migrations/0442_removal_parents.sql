@@ -1,0 +1,2 @@
+-- A removal names the parent the space had as it went, which its step
+-- reads from the parent's child_removed event.

@@ -43,9 +43,7 @@ fn migrated_records(records: &[Value]) -> Result<Vec<Value>> {
         )?;
     }
     migrate(&mut db)?;
-    let mut statement = db.prepare("SELECT record FROM space_events ORDER BY id")?;
-    let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
-    rows.map(|text| Ok(serde_json::from_str(&text?)?)).collect()
+    journal_records(&db)
 }
 
 /// `record` decoded, after checking that encoding it again gives it back.

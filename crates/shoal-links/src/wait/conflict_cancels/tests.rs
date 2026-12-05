@@ -165,14 +165,13 @@ impl Conflicting {
     /// How many cancels the workspace's log records.
     async fn logged(&self) -> i64 {
         let id = self.workspace.id.clone();
-        let counted = self.store.read(move |db| {
-            Ok(db.query_row(
-                "SELECT count(*) FROM space_events WHERE space_id=?1 AND kind=?2",
-                params![id, EventKind::CiCancelled],
-                |row| row.get(0),
-            )?)
-        });
-        counted.await.unwrap()
+        let kinds = self
+            .store
+            .read(move |db| shoal_store::test_support::journal::kinds(db, &id));
+        let kinds = kinds.await.unwrap().into_iter();
+        kinds
+            .filter(|kind| kind == EventKind::CiCancelled.as_str())
+            .count() as i64
     }
 }
 

@@ -3,7 +3,7 @@
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, params_from_iter, types::Value};
 
-use super::{Body, Entry, Header, Order, Query, Sequence, blocks, bodies};
+use super::{Body, Entry, EntryClass, Header, Order, Query, Sequence, blocks, bodies};
 
 /// An entry a read found, with its body as the log keeps it.
 pub(super) struct Found {
@@ -79,6 +79,19 @@ pub fn last_sequence(db: &Connection) -> Result<Sequence> {
     ))
     .optional()?;
     Ok(last.map_or(Sequence::START, Sequence::new))
+}
+
+/// The sequence number of the oldest entry of `class` the log keeps, in a
+/// row or a block, whose range starts at its first entry; none when it
+/// keeps none.
+pub fn first_sequence(db: &Connection, class: EntryClass) -> Result<Option<Sequence>> {
+    Ok(db.query_row(
+        "SELECT MIN(first) FROM (
+            SELECT MIN(sequence) AS first FROM log WHERE class=?1
+            UNION ALL SELECT MIN(first_sequence) FROM log_blocks WHERE class=?1)",
+        [class],
+        |row| row.get(0),
+    )?)
 }
 
 /// Which columns a read selects.

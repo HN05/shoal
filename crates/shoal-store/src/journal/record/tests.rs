@@ -74,6 +74,15 @@ fn space_events() -> Vec<Value> {
             "to": {"agent": "codex", "integration": "codex"}}})),
         workspace(json!({"kind": "converted", "handoff": null})),
         workspace(json!({"kind": "child_created", "child": workspace_child})),
+        workspace(json!({"kind": "removed", "parent": null})),
+        // A chat removed below the workspace, whose child_removed event
+        // names it after its removal.
+        chat(json!({"kind": "removed", "parent": {
+            "id": "work",
+            "name": "fix",
+            "worktree": {"branch": "fix"},
+        }})),
+        workspace(json!({"kind": "child_removed", "child": chat_child})),
         workspace(json!({"kind": "child_removed", "child": {
             "id": "other",
             "name": "other",
@@ -210,7 +219,6 @@ fn space_events() -> Vec<Value> {
         "completed",
         "undone",
         "removal_started",
-        "removed",
         "retained",
         "branch_changed",
         "renamed",

@@ -190,7 +190,7 @@ states!(
 
 states!(
     /// What happened to Shoal itself, which belongs to no space.
-    ShoalEventKind {
+    ShoalEventKind: Variants {
         /// The daemon started, at the release `version` names.
         DaemonStarted => "daemon_started",
         /// The daemon stopped, ending the work it ran; `error` says why when
@@ -252,7 +252,10 @@ pub enum SpaceEvent {
     Completed,
     Undone,
     RemovalStarted,
-    Removed,
+    Removed {
+        /// The space it was below as it went; null for one below space 0.
+        parent: Option<crate::model::SpaceRef>,
+    },
     Retained,
     BranchChanged,
     ReviewReady {
@@ -385,7 +388,7 @@ impl SpaceEvent {
             Self::Completed => EventKind::Completed,
             Self::Undone => EventKind::Undone,
             Self::RemovalStarted => EventKind::RemovalStarted,
-            Self::Removed => EventKind::Removed,
+            Self::Removed { .. } => EventKind::Removed,
             Self::Retained => EventKind::Retained,
             Self::BranchChanged => EventKind::BranchChanged,
             Self::ReviewReady { .. } => EventKind::ReviewReady,

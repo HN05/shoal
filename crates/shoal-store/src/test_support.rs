@@ -6,6 +6,7 @@ use rusqlite::Connection;
 
 use crate::{Schema, Schemas, Store, Write};
 
+pub mod journal;
 pub mod lifecycles;
 pub mod queries;
 pub mod records;

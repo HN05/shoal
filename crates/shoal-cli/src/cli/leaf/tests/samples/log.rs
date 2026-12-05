@@ -115,7 +115,10 @@ fn lifecycle(log: &mut Log) {
     log.caused("completion", json!({"kind": "completed"}));
     log.caused("missing_directory", json!({"kind": "undone"}));
     log.caused("disk_space", json!({"kind": "removal_started"}));
-    log.caused("merged", json!({"kind": "removed"}));
+    log.caused(
+        "merged",
+        json!({"kind": "removed", "parent": child_workspace()}),
+    );
     log.caused("removed", json!({"kind": "retained"}));
     log.event_as(
         json!({"cause": "parent", "branch": null}),

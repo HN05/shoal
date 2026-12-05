@@ -15,7 +15,10 @@ pub(super) fn append(db: &Connection, kind: FileEventKind, source: &str) -> Resu
     let file: FileRow =
         serde_json::from_str(source).with_context(|| format!("invalid file record {source}"))?;
     let details = file.details(kind)?;
-    super::insert(db, &super::Row::file_event(&details))
+    let record = super::JournalRecord::File(Box::new(details.clone()));
+    let at = shoal_protocol::time::UnixTime::now();
+    super::insert(db, at, Some(&details.space_id), kind.as_str(), &record)?;
+    Ok(())
 }
 
 /// A `space_files` row, by its column names.

@@ -235,16 +235,11 @@ impl Following {
     /// How many events of `kind` the workspace's log holds.
     async fn events(&self, kind: EventKind) -> usize {
         let id = self.workspace.id.clone();
-        let counted = self.store.read(move |db| {
-            let count: i64 = db.query_row(
-                "SELECT count(*) FROM space_events
-                 WHERE space_id=?1 AND kind=?2",
-                params![id, kind],
-                |row| row.get(0),
-            )?;
-            Ok(count)
-        });
-        counted.await.unwrap() as usize
+        let kinds = self
+            .store
+            .read(move |db| shoal_store::test_support::journal::kinds(db, &id));
+        let kinds = kinds.await.unwrap().into_iter();
+        kinds.filter(|logged| logged == kind.as_str()).count()
     }
 
     /// Watch the PR open and then merge with `merge_commit`, returning the

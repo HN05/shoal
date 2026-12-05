@@ -662,3 +662,31 @@ async fn without_an_area_prefix_no_launch_shares_areas() {
         [("shared".into(), vec![]), ("free".into(), vec![])]
     );
 }
+
+#[tokio::test]
+async fn a_workspace_ranks_as_started_once_an_agent_started_there() {
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    let fresh = create(&manager, &repo, "fresh").await;
+    let worked = create(&manager, &repo, "worked").await;
+    let agent: shoal_protocol::events::AgentEvent = serde_json::from_value(serde_json::json!({
+        "name": "claude", "execution_id": null, "mode": "worker", "exit_code": null,
+    }))
+    .unwrap();
+    let started = shoal_protocol::events::EventKind::AgentStarted;
+    crate::daemon::events::record_agent(&manager.store, &worked.id, started, agent).await;
+
+    let ids = (fresh.id.clone(), worked.id.clone());
+    let (ranked, created) = manager
+        .store
+        .read(move |db| {
+            let ranked = spaces::ranked(db)?;
+            let created = shoal_store::space_records::of(db, &ids.0)?.map(|space| space.created_at);
+            Ok((ranked, created))
+        })
+        .await
+        .unwrap();
+    assert_eq!(ranked[&fresh.id].tier, Tier::New);
+    assert_eq!(ranked[&worked.id].tier, Tier::Started);
+    assert_eq!(Some(ranked[&fresh.id].created_at), created);
+}

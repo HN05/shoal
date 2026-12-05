@@ -10,8 +10,8 @@ use rusqlite::functions::FunctionFlags;
 use serde_json::Value;
 
 use super::{at_floor, checked};
-use crate::schema::Schema;
 use crate::schema::migrate::{migrate_registered, migrate_until};
+use crate::schema::{LOG, Schema};
 use crate::test_support::records::{
     Column, MIGRATION_SAMPLE, SAMPLES_FILE, columns_with, records_dir,
 };
@@ -155,9 +155,14 @@ pub(super) fn reach(
 
 /// A database at the first version that has `table`: the floor, or the
 /// migration of `schemas` that created it. Its triggers journal nothing,
-/// so the sample's rows are all its columns hold.
+/// so the sample's rows are all its columns hold. A record of the change
+/// log starts at the floor, where its sample's rows go into the table that
+/// kept the record before the log.
 fn holding(schemas: &[&Schema], table: &str) -> Result<Connection> {
     let mut db = quiet_floor()?;
+    if table == LOG {
+        return Ok(db);
+    }
     let mut steps = (schemas.iter()).flat_map(|schema| {
         schema
             .migrations
@@ -189,14 +194,31 @@ pub fn quiet_floor() -> Result<Connection> {
     Ok(db)
 }
 
-/// The JSON of each row's `column` that holds a value.
+/// The JSON of each row's `column` that holds a value, or of each body of
+/// the change log's class `column` names.
 fn column_values(db: &Connection, table: &str, column: &str) -> Result<Vec<Value>> {
+    if table == LOG {
+        return log_bodies(db, column);
+    }
     let mut statement = db.prepare(&format!(
         "SELECT \"{column}\" FROM \"{table}\" WHERE \"{column}\" IS NOT NULL"
     ))?;
     let texts = statement.query_map([], |row| row.get::<_, String>(0))?;
     texts
         .map(|text| Ok(serde_json::from_str(&text?)?))
+        .collect()
+}
+
+/// The body of each entry of the change log's class `class` as JSON.
+fn log_bodies(db: &Connection, class: &str) -> Result<Vec<Value>> {
+    let class: crate::log::EntryClass = serde_json::from_value(class.into())?;
+    let all = crate::log::Query {
+        class: Some(class),
+        ..crate::log::Query::after(crate::log::Sequence::START, u32::MAX)
+    };
+    (crate::log::entries(db, &all)?.into_iter())
+        .filter_map(|entry| entry.body)
+        .map(|body| body.json())
         .collect()
 }
 

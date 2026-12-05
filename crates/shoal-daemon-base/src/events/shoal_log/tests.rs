@@ -39,7 +39,7 @@ fn journal(db: &shoal_store::Write<'_>) -> anyhow::Result<()> {
         },
         None,
     )?;
-    fix(SpaceEvent::Removed, Some(EventCause::Idle))?;
+    fix(SpaceEvent::Removed { parent: None }, Some(EventCause::Idle))?;
     shoal(ShoalEventKind::CleanupRan, |details| {
         details.removed = vec!["fix".into()];
     })?;

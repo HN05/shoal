@@ -61,7 +61,7 @@ async fn a_restore_shows_as_restored_rather_than_created_again() {
         .write(|db| {
             for event in [
                 created(),
-                SpaceEvent::Removed,
+                SpaceEvent::Removed { parent: None },
                 created(),
                 SpaceEvent::Ready,
                 SpaceEvent::Restored,

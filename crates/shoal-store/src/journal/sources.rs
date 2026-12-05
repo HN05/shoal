@@ -110,6 +110,15 @@ fn parent_ref(db: &Connection, id: SpaceId, link: StoredParent) -> Result<Option
     })
 }
 
+/// The parent of the space `id`, as an event names it; none for a space
+/// below space 0.
+pub(super) fn parent(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
+    match crate::parent_records::link(db, id)? {
+        Some((parent, link)) => parent_ref(db, parent, link),
+        None => Ok(None),
+    }
+}
+
 /// A space's creation, which reads its base and parent as they are
 /// recorded now.
 #[derive(Deserialize)]
@@ -124,14 +133,10 @@ impl Source for Created {
             })
             .optional()?
             .flatten();
-        let parent = match crate::parent_records::link(db, id)? {
-            Some((parent, link)) => parent_ref(db, parent, link)?,
-            None => None,
-        };
         recorded(SpaceEvent::Created {
             base_ref,
             base_workspace: super::base_of(db, id)?,
-            parent,
+            parent: parent(db, id)?,
         })
     }
 }

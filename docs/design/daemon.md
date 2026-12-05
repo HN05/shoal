@@ -707,15 +707,18 @@ reference to an entry, such as a post's to an edit, finds it by its sequence
 number in its block.
 
 Retention removes an entry from a block by writing the block again without
-it, and removes a block that keeps none. State entries are not packed: they
+it, and removes a block that keeps none. It removes a batch of rows and
+blocks in each write, so other writes run between them. State entries are not packed: they
 go once they are older than the resume window and the latest snapshot.
 
 ## Journal
 
-The journal records every space's lifecycle events in a table of its own in
-the store. An event is written in the transaction that makes its change, such
-as a lifecycle transition or a cleanup outcome. Events survive the removal of
-what they describe, and their IDs keep increasing.
+The journal records every space's lifecycle events as the journal class of
+the [change log](#change-log). Each event is an entry whose header names its
+space and its event's kind, and whose body holds the event. An event is
+appended in the transaction that makes its change, such as a lifecycle
+transition or a cleanup outcome. Events survive the removal of what they
+describe, and their sequence numbers keep increasing.
 
 The code that makes a change records its event. A chat's events take the same
 recording path and shape as a workspace's, and name the space by its ID and
@@ -727,7 +730,9 @@ is missed. A change that one writer makes to a record, such as a space's
 name or a completion, is journaled by that writer, since a trigger cannot
 tell which field of a record changed. A migration's writes journal nothing:
 it rewrites what the store holds and changes no space, and the journal reads
-the tables in the current shapes, which an earlier version lacks.
+the tables in the current shapes, which an earlier version lacks. Once a
+table's records move into the log, the writer of its batch derives their
+events instead, by comparing each put with the record it replaces.
 
 A trigger only records events through the journal's functions, and changes
 no table itself. The Rust operation of the table's owner makes every other
@@ -738,23 +743,35 @@ trigger that does more.
 
 A trigger passes the row it saw to a function the store registers on each of
 its connections. The store's journal code builds every event from Shoal's
-types and writes it, whether a trigger or the code that made the change
-records it. No SQL builds an event's JSON. Queries filter on the columns the
-journal code fills from the event, such as its kind, as
-[stored JSON](#stored-json) says. A connection without the function, such as
-a `sqlite3` shell, reads the store but fails on a change that a trigger
-records.
+types and appends it, whether a trigger or the code that made the change
+records it. No SQL builds an event. Readers select events by their entries'
+space, kind and time, and decode only the bodies they select. A connection
+without the function, such as a `sqlite3` shell, reads the store but fails on
+a change that a trigger records.
+
+A workspace's creation is the one event that changes once appended: its setup
+records the ref it started from, which the creation's entry takes while it
+keeps its row.
 
 Each kind of event has one shape. Its kind decides the fields it records,
 and it records each of them, null when empty. When a kind's shape changes,
-a migration rewrites the events stored in the old one.
+a migration rewrites the events stored in the old one where the log keeps
+them, decoded as dynamic values, with a `Step::Fields` that names the table
+`log` and the class `journal`, or a Rust step. The journal's pin and
+migration samples, under `log.journal`, prove each kind's shape.
 
 A space's log is a filtered view of the journal, not a second store, and so is
 Shoal's log. Shoal's own events belong to no space. A child's creation and
 removal are events of its parent too. A removed space's place in the tree is
-the one its parent's log recorded at its removal.
+the parent its removal recorded.
+
+Code that runs on every pass reads no history. What it needs of history, such
+as whether an agent ever started in a space for the agent queue's ranking,
+is a value kept in live state.
 
 Unscoped integrations replay or follow the journal without consuming alerts.
+They read it through the store's read-only connections, with the log's
+sequence number as their cursor.
 [Space events](../reference/log.md#space-events) says how they read it and
 recover from a gap.
 
@@ -762,9 +779,9 @@ recover from a gap.
 
 Each space keeps its own events, so a busy space cannot push out another's
 history. A removed space keeps them as long as its checkpoints and attached
-files, so a restore brings back its history with them. A cap applies only to
-the high-volume kinds of event. [Retention](../reference/log.md#retention)
-gives the periods and the cap.
+files, so a restore brings back its history with them. Packing keeps a busy
+space's full history cheap, so no rule drops events that normal use records.
+[Retention](../reference/log.md#retention) gives the periods.
 
 ## Startup
 

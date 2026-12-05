@@ -179,14 +179,10 @@ async fn an_event_named_alone_takes_no_workspace_that_shares_its_name() {
 /// The alerts each entry of the log of `space` names as sent.
 async fn logged_alerts(fixture: &Fixture, space: &SpaceId) -> Vec<Vec<i64>> {
     let id = space.clone();
-    let logged = fixture.store().write(move |db| {
-        let mut statement =
-            db.prepare("SELECT record FROM space_events WHERE space_id=?1 ORDER BY rowid")?;
-        let rows = statement.query_map([id], |row| row.get::<_, String>(0))?;
-        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
-    });
-    (logged.await.unwrap().iter())
-        .map(|record| serde_json::from_str::<serde_json::Value>(record).unwrap())
+    let logged =
+        (fixture.store()).read(move |db| shoal_store::test_support::journal::records(db, &id));
+    (logged.await.unwrap().into_iter())
+        .map(|(_, record)| record)
         .filter(|record| !record["alert"].is_null())
         .map(|record| serde_json::from_value(record["alert"]["alerts"].clone()).unwrap())
         .collect()

@@ -68,6 +68,8 @@ CREATE TABLE "alert_sequence" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
+CREATE TABLE started_spaces (space_id TEXT PRIMARY KEY) WITHOUT ROWID;
+
 CREATE INDEX alert_attachments_path ON alert_attachments(path);
 
 CREATE INDEX claim_subjects_by_subject ON claim_subjects(subject);

@@ -83,12 +83,13 @@ fn a_space_removed_after_the_migrations_journals_its_leaving_and_drops_its_paren
         |row| row.get(0),
     )?;
     assert_eq!(left, 0);
-    let removed: i64 = db.query_row(
-        "SELECT COUNT(*) FROM space_events
-            WHERE space_id='root' AND kind='child_removed' AND child_id='beside'",
-        [],
-        |row| row.get(0),
-    )?;
+    let removed = (journal_records(&db)?.into_iter())
+        .filter(|record| {
+            record["space_id"] == "root"
+                && record["kind"] == "child_removed"
+                && record["child"]["id"] == "beside"
+        })
+        .count();
     assert_eq!(removed, 1);
     Ok(())
 }

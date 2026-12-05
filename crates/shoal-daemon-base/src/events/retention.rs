@@ -1,6 +1,6 @@
 //! The expiry of journal events, whose retention `docs/design/daemon.md`
 //! states.
-use super::EventKind;
+use super::{EventItem, EventKind, newest};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::journal;
 
@@ -22,17 +22,31 @@ struct Gone {
 }
 
 /// Forget the events of each space gone for longer than its `retention`,
-/// and Shoal's own events older than the global retention.
+/// and Shoal's own events older than the global retention, a batch in each
+/// write.
 pub async fn expire(store: &Store, retention: &dyn Retention) -> Result<()> {
     let gone = store.read(gone).await?;
     let expired = expired(gone, retention).await;
     let shoal_kept_from = UnixTime::now() - retention.of(None).await;
-    store
-        .write(move |tx| {
-            journal::forget_spaces(tx, &expired)?;
-            journal::forget_shoal_before(tx, shoal_kept_from)
-        })
-        .await
+    for id in expired {
+        loop {
+            let space = id.clone();
+            if !store
+                .write(move |tx| journal::forget_space(tx, &space))
+                .await?
+            {
+                break;
+            }
+        }
+        store
+            .write(move |tx| super::forget_started(tx, &id))
+            .await?;
+    }
+    while (store)
+        .write(move |tx| journal::forget_shoal_before(tx, shoal_kept_from))
+        .await?
+    {}
+    Ok(())
 }
 
 /// The IDs of the `gone` spaces whose retention after their removal has
@@ -50,33 +64,46 @@ async fn expired(gone: Vec<Gone>, retention: &dyn Retention) -> Vec<SpaceId> {
 }
 
 /// The spaces with events that are gone without a removal record or
-/// unexpired attached files, each with when it was removed, or
-/// recorded last when its removal is not in the journal. A space whose
-/// repository is no longer registered takes the global retention.
+/// unexpired attached files, each with when it was removed, or recorded
+/// last when its removal is not in the journal. A space whose repository
+/// is no longer registered takes the global retention.
 fn gone(db: &Connection) -> Result<Vec<Gone>> {
-    Ok(db
-        .prepare(
-            "SELECT space_id, (SELECT id FROM repositories WHERE id=repository), removed_at
-            FROM (SELECT space_id,
-                MAX(repository_id) AS repository,
-                COALESCE(MAX(CASE WHEN kind=?1 THEN created_at END), MAX(created_at))
-                    AS removed_at
-            FROM space_events
-            WHERE space_id IS NOT NULL
-                AND space_id NOT IN (SELECT id FROM spaces)
-                AND space_id NOT IN (SELECT space_id FROM removed_spaces)
-                AND space_id NOT IN (SELECT space_id FROM removed_space_files
-                    WHERE expires_at > unixepoch())
-            GROUP BY space_id)",
-        )?
-        .query_map([EventKind::Removed], |row| {
-            Ok(Gone {
-                id: row.get(0)?,
-                repository_id: row.get(1)?,
-                removed_at: row.get(2)?,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+    let mut gone = Vec::new();
+    for id in journal::gone_spaces(db)? {
+        let last = match newest(db, &id, Some(&[EventKind::Removed]))? {
+            Some(removal) => Some(removal),
+            None => newest(db, &id, None)?,
+        };
+        let Some((repository, removed_at)) = last.as_ref().and_then(repository_and_time) else {
+            continue;
+        };
+        let repository_id = match repository {
+            Some(repository) if is_registered(db, &repository)? => Some(repository),
+            _ => None,
+        };
+        gone.push(Gone {
+            id,
+            repository_id,
+            removed_at,
+        });
+    }
+    Ok(gone)
+}
+
+/// The repository of the space whose event `item` is, and when it was
+/// recorded; none for a gap.
+fn repository_and_time(item: &EventItem) -> Option<(Option<RepositoryId>, UnixTime)> {
+    match item {
+        EventItem::Event(event) => Some((event.details.repository_id.clone(), event.created_at)),
+        EventItem::File(event) => Some((event.details.repository_id.clone(), event.created_at)),
+        EventItem::Shoal(event) => Some((None, event.created_at)),
+        EventItem::Gap { .. } => None,
+    }
+}
+
+/// Whether the store still registers `repository`.
+fn is_registered(db: &Connection, repository: &RepositoryId) -> Result<bool> {
+    crate::store::exists(db, "SELECT 1 FROM repositories WHERE id=?1", [repository])
 }
 
 #[cfg(test)]

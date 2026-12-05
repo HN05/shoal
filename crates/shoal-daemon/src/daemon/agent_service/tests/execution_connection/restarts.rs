@@ -180,17 +180,10 @@ async fn agent_ends(manager: &Manager, workspace: &Workspace) -> Vec<(String, se
     let id = workspace.id.clone();
     (manager.store)
         .read(move |db| {
-            let mut query = db.prepare(
-                "SELECT kind, record FROM space_events WHERE space_id=?1
-                 AND kind IN ('agent_stopped','agent_exited')",
-            )?;
-            let rows = query.query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?;
-            let rows = rows.collect::<rusqlite::Result<Vec<(String, String)>>>()?;
-            Ok((rows.into_iter())
-                .map(|(kind, record)| {
-                    let record: serde_json::Value = serde_json::from_str(&record).unwrap();
-                    (kind, record["agent"]["cause"].clone())
-                })
+            let rows = shoal_store::test_support::journal::records(db, &id)?.into_iter();
+            Ok(rows
+                .filter(|(kind, _)| matches!(kind.as_str(), "agent_stopped" | "agent_exited"))
+                .map(|(kind, record)| (kind, record["agent"]["cause"].clone()))
                 .collect())
         })
         .await

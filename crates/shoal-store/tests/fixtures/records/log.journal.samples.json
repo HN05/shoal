@@ -149,6 +149,50 @@
   },
   {
     "cause": "manual",
+    "error": null,
+    "kind": "removed",
+    "name": "fix",
+    "parent": null,
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
+    "cause": null,
+    "error": "it failed",
+    "kind": "removed",
+    "name": "talk",
+    "parent": {
+      "id": "work",
+      "name": "fix",
+      "worktree": {
+        "branch": "fix"
+      }
+    },
+    "repository_id": null,
+    "space_id": "chat"
+  },
+  {
+    "cause": "manual",
+    "child": {
+      "id": "chat",
+      "name": "talk"
+    },
+    "error": null,
+    "kind": "child_removed",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
+    "cause": "manual",
     "child": {
       "id": "other",
       "name": "other",
@@ -965,18 +1009,6 @@
     "cause": "manual",
     "error": null,
     "kind": "removal_started",
-    "name": "fix",
-    "repository_id": "repo",
-    "space_id": "work",
-    "worktree": {
-      "branch": "fix",
-      "path": "/work/fix"
-    }
-  },
-  {
-    "cause": "manual",
-    "error": null,
-    "kind": "removed",
     "name": "fix",
     "repository_id": "repo",
     "space_id": "work",

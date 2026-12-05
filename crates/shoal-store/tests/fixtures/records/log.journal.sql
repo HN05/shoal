@@ -97,6 +97,10 @@ INSERT INTO space_events(space_id,record)
 INSERT INTO space_events(space_id,record)
     VALUES ('work','{"branch":"fix","cause":"manual","error":null,"kind":"removed","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
 INSERT INTO space_events(space_id,record)
+    VALUES ('chat','{"cause":null,"error":"it failed","kind":"removed","name":"talk","repository_id":null,"space_id":"chat","space_kind":"chat"}');
+INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"branch":"fix","cause":"manual","child":{"id":"chat","kind":"chat","name":"talk"},"error":null,"kind":"child_removed","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
     VALUES ('work','{"branch":"fix","cause":"manual","error":null,"kind":"retained","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
 INSERT INTO space_events(space_id,record)
     VALUES ('work','{"branch":"fix","cause":"manual","error":null,"kind":"branch_changed","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');

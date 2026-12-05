@@ -72,6 +72,7 @@ shoal-daemon-base = [
     "hub_alert_numbering_spares",
     "hub_unconfirmed_alerts",
     "run_usage",
+    "started_spaces",
 ]
 shoal-demos = [
     "demo_launches",
@@ -205,7 +206,6 @@ shoal-store = [
     "log_block_kinds",
     "log_blocks",
     "schema_versions",
-    "space_events",
 ]
 
 # The tables each crate writes that another crate owns, which break the rule

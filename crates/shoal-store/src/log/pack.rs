@@ -12,7 +12,7 @@ use super::{
     bodies,
     read::{self, Kept},
 };
-use crate::{Store, Write};
+use crate::Store;
 
 /// The classes whose entries are packed. A state entry is not: it goes
 /// once a snapshot holds it.
@@ -65,6 +65,15 @@ pub async fn pack(store: &Store, now: UnixTime) -> Result<()> {
     Ok(())
 }
 
+/// [`pack`] in `db`'s transaction, as a migration that moves history into
+/// the log packs it.
+pub(crate) fn pack_all(db: &Connection, now: UnixTime) -> Result<()> {
+    for day in days(db, packed_before(now))? {
+        pack_day(db, &day)?;
+    }
+    Ok(())
+}
+
 /// Where packing stops at `now`: the start of the day that the resume
 /// window begins in, so the sweep packs only whole days, each once.
 pub(super) fn packed_before(now: UnixTime) -> UnixTime {
@@ -113,7 +122,7 @@ fn days(db: &Connection, before: UnixTime) -> Result<Vec<Day>> {
 }
 
 /// Move `day`'s entries out of their rows into blocks.
-fn pack_day(tx: &Write<'_>, day: &Day) -> Result<()> {
+fn pack_day(tx: &Connection, day: &Day) -> Result<()> {
     for block in split(entries_of(tx, day)?) {
         blocks::insert(tx, &day.stream, &block)?;
     }
@@ -121,7 +130,7 @@ fn pack_day(tx: &Write<'_>, day: &Day) -> Result<()> {
 }
 
 /// Delete the rows of `day`'s entries, which its blocks now keep.
-fn delete_rows_of(tx: &Write<'_>, day: &Day) -> Result<()> {
+fn delete_rows_of(tx: &Connection, day: &Day) -> Result<()> {
     tx.execute(&format!("DELETE FROM log WHERE {OF_DAY}"), day.bound())?;
     Ok(())
 }

@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "crates/shoal-store/src/log/dictionaries"
 RECORDS = "crates/*/tests/fixtures/records/*.samples.json"
-JOURNAL = "space_events.record"
+JOURNAL = "log.journal"
 EDITS = "space_changes."
 # A dictionary holds a tenth of what its samples hold, as zstd advises, up
 # to this many bytes.

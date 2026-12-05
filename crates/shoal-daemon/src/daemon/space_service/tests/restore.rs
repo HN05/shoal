@@ -283,15 +283,7 @@ async fn restore_reopens_the_branch_with_its_files_and_issue() {
     assert_eq!(restored.opened.workspace.id, workspace.id);
     let id = workspace.id.clone();
     let kinds: Vec<String> = (manager.store)
-        .read(move |db| {
-            Ok(db
-                .prepare(
-                    "SELECT kind FROM space_events
-                        WHERE space_id=?1 ORDER BY id",
-                )?
-                .query_map([&id], |row| row.get(0))?
-                .collect::<rusqlite::Result<_>>()?)
-        })
+        .read(move |db| shoal_store::test_support::journal::kinds(db, &id))
         .await
         .unwrap();
     assert_eq!(

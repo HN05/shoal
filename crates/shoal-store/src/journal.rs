@@ -1,16 +1,19 @@
 //! The journal's write path: it builds each space event from the
-//! [`SpaceEvent`] it records and the space's record, and stores it.
-//! `docs/design/daemon.md` describes the journal.
+//! [`SpaceEvent`] it records and the space's record, and appends it to the
+//! change log as a journal entry. `docs/design/daemon.md` describes the
+//! journal.
 use crate::Write;
+use crate::log::{self, EntryClass, Sequence};
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::{
-    EventDetails, EventKind, EventWorktree, FileEventDetails, ShoalEventDetails, SpaceEvent,
+    EventDetails, EventKind, EventWorktree, ShoalEventDetails, SpaceEvent,
 };
 use shoal_protocol::model::{EventCause, WorkspaceRef};
 use shoal_protocol::space_names::SpaceName;
+use shoal_protocol::time::UnixTime;
 
 use crate::records::Json;
 use crate::workspace_records::WorkspaceRecord;
@@ -24,7 +27,7 @@ mod sources;
 
 pub use functions::register;
 pub(crate) use functions::register_quiet;
-pub use pruning::{forget_shoal_before, forget_spaces};
+pub use pruning::{BATCH, forget_shoal_before, forget_space, gone_spaces};
 pub use record::{EventRecord, JournalRecord};
 
 /// Record `event` for the space `id`, in the transaction that makes the
@@ -59,18 +62,30 @@ pub(crate) fn record_caused(
     if workspaces_only(&event) && space.worktree.is_none() {
         return Ok(());
     }
-    store_space_event(db, &space.details(id, event, cause, error))
+    store_space_event(db, &space.details(id, event, cause, error))?;
+    Ok(())
 }
 
 /// Store `details`, an event built whole, as [`append_caused`] stores the
 /// one it builds.
-pub(crate) fn store_space_event(db: &Connection, details: &EventDetails) -> Result<()> {
-    let row = Row::space_event(details);
-    insert(db, &row)?;
-    if row.bulk {
-        pruning::cap_bulk(db, &details.space_id)?;
-    }
-    Ok(())
+pub(crate) fn store_space_event(db: &Connection, details: &EventDetails) -> Result<Sequence> {
+    store_space_event_at(db, details, UnixTime::now())
+}
+
+/// [`store_space_event`] as an event recorded `at`.
+pub(crate) fn store_space_event_at(
+    db: &Connection,
+    details: &EventDetails,
+    at: UnixTime,
+) -> Result<Sequence> {
+    let record = JournalRecord::Space(Box::new(details.clone()));
+    insert(
+        db,
+        at,
+        Some(&details.space_id),
+        details.kind().as_str(),
+        &record,
+    )
 }
 
 /// The workspace the workspace `id` builds on, as an event names it.
@@ -93,19 +108,28 @@ pub fn base_of(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
         .optional()?)
 }
 
+/// The removal of the space `id`, which names the parent it has as it goes.
+pub fn removal(db: &Connection, id: &SpaceId) -> Result<SpaceEvent> {
+    Ok(SpaceEvent::Removed {
+        parent: sources::parent(db, id)?,
+    })
+}
+
 /// Give the journaled creation of the workspace `id` the ref it started
-/// from, `base_ref`, which its setup records after the creation.
+/// from, `base_ref`, which its setup records after the creation. The
+/// creation's entry still keeps its row then, which takes the new body.
 pub fn amend_created_base(db: &Connection, id: &SpaceId, base_ref: &str) -> Result<()> {
-    let created: Option<(i64, Json<EventRecord>)> = db
-        .query_row(
-            "SELECT id,record FROM space_events WHERE space_id=?1 AND kind=?2
-                ORDER BY id DESC LIMIT 1",
-            params![id, EventKind::Created],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
-    let Some((row, JournalRecord::Space(mut details))) =
-        created.map(|(row, record)| (row, record.into_inner()))
+    let created = log::Query {
+        space: Some(id.clone()),
+        class: Some(EntryClass::Journal),
+        kinds: Some(vec![EventKind::Created.as_str().to_owned()]),
+        ..log::Query::newest(1)
+    };
+    let Some(entry) = log::entries(db, &created)?.pop() else {
+        return Ok(());
+    };
+    let Some(JournalRecord::Space(mut details)) =
+        entry.body.map(|body| body.decode()).transpose()?
     else {
         return Ok(());
     };
@@ -115,11 +139,8 @@ pub fn amend_created_base(db: &Connection, id: &SpaceId, base_ref: &str) -> Resu
     {
         *recorded = Some(base_ref.to_owned());
     }
-    db.execute(
-        "UPDATE space_events SET record=?2 WHERE id=?1",
-        params![row, Json::<EventRecord>::new(JournalRecord::Space(details))],
-    )?;
-    Ok(())
+    let record = JournalRecord::Space(details);
+    log::replace_row_body(db, entry.header.sequence, EntryClass::Journal, &record)
 }
 
 /// Whether only a workspace records `event`, which a chat leaves out.
@@ -140,69 +161,30 @@ fn workspaces_only(event: &SpaceEvent) -> bool {
 
 /// Record `details`, an event of Shoal itself, which belongs to no space.
 pub fn append_shoal(db: &Write<'_>, details: &ShoalEventDetails) -> Result<()> {
-    insert(db, &Row::shoal_event(details))
-}
-
-fn insert(db: &Connection, row: &Row<'_>) -> Result<()> {
-    db.execute(
-        "INSERT INTO space_events(space_id,kind,bulk,repository_id,child_id,record)
-            VALUES (?1,?2,?3,?4,?5,?6)",
-        params![
-            row.space_id,
-            row.kind,
-            row.bulk,
-            row.repository_id,
-            row.child_id,
-            row.record
-        ],
-    )?;
+    let record = JournalRecord::Shoal(details.clone());
+    insert(db, UnixTime::now(), None, details.kind.as_str(), &record)?;
     Ok(())
 }
 
-/// A journal row: the event's record, with the columns its queries filter
-/// on.
-struct Row<'a> {
-    space_id: Option<&'a SpaceId>,
-    kind: &'static str,
-    bulk: bool,
-    repository_id: Option<&'a RepositoryId>,
-    child_id: Option<&'a SpaceId>,
-    record: Json<EventRecord>,
-}
-
-impl<'a> Row<'a> {
-    fn shoal_event(details: &ShoalEventDetails) -> Self {
-        Self {
-            space_id: None,
-            kind: details.kind.as_str(),
-            bulk: false,
-            repository_id: None,
-            child_id: None,
-            record: Json::new(JournalRecord::Shoal(details.clone())),
-        }
-    }
-
-    fn space_event(details: &'a EventDetails) -> Self {
-        Self {
-            space_id: Some(&details.space_id),
-            kind: details.kind().as_str(),
-            bulk: details.event.is_bulk(),
-            repository_id: details.repository_id.as_ref(),
-            child_id: details.event.child().map(|child| &child.id),
-            record: Json::new(JournalRecord::Space(Box::new(details.clone()))),
-        }
-    }
-
-    fn file_event(details: &'a FileEventDetails) -> Self {
-        Self {
-            space_id: Some(&details.space_id),
-            kind: details.kind.as_str(),
-            bulk: false,
-            repository_id: details.repository_id.as_ref(),
-            child_id: None,
-            record: Json::new(JournalRecord::File(Box::new(details.clone()))),
-        }
-    }
+/// Append `record`, an event of `kind` of the space `space`, or of Shoal
+/// without one, to the log as a journal entry recorded `at`.
+fn insert(
+    db: &Connection,
+    at: UnixTime,
+    space: Option<&SpaceId>,
+    kind: &str,
+    record: &JournalRecord,
+) -> Result<Sequence> {
+    let entry = log::NewEntry {
+        at,
+        space,
+        thread: None,
+        change: log::Change::Journal {
+            kind,
+            value: record,
+        },
+    };
+    log::append_on(db, &entry)
 }
 
 /// What an event records of its space.

@@ -6,20 +6,25 @@ use std::{
 };
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::config::modes::ModeName;
 
-use super::{EventItem, EventKind, STORED, Stored};
+use super::{EventItem, EventKind, journal_query, read_events};
 use crate::time::UnixTime;
+use shoal_store::log::{Query, Sequence};
 
 /// How long the agents of a repository's spaces ran in one mode, none
 /// for those whose events record none.
 pub type AgentTime = HashMap<(RepositoryId, Option<ModeName>), Duration>;
 
-/// The condition that selects agent events. Its kinds are literals, so a
-/// query reads the index of agent events.
-const AGENT_EVENTS: &str = "kind IN ('agent_started','agent_stopped','agent_exited')";
+/// The kinds of agent events, by which a read selects them through the
+/// index of the log's kinds and times.
+const AGENT_EVENTS: [EventKind; 3] = [
+    EventKind::AgentStarted,
+    EventKind::AgentStopped,
+    EventKind::AgentExited,
+];
 
 /// An agent event of a space in a repository.
 struct Row {
@@ -94,35 +99,29 @@ fn runs(db: &Connection, id: Option<&ExecutionId>) -> Result<bool> {
 
 /// The agent events of spaces in a repository since `since`, oldest first.
 fn rows(db: &Connection, since: UnixTime) -> Result<Vec<Row>> {
-    let mut statement = db.prepare(&format!(
-        "SELECT {STORED} FROM space_events WHERE {AGENT_EVENTS} AND created_at>=?1 ORDER BY id"
-    ))?;
-    let stored = statement.query_map(params![since], Stored::read)?;
-    let mut rows = Vec::new();
-    for stored in stored {
-        rows.extend(row(stored?.decode()?));
-    }
-    Ok(rows)
+    let query = Query {
+        since: Some(since),
+        ..journal_query(
+            None,
+            Some(&AGENT_EVENTS),
+            Query::after(Sequence::START, u32::MAX),
+        )
+    };
+    Ok(read_events(db, &query)?
+        .into_iter()
+        .filter_map(row)
+        .collect())
 }
 
 /// The start of the agent the space `space` ran as `since` began, none
 /// when its newest agent event before then is no start.
 fn started_before(db: &Connection, space: &SpaceId, since: UnixTime) -> Result<Option<Row>> {
-    let newest = db
-        .query_row(
-            &format!(
-                "SELECT {STORED} FROM space_events WHERE space_id=?1 AND {AGENT_EVENTS}
-                    AND created_at<?2 ORDER BY id DESC LIMIT 1"
-            ),
-            params![space, since],
-            Stored::read,
-        )
-        .optional()?;
-    let row = match newest {
-        Some(stored) => row(stored.decode()?),
-        None => None,
+    let query = Query {
+        until: Some(since),
+        ..journal_query(Some(space), Some(&AGENT_EVENTS), Query::newest(1))
     };
-    Ok(row.filter(|row| row.started))
+    let newest = read_events(db, &query)?.pop();
+    Ok(newest.and_then(row).filter(|row| row.started))
 }
 
 /// The agent event `item` holds, none for another event or one of a space

@@ -85,7 +85,7 @@ fn event_line(details: &EventDetails) -> (String, String) {
         ),
         SpaceEvent::Renamed => fixed("Renamed", details.name.to_string()),
         SpaceEvent::RemovalStarted => fixed("Removal started", cause_text()),
-        SpaceEvent::Removed => fixed("Removed", cause_text()),
+        SpaceEvent::Removed { .. } => fixed("Removed", cause_text()),
         SpaceEvent::Restored => fixed("Restored", String::new()),
         SpaceEvent::Converted { handoff } => fixed("Converted", converted(details, handoff)),
         SpaceEvent::Absorbed { absorb } => fixed("Absorbed", absorbed_into(absorb)),

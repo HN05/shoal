@@ -1,7 +1,7 @@
 use super::*;
 use crate::forge::items::change::ItemChange;
 use crate::store::Store;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;
 
@@ -88,12 +88,7 @@ fn link_events_include_item_kind_and_url() -> Result<()> {
         crate::forge::items::link::ItemKind::Pr,
         "https://forge.example/team/repo/pulls/7",
     )?;
-    let record: String = db.query_row(
-        "SELECT record FROM space_events WHERE kind='linked'",
-        [],
-        |row| row.get(0),
-    )?;
-    let record: serde_json::Value = serde_json::from_str(&record)?;
+    let record = recorded(db, "linked")?;
     assert_eq!(record["link"]["kind"], "pr");
     assert_eq!(
         record["link"]["url"],
@@ -122,12 +117,7 @@ fn item_activity_events_include_item_and_update_details() -> Result<()> {
         &update.url,
         &update,
     )?;
-    let record: String = db.query_row(
-        "SELECT record FROM space_events WHERE kind='item_activity'",
-        [],
-        |row| row.get(0),
-    )?;
-    let record: serde_json::Value = serde_json::from_str(&record)?;
+    let record = recorded(db, "item_activity")?;
     assert_eq!(record["item_activity"]["kind"], "pr");
     assert_eq!(record["item_activity"]["url"], update.url);
     assert_eq!(record["item_activity"]["update"]["kind"], "comment");
@@ -137,7 +127,6 @@ fn item_activity_events_include_item_and_update_details() -> Result<()> {
 
 #[test]
 fn run_link_activity_and_approval_events_read_back() -> Result<()> {
-    use super::EventDetails;
     use crate::forge::items::link::LinkKind;
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
@@ -167,14 +156,7 @@ fn run_link_activity_and_approval_events_read_back() -> Result<()> {
         url,
         ItemChange::Approve,
     )?;
-    let records = db
-        .prepare("SELECT record FROM space_events ORDER BY id")?
-        .query_map([], |row| row.get::<_, String>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let events = records
-        .iter()
-        .map(|record| serde_json::from_str::<EventDetails>(record))
-        .collect::<serde_json::Result<Vec<_>>>()?;
+    let events = space_events(db)?;
     let kinds = events
         .iter()
         .filter_map(|event| match &event.event {
@@ -209,21 +191,13 @@ fn chat_events_reach_the_journal_under_the_chat() -> Result<()> {
     )?;
     seeds::done(db, &SpaceId::from("c"))?;
     db.execute("DELETE FROM space_completion WHERE space_id='c'", [])?;
-    let rows = db
-        .prepare("SELECT space_id,record FROM space_events ORDER BY id")?
-        .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let events = rows
-        .iter()
-        .map(|(space, record)| {
-            Ok((
-                space.as_str(),
-                serde_json::from_str::<EventDetails>(record)?,
-            ))
+    let entries = shoal_store::test_support::journal::entries(db)?;
+    let events: Vec<(&str, EventDetails)> = (entries.iter())
+        .filter_map(|entry| {
+            let space = entry.space.as_ref()?.as_str();
+            Some((space, entry.space_event()?.clone()))
         })
-        .collect::<Result<Vec<_>>>()?;
+        .collect();
     let kinds: Vec<_> = events.iter().map(|(_, event)| event.kind()).collect();
     assert_eq!(
         kinds,
@@ -241,8 +215,8 @@ fn chat_events_reach_the_journal_under_the_chat() -> Result<()> {
         assert_eq!(event.worktree, None);
         assert_eq!(event.name, "planner");
     }
-    for (_, record) in &rows {
-        let record: serde_json::Value = serde_json::from_str(record)?;
+    for (_, event) in &events {
+        let record = serde_json::to_value(event)?;
         assert_eq!(
             (record.get("path"), record.get("branch")),
             (None, None),
@@ -320,17 +294,7 @@ fn each_writer_s_events_decode_and_round_trip() -> Result<()> {
     record_no_merge_runs(db, &id, &merge)?;
     insert_agent(db, &id, EventKind::AgentExited, agent)?;
 
-    let mut statement = db.prepare("SELECT record FROM space_events ORDER BY id")?;
-    let records = statement
-        .query_map([], |row| row.get::<_, String>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut kinds = Vec::new();
-    for text in records {
-        let stored: serde_json::Value = serde_json::from_str(&text)?;
-        let details: EventDetails = serde_json::from_value(stored.clone())?;
-        assert_eq!(serde_json::to_value(&details)?, stored);
-        kinds.push(details.kind());
-    }
+    let kinds: Vec<EventKind> = (space_events(db)?.iter()).map(EventDetails::kind).collect();
     assert_eq!(
         kinds,
         [
@@ -348,4 +312,21 @@ fn each_writer_s_events_decode_and_round_trip() -> Result<()> {
         ]
     );
     Ok(())
+}
+
+/// The record of the journal's first event of `kind`, as JSON.
+fn recorded(db: &rusqlite::Connection, kind: &str) -> Result<serde_json::Value> {
+    let entries = shoal_store::test_support::journal::entries(db)?;
+    let entry = (entries.into_iter())
+        .find(|entry| entry.kind == kind)
+        .with_context(|| format!("no {kind} event"))?;
+    Ok(serde_json::to_value(&entry.record)?)
+}
+
+/// Every event of a space the journal keeps, oldest first.
+fn space_events(db: &rusqlite::Connection) -> Result<Vec<EventDetails>> {
+    let entries = shoal_store::test_support::journal::entries(db)?;
+    Ok((entries.iter())
+        .filter_map(|entry| entry.space_event().cloned())
+        .collect())
 }

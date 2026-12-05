@@ -2,7 +2,7 @@
 //! and that each record decodes and encodes back to itself.
 use super::*;
 use anyhow::Context as _;
-use serde_json::json;
+use serde_json::{Value, json};
 use shoal_protocol::sim::SimulatorState;
 use shoal_protocol::state::WorkspaceState;
 
@@ -364,25 +364,12 @@ fn cases() -> Vec<Case> {
     ]
 }
 
-/// The journal's records after `after`, each checked to decode and
-/// encode back to itself.
+/// The journal's records after `after`, as JSON.
 fn records_after(db: &Connection, after: i64) -> Result<Vec<Value>> {
-    let mut statement = db.prepare("SELECT record FROM space_events WHERE id>?1 ORDER BY id")?;
-    let rows = statement.query_map([after], |row| row.get::<_, String>(0))?;
-    rows.map(|text| {
-        let stored: Value = serde_json::from_str(&text?)?;
-        let encoded = match stored["kind"].as_str() {
-            Some("file_added" | "file_removed") => {
-                serde_json::to_value(serde_json::from_value::<
-                    shoal_protocol::events::FileEventDetails,
-                >(stored.clone())?)?
-            }
-            _ => serde_json::to_value(serde_json::from_value::<EventDetails>(stored.clone())?)?,
-        };
-        assert_eq!(encoded, stored);
-        Ok(stored)
-    })
-    .collect()
+    (crate::test_support::journal::entries(db)?.into_iter())
+        .filter(|entry| entry.sequence.get() > after)
+        .map(|entry| Ok(serde_json::to_value(&entry.record)?))
+        .collect()
 }
 
 /// Whether `record` holds each field of `part` with its value.
@@ -391,11 +378,7 @@ fn holds(record: &Value, part: &Value) -> bool {
 }
 
 fn newest_id(db: &Connection) -> Result<i64> {
-    Ok(
-        db.query_row("SELECT COALESCE(MAX(id),0) FROM space_events", [], |row| {
-            row.get(0)
-        })?,
-    )
+    Ok(crate::log::last_sequence(db)?.get())
 }
 
 /// The triggers whose SQL records events.
