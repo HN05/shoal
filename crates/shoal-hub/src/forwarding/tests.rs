@@ -111,3 +111,31 @@ async fn a_request_told_while_the_hub_cannot_be_reached_waits_in_the_outbox() {
     );
     assert!(request.unheard, "the user hears nothing of it: {request:?}");
 }
+
+/// A client's start this machine passes on as sent names no source of its
+/// own: only the machine that forwards a start vouches for one.
+#[test]
+fn a_client_s_start_passed_on_names_no_source_of_its_own() {
+    use shoal_protocol::launches::{Carried, Launch, LaunchSource};
+    use shoal_protocol::protocol::LaunchMethod;
+
+    let start = |source| {
+        let launch = Box::new(Launch {
+            forwarded: Some(Carried {
+                source,
+                ..Carried::default()
+            }),
+            ..Launch::default()
+        });
+        serde_json::to_value(Operation::Launch(LaunchMethod::Launch { launch })).unwrap()
+    };
+    let named = Some(LaunchSource::Trigger {
+        name: "nightly".into(),
+    });
+    let refused = without_caller_machine(start(named)).unwrap_err();
+    assert!(
+        refused.to_string().contains("only another joined machine"),
+        "{refused:#}"
+    );
+    without_caller_machine(start(None)).unwrap();
+}

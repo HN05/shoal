@@ -9,7 +9,7 @@ use shoal_protocol::launches::{Launch, LaunchSource};
 /// its client made. Refuses a source a client names itself, since only a
 /// machine vouches for one.
 pub fn start_source(launch: &Launch, from_elsewhere: bool) -> Result<LaunchSource> {
-    let carried = (launch.forwarded.as_ref()).and_then(|carried| carried.source.clone());
+    let carried = launch.carried_source().cloned();
     ensure!(
         from_elsewhere || carried.is_none(),
         "only another joined machine names what made a start"

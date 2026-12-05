@@ -3,7 +3,7 @@
 use shoal_daemon_base::callers::{Access, Caller, Requester};
 use std::sync::Arc;
 
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Context as _, Result, anyhow, ensure};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::files::Attacher;
 use shoal_protocol::{
@@ -527,10 +527,18 @@ pub(crate) fn answered_body(frames: Vec<serde_json::Value>) -> Result<Body> {
 /// The call that asks for a stream, on its number.
 type StreamCall = Box<dyn FnOnce(u64) -> Call + Send>;
 
-/// The request `method` without what belongs to this machine, such as an
-/// environment, which another machine has its own of.
+/// A client's request `method` as this machine vouches for it: without
+/// what belongs to this machine, such as an environment, which another
+/// machine has its own of. Refuses a start whose source the client names,
+/// since only the machine that forwards a start vouches for its source.
 fn without_caller_machine(method: serde_json::Value) -> Result<serde_json::Value> {
     let mut operation: Operation = serde_json::from_value(method)?;
+    if let Operation::Launch(launch) = &operation {
+        ensure!(
+            launch.carried_source().is_none(),
+            "only another joined machine names what made a start"
+        );
+    }
     operation.leave_caller_machine();
     Ok(serde_json::to_value(operation)?)
 }

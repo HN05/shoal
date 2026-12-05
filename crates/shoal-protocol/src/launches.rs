@@ -182,6 +182,14 @@ pub struct Launch {
     pub pooled: Option<PooledSpace>,
 }
 
+impl Launch {
+    /// What made the start, as the joined machine that forwarded it here
+    /// vouches; none for a start no machine carried here.
+    pub fn carried_source(&self) -> Option<&LaunchSource> {
+        self.forwarded.as_ref()?.source.as_ref()
+    }
+}
+
 /// The space of a pooled start, which the machine that claims the start
 /// records under this ID and number.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

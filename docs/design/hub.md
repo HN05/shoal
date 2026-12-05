@@ -528,8 +528,8 @@ The launch carries:
 
 That machine records the start with the source it carries, so a trigger's
 start counts as no interaction of the user's there either. It takes a source
-only from a launch another joined machine forwarded, and refuses one its own
-client names.
+only from a launch another joined machine forwarded. Each machine refuses a
+source its own client names, whether it starts the launch or passes it on.
 
 A base only the caller's machine has goes first as a Git bundle, of the
 history the origin's default branch lacks, over a duplex stream of the hub's

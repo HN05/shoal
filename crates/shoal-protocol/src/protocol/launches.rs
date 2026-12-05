@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 
 use super::{Forwarding, Lifetime, Target, operations::StartedWorkspace};
-use crate::launches::{SpaceChoice, settling::Dialogue};
+use crate::launches::{LaunchSource, SpaceChoice, settling::Dialogue};
 use crate::space_names::SpaceSelector;
 use crate::{
     agents::Delivery,
@@ -247,6 +247,17 @@ impl LaunchMethod {
             Self::Entering { workspace, .. } => Some(Target::Space(workspace)),
             // The hub sends it to the machine a start goes to.
             Self::ReceiveSession { .. } => None,
+        }
+    }
+
+    /// What made the start its launch names, as a joined machine vouches;
+    /// none for a request that names no launch.
+    pub fn carried_source(&self) -> Option<&LaunchSource> {
+        match self {
+            Self::Launch { launch }
+            | Self::Settle { launch, .. }
+            | Self::LaunchModes { launch } => launch.carried_source(),
+            Self::Entering { .. } | Self::ReceiveSession { .. } => None,
         }
     }
 }
