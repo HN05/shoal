@@ -207,12 +207,6 @@ shoal-daemon = [
     "crates/shoal-daemon/src/daemon/test_support.rs kill",
     "crates/shoal-daemon/src/daemon/test_support.rs pid_t",
     "crates/shoal-daemon/src/daemon/test_support.rs SIGKILL",
-    "crates/shoal-daemon/src/daemon/viewer_terminals.rs dup2",
-    "crates/shoal-daemon/src/daemon/viewer_terminals.rs F_SETFD",
-    "crates/shoal-daemon/src/daemon/viewer_terminals.rs fcntl",
-    "crates/shoal-daemon/src/daemon/viewer_terminals.rs ioctl",
-    "crates/shoal-daemon/src/daemon/viewer_terminals.rs setsid",
-    "crates/shoal-daemon/src/daemon/viewer_terminals.rs TIOCSCTTY",
     "crates/shoal-daemon/src/daemon/work_memory.rs _SC_PAGESIZE",
     "crates/shoal-daemon/src/daemon/work_memory.rs sysconf",
 ]
