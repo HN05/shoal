@@ -10,7 +10,7 @@ use rustix::{
 use std::{
     fs::{self, File},
     os::{
-        fd::{AsRawFd, FromRawFd, RawFd},
+        fd::{AsFd, AsRawFd, FromRawFd, RawFd},
         unix::{fs::MetadataExt, net::UnixListener as StdListener, process::CommandExt},
     },
     path::Path,
@@ -45,22 +45,22 @@ impl Handoff {
             lock > 2 && listener > 2 && lock != listener,
             "invalid daemon handoff descriptors"
         );
-        set_inherited(lock, false)?;
-        set_inherited(listener, false)?;
+        // SAFETY: these distinct open descriptors transferred by exec have no
+        // other Rust owners before the new process creates its runtime.
+        let (lock, listener) =
+            unsafe { (File::from_raw_fd(lock), StdListener::from_raw_fd(listener)) };
+        set_inherited(&lock, false)?;
+        set_inherited(&listener, false)?;
         // Every child is inherited until this image starts its own, which it
         // waits on itself.
         let inherited_children = identity::children().unwrap_or_else(|error| {
             eprintln!("warning: could not list the inherited children to reap: {error:#}");
             Vec::new()
         });
-        // SAFETY: these distinct open descriptors transferred by exec have no
-        // other Rust owners before the new process creates its runtime.
-        Ok(Some(unsafe {
-            Self {
-                lock: File::from_raw_fd(lock),
-                listener: StdListener::from_raw_fd(listener),
-                inherited_children,
-            }
+        Ok(Some(Self {
+            lock,
+            listener,
+            inherited_children,
         }))
     }
 
@@ -96,7 +96,7 @@ impl Handoff {
 /// Workers and SQLite have drained before descriptors become inheritable.
 /// Exec retains the service PID, ownership lock and listening socket backlog.
 pub fn exec(path: &Path, paths: &Paths, listener: &UnixListener, lock: &File) -> Result<()> {
-    let descriptors = [lock.as_raw_fd(), listener.as_raw_fd()];
+    let descriptors = [lock.as_fd(), listener.as_fd()];
     let mut command = Command::new(path);
     command
         .arg("--state-dir")
@@ -104,7 +104,11 @@ pub fn exec(path: &Path, paths: &Paths, listener: &UnixListener, lock: &File) ->
         .args(["daemon", "run", "--managed"])
         .env(
             DAEMON_HANDOFF,
-            format!("{},{}", descriptors[0], descriptors[1]),
+            format!(
+                "{},{}",
+                descriptors[0].as_raw_fd(),
+                descriptors[1].as_raw_fd()
+            ),
         );
     for fd in descriptors {
         set_inherited(fd, true)?;

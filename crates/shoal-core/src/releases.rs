@@ -8,12 +8,7 @@
 //! added inside it breaks its signature. The daemon's sweep removes a copy it
 //! can lock exclusively, unless it is the installed release's, which the next
 //! wrapper runs, or a process runs a program in it.
-use std::{
-    ffi::OsString,
-    io,
-    os::fd::{AsRawFd as _, RawFd},
-    path::PathBuf,
-};
+use std::{ffi::OsString, io, os::fd::AsFd as _, path::PathBuf};
 
 use crate::process::executable::Invoked;
 
@@ -80,8 +75,8 @@ impl Replacement {
             }
             None => None,
         };
-        let locks: Vec<RawFd> = inherited::locks()
-            .chain(lease.iter().map(|lease| lease.lock.as_raw_fd()))
+        let locks: Vec<_> = inherited::locks()
+            .chain(lease.iter().map(|lease| lease.lock.as_fd()))
             .collect();
         let variables = inherited::handover(invoked, &locks)?;
         Ok(Self {

@@ -5,7 +5,7 @@
 use std::{
     ffi::OsString,
     io,
-    os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd},
+    os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd, RawFd},
     sync::OnceLock,
 };
 
@@ -35,14 +35,19 @@ pub unsafe fn take(env: &Environment) {
 /// The handed descriptor `fd`, closed to the programs this process starts;
 /// none when it is not open.
 fn adopt(fd: RawFd) -> Option<OwnedFd> {
-    // SAFETY: the process this one replaced handed it the open descriptor,
-    // which nothing else in this process owns.
-    (fd > 2 && set_inherited(fd, false).is_ok()).then(|| unsafe { OwnedFd::from_raw_fd(fd) })
+    // SAFETY: the process this one replaced handed it the descriptor, which
+    // nothing else in this process owns. One that is not open fails the
+    // first `fcntl` and is never owned, so nothing closes it.
+    let borrowed = (fd > 2).then(|| unsafe { BorrowedFd::borrow_raw(fd) })?;
+    set_inherited(borrowed, false).ok()?;
+    // SAFETY: as above, and the descriptor is open.
+    Some(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
 /// The descriptors of the release locks this process was handed.
-pub(crate) fn locks() -> impl Iterator<Item = RawFd> {
-    LOCKS.get().into_iter().flatten().map(OwnedFd::as_raw_fd)
+pub(crate) fn locks<'a>() -> impl Iterator<Item = BorrowedFd<'a>> {
+    let locks: &'a [OwnedFd] = LOCKS.get().map_or(&[], Vec::as_slice);
+    locks.iter().map(OwnedFd::as_fd)
 }
 
 /// The variables that hand `invoked` and `locks` to the program this process
@@ -50,13 +55,13 @@ pub(crate) fn locks() -> impl Iterator<Item = RawFd> {
 /// replacement.
 pub(crate) fn handover(
     invoked: &Invoked,
-    locks: &[RawFd],
+    locks: &[BorrowedFd<'_>],
 ) -> io::Result<Vec<(&'static str, OsString)>> {
     for &fd in locks {
         set_inherited(fd, true).map_err(io::Error::other)?;
     }
     let mut variables = invoked.handover()?;
-    let locks: Vec<_> = locks.iter().map(ToString::to_string).collect();
+    let locks: Vec<_> = locks.iter().map(|fd| fd.as_raw_fd().to_string()).collect();
     variables.push((env::RELEASE_LOCKS, locks.join(":").into()));
     Ok(variables)
 }

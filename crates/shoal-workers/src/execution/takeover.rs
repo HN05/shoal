@@ -6,7 +6,7 @@ use crate::paths::StateFiles;
 use shoal_ids::space_ids::SpaceId;
 use std::{
     os::{
-        fd::{BorrowedFd, FromRawFd as _, RawFd},
+        fd::{AsRawFd as _, BorrowedFd, FromRawFd as _, RawFd},
         unix::process::CommandExt as _,
     },
     path::{Path, PathBuf},
@@ -113,7 +113,7 @@ pub(super) fn exec(
 fn continue_with(
     paths: &Paths,
     installed: &Path,
-    connection: RawFd,
+    connection: BorrowedFd<'_>,
     mode: &Mode,
     handover: Handover<'_>,
 ) -> Result<std::io::Error> {
@@ -127,7 +127,7 @@ fn continue_with(
         Worker::TakeOver {
             workspace: handover.workspace,
             agent: handover.agent,
-            connection,
+            connection: connection.as_raw_fd(),
             saved: handover.saved,
             log,
             first_launch: handover.first_launch,
@@ -189,10 +189,10 @@ pub(super) fn connection(fd: RawFd) -> Result<Link> {
         fd > 2 && is_socket(fd),
         "descriptor {fd} is not a daemon connection"
     );
-    set_inherited(fd, false)?;
     // SAFETY: the wrapper this process continues handed it the open
     // descriptor, which nothing else in this process owns.
     let stream = unsafe { std::os::unix::net::UnixStream::from_raw_fd(fd) };
+    set_inherited(&stream, false)?;
     stream.set_nonblocking(true)?;
     let (reader, writer) = tokio::net::UnixStream::from_std(stream)
         .context("adopt the daemon connection")?
