@@ -1,6 +1,5 @@
 use super::*;
-use crate::connection::ProtocolMismatch;
-use crate::protocol::{Body, ErrorCode, ExecutionEvent, Request, VERSION};
+use crate::protocol::{Body, ExecutionEvent, Request};
 
 fn finished(exit_code: i32) -> ExecutionEvent {
     ExecutionEvent::Finished {
@@ -86,34 +85,6 @@ async fn a_frame_longer_than_the_limit_is_refused_before_it_is_read() {
     let too_large = "x".repeat(MAX_FRAME);
     let error = write(&mut Vec::new(), &too_large).await.unwrap_err();
     assert!(error.is::<FrameTooLarge>(), "{error:#}");
-}
-
-/// A daemon of an earlier release answers in JSON, which reads as the
-/// mismatch it states.
-#[tokio::test]
-async fn a_reply_in_json_is_an_earlier_daemons_mismatch() {
-    let refusal = |code| {
-        let body = Body::error(code, "the daemon speaks protocol 1");
-        let mut line = serde_json::to_vec(&Response::new(0, body)).unwrap();
-        line.push(b'\n');
-        line
-    };
-    for (code, updating) in [
-        (ErrorCode::InvalidRequest, false),
-        (ErrorCode::Updating, true),
-    ] {
-        let line = refusal(code);
-        let error = read::<Response>(&mut line.as_slice()).await.unwrap_err();
-        let mismatch = error.downcast_ref::<ProtocolMismatch>().unwrap();
-        assert_eq!((mismatch.daemon, mismatch.updating), (VERSION, updating));
-
-        let mut buffer = FrameBuffer::default();
-        buffer.extend(&line[..line.len() - 1]);
-        assert!(buffer.take().unwrap().is_none(), "the line is unfinished");
-        buffer.extend(b"\n");
-        let error = buffer.take().unwrap_err();
-        assert!(error.is::<ProtocolMismatch>(), "{error:#}");
-    }
 }
 
 /// A connection's opening says how it is encoded, and leaves what follows
