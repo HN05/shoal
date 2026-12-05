@@ -229,8 +229,8 @@ fn refuse(connection: Connection, error: String) -> Decision {
 
 /// Whether the wrapper's exit in `phase` ends its agent for a stop, as
 /// [`ends_for_stop`] says: the wrapper saved its agent here once it paused,
-/// and a stop the previous daemon asked counts once its records show the
-/// agent saved as stopped.
+/// and a reattached wrapper's once its records show the agent saved as
+/// stopped, for whichever stop reached it.
 fn ends_for_a_stop(phase: &Phase, records: &Records) -> bool {
     let (asked, prior, saved_here) = match phase {
         Phase::Saving | Phase::Paused | Phase::Waiting(_) => (AskedStop::None, false, true),
@@ -238,6 +238,6 @@ fn ends_for_a_stop(phase: &Phase, records: &Records) -> bool {
         Phase::Running { prior } => (prior.unwrap_or(AskedStop::None), prior.is_some(), false),
         Phase::Stopping(stop) => (stop.asked, stop.prior, false),
     };
-    let saved = saved_here || (prior && asked == AskedStop::Saving && records.saved_stopped);
+    let saved = saved_here || (prior && records.saved_stopped);
     ends_for_stop(asked, saved)
 }

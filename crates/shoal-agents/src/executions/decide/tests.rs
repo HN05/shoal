@@ -144,8 +144,8 @@ fn a_run_restored_after_a_pause_reports_its_own_memory_alone() {
 #[test]
 fn a_registered_wrapper_holds_updates_until_its_child_runs() {
     assert!(Connection::registered().holds_updates());
-    assert!(!Connection::reattached(None, false).holds_updates());
-    assert!(Connection::reattached(Some(AskedStop::Saving), true).holds_updates());
+    assert!(!Connection::reattached(AskedStop::None, false).holds_updates());
+    assert!(Connection::reattached(AskedStop::Saving, true).holds_updates());
 }
 
 #[test]

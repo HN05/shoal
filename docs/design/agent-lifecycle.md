@@ -369,10 +369,12 @@ for it yet. A wrapper that reattaches returns to `stopping` when a stop
 request is recorded, and the daemon asks it again to stop, since the
 previous daemon may have gone before its stop arrived. A wrapper that
 already reported its exit ignores that stop and reports the exit again.
-The daemon records that exit as the stop's when the wrapper saved its agent
-as stopped, which shows the stop reached it. Otherwise the exit is the
-agent's own, which keeps its session for `shoal resume`. Any other wrapper
-returns to `running`.
+Any other wrapper returns to `running`.
+
+The daemon records a reattached wrapper's exit as a stop's when the wrapper
+saved its agent as stopped, which shows a stop reached it, such as a
+restart's, which records no request. Otherwise the exit is the agent's own,
+which keeps its session for `shoal resume`.
 
 A shutdown records no stop for a wrapper that detaches to reattach, so the
 next daemon leaves it running. A wrapper that stops with the daemon, as
