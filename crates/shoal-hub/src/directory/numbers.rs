@@ -6,23 +6,22 @@ use shoal_ids::{
     member_ids::MemberId,
     space_ids::{SpaceId, SpaceNumber},
 };
-use shoal_protocol::hub::numbering::{Numbering, Renumbering, ReservedRenumbering};
+use shoal_protocol::hub::numbering::{Numbering, Renumbering, ReservedRenumbering, Revision};
 use shoal_store::Write;
 use shoal_store::records::Json;
 
 use super::stored::ListingRecord;
-use crate::time::UnixTime;
 use holders::Holders;
 
 /// How many spare numbers the hub keeps for each machine.
 const SPARES: usize = 3;
 
 /// The numbers the hub keeps for `member`, its spares topped up to
-/// [`SPARES`], in an answer the hub gives at `answered_at`.
+/// [`SPARES`], in the answer of the revision `answered_in`.
 pub(super) fn kept_for(
     tx: &Write<'_>,
     member: &MemberId,
-    answered_at: UnixTime,
+    answered_in: Revision,
 ) -> Result<Numbering> {
     let mut spares = spares(tx, member)?;
     while spares.len() < SPARES {
@@ -35,7 +34,7 @@ pub(super) fn kept_for(
         spares,
         renumbered: renumbered(tx, member)?,
         reserved: renumbered_reserved(tx, member)?,
-        answered_at,
+        answered_in,
     })
 }
 

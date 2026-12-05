@@ -260,6 +260,8 @@ CREATE TABLE hub_pool_receipts (
 
 CREATE TABLE hub_numbering_spent (number INTEGER PRIMARY KEY);
 
+CREATE TABLE hub_revisions (revision INTEGER PRIMARY KEY AUTOINCREMENT);
+
 CREATE TABLE "hub_space_claims" (
     space_id TEXT PRIMARY KEY,
     member_id TEXT NOT NULL REFERENCES hub_members(id),

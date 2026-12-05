@@ -75,7 +75,7 @@ fn a_move_settles_as_arrived_once_its_destination_owns_the_space() {
     let mut db = database();
     let (space, laptop) = ids();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
-    super::super::space_claims::claim(&tx, &laptop, &space, crate::time::UnixTime::EPOCH).unwrap();
+    super::super::space_claims::claim(&tx, &laptop, &space).unwrap();
     let ticket = MoveTicket::generate();
     assert!(settle(&tx, &space, &laptop, &ticket).unwrap());
     // Its outcome is recorded, so the ticket's claim stands.

@@ -11,7 +11,7 @@ use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::hub::{
     Member, MemberKind,
     directory::{Conflict, Directory, KeptRemoved, RegisteredRepository, Report, SpaceOwner},
-    numbering::Numbering,
+    numbering::{Numbering, Revision},
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -32,15 +32,14 @@ mod tickets;
 
 pub(super) use records::{forget, listed_spaces, listed_under, owner};
 
-/// Record that `member` claims the space `id` from `now`, as for a pooled
-/// start granted to it.
+/// Record that `member` claims the space `id`, as for a pooled start
+/// granted to it.
 pub(crate) fn claim_space(
     tx: &shoal_store::Write<'_>,
     member: &MemberId,
     id: &SpaceId,
-    now: UnixTime,
 ) -> Result<()> {
-    space_claims::claim(tx, member, id, now)
+    space_claims::claim(tx, member, id)
 }
 
 /// Drop `member`'s claim of the space `id`, which it will not record.
@@ -53,16 +52,16 @@ pub(crate) fn release_space_claim(
 }
 
 /// Keep `number` for the pooled space `id`, which `member` claimed and
-/// recorded by `now`, until `member` lists the space. The claim its grant
-/// took counts from `now`, since `member` may have recorded the space after
-/// it wrote a report the hub has yet to take.
+/// recorded, until `member` lists the space. The claim its grant took
+/// counts from this revision, since `member` may have recorded the space
+/// after it wrote a report the hub has yet to take.
 pub(crate) fn keep_number_for_claim(
     tx: &shoal_store::Write<'_>,
     member: &MemberId,
-    (id, number): (&SpaceId, SpaceNumber),
-    now: UnixTime,
+    id: &SpaceId,
+    number: SpaceNumber,
 ) -> Result<()> {
-    space_claims::refresh(tx, member, id, now)?;
+    space_claims::refresh(tx, member, id)?;
     numbers::keep_for_pooled_claim(tx, member, id, number)
 }
 
@@ -114,7 +113,7 @@ impl Hub {
         daemon: &dyn Daemon,
         (member, report): (&MemberId, Report),
         (held, repositories): (Held, Option<Vec<RegisteredRepository>>),
-        heard: Option<UnixTime>,
+        heard: Option<Revision>,
     ) -> Result<Numbering> {
         let member = member.clone();
         let reported = reported_spaces(&report);
@@ -134,9 +133,8 @@ impl Hub {
                 records::keep(tx, &member, &held.kept)?;
                 let (listed, _) = records::read(tx)?;
                 let overlaps = overlaps::due_overlaps(tx, &listed, &reported, UnixTime::now())?;
-                // Read in the transaction, so every claim it is later than
-                // committed before this answer.
-                let numbering = numbers::kept_for(tx, &member, UnixTime::now())?;
+                let answered_in = space_claims::next_revision(tx)?;
+                let numbering = numbers::kept_for(tx, &member, answered_in)?;
                 Ok((conflicts, overlaps, numbering, arrivals))
             })
             .await?;
@@ -201,7 +199,7 @@ impl Hub {
                         FollowUps::default()
                     }
                 };
-                space_claims::claim(tx, &member, &id, UnixTime::now())?;
+                space_claims::claim(tx, &member, &id)?;
                 Ok((numbers::keep_for_claim(tx, &member, &id)?, follow_ups))
             })
             .await?;
@@ -317,7 +315,7 @@ fn release_abandoned_claims(
     tx: &shoal_store::Write<'_>,
     member: &MemberId,
     held: &Held,
-    heard: UnixTime,
+    heard: Revision,
 ) -> Result<()> {
     let present = (held.present.iter()).chain(&held.kept.records);
     let present = present.cloned().collect();

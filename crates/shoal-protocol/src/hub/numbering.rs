@@ -3,8 +3,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 
-use crate::time::UnixTime;
-
 /// The numbers the hub keeps for a machine, which it answers each of the
 /// machine's reports with.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -19,9 +17,23 @@ pub struct Numbering {
     /// machine's space held first, each with the number it takes instead.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reserved: Vec<ReservedRenumbering>,
-    /// When the hub answered, by its clock, which the machine's next
-    /// report sends back.
-    pub answered_at: UnixTime,
+    /// The hub's revision of this answer, which the machine's next report
+    /// sends back.
+    pub answered_in: Revision,
+}
+
+/// A point in the order of the hub's claims and answers, which only grows
+/// as each commits, whatever the hub's clock does.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(transparent)]
+pub struct Revision(u64);
+
+impl Revision {
+    pub fn new(revision: u64) -> Self {
+        Self(revision)
+    }
 }
 
 /// The number the space `space` takes instead of one another machine's
