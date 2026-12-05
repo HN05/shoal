@@ -184,15 +184,7 @@ impl Spaces {
         launch: &Launch,
         caller: &Caller,
     ) -> Result<RepositoryOptions> {
-        let mut here = Vec::new();
-        for repository in daemon.repositories().all().await? {
-            let url = crate::repository::remote_url_from_source(&repository.source).await;
-            let origin = url
-                .ok()
-                .flatten()
-                .map(|url| shoal_protocol::repository::url_key(&url));
-            here.push(Registered { repository, origin });
-        }
+        let here = registered(daemon.repositories().all().await?).await;
         let listed = self.listed_elsewhere(daemon, caller).await;
         let only = match self.named_destination(daemon, launch).await? {
             Some(Machine::Elsewhere(machine)) => Some(machine.id),
@@ -344,4 +336,15 @@ pub(super) fn name_carried(launch: &mut Launch, found: Option<&RepositoryId>) {
     if let (None, Some(id)) = (&launch.repository, found) {
         launch.repository = Some(id.to_string());
     }
+}
+
+/// `repositories`, each with the key of its origin, all read at once. One
+/// whose origin cannot be read in time matches no other machine's.
+async fn registered(repositories: Vec<crate::model::Repository>) -> Vec<Registered> {
+    let origins = (repositories.iter())
+        .map(|repository| crate::repository::identity_in_time(&repository.source));
+    let origins = futures_util::future::join_all(origins).await;
+    (repositories.into_iter().zip(origins))
+        .map(|(repository, origin)| Registered { repository, origin })
+        .collect()
 }

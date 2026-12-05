@@ -311,3 +311,32 @@ async fn another_machine_s_origin_names_the_registration_with_that_origin() {
             .is_none()
     );
 }
+
+/// An origin read that waits, as on a volume whose file access stalls,
+/// gives no origin once its limit passes, and holds no runtime thread
+/// meanwhile, which would keep the limit from ending it.
+#[tokio::test]
+async fn an_origin_read_that_waits_ends_at_its_limit() {
+    use rustix::fs::{CWD, FileType, Mode, OFlags};
+
+    let temp = tempfile::tempdir().unwrap();
+    let checkout = crate::test_support::repository(temp.path(), "stalled");
+    // Opening a FIFO for reading waits for a writer, as opening a file
+    // waits on a volume whose file access stalls.
+    let config = checkout.join(".git/config");
+    std::fs::remove_file(&config).unwrap();
+    rustix::fs::mknodat(CWD, &config, FileType::Fifo, Mode::RUSR | Mode::WUSR, 0).unwrap();
+
+    let source = checkout.to_str().unwrap();
+    assert_eq!(
+        identity_within(source, Duration::from_millis(100)).await,
+        None
+    );
+    // A writer opens only while a read waits for one, so the limit ended the
+    // read, not a failure; closing the writer lets the read finish.
+    let writer = rustix::fs::open(&config, OFlags::WRONLY | OFlags::NONBLOCK, Mode::empty());
+    assert!(
+        writer.is_ok(),
+        "the origin read had stopped waiting: {writer:?}"
+    );
+}
