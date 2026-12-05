@@ -3,7 +3,10 @@
 //! `systemd --user` or a container's init, and to init only when it has none.
 //! `/proc` shows no such flag, so the process orphans one of its own and reads
 //! which process adopted it; agents and the daemon run under the same one.
-use super::{super::signal, Identity, proc_lineage};
+use super::{
+    super::{Signal, signal},
+    Identity, proc_lineage,
+};
 use crate::protocol::timing;
 use anyhow::{Context, Result};
 use std::sync::{Mutex, PoisonError};
@@ -73,7 +76,7 @@ async fn probe() -> Result<Adopter> {
     // The shell has exited, and the kernel hands its children to the adopter
     // before then.
     let orphan = proc_lineage(orphan, |_| true)?.context("the orphaned process exited")?;
-    signal(&orphan.identity, libc::SIGKILL)?;
+    signal(&orphan.identity, Signal::KILL)?;
     if orphan.parent_pid == 1 {
         return Ok(Adopter::Init);
     }

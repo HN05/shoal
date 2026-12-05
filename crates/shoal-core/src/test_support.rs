@@ -467,7 +467,7 @@ impl Detached {
 impl Drop for Detached {
     fn drop(&mut self) {
         for process in [&self.child, &self.shell] {
-            let _ = identity::signal(process, libc::SIGKILL);
+            let _ = identity::signal(process, identity::Signal::KILL);
         }
     }
 }
@@ -523,7 +523,7 @@ impl Adopted {
 
 impl Drop for Adopted {
     fn drop(&mut self) {
-        let _ = identity::signal(&self.identity, libc::SIGKILL);
+        let _ = identity::signal(&self.identity, identity::Signal::KILL);
     }
 }
 
@@ -747,9 +747,9 @@ impl Drop for ProcessGroup {
         if self.reaped {
             return;
         }
-        // SAFETY: the unreaped leader keeps its group's ID from naming another.
-        unsafe {
-            libc::kill(-(self.leader.id() as libc::pid_t), libc::SIGKILL);
+        // The unreaped leader keeps its group's ID from naming another.
+        if let Some(group) = crate::process::pid(self.leader.id()) {
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
         }
         let _ = self.leader.wait();
     }

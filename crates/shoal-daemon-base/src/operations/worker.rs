@@ -101,7 +101,10 @@ pub(super) fn spawn(
         }),
         // The worker's tracked executions stop their commands on SIGTERM.
         interrupt: Some(Box::new(move || {
-            let _ = shoal_core::process::identity::signal(&identity, libc::SIGTERM);
+            let _ = shoal_core::process::identity::signal(
+                &identity,
+                shoal_core::process::identity::Signal::TERM,
+            );
         })),
     })
 }

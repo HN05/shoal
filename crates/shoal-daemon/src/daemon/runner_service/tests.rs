@@ -1488,7 +1488,7 @@ struct Leftover(crate::process::identity::Identity);
 
 impl Drop for Leftover {
     fn drop(&mut self) {
-        let _ = crate::process::identity::signal(&self.0, libc::SIGKILL);
+        let _ = crate::process::identity::signal(&self.0, crate::process::identity::Signal::KILL);
     }
 }
 

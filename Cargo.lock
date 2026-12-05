@@ -3279,7 +3279,6 @@ version = "0.26.2"
 dependencies = [
  "anyhow",
  "futures-util",
- "libc",
  "proptest",
  "rusqlite",
  "rustix",
@@ -3534,7 +3533,6 @@ version = "0.26.2"
 dependencies = [
  "anyhow",
  "futures-util",
- "libc",
  "rusqlite",
  "rustix",
  "schemars",

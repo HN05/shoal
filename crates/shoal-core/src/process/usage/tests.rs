@@ -40,8 +40,8 @@ fn a_tree_counts_its_live_processes_and_nothing_once_they_ended() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert!(tree_memory(pid).unwrap() > own);
-    // SAFETY: killpg takes no pointers; the group is the shell's own.
-    unsafe { libc::killpg(pid as i32, libc::SIGKILL) };
+    let group = crate::process::pid(pid).unwrap();
+    rustix::process::kill_process_group(group, rustix::process::Signal::KILL).unwrap();
     child.wait().unwrap();
     assert_eq!(tree_memory(pid).unwrap(), 0);
 }

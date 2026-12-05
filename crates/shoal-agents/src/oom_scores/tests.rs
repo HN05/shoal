@@ -109,7 +109,7 @@ fn a_command_inside_a_command_takes_the_place_of_the_enclosing_one() {
         .map(|(found, score)| (found.pid(), score))
         .collect();
     wanted.sort();
-    identity::signal(&inner, libc::SIGKILL).unwrap();
+    identity::signal(&inner, identity::Signal::KILL).unwrap();
     shell.kill().unwrap();
     shell.wait().unwrap();
     let mut expected = [(shell.id(), 900), (inner.pid, 900)];
