@@ -38,11 +38,13 @@ struct Renumbered {
 }
 
 impl Hub {
-    /// Number this machine's spaces, and what holds a number without a
-    /// space, as `numbering`, which the hub answered a report with, says.
+    /// Number this machine's spaces and repositories, and what holds a
+    /// number without a space, as `numbering`, which the hub answered a
+    /// report with, says.
     /// Tells the user and the agent of each space it renumbers, and the
     /// user of each number it moves without a space.
     pub async fn take_numbering(&self, daemon: &dyn Daemon, numbering: Numbering) -> Result<()> {
+        let repositories = numbering.repositories.clone();
         let records = self.records.clone();
         let (renumbered, reserved) = (self.store)
             .write(move |tx| {
@@ -58,7 +60,8 @@ impl Hub {
         for moved in reserved {
             self.announce_reserved_renumbering(daemon, &moved).await;
         }
-        Ok(())
+        let registrations = daemon.registrations();
+        registrations.take_repository_numbers(repositories).await
     }
 
     /// Tell the user that a removed space's issue proposals take the number

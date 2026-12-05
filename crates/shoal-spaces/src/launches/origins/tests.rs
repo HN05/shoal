@@ -7,6 +7,7 @@ fn listed(name: &str, url: &str) -> Listed {
         origin: Some(shoal_protocol::repository::url_key(url)),
         url: Some(url.to_owned()),
         name: name.to_owned(),
+        number: 1.into(),
         shared: false,
     }
 }
@@ -38,4 +39,19 @@ fn a_name_several_origins_carry_names_none_of_them() {
         named.and_then(|listed| listed.url.as_deref()),
         Some("https://forge.test/other/app.git")
     );
+}
+
+#[test]
+fn digits_name_another_machine_s_repository_by_its_number() {
+    let mut lib = listed("lib", "https://forge.test/team/lib.git");
+    lib.number = 4.into();
+    let listed = [listed("4", "https://forge.test/team/app.git"), lib];
+    let named = named_elsewhere("4", &listed).unwrap();
+    assert_eq!(named.map(|listed| listed.name.as_str()), Some("lib"));
+}
+
+#[test]
+fn digits_beyond_every_number_name_no_repository_by_its_name() {
+    let listed = [listed("4294967296", "https://forge.test/team/app.git")];
+    assert!(named_elsewhere("4294967296", &listed).unwrap().is_none());
 }

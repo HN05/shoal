@@ -134,7 +134,10 @@ impl Hub {
                 let (listed, _) = records::read(tx)?;
                 let overlaps = overlaps::due_overlaps(tx, &listed, &reported, UnixTime::now())?;
                 let answered_in = space_claims::next_revision(tx)?;
-                let numbering = numbers::kept_for(tx, &member, answered_in)?;
+                let numbering = Numbering {
+                    repositories: repositories::numbers_of(tx, &member)?,
+                    ..numbers::kept_for(tx, &member, answered_in)?
+                };
                 Ok((conflicts, overlaps, numbering, arrivals))
             })
             .await?;

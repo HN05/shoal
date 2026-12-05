@@ -8,7 +8,25 @@ fn database() -> Connection {
 }
 
 fn registered(id: &str, name: &str) -> RegisteredRepository {
-    serde_json::from_value(json!({"id": id, "name": name})).unwrap()
+    serde_json::from_value(json!({"id": id, "number": 1, "name": name})).unwrap()
+}
+
+/// `id`, named `name`, of the origin `origin`, numbered `number` by its
+/// machine.
+fn of_origin(id: &str, origin: &str, number: u32) -> RegisteredRepository {
+    serde_json::from_value(json!({"id": id, "number": number, "name": id, "origin": origin}))
+        .unwrap()
+}
+
+/// The number the hub gave each of `member`'s repositories, by ID.
+fn numbers(db: &mut Connection, member: &str) -> Vec<(String, u32)> {
+    let tx = shoal_store::test_support::write(db).unwrap();
+    let mut numbers: Vec<_> = (numbers_of(&tx, &MemberId::from(member.to_owned())).unwrap())
+        .into_iter()
+        .map(|numbering| (numbering.repository.to_string(), numbering.number.get()))
+        .collect();
+    numbers.sort();
+    numbers
 }
 
 fn replaced(db: &mut Connection, member: &str, repositories: &[RegisteredRepository]) {
@@ -58,4 +76,182 @@ fn forgetting_a_machine_drops_its_repositories() {
     crate::directory::forget(&tx, &MemberId::from("desk".to_owned())).unwrap();
     tx.commit().unwrap();
     assert_eq!(listed(&mut db), [("laptop".into(), "web".into())]);
+}
+
+#[test]
+fn one_origin_has_one_number_on_every_machine() {
+    let mut db = database();
+    replaced(&mut db, "desk", &[of_origin("web", "forge/web", 1)]);
+    let laptop = [
+        of_origin("app", "forge/app", 1),
+        of_origin("site", "forge/web", 2),
+    ];
+    replaced(&mut db, "laptop", &laptop);
+    assert_eq!(numbers(&mut db, "desk"), [("web".into(), 1)]);
+    assert_eq!(
+        numbers(&mut db, "laptop"),
+        [("app".into(), 2), ("site".into(), 1)]
+    );
+}
+
+#[test]
+fn two_checkouts_of_an_origin_on_one_machine_take_numbers_of_their_own() {
+    let mut db = database();
+    replaced(&mut db, "desk", &[of_origin("web", "forge/web", 5)]);
+    let laptop = [
+        of_origin("site", "forge/web", 1),
+        of_origin("copy", "forge/web", 2),
+    ];
+    replaced(&mut db, "laptop", &laptop);
+    let numbered = [("copy".into(), 2), ("site".into(), 5)];
+    assert_eq!(numbers(&mut db, "laptop"), numbered);
+    // The laptop takes the numbers and reports in their order.
+    let renumbered = [
+        of_origin("copy", "forge/web", 2),
+        of_origin("site", "forge/web", 5),
+    ];
+    replaced(&mut db, "laptop", &renumbered);
+    assert_eq!(numbers(&mut db, "laptop"), numbered);
+    // The laptop removes the checkout that stood for the origin, so its
+    // other checkout of the origin takes the number desk's holds.
+    replaced(&mut db, "laptop", &renumbered[..1]);
+    assert_eq!(numbers(&mut db, "laptop"), [("copy".into(), 5)]);
+}
+
+#[test]
+fn the_last_checkout_of_an_origin_only_its_machine_registers_keeps_its_number() {
+    let mut db = database();
+    let laptop = [
+        of_origin("site", "forge/web", 1),
+        of_origin("copy", "forge/web", 2),
+    ];
+    replaced(&mut db, "laptop", &laptop);
+    replaced(&mut db, "laptop", &laptop[1..]);
+    assert_eq!(numbers(&mut db, "laptop"), [("copy".into(), 2)]);
+}
+
+#[test]
+fn a_repository_that_gains_an_origin_takes_the_origin_s_number() {
+    let mut db = database();
+    replaced(&mut db, "laptop", &[of_origin("web", "forge/web", 2)]);
+    replaced(&mut db, "desk", &[registered("notes", "notes")]);
+    assert_eq!(numbers(&mut db, "desk"), [("notes".into(), 1)]);
+    replaced(&mut db, "desk", &[of_origin("notes", "forge/web", 1)]);
+    assert_eq!(numbers(&mut db, "desk"), [("notes".into(), 2)]);
+}
+
+#[test]
+fn a_number_stays_held_while_a_summary_another_release_wrote_holds_it() {
+    let mut db = database();
+    let web = of_origin("web", "forge/web", 5);
+    replaced(&mut db, "desk", std::slice::from_ref(&web));
+    // Desk stays offline across the hub's upgrade.
+    let older = kept_messages::of_release(Some("0.1.0"), &web);
+    db.execute(
+        "UPDATE hub_repositories SET summary=?1 WHERE member_id='desk'",
+        [older],
+    )
+    .unwrap();
+    replaced(&mut db, "laptop", &[of_origin("app", "forge/app", 5)]);
+    assert_eq!(numbers(&mut db, "laptop"), [("app".into(), 1)]);
+}
+
+#[test]
+fn repositories_without_an_origin_take_numbers_of_their_own() {
+    let mut db = database();
+    replaced(&mut db, "desk", &[registered("notes", "notes")]);
+    replaced(&mut db, "laptop", &[registered("notes", "notes")]);
+    assert_eq!(numbers(&mut db, "desk"), [("notes".into(), 1)]);
+    assert_eq!(numbers(&mut db, "laptop"), [("notes".into(), 2)]);
+}
+
+#[test]
+fn a_number_frees_once_no_machine_registers_its_origin() {
+    let mut db = database();
+    replaced(&mut db, "desk", &[of_origin("web", "forge/web", 1)]);
+    replaced(&mut db, "laptop", &[of_origin("web", "forge/web", 1)]);
+    replaced(&mut db, "desk", &[]);
+    replaced(&mut db, "laptop", &[of_origin("app", "forge/app", 2)]);
+    replaced(&mut db, "desk", &[of_origin("api", "forge/api", 1)]);
+    assert_eq!(numbers(&mut db, "desk"), [("api".into(), 1)]);
+}
+
+#[test]
+fn a_report_that_crossed_the_hub_s_answer_keeps_the_numbers_it_gave() {
+    let mut db = database();
+    replaced(&mut db, "desk", &[of_origin("web", "forge/web", 1)]);
+    let report = [
+        of_origin("app", "forge/app", 1),
+        registered("notes", "notes"),
+    ];
+    replaced(&mut db, "laptop", &report);
+    let given = numbers(&mut db, "laptop");
+    assert_eq!(given, [("app".into(), 2), ("notes".into(), 3)]);
+    // Laptop lost that answer and reports its own numbers again, once desk
+    // has freed 1.
+    replaced(&mut db, "desk", &[]);
+    replaced(&mut db, "laptop", &report);
+    assert_eq!(numbers(&mut db, "laptop"), given);
+}
+
+#[test]
+fn a_report_that_crossed_the_hub_s_answer_keeps_the_checkout_standing_for_its_origin() {
+    let mut db = database();
+    replaced(&mut db, "desk", &[of_origin("app", "forge/app", 1)]);
+    let report = [
+        of_origin("web", "forge/web", 1),
+        of_origin("copy", "forge/web", 2),
+    ];
+    replaced(&mut db, "laptop", &report);
+    let given = numbers(&mut db, "laptop");
+    assert_eq!(given, [("copy".into(), 3), ("web".into(), 2)]);
+    // Laptop lost that answer, and copy's own number is the origin's.
+    replaced(&mut db, "laptop", &report);
+    assert_eq!(numbers(&mut db, "laptop"), given);
+}
+
+#[test]
+fn a_report_that_crossed_the_hub_s_answer_keeps_its_numbers_across_an_upgrade() {
+    let mut db = database();
+    replaced(&mut db, "desk", &[of_origin("app", "forge/app", 1)]);
+    let report = [
+        of_origin("web", "forge/web", 1),
+        of_origin("copy", "forge/web", 2),
+    ];
+    replaced(&mut db, "laptop", &report);
+    let given = numbers(&mut db, "laptop");
+    // Laptop lost the answer, and the hub's upgrade leaves the summaries
+    // it wrote unread.
+    for repository in &report {
+        let older = kept_messages::of_release(Some("0.1.0"), repository);
+        db.execute(
+            "UPDATE hub_repositories SET summary=?1 WHERE repository_id=?2",
+            params![older, repository.id],
+        )
+        .unwrap();
+    }
+    replaced(&mut db, "laptop", &report);
+    assert_eq!(numbers(&mut db, "laptop"), given);
+}
+
+#[test]
+fn forgetting_a_machine_frees_the_numbers_only_it_held() {
+    let mut db = database();
+    replaced(&mut db, "desk", &[of_origin("web", "forge/web", 1)]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    crate::directory::forget(&tx, &MemberId::from("desk".to_owned())).unwrap();
+    tx.commit().unwrap();
+    replaced(&mut db, "laptop", &[of_origin("app", "forge/app", 3)]);
+    replaced(
+        &mut db,
+        "laptop",
+        &[
+            of_origin("api", "forge/api", 1),
+            of_origin("app", "forge/app", 3),
+        ],
+    );
+    assert_eq!(
+        numbers(&mut db, "laptop"),
+        [("api".into(), 1), ("app".into(), 3)]
+    );
 }

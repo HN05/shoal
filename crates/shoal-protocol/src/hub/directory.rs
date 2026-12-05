@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
     member_ids::{MemberId, MemberNumber},
-    repository_ids::RepositoryId,
+    repository_ids::{RepositoryId, RepositoryNumber},
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_refs::BranchName;
@@ -177,6 +177,9 @@ pub struct RepositoryOrigin {
 pub struct RegisteredRepository {
     /// The ID its machine gives it, which a request there names it by.
     pub id: RepositoryId,
+    /// Its number: in a machine's report, the one the machine gives it; in
+    /// the hub's directory, the one the hub gave it.
+    pub number: RepositoryNumber,
     #[serde(flatten)]
     pub repository: RepositoryOrigin,
     /// Whether it is shared with the hub's other machines.

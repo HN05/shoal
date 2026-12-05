@@ -70,13 +70,13 @@ fn a_repository_only_this_machine_registers_names_no_machine() {
 }
 
 #[test]
-fn a_repository_only_other_machines_register_names_those_machines() {
+fn a_repository_only_other_machines_register_names_those_machines_and_its_hub_number() {
     let entry = Entry {
         here: None,
         elsewhere: vec![other("desk", false), other("laptop", true)],
     };
     assert_eq!(
         shown(entry),
-        "web  https://forge.test/team/web  on desk, laptop  shared"
+        "7  web  https://forge.test/team/web  on desk, laptop  shared"
     );
 }

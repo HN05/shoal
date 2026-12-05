@@ -25,6 +25,7 @@ use shoal_protocol::{
     hub::{
         Member,
         directory::{KeptRemoved, UnfinishedBranch},
+        numbering::RepositoryNumbering,
         routing::ChainedMode,
     },
     model::{QueueEntry, Repository, RunningAgent, Space},
@@ -550,6 +551,16 @@ impl Registrations for Manager {
         keep: bool,
     ) -> BoxFuture<'a, Result<Option<std::path::PathBuf>>> {
         Box::pin((self.repositories).take_local_config_copy(self, id, expected, text, keep))
+    }
+
+    fn take_repository_numbers(
+        &self,
+        numbers: Vec<RepositoryNumbering>,
+    ) -> BoxFuture<'_, Result<()>> {
+        let numbers = (numbers.into_iter())
+            .map(|numbering| (numbering.repository, numbering.number))
+            .collect();
+        Box::pin(self.repositories.take_numbers(numbers))
     }
 }
 

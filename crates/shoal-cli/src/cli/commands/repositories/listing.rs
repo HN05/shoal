@@ -54,11 +54,13 @@ fn rows(entries: &[Entry], here: &str, palette: Palette) -> Vec<String> {
     ui::aligned(rows.collect(), palette)
 }
 
-/// The number of `entry`'s registration here; none where only other
-/// machines register it.
+/// `entry`'s number: its registration's here, else the one the hub gave
+/// another machine's, which stands for its origin on every machine.
 fn number(entry: &Entry) -> String {
-    (entry.here.as_ref())
-        .map(|repository| repository.number.to_string())
+    let here = (entry.here.as_ref()).map(|repository| repository.number);
+    let elsewhere = entry.elsewhere.first().map(|other| other.registered.number);
+    here.or(elsewhere)
+        .map(|number| number.to_string())
         .unwrap_or_default()
 }
 

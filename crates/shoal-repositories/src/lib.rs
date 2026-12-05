@@ -20,6 +20,7 @@ pub mod contributions;
 pub mod daemon;
 mod migrations;
 pub mod moves;
+mod numbers;
 mod operations;
 pub mod records;
 pub mod registration;

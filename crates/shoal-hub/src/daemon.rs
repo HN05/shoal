@@ -22,6 +22,7 @@ use shoal_protocol::{
     hub::{
         Member,
         directory::{KeptRemoved, UnfinishedBranch},
+        numbering::RepositoryNumbering,
         packages::Departure,
         reruns::{CutOffJob, CutOffRerun},
         routing::ChainedMode,
@@ -207,6 +208,12 @@ pub trait Registrations: Send + Sync {
         &'a self,
         id: &'a RepositoryId,
     ) -> BoxFuture<'a, Result<Option<String>>>;
+
+    /// Give each repository of `numbers` the number the hub gave it.
+    fn take_repository_numbers(
+        &self,
+        numbers: Vec<RepositoryNumbering>,
+    ) -> BoxFuture<'_, Result<()>>;
 
     /// Make the repository `id`'s local config read `text`, the hub's copy
     /// of it, removing it for none, unless it no longer reads `expected`;

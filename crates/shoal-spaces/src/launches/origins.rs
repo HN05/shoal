@@ -6,6 +6,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
 use shoal_ids::member_ids::MemberId;
+use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::launches::{Launch, StartTarget};
 use shoal_protocol::repository::{is_remote_url, url_key};
 
@@ -22,6 +23,8 @@ pub(super) struct Listed {
     /// The URL its origin is fetched from.
     pub url: Option<String>,
     pub name: String,
+    /// The number the hub gave it.
+    pub number: RepositoryNumber,
     pub shared: bool,
 }
 
@@ -51,6 +54,7 @@ impl Spaces {
                     origin: repository.origin.as_deref().map(url_key),
                     url: repository.url.clone(),
                     name: repository.name.clone(),
+                    number: listed.repository.number,
                     shared: listed.repository.shared,
                 })
             })
@@ -102,15 +106,18 @@ pub(super) fn named_repository(launch: &Launch) -> Option<&str> {
 }
 
 /// The one among `listed`, other machines' repositories, that `named`
-/// names by its name or its origin's URL. A name that several origins
-/// carry names none of them, so the start names one by its origin.
+/// names by its number, its name or its origin's URL. A name that several
+/// origins carry names none of them, so the start names one by its origin.
 pub(super) fn named_elsewhere<'a>(named: &str, listed: &'a [Listed]) -> Result<Option<&'a Listed>> {
     let key = url_key(named);
+    // Digits too many for a number name none, rather than a name.
+    let number = named.parse::<RepositoryNumber>().ok();
+    let names = |listed: &Listed| match RepositoryNumber::selects(named) {
+        true => Some(listed.number) == number,
+        false => listed.name == named || listed.origin.as_deref() == Some(key.as_str()),
+    };
     let named: Vec<&Listed> = (listed.iter())
-        .filter(|listed| {
-            listed.url.is_some()
-                && (listed.name == named || listed.origin.as_deref() == Some(key.as_str()))
-        })
+        .filter(|listed| listed.url.is_some() && names(listed))
         .collect();
     let mut urls: Vec<&str> = named
         .iter()

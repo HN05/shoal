@@ -35,6 +35,7 @@ pub(super) fn kept_for(
         renumbered: renumbered(tx, member)?,
         reserved: renumbered_reserved(tx, member)?,
         answered_in,
+        repositories: Vec::new(),
     })
 }
 
