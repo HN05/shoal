@@ -140,8 +140,8 @@ async fn an_interrupted_turn_continues_with_a_message_that_wakes_its_agent() {
     );
 }
 
-/// A launch that failed to start queues again as it was, waiting for the
-/// queue, or starting at once with `now`.
+/// A launch that failed to start queues again as it was under a new entry,
+/// waiting for the queue, or starting at once with `now`.
 #[tokio::test]
 async fn a_failed_launch_queues_again() {
     let (root, manager) = manager().await;
@@ -165,14 +165,13 @@ async fn a_failed_launch_queues_again() {
             ..AgentResume::default()
         };
         let entries = queued(resume(&manager, space.unwrap(), resume_it).await.unwrap());
-        states.push((entries[0].id.clone(), entries[0].state));
+        // A new entry ID, so that the failed start's worker acts on none
+        // of it.
+        assert_ne!(entries[0].id, entry.id);
+        states.push(entries[0].state);
     }
 
-    let expected = [
-        (failed[0].id.clone(), QueueState::Queued),
-        (failed[1].id.clone(), QueueState::Starting),
-    ];
-    assert_eq!(states, expected);
+    assert_eq!(states, [QueueState::Queued, QueueState::Starting]);
 }
 
 /// A stopped agent's restore queues as the limits allow, or starts at once

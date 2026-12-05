@@ -770,6 +770,56 @@ pub fn return_start(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
     }
 }
 
+/// Return the entry `id` to the queue while it still starts, to be admitted
+/// again in its place. A launch waits under a new entry ID, so that nothing
+/// its start's worker sends later, such as its failure, reaches the next
+/// start. A restore keeps its ID, which its execution keys.
+pub fn requeue_start(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
+    let kind: Option<QueueKind> = db
+        .query_row(
+            "SELECT kind FROM agent_queue WHERE id=?1 AND state=?2",
+            params![id, QueueState::Starting],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match kind {
+        Some(QueueKind::Launch) => renew_launch(db, id),
+        Some(_) => return_start(db, id),
+        None => Ok(()),
+    }
+}
+
+/// Move the starting launch `id` to wait under a new entry ID, with its
+/// place, record and blockers.
+fn renew_launch(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
+    let renewed = QueueEntryId::generate();
+    let seq: i64 = db.query_row("SELECT seq FROM agent_queue WHERE id=?1", [id], |row| {
+        row.get(0)
+    })?;
+    let mut queued = record::get(db, id)?.context("a starting launch keeps its record")?;
+    queued.entry_mut().seen_at = None;
+    db.execute(
+        "INSERT INTO agent_queue(id,kind,repository_id,state,space_id,scope_space_id)
+         SELECT ?2,kind,repository_id,?3,space_id,scope_space_id FROM agent_queue WHERE id=?1",
+        params![id, renewed, QueueState::Queued],
+    )?;
+    record::put(db, &renewed, &queued)?;
+    db.execute(
+        "UPDATE agent_queue_blockers SET entry_id=?2 WHERE entry_id=?1",
+        params![id, renewed],
+    )?;
+    delete_entries(
+        db,
+        "DELETE FROM agent_queue WHERE id=?1 RETURNING execution_id",
+        [id],
+    )?;
+    db.execute(
+        "UPDATE agent_queue SET seq=?2 WHERE id=?1",
+        params![renewed, seq],
+    )?;
+    Ok(())
+}
+
 /// Return `execution`'s restore to the queue while it still starts.
 pub fn return_restore(db: &Write<'_>, execution: &ExecutionId) -> Result<()> {
     match restore_of(db, execution)? {

@@ -446,6 +446,11 @@ the queuing terminal's origin, since terminal launch logic stays in the CLI.
 [Where an admitted agent runs](../reference/queue.md#where-an-admitted-agent-runs)
 says where it opens.
 
+The worker outlives the start it serves, and the daemon too, so it may report
+its failure, or its agent may register, after that start ended. A launch that
+waits again, once its start failed or admission returned it, therefore waits
+under a new entry ID. Nothing an earlier start's worker sends reaches it.
+
 ## Blockers
 
 Admission passes over a launch until its
@@ -603,6 +608,7 @@ invariants are these:
 - A cancelled launch never starts an agent, and no agent runs in a space
   `shoal stop` stopped until `shoal resume`.
 - No launch starts while it has a blocker.
+- A worker ends or takes over only the start it serves.
 
 The order among the entries admission may start is the policy's, a pure
 function over the snapshot that keeps its property tests, so the spec leaves

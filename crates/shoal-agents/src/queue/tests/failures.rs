@@ -3,8 +3,8 @@ use shoal_protocol::protocol::RetryStart;
 
 use super::*;
 
-/// Restoring a failed launch queues it again as it was, under its own
-/// entry, and the queue then starts it.
+/// Restoring a failed launch queues it again as it was, under a new entry,
+/// and the queue then starts it.
 #[tokio::test]
 async fn a_restored_failed_launch_queues_again_as_it_was() {
     let fixture = Fixture::new().await;
@@ -28,10 +28,10 @@ async fn a_restored_failed_launch_queues_again_as_it_was() {
         .await
         .unwrap();
 
-    assert_eq!(retried.id, entry.id);
+    assert_ne!(retried.id, entry.id);
     assert_eq!(retried.mode, Some("plan".into()));
     dispatch(&fixture).await;
-    let start = fixture.agents.queued_plan(&entry.id).await.unwrap().start;
+    let start = fixture.agents.queued_plan(&retried.id).await.unwrap().start;
     assert_eq!(start.launch.prompt.as_deref(), Some("Fix the login"));
     assert_eq!(start.launch.mode, Some("plan".into()));
 }
@@ -100,9 +100,86 @@ async fn a_failed_launch_restored_now_starts_at_once() {
         .await
         .unwrap();
 
+    assert_eq!(retried.state, QueueState::Starting);
+}
+
+/// The worker of a failed start that reports its failure after the launch
+/// was restored ends nothing: the restored launch starts under a new entry,
+/// which the queue's spec shows the late report ending otherwise.
+#[tokio::test]
+async fn a_late_failure_of_a_failed_start_leaves_its_restore_starting() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    let daemon = &*fixture.daemon;
+    let entry = add(&fixture, "work").await.entry.unwrap();
+    (fixture
+        .agents
+        .fail_queue_entry(daemon, &entry.id, "expired"))
+    .await
+    .unwrap();
+    let retried = (fixture.agents)
+        .retry_failed_launch(daemon, &entry.id, RetryStart::Now)
+        .await
+        .unwrap();
+
+    let late = "its launch never ran in the place Shoal opened for it";
+    (fixture.agents.fail_queue_entry(daemon, &entry.id, late))
+        .await
+        .unwrap();
+
+    assert!(
+        fixture
+            .agents
+            .queue_entry_starting(&retried.id)
+            .await
+            .unwrap()
+    );
+}
+
+/// An agent that registers while admission is held back returns its
+/// launch to its place under a new entry, so the refused worker's failure
+/// leaves the next start alone.
+#[tokio::test]
+async fn a_launch_refused_while_admission_is_held_waits_in_its_place_under_a_new_entry() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    let daemon = &*fixture.daemon;
+    let entry = add(&fixture, "work").await.entry.unwrap();
+    add(&fixture, "later").await;
+    fixture
+        .agents
+        .agent_queue
+        .pause(Some(crate::time::UnixTime::now()));
+
+    fixture
+        .agents
+        .reserve_queue_entry(&entry.id)
+        .await
+        .unwrap_err();
+
+    let waiting = queue(&fixture).await;
     assert_eq!(
-        (retried.id, retried.state),
-        (entry.id, QueueState::Starting)
+        waiting
+            .iter()
+            .map(|(name, ..)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["work", "later"]
+    );
+    assert!(!fixture.agents.queue_entry_present(&entry.id).await.unwrap());
+    fixture.agents.agent_queue.pause(None);
+    dispatch(&fixture).await;
+    let renewed = live(&fixture).await.remove(0);
+    assert_eq!(renewed.state, QueueState::Starting);
+    let late = "the agent queue starts this agent later";
+    (fixture.agents.fail_queue_entry(daemon, &entry.id, late))
+        .await
+        .unwrap();
+    assert!(
+        fixture
+            .agents
+            .queue_entry_starting(&renewed.id)
+            .await
+            .unwrap()
     );
 }
 
