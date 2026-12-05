@@ -87,8 +87,8 @@ fn a_request_every_release_reads_decodes_whatever_its_protocol() {
     );
 }
 
-/// A wrapper of the release before MessagePack reattaches in JSON, and its
-/// CLIs' requests are refused as of their protocol.
+/// A hub link of a release whose request this daemon cannot read opens in
+/// JSON, and is refused as of its protocol.
 #[test]
 fn a_request_in_json_reads_as_in_messagepack() {
     let frame = json!({"protocol": OLDER, "id": 7, "method": {"type": "past_method"}});

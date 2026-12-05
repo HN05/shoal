@@ -33,7 +33,6 @@ use crate::program_status::Reports;
 use crate::protocol;
 use crate::protocol::Body;
 use crate::protocol::Control;
-use crate::protocol::Encoding;
 use crate::protocol::Envelope;
 use crate::protocol::ErrorCode;
 use crate::protocol::ExecutionEvent;
@@ -159,20 +158,15 @@ pub async fn execute(
     if !delivered && registration::cancels_undelivered(&execution) {
         return registration::cancel(&agents, execution).await;
     }
-    let encoding = Encoding::MessagePack;
-    serve(
-        stream, encoding, &agents, &*daemon, execution, None, operation,
-    )
-    .await
+    serve(stream, &agents, &*daemon, execution, None, operation).await
 }
 
 /// Restore a wrapper's connection after a daemon restart, then serve it like
-/// any other, in the `encoding` it chose, sending it only the controls the
+/// any other, sending it only the controls the
 /// protocol its request's `envelope` names reads. A refusal tells the wrapper
 /// to stop its command.
 pub async fn reattach(
     mut stream: UnixStream,
-    encoding: Encoding,
     envelope: Envelope,
     agents: Arc<Agents>,
     daemon: Arc<dyn Daemon>,
@@ -198,7 +192,7 @@ pub async fn reattach(
         Err(error) => {
             let body = Body::error(ErrorCode::ExecutionFailed, format!("{error:#}"));
             let refusal = Response::new(envelope.id, body);
-            return encoding.write(&mut stream, &refusal).await;
+            return protocol::write(&mut stream, &refusal).await;
         }
     };
     // Only an agent's wrapper registers again, and no push runs one.
@@ -245,7 +239,6 @@ pub async fn reattach(
     };
     serve(
         stream,
-        encoding,
         &agents,
         &*daemon,
         execution,
@@ -265,7 +258,6 @@ pub async fn reattach(
 /// changes takes the guard again.
 async fn serve(
     stream: UnixStream,
-    encoding: Encoding,
     agents: &Agents,
     daemon: &dyn Daemon,
     mut execution: Connected,
@@ -275,13 +267,13 @@ async fn serve(
     let (reader, mut writer) = stream.into_split();
     let (events, mut incoming) = mpsc::channel(4);
     let mut readers = JoinSet::new();
-    readers.spawn(read_execution_events(reader, encoding, events));
+    readers.spawn(read_execution_events(reader, events));
     let mut unattachable = execution.connection.holds_updates().then_some(operation);
     let responded = match &response {
-        Some(response) => encoding.write(&mut writer, response).await,
+        Some(response) => protocol::write(&mut writer, response).await,
         None => Ok(()),
     };
-    let controls = Controls::new(writer, encoding);
+    let controls = Controls::new(writer);
     let result = match responded {
         Ok(()) => {
             let relaying = Relaying {
@@ -640,12 +632,11 @@ async fn restore_failed(
 /// a partially received execution event.
 async fn read_execution_events(
     reader: tokio::net::unix::OwnedReadHalf,
-    encoding: Encoding,
     events: mpsc::Sender<Result<ExecutionEvent>>,
 ) {
     let mut reader = tokio::io::BufReader::new(reader);
     loop {
-        let event = encoding.read::<ExecutionEvent>(&mut reader).await;
+        let event = protocol::read::<ExecutionEvent>(&mut reader).await;
         let failed = event.is_err();
         if events.send(event).await.is_err() || failed {
             break;

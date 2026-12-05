@@ -40,15 +40,12 @@ reply too large for one frame goes as pieces of its encoded bytes, marked the
 same way, such as a thread whose surfaces outgrew a frame. The reader joins the
 pieces and decodes them.
 
-A connection whose first byte is `{` speaks JSON, a line a frame, for its
-lifetime; no length up to 64 KiB starts with that byte. A member's hub link
-opens so over `shoal daemon connect`, since its opening is one every release
-reads, as [Hub](hub.md) says. The release before MessagePack also opened every
-connection so. Until #4639 removes that, the daemon serves such a connection
-only to reattach a wrapper, and refuses any other request on it as of its
-protocol, so that release's commands hand over to the installed binary. A
-client takes a reply in JSON as a daemon of an earlier release that speaks
-another protocol.
+A connection whose first byte is `{` opens with a line of JSON; no length up
+to 64 KiB starts with that byte. Only a member's hub link opens so, over
+`shoal daemon connect`, since its opening is one every release reads, as
+[Hub](hub.md) says. The daemon answers any other request that opens in JSON
+as unreadable. A client takes a reply in JSON as a daemon of an earlier
+release that speaks another protocol.
 
 ### Request limits
 

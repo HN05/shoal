@@ -121,7 +121,6 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
     let (client, server) = UnixStream::pair().unwrap();
     let reattached = tokio::spawn(reattach(
         server,
-        crate::protocol::Encoding::MessagePack,
         crate::protocol::Envelope {
             protocol: crate::protocol::VERSION,
             id: 7,

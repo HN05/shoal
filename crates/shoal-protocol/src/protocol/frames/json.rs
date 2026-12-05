@@ -1,6 +1,5 @@
 //! Frames as lines of JSON, which a member's hub link opens with and which
-//! the release before MessagePack wrote. Only the hub link's opening keeps
-//! this encoding after #4639.
+//! the release before MessagePack wrote.
 use anyhow::{Context as _, Result, ensure};
 use serde::{Serialize, de::DeserializeOwned};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
@@ -45,16 +44,6 @@ impl Encoding {
         stream.write_all(&bytes).await?;
         stream.flush().await?;
         Ok(())
-    }
-
-    pub async fn read<T: DeserializeOwned>(
-        self,
-        stream: &mut (impl AsyncRead + Unpin),
-    ) -> Result<T> {
-        match self {
-            Self::MessagePack => super::read(stream).await,
-            Self::Json => self.decode(&rest_of_line(stream, &[]).await?),
-        }
     }
 
     /// The value a frame's payload in this encoding holds.
