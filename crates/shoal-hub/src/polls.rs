@@ -87,8 +87,9 @@ impl Hub {
         tokio::spawn(async move {
             let served = async {
                 let following = hub.poll_relay.follow(&member);
-                for news in following.first {
-                    write_message(&mut out, &news).await?;
+                // Each read ages until it is written, behind those before it.
+                for relayed in following.first {
+                    write_message(&mut out, &relayed.written()).await?;
                 }
                 let mut changes = following.news;
                 loop {
@@ -139,8 +140,8 @@ impl Hub {
         shared.join(own.clone());
         let _leaving = Leaving(shared);
         let _left = LeavingRelay(&self.poll_relay, own.clone());
-        for news in following.first {
-            shared.take(news, UnixTime::now());
+        for relayed in following.first {
+            shared.take(relayed.written(), UnixTime::now());
         }
         let (mut changes, mut announced) = (following.news, shared.announcements());
         let mut reads = shared.reads_to_share();

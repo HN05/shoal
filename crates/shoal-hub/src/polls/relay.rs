@@ -20,12 +20,20 @@ pub(crate) struct Relay {
 }
 
 /// News the relay passes on, to one machine or to each that takes it,
-/// with when the relay sent it, which ages a read until it is written.
+/// with when the hub received it, which ages a read until it is written.
 #[derive(Clone)]
 pub(crate) struct Relayed {
     to: Option<MemberId>,
     news: PollNews,
-    sent: Instant,
+    received: Instant,
+}
+
+impl Relayed {
+    /// The news as it is written now, its read aged by the time since the
+    /// hub received it.
+    pub(crate) fn written(self) -> PollNews {
+        self.news.held(self.received.elapsed())
+    }
 }
 
 impl Default for Relay {
@@ -63,7 +71,7 @@ impl Kept {
 /// What a machine takes as it starts to follow the shared polls.
 pub(crate) struct Following {
     /// The news to send at once: the roster, then the latest reads it takes.
-    pub(crate) first: Vec<PollNews>,
+    pub(crate) first: Vec<Relayed>,
     /// The news from then on, which the follower takes as
     /// [`Relay::takes`] says.
     pub(crate) news: broadcast::Receiver<Relayed>,
@@ -78,14 +86,15 @@ impl Relay {
             return;
         }
         let before: Vec<String> = (state.latest_taken(&machine).iter())
-            .filter_map(read_url)
+            .filter_map(|relayed| read_url(&relayed.news))
             .collect();
         state.machines.insert(machine.clone(), report);
         state.forget_unfollowed();
         self.send(None, PollNews::Roster(state.roster()));
-        for news in state.latest_taken(&machine) {
-            if read_url(&news).is_some_and(|url| !before.contains(&url)) {
-                self.send(Some(machine.clone()), news);
+        for relayed in state.latest_taken(&machine) {
+            if read_url(&relayed.news).is_some_and(|url| !before.contains(&url)) {
+                // Without a follower, nobody misses the news.
+                let _ = self.news.send(relayed);
             }
         }
     }
@@ -130,7 +139,11 @@ impl Relay {
         // Subscribed under the lock, so no change falls between what it
         // reads now and what it follows.
         let news = self.news.subscribe();
-        let mut first = vec![PollNews::Roster(state.roster())];
+        let mut first = vec![Relayed {
+            to: Some(machine.clone()),
+            news: PollNews::Roster(state.roster()),
+            received: Instant::now(),
+        }];
         first.extend(state.latest_taken(machine));
         Following { first, news }
     }
@@ -140,13 +153,13 @@ impl Relay {
     pub(crate) fn taken(&self, machine: &MemberId, relayed: Relayed) -> Option<PollNews> {
         let addressed = relayed.to.as_ref().is_none_or(|to| to == machine);
         let takes = addressed && self.lock().takes(machine, &relayed.news);
-        takes.then(|| relayed.news.held(relayed.sent.elapsed()))
+        takes.then(|| relayed.written())
     }
 
     fn send(&self, to: Option<MemberId>, news: PollNews) {
-        let sent = Instant::now();
+        let received = Instant::now();
         // Without a follower, nobody misses the news.
-        let _ = self.news.send(Relayed { to, news, sent });
+        let _ = self.news.send(Relayed { to, news, received });
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -176,13 +189,17 @@ impl State {
     }
 
     /// The latest reads `machine` takes.
-    fn latest_taken(&self, machine: &MemberId) -> Vec<PollNews> {
+    fn latest_taken(&self, machine: &MemberId) -> Vec<Relayed> {
         (self.latest.values())
-            .map(|kept| PollNews::Read {
-                machine: kept.machine.clone(),
-                read: kept.read.clone().held(kept.received.elapsed()),
+            .map(|kept| Relayed {
+                to: Some(machine.clone()),
+                news: PollNews::Read {
+                    machine: kept.machine.clone(),
+                    read: kept.read.clone(),
+                },
+                received: kept.received,
             })
-            .filter(|news| self.takes(machine, news))
+            .filter(|relayed| self.takes(machine, &relayed.news))
             .collect()
     }
 

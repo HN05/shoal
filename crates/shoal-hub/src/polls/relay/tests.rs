@@ -54,23 +54,33 @@ fn reads_taken(
     taken
 }
 
+/// The news `machine` takes as it starts to follow, written now.
+fn first_news(relay: &Relay, machine_name: &str) -> Vec<PollNews> {
+    let first = relay.follow(&machine(machine_name)).first;
+    first.into_iter().map(Relayed::written).collect()
+}
+
 #[test]
 fn a_read_reaches_the_items_followers_and_its_forges_pollers_but_not_its_reader() {
     let relay = Relay::default();
     relay.report(machine("a"), follows(&[PR], &[]));
     relay.report(machine("b"), follows(&[], &["forge.example"]));
     relay.report(machine("c"), follows(&[], &["other.example"]));
-    let mut news = relay.follow(&machine("a")).news;
+    relay.report(machine("d"), follows(&[], &["forge.example"]));
+    let mut news = BTreeMap::new();
+    for name in ["a", "b", "c", "d"] {
+        news.insert(name, relay.follow(&machine(name)).news);
+    }
     relay.share(machine("b"), read(PR, whole()));
     let elsewhere = "https://forge.example/o/r/pulls/9";
     relay.share(machine("b"), read(elsewhere, whole()));
 
     let expected = vec![("b".to_owned(), PR.to_owned())];
-    let mut a = news.resubscribe();
-    let mut b = news.resubscribe();
-    assert_eq!(reads_taken(&relay, &machine("a"), &mut news), expected);
-    assert_eq!(reads_taken(&relay, &machine("b"), &mut b), vec![]);
-    assert_eq!(reads_taken(&relay, &machine("c"), &mut a), vec![]);
+    let mut taken = |name: &str| reads_taken(&relay, &machine(name), news.get_mut(name).unwrap());
+    assert_eq!(taken("a"), expected, "a follows the item");
+    assert_eq!(taken("b"), vec![], "b read it");
+    assert_eq!(taken("c"), vec![], "c polls another forge");
+    assert_eq!(taken("d"), expected, "d polls its forge");
 }
 
 #[test]
@@ -81,7 +91,7 @@ fn a_machine_that_starts_following_takes_the_latest_whole_reads_of_its_items() {
     relay.share(machine("a"), read(PR, ReadOutcome::Failed));
 
     relay.report(machine("b"), follows(&[], &[]));
-    let first = relay.follow(&machine("b")).first;
+    let first = relayfirst_news(&relay, "b");
     assert!(matches!(first.as_slice(), [PollNews::Roster(roster)] if roster.len() == 2));
 
     let mut news = relay.follow(&machine("b")).news;
@@ -99,10 +109,10 @@ fn a_machine_that_leaves_takes_its_items_latest_reads_with_it() {
     relay.report(machine("a"), follows(&[PR], &["forge.example"]));
     relay.share(machine("a"), read(PR, whole()));
     relay.leave(&machine("a"));
-    let first = relay.follow(&machine("a")).first;
+    let first = first_news(&relay, "a");
     assert!(matches!(first.as_slice(), [PollNews::Roster(roster)] if roster.is_empty()));
     relay.report(machine("a"), follows(&[PR], &[]));
-    let first = relay.follow(&machine("a")).first;
+    let first = first_news(&relay, "a");
     assert_eq!(first.len(), 1, "{first:?}");
 }
 
@@ -114,7 +124,8 @@ async fn a_latest_read_passed_on_later_is_aged_by_the_time_the_hub_kept_it() {
     tokio::time::advance(std::time::Duration::from_secs(20)).await;
 
     relay.report(machine("b"), follows(&[PR], &[]));
-    let ages: Vec<u64> = (relay.follow(&machine("b")).first.into_iter())
+    let ages: Vec<u64> = first_news(&relay, "b")
+        .into_iter()
         .filter_map(|news| match news {
             PollNews::Read { read, .. } => Some(read.age_millis),
             PollNews::Roster(_) => None,
@@ -135,7 +146,8 @@ async fn the_hub_keeps_the_read_that_began_last_whatever_order_they_came_in() {
     relay.share(machine("c"), crossed);
 
     relay.report(machine("d"), follows(&[PR], &[]));
-    let readers: Vec<String> = (relay.follow(&machine("d")).first.into_iter())
+    let readers: Vec<String> = first_news(&relay, "d")
+        .into_iter()
         .filter_map(|news| match news {
             PollNews::Read { machine, .. } => Some(machine.to_string()),
             PollNews::Roster(_) => None,
@@ -174,4 +186,21 @@ fn an_announcement_that_changes_nothing_of_its_reads_resends_none() {
         ),
     );
     assert_eq!(reads_taken(&relay, &machine("a"), &mut news), vec![]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_kept_read_ages_until_it_is_written_behind_the_ones_before_it() {
+    let relay = Relay::default();
+    relay.report(machine("a"), follows(&[PR], &["forge.example"]));
+    relay.share(machine("a"), read(PR, whole()));
+    relay.report(machine("b"), follows(&[PR], &[]));
+    let first = relay.follow(&machine("b")).first;
+    tokio::time::advance(std::time::Duration::from_secs(4)).await;
+    let ages: Vec<u64> = (first.into_iter().map(Relayed::written))
+        .filter_map(|news| match news {
+            PollNews::Read { read, .. } => Some(read.age_millis),
+            PollNews::Roster(_) => None,
+        })
+        .collect();
+    assert_eq!(ages, vec![4_000]);
 }
