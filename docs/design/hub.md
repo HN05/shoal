@@ -36,45 +36,126 @@ nothing:
   exchanges.
 - On every link, both sides sign a transcript of the other's nonce and an
   X25519 exchange. The exchange's keys then encrypt and authenticate each
-  numbered frame.
+  numbered record.
 - A joiner proves its pairing code by an HMAC of that transcript instead of
   sending it.
 
 So a proxy can neither pose as a side nor use a code. Nor can it read, change
-or replay a frame.
+or replay a record.
 
 The hub may refuse a link before it can seal a frame. That refusal arrives
 unauthenticated, so a member never takes it as final. A revocation counts only
 when it arrives sealed. A revocation never races an admission, as
 [Claims](#claims) says.
 
-A frame is a binary WebSocket message, or a length-prefixed frame on a byte
-stream, of at most 16 MiB. It holds a byte that says whether its message is
-compressed, then the message in MessagePack. A sealed frame encrypts both,
-with its tag after them, and wraps them in nothing else. Stream bytes go in it
-raw. Each frame's nonce holds a channel number beside its sequence number,
-counted per channel. Every frame uses channel 0, so that a later carrier can
-give each stream a channel of its own without another break.
-
 The link's opening, and a refusal the hub sends before it seals its side,
 stay JSON, as a text message or a line. They are the only messages two
 releases must both read, and a refusal's version drives a member's update. A
-refusal sent once the hub sealed its side goes sealed, as every other frame
-does.
+refusal sent once the hub sealed its side goes sealed, as the rest of the
+handshake does.
+
+### Layers
+
+From the bottom up, the link has four layers:
+
+1. **The carrier**: a WebSocket, or the byte stream of
+   [`shoal daemon connect`](#joining-through-a-command) with each frame its
+   length, then its bytes. The handshake runs on it as frames of its own.
+2. **Sealed records.** After the handshake, the carrier carries a sealed byte
+   stream: records of at most 64 KiB, each a binary WebSocket message or a
+   length-prefixed frame, encrypted with its tag after it. Each record's nonce
+   holds a channel number beside its sequence number, counted per channel.
+   Every record uses channel 0.
+3. **yamux**, the multiplexer libp2p uses, over the sealed byte stream. Its
+   headers, such as stream IDs, resets and window updates, are sealed too, so
+   whoever ends TLS can neither read nor change them.
+4. **Shoal's frames inside each yamux stream.**
+
+A change to the handshake or the record cipher, such as Noise, works beneath
+yamux and leaves the layers above it alone. A QUIC carrier would have no
+yamux: it would seal each QUIC stream itself, with the stream in the nonce's
+channel, and offer the same streams.
+
+One task per link drives yamux. It never waits on the rest of Shoal, since
+every stream stalls while it does, so the streams it accepts wait in a queue
+of their own. The rest of Shoal opens and accepts streams through a handle
+that names nothing of yamux, which another carrier can serve too. The hub
+runs yamux as its server, a member as its client.
+
+Each side opens at most 1,024 streams at once. A call past that waits for a
+slot within its timeout, and does not fail. yamux keeps at most 4,096 streams
+on each side, and ends the connection when the other side opens past that.
+The two sides' counts lag each other while closes cross, so it is twice what
+both sides open together. The connection's receive window is 1 GiB, the
+least yamux allows for that many streams. A stream's window starts at 256
+KiB and grows as its reader keeps up. yamux sends at most 16 KiB of a stream
+at once, so a terminal's frames interleave with a large transfer.
+
+### Calls and streams
+
+Each call opens a yamux stream of its own, which its caller opens. The
+caller writes the call, and the answerer the reply. A streaming call's bytes
+follow its reply on the same stream, and a duplex call's bytes from the
+caller follow the call. So the side that reads a stream opens it, and the
+hub and members both open streams.
+
+Inside a stream, each frame is its length, a byte that says what it is and
+whether it is compressed, then its bytes. A frame is a message, a call or a
+reply in MessagePack; a chunk of a stream's bytes; or the end of what one
+side writes, with the error when it failed partway.
+
+- A message holds at most 256 MiB. A reader checks a frame's length before it
+  reads the frame, and bounds decompression by the same limit. A sender
+  refuses a larger message before it opens the stream.
+- A chunk holds at most 64 KiB, before and after decompression.
+- A reader takes a stream that ends without its end frame, as a yamux reset
+  ends it, as failed. A reader that stops reading drops its stream. On a
+  duplex stream, while its own side's writer keeps the stream open, it reads
+  on and drops what comes until the end, so the other writer never waits on
+  it.
+- A writer that stops before its end ends what it writes as failed, so the
+  other direction of a duplex stream, which keeps the stream open, never
+  leaves its reader waiting. When that end, or a reply, cannot go within 90
+  seconds, or a frame or the end went only partway, the writer resets the
+  stream.
+- A connection error ends every open stream with that error, and fails a
+  call that waits for a slot.
+
+An answer that holds a daemon operation keeps it until its reply, or the end
+of the stream that answers the call, went and the caller dropped the stream,
+for at most 90 seconds in all. So an update never exits between a change and
+the reply that reports it.
+
+The hub relays a stream by reading the call from one member's stream,
+opening a stream to the other member and writing the call there. It then
+copies the reply and every later frame between them without decoding the
+chunks. The two streams' windows hold each writer to what its reader takes.
+A relay ends once the caller leaves, a duplex caller as soon as it ended what
+it sends and dropped the stream.
+
+The link runs yamux over one TCP connection. A dropped link still ends every
+stream, and a lost packet still stalls them all.
+
+### Silence
+
+Each side calls a ping, on a stream of its own, every 30 seconds. Any record
+counts as hearing from the other side, so a link busy with a large transfer
+never looks silent. A side that hears nothing for 90 seconds ends the link as
+lost, which ends every open stream.
 
 ### Compression
 
 The link compresses before it seals, since sealed bytes do not compress: a
-tunnel or WebSocket compression would shrink nothing. Each frame goes alone
-through zstd, against a dictionary built into the binary. Both sides run the
+tunnel or WebSocket compression would shrink nothing. Each message and each
+chunk goes alone through zstd, against a dictionary built into the binary,
+never as one zstd stream across a yamux stream. Both sides run the
 same release, so their dictionaries match. The tests' own link messages train
 the dictionary; a stale one only compresses less.
 
 - A message goes at level 3.
-- A stream's chunk goes at level 1, so that a stream keeps its pace. Its data
+- A stream's chunk goes at level 1, so that a stream keeps its pace. Its
   frame says whether the chunk is compressed, so the hub relays the chunk as
-  it came and only seals it again. A stream's credit counts the chunk's bytes
-  as they cross the link.
+  it came and only seals it again.
 - Fewer than 256 bytes, or bytes that compress to no fewer, go as they are.
 
 The local socket compresses nothing.
@@ -82,8 +163,8 @@ The local socket compresses nothing.
 Compression before encryption can leak a secret through the length of what it
 produces, to someone who adds text beside the secret and watches the lengths.
 The link compresses every message type and excludes none, which is safe
-because each frame compresses alone against a public dictionary. A frame's
-length can leak a secret only to text in the same frame. A message that
+because each message and chunk compresses alone against a public dictionary.
+Its length can leak a secret only to text in the same message or chunk. A message that
 carries a secret, such as a fetched setting value, carries nothing an outsider
 wrote.
 
@@ -98,8 +179,6 @@ message without a schema.
   open enums break the rule that a closed set rejects unknown values.
 - gRPC and HTTP/2 fit neither one long connection nor a hub that calls its
   members as they call it.
-- QUIC would give each stream a channel of its own, but it runs over UDP,
-  which tunnels do not carry.
 
 ### Joining through a command
 
@@ -430,11 +509,9 @@ A request whose answer goes on, such as following an agent's session, comes
 back on a byte stream as the owning daemon writes it. It fails at once while
 that machine is offline.
 
-Streams run on each link beside its calls, many at once. The side that reads
-a stream opens it. Each stream holds its writer to the credit its reader
-granted as it took what came. So a reader that stalls holds up neither the
-calls nor the other streams. The hub relays a stream from one link to the
-other the same way.
+Streams run on each link beside its calls, many at once, each on the yamux
+stream of the call it answers, as [Calls and streams](#calls-and-streams)
+says. A reader that stalls holds up neither the calls nor the other streams.
 
 Following a session sends the bytes of the files where the agent's tool keeps
 them, unread: from where the app asks, such as the offsets it holds or a file's
