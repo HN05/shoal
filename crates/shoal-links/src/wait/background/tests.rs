@@ -186,9 +186,9 @@ fn a_watch_start_leaves_a_pr_merged_before_its_link_to_the_first_background_read
     let tx = &shoal_store::test_support::write(&mut db).unwrap();
     seeds::ready_workspace(tx, "repo", fix().as_str(), "fix").unwrap();
     let merged = pr().with_state(Some(SnapshotState::Merged));
-    start_baseline(tx, &fix(), PR, &merged).unwrap();
+    assert!(!start_baseline(tx, &fix(), PR, &merged).unwrap());
     assert!(observed_item(tx, &fix(), PR).unwrap().is_none());
-    start_baseline(tx, &fix(), PR, &pr()).unwrap();
+    assert!(start_baseline(tx, &fix(), PR, &pr()).unwrap());
     let baseline = observed_item(tx, &fix(), PR).unwrap();
     assert_eq!(
         baseline.and_then(|baseline| baseline.state()),

@@ -126,13 +126,15 @@ impl Links {
             merges: self.merge_target(daemon, id, &reads).await?,
         };
         let (owned, records) = (id.to_owned(), self.records.clone());
-        let (urls, follow_ups) = self
+        let (started, follow_ups) = self
             .store
             .write(move |tx| start_followed(&*records, tx, &owned, reads, &starting))
             .await?;
         self.follow_up(daemon, follow_ups).await;
-        (self.observed).note(id, Record::Cursor, urls.iter(), recorded_at);
-        self.watch_starts().started(id, urls, began);
+        let observed = &self.observed;
+        observed.note(id, Record::Cursor, started.watches.iter(), recorded_at);
+        observed.note(id, Record::Baseline, started.baselines.iter(), recorded_at);
+        self.watch_starts().started(id, started.watches, began);
         Ok(())
     }
 }
@@ -155,17 +157,19 @@ fn start_followed(
     id: &SpaceId,
     reads: Vec<(String, Snapshot)>,
     starting: &Starting,
-) -> Result<(Vec<String>, FollowUps)> {
+) -> Result<(Started, FollowUps)> {
     // A workspace links its issue while it is set up.
     records.spaces().ensure_accepts_links(tx, id)?;
-    let (mut started, mut queued) = (Vec::new(), false);
+    let (mut started, mut queued) = (Started::default(), false);
     for (url, snapshot) in reads {
         if !follows(tx, id, &url)? {
             continue;
         }
         // Before the skip: a watch of the item before it was linked, such
         // as an explicit one, read it without starting the baseline.
-        super::background::start_baseline(tx, id, &url, &snapshot)?;
+        if super::background::start_baseline(tx, id, &url, &snapshot)? {
+            started.baselines.push(url.clone());
+        }
         let mut record = cursor_record(tx, id, &url)?.unwrap_or_default();
         if matches!(starting.start, Start::Unread) && record.has_read() {
             continue;
@@ -180,9 +184,18 @@ fn start_followed(
         }
         save_cursor_record(tx, id, &url, &record)?;
         queued |= !record.pending.is_empty();
-        started.push(url);
+        started.watches.push(url);
     }
     Ok((started, FollowUps::wake_if(queued, Wake::ItemUpdates)))
+}
+
+/// What a read that starts a space's watches started.
+#[derive(Debug, Default)]
+struct Started {
+    /// The URLs of the items whose watches it started.
+    watches: Vec<String>,
+    /// The URLs of the items whose background baselines it established.
+    baselines: Vec<String>,
 }
 
 /// Whether Shoal is changing the assignees, dependencies or blocker

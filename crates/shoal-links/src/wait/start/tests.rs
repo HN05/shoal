@@ -398,7 +398,12 @@ fn a_skipped_start_of_an_item_watched_before_its_link_starts_its_baseline() {
     let records = StandInRecords::default();
     let reads = vec![(url.clone(), open)];
     let (started, _) = start_followed(&records, tx, &id, reads, &starting).unwrap();
-    assert!(started.is_empty(), "{started:?}");
+    assert!(started.watches.is_empty(), "{started:?}");
+    assert_eq!(
+        started.baselines,
+        std::slice::from_ref(&url),
+        "its baseline is guarded"
+    );
     let baseline = crate::wait::followed::observed_item(tx, &id, &url).unwrap();
     assert_eq!(
         baseline.and_then(|baseline| baseline.state()),
