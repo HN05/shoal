@@ -151,7 +151,8 @@ impl Hub {
             }
             Call::ReportPolls { report } => {
                 ensure_machine(member)?;
-                self.poll_relay.report(member.id.clone(), report);
+                let linked = || self.links.connected().contains(&member.id);
+                (self.poll_relay).report_while(member.id.clone(), report, linked);
                 Reply::Delivered
             }
             Call::SharePoll { read } => {

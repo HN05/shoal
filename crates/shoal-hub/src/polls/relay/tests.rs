@@ -212,3 +212,15 @@ async fn a_kept_read_ages_until_it_is_written_behind_the_ones_before_it() {
         .collect();
     assert_eq!(ages, vec![4_000]);
 }
+
+#[test]
+fn an_announcement_that_comes_after_its_link_closed_is_dropped() {
+    let relay = Relay::default();
+    relay.report(machine("a"), follows(&[PR], &[]));
+    relay.report_while(machine("b"), follows(&[], &["forge.example"]), || false);
+    let roster = first_news(&relay, "a");
+    assert!(
+        matches!(roster.as_slice(), [PollNews::Roster(roster)] if roster.len() == 1),
+        "{roster:?}"
+    );
+}

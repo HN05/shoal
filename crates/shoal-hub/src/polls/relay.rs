@@ -81,8 +81,21 @@ impl Relay {
     /// Take `report` as what `machine` announces now, and pass it the
     /// latest reads of the items it newly follows or polls.
     pub(crate) fn report(&self, machine: MemberId, report: PollsReport) {
+        self.report_while(machine, report, || true);
+    }
+
+    /// Take `report` as [`Self::report`] does while `linked` says the
+    /// machine's link is still open. It asks under the relay's lock, and a
+    /// link's teardown closes the link before it leaves the relay, so an
+    /// announcement that comes late cannot bring back a machine that left.
+    pub(crate) fn report_while(
+        &self,
+        machine: MemberId,
+        report: PollsReport,
+        linked: impl FnOnce() -> bool,
+    ) {
         let mut state = self.lock();
-        if state.machines.get(&machine) == Some(&report) {
+        if state.machines.get(&machine) == Some(&report) || !linked() {
             return;
         }
         let before: Vec<String> = (state.latest_taken(&machine).iter())
