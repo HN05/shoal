@@ -59,13 +59,6 @@ pub(super) fn settle(step: Step, start: Option<PooledStart>) -> Settle {
     }
 }
 
-/// Whether a claim at its first step, whose start stands here as `start`,
-/// was cut off before its launch was queued: its space stands without a
-/// launch or an agent, or does not stand yet.
-pub(super) fn cut_off(start: Option<PooledStart>) -> bool {
-    matches!(start, None | Some(PooledStart::Unqueued))
-}
-
 /// What the space above the pooled start of space `number` named `name`
 /// hears once a hold, a done mark or a space below kept its space, which a
 /// crash cut off before its launch was queued: nothing starts its agent but

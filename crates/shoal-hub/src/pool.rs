@@ -192,23 +192,14 @@ impl Hub {
         }
     }
 
-    /// The spaces of the pooled starts this machine claimed whose recording
-    /// a crash cut off before their launch was queued, which recovery
-    /// records again from the hub's grant: no package or hand-over takes
-    /// them. A claim whose launch or agent stands was recorded whole, and
-    /// its space is this machine's like any other.
-    pub(crate) async fn recording_here(&self, daemon: &dyn Daemon) -> HashSet<SpaceId> {
-        let recording = async {
-            let mut cut_off = HashSet::new();
-            for space in self.store.read(claims::recording).await? {
-                let start = daemon.queue().pooled_start(&space).await?;
-                if decide::cut_off(start) {
-                    cut_off.insert(space);
-                }
-            }
-            anyhow::Ok(cut_off)
-        };
-        recording.await.unwrap_or_else(|error| {
+    /// The spaces of the pooled starts this machine claimed that it has yet
+    /// to record whole, whose recording a crash may have cut off and which
+    /// recovery records again from the hub's grant: no package or hand-over
+    /// takes them, since that grant would start them here again. A claim it
+    /// recorded is this machine's like any other space.
+    pub(crate) async fn recording_here(&self) -> HashSet<SpaceId> {
+        let recording = self.store.read(claims::recording).await;
+        recording.unwrap_or_else(|error| {
             crate::log!("hub: could not read this machine's pooled claims: {error:#}");
             HashSet::new()
         })

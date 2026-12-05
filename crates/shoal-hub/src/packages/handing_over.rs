@@ -83,8 +83,8 @@ impl Hub {
                 return Some(Vec::new());
             }
         };
-        // Recovery records a cut-off claim again from the hub's grant.
-        let recording = self.recording_here(daemon).await;
+        // Recovery records a claim cut off before its record ended again.
+        let recording = self.recording_here().await;
         let went = self.went_spaces().await;
         let spaces: Vec<Space> = (spaces.into_iter())
             .filter(|space| {

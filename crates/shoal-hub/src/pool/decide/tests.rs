@@ -195,14 +195,3 @@ fn the_hub_holds_the_grants_it_lists() {
     assert!(grants.hold(&listed));
     assert!(!grants.hold(&other), "a grant the hub dropped");
 }
-
-/// A claim at its first step whose launch or agent stands was recorded
-/// whole, though a crash came before its claim said so.
-#[test]
-fn a_claim_is_cut_off_only_without_a_launch_or_agent() {
-    use super::cut_off;
-    assert!(cut_off(None));
-    assert!(cut_off(Some(PooledStart::Unqueued)));
-    assert!(!cut_off(Some(PooledStart::Queued)));
-    assert!(!cut_off(Some(PooledStart::Started)));
-}
