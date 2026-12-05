@@ -123,6 +123,15 @@ pub enum ThreadMethod {
     ShowThread {
         thread: ThreadNumber,
     },
+    /// The post whose surface the caller's answer in the thread takes:
+    /// the latest surface across from the side the caller posts on.
+    AnsweredOffer {
+        thread: ThreadNumber,
+        /// The space a process without a token runs in, which answers as
+        /// it, as a post's `from` does.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<SpaceSelector>,
+    },
     /// Deliver the thread's new posts to the space's agent.
     LinkThread {
         space: SpaceSelector,
@@ -183,6 +192,7 @@ impl ThreadMethod {
             | Self::ResolveThread { .. }
             | Self::ListThreads { .. }
             | Self::ShowThread { .. }
+            | Self::AnsweredOffer { .. }
             | Self::LinkThread { .. }
             | Self::UnlinkThread { .. }
             | Self::SwitchThread { .. }
@@ -196,7 +206,10 @@ impl ThreadMethod {
 impl ThreadMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ListThreads { .. } | Self::ShowThread { .. } | Self::CurrentThread { .. } => true,
+            Self::ListThreads { .. }
+            | Self::ShowThread { .. }
+            | Self::AnsweredOffer { .. }
+            | Self::CurrentThread { .. } => true,
             Self::OpenThread { .. }
             | Self::OpenComment { .. }
             | Self::CloseOpened { .. }
@@ -219,6 +232,7 @@ impl ThreadMethod {
         match self {
             Self::ListThreads { .. }
             | Self::ShowThread { .. }
+            | Self::AnsweredOffer { .. }
             | Self::CurrentThread { .. }
             | Self::AwaitPost { .. } => true,
             Self::OpenThread { .. }
@@ -254,6 +268,7 @@ impl ThreadMethod {
             | Self::ResolveThread { .. }
             | Self::ListThreads { .. }
             | Self::ShowThread { .. }
+            | Self::AnsweredOffer { .. }
             | Self::LinkThread { .. }
             | Self::UnlinkThread { .. }
             | Self::SwitchThread { .. }
@@ -274,7 +289,8 @@ impl ThreadMethod {
             Self::Post { thread, .. }
             | Self::ForwardThread { thread, .. }
             | Self::ResolveThread { thread, .. }
-            | Self::ShowThread { thread } => thread.full().map(Target::Item),
+            | Self::ShowThread { thread }
+            | Self::AnsweredOffer { thread, .. } => thread.full().map(Target::Item),
             Self::OpenComment { workspace, .. } => Some(Target::Space(workspace)),
             // The machine that keeps them is the one asked.
             Self::CloseOpened { .. } | Self::ReopenOpened { .. } => None,

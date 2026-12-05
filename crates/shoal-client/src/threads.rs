@@ -8,7 +8,7 @@ use shoal_protocol::{
     protocol::ThreadMethod,
     space_names::SpaceSelector,
     threads::{
-        Answer, Listing, NewPost, Resolving, Thread, ThreadKind, ThreadNumber, ThreadOpening,
+        Answer, Listing, NewPost, Post, Resolving, Thread, ThreadKind, ThreadNumber, ThreadOpening,
         ThreadState,
     },
 };
@@ -151,6 +151,18 @@ pub async fn for_user(daemon: &impl Daemon) -> Result<Listing> {
 
 pub async fn show(daemon: &impl Daemon, thread: ThreadNumber) -> Result<Thread> {
     Ok(*request::<Box<Thread>>(daemon, ThreadMethod::ShowThread { thread }).await?)
+}
+
+/// The post whose surface the caller's answer in `thread` takes, as the
+/// space `from` answers when the caller carries no token.
+pub async fn answered_offer(
+    daemon: &impl Daemon,
+    thread: ThreadNumber,
+    from: Option<SpaceSelector>,
+) -> Result<Option<Post>> {
+    let method = ThreadMethod::AnsweredOffer { thread, from };
+    let offer = request::<Option<Box<Post>>>(daemon, method);
+    Ok(offer.await?.map(|post| *post))
 }
 
 /// Deliver the new posts of the thread `thread` to `space`.

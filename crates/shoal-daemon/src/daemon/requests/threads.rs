@@ -152,6 +152,16 @@ pub(super) async fn handle(
                 .thread(&**manager, caller, number)
                 .await?,
         ),
+        ThreadMethod::AnsweredOffer {
+            thread: number,
+            from,
+        } => {
+            let acting = acting(manager, caller, from).await?;
+            let offer = manager
+                .coordination
+                .answered_offer(&**manager, &acting, number);
+            Body::ThreadOffer(offer.await?.map(Box::new))
+        }
         ThreadMethod::SwitchThread {
             space,
             thread: number,
@@ -229,6 +239,7 @@ fn writes_review(method: &ThreadMethod) -> bool {
         | ThreadMethod::ResolveThread { .. }
         | ThreadMethod::ListThreads { .. }
         | ThreadMethod::ShowThread { .. }
+        | ThreadMethod::AnsweredOffer { .. }
         | ThreadMethod::LinkThread { .. }
         | ThreadMethod::UnlinkThread { .. }
         | ThreadMethod::SwitchThread { .. }
@@ -279,6 +290,7 @@ async fn write_review(
         | ThreadMethod::ResolveThread { .. }
         | ThreadMethod::ListThreads { .. }
         | ThreadMethod::ShowThread { .. }
+        | ThreadMethod::AnsweredOffer { .. }
         | ThreadMethod::LinkThread { .. }
         | ThreadMethod::UnlinkThread { .. }
         | ThreadMethod::SwitchThread { .. }
@@ -310,6 +322,7 @@ impl Checked for ThreadMethod {
             | Self::ForwardThread { .. }
             | Self::ResolveThread { .. }
             | Self::ShowThread { .. }
+            | Self::AnsweredOffer { .. }
             | Self::CloseOpened { .. }
             | Self::ReopenOpened { .. } => None,
         }
@@ -331,7 +344,8 @@ impl Scoped for ThreadMethod {
         if let ThreadMethod::OpenThread { from, .. }
         | ThreadMethod::Post { from, .. }
         | ThreadMethod::ForwardThread { from, .. }
-        | ThreadMethod::ResolveThread { from, .. } = self
+        | ThreadMethod::ResolveThread { from, .. }
+        | ThreadMethod::AnsweredOffer { from, .. } = self
         {
             *from = None;
         }
@@ -363,7 +377,8 @@ impl Scoped for ThreadMethod {
             ThreadMethod::Post { .. }
             | ThreadMethod::AwaitPost { .. }
             | ThreadMethod::ResolveThread { .. }
-            | ThreadMethod::ShowThread { .. } => None,
+            | ThreadMethod::ShowThread { .. }
+            | ThreadMethod::AnsweredOffer { .. } => None,
             // Only another machine's daemon sends them, as the user.
             ThreadMethod::CloseOpened { .. } | ThreadMethod::ReopenOpened { .. } => {
                 bail!(

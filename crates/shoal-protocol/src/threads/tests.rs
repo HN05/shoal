@@ -154,6 +154,33 @@ fn a_reply_to_the_user_s_thread_waits_for_the_user() {
 }
 
 #[test]
+fn an_answer_takes_the_latest_surface_across_from_its_side() {
+    let asking = |id, side| Post {
+        post: NewPost {
+            ui: Some(crate::surfaces::Surface::choices(
+                &["Yes".into()],
+                None,
+                None,
+            )),
+            ..NewPost::default()
+        },
+        ..post(id, side)
+    };
+    let asked = thread(
+        Sender::Space,
+        Holder::User,
+        vec![
+            asking(1, Side::Opener),
+            asking(2, Side::Opener),
+            post(3, Side::Holder),
+        ],
+    );
+    let offer = |side| asked.offer_to(side).map(|post| post.id);
+    assert_eq!(offer(Side::Holder), Some(2));
+    assert_eq!(offer(Side::Opener), None);
+}
+
+#[test]
 fn a_resolved_thread_waits_for_nobody() {
     let mut resolved = thread(Sender::Space, Holder::User, vec![post(1, Side::Opener)]);
     resolved.resolution = Some(Resolution {

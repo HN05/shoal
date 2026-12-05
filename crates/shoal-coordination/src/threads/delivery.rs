@@ -251,7 +251,7 @@ impl Texts {
             agent.push_str(&indented(thread.shown_lines(post)));
             agent.push_str(&code_lines(post, reader.as_ref()));
         }
-        let answered = thread.surface_from(side.other());
+        let answered = thread.offer_to(side);
         let actions = answered.map_or_else(Vec::new, |post| thread.action_lines(post));
         let tail = format!("\n{}", hint(thread, side));
         Self {

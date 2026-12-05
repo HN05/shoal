@@ -838,6 +838,26 @@ async fn an_answer_takes_an_action_of_the_other_side_s_latest_surface() {
 }
 
 #[tokio::test]
+async fn the_offer_a_caller_answers_is_the_other_side_s_latest_surface() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let (child, parent) = (caller(&tree.child), caller(&tree.parent));
+    let thread = open(fixture, &child, None).await;
+    let asking = asking("Which database?", &["Postgres", "SQLite"], None);
+    let asked = post_as(fixture, &thread, &child, asking).await.unwrap();
+    let asked = asked.last_post().unwrap().id;
+    let offer = |caller| {
+        let offer = fixture
+            .coordination
+            .answered_offer(&**fixture, caller, full(&thread));
+        async { offer.await.unwrap().map(|post| post.id) }
+    };
+    assert_eq!(offer(&parent).await, Some(asked));
+    // The opener's own surface is no offer to it.
+    assert_eq!(offer(&child).await, None);
+}
+
+#[tokio::test]
 async fn a_space_that_linked_a_thread_receives_its_new_posts() {
     let tree = tree().await;
     let fixture = &tree.fixture;

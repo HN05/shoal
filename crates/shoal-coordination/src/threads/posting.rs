@@ -109,7 +109,7 @@ fn answered(thread: &Thread, side: Side, answer: Answer) -> Result<(Answer, Stri
 /// names, when it names one.
 fn current_offer(thread: &Thread, side: Side, answered: Option<i64>) -> Result<&Post> {
     let other = thread.party(side.other());
-    let offer = (thread.surface_from(side.other())).with_context(|| {
+    let offer = (thread.offer_to(side)).with_context(|| {
         format!(
             "thread {} has no surface from {other} to answer",
             thread.number

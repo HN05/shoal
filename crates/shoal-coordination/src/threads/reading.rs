@@ -8,7 +8,7 @@ use anyhow::{Context as _, Result, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     space_names::SpaceSelector,
-    threads::{Listing, MAX_THREAD_BYTES, Thread, ThreadNumber, ThreadState},
+    threads::{Listing, MAX_THREAD_BYTES, Post, Thread, ThreadNumber, ThreadState},
 };
 use shoal_store::among::Among;
 
@@ -102,6 +102,20 @@ impl Coordination {
         self.follow_code(daemon, std::slice::from_mut(&mut thread))
             .await;
         Ok(thread)
+    }
+
+    /// The post whose surface `caller`'s answer in the thread `number`
+    /// takes; none for a participant, or while the other side posted no
+    /// surface.
+    pub async fn answered_offer(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        number: ThreadNumber,
+    ) -> Result<Option<Post>> {
+        let thread = self.readable_thread(daemon, caller, number).await?;
+        let side = self.posting_side(daemon, caller, &thread).await?;
+        Ok(side.and_then(|side| thread.offer_to(side)).cloned())
     }
 
     /// The thread whose record's ID is `id`, while it exists.
