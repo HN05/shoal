@@ -1,6 +1,9 @@
 use super::*;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_schedule::{priority::Priority, rank::Tier};
+use shoal_schedule::{
+    priority::Priority,
+    rank::{First, Tier},
+};
 
 const GIB: u64 = 1 << 30;
 
@@ -45,6 +48,7 @@ fn place(name: &str) -> Option<Place> {
         name: name.into(),
         priority: Priority::default(),
         tier: Tier::New,
+        first: None,
     })
 }
 
@@ -726,6 +730,54 @@ fn nothing_starts_ahead_of_a_higher_ranked_band_waiting_for_memory() {
         [
             ("agent".into(), memory(2 * GIB)),
             ("pr-job".into(), behind("agent")),
+        ]
+    );
+}
+
+#[test]
+fn a_seed_build_waiting_for_memory_holds_back_every_band_only_once_it_waited_its_limit() {
+    let limits = Limits {
+        measured: free(GIB),
+        ..one_gib_left()
+    };
+    let queue = |waited| {
+        let mut seed = command("seed", 4 * GIB);
+        seed.place = Some(Place {
+            first: Some(First::SeedBuild),
+            ..seed.place.unwrap()
+        });
+        seed.waited_for_memory = waited;
+        let mut urgent = job("pr-job", GIB / 2);
+        urgent.place = Some(Place {
+            priority: Priority::URGENT,
+            tier: Tier::Finishing,
+            ..urgent.place.unwrap()
+        });
+        [seed, urgent]
+    };
+    let backfilled = admit(
+        &[],
+        &queue(BACKFILL_FOR - Duration::from_secs(1)),
+        &limits,
+        false,
+    );
+    assert_eq!(backfilled, ["pr-job"]);
+    assert_eq!(
+        held(&[], &queue(BACKFILL_FOR), &limits),
+        [
+            (
+                "pr-job".into(),
+                HeldBy::MemoryKept {
+                    behind: "seed".into()
+                }
+            ),
+            (
+                "seed".into(),
+                HeldBy::Memory {
+                    needed: 4 * GIB,
+                    left: GIB
+                }
+            ),
         ]
     );
 }

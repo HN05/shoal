@@ -143,6 +143,10 @@ not, so the machine stays busy. Once the waiting entry has waited 15 minutes,
 nothing it outranks starts until it fits. A large start is thus not passed over
 for good. The wait is a fixed value.
 
+A seed build, which goes ahead of every priority, keeps memory from every
+band as from its own: only once it has waited 15 minutes. Holding everything
+back at once would leave the machine idle for each build.
+
 ## Upstream limits
 
 A proxied agent may find its tool's upstream rate-limited or out of quota. The
@@ -280,10 +284,25 @@ limit as well. A build writes much of what it uses to disk.
 
 ### Waiting commands
 
-A waiting command is a queue entry ranked with its workspace. A seed build
-ranks at the lowest priority, since new workspaces only start faster for it.
-Its entry names its [task space](spaces.md#task-spaces), whose priority it
-never takes.
+A waiting command is a queue entry ranked with its workspace.
+
+A seed build goes ahead of every entry of every priority, `urgent` included.
+CI jobs and every workspace prepared after it start from the seed, and each
+would otherwise rebuild what the seed builds once. A seed that falls behind
+the default branch thus costs every job.
+
+It goes first by its kind, not by a priority value. A priority would tie with
+`urgent` work, and show as a priority nobody gave it. Several waiting seed
+builds, of different repositories, go in arrival order. Its entry names its
+[task space](spaces.md#task-spaces), whose priority it never takes.
+
+Its wait stays bounded. Work that fits starts ahead of a seed build waiting
+for memory, as within one priority and tier, until the build has waited 15
+minutes, as [Memory kept for higher-ranked
+work](#memory-kept-for-higher-ranked-work) says. Then nothing starts that it
+outranks, and once no job, command or seed build runs, it starts whatever its
+estimate. It thus starts within about one job's duration. On a small machine
+its estimate fills memory, so agents' commands wait while it builds.
 
 The wrapper holds the admission over a connection of its own, separate from
 its execution's, so a long wait holds back no daemon update. After a daemon

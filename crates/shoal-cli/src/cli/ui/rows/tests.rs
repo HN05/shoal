@@ -108,6 +108,7 @@ fn queue_status_names_the_work_a_launch_waits_for() {
             dependency: Dependency::Blocked,
         }),
         shared_areas: Vec::new(),
+        first: None,
     });
     assert_eq!(
         queue_status_cell(&entry).0,
@@ -137,6 +138,12 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         queue_status_cell(&entry)
             .0
             .ends_with("(from 12, blocked on this), sharing area/daemon: 12, 15; area/cli: 3"),
+    );
+    let mut seed = entry.clone();
+    seed.rank.as_mut().unwrap().first = Some(First::SeedBuild);
+    assert_eq!(
+        queue_status_cell(&seed).0,
+        "queued, position 2, ahead of every priority, as a seed build"
     );
     entry.rank = None;
     entry.held_by = Some(HeldBy::Memory {

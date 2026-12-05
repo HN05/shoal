@@ -439,6 +439,7 @@ impl Agents {
                         name: ranked.name,
                         priority: ranked.rank.priority,
                         tier: ranked.rank.tier,
+                        first: ranked.rank.first,
                     };
                     (ranked.id, (index, place))
                 })

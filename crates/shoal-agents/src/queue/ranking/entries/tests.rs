@@ -60,6 +60,30 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
     );
 }
 
+#[test]
+fn a_seed_build_is_marked_as_one_and_takes_no_priority() {
+    let waiting = |work| WaitingOneShot {
+        id: String::from("oneshot:0").into(),
+        repository: "repo".into(),
+        serving: None,
+        work,
+        requested_at: UnixTime::from_seconds(10),
+        after_stop: false,
+    };
+    let seed = waiting(OneShotWork::Measured(crate::queue::state::Measured {
+        kind: MeasuredKind::SeedBuild("task".into()),
+        expected: 0,
+    }));
+    let (_, entry) = oneshot(&seed);
+    assert!(matches!(entry.work, Work::SeedBuild), "{entry:?}");
+    assert_eq!(entry.priority, None);
+    let (_, entry) = oneshot(&waiting(OneShotWork::Review));
+    assert!(
+        matches!(entry.work, Work::OneShot { space: None }),
+        "{entry:?}"
+    );
+}
+
 #[tokio::test]
 async fn a_queued_restore_reads_when_its_agents_prompt_cache_expires() {
     let fixture = Fixture::new().await;

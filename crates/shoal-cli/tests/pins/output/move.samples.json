@@ -58,6 +58,7 @@
               "position": 3,
               "queued_by": "queued_by 0",
               "rank": {
+                "first": "seed_build",
                 "priority": 3,
                 "priority_from": {
                   "dependency": "blocked",

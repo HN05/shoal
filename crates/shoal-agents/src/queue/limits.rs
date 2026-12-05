@@ -24,7 +24,10 @@ use crate::config::overload::Overload;
 use crate::daemon::Daemon;
 use crate::model::HeldBy;
 use shoal_ids::queue_entry_ids::QueueEntryId;
-use shoal_schedule::{priority::Priority, rank::Tier};
+use shoal_schedule::{
+    priority::Priority,
+    rank::{First, Tier},
+};
 
 /// The machine's agent limits and each repository's.
 #[derive(Debug, Default)]
@@ -167,6 +170,19 @@ pub struct Place {
     pub name: String,
     pub priority: Priority,
     pub tier: Tier,
+    /// The kind of work that puts the entry ahead of every priority.
+    pub first: Option<First>,
+}
+
+impl Place {
+    /// Whether memory kept for this place holds back the start of `other`
+    /// before this place has waited its limit: one of another priority or
+    /// tier. Work that its kind puts first outranks every band alike, so it
+    /// holds back each as its own band.
+    fn holds_band_of(&self, other: Option<&Place>) -> bool {
+        let band = |place: &Place| (place.priority, place.tier);
+        self.first.is_none() && Some(band(self)) != other.map(band)
+    }
 }
 
 /// How long work that fits in memory may start ahead of a higher-ranked entry
@@ -200,10 +216,8 @@ impl MemoryKept {
     /// The hold that memory kept for a higher-ranked entry puts on `entry`'s
     /// start, naming the first such entry.
     fn hold(&self, entry: &Waiting) -> Option<HeldBy> {
-        let band = |place: &Place| (place.priority, place.tier);
-        let own = entry.place.as_ref().map(band);
         let (keeper, _) = (self.keepers.iter())
-            .find(|(keeper, overdue)| *overdue || Some(band(keeper)) != own)?;
+            .find(|(keeper, overdue)| *overdue || keeper.holds_band_of(entry.place.as_ref()))?;
         Some(HeldBy::MemoryKept {
             behind: keeper.name.clone(),
         })

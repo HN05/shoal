@@ -3068,6 +3068,14 @@
       ],
       "type": "object"
     },
+    "First": {
+      "oneOf": [
+        {
+          "const": "seed_build",
+          "type": "string"
+        }
+      ]
+    },
     "FoundSpace": {
       "properties": {
         "id": {
@@ -5969,6 +5977,16 @@
     },
     "QueueRank": {
       "properties": {
+        "first": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/First"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "priority": {
           "$ref": "#/$defs/Priority"
         },

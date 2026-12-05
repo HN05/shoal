@@ -8,7 +8,7 @@ use std::{
 
 use crate::{
     priority::Priority,
-    rank::{Dependency, InheritedRank, QueueRank, SharedArea, Tier},
+    rank::{Dependency, First, InheritedRank, QueueRank, SharedArea, Tier},
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_time::UnixTime;
@@ -116,6 +116,7 @@ fn own(priority: Priority, tier: Tier) -> QueueRank {
         tier,
         tier_from: None,
         shared_areas: Vec::new(),
+        first: None,
     }
 }
 
@@ -249,7 +250,7 @@ fn label(node: &Node, snapshot: &Snapshot) -> String {
 /// The tier of `work` on its own, before it waits or inherits.
 fn own_tier(work: &Work) -> Tier {
     match work {
-        Work::Launch { .. } | Work::OneShot { .. } => Tier::New,
+        Work::Launch { .. } | Work::OneShot { .. } | Work::SeedBuild => Tier::New,
         Work::Restore { .. } => Tier::Started,
         Work::Job { tier, .. } => *tier,
     }
@@ -262,6 +263,7 @@ fn base_tier(entry: &Entry, snapshot: &Snapshot) -> Tier {
         Work::Launch { space } | Work::OneShot { space } => space.as_slice(),
         Work::Restore { space } => std::slice::from_ref(space),
         Work::Job { spaces, .. } => spaces,
+        Work::SeedBuild => &[],
     };
     (spaces.iter())
         .filter_map(|id| snapshot.spaces.get(id))
@@ -295,7 +297,19 @@ struct Placed<K> {
 }
 
 impl<K: Ord> Placed<K> {
+    /// Work that its kind puts first goes ahead of the rest, in the order
+    /// it arrived, whatever else its rank says.
     fn order(&self, other: &Self) -> Ordering {
+        match (self.rank.first, other.rank.first) {
+            (Some(_), Some(_)) => self.arrival.cmp(&other.arrival),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => self.by_rank(other),
+        }
+    }
+
+    /// The order of two entries that no kind puts first.
+    fn by_rank(&self, other: &Self) -> Ordering {
         (other.rank.priority.cmp(&self.rank.priority))
             .then_with(|| self.conflicting().cmp(&other.conflicting()))
             .then_with(|| other.lead.cmp(&self.lead))
@@ -321,9 +335,19 @@ fn place<K>(entry: &Entry, lead: K, standing: &Standing, snapshot: &Snapshot) ->
         Work::OneShot { space: Some(space) } => {
             served(tier, std::slice::from_ref(space), standing, snapshot)
         }
-        // A one-shot run that serves no space, such as a seed build, keeps
-        // its own priority.
+        // A one-shot run that serves no space, such as a review the daemon
+        // left running, keeps its own priority.
         Work::OneShot { space: None } => (own(entry.priority.unwrap_or_default(), tier), None),
+        Work::SeedBuild => {
+            let first = Some(First::SeedBuild);
+            (
+                QueueRank {
+                    first,
+                    ..own(Priority::default(), tier)
+                },
+                None,
+            )
+        }
         Work::Launch { .. } | Work::Restore { .. } => agent_rank(entry, tier, standing, snapshot),
     };
     // Waiting raises it from the tier of its space as well as its own.

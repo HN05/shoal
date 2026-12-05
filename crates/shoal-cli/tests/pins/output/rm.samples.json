@@ -146,6 +146,7 @@
     "position": 4,
     "queued_by": "queued_by 1",
     "rank": {
+      "first": "seed_build",
       "priority": 4,
       "priority_from": {
         "dependency": "parent",

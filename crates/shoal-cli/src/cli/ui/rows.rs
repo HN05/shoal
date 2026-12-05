@@ -40,7 +40,7 @@ use crate::{
     state::{AgentState, QueueKind, QueueState},
 };
 use shoal_protocol::progress::Progress;
-use shoal_schedule::rank::{Dependency, InheritedRank, QueueRank, SharedArea, Tier};
+use shoal_schedule::rank::{Dependency, First, InheritedRank, QueueRank, SharedArea, Tier};
 
 /// `items` joined by `separator` into lines no wider than `width`, where
 /// one item fits; no limit keeps one line.
@@ -380,8 +380,12 @@ fn waiting_reasons(entry: &QueueEntry) -> String {
 /// A waiting entry's rank: its priority and tier, each with the work it
 /// took that from and why, as in `priority urgent (from 7, its parent),
 /// finishing (from 12, blocked on this)`, then the areas it shares, as in
-/// `, sharing area/daemon: 12, 15; area/cli: 3`.
+/// `, sharing area/daemon: 12, 15; area/cli: 3`. Work that its kind puts
+/// first says that instead.
 fn rank_label(rank: &QueueRank) -> String {
+    if let Some(first) = rank.first {
+        return first_label(first);
+    }
     let tier = match rank.tier {
         Tier::Conflicting => "conflicting",
         Tier::New => "new",
@@ -395,6 +399,15 @@ fn rank_label(rank: &QueueRank) -> String {
         inherited_label(rank.tier_from.as_ref()),
         shared_areas_label(&rank.shared_areas)
     )
+}
+
+/// Why work of a kind that goes first ranks there, as in `ahead of every
+/// priority, as a seed build`.
+fn first_label(first: First) -> String {
+    let kind = match first {
+        First::SeedBuild => "a seed build",
+    };
+    format!("ahead of every priority, as {kind}")
 }
 
 /// The areas a launch shares, each with the spaces holding it, as in

@@ -136,9 +136,10 @@ use of that.
   starts whatever it needs, since the agents beside it free no memory by its
   waiting.
 - Under a fixed `machine.max_heavy_agents`, they start at once.
-- A waiting command ranks with its workspace. A seed build ranks at priority
-  0, so it starts after the work of every other priority, however long it
-  waits.
+- A waiting command ranks with its workspace.
+- A seed build ranks ahead of every other entry, whatever its priority, since
+  CI jobs and new workspaces start from the seed. Seed builds go in the order
+  they arrived.
 
 Protection stops them after CI jobs and before demos and agents. Each then
 waits again, for healthy readings too, before it runs again. Agents count at
@@ -257,7 +258,8 @@ for the CI job of an open PR, and an `urgent` launch goes ahead of finishing
 work of a lower priority.
 
 Work of the same priority and tier that fits starts ahead of the waiting entry
-until that entry has waited 15 minutes. Each entry it holds back waits with
+until that entry has waited 15 minutes. A waiting seed build treats work of
+every priority and tier so. Each entry it holds back waits with
 `memory_kept`, which names it.
 
 ### Upstream limits
@@ -555,7 +557,8 @@ Each `entry` gives:
 - for a waiting entry, its `rank`, with its `priority` and `tier`. For each it
   took from other work, `priority_from` or `tier_from` gives that work's space
   number or launch name in `from` and the `dependency`: `blocked`, `parent`,
-  `thread`, `stacked`, `lease` or `serves`;
+  `thread`, `stacked`, `lease` or `serves`. A seed build's rank has `first`
+  set to `seed_build`, which puts it ahead of every priority;
 - `base`, once a launch starts on a blocker's branch.
 
 `shoal list --json` stays a list of workspaces.
@@ -622,8 +625,9 @@ every space, set any.
 
 ## Queue order
 
-Waiting entries start by priority, highest first. A space's priority, from 0
-to 100, is:
+Waiting [seed builds](#commands-and-seed-builds) start first. Other waiting
+entries start by priority, highest first. A space's priority, from 0 to 100,
+is:
 
 1. the one set on it,
 2. else the highest its issues' labels map to under `[priority.labels]`,
@@ -706,4 +710,5 @@ reviews.
 from waiting work, it shows that work and why, as in `priority urgent (from 7,
 its parent), finishing (from 12, blocked on this)`. It then shows each area a
 launch shares with the spaces holding it, as in `sharing area/daemon: 12, 15;
-area/cli: 3`.
+area/cli: 3`. A seed build shows `ahead of every priority, as a seed build`
+instead.

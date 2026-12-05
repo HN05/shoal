@@ -110,20 +110,15 @@ fn prompt_caches(db: &Connection) -> Result<HashMap<ExecutionId, UnixTime>> {
 }
 
 /// The waiting one-shot run `oneshot`, with when it arrived: one that
-/// serves nothing goes last, and a seed build at the lowest priority, after
-/// every other entry.
+/// serves nothing arrived after every queue entry.
 fn oneshot(oneshot: &WaitingOneShot) -> (Arrived, Entry) {
     let serving = oneshot.serving.as_ref();
     let after = serving.map_or(i64::MAX, |serving| serving.queued_after);
-    let seed = matches!(&oneshot.work, OneShotWork::Measured(measured)
-        if matches!(measured.kind, MeasuredKind::SeedBuild(_)));
     let entry = Entry {
         id: oneshot.id.clone(),
         name: oneshot_name(&oneshot.work),
-        priority: seed.then_some(Priority::LOWEST),
-        work: Work::OneShot {
-            space: serving.map(|serving| serving.space.clone()),
-        },
+        priority: None,
+        work: oneshot_work(oneshot),
         queued_at: oneshot.requested_at,
         arrival: 0,
         prompt_cache_until: None,
@@ -131,6 +126,18 @@ fn oneshot(oneshot: &WaitingOneShot) -> (Arrived, Entry) {
         areas: Vec::new(),
     };
     ((after, true), entry)
+}
+
+/// What the waiting one-shot run `oneshot` starts.
+fn oneshot_work(oneshot: &WaitingOneShot) -> Work {
+    match &oneshot.work {
+        OneShotWork::Measured(measured) if matches!(measured.kind, MeasuredKind::SeedBuild(_)) => {
+            Work::SeedBuild
+        }
+        _ => Work::OneShot {
+            space: (oneshot.serving.as_ref()).map(|serving| serving.space.clone()),
+        },
+    }
 }
 
 /// What `shoal queue` calls a one-shot run of `work`.

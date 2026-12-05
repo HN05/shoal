@@ -44,7 +44,7 @@ impl Lead for LongestChain {
         let served = match &entry.work {
             Work::Job { spaces, .. } => spaces.clone(),
             Work::OneShot { space } => space.iter().cloned().collect(),
-            Work::Launch { .. } | Work::Restore { .. } => Vec::new(),
+            Work::Launch { .. } | Work::Restore { .. } | Work::SeedBuild => Vec::new(),
         };
         let own = (entry.agent_node()).unwrap_or_else(|| Node::Entry(entry.id.clone()));
         (served.into_iter())

@@ -17,6 +17,20 @@ pub struct QueueRank {
     /// other workspaces.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shared_areas: Vec<SharedArea>,
+    /// The kind of work that puts the entry ahead of every priority, before
+    /// the rest of its rank counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<First>,
+}
+
+/// A kind of work that goes ahead of every priority. Entries of such kinds
+/// go in the order they arrived.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum First {
+    /// A build of a repository's seed, which CI jobs and new workspaces
+    /// start from.
+    SeedBuild,
 }
 
 /// An area a launch shares. Each of `spaces` is a space's number, or its

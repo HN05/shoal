@@ -55,7 +55,7 @@ impl Entry {
                 Some(Node::Space(space.clone()))
             }
             Work::Launch { space: None } => Some(Node::Entry(self.id.clone())),
-            Work::Job { .. } | Work::OneShot { .. } => None,
+            Work::Job { .. } | Work::OneShot { .. } | Work::SeedBuild => None,
         }
     }
 }
@@ -70,9 +70,10 @@ pub enum Work {
     /// A CI job of its own `tier`, for `spaces`.
     Job { tier: Tier, spaces: Vec<SpaceId> },
     /// A one-shot run of the work of `space`, such as a review or a
-    /// `shoal run` command. A seed build and a review the daemon left
-    /// running have none.
+    /// `shoal run` command. A review the daemon left running has none.
     OneShot { space: Option<SpaceId> },
+    /// A build of a repository's seed.
+    SeedBuild,
 }
 
 #[derive(Debug)]

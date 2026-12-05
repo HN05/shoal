@@ -110,6 +110,14 @@
       ],
       "type": "object"
     },
+    "First": {
+      "oneOf": [
+        {
+          "const": "seed_build",
+          "type": "string"
+        }
+      ]
+    },
     "HeldBy": {
       "oneOf": [
         {
@@ -744,6 +752,16 @@
     },
     "QueueRank": {
       "properties": {
+        "first": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/First"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "priority": {
           "$ref": "#/$defs/Priority"
         },

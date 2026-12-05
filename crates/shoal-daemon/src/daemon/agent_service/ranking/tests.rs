@@ -79,6 +79,7 @@ async fn a_launch_in_a_child_ranks_with_its_ready_parent_ahead_of_earlier_launch
                         dependency: Dependency::Parent,
                     }),
                     shared_areas: Vec::new(),
+                    first: None,
                 })
             ),
             (
@@ -90,6 +91,7 @@ async fn a_launch_in_a_child_ranks_with_its_ready_parent_ahead_of_earlier_launch
                     tier: Tier::New,
                     tier_from: None,
                     shared_areas: Vec::new(),
+                    first: None,
                 })
             ),
         ]

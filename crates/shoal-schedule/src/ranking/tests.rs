@@ -93,6 +93,7 @@ fn tiered(tier: Tier, tier_from: Option<InheritedRank>) -> QueueRank {
         tier,
         tier_from,
         shared_areas: Vec::new(),
+        first: None,
     }
 }
 
@@ -429,6 +430,7 @@ fn priority_and_tier_flow_to_waited_on_work_each_from_where_it_is_highest() {
             tier: Tier::Finishing,
             tier_from: inherited("#reviewed", Dependency::Stacked),
             shared_areas: Vec::new(),
+            first: None,
         }
     );
 }
@@ -752,14 +754,36 @@ fn shared_areas_order_only_launches_of_new_workspaces_by_the_others_areas() {
 }
 
 #[test]
-fn a_seed_build_at_the_lowest_priority_waits_for_low_priority_work_however_long() {
+fn a_seed_build_goes_ahead_of_every_priority_and_says_so() {
     let mut snapshot = snapshot();
-    space(&mut snapshot, "unwanted", Tier::New, 1);
-    prioritize(&mut snapshot, "unwanted", Priority::LOW);
-    entry(&mut snapshot, "seed", Work::OneShot { space: None });
-    entry(&mut snapshot, "unwanted", restore("unwanted"));
-    let seed = &mut snapshot.entries[0];
-    seed.priority = Some(Priority::LOWEST);
-    seed.queued_at = at(NOW - 24 * 3600);
-    assert_eq!(order(&snapshot), ["unwanted", "seed"]);
+    space(&mut snapshot, "pr", Tier::Finishing, 1);
+    prioritize(&mut snapshot, "pr", Priority::URGENT);
+    entry(
+        &mut snapshot,
+        "job",
+        Work::Job {
+            tier: Tier::Finishing,
+            spaces: vec!["pr".into()],
+        },
+    );
+    entry(&mut snapshot, "pr", restore("pr"));
+    entry(&mut snapshot, "seed", Work::SeedBuild);
+    assert_eq!(order(&snapshot), ["seed", "job", "pr"]);
+    assert_eq!(order_by(&SPEED, &snapshot)[0], "seed");
+    assert_eq!(
+        rank_of(&snapshot, "seed").first,
+        Some(First::SeedBuild),
+        "the rank names why it goes first"
+    );
+    assert_eq!(rank_of(&snapshot, "job").first, None);
+}
+
+#[test]
+fn seed_builds_go_in_the_order_they_arrived() {
+    let mut snapshot = snapshot();
+    entry(&mut snapshot, "earlier", Work::SeedBuild);
+    entry(&mut snapshot, "later", Work::SeedBuild);
+    // Waiting longer raises the later one's tier, which orders no seed build.
+    snapshot.entries[1].queued_at = at(NOW - 3 * 3600);
+    assert_eq!(order(&snapshot), ["earlier", "later"]);
 }
