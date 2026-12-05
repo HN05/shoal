@@ -23,7 +23,7 @@ fn report(db: &mut Connection, member: &str, spaces: Vec<SpaceSummary>) -> Numbe
         removed: Vec::new(),
     };
     super::super::records::apply(&tx, &member, changes).unwrap();
-    let numbering = kept_for(&tx, &member).unwrap();
+    let numbering = kept_for(&tx, &member, crate::time::UnixTime::EPOCH).unwrap();
     tx.commit().unwrap();
     numbering
 }
@@ -36,7 +36,7 @@ fn report_reserved(db: &mut Connection, member: &str, reserved: &[u32]) -> Numbe
     reserve_held(&tx, &member, &numbers(reserved)).unwrap();
     replace_held(&tx, &member).unwrap();
     settle_reserved(&tx, &member).unwrap();
-    let numbering = kept_for(&tx, &member).unwrap();
+    let numbering = kept_for(&tx, &member, crate::time::UnixTime::EPOCH).unwrap();
     tx.commit().unwrap();
     numbering
 }
@@ -194,7 +194,7 @@ fn what_the_hub_kept_for_a_machine_that_it_holds_without_a_space_is_replaced() {
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     reserve_held(&tx, &member, &numbers(&[5, 6])).unwrap();
     replace_held(&tx, &member).unwrap();
-    let laptop = kept_for(&tx, &member).unwrap();
+    let laptop = kept_for(&tx, &member, crate::time::UnixTime::EPOCH).unwrap();
     assert_eq!(laptop.renumbered, [renumbering("b", 9)]);
     assert_eq!(laptop.spares, numbers(&[7, 8, 10]));
 }
@@ -232,7 +232,7 @@ fn a_number_a_machine_holds_for_its_copy_goes_to_none_of_its_spaces() {
     };
     super::super::records::apply(&tx, &member, changes).unwrap();
     replace_held(&tx, &member).unwrap();
-    let laptop = kept_for(&tx, &member).unwrap();
+    let laptop = kept_for(&tx, &member, crate::time::UnixTime::EPOCH).unwrap();
     assert_eq!(laptop.renumbered, [renumbering("b", 6)]);
     assert_eq!(laptop.spares, numbers(&[7, 8, 9]));
 }

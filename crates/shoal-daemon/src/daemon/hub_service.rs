@@ -607,6 +607,10 @@ impl SpaceRecords for HubRecords {
         })
     }
 
+    fn space_ids(&self, db: &Connection) -> Result<HashSet<SpaceId>> {
+        shoal_spaces::spaces::space_ids(db)
+    }
+
     fn space_number(
         &self,
         db: &Connection,

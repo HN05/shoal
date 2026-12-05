@@ -354,6 +354,10 @@ pub enum Call {
             skip_serializing_if = "super::directory::KeptRemoved::is_empty"
         )]
         kept: super::directory::KeptRemoved,
+        /// The spaces the machine had as it read `kept`, in the same read,
+        /// so each space it claimed is among them or `kept`'s records.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        present: Vec<SpaceId>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         capacity: Option<shoal_schedule::placement::snapshot::Capacity>,
         /// The medians of its runs, which replace what the hub had for it;
@@ -367,6 +371,10 @@ pub enum Call {
         /// When the machine sent it, by its own clock, which the hub
         /// carries the report's times over to its own by.
         sent_at: UnixTime,
+        /// When the hub answered the machine's latest report the machine
+        /// heard back from before it wrote this one, by the hub's clock;
+        /// none before its first answer.
+        heard: Option<UnixTime>,
     },
     /// Why a machine could not give the hub its capacity, apart from the
     /// report that would carry it, so the reason reaches the hub when that

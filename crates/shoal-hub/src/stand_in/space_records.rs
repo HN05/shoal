@@ -1,5 +1,5 @@
 //! The records of a machine with no spaces.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use rusqlite::Connection;
@@ -36,6 +36,10 @@ impl SpaceRecords for NoSpaceRecords {
 
     fn kept_removed(&self, _: &Connection) -> Result<KeptRemoved> {
         Ok(KeptRemoved::default())
+    }
+
+    fn space_ids(&self, _: &Connection) -> Result<HashSet<SpaceId>> {
+        Ok(HashSet::new())
     }
 
     fn space_number(

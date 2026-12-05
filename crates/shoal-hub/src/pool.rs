@@ -35,7 +35,7 @@ mod decide;
 mod records;
 mod worker;
 
-pub(crate) use records::forget;
+pub(crate) use records::{forget, granted_spaces};
 
 /// Whether this machine's claim of the pooled start of `space` may remove
 /// the space: one a crash cut off before its launch was queued, which a

@@ -214,6 +214,19 @@ An import claims the ID, so a [move](moves.md) hands it over without a
 conflict. The copy the move leaves behind, which its machine retires, never
 takes the ID back.
 
+A pooled start's grant claims the ID too. A claim lasts until a report of
+the claiming machine lists the space. When the machine has neither the space
+nor its removal record, and holds no grant of it, a report releases the
+claim with the number the hub keeps for the space. The report names the
+spaces the machine has and the removal records it keeps from one read, so
+a space removed, opened or restored while the machine reads its spaces'
+summaries is in one or the other.
+
+A machine may record a claimed space after it wrote a report that the hub
+has yet to take. So each report sends back when the hub answered the
+machine's previous report on the link, and the hub releases only the claims
+it took before that answer. The first report on a link releases none.
+
 A restore asks the hub first and refuses a space another machine runs. It goes
 on while the hub cannot be asked, since a lost hub must not keep the user from
 their work. When that machine is offline and the hub keeps a package of the
@@ -1181,8 +1194,9 @@ start no more. A resend after a lost answer then adds nothing, even once a
 cancel or a claim took the start out.
 
 `crates/shoal-hub/specs/pool.qnt` models the pool's row, its grants and the
-caller's receipt, and each claimer's steps, crashes and lost answers among
-them, as [the spec](states.md#the-spec) describes for specs.
+caller's receipt, each claimer's steps, crashes and lost answers among
+them, and the claim and number the hub keeps for the space against reports
+the hub takes late, as [the spec](states.md#the-spec) describes for specs.
 
 With no hub, or a hub that does not answer, a start goes on on the caller's
 machine, as it would without a pool.
