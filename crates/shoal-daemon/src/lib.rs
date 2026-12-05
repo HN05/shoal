@@ -1,4 +1,8 @@
 //! Shoal's daemon, which the `shoal` command runs as `shoal daemon run`.
+// Proving `Send` for the background tasks the daemon spawns, such as the
+// cleanup sweep, which nests every subsystem's futures, can pass the
+// default limit of 128 depending on the order rustc evaluates the types in.
+#![recursion_limit = "256"]
 
 mod daemon;
 

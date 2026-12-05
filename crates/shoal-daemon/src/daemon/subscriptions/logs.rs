@@ -10,12 +10,13 @@ use shoal_protocol::{
 };
 
 use crate::config::permissions::PermissionKey;
-use crate::daemon::notifications::AlertKind;
+use crate::daemon::notifications::{About, AlertKind};
 use crate::daemon::{
     Manager,
     events::{retention, shoal_log, space_log},
     scope::Caller,
 };
+use shoal_daemon_base::alerts::NewAlert;
 
 /// How far a removed space's log looks up for a space that still exists,
 /// through the spaces removed above it.
@@ -144,23 +145,23 @@ impl Manager {
     /// Tell the user that the journal of a space reached its bound, which
     /// normal use never does.
     async fn alert_bound(&self, reached: shoal_store::journal::bound::Reached) -> Result<()> {
-        let kind = AlertKind::JournalBounded;
         let message = format!(
             "The log of this space holds more than {} {} events, which normal use never \
              reaches, so Shoal dropped the oldest",
             shoal_store::journal::bound::BOUND,
             reached.kind
         );
-        match self.spaces.find_space(&reached.space).await? {
-            Some(space) => {
-                let coordination = &self.coordination;
-                (coordination.notify_space(self, &space.name, &space.id, kind, message)).await;
-            }
+        // An alert that fails to record fails the sweep, which leaves the
+        // space unalerted for the next one.
+        let (about, message) = match self.spaces.find_space(&reached.space).await? {
+            Some(space) => (About::space(&space.name, &space.id), message),
             None => {
                 let message = format!("{message}: the removed space {}", reached.space);
-                self.coordination.notify(self, None, kind, message).await;
+                (About::named(None), message)
             }
-        }
+        };
+        let alert = NewAlert::shoal(AlertKind::JournalBounded, about, message);
+        self.notifications.record_for_user(alert).await?;
         Ok(())
     }
 
