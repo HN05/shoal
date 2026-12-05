@@ -39,7 +39,8 @@ async fn request(
         asked_by: None,
         begun: false,
     };
-    (fixture.agents.request_restart(&recorded, None, None))
+    let request = (None, crate::restarts::answers::Waiter::Request);
+    (fixture.agents.request_restart(&recorded, None, request))
         .await
         .unwrap()
 }

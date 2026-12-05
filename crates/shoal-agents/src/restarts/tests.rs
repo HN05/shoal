@@ -781,7 +781,13 @@ fn begin_recorded(
     claim: Option<shoal_daemon_base::claims::ClaimId>,
 ) -> anyhow::Result<shoal_store::operations::OperationId> {
     let answers = super::answers::Answers::default();
-    match record::request(tx, recorded, None, claim, &answers)? {
+    match record::request(
+        tx,
+        recorded,
+        None,
+        claim,
+        (&answers, super::answers::Waiter::Request),
+    )? {
         (record::Taken::Begun(generation, _), _) => Ok(generation),
         (taken, _) => anyhow::bail!("expected the restart begun, not {taken:?}"),
     }
@@ -889,7 +895,13 @@ async fn a_begun_restart_takes_the_restart_kept_for_its_agent() {
             begin_recorded(tx, &begun, None)?;
             let (generation, _) = record::put(tx, &kept)?;
             let answers = super::answers::Answers::default();
-            let (taken, _) = record::request(tx, &kept, Some(generation), None, &answers)?;
+            let (taken, _) = record::request(
+                tx,
+                &kept,
+                Some(generation),
+                None,
+                (&answers, super::answers::Waiter::Request),
+            )?;
             Ok(matches!(taken, record::Taken::Joined(_)))
         })
         .await
@@ -1346,8 +1358,8 @@ async fn a_deferred_restart_whose_stop_never_arrived_waits_to_begin_again() {
 }
 
 /// The same for a restart a request began, through the wrapper's own
-/// reattachment: the request waits for the restart the daemon kept, which
-/// the daemon carries out.
+/// reattachment: the request goes on waiting for the restart, which the
+/// daemon's action begins again, whatever ran first.
 #[tokio::test]
 async fn a_request_whose_stop_never_arrived_is_answered_by_the_kept_restart() {
     let fixture = Arc::new(Fixture::new().await);
@@ -1371,10 +1383,8 @@ async fn a_request_whose_stop_never_arrived_is_answered_by_the_kept_restart() {
         ..reattach
     };
     let mut stop = take_over(&fixture, &running).await;
-    while fixture.agents.restarts.waiting_spaces().is_empty() {
-        tokio::task::yield_now().await;
-    }
     assert!(!recorded(&fixture).await[0].begun);
+    assert!(!request.is_finished());
 
     let acting = tokio::spawn({
         let (fixture, id) = (fixture.clone(), workspace.id.clone());

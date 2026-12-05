@@ -158,7 +158,11 @@ pub fn decide(state: RestartState, record: &RestartRecord, event: &Event<'_>) ->
             Decision::finish(state).answering(Answer::Ran(place.cloned()))
         }
         (_, Event::Followed(to)) => Decision::stay().with_record(record.following(to)),
-        (_, Event::Ended) => Decision::finish(state),
+        // A request that still waits, as one whose stop never reached the
+        // agent, hears that a newer request or a cancel took the restart.
+        (_, Event::Ended) => Decision::finish(state).answering(Answer::Failed(
+            "a newer request or a cancel replaced the restart".into(),
+        )),
         (Begun | Settled | Renewing | Resumed, Event::Failed(reason)) => {
             Decision::finish(state).answering(Answer::Failed((*reason).to_owned()))
         }

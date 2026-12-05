@@ -12,7 +12,7 @@ use crate::follow_ups::FollowUps;
 use crate::log;
 use crate::model::Protection;
 use crate::model::RunningAgent;
-use crate::restarts::answers::Receiver;
+use crate::restarts::answers::{Receiver, Waiter};
 use crate::restarts::decide::Event;
 use crate::restarts::record::{self, Recorded, Taken, UnderWay};
 use crate::restarts::steps::RestartState;
@@ -124,12 +124,13 @@ impl Agents {
             asked_by: None,
             begun: false,
         };
-        let answer = self.request_restart(&recorded, None, None).await?;
+        let answer = (self.request_restart(&recorded, None, (None, Waiter::Request))).await?;
         crate::restarts::answers::restarted(answer.answers()?).await
     }
 
     /// Restart the agent that runs as the execution of `recorded`, which
-    /// `claim` carries out, or have the restart under way take the request,
+    /// `claim` carries out and `waiter` waits for, or have the restart under
+    /// way take the request,
     /// unless it settled how it starts the agent already. The restart of
     /// `generation`, which the daemon kept for it, begins, or else a new
     /// record. It is recorded as begun before the agent's wrapper hears of
@@ -139,13 +140,13 @@ impl Agents {
         &self,
         recorded: &Recorded,
         generation: Option<OperationId>,
-        claim: Option<ClaimId>,
+        (claim, waiter): (Option<ClaimId>, Waiter),
     ) -> Result<Requested> {
         let id = &recorded.execution;
         let stopped = self.agent_stop(id).await;
         let (request, answers) = (recorded.clone(), self.restarts.answers.clone());
         let (taken, follow_ups) = (self.store)
-            .write(move |tx| record::request(tx, &request, generation, claim, &answers))
+            .write(move |tx| record::request(tx, &request, generation, claim, (&answers, waiter)))
             .await?;
         self.follow_up(follow_ups);
         let (generation, answer) = match taken {

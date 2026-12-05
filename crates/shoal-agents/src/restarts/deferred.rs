@@ -186,7 +186,7 @@ impl Agents {
                     execution,
                     ..recorded.clone()
                 };
-                let claim = Some(acting.id());
+                let claim = (Some(acting.id()), super::answers::Waiter::Action);
                 match (self.request_restart(&request, Some(generation), claim)).await {
                     Ok(Requested::Answers(answer)) => Begun::Restarting(agent, answer),
                     Ok(Requested::Settled) => return Ok(None),

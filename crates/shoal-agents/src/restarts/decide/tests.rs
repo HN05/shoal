@@ -88,6 +88,7 @@ fn a_request_joining_a_restart_that_waits_hears_what_it_waits_for() {
 fn an_undelivered_restart_waits_for_the_watcher_again() {
     let decision = decide(Begun, &record(), &Event::Undelivered);
     assert_eq!(decision.next, Next::Move(Waiting));
+    // Only the daemon's own action hears it; a request goes on waiting.
     assert_eq!(decision.answer, Some(Answer::Undelivered));
     assert_eq!(decision.follow_ups, FollowUps::wake(Wake::Agents));
     // A wrapper that runs the agent the restart resumed ends it.
@@ -191,5 +192,10 @@ fn a_restart_ends_whatever_its_state_waking_the_one_kept_after_it() {
         assert_eq!(decision.next, Next::Finish, "{state}");
         let wakes = FollowUps::wake_if(state.under_way(), Wake::Agents);
         assert_eq!(decision.follow_ups, wakes, "{state}");
+        // A request that still waits for it hears why.
+        assert!(
+            matches!(decision.answer, Some(Answer::Failed(_))),
+            "{state}"
+        );
     }
 }

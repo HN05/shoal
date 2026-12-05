@@ -85,11 +85,10 @@ type Waiter = oneshot::Sender<Result<RestartOutcome, String>>;
 /// What a request that waits for a recorded restart receives.
 type RecordedAnswer = oneshot::Receiver<Result<RestartOutcome, String>>;
 
-/// The restart of `agent`, the agent of the space `space`, that a request
-/// began or joined, which answers once the agent runs again, and the
-/// requests `waiting` for the one kept before.
+/// The restart of `agent` that a request began or joined, which answers
+/// once the agent runs again, and the requests `waiting` for the one kept
+/// before.
 struct BegunNow {
-    space: SpaceId,
     agent: Agent,
     answer: answers::Receiver,
     waiting: Vec<Waiter>,
@@ -171,7 +170,6 @@ impl Agents {
         }
         match self.restart_now(&recorded, &deciding).await? {
             Requested::Answers(answer) => Ok(Decision::Restarting(BegunNow {
-                space: space.id.clone(),
                 agent,
                 answer,
                 waiting,
@@ -261,23 +259,16 @@ impl Agents {
         if recorded.asked_by.is_none() {
             self.record_agent_interaction(&recorded.execution).await;
         }
-        (self.request_restart(recorded, None, Some(deciding.id()))).await
+        let claim = (Some(deciding.id()), answers::Waiter::Request);
+        (self.request_restart(recorded, None, claim)).await
     }
 
     /// What the restart of `begun` did once it ended or waits for the
     /// stopped agent's processes, answering the requests that waited for
-    /// the restart it replaced too.
-    /// A restart whose stop never reached the agent waits to begin again,
-    /// and the requests with it.
+    /// the restart it replaced too. A restart whose stop never reached the
+    /// agent answers once the daemon carried it out after all.
     async fn restarted_now(&self, begun: BegunNow) -> Result<RestartOutcome> {
         let outcome = agent::outcome(begun.agent, restarted(begun.answer).await);
-        if undelivered(&outcome) {
-            let deciding = self.claim_restart_decision(&begun.space).await?;
-            let answer = self.restarts.wait_for_recorded(&begun.space, begun.waiting);
-            // The daemon begins the restart again under this claim.
-            drop(deciding);
-            return recorded_outcome(answer).await;
-        }
         answer_all(begun.waiting, &outcome);
         outcome
     }
