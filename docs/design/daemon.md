@@ -2,7 +2,7 @@
 
 This file covers the daemon process, held in `shoal-daemon`,
 `shoal-daemon-base` and `shoal-store`: its state directory, connections and
-limits, slow record, operations, composition, store, journal, startup, exits,
+limits, log, slow record, operations, composition, store, journal, startup, exits,
 service and updates, and how it proves that processes ended. [Daemon](../reference/daemon.md) says what
 each command does; this file gives the reasons.
 
@@ -85,6 +85,30 @@ operations do.
 The client keeps a daemon error's typed code and message without changing the
 wire format. It keeps an unfamiliar code verbatim, so it can show an error
 from a daemon of another release.
+
+## Log
+
+The daemon's log is the stream of `tracing` events it writes to stderr, which
+the service manager keeps. One subscriber, which the daemon installs as it
+starts, writes them. It is a value set once at startup, and its level filter
+is the one part that changes. `log!` emits an event at the info level, so a
+call site needs neither a level nor fields until code around it gives them.
+A call that gains fields, such as the space, request or machine it concerns,
+uses `tracing`'s macros, and the line shows each field after the message.
+
+Each line holds the event's local time, its level and its message. An event
+of a library names its target, so a line says which library wrote it. The
+subscriber also takes the records of the `log` crate, which some libraries
+still use, as events.
+
+`[machine.log]` sets two levels: one for Shoal's own events, whose targets
+start with `shoal`, and one for every library's. Config sets them rather than
+an environment variable, so a service the user cannot easily restart with a
+new environment changes them with `shoal config reload`. The daemon applies
+the levels from each published config.
+
+A line the daemon cannot write, as on a full disk, is dropped. The task that
+logs must not end because the log failed.
 
 ## Slow record
 

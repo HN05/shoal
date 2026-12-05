@@ -1,4 +1,36 @@
-use std::io::{self, Write};
+use std::{
+    io::{self, Write},
+    sync::{Arc, Mutex},
+};
+
+use shoal_core::config::daemon_log::{DaemonLog, LogLevel};
+
+use super::{Levels, subscriber::subscriber};
+
+/// What a subscriber wrote, shared with the writers it makes.
+#[derive(Clone, Default)]
+struct Written(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Written {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Written {
+    /// Each line without its local date and time.
+    fn lines(&self) -> Vec<String> {
+        let text = String::from_utf8(self.0.lock().unwrap().clone()).unwrap();
+        (text.lines())
+            .map(|line| line.splitn(3, ' ').nth(2).unwrap_or(line).to_owned())
+            .collect()
+    }
+}
 
 struct Full;
 
@@ -12,14 +44,94 @@ impl Write for Full {
     }
 }
 
+/// Run `log` under a subscriber at `levels`, returning the lines it wrote.
+fn logged(levels: DaemonLog, log: impl FnOnce(&Levels)) -> Vec<String> {
+    let written = Written::default();
+    let out = written.clone();
+    let (subscriber, levels) = subscriber(levels, move || out.clone());
+    tracing::subscriber::with_default(subscriber, || log(&levels));
+    written.lines()
+}
+
 #[test]
-fn lines_are_timestamped_and_failed_writes_are_dropped() {
-    let mut out = Vec::new();
-    super::line(&mut out, format_args!("auto cleanup: {}", "failed"));
-    let text = String::from_utf8(out).unwrap();
-    assert!(text.ends_with(" auto cleanup: failed\n"), "{text}");
-    assert_eq!(text.find(' '), Some(10), "{text}");
-    super::line(&mut Full, format_args!("disk full"));
+fn a_line_has_the_time_level_message_and_fields() {
+    let lines = logged(DaemonLog::default(), |_| {
+        crate::log!("auto cleanup: {}", "failed");
+        tracing::warn!(space = 3, "agent stopped");
+    });
+    assert_eq!(
+        lines,
+        ["INFO auto cleanup: failed", "WARN agent stopped space=3"]
+    );
+}
+
+#[test]
+fn a_line_starts_with_the_local_date_and_time() {
+    let written = Written::default();
+    let out = written.clone();
+    let (subscriber, _) = subscriber(DaemonLog::default(), move || out.clone());
+    tracing::subscriber::with_default(subscriber, || crate::log!("started"));
+    let text = String::from_utf8(written.0.lock().unwrap().clone()).unwrap();
+    let lengths: Vec<usize> = text.splitn(3, ' ').take(2).map(str::len).collect();
+    assert_eq!(lengths, [10, 8], "{text}");
+}
+
+#[test]
+fn a_library_event_names_its_target() {
+    let lines = logged(DaemonLog::default(), |_| {
+        tracing::warn!(target: "hyper_util::client", "connection reset");
+        let record = tracing_log::log::Record::builder()
+            .level(tracing_log::log::Level::Error)
+            .target("reqwest::connect")
+            .args(format_args!("handshake failed"))
+            .build();
+        tracing_log::format_trace(&record).unwrap();
+    });
+    assert_eq!(
+        lines,
+        [
+            "WARN hyper_util::client: connection reset",
+            "ERROR reqwest::connect: handshake failed",
+        ]
+    );
+}
+
+#[test]
+fn shoal_and_its_libraries_log_at_their_own_levels() {
+    let levels = DaemonLog {
+        level: LogLevel::Debug,
+        dependencies: LogLevel::Error,
+    };
+    let lines = logged(levels, |_| {
+        tracing::debug!("own detail");
+        tracing::trace!("own trace");
+        tracing::warn!(target: "h2::codec", "library warning");
+        tracing::error!(target: "h2::codec", "library error");
+    });
+    assert_eq!(
+        lines,
+        ["DEBUG own detail", "ERROR h2::codec: library error"]
+    );
+}
+
+#[test]
+fn setting_levels_changes_what_later_events_log() {
+    let lines = logged(DaemonLog::default(), |levels| {
+        tracing::debug!("before");
+        levels.set(DaemonLog {
+            level: LogLevel::Debug,
+            dependencies: LogLevel::Off,
+        });
+        tracing::debug!("after");
+        tracing::error!(target: "h2::codec", "library error");
+    });
+    assert_eq!(lines, ["DEBUG after"]);
+}
+
+#[test]
+fn a_line_it_cannot_write_is_dropped() {
+    let (subscriber, _) = subscriber(DaemonLog::default(), || Full);
+    tracing::subscriber::with_default(subscriber, || crate::log!("disk full"));
 }
 
 #[test]

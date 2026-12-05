@@ -102,9 +102,18 @@ yourself.
 State lives in `~/.local/state/shoal` by default. The runtime state and the
 Unix socket are private to the user.
 
-The daemon starts each diagnostic line with its local time, and drops a line it
-cannot write. On macOS the lines go to `daemon.log` in the state directory. On
-Linux, read them with `journalctl --user -u shoal.service`.
+### The log
+
+The daemon writes one line per event to its log: its local time, the event's
+level, such as `INFO` or `WARN`, and its message. An event of a library Shoal
+uses, such as its HTTP client, names that library before the message. The
+daemon drops a line it cannot write. On macOS the lines go to `daemon.log` in
+the state directory. On Linux, read them with
+`journalctl --user -u shoal.service`.
+
+[`[machine.log]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#daemon-log)
+sets the levels it writes: Shoal's own events from `info` up, and the
+libraries' from `warn` up, by default.
 
 ## Daemon status
 

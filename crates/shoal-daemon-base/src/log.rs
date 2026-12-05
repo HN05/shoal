@@ -1,24 +1,31 @@
-//! Daemon log lines on stderr, which the service manager appends to a file.
-use std::{io::Write, time::Duration};
+//! The daemon log: its events, which a subscriber writes to stderr, and
+//! work that logs itself once it runs long. `docs/design/daemon.md`, under
+//! Log, says what the log holds.
+use std::time::Duration;
 
 use tokio::time::Instant;
+
+#[cfg(any(test, feature = "test-support"))]
+pub use subscriber::install_for_test;
+pub use subscriber::{Levels, install};
+// For `log!`, whose expansion names it in every crate that logs.
+#[doc(hidden)]
+pub use tracing;
+
+mod line;
+mod subscriber;
 
 /// Work running this long is logged, once, and again when it ends.
 const SLOW: Duration = Duration::from_secs(60);
 
-/// Write one timestamped line to the daemon log. A failed write is dropped:
-/// a full disk must not end the task that logs, as `eprintln!` would.
+/// Log an event at the info level, its message formatted as `format!`
+/// does. The subscriber drops a line it cannot write: a full disk must not
+/// end the task that logs, as `eprintln!` would.
 #[macro_export]
 macro_rules! log {
     ($($arg:tt)*) => {
-        $crate::log::line(&mut std::io::stderr().lock(), format_args!($($arg)*))
+        $crate::log::tracing::info!($($arg)*)
     };
-}
-
-pub fn line(out: &mut impl Write, message: std::fmt::Arguments<'_>) {
-    let now = crate::time::UnixTime::now().local_seconds();
-    // One write per line keeps concurrent tasks from interleaving within it.
-    let _ = out.write_all(format!("{now} {message}\n").as_bytes());
 }
 
 /// Run `work`, logging it once it has run for [`SLOW`] and again when it

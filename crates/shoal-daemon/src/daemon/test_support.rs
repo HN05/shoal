@@ -58,6 +58,7 @@ pub async fn import_file_as(
 /// Its global config removes eligible workspaces on their first sweep, as
 /// reopened managers also read; grace period tests set their own.
 pub async fn manager() -> (tempfile::TempDir, Arc<Manager>) {
+    crate::daemon::log::install_for_test();
     let root = tempfile::tempdir_in("/tmp").unwrap();
     let paths = Paths::for_test(root.path());
     write_global_config(&paths, "[cleanup]\ngrace_minutes = 0\n");

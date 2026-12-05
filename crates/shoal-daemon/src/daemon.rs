@@ -53,6 +53,7 @@ mod idle_sleep;
 mod latest_release;
 mod lease_service;
 pub mod links;
+mod log_levels;
 pub mod manager;
 pub use manager::Workers;
 mod open_items;
@@ -193,6 +194,8 @@ pub async fn run(
     managed: bool,
     mut handoff: Option<crate::daemon_handoff::Handoff>,
 ) -> Result<()> {
+    // Before anything logs; the config's levels apply once it is loaded.
+    let levels = log::install(Default::default())?;
     // Read before an upgrade can replace it, as the update below is, since
     // wrappers continue only from the binary the daemon runs.
     crate::installed::remember_started();
@@ -241,6 +244,9 @@ pub async fn run(
         .contribution_holds()
         .await_resumes(resumes_until);
     let mut background = JoinSet::new();
+    spawn_supervised(&mut background, &manager, "log levels", move |manager| {
+        log_levels::run(manager, levels.clone())
+    });
     spawn_supervised(&mut background, &manager, "auto cleanup", cleanup::run);
     spawn_supervised(&mut background, &manager, "checkout sync", |manager| {
         shoal_repositories::sync::run(manager.repositories.clone(), manager)
