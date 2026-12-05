@@ -219,10 +219,16 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::FindSpaces { .. }
             | SpaceMethod::LocateSpace { .. }
             | SpaceMethod::SelectSpaces { .. } => None,
-            // The reader reads only spaces the caller reaches, or those it
-            // reads already.
-            SpaceMethod::ReadWorktrees { space, reads }
-            | SpaceMethod::UnreadWorktrees { space, reads } => {
+            // A space comes to read only spaces the caller reaches. It stops
+            // reading any it reads, which the caller's own space may read
+            // outside its scope.
+            SpaceMethod::ReadWorktrees { space, reads } => {
+                for read in reads {
+                    confine_target(manager, caller, read, false).await?;
+                }
+                Some(space)
+            }
+            SpaceMethod::UnreadWorktrees { space, reads } => {
                 for read in reads {
                     confine_target(manager, caller, read, true).await?;
                 }
