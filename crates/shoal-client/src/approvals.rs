@@ -120,12 +120,18 @@ pub async fn request_push(
     request(daemon, ApprovalMethod::RequestPush { workspace, push }).await
 }
 
-/// Decide the approved push `key` by how it ended, with `failure` when it
-/// failed.
+/// Decide the approved push `key`, which `operation` ran, by how it ended,
+/// with `failure` when it failed.
 pub async fn finish_push(
     daemon: &impl Daemon,
     key: String,
+    operation: String,
     failure: Option<String>,
 ) -> Result<Box<ApprovalRequest>> {
-    request(daemon, ApprovalMethod::FinishPush { key, failure }).await
+    let method = ApprovalMethod::FinishPush {
+        key,
+        operation,
+        failure,
+    };
+    request(daemon, method).await
 }

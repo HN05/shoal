@@ -271,24 +271,16 @@ async fn approving_a_push_runs_it_and_its_end_decides_the_request() {
             .request_push(&*manager, &selected, branch(&workspace).await, &caller);
     assert!(replaced.await.is_err());
 
-    // A failed push leaves the request to approve again.
+    // Only the end of the push the request names decides it.
+    let operation = running.operation.unwrap();
     manager
         .links
-        .finish_approved_push(&*manager, &request.key, Some("rejected".into()))
+        .finish_approved_push(&*manager, &request.key, "lost", None)
         .await
         .unwrap_err();
-    let kept = manager
-        .coordination
-        .approval_by_key(&request.key)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(kept.status, DecisionStatus::Pending);
-    assert!(kept.operation.is_none());
-
     let decided = manager
         .links
-        .finish_approved_push(&*manager, &request.key, None)
+        .finish_approved_push(&*manager, &request.key, &operation, None)
         .await
         .unwrap();
     assert_eq!(decided.status, DecisionStatus::Approved);
@@ -309,6 +301,59 @@ async fn approving_a_push_runs_it_and_its_end_decides_the_request() {
             .len(),
         1
     );
+}
+
+#[tokio::test]
+async fn a_failed_push_leaves_its_request_to_approve_again() {
+    let (_root, manager, workspace, caller) = setup().await;
+    let request = proposed(
+        manager
+            .links
+            .request_push(
+                &*manager,
+                &SpaceSelector::id(&workspace.id),
+                branch(&workspace).await,
+                &caller,
+            )
+            .await
+            .unwrap(),
+    );
+    let approve = || {
+        manager.coordination.decide_approval(
+            &*manager,
+            request.number,
+            true,
+            None,
+            Default::default(),
+            None,
+        )
+    };
+    let stored = || async {
+        (manager.coordination.approval_by_key(&request.key).await)
+            .unwrap()
+            .unwrap()
+    };
+    let first = approve().await.unwrap().operation.unwrap();
+    manager
+        .links
+        .finish_approved_push(&*manager, &request.key, &first, Some("rejected".into()))
+        .await
+        .unwrap_err();
+    let kept = stored().await;
+    assert_eq!(kept.status, DecisionStatus::Pending);
+    assert!(kept.operation.is_none());
+
+    // The first push's end, as from a worker a restarted daemon lost track
+    // of, leaves alone the push its approval again started.
+    let second = approve().await.unwrap().operation.unwrap();
+    manager
+        .links
+        .finish_approved_push(&*manager, &request.key, &first, Some("rejected".into()))
+        .await
+        .unwrap_err();
+    let kept = stored().await;
+    assert_eq!(kept.status, DecisionStatus::Pending);
+    assert_eq!(kept.operation, Some(second));
 }
 
 #[tokio::test]

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use std::sync::Arc;
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use shoal_core::git;
 use shoal_daemon_base::{
     alerts::{About, AlertKind},
@@ -261,13 +261,16 @@ impl Links {
         )
     }
 
-    /// The push that approval `key` started has ended: a failed one leaves
-    /// the request pending and tells the user, a done one decides it,
-    /// opening the PR it proposed.
+    /// The push that approval `key` started in `operation` has ended: a
+    /// failed one leaves the request pending and tells the user, a done one
+    /// decides it, opening the PR it proposed. Only the push the request
+    /// names decides it: one a restarted daemon lost track of, whose request
+    /// was approved again since, ends without it.
     pub async fn finish_approved_push(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         key: &str,
+        operation: &str,
         failure: Option<String>,
     ) -> Result<ApprovalRequest> {
         let owner = self
@@ -281,6 +284,11 @@ impl Links {
             .await?
             .filter(|request| request.status == DecisionStatus::Pending)
             .context("the approval request was decided meanwhile")?;
+        ensure!(
+            request.operation.as_deref() == Some(operation),
+            "approval request {} no longer waits for push {operation}",
+            request.number
+        );
         let finished = match failure {
             Some(failure) => Err(anyhow!(
                 "the push failed: {failure}{}",
