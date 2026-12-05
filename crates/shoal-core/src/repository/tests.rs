@@ -318,9 +318,10 @@ async fn another_machine_s_origin_names_the_registration_with_that_origin() {
 #[tokio::test(start_paused = true)]
 async fn an_origin_read_that_waits_ends_at_its_limit() {
     use rustix::{
-        fs::{CWD, FileType, Mode, OFlags},
+        fs::{Mode, OFlags},
         io::Errno,
     };
+    use std::os::unix::ffi::OsStrExt;
 
     let temp = tempfile::tempdir().unwrap();
     let checkout = crate::test_support::repository(temp.path(), "stalled");
@@ -329,7 +330,10 @@ async fn an_origin_read_that_waits_ends_at_its_limit() {
     // stopped answering.
     let config = checkout.join(".git/config");
     std::fs::remove_file(&config).unwrap();
-    rustix::fs::mknodat(CWD, &config, FileType::Fifo, Mode::RUSR | Mode::WUSR, 0).unwrap();
+    let fifo = std::ffi::CString::new(config.as_os_str().as_bytes()).unwrap();
+    // SAFETY: the path is NUL-terminated and outlives the call.
+    let made = unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) };
+    assert_eq!(made, 0, "mkfifo {}", config.display());
 
     let source = checkout.to_str().unwrap().to_owned();
     let read = tokio::spawn(async move { identity_in_time(&source).await });

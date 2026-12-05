@@ -100,6 +100,7 @@
 "crates/shoal-core/src/releases/responsibility.rs posix_spawnattr_init" = "rustix has no `posix_spawn` or its attributes"
 "crates/shoal-core/src/releases/responsibility.rs posix_spawnattr_setflags" = "rustix has no `posix_spawn` or its attributes"
 "crates/shoal-core/src/releases/responsibility.rs posix_spawnattr_t" = "rustix has no `posix_spawn` or its attributes"
+"crates/shoal-core/src/repository/tests.rs mkfifo" = "rustix makes no FIFO on Apple targets"
 "crates/shoal-core/src/test_support.rs clonefile" = "rustix has no macOS `clonefile`"
 "crates/shoal-core/src/test_support.rs ENOTSUP" = "the error `clonefile` reports where the file system cannot clone, which rustix does not make"
 "crates/shoal-core/src/update.rs RENAME_SWAP" = "rustix has no macOS `renamex_np`"
