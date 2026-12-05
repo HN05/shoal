@@ -46,7 +46,18 @@ pub(super) async fn cancel<C: Prints<QueueEntry> + Prints<PooledEntry>>(
     entry: Option<String>,
 ) -> Result<i32> {
     require_scope_token(ctx)?;
-    match selection::target(ctx, entry, "Cancel> ").await? {
+    let target = selection::target(ctx, entry, "Cancel> ").await?;
+    cancel_target(ctx, target).await
+}
+
+/// Cancel `target`: remove an entry from its queue, or take a start out of
+/// the hub's pool.
+pub(super) async fn cancel_target<C: Prints<QueueEntry> + Prints<PooledEntry>>(
+    ctx: &CommandContext<C>,
+    target: Target,
+) -> Result<i32> {
+    require_scope_token(ctx)?;
+    match target {
         Target::Entry(selected) => remove(ctx, *selected).await,
         Target::Pooled(space) => cancel_pooled(ctx, space).await,
     }

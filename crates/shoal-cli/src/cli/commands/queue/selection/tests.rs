@@ -127,3 +127,15 @@ fn the_picker_labels_entries_by_their_rows_and_pooled_starts_by_their_line() {
         ]
     );
 }
+
+#[test]
+fn a_picked_pooled_start_stays_a_pooled_target() {
+    // Named again by its space, a start a machine claimed meanwhile would
+    // resolve to that machine's queue entry.
+    let target = Target::from(Waiting::Pooled(pooled("pooled")));
+    assert!(matches!(target, Target::Pooled(space) if space.id == "pooled"));
+    let target = Target::from(Waiting::Entry(Box::new(listed(
+        "launch", "launch", "near", true,
+    ))));
+    assert!(matches!(target, Target::Entry(selected) if selected.id == "launch"));
+}
