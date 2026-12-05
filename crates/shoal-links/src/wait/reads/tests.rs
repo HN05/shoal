@@ -8,7 +8,7 @@ use crate::{
 };
 
 #[tokio::test]
-async fn a_linked_item_whose_forge_cannot_be_found_shares_a_failed_lookup() {
+async fn a_linked_item_whose_forge_cannot_be_found_shares_its_failure() {
     let root = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store_with(
         root.path().join("state.db"),
@@ -23,9 +23,8 @@ async fn a_linked_item_whose_forge_cannot_be_found_shares_a_failed_lookup() {
 
     let read = links
         .item_activity(vec![item.clone().into()], &Selection::default())
-        .await
-        .unwrap();
-    assert!(read[0].1.unread(), "{read:?}");
+        .await;
+    assert!(read.is_err(), "{read:?}");
     let shared = links.shared_polls.item(&follow(&item), UnixTime::now());
     let failure = shared.and_then(|item| item.reads.failure);
     assert!(failure.is_some_and(|failure| !failure.errors.is_empty()));

@@ -8,7 +8,10 @@ use shoal_forge::{
     activity::ActivityRequests, transport::account::Account, transport::limits::rate_limited,
     updates::Snapshot,
 };
-use shoal_forge_types::items::{link::Selection, reference::ItemRef};
+use shoal_forge_types::{
+    ForgeRepo,
+    items::{link::Selection, reference::ItemRef},
+};
 use shoal_protocol::alerts::AlertKind;
 use tokio::time::Instant;
 
@@ -70,11 +73,12 @@ impl Links {
             .await
     }
 
-    /// The activity of `lookup`'s item. Failing to find or read a `linked`
-    /// item's forge leaves an unread snapshot, so a watch reports the
-    /// failure as it reports one of the item's sources, and the machines
-    /// that follow the item hear of it; an item named on the command line
-    /// still fails, so a mistyped number does not wait silently.
+    /// The activity of `lookup`'s item. The forge failing to read a
+    /// `linked` item leaves an unread snapshot, so a watch reports the
+    /// failure as it reports one of the item's sources; an item named on
+    /// the command line still fails, so a mistyped number does not wait
+    /// silently. The machines that follow the item hear of each failure,
+    /// even one to find its forge, which fails this machine's read.
     async fn read_item_activity(
         &self,
         account: &Account,
@@ -83,7 +87,11 @@ impl Links {
     ) -> Result<Snapshot> {
         let item = &lookup.item;
         let began = Instant::now();
-        let read = match self.forge_item_activity(account, lookup).await {
+        let forge = self.read_forge(item, linked, began).await?;
+        let read = match forge
+            .item_activity(account, item, lookup.known.as_ref())
+            .await
+        {
             Err(error) if linked && rate_limited(&error).is_none() => {
                 Ok(Snapshot::unread_item(item.kind(), &error))
             }
@@ -96,10 +104,18 @@ impl Links {
         read
     }
 
-    /// The forge's read of `lookup`'s item, from the forge its URL names.
-    async fn forge_item_activity(&self, account: &Account, lookup: &Lookup) -> Result<Snapshot> {
-        let forge = self.forges.item_forge(&lookup.item).await?;
-        (forge.item_activity(account, &lookup.item, lookup.known.as_ref())).await
+    /// The forge of `item`. A failure to find the forge of a `linked` item
+    /// is shared with its followers as the failure of the read that began
+    /// at `began`.
+    async fn read_forge(&self, item: &ItemRef, linked: bool, began: Instant) -> Result<ForgeRepo> {
+        let forge = self.forges.item_forge(item).await;
+        if let Err(error) = &forge
+            && linked
+            && rate_limited(error).is_none()
+        {
+            self.share_read(item, &Snapshot::unread_item(item.kind(), error), began);
+        }
+        forge
     }
 
     /// Tell the user when `error` is a forge's rate limit, and whether it is.
