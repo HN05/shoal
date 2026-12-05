@@ -857,9 +857,8 @@ this machine's link opens first, the space stays here instead, and a
 
 The machine reads that choice and tells the hub it leaves the space there. The chosen machine then imports the package under the space's
 ID, as `shoal restore` of a kept package does. It queues the agents' restores,
-which continue their sessions. A chat in a workspace's worktree goes where
-that workspace went, once the workspace has continued there. It stays when the
-workspace stays.
+which continue their sessions. A space that leaves ends what its readers here
+read, and a reader that leaves reads nothing there.
 
 A `handed_over` alert names the machine each space went to, or the hub. For a space that stays, it says why: its
 package did not reach the hub in time, or the hub cannot be reached. A
@@ -909,8 +908,7 @@ Linux, it acts on logind's `PrepareForSleep` under a sleep delay lock.
 It first sends the hub one notice, naming each space whose package lacks
 changes and since when. It then sends a new package of each space that changed,
 all at once. An `always_on` machine keeps no packages current, so it sends a
-package of each space with an agent working or queued instead, and of the
-workspace or chats in its worktree that go with it. It sends until a second
+package of each space with an agent working or queued instead. It sends until a second
 before the platform stops waiting: logind's `InhibitDelayMaxSec`, or 30 seconds
 on macOS.
 

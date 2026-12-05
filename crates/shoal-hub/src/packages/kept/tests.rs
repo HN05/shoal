@@ -10,7 +10,6 @@ fn package(of: &str, built_at: i64) -> KeptPackage {
         built_at: UnixTime::from_seconds(built_at),
         size: 1,
         kept_at: UnixTime::from_seconds(built_at),
-        within: None,
         start: None,
     }
 }

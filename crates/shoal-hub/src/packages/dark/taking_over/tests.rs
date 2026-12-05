@@ -53,14 +53,12 @@ fn start(mode: &str) -> Request {
     }
 }
 
-/// A package kept for each of `spaces`, with a start, or for a chat the
-/// workspace whose worktree it runs in.
-fn kept(spaces: &[(&str, Option<&str>)]) -> HashMap<SpaceId, Continuation> {
+/// A package kept for each of `spaces`, with a start.
+fn kept(spaces: &[&str]) -> HashMap<SpaceId, Continuation> {
     (spaces.iter())
-        .map(|(space, within)| {
+        .map(|space| {
             let continuation = Continuation {
                 start: Some(start(space)),
-                within: within.map(id),
             };
             (id(space), continuation)
         })
@@ -80,10 +78,10 @@ fn dark_machine(lags: &[(&str, Option<UnixTime>)]) -> DarkMachine {
     }
 }
 
-/// The spaces of each group that goes, in order.
-fn moved(groups: Vec<Group>) -> Vec<Vec<String>> {
-    (groups.into_iter())
-        .map(|group| group.spaces.iter().map(|id| id.to_string()).collect())
+/// The space of each takeover, in order.
+fn moved(takeovers: Vec<Takeover>) -> Vec<String> {
+    (takeovers.into_iter())
+        .map(|takeover| takeover.space.to_string())
         .collect()
 }
 
@@ -99,16 +97,10 @@ fn a_space_with_work_goes_and_an_idle_one_stays_until_an_update_waits_for_it() {
         ],
         ..Directory::default()
     };
-    let kept = kept(&[
-        ("working", None),
-        ("queued", None),
-        ("idle", None),
-        ("told", None),
-        ("elsewhere", None),
-    ]);
+    let kept = kept(&["working", "queued", "idle", "told", "elsewhere"]);
     let held = HashSet::from([id("told")]);
-    let groups = movable(&directory, &dark_machine(&[]), &kept, &held);
-    assert_eq!(moved(groups), [["queued"], ["told"], ["working"]]);
+    let takeovers = movable(&directory, &dark_machine(&[]), &kept, &held);
+    assert_eq!(moved(takeovers), ["queued", "told", "working"]);
 }
 
 #[test]
@@ -120,11 +112,11 @@ fn a_space_busy_before_a_shutdown_goes_though_its_last_report_shows_it_stopped()
         ],
         ..Directory::default()
     };
-    let kept = kept(&[("talk", None), ("idle", None)]);
+    let kept = kept(&["talk", "idle"]);
     let mut shut_down = dark_machine(&[]);
     shut_down.busy.insert(id("talk"));
-    let groups = movable(&directory, &shut_down, &kept, &HashSet::new());
-    assert_eq!(moved(groups), [["talk"]]);
+    let takeovers = movable(&directory, &shut_down, &kept, &HashSet::new());
+    assert_eq!(moved(takeovers), ["talk"]);
 }
 
 #[test]
@@ -136,49 +128,14 @@ fn a_package_that_lags_too_far_or_by_an_unknown_time_keeps_its_space() {
             .to_vec(),
         ..Directory::default()
     };
-    let kept = kept(&[
-        ("current", None),
-        ("behind", None),
-        ("far", None),
-        ("unknown", None),
-    ]);
+    let kept = kept(&["current", "behind", "far", "unknown"]);
     let lags = dark_machine(&[
         ("behind", Some(dark_at - Duration::from_secs(14 * 60))),
         ("far", Some(dark_at - LAG_LIMIT)),
         ("unknown", None),
     ]);
-    let groups = movable(&directory, &lags, &kept, &HashSet::new());
-    assert_eq!(moved(groups), [["behind"], ["current"]]);
-}
-
-#[test]
-fn a_chat_in_a_worktree_goes_after_its_workspace_and_only_with_it() {
-    let directory = Directory {
-        spaces: vec![
-            listed("laptop", "fix", json!({"worktree": {}})),
-            listed("laptop", "fix-chat", turn("working")),
-            listed("laptop", "plan", {
-                let mut fields = turn("working");
-                fields["worktree"] = json!({});
-                fields
-            }),
-            listed("laptop", "plan-chat", json!({})),
-        ],
-        ..Directory::default()
-    };
-    let kept = kept(&[
-        ("fix", None),
-        ("fix-chat", Some("fix")),
-        ("plan", None),
-        ("plan-chat", Some("plan")),
-    ]);
-    // The chat's work takes its workspace along.
-    let groups = movable(&directory, &dark_machine(&[]), &kept, &HashSet::new());
-    assert_eq!(moved(groups), [["fix", "fix-chat"], ["plan", "plan-chat"]]);
-    // A chat whose package lags too far keeps its workspace too.
-    let lagging = dark_machine(&[("plan-chat", None)]);
-    let groups = movable(&directory, &lagging, &kept, &HashSet::new());
-    assert_eq!(moved(groups), [["fix", "fix-chat"]]);
+    let takeovers = movable(&directory, &lags, &kept, &HashSet::new());
+    assert_eq!(moved(takeovers), ["behind", "current"]);
 }
 
 #[test]
@@ -189,10 +146,10 @@ fn a_space_without_a_start_or_a_package_stays() {
             .to_vec(),
         ..Directory::default()
     };
-    let mut kept = kept(&[("started", None), ("unstarted", None)]);
+    let mut kept = kept(&["started", "unstarted"]);
     kept.get_mut(&id("unstarted")).unwrap().start = None;
-    let groups = movable(&directory, &dark_machine(&[]), &kept, &HashSet::new());
-    assert_eq!(moved(groups), [["started"]]);
+    let takeovers = movable(&directory, &dark_machine(&[]), &kept, &HashSet::new());
+    assert_eq!(moved(takeovers), ["started"]);
 }
 
 #[tokio::test]
@@ -250,7 +207,7 @@ async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
 }
 
 #[test]
-fn a_group_the_hub_tried_to_take_over_stays_while_its_machine_is_dark() {
+fn a_space_the_hub_tried_to_take_over_stays_while_its_machine_is_dark() {
     let directory = Directory {
         spaces: vec![
             listed("laptop", "fix", turn("working")),
@@ -259,11 +216,11 @@ fn a_group_the_hub_tried_to_take_over_stays_while_its_machine_is_dark() {
         ],
         ..Directory::default()
     };
-    let kept = kept(&[("fix", None), ("talk", Some("fix")), ("plan", None)]);
+    let kept = kept(&["fix", "talk", "plan"]);
     let mut machine = dark_machine(&[]);
     machine.tried.insert(id("talk"));
-    let groups = movable(&directory, &machine, &kept, &HashSet::new());
-    assert_eq!(moved(groups), [["plan"]]);
+    let takeovers = movable(&directory, &machine, &kept, &HashSet::new());
+    assert_eq!(moved(takeovers), ["fix", "plan"]);
 }
 
 /// The spaces the hub records it tried to take over from the dark

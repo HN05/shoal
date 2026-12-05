@@ -39,11 +39,9 @@ fn standing() -> impl Strategy<Value = Standing> {
 fn event() -> impl Strategy<Value = Event> {
     prop_oneof![
         Just(Event::Unanswered),
-        option::of(state()).prop_map(|workspace| Event::Released { workspace }),
+        Just(Event::Released),
         Just(Event::Back),
         machine().prop_map(|to| Event::Continue { to }),
-        Just(Event::Stayed),
-        machine().prop_map(|to| Event::Followed { to }),
         any::<bool>().prop_map(|answered| Event::Continued { answered }),
         machine().prop_map(|on| Event::Arrived { on }),
         Just(Event::Retired),

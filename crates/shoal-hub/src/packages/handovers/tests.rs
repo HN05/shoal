@@ -51,13 +51,8 @@ fn space(id: &str) -> SpaceId {
 }
 
 /// What the hub writes back as the laptop hands its space `space` over
-/// with the package `bytes`, as a chat in the worktree of the workspace
-/// `within` when it names one, and how it ends the stream.
-async fn hand_over(
-    hub: &Arc<Hub>,
-    (space, within): (&str, Option<&str>),
-    bytes: &[u8],
-) -> (Vec<u8>, Result<()>) {
+/// with the package `bytes`, and how it ends the stream.
+async fn hand_over(hub: &Arc<Hub>, space: &str, bytes: &[u8]) -> (Vec<u8>, Result<()>) {
     let link = linked();
     let (mut answer, mut package): (Incoming, Outgoing) = link.opener.streams().open_duplex();
     let sent = Sent {
@@ -67,7 +62,6 @@ async fn hand_over(
         arrived_at: UnixTime::now(),
         continuation: Continuation {
             start: Some(start()),
-            within: within.map(|id| SpaceId::from(id.to_owned())),
         },
         handed_over: true,
     };
@@ -158,8 +152,7 @@ async fn the_hub_keeps_a_handed_over_package_and_answers_where_its_space_goes() 
         };
         assert!(hub.placers.answer(asked.number, placement));
     };
-    let ((written, ended_stream), ()) =
-        tokio::join!(hand_over(&hub, ("plan", None), b"plan"), answering);
+    let ((written, ended_stream), ()) = tokio::join!(hand_over(&hub, "plan", b"plan"), answering);
     ended_stream.unwrap();
     let destination: Option<Destination> = serde_json::from_slice(&written).unwrap();
     let Some(Destination::Machine(decision)) = destination else {
@@ -185,59 +178,13 @@ async fn the_hub_keeps_a_handed_over_package_and_answers_where_its_space_goes() 
 }
 
 #[tokio::test]
-async fn a_chat_in_a_workspace_s_worktree_follows_that_workspace() {
-    let root = tempfile::tempdir().unwrap();
-    let hub = hub(&root, "", &["laptop"]).await;
-    report(&hub, "laptop", &["fix", "talk"]).await;
-    let (laptop, fix, talk) = (member("laptop"), space("fix"), space("talk"));
-    let desk = Destination::Machine(decision("desk"));
-    (hub.record_placed((&laptop, &fix), None, &desk))
-        .await
-        .unwrap();
-    // The chat goes where its workspace goes, whatever placement says.
-    let (written, ended_stream) = hand_over(&hub, ("talk", Some("fix")), b"talk").await;
-    ended_stream.unwrap();
-    let placed: Option<Destination> = serde_json::from_slice(&written).unwrap();
-    assert_eq!(placed, Some(desk));
-    // Its release waits for its workspace's.
-    assert!(hub.hear_release(&laptop, &talk).await.is_err());
-    hub.hear_release(&laptop, &fix).await.unwrap();
-    hub.hear_release(&laptop, &talk).await.unwrap();
-    assert_eq!(state(&hub, "talk").await, Some(HandoverState::Released));
-}
-
-#[tokio::test]
-async fn a_chat_stays_with_its_workspace_that_did_not_continue() {
-    let root = tempfile::tempdir().unwrap();
-    let hub = hub(&root, "", &["laptop"]).await;
-    report(&hub, "laptop", &["fix", "talk"]).await;
-    let (laptop, fix, talk) = (member("laptop"), space("fix"), space("talk"));
-    let desk = Destination::Machine(decision("desk"));
-    for (id, within) in [(&fix, None), (&talk, Some(&fix))] {
-        (hub.record_placed((&laptop, id), within, &desk))
-            .await
-            .unwrap();
-        hub.hear_release(&laptop, id).await.unwrap();
-    }
-    // The desk is not connected, so the workspace stays, and the chat with
-    // it.
-    keep_continuing(&hub);
-    ended(&hub, "fix").await;
-    ended(&hub, "talk").await;
-    let failed = alerted(&hub, AlertKind::HandoverFailed).await;
-    assert!(failed.contains("machine desk"), "{failed}");
-}
-
-#[tokio::test]
 async fn the_hub_continues_a_released_space_from_its_record_as_after_a_restart() {
     let root = tempfile::tempdir().unwrap();
     let hub = hub(&root, "", &["laptop"]).await;
     report(&hub, "laptop", &["plan"]).await;
     let (laptop, plan) = (member("laptop"), space("plan"));
     let desk = Destination::Machine(decision("desk"));
-    (hub.record_placed((&laptop, &plan), None, &desk))
-        .await
-        .unwrap();
+    (hub.record_placed((&laptop, &plan), &desk)).await.unwrap();
     hub.hear_release(&laptop, &plan).await.unwrap();
     // Nothing continued it before the restart; its record alone does.
     keep_continuing(&hub);
@@ -261,7 +208,7 @@ async fn keep_on_hub(hub: &Arc<Hub>) {
 async fn place_on_hub(hub: &Arc<Hub>) {
     let own = hub.own_member().await.unwrap();
     stand_in::describe(hub, &own, &[]);
-    let (written, ended_stream) = hand_over(hub, ("plan", None), b"plan").await;
+    let (written, ended_stream) = hand_over(hub, "plan", b"plan").await;
     ended_stream.unwrap();
     let destination: Option<Destination> = serde_json::from_slice(&written).unwrap();
     assert_eq!(destination, Some(Destination::Hub));

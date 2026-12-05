@@ -11,22 +11,7 @@
     "space": "plan"
   },
   {
-    "destination": {
-      "message": {
-        "to": "hub"
-      },
-      "release": "0.22.1"
-    },
     "space": "talk",
-    "to": "desk",
-    "within": "fix"
-  },
-  {
-    "destination": {
-      "message": {
-        "to": "hub"
-      }
-    },
-    "space": "fix"
+    "to": "desk"
   }
 ]

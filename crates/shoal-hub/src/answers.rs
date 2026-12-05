@@ -280,7 +280,6 @@ impl Hub {
                 built_at,
                 stream,
                 start,
-                within,
             } => {
                 ensure_machine(member)?;
                 let sent = Sent {
@@ -288,7 +287,7 @@ impl Hub {
                     space,
                     built_at,
                     arrived_at: UnixTime::now(),
-                    continuation: Continuation { start, within },
+                    continuation: Continuation { start },
                     handed_over: false,
                 };
                 let streams = (calls.streams(), stream);
@@ -300,7 +299,6 @@ impl Hub {
                 built_at,
                 stream,
                 start,
-                within,
             } => {
                 ensure_machine(member)?;
                 let sent = Sent {
@@ -308,10 +306,7 @@ impl Hub {
                     space,
                     built_at,
                     arrived_at: UnixTime::now(),
-                    continuation: Continuation {
-                        start: Some(start),
-                        within,
-                    },
+                    continuation: Continuation { start: Some(start) },
                     handed_over: true,
                 };
                 let streams = (calls.streams(), stream);

@@ -13,11 +13,9 @@ use shoal_store::Write;
 use shoal_store::operations::{self, Operation, OperationId};
 use shoal_store::transitions::Transition;
 
-use super::decide::{Event, Standing, Step, decide, follow};
+use super::decide::{Event, Standing, Step, decide};
 use crate::follow_ups::FollowUps;
-use crate::kept_messages::{self, Kept as KeptMessage};
 use crate::operations::{MachineOperation, MachineOperationKind, MachineOperations};
-use shoal_store::records::Json;
 
 shoal_states::states! {
     /// Where a space that leaves a machine stands on the hub.
@@ -31,8 +29,7 @@ shoal_states::states! {
         Kept => "kept",
         /// Its machine released it. The hub continues it on the machine it
         /// placed it on, or else places it again as each machine reports its
-        /// capacity. A chat waits here until the workspace whose worktree it
-        /// runs in is claimed, and goes where that workspace went.
+        /// capacity.
         Released => "released",
         /// The hub asked the machine it chose to continue it, which has not
         /// claimed it.
@@ -69,14 +66,6 @@ pub(crate) struct Handover {
     /// The machine that continues it, once the hub chose one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<MemberId>,
-    /// The workspace whose worktree the space, a chat, runs in, which it
-    /// follows.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub within: Option<SpaceId>,
-    /// Where the hub wrote back that it sends the space, as the link
-    /// carried it, which the chats in its worktree go to too.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub destination: Option<KeptMessage>,
 }
 
 impl Handover {
@@ -86,35 +75,19 @@ impl Handover {
         Self {
             space: space.clone(),
             to: None,
-            within: None,
-            destination: None,
         }
     }
 
-    /// A hand-over of `space`, a chat in the worktree of `within` or not,
-    /// sent where `destination` says.
-    pub fn placed(
-        space: &SpaceId,
-        within: Option<&SpaceId>,
-        destination: &Destination,
-    ) -> Result<Self> {
+    /// A hand-over of `space`, sent where `destination` says.
+    pub fn placed(space: &SpaceId, destination: &Destination) -> Self {
         let to = match destination {
             Destination::Machine(decision) => Some(decision.machine.clone()),
             Destination::Hub => None,
         };
-        Ok(Self {
+        Self {
             space: space.clone(),
             to,
-            within: within.cloned(),
-            destination: Some(kept_messages::column(destination)?.into_inner()),
-        })
-    }
-
-    /// Where the hub wrote back that it sends the space.
-    pub fn destination(&self) -> Result<Option<Destination>> {
-        (self.destination.clone())
-            .map(|destination| kept_messages::read(Json::new(destination)))
-            .transpose()
+        }
     }
 }
 
@@ -122,22 +95,11 @@ impl Handover {
 #[cfg(test)]
 pub(crate) fn samples() -> Vec<Handover> {
     let space = |id: &str| SpaceId::from(id.to_owned());
-    let destination = |release| {
-        let hub = serde_json::json!({"to": "hub"});
-        Some(kept_messages::of_release(release, &hub).into_inner())
-    };
     vec![
         Handover::of(&space("plan")),
         Handover {
             space: space("talk"),
             to: Some(MemberId::from("desk".to_owned())),
-            within: Some(space("fix")),
-            destination: destination(Some("0.22.1")),
-        },
-        // As a release before Shoal recorded releases kept it.
-        Handover {
-            destination: destination(None),
-            ..Handover::of(&space("fix"))
         },
     ]
 }
@@ -230,56 +192,9 @@ pub(crate) fn change(
 }
 
 /// Record `step` of the hand-over of `space` from `from`, which stood as
-/// `recorded`, and what it does to the chats in its worktree that follow
-/// it from the same machine, in the same write.
-pub(crate) fn apply(
-    tx: &Write<'_>,
-    (from, space): (&MemberId, &SpaceId),
-    recorded: Option<&Recorded>,
-    step: &Step,
-) -> Result<FollowUps> {
-    let mut follow_ups = write_step(tx, (from, space), recorded, step)?;
-    let workspace = match step {
-        Step::Unchanged => return Ok(follow_ups),
-        Step::Record(after) | Step::Replace(after) => Some(after),
-        Step::Finish => None,
-    };
-    let Some(event) = follow(workspace) else {
-        return Ok(follow_ups);
-    };
-    for chat in of_member(tx, from)? {
-        let handover = &chat.standing.handover;
-        if handover.within.as_ref() == Some(space) {
-            let (_, followed) = change(tx, (from, &handover.space.clone()), event.clone())?;
-            follow_ups = follow_ups.and(followed);
-        }
-    }
-    Ok(follow_ups)
-}
-
-/// Have the chat `chat`, which `from` released, follow the workspace whose
-/// worktree it runs in, as that workspace's hand-over stands now: a chat
-/// released after its workspace went or stayed goes or stays at once.
-pub(crate) fn follow_workspace(
-    tx: &Write<'_>,
-    from: &MemberId,
-    chat: &SpaceId,
-) -> Result<FollowUps> {
-    let within = of_space(tx, from, chat)?.and_then(|chat| chat.standing.handover.within);
-    let Some(workspace) = within else {
-        return Ok(FollowUps::default());
-    };
-    let workspace = of_space(tx, from, &workspace)?;
-    match follow(workspace.as_ref().map(|workspace| &workspace.standing)) {
-        Some(event) => Ok(change(tx, (from, chat), event)?.1),
-        None => Ok(FollowUps::default()),
-    }
-}
-
-/// Record `step` of the hand-over of `space` from `from`, which stood as
 /// `recorded`. A step that changed it wakes the work that waits on the
 /// hand-overs.
-fn write_step(
+pub(crate) fn apply(
     tx: &Write<'_>,
     (from, space): (&MemberId, &SpaceId),
     recorded: Option<&Recorded>,

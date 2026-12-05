@@ -41,16 +41,6 @@
               "type": "null"
             }
           ]
-        },
-        "within": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SpaceId"
-            },
-            {
-              "type": "null"
-            }
-          ]
         }
       },
       "required": [
@@ -62,9 +52,6 @@
       "type": "object"
     },
     "MemberId": {
-      "type": "string"
-    },
-    "SpaceId": {
       "type": "string"
     },
     "UnixTime": {

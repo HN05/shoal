@@ -57,12 +57,10 @@ pub(crate) struct Sent {
 }
 
 /// What continues a space from its package elsewhere: the start its agent
-/// would make, which places it, and for a chat in a workspace's worktree,
-/// that workspace, which it follows.
+/// would make, which places it.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Continuation {
     pub start: Option<Request>,
-    pub within: Option<SpaceId>,
 }
 
 impl Hub {
@@ -327,7 +325,6 @@ fn record(
         built_at,
         size,
         kept_at: UnixTime::now(),
-        within: continuation.within.clone(),
         start: start.map(Json::into_inner),
     };
     kept::keep(tx, id, package, handed_over)

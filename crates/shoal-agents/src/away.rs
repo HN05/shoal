@@ -197,8 +197,7 @@ impl Agents {
     }
 
     /// The spaces a hand-over once the user walked away takes: those with
-    /// something to do, and the workspace whose worktree each such chat
-    /// runs in, which the chat can only go with.
+    /// something to do.
     pub(crate) async fn spaces_to_hand_over(
         &self,
         daemon: &dyn Daemon,
@@ -209,11 +208,6 @@ impl Agents {
         let mut spaces = self.working_spaces().await?;
         let present = daemon.spaces().present_spaces().await?;
         spaces.extend(self.restores_pending(&present).await?);
-        let worktrees: Vec<SpaceId> = (present.iter())
-            .filter(|space| spaces.contains(&space.id))
-            .filter_map(|space| space.within().cloned())
-            .collect();
-        spaces.extend(worktrees);
         Ok(spaces)
     }
 

@@ -51,9 +51,6 @@ pub(crate) struct KeptPackage {
     /// Its size in bytes.
     pub size: u64,
     pub kept_at: UnixTime,
-    /// The workspace whose worktree the space, a chat, runs in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub within: Option<SpaceId>,
     /// The start its agent would make elsewhere, which places a takeover,
     /// as the machine sent it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -63,12 +60,11 @@ pub(crate) struct KeptPackage {
 /// The records the pins sample.
 #[cfg(test)]
 pub(crate) fn kept_samples() -> Vec<KeptPackage> {
-    let package = |within: Option<&str>, start| KeptPackage {
+    let package = |start| KeptPackage {
         member: MemberId::from("laptop".to_owned()),
         built_at: UnixTime::from_seconds(1_700_000_000),
         size: 4096,
         kept_at: UnixTime::from_seconds(1_700_000_060),
-        within: within.map(|within| SpaceId::from(within.to_owned())),
         start,
     };
     let start = |release| {
@@ -76,10 +72,10 @@ pub(crate) fn kept_samples() -> Vec<KeptPackage> {
         Some(crate::kept_messages::of_release(release, &message).into_inner())
     };
     vec![
-        package(None, None),
-        package(Some("space-0"), start(Some("0.22.1"))),
+        package(None),
+        package(start(Some("0.22.1"))),
         // As a release before Shoal recorded releases kept it.
-        package(None, start(None)),
+        package(start(None)),
     ]
 }
 

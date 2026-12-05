@@ -42,22 +42,14 @@ fn a_placement_waits_for_the_release_on_a_machine_or_on_the_hub() {
 }
 
 #[test]
-fn a_release_comes_once_and_only_after_the_workspace_a_chat_follows() {
-    let placed = || Some(standing(HandoverState::Placed, Some("desk")));
-    let released = |workspace| Event::Released { workspace };
+fn a_release_comes_once() {
+    let placed = Some(standing(HandoverState::Placed, Some("desk")));
     assert_eq!(
-        after(placed(), released(None)),
-        Some(HandoverState::Released)
-    );
-    let workspace = Some(HandoverState::Placed);
-    assert!(decide(&plan(), placed().as_ref(), released(workspace)).is_err());
-    let workspace = Some(HandoverState::Continuing);
-    assert_eq!(
-        after(placed(), released(workspace)),
+        after(placed, Event::Released),
         Some(HandoverState::Released)
     );
     let again = Some(standing(HandoverState::Released, Some("desk")));
-    assert!(decide(&plan(), again.as_ref(), released(None)).is_err());
+    assert!(decide(&plan(), again.as_ref(), Event::Released).is_err());
 }
 
 #[test]
@@ -140,28 +132,6 @@ fn the_chosen_machine_s_report_of_the_space_ends_its_import_as_its_answer_would(
 }
 
 #[test]
-fn a_chat_goes_where_its_workspace_went_and_stays_where_it_stayed() {
-    let chat = || {
-        let mut chat = standing(HandoverState::Released, None);
-        chat.handover.within = Some(SpaceId::from("fix".to_owned()));
-        Some(chat)
-    };
-    let workspace = |state| Some(standing(state, Some("desk")));
-    let claimed = workspace(HandoverState::Claimed);
-    let event = follow(claimed.as_ref()).unwrap();
-    let Step::Record(followed) = decide(&plan(), chat().as_ref(), event).unwrap() else {
-        panic!("the chat does not follow its workspace");
-    };
-    assert_eq!(followed.state, HandoverState::Continuing);
-    assert_eq!(followed.handover.to, Some(member("desk")));
-    // A workspace whose continuation goes on keeps its chat waiting.
-    let importing = workspace(HandoverState::Importing);
-    assert!(follow(importing.as_ref()).is_none());
-    // A workspace that stayed keeps its chat with it.
-    assert_eq!(after(chat(), follow(None).unwrap()), None);
-}
-
-#[test]
 fn a_claim_takes_a_space_over_only_while_its_machine_is_away_or_handed_it_to_the_claimer() {
     let claim = |before: Option<Standing>, claimer: &str, connected| {
         decide_claim(&plan(), before.as_ref(), &member(claimer), connected)
@@ -239,18 +209,17 @@ fn a_release_never_confirmed_stays_its_machine_s_own_only_while_no_other_machine
 }
 
 #[test]
-fn a_task_carries_a_released_space_on_but_a_chat_which_its_workspace_moves() {
-    let carried = |state, within: Option<&str>| {
-        let mut standing = standing(state, Some("desk"));
-        standing.handover.within = within.map(|id| SpaceId::from(id.to_owned()));
-        carried_on(&standing)
-    };
-    assert!(carried(HandoverState::Released, None));
-    assert!(!carried(HandoverState::Released, Some("fix")));
-    assert!(carried(HandoverState::Continuing, Some("fix")));
-    assert!(carried(HandoverState::Importing, None));
-    assert!(!carried(HandoverState::Placed, None));
-    assert!(!carried(HandoverState::Claimed, None));
+fn a_task_carries_a_released_or_continuing_space_on() {
+    let carried = |state| carried_on(&standing(state, Some("desk")));
+    for state in [
+        HandoverState::Released,
+        HandoverState::Continuing,
+        HandoverState::Importing,
+    ] {
+        assert!(carried(state), "{state:?}");
+    }
+    assert!(!carried(HandoverState::Placed));
+    assert!(!carried(HandoverState::Claimed));
 }
 
 mod properties;

@@ -22,16 +22,14 @@ pub(crate) enum Event {
     Placed { handover: Handover },
     /// That machine never read where the hub places it.
     Unanswered,
-    /// Its machine leaves it to the hub. `workspace` says how the hand-over
-    /// of the workspace a chat follows stands, none once it ended.
-    Released { workspace: Option<HandoverState> },
+    /// Its machine leaves it to the hub.
+    Released,
     /// Its machine is back: its link opened, it stays after all, or it asks
     /// whether a release the hub never confirmed went. It keeps each space
     /// the hub chose no machine for.
     Back,
-    /// The hub asks `to` to continue it: the machine it placed it on, the
-    /// one the workspace a chat follows went to, or the first that
-    /// placement chose for a space it kept.
+    /// The hub asks `to` to continue it: the machine it placed it on, or
+    /// the first that placement chose for a space it kept.
     Continue { to: MemberId },
     /// The call that asked the chosen machine to continue it ended, with
     /// its answer that the space continues there, or without one.
@@ -39,11 +37,6 @@ pub(crate) enum Event {
     /// The machine `on` reported the space as its own, which ends the
     /// import its claim began there.
     Arrived { on: MemberId },
-    /// The workspace a chat follows went to `to`, which continues the chat
-    /// too.
-    Followed { to: MemberId },
-    /// The workspace a chat follows stayed, and so does the chat.
-    Stayed,
     /// The machine it left retired its copy.
     Retired,
     /// The hub revoked the machine it left.
@@ -94,11 +87,8 @@ pub(crate) fn decide(space: &SpaceId, standing: Option<&Standing>, event: Event)
             Some(Released) if to.is_none() => Step::Finish,
             _ => Step::Unchanged,
         },
-        Event::Released { workspace } => match (state, workspace) {
-            (Some(Placed | Kept), Some(Placed | Kept)) => {
-                bail!("the workspace whose worktree space {space} runs in was not released")
-            }
-            (Some(Placed | Kept), _) => Step::Record(moved(space, standing, Released, to)),
+        Event::Released => match state {
+            Some(Placed | Kept) => Step::Record(moved(space, standing, Released, to)),
             _ => bail!("no hand-over of space {space} waits for its machine's word"),
         },
         Event::Continue { to: chosen } => match state {
@@ -117,18 +107,6 @@ pub(crate) fn decide(space: &SpaceId, standing: Option<&Standing>, event: Event)
         },
         Event::Arrived { on } => match state {
             Some(Importing) if to == Some(&on) => Step::Record(moved(space, standing, Claimed, to)),
-            _ => Step::Unchanged,
-        },
-        Event::Followed { to: workspace_went } => match state {
-            Some(Released)
-                if standing.is_some_and(|standing| standing.handover.within.is_some()) =>
-            {
-                Step::Record(moved(space, standing, Continuing, Some(&workspace_went)))
-            }
-            _ => Step::Unchanged,
-        },
-        Event::Stayed => match state {
-            Some(Released) => Step::Finish,
             _ => Step::Unchanged,
         },
         Event::Retired => match state {
@@ -178,29 +156,12 @@ pub(crate) fn unchosen(standing: Option<&Standing>, listed_here: bool) -> bool {
 }
 
 /// Whether a background task carries the hand-over `standing` on: one
-/// released, but a chat's, which its workspace moves on, or one whose
-/// continuation a call carries.
+/// released, or one whose continuation a call carries.
 pub(crate) fn carried_on(standing: &Standing) -> bool {
-    match standing.state {
-        HandoverState::Released => standing.handover.within.is_none(),
-        HandoverState::Continuing | HandoverState::Importing => true,
-        _ => false,
-    }
-}
-
-/// What the hand-over of a chat in the worktree of a workspace does once
-/// that workspace's hand-over from the same machine stands as `workspace`,
-/// none once it ended: the chat goes where the workspace went once another
-/// machine has it, and stays once it stayed.
-pub(crate) fn follow(workspace: Option<&Standing>) -> Option<Event> {
-    match workspace {
-        Some(workspace) if workspace.state == HandoverState::Claimed => {
-            let to = workspace.handover.to.clone()?;
-            Some(Event::Followed { to })
-        }
-        Some(_) => None,
-        None => Some(Event::Stayed),
-    }
+    matches!(
+        standing.state,
+        HandoverState::Released | HandoverState::Continuing | HandoverState::Importing
+    )
 }
 
 /// Why a claim does not take a space over.

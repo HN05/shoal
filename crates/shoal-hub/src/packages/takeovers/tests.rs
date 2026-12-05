@@ -82,7 +82,7 @@ async fn hand_to_desk(hub: &Hub) {
         SpaceId::from("plan".to_owned()),
     );
     let destination = Destination::Machine(crate::packages::tests::decision("desk"));
-    (hub.record_placed((&laptop, &plan), None, &destination))
+    (hub.record_placed((&laptop, &plan), &destination))
         .await
         .unwrap();
     hub.hear_release(&laptop, &plan).await.unwrap();

@@ -108,8 +108,7 @@ something to do go to other machines as a [hand-over](hub.md#hand-over) sends
 them. A space has something to do while its agent works on a turn or waits in
 the queue to be restored. Its agent stops as `shoal stop` stops it, saving its
 session, and its final package goes to the hub, which continues it on another
-machine. A workspace and the chats in its worktree go
-together when one of them has something to do. Spaces with nothing to do stay,
+machine. Spaces with nothing to do stay,
 and the sleep announcement covers them. An alert says where each space went.
 
 The machine stays awake until the hub confirms every package, for at most 10

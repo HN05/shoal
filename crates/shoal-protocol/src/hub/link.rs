@@ -428,7 +428,7 @@ pub enum Call {
     /// The latest package of `space`, which a machine built at `built_at`
     /// and writes up the duplex stream `stream`, for the hub to keep in
     /// place of the one before. `start` is the start its agent would make,
-    /// which places a takeover, and `within` the workspace a chat runs in.
+    /// which places a takeover.
     /// The hub ends its side of the stream once it kept the package whole,
     /// with an error when it did not. Answered with [`Reply::Streaming`].
     Keep {
@@ -437,8 +437,6 @@ pub enum Call {
         stream: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         start: Option<shoal_schedule::placement::snapshot::Request>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        within: Option<SpaceId>,
     },
     /// A machine's notice that it goes dark now, as it sleeps or shuts
     /// down, sent before any package it sends for that, with the spaces
@@ -486,9 +484,8 @@ pub enum Call {
     Retire { spaces: Vec<SpaceId> },
     /// The final package of `space` from a machine shutting down, written
     /// up the duplex stream `stream` as for [`Call::Keep`]. The hub places
-    /// `start` among the other connected machines, a chat after the
-    /// workspace `within`, and writes the placement on its side as an
-    /// optional [`Decision`](super::placement::Decision) in JSON. It
+    /// `start` among the other connected machines, and writes the
+    /// placement on its side as an optional [`Decision`](super::placement::Decision) in JSON. It
     /// continues the space once the machine leaves it with
     /// [`Call::Release`]. Answered with [`Reply::Streaming`].
     HandOver {
@@ -496,8 +493,6 @@ pub enum Call {
         built_at: UnixTime,
         stream: u64,
         start: shoal_schedule::placement::snapshot::Request,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        within: Option<SpaceId>,
     },
     /// A shutting-down machine's word that it read where the hub sends the
     /// space `space` it handed over, and leaves it: only now does the hub

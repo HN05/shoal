@@ -1,0 +1,4 @@
+-- A chat no longer runs in a workspace's worktree, so neither a hand-over
+-- nor a kept package names the workspace a chat follows, and a hand-over no
+-- longer keeps where the hub sent its space for such a chat to follow. The
+-- field edits drop them.

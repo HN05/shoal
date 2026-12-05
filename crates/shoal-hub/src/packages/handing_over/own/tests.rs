@@ -44,7 +44,7 @@ async fn only_the_machine_the_hub_s_own_handed_a_space_to_takes_it_over_until_it
     let takeover = hub.record_space_claim(&desk, &plan, (None, true)).await;
     assert!(takeover.is_err());
     let destination = Destination::Machine(crate::packages::tests::decision("desk"));
-    (hub.record_placed((&own, &plan), None, &destination))
+    (hub.record_placed((&own, &plan), &destination))
         .await
         .unwrap();
     hub.release_own(&own, &plan).await.unwrap();
@@ -78,7 +78,7 @@ async fn the_hub_continues_its_own_machine_s_release_while_that_machine_awaits_i
     let plan = SpaceId::from("plan".to_owned());
     keep_own(&hub, &own, &plan).await;
     let destination = Destination::Machine(crate::packages::tests::decision("desk"));
-    (hub.record_placed((&own, &plan), None, &destination))
+    (hub.record_placed((&own, &plan), &destination))
         .await
         .unwrap();
     let id = plan.clone();
