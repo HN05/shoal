@@ -116,6 +116,7 @@ fn every_read(db: &Connection) -> Result<Vec<(Query, Vec<Said>)>> {
                                 ..Query::after(Sequence::new(cursor), limit)
                             };
                             let newest = Query {
+                                after: Sequence::START,
                                 before: Some(Sequence::new(cursor)),
                                 order: Order::NewestFirst,
                                 ..filtered.clone()
@@ -142,9 +143,43 @@ fn every_read_returns_the_same_entries_once_history_is_packed() -> Result<()> {
 
     let blocks: i64 = db.query_row("SELECT count(*) FROM log_blocks", [], |row| row.get(0))?;
     assert!(blocks > 1, "{blocks} blocks");
+    let newest_read = (unpacked.iter())
+        .filter(|(query, read)| query.order == Order::NewestFirst && !read.is_empty())
+        .count();
+    assert!(newest_read > 0, "every newest-first read was empty");
     for ((query, before), (_, after)) in unpacked.iter().zip(every_read(&db)?) {
         assert_eq!(before, &after, "{query:?}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_newest_first_read_returns_the_newest_entries_before_its_cursor() -> Result<()> {
+    let mut db = varied()?;
+    pack_at(&mut db, NOW)?;
+    let journal = Query {
+        class: Some(EntryClass::Journal),
+        ..Query::after(Sequence::START, 100)
+    };
+    let mut sequences: Vec<i64> = (entries(&db, &journal)?.iter())
+        .map(|entry| entry.header.sequence.get())
+        .collect();
+    let cursor = sequences[sequences.len() - 2];
+
+    let newest = Query {
+        before: Some(Sequence::new(cursor)),
+        order: Order::NewestFirst,
+        limit: 3,
+        ..journal
+    };
+
+    sequences.retain(|sequence| *sequence < cursor);
+    sequences.reverse();
+    sequences.truncate(3);
+    let read: Vec<i64> = (entries(&db, &newest)?.iter())
+        .map(|entry| entry.header.sequence.get())
+        .collect();
+    assert_eq!(read, sequences);
     Ok(())
 }
 
