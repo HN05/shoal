@@ -34,10 +34,7 @@ impl Demos {
             }
             None => None,
         };
-        let recorded = self
-            .store
-            .read(move |db| records::list(db, workspace.as_ref()))
-            .await?;
+        let recorded = records::list(&self.store.state(), workspace.as_ref());
         let mut demos = Vec::new();
         for demo in recorded {
             // Its record goes with its workspace, which a removal may

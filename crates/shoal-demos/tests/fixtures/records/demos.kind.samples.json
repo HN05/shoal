@@ -3,10 +3,15 @@
     "data": {
       "socket": "/run/zmx"
     },
+    "environment": {
+      "SHOAL_SIM_UDID": "UDID-1"
+    },
+    "execution_id": "run-0",
     "group": "shoal",
     "host": "zmx",
     "id": "launch-0",
     "instance": "16435:1795721037",
+    "name": "demo-0",
     "nested": {
       "data": {
         "socket": "/run/herdr"
@@ -22,40 +27,60 @@
     },
     "owned": true,
     "place": "app",
+    "preset": "simulator",
     "started_at": 1,
     "viewer_command": [
       "serve-sim",
       "{udid}"
-    ]
+    ],
+    "workspace_id": "work"
   },
   {
+    "execution_id": "run-1",
     "host": "rex",
     "id": "launch-1",
+    "name": "demo-1",
     "open": [
       "/"
     ],
+    "preset": "web",
     "scheme": "https",
-    "started_at": 1
+    "started_at": 1,
+    "workspace_id": "work"
   },
   {
+    "execution_id": "run-2",
     "host": "tmux",
     "id": "launch-2",
+    "name": "demo-2",
+    "preset": "server",
     "scheme": "http",
-    "started_at": 1
+    "started_at": 1,
+    "workspace_id": "work"
   },
   {
+    "execution_id": "run-3",
     "host": "zellij",
     "id": "launch-3",
-    "started_at": 1
+    "name": "demo-3",
+    "started_at": 1,
+    "workspace_id": "work"
   },
   {
+    "execution_id": "run-4",
     "host": "terminal",
     "id": "launch-4",
-    "started_at": 1
+    "name": "demo-4",
+    "started_at": 1,
+    "workspace_id": "work"
   },
   {
+    "execution_id": "run-5",
+    "has_run": true,
     "host": "herdr",
     "id": "launch-5",
-    "started_at": 1
+    "name": "demo-5",
+    "started_at": 1,
+    "workspace_id": "work"
   }
 ]

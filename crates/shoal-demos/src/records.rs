@@ -2,147 +2,183 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::{Launch, Preset, Running, Scheme, validate_name};
+use shoal_protocol::events::{DemoEvent, SpaceEvent};
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::space_names::SpaceName;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 
-use crate::starts::Step;
+use crate::starts::records as starts;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// What core's triggers journal of a demo's launch beside its name.
-    JournaledRecord(Journaled) in demos.record;
-    samples = tests::journaled();
-}
+    /// A demo with the launch it started from, which goes with the
+    /// execution that runs it.
+    pub(crate) DemoKind(StoredDemo) kind demos {
+        const REFERENCES: &'static [Reference<StoredDemo>] = &[
+            Reference::table(
+                "execution",
+                ("executions", "id"),
+                |demo| Some(Key::new(demo.execution_id.as_str())),
+                OnRemove::Cascade,
+            ),
+            Reference::table(
+                "workspace",
+                ("workspaces", "id"),
+                |demo| Some(Key::new(demo.workspace_id.as_str())),
+                OnRemove::Cascade,
+            ),
+        ];
+        const UNIQUE: &'static [Index<StoredDemo>] = &[BY_NAME];
+        const INDEXES: &'static [Index<StoredDemo>] = &[BY_WORKSPACE];
 
-shoal_store::stored_record! {
-    /// The rest of a demo's launch, with when the demo started.
-    LaunchRecord(StoredLaunch) in demo_launches.record;
+        fn key(demo: &StoredDemo) -> Key {
+            Key::new(demo.execution_id.as_str())
+        }
+
+        fn space(demo: &StoredDemo) -> Option<SpaceId> {
+            Some(demo.workspace_id.clone())
+        }
+
+        fn removal_event(demo: &StoredDemo) -> Option<(SpaceId, SpaceEvent)> {
+            let demo_event = demo.has_run.then(|| demo.event())?;
+            Some((demo.workspace_id.clone(), SpaceEvent::DemoStopped { demo: demo_event }))
+        }
+    }
     schema = crate::SCHEMA;
-    samples = tests::launches();
+    writer = DemoWriter;
+    samples = tests::demos();
 }
 
-/// What a demo's core row keeps of its [`Launch`]: what the journal reads
-/// when the demo starts and stops.
+/// The demo of each name in a workspace, of which there is one at most.
+const BY_NAME: Index<StoredDemo> = Index {
+    name: "by_name",
+    key: |demo| Some(Key::of(&[demo.workspace_id.as_str(), &demo.name])),
+};
+
+/// The demos of each workspace.
+const BY_WORKSPACE: Index<StoredDemo> = Index {
+    name: "by_workspace",
+    key: |demo| Some(Key::new(demo.workspace_id.as_str())),
+};
+
+/// A demo's record: where and since when it runs, and each field of its
+/// [`Launch`].
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct Journaled {
+pub(crate) struct StoredDemo {
+    execution_id: ExecutionId,
+    workspace_id: SpaceId,
+    name: String,
+    /// Whether its command has started.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    has_run: bool,
+    started_at: UnixTime,
+    id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     preset: Option<Preset>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    environment: BTreeMap<String, String>,
-}
-
-/// What a demo's row in the demos schema keeps: each field of its
-/// [`Launch`] that neither a column nor [`Journaled`] holds, and when it
-/// started.
-#[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredLaunch {
-    id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     open: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     scheme: Option<Scheme>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     viewer_command: Option<Vec<String>>,
-    started_at: UnixTime,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    environment: BTreeMap<String, String>,
     #[serde(flatten)]
     origin: Origin,
 }
 
-/// The records of `launch`, which started at `started_at`.
-fn stored(launch: &Launch, started_at: UnixTime) -> (Journaled, StoredLaunch) {
-    let Launch {
-        id,
-        name: _,
-        preset,
-        open,
-        scheme,
-        viewer_command,
-        environment,
-        origin,
-    } = launch.clone();
-    let journaled = Journaled {
-        preset,
-        environment,
-    };
-    let stored = StoredLaunch {
-        id,
-        open,
-        scheme,
-        viewer_command,
-        started_at,
-        origin,
-    };
-    (journaled, stored)
-}
+impl StoredDemo {
+    /// The record of `launch`, which `execution` runs in `workspace` from
+    /// `started_at`.
+    fn of(
+        execution: &ExecutionId,
+        workspace: &SpaceId,
+        launch: &Launch,
+        started_at: UnixTime,
+    ) -> Self {
+        let Launch {
+            id,
+            name,
+            preset,
+            open,
+            scheme,
+            viewer_command,
+            environment,
+            origin,
+        } = launch.clone();
+        Self {
+            execution_id: execution.clone(),
+            workspace_id: workspace.clone(),
+            name,
+            has_run: false,
+            started_at,
+            id,
+            preset,
+            open,
+            scheme,
+            viewer_command,
+            environment,
+            origin,
+        }
+    }
 
-/// The launch of the demo named `name` whose rows keep `journaled` and
-/// `stored`.
-fn launch(name: String, journaled: Journaled, stored: StoredLaunch) -> Launch {
-    let Journaled {
-        preset,
-        environment,
-    } = journaled;
-    let StoredLaunch {
-        id,
-        open,
-        scheme,
-        viewer_command,
-        started_at: _,
-        origin,
-    } = stored;
-    Launch {
-        id,
-        name,
-        preset,
-        open,
-        scheme,
-        viewer_command,
-        environment,
-        origin,
+    fn launch(&self) -> Launch {
+        Launch {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            preset: self.preset,
+            open: self.open.clone(),
+            scheme: self.scheme,
+            viewer_command: self.viewer_command.clone(),
+            environment: self.environment.clone(),
+            origin: self.origin.clone(),
+        }
+    }
+
+    fn recorded(&self) -> Recorded {
+        Recorded {
+            workspace_id: self.workspace_id.clone(),
+            execution_id: self.execution_id.clone(),
+            started_at: self.started_at,
+            launch: self.launch(),
+            has_run: self.has_run,
+        }
+    }
+
+    /// The demo as the journal's events of its start and stop name it.
+    fn event(&self) -> DemoEvent {
+        DemoEvent {
+            name: self.name.clone(),
+            preset: self.preset,
+            udid: self.environment.get("SHOAL_SIM_UDID").cloned(),
+        }
     }
 }
 
-/// Each demo with its launch.
-const DEMOS: &str = "SELECT demos.workspace_id,demos.execution_id,demos.name,demos.has_run,
-        demos.record AS journaled,demo_launches.record AS launch
-    FROM demos JOIN demo_launches ON demo_launches.execution_id=demos.execution_id";
-
 /// Whether execution `execution` runs a demo.
-pub fn runs_demo(db: &Connection, execution: &ExecutionId) -> Result<bool> {
-    shoal_store::exists(db, "SELECT 1 FROM demos WHERE execution_id=?1", [execution])
+pub fn runs_demo(state: &State, execution: &ExecutionId) -> bool {
+    state
+        .get::<DemoKind>(&Key::new(execution.as_str()))
+        .is_some()
 }
 
-/// Resolve a demo's place before deleting the execution cascades its record.
-pub fn execution_launch(db: &Connection, execution: &ExecutionId) -> Result<Option<Launch>> {
-    let demo = db
-        .query_row(
-            &format!("{DEMOS} WHERE demos.execution_id=?1"),
-            [execution],
-            recorded,
-        )
-        .optional()?;
-    Ok(demo.map(|demo| demo.launch))
+/// The launch of the demo `execution` runs, which a caller resolves before
+/// deleting the execution removes its record.
+pub fn execution_launch(state: &State, execution: &ExecutionId) -> Option<Launch> {
+    (state.get::<DemoKind>(&Key::new(execution.as_str()))).map(StoredDemo::launch)
 }
 
 /// The launch of the demo `execution` runs, while its command has not
 /// started.
-pub(crate) fn unrun_launch(db: &Connection, execution: &ExecutionId) -> Result<Option<Launch>> {
-    let demo = db
-        .query_row(
-            &format!("{DEMOS} WHERE demos.execution_id=?1 AND demos.has_run=0"),
-            [execution],
-            recorded,
-        )
-        .optional()?;
-    Ok(demo.map(|demo| demo.launch))
+pub(crate) fn unrun_launch(state: &State, execution: &ExecutionId) -> Option<Launch> {
+    let demo = state.get::<DemoKind>(&Key::new(execution.as_str()))?;
+    (!demo.has_run).then(|| demo.launch())
 }
 
 /// Record `launch` as the demo `execution` runs, in the transaction that
@@ -158,47 +194,24 @@ pub fn record(
     launch: &Launch,
 ) -> Result<()> {
     validate_name(&launch.name)?;
-    let taken = shoal_store::exists(
-        tx,
-        "SELECT 1 FROM demos WHERE workspace_id=?1 AND name=?2",
-        params![workspace, launch.name],
-    )?;
+    let state = tx.state();
+    let name = Key::of(&[workspace.as_str(), &launch.name]);
     ensure!(
-        !taken,
+        state.find::<DemoKind>(&BY_NAME, &name).next().is_none(),
         "demo {} is already running; stop it before starting another",
         launch.name
     );
-    let claimed = shoal_store::exists(
-        tx,
-        "SELECT 1 FROM demo_starts
-         WHERE workspace_id=?1 AND name=?2 AND launch_id<>?3 AND state=?4",
-        params![workspace, launch.name, launch.id, Step::Placing],
-    )?;
+    let claimed = starts::claim(&state, workspace, &launch.name)
+        .is_some_and(|start| start.launch != launch.id);
     ensure!(
         !claimed,
         "another start of demo {} took its place",
         launch.name
     );
-    let ended = shoal_store::exists(
-        tx,
-        "SELECT 1 FROM demo_starts WHERE launch_id=?1 AND state<>?2",
-        params![launch.id, Step::Placing],
-    )?;
+    let ended = starts::find(&state, &launch.id).is_some_and(|start| !start.claims());
     ensure!(!ended, "the start of demo {} ended already", launch.name);
-    let (journaled, stored) = stored(launch, UnixTime::now());
-    tx.execute(
-        "INSERT INTO demos(execution_id,workspace_id,name,record) VALUES (?1,?2,?3,?4)",
-        params![
-            execution,
-            workspace,
-            launch.name,
-            Json::<JournaledRecord>::new(journaled)
-        ],
-    )?;
-    tx.execute(
-        "INSERT INTO demo_launches(execution_id,record) VALUES (?1,?2)",
-        params![execution, Json::<LaunchRecord>::new(stored)],
-    )?;
+    let demo = StoredDemo::of(execution, workspace, launch, UnixTime::now());
+    tx.put(&DemoWriter::new(), demo);
     Ok(())
 }
 
@@ -237,37 +250,31 @@ impl Recorded {
 }
 
 /// The demos of `workspace`, or of every workspace.
-pub(crate) fn list(db: &Connection, workspace: Option<&SpaceId>) -> Result<Vec<Recorded>> {
-    let mut statement = db.prepare(&format!(
-        "{DEMOS} WHERE ?1 IS NULL OR demos.workspace_id=?1"
-    ))?;
-    let rows = statement.query_map([workspace], recorded)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// The demo a row of [`DEMOS`] holds.
-fn recorded(row: &Row<'_>) -> rusqlite::Result<Recorded> {
-    let journaled = row
-        .get::<_, Json<JournaledRecord>>("journaled")?
-        .into_inner();
-    let stored = row.get::<_, Json<LaunchRecord>>("launch")?.into_inner();
-    Ok(Recorded {
-        workspace_id: row.get("workspace_id")?,
-        execution_id: row.get("execution_id")?,
-        started_at: stored.started_at,
-        launch: launch(row.get("name")?, journaled, stored),
-        has_run: row.get("has_run")?,
-    })
+pub(crate) fn list(state: &State, workspace: Option<&SpaceId>) -> Vec<Recorded> {
+    match workspace {
+        Some(workspace) => (state.find::<DemoKind>(&BY_WORKSPACE, &Key::new(workspace.as_str())))
+            .map(StoredDemo::recorded)
+            .collect(),
+        None => state.all::<DemoKind>().map(StoredDemo::recorded).collect(),
+    }
 }
 
 /// Note in the transaction registering an execution's child that its demo,
-/// if it runs one, has started its command.
+/// if it runs one, has started its command, and journal its start.
 pub fn mark_run(tx: &Write<'_>, execution: &ExecutionId) -> Result<()> {
-    tx.execute(
-        "UPDATE demos SET has_run=1 WHERE execution_id=?1",
-        [execution],
-    )?;
-    Ok(())
+    let state = tx.state();
+    let Some(demo) = state.get::<DemoKind>(&Key::new(execution.as_str())) else {
+        return Ok(());
+    };
+    if demo.has_run {
+        return Ok(());
+    }
+    let event = SpaceEvent::DemoStarted { demo: demo.event() };
+    let workspace = demo.workspace_id.clone();
+    let mut ran = StoredDemo::of(execution, &workspace, &demo.launch(), demo.started_at);
+    ran.has_run = true;
+    tx.put(&DemoWriter::new(), ran);
+    shoal_store::journal::append(tx, &workspace, event)
 }
 
 #[cfg(test)]

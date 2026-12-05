@@ -1,13 +1,15 @@
 use std::time::Duration;
 
-use shoal_store::test_support::{migrated_with, seeds, write};
+use shoal_store::test_support::{migrated_with, seeds, write_with};
 
 use super::*;
 
-/// What starts' rows keep, which take every part of their shape.
+/// Starts as their records keep them, which take every part of their
+/// shape.
 pub(super) fn starts() -> Vec<StoredStart> {
     let starts = serde_json::json!([
         {
+            "launch_id": "launch-0", "workspace_id": "work", "name": "demo-0", "state": "placing",
             "changed_at": 1795721037,
             "place": {
                 "host": "zmx", "group": "shoal", "place": "first-site",
@@ -21,18 +23,25 @@ pub(super) fn starts() -> Vec<StoredStart> {
             "env": {"SHOAL_ORIGIN": "null", "SHOAL_OUTPUT": "text"}, "tells": "agent-space",
         },
         {
+            "launch_id": "launch-1", "workspace_id": "work", "name": "demo-1", "state": "placing",
             "changed_at": 1795721037, "place": {"host": "tmux"},
             "preset": "simulator", "viewer_command": ["serve-sim", "{udid}"],
             "environment": {"SHOAL_SIM_UDID": "UDID-1"}, "command": ["./run"],
         },
         {
+            "launch_id": "launch-2", "workspace_id": "work", "name": "demo-2", "state": "placing",
             "changed_at": 1, "place": {"host": "zellij"},
             "preset": "server", "scheme": "http", "command": ["./serve"],
         },
-        {"changed_at": 1, "place": {"host": "terminal"}, "command": ["cargo", "run"]},
-        {"changed_at": 1, "place": {"host": "herdr"}, "command": ["cargo", "run"]},
-        {"changed_at": 1, "place": {"host": "rex"}, "command": ["cargo", "run"]},
-        {"changed_at": 1, "command": ["cargo", "run"]},
+        {"launch_id": "launch-3", "workspace_id": "work", "name": "demo-3", "state": "placing", "changed_at": 1, "place": {"host": "terminal"}, "command": ["cargo", "run"]},
+        {"launch_id": "launch-4", "workspace_id": "work", "name": "demo-4", "state": "placing", "changed_at": 1, "place": {"host": "herdr"}, "command": ["cargo", "run"]},
+        {"launch_id": "launch-5", "workspace_id": "work", "name": "demo-5", "state": "placing", "changed_at": 1, "place": {"host": "rex"}, "command": ["cargo", "run"]},
+        {"launch_id": "launch-6", "workspace_id": "work", "name": "demo-6", "state": "placing", "changed_at": 1, "command": ["cargo", "run"]},
+        {"launch_id": "launch-7", "workspace_id": "work", "name": "demo-6", "state": "running", "changed_at": 2, "command": ["cargo", "run"]},
+        {
+            "launch_id": "launch-8", "workspace_id": "work", "name": "demo-6", "state": "failed",
+            "error": "no host", "changed_at": 3, "command": ["cargo", "run"],
+        },
     ]);
     serde_json::from_value(starts).unwrap()
 }
@@ -93,7 +102,7 @@ fn ran(tx: &Write<'_>, launch: &str, at: UnixTime) -> bool {
 #[test]
 fn a_start_keeps_what_it_places_and_moves_only_from_the_state_it_is_in() {
     let mut db = migrated_with(crate::stand_in::TESTED).unwrap();
-    let tx = write(&mut db).unwrap();
+    let tx = write_with(&mut db, crate::stand_in::TESTED).unwrap();
     let workspace = workspace(&tx);
     let at = UnixTime::now();
     let placing = start(&workspace, "first", "site", State::Placing, at);
@@ -101,10 +110,10 @@ fn a_start_keeps_what_it_places_and_moves_only_from_the_state_it_is_in() {
     // A start of the same launch recorded before stays.
     let again = start(&workspace, "first", "site", State::Running, at);
     assert!(!began(&tx, &again));
-    assert_eq!(find(&tx, "first").unwrap(), Some(placing.clone()));
-    assert_eq!(claiming(&tx).unwrap(), std::slice::from_ref(&placing));
+    assert_eq!(find(&tx.state(), "first"), Some(placing.clone()));
+    assert_eq!(claiming(&tx.state()), std::slice::from_ref(&placing));
     assert_eq!(
-        claim(&tx, &workspace, "site").unwrap(),
+        claim(&tx.state(), &workspace, "site"),
         Some(placing.clone())
     );
     let later = at + Duration::from_secs(5);
@@ -116,40 +125,37 @@ fn a_start_keeps_what_it_places_and_moves_only_from_the_state_it_is_in() {
         changed_at: later,
         ..placing
     };
-    assert_eq!(find(&tx, "first").unwrap(), Some(running));
-    assert_eq!(claim(&tx, &workspace, "site").unwrap(), None);
+    assert_eq!(find(&tx.state(), "first"), Some(running));
+    assert_eq!(claim(&tx.state(), &workspace, "site"), None);
 }
 
 #[test]
 fn only_one_start_claims_a_name_until_it_runs_or_fails() {
     let mut db = migrated_with(crate::stand_in::TESTED).unwrap();
-    let tx = write(&mut db).unwrap();
+    let tx = write_with(&mut db, crate::stand_in::TESTED).unwrap();
     let workspace = workspace(&tx);
     let at = UnixTime::now();
     assert!(began(
         &tx,
         &start(&workspace, "first", "site", State::Placing, at)
     ));
-    assert!(
-        begin(
-            &tx,
-            &start(&workspace, "second", "site", State::Placing, at),
-            Effect::Place
-        )
-        .is_err()
-    );
+    tx.commit().unwrap();
+    let second = || start(&workspace, "second", "site", State::Placing, at);
+    let tx = write_with(&mut db, crate::stand_in::TESTED).unwrap();
+    assert!(began(&tx, &second()));
+    let error = format!("{:#}", tx.commit().unwrap_err());
+    assert!(error.contains("claims"), "{error}");
+    let tx = write_with(&mut db, crate::stand_in::TESTED).unwrap();
     fail(&tx, "first", Step::Placing, "superseded".into(), at).unwrap();
-    assert!(began(
-        &tx,
-        &start(&workspace, "second", "site", State::Placing, at)
-    ));
-    assert_eq!(claiming(&tx).unwrap().len(), 1);
+    assert!(began(&tx, &second()));
+    assert_eq!(claiming(&tx.state()).len(), 1);
+    tx.commit().unwrap();
 }
 
 #[test]
 fn starts_that_ran_or_failed_go_once_kept_long_enough() {
     let mut db = migrated_with(crate::stand_in::TESTED).unwrap();
-    let tx = write(&mut db).unwrap();
+    let tx = write_with(&mut db, crate::stand_in::TESTED).unwrap();
     let workspace = workspace(&tx);
     let at = UnixTime::now();
     let ran = start(&workspace, "ran", "site", State::Running, at);
@@ -164,18 +170,18 @@ fn starts_that_ran_or_failed_go_once_kept_long_enough() {
     for start in [&ran, &failed, &placing] {
         assert!(began(&tx, start));
     }
-    forget_ended(&tx, at).unwrap();
-    assert!(find(&tx, "ran").unwrap().is_some());
-    forget_ended(&tx, at + Duration::from_secs(1)).unwrap();
-    assert_eq!(find(&tx, "ran").unwrap(), None);
-    assert_eq!(find(&tx, "failed").unwrap(), None);
-    assert_eq!(find(&tx, "placing").unwrap(), Some(placing));
+    forget_ended(&tx, at);
+    assert!(find(&tx.state(), "ran").is_some());
+    forget_ended(&tx, at + Duration::from_secs(1));
+    assert_eq!(find(&tx.state(), "ran"), None);
+    assert_eq!(find(&tx.state(), "failed"), None);
+    assert_eq!(find(&tx.state(), "placing"), Some(placing));
 }
 
 #[test]
 fn a_wrapper_registers_only_while_its_start_places_its_demo() {
     let mut db = migrated_with(crate::stand_in::TESTED).unwrap();
-    let tx = write(&mut db).unwrap();
+    let tx = write_with(&mut db, crate::stand_in::TESTED).unwrap();
     let workspace = workspace(&tx);
     let at = UnixTime::now();
     assert!(began(
@@ -210,7 +216,7 @@ fn a_wrapper_registers_only_while_its_start_places_its_demo() {
 #[test]
 fn a_start_keeps_the_place_its_worker_opened_while_it_places() {
     let mut db = migrated_with(crate::stand_in::TESTED).unwrap();
-    let tx = write(&mut db).unwrap();
+    let tx = write_with(&mut db, crate::stand_in::TESTED).unwrap();
     let workspace = workspace(&tx);
     let at = UnixTime::now();
     assert!(began(
@@ -220,12 +226,12 @@ fn a_start_keeps_the_place_its_worker_opened_while_it_places() {
     let origin = Origin::created(shoal_protocol::sessions::HostName::Zmx, "site".into());
     placed_in(&tx, "first", origin.clone()).unwrap();
     assert_eq!(
-        find(&tx, "first").unwrap().unwrap().place,
+        find(&tx.state(), "first").unwrap().place,
         Some(origin.clone())
     );
     // A start that ran keeps no later place.
     assert!(ran(&tx, "first", at));
     let other = Origin::created(shoal_protocol::sessions::HostName::Zmx, "other".into());
     placed_in(&tx, "first", other).unwrap();
-    assert_eq!(find(&tx, "first").unwrap().unwrap().place, Some(origin));
+    assert_eq!(find(&tx.state(), "first").unwrap().place, Some(origin));
 }

@@ -944,7 +944,7 @@ pub trait DemoRecords: Send + Sync {
     /// The launch of the demo the execution `id` runs.
     fn demo_launch(
         &self,
-        db: &Connection,
+        state: &shoal_store::State,
         id: &ExecutionId,
     ) -> Result<Option<shoal_protocol::demos::Launch>>;
 }

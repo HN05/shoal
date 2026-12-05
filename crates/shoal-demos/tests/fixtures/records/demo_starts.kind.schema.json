@@ -59,10 +59,29 @@
       ],
       "type": "object"
     },
+    "Preset": {
+      "enum": [
+        "server",
+        "web",
+        "simulator"
+      ],
+      "type": "string"
+    },
     "Scheme": {
       "enum": [
         "http",
         "https"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "Step": {
+      "enum": [
+        "placing",
+        "running",
+        "failed"
       ],
       "type": "string"
     },
@@ -73,39 +92,38 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "data": {
+    "changed_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "command": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "env": {
       "additionalProperties": {
         "type": "string"
       },
       "type": "object"
     },
-    "group": {
+    "environment": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "error": {
       "type": [
         "string",
         "null"
       ]
     },
-    "host": {
-      "$ref": "#/$defs/HostName"
-    },
-    "id": {
+    "launch_id": {
       "type": "string"
     },
-    "instance": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "nested": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Origin"
-        },
-        {
-          "type": "null"
-        }
-      ]
+    "name": {
+      "type": "string"
     },
     "open": {
       "items": {
@@ -116,13 +134,24 @@
         "null"
       ]
     },
-    "owned": {
-      "type": "boolean"
-    },
     "place": {
-      "type": [
-        "string",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Origin"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "preset": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Preset"
+        },
+        {
+          "type": "null"
+        }
       ]
     },
     "scheme": {
@@ -135,8 +164,18 @@
         }
       ]
     },
-    "started_at": {
-      "$ref": "#/$defs/UnixTime"
+    "state": {
+      "$ref": "#/$defs/Step"
+    },
+    "tells": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "viewer_command": {
       "items": {
@@ -146,13 +185,19 @@
         "array",
         "null"
       ]
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
     }
   },
   "required": [
-    "id",
-    "started_at",
-    "host"
+    "launch_id",
+    "workspace_id",
+    "name",
+    "state",
+    "changed_at",
+    "command"
   ],
-  "title": "StoredLaunch",
+  "title": "StoredStart",
   "type": "object"
 }

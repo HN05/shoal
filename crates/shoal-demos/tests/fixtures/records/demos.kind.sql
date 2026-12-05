@@ -13,7 +13,7 @@ INSERT INTO demos(execution_id,workspace_id,name,record,has_run) VALUES ('run-1'
 INSERT INTO demos(execution_id,workspace_id,name,record,has_run) VALUES ('run-2','work','demo-2','{"preset":"server"}',0);
 INSERT INTO demos(execution_id,workspace_id,name,record,has_run) VALUES ('run-3','work','demo-3','{}',0);
 INSERT INTO demos(execution_id,workspace_id,name,record,has_run) VALUES ('run-4','work','demo-4','{}',0);
-INSERT INTO demos(execution_id,workspace_id,name,record,has_run) VALUES ('run-5','work','demo-5','{}',0);
+INSERT INTO demos(execution_id,workspace_id,name,record,has_run) VALUES ('run-5','work','demo-5','{}',1);
 INSERT INTO demo_launches(execution_id,record) VALUES ('run-0','{"id":"launch-0","viewer_command":["serve-sim","{udid}"],"host":"zmx","group":"shoal","place":"app","data":{"socket":"/run/zmx"},"owned":true,"instance":"16435:1795721037","nested":{"host":"herdr","group":"shoal","place":"pane-1","data":{"socket":"/run/herdr"},"owned":true,"instance":"1","nested":{"host":"rex"}},"started_at":1}');
 INSERT INTO demo_launches(execution_id,record) VALUES ('run-1','{"id":"launch-1","open":["/"],"scheme":"https","host":"rex","started_at":1}');
 INSERT INTO demo_launches(execution_id,record) VALUES ('run-2','{"id":"launch-2","scheme":"http","host":"tmux","started_at":1}');

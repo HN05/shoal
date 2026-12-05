@@ -444,6 +444,8 @@ CREATE VIEW free_space_number AS
     SELECT MIN(n) AS number FROM (SELECT 1 AS n UNION ALL SELECT number+1 FROM space_numbers)
         WHERE n NOT IN (SELECT number FROM space_numbers);
 
+INSERT INTO "journal_pruned" VALUES (0);
+
 INSERT INTO "sqlite_sequence" VALUES ('thread_code', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('thread_posts', 0);
@@ -459,8 +461,6 @@ INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
 INSERT INTO "sqlite_sequence" VALUES ('repository_operations', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('log', 0);
-
-INSERT INTO "journal_pruned" VALUES (0);
 
 INSERT INTO "space_parents" VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000000', '{}');
 
@@ -480,17 +480,6 @@ CREATE TRIGGER agent_handoff_started AFTER UPDATE OF session ON agent_handoffs
 WHEN OLD.session IS NULL AND NEW.session IS NOT NULL BEGIN
     SELECT journal_append('converted', NEW.space_id,
         json_object('record', json(NEW.record), 'session', NEW.session));
-END;
-
-CREATE TRIGGER demo_started AFTER UPDATE OF has_run ON demos
-WHEN NEW.has_run AND NOT OLD.has_run BEGIN
-    SELECT journal_append('demo_started', NEW.workspace_id,
-        json_object('name', NEW.name, 'record', json(NEW.record)));
-END;
-
-CREATE TRIGGER demo_stopped AFTER DELETE ON demos WHEN OLD.has_run BEGIN
-    SELECT journal_append('demo_stopped', OLD.workspace_id,
-        json_object('name', OLD.name, 'record', json(OLD.record)));
 END;
 
 CREATE TRIGGER simulator_acquired AFTER UPDATE OF state ON simulators

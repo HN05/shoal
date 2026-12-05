@@ -8,8 +8,8 @@ INSERT INTO executions(id,space_id,state,record) VALUES ('run-0','work','running
 INSERT INTO executions(id,space_id,state,record) VALUES ('run-1','work','running','{}');
 INSERT INTO demos(execution_id,workspace_id,name,record,has_run) VALUES ('run-0','work','demo-0','{}',0);
 INSERT INTO demos(execution_id,workspace_id,name,record,has_run) VALUES ('run-1','work','demo-1','{}',0);
-INSERT INTO demo_launches(execution_id,record) VALUES ('run-0','{"started_at":1}');
-INSERT INTO demo_launches(execution_id,record) VALUES ('run-1','{"started_at":1}');
+INSERT INTO demo_launches(execution_id,record) VALUES ('run-0','{"id":"launch-0","host":"tmux","started_at":1}');
+INSERT INTO demo_launches(execution_id,record) VALUES ('run-1','{"id":"launch-1","host":"tmux","started_at":1}');
 INSERT INTO demo_viewers(execution_id,serving,record) VALUES ('run-0',1,'{"port":4000,"process":{"birth":"Sat Nov 28 10:00:00 2026","pid":123}}');
-INSERT INTO demo_viewers(execution_id,serving,record) VALUES ('run-1',1,'{"port":4001,"process":{"birth":"Sat Nov 28 10:00:01 2026","pid":456,"unique":{"boot":"b1","id":9}}}');
+INSERT INTO demo_viewers(execution_id,serving,record) VALUES ('run-1',0,'{"port":4001,"process":{"birth":"Sat Nov 28 10:00:01 2026","pid":456,"unique":{"boot":"b1","id":9}}}');
 COMMIT;

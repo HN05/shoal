@@ -21,7 +21,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 447;
+pub const SCHEMA_VERSION: i64 = 448;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -70,6 +70,7 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         None,
     ),
     (447, include_str!("migrations/0447_snapshots.sql"), None),
+    (448, include_str!("migrations/0448_demo_records.sql"), None),
 ];
 
 /// The workspace a chat ran in, which the records of a removed chat and of

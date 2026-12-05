@@ -8,7 +8,7 @@ mod decide;
 mod driver;
 mod follow_ups;
 mod provide;
-mod records;
+pub(crate) mod records;
 
 use shoal_protocol::agent_ends::EndCause;
 use std::collections::BTreeMap;
@@ -96,7 +96,7 @@ impl Demos {
         error: String,
     ) -> Result<()> {
         let workspace = daemon.spaces().space(selector).await?.id;
-        let Some(start) = self.find(&launch).await? else {
+        let Some(start) = self.find(&launch) else {
             return Ok(());
         };
         if start.workspace != workspace {
@@ -117,7 +117,7 @@ impl Demos {
     ) -> Result<()> {
         let workspace = daemon.spaces().space(selector).await?.id;
         (self.store)
-            .write(move |tx| match records::find(tx, &launch)? {
+            .write(move |tx| match records::find(&tx.state(), &launch) {
                 Some(start) if start.workspace == workspace => {
                     records::placed_in(tx, &launch, place)
                 }
@@ -137,7 +137,7 @@ impl Demos {
     /// Fail the start of the demo `execution` runs, while its command has
     /// not run.
     async fn fail_unrun(&self, daemon: &dyn Daemon, execution: &ExecutionId) -> Result<()> {
-        let Some(launch) = self.unrun_launch(execution).await? else {
+        let Some(launch) = self.unrun_launch(execution) else {
             return Ok(());
         };
         let screen = daemon
@@ -152,7 +152,7 @@ impl Demos {
     /// Fail the start of the demo `execution` runs, while its command has
     /// not run, with `error`.
     pub async fn fail_start_of(&self, execution: &ExecutionId, error: String) -> Result<()> {
-        let Some(launch) = self.unrun_launch(execution).await? else {
+        let Some(launch) = self.unrun_launch(execution) else {
             return Ok(());
         };
         let error = format!("demo {} did not start: {error}", launch.name);
@@ -161,11 +161,8 @@ impl Demos {
 
     /// The launch of the demo `execution` runs, while its command has not
     /// run.
-    async fn unrun_launch(&self, execution: &ExecutionId) -> Result<Option<Launch>> {
-        let id = execution.to_owned();
-        (self.store)
-            .read(move |db| crate::records::unrun_launch(db, &id))
-            .await
+    fn unrun_launch(&self, execution: &ExecutionId) -> Option<Launch> {
+        crate::records::unrun_launch(&self.store.state(), execution)
     }
 
     /// Stop the running demo of `name` other than `launch`'s, and wait until
@@ -214,7 +211,7 @@ impl Demos {
         workspace: &SpaceId,
         launch: &str,
     ) -> Result<bool> {
-        if self.find(launch).await?.is_some() {
+        if self.find(launch).is_some() {
             return Ok(true);
         }
         Ok(self.running(daemon, workspace, launch).await?.is_some())
@@ -235,17 +232,17 @@ impl Demos {
         let begun = (self.store)
             .write(move |tx| {
                 let launch = placed.demo.id.clone();
-                if records::find(tx, &launch)?.is_some() {
+                if records::find(&tx.state(), &launch).is_some() {
                     return Ok(Err(Begun::Before));
                 }
                 let name = placed.demo.name.clone();
-                let running = (crate::records::list(tx, Some(&workspace))?.iter())
+                let running = (crate::records::list(&tx.state(), Some(&workspace)).iter())
                     .any(|demo| demo.launch.name == name);
                 let Some((state, effect)) = decide::begin(running) else {
                     return Ok(Err(Begun::Raced));
                 };
                 let now = UnixTime::now();
-                if let Some(earlier) = records::claim(tx, &workspace, &name)? {
+                if let Some(earlier) = records::claim(&tx.state(), &workspace, &name) {
                     let error = Failure::Superseded.message(&name, "");
                     records::fail(tx, &earlier.launch, earlier.state.step(), error, now)?;
                 }
@@ -282,7 +279,7 @@ impl Demos {
         let mut changes = Changes::of(self, client);
         loop {
             changes.mark_seen();
-            let state = self.find(launch).await?.map(|start| start.state);
+            let state = self.find(launch).map(|start| start.state);
             match state {
                 Some(State::Placing) => changes.wait().await?,
                 Some(State::Failed(error)) => bail!(error),
@@ -344,9 +341,10 @@ impl Demos {
     pub(crate) async fn fail_stopped_starts(&self, reach: Reach) -> Result<()> {
         (self.store)
             .write(move |tx| {
-                let demos = crate::records::list(tx, reach.workspace.as_ref())?;
+                let state = tx.state();
+                let demos = crate::records::list(&state, reach.workspace.as_ref());
                 let now = UnixTime::now();
-                for start in records::claiming(tx)? {
+                for start in records::claiming(&state) {
                     if decide::stops_start(&start, &demos, &reach) {
                         let error = Failure::Stopped.message(&start.name, "");
                         records::fail(tx, &start.launch, Step::Placing, error, now)?;
@@ -365,9 +363,8 @@ impl Demos {
             .await
     }
 
-    async fn find(&self, launch: &str) -> Result<Option<Start>> {
-        let launch = launch.to_owned();
-        self.store.read(move |db| records::find(db, &launch)).await
+    fn find(&self, launch: &str) -> Option<Start> {
+        records::find(&self.store.state(), launch)
     }
 
     /// The running demo of `launch` in `workspace`.

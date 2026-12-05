@@ -2,26 +2,71 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::{Preset, Scheme, Unplaced};
 use shoal_protocol::sessions::Origin;
 use shoal_states::states;
-use shoal_store::Write;
-use shoal_store::records::Json;
-use shoal_store::transitions::{Tied, Transition};
+use shoal_store::kinds::{Index, Lifecycle, OnRemove, Reference};
+use shoal_store::{Key, State as RecordState, Write};
 
 use super::decide::Effect;
 use super::follow_ups::FollowUps;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// What a demo start places, as its row keeps it.
-    StartRecord(StoredStart) in demo_starts.record;
+    /// A demo start, by its launch, which goes with its workspace.
+    pub(crate) StartKind(StoredStart) kind demo_starts {
+        const REFERENCES: &'static [Reference<StoredStart>] = &[Reference::table(
+            "workspace",
+            ("workspaces", "id"),
+            |start| Some(Key::new(start.workspace_id.as_str())),
+            OnRemove::Cascade,
+        )];
+        const UNIQUE: &'static [Index<StoredStart>] = &[CLAIMS];
+        const INDEXES: &'static [Index<StoredStart>] = &[BY_STEP];
+        const LIFECYCLE: Option<Lifecycle<StoredStart>> = Some(Lifecycle {
+            field: "state",
+            state: |start| start.state.as_str(),
+            // One that ran or failed stays so.
+            moves: &[
+                (Step::Placing.as_str(), Step::Running.as_str()),
+                (Step::Placing.as_str(), Step::Failed.as_str()),
+            ],
+        });
+
+        fn key(start: &StoredStart) -> Key {
+            Key::new(start.launch_id.as_str())
+        }
+
+        fn space(start: &StoredStart) -> Option<SpaceId> {
+            Some(start.workspace_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = StartWriter;
     samples = tests::starts();
+}
+
+/// The start that claims a demo's name in a workspace while it places the
+/// demo, of which there is one at most.
+const CLAIMS: Index<StoredStart> = Index {
+    name: "claims",
+    key: |start| {
+        (start.state == Step::Placing).then(|| claim_key(&start.workspace_id, &start.name))
+    },
+};
+
+/// The starts in each step.
+const BY_STEP: Index<StoredStart> = Index {
+    name: "by_step",
+    key: |start| Some(Key::new(start.state.as_str())),
+};
+
+/// The key [`CLAIMS`] maps the start that claims `name` in `workspace` to.
+fn claim_key(workspace: &SpaceId, name: &str) -> Key {
+    Key::of(&[workspace.as_str(), name])
 }
 
 states!(
@@ -59,14 +104,6 @@ pub(crate) enum State {
     Failed(String),
 }
 
-shoal_store::lifecycle! {
-    /// Where a demo start stands. One that ran or failed stays so.
-    pub(crate) StartLifecycle(Step) in demo_starts.state by launch_id: String {
-        Placing => Running, Failed;
-    }
-    schema = crate::SCHEMA;
-}
-
 impl State {
     pub(crate) fn step(&self) -> Step {
         match self {
@@ -88,10 +125,16 @@ pub(crate) struct Placed {
     pub tells: Option<SpaceId>,
 }
 
-/// What a start's row keeps as JSON: when it entered its state, and each
-/// part of what it places that no column holds.
+/// A start's record: its launch, workspace, name and state, when it
+/// entered its state, and what it places.
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredStart {
+pub(crate) struct StoredStart {
+    launch_id: String,
+    workspace_id: SpaceId,
+    name: String,
+    state: Step,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
     changed_at: UnixTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     place: Option<Origin>,
@@ -125,6 +168,11 @@ impl StoredStart {
             environment,
         } = placed.demo.clone();
         Self {
+            launch_id: start.launch.clone(),
+            workspace_id: start.workspace.clone(),
+            name: start.name.clone(),
+            state: start.state.step(),
+            error: error(&start.state).map(str::to_owned),
             changed_at: start.changed_at,
             place: start.place.clone(),
             preset,
@@ -138,33 +186,34 @@ impl StoredStart {
         }
     }
 
-    /// What the start of `launch`, of the demo `name`, places.
-    fn placed(self, launch: String, name: String) -> Placed {
-        let Self {
-            changed_at: _,
-            place: _,
-            preset,
-            open,
-            scheme,
-            viewer_command,
-            environment,
-            command,
-            env,
-            tells,
-        } = self;
-        Placed {
-            demo: Unplaced {
-                id: launch,
-                name,
-                preset,
-                open,
-                scheme,
-                viewer_command,
-                environment,
+    /// The start this record keeps.
+    fn start(&self) -> Start {
+        let state = match (self.state, &self.error) {
+            (Step::Placing, _) => State::Placing,
+            (Step::Running, _) => State::Running,
+            (Step::Failed, error) => State::Failed(error.clone().unwrap_or_default()),
+        };
+        Start {
+            launch: self.launch_id.clone(),
+            workspace: self.workspace_id.clone(),
+            name: self.name.clone(),
+            state,
+            changed_at: self.changed_at,
+            placed: Placed {
+                demo: Unplaced {
+                    id: self.launch_id.clone(),
+                    name: self.name.clone(),
+                    preset: self.preset,
+                    open: self.open.clone(),
+                    scheme: self.scheme,
+                    viewer_command: self.viewer_command.clone(),
+                    environment: self.environment.clone(),
+                },
+                command: self.command.clone(),
+                env: self.env.clone(),
+                tells: self.tells.clone(),
             },
-            command,
-            env,
-            tells,
+            place: self.place.clone(),
         }
     }
 }
@@ -173,22 +222,11 @@ impl StoredStart {
 /// start of the same launch recorded before keeps it from being recorded,
 /// and from starting anything.
 pub(crate) fn begin(tx: &Write<'_>, start: &Start, effect: Effect) -> Result<FollowUps> {
-    let added = tx.execute(
-        "INSERT INTO demo_starts(launch_id,workspace_id,name,state,error,record)
-         VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(launch_id) DO NOTHING",
-        params![
-            start.launch,
-            start.workspace,
-            start.name,
-            start.state.step(),
-            error(&start.state),
-            record(start),
-        ],
-    )?;
-    Ok(match added {
-        1 => FollowUps::apply(start.clone(), effect),
-        _ => FollowUps::default(),
-    })
+    if find(&tx.state(), &start.launch).is_some() {
+        return Ok(FollowUps::default());
+    }
+    tx.put(&StartWriter::new(), StoredStart::of(start));
+    Ok(FollowUps::apply(start.clone(), effect))
 }
 
 /// Move the start of `launch` from `from` to `to` at `now`, which starts
@@ -202,7 +240,7 @@ pub(crate) fn transition(
     effect: Option<Effect>,
     now: UnixTime,
 ) -> Result<FollowUps> {
-    let Some(moved) = move_to(tx, launch, from, to, now)? else {
+    let Some(moved) = move_to(tx, launch, from, to, now) else {
         return Ok(FollowUps::default());
     };
     Ok(match effect {
@@ -220,38 +258,24 @@ pub(crate) fn fail(
     error: String,
     now: UnixTime,
 ) -> Result<()> {
-    move_to(tx, launch, from, &State::Failed(error), now)?;
+    move_to(tx, launch, from, &State::Failed(error), now);
     Ok(())
 }
 
 /// Move the start of `launch` from `from` to `to` at `now`, returning it as
 /// moved; none while another event moved it from `from` already.
-fn move_to(
-    tx: &Write<'_>,
-    launch: &str,
-    from: Step,
-    to: &State,
-    now: UnixTime,
-) -> Result<Option<Start>> {
-    let error = error(to);
-    let tied: [Tied<'_>; 1] = [("error", &error)];
-    let id = launch.to_owned();
-    let moved = StartLifecycle::transition_with(tx, &id, &[from], to.step(), &tied)?;
-    if moved != Transition::Moved {
-        return Ok(None);
+fn move_to(tx: &Write<'_>, launch: &str, from: Step, to: &State, now: UnixTime) -> Option<Start> {
+    let start = find(&tx.state(), launch)?;
+    if start.state.step() != from {
+        return None;
     }
-    let Some(start) = find(tx, launch)? else {
-        return Ok(None);
-    };
     let moved = Start {
+        state: to.clone(),
         changed_at: now,
         ..start
     };
-    tx.execute(
-        "UPDATE demo_starts SET record=?2 WHERE launch_id=?1",
-        params![launch, record(&moved)],
-    )?;
-    Ok(Some(moved))
+    tx.put(&StartWriter::new(), StoredStart::of(&moved));
+    Some(moved)
 }
 
 /// The error a start in `state` keeps.
@@ -262,14 +286,10 @@ fn error(state: &State) -> Option<&str> {
     }
 }
 
-fn record(start: &Start) -> Json<StartRecord> {
-    Json::new(StoredStart::of(start))
-}
-
 /// Record `place` as where the demo of the start of `launch`, while it
 /// places it, runs.
 pub(crate) fn placed_in(tx: &Write<'_>, launch: &str, place: Origin) -> Result<()> {
-    let Some(start) = find(tx, launch)? else {
+    let Some(start) = find(&tx.state(), launch) else {
         return Ok(());
     };
     if start.state != State::Placing {
@@ -279,76 +299,47 @@ pub(crate) fn placed_in(tx: &Write<'_>, launch: &str, place: Origin) -> Result<(
         place: Some(place),
         ..start
     };
-    tx.execute(
-        "UPDATE demo_starts SET record=?2 WHERE launch_id=?1",
-        params![launch, record(&placed)],
-    )?;
+    tx.put(&StartWriter::new(), StoredStart::of(&placed));
     Ok(())
 }
 
 /// The start of `launch`.
-pub(crate) fn find(db: &Connection, launch: &str) -> Result<Option<Start>> {
-    let start = db
-        .query_row(&format!("{SELECT} WHERE launch_id=?1"), [launch], start)
-        .optional()?;
-    Ok(start)
+pub(crate) fn find(state: &RecordState, launch: &str) -> Option<Start> {
+    (state.get::<StartKind>(&Key::new(launch))).map(StoredStart::start)
 }
 
 /// The starts that claim their demo's name, which the driver moves on.
-pub(crate) fn claiming(db: &Connection) -> Result<Vec<Start>> {
-    let mut statement = db.prepare(&format!("{SELECT} WHERE state=?1"))?;
-    let starts = statement.query_map([Step::Placing], start)?;
-    Ok(starts.collect::<rusqlite::Result<_>>()?)
+pub(crate) fn claiming(state: &RecordState) -> Vec<Start> {
+    (state.find::<StartKind>(&BY_STEP, &Key::new(Step::Placing.as_str())))
+        .map(StoredStart::start)
+        .collect()
 }
 
 /// The start that claims the demo `name` of `workspace`.
-pub(crate) fn claim(db: &Connection, workspace: &SpaceId, name: &str) -> Result<Option<Start>> {
-    let start = db
-        .query_row(
-            &format!("{SELECT} WHERE workspace_id=?1 AND name=?2 AND state=?3"),
-            params![workspace, name, Step::Placing],
-            start,
-        )
-        .optional()?;
-    Ok(start)
+pub(crate) fn claim(state: &RecordState, workspace: &SpaceId, name: &str) -> Option<Start> {
+    (state.find::<StartKind>(&CLAIMS, &claim_key(workspace, name)))
+        .map(StoredStart::start)
+        .next()
 }
 
 /// Forget the starts that ran or failed before `before`.
-pub(crate) fn forget_ended(tx: &Write<'_>, before: UnixTime) -> Result<()> {
-    let ended: Vec<Start> = {
-        let mut statement = tx.prepare(&format!("{SELECT} WHERE state IN (?1,?2)"))?;
-        let starts = statement.query_map(params![Step::Running, Step::Failed], start)?;
-        starts.collect::<rusqlite::Result<_>>()?
-    };
-    for start in ended.iter().filter(|start| start.changed_at < before) {
-        tx.execute(
-            "DELETE FROM demo_starts WHERE launch_id=?1",
-            [&start.launch],
-        )?;
+pub(crate) fn forget_ended(tx: &Write<'_>, before: UnixTime) {
+    let state = tx.state();
+    let ended = [Step::Running, Step::Failed].into_iter().flat_map(|step| {
+        (state.find::<StartKind>(&BY_STEP, &Key::new(step.as_str())))
+            .filter(|start| start.changed_at < before)
+            .map(|start| Key::new(start.launch_id.as_str()))
+    });
+    for launch in ended.collect::<Vec<_>>() {
+        tx.remove(&StartWriter::new(), &launch);
     }
-    Ok(())
 }
 
-const SELECT: &str = "SELECT launch_id,workspace_id,name,state,error,record FROM demo_starts";
-
-fn start(row: &Row<'_>) -> rusqlite::Result<Start> {
-    let launch: String = row.get("launch_id")?;
-    let name: String = row.get("name")?;
-    let state = match row.get::<_, Step>("state")? {
-        Step::Placing => State::Placing,
-        Step::Running => State::Running,
-        Step::Failed => State::Failed(row.get("error")?),
-    };
-    let stored = row.get::<_, Json<StartRecord>>("record")?.into_inner();
-    Ok(Start {
-        changed_at: stored.changed_at,
-        place: stored.place.clone(),
-        placed: stored.placed(launch.clone(), name.clone()),
-        launch,
-        workspace: row.get("workspace_id")?,
-        name,
-        state,
-    })
+impl Start {
+    /// Whether it still claims its demo's name: it places the demo.
+    pub(crate) fn claims(&self) -> bool {
+        self.state == State::Placing
+    }
 }
 
 #[cfg(test)]

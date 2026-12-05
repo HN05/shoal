@@ -72,9 +72,6 @@ shoal-daemon-base = [
     "started_spaces",
 ]
 shoal-demos = [
-    "demo_launches",
-    "demo_starts",
-    "demo_viewers",
     "demos",
 ]
 shoal-hub = [

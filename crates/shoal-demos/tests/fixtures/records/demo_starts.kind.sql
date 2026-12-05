@@ -10,4 +10,6 @@ INSERT INTO demo_starts(launch_id,workspace_id,name,state,error,record) VALUES (
 INSERT INTO demo_starts(launch_id,workspace_id,name,state,error,record) VALUES ('launch-4','work','demo-4','placing',NULL,'{"changed_at":1,"command":["cargo","run"],"place":{"host":"herdr"}}');
 INSERT INTO demo_starts(launch_id,workspace_id,name,state,error,record) VALUES ('launch-5','work','demo-5','placing',NULL,'{"changed_at":1,"command":["cargo","run"],"place":{"host":"rex"}}');
 INSERT INTO demo_starts(launch_id,workspace_id,name,state,error,record) VALUES ('launch-6','work','demo-6','placing',NULL,'{"changed_at":1,"command":["cargo","run"]}');
+INSERT INTO demo_starts(launch_id,workspace_id,name,state,error,record) VALUES ('launch-7','work','demo-6','running',NULL,'{"changed_at":2,"command":["cargo","run"]}');
+INSERT INTO demo_starts(launch_id,workspace_id,name,state,error,record) VALUES ('launch-8','work','demo-6','failed','no host','{"changed_at":3,"command":["cargo","run"]}');
 COMMIT;

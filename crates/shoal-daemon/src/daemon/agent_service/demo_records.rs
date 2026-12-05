@@ -3,10 +3,9 @@ use shoal_agents::daemon::DemoRecords;
 
 use super::AgentRecords;
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::demos::Launch;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 impl DemoRecords for AgentRecords {
     fn record_demo(
@@ -23,7 +22,7 @@ impl DemoRecords for AgentRecords {
         shoal_demos::records::mark_run(tx, id)
     }
 
-    fn demo_launch(&self, db: &Connection, id: &ExecutionId) -> Result<Option<Launch>> {
-        shoal_demos::records::execution_launch(db, id)
+    fn demo_launch(&self, state: &State, id: &ExecutionId) -> Result<Option<Launch>> {
+        Ok(shoal_demos::records::execution_launch(state, id))
     }
 }

@@ -1,12 +1,15 @@
 [
   {
+    "execution_id": "run-0",
     "port": 4000,
     "process": {
       "birth": "Sat Nov 28 10:00:00 2026",
       "pid": 123
-    }
+    },
+    "serving": true
   },
   {
+    "execution_id": "run-1",
     "port": 4001,
     "process": {
       "birth": "Sat Nov 28 10:00:01 2026",
