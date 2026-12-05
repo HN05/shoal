@@ -260,7 +260,9 @@ impl Links {
 
     /// The updates of `kind`, or every kind, queued for the agent of
     /// `space` that fit one response, once nothing holds the item claims of
-    /// the space and the spaces below it whose activity it receives.
+    /// the space and the spaces below it whose activity it receives. Most
+    /// polls find none queued, and a read that finds none claims nothing:
+    /// what queues an update later wakes the waits again.
     pub(super) async fn queued_activity(
         &self,
         daemon: &dyn Daemon,
@@ -268,6 +270,9 @@ impl Links {
         kind: Option<LinkKind>,
     ) -> Result<Vec<Update>> {
         let children = self.delegated_spaces(daemon, &space.id).await?;
+        if self.queued_batch(space, &children, kind).await?.is_empty() {
+            return Ok(Vec::new());
+        }
         let _gate = self
             .claims
             .space_items(receiving(&space.id, &children))

@@ -51,7 +51,8 @@ impl Links {
 
     /// Pass up to the space `above` the updates queued for `space`, unless
     /// cleanup or an item change holds its item claim, as a delivery here
-    /// waits for, or no space above there has an agent.
+    /// waits for, or no space above there has an agent. A space with none
+    /// queued, as most are at each sweep, is read without the claim.
     async fn pass_up_space(
         &self,
         daemon: &dyn Daemon,
@@ -59,6 +60,10 @@ impl Links {
         space: &SpaceRef,
         coordinated: &mut Coordinated<'_>,
     ) -> Result<()> {
+        let queued = self.delegated_pending(std::slice::from_ref(space), None);
+        if queued.await?.is_empty() {
+            return Ok(());
+        }
         let Some(_claim) = self.claims.try_space_items([&space.id]).await? else {
             return Ok(());
         };

@@ -1,6 +1,9 @@
+use std::sync::Arc;
+
 use shoal_forge_types::updates::UpdateKind;
 
 use super::*;
+use crate::stand_in::{StandIn, record, service};
 
 #[test]
 fn a_rate_limited_poll_waits_for_the_limit_but_at_least_the_interval() {
@@ -157,4 +160,66 @@ async fn polling_without_a_timeout_stays_unbounded() {
         tokio::time::Instant::now() - started,
         Duration::from_secs(3600)
     );
+}
+
+/// The links' service over a recorded workspace, with the stand-in daemon
+/// that knows it.
+async fn unclaimed_fixture() -> (tempfile::TempDir, Arc<crate::Links>, StandIn, SpaceId) {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("state.db");
+    let store = shoal_store::test_support::unsynced_store_with(path, crate::migrations::TESTED);
+    let store = store.await.unwrap();
+    let workspace =
+        shoal_protocol::test_support::workspace("workspace", "repo", "fix", root.path());
+    record(&store, &workspace).await;
+    let links = service(root.path(), store, "");
+    let daemon = StandIn {
+        workspaces: vec![workspace.clone()],
+        ..StandIn::default()
+    };
+    (root, links, daemon, workspace.id)
+}
+
+/// A hang guard, not a deadline: the awaited read takes no claim.
+async fn bounded<T>(future: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(60), future)
+        .await
+        .expect("a poll waited for the item claim")
+}
+
+#[tokio::test]
+async fn a_poll_that_finds_nothing_pending_takes_no_item_claim() {
+    let (_root, links, _daemon, id) = unclaimed_fixture().await;
+    let _held = links.claims.space_items([&id]).await.unwrap();
+    let keys = ["fix".to_owned()];
+    let pending = Pending {
+        id: &id,
+        keys: &keys,
+        children: &[],
+        kind: None,
+    };
+
+    let updates = bounded(links.claimed_pending(pending)).await.unwrap();
+
+    assert!(updates.is_empty(), "{updates:?}");
+}
+
+#[tokio::test]
+async fn a_poll_that_observed_nothing_takes_no_item_claim() {
+    let (_root, links, daemon, id) = unclaimed_fixture().await;
+    let _held = links.claims.space_items([&id]).await.unwrap();
+    let all = Selection::default();
+    let start = links.poll_start_at(UnixTime::from_seconds(1));
+    let recorded = (links).record_observed(
+        &daemon,
+        &id,
+        Vec::new(),
+        &all,
+        BranchReport::Conflicts,
+        start,
+    );
+
+    let updates = bounded(recorded).await.unwrap();
+
+    assert!(updates.is_empty(), "{updates:?}");
 }

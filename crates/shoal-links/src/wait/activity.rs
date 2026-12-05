@@ -6,7 +6,10 @@ use anyhow::{Result, ensure};
 use shoal_daemon_base::signals::Wake;
 use shoal_forge::updates::Snapshot;
 use shoal_forge_types::{
-    items::link::{LinkKind, Selection},
+    items::{
+        link::{LinkKind, Selection},
+        reference::ItemRef,
+    },
     updates::Update,
 };
 use shoal_ids::space_ids::SpaceId;
@@ -78,6 +81,9 @@ impl Links {
         observations: Vec<(String, Snapshot)>,
         polled: Polled<'_>,
     ) -> Result<Vec<Update>> {
+        if observations.is_empty() {
+            return (self.check_unobserved(daemon, id, polled.selection)).await;
+        }
         let recorded_at = UnixTime::now();
         let _claim = self.claims.space_items([id]).await?;
         let merges = self.merge_target(daemon, id, &observations).await?;
@@ -109,6 +115,26 @@ impl Links {
         (self.observed).note(id, Record::Cursor, applied, recorded_at);
         self.follow_up(daemon, follow_ups).await;
         Ok(recorded.updates)
+    }
+
+    /// A poll of the space `id` for `selection` that observed nothing
+    /// records nothing, so it claims nothing: it only refuses what recording
+    /// would, in a read.
+    async fn check_unobserved(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        selection: &Selection,
+    ) -> Result<Vec<Update>> {
+        let (id, selection, records) = (id.to_owned(), selection.clone(), self.records.clone());
+        let agents = daemon.agents().own_agents().await?;
+        (self.store)
+            .read(move |db| {
+                shoal_store::require_ready_space(db, &id)?;
+                selected_items(&*records, db, &id, &selection, &agents)?;
+                Ok(Vec::new())
+            })
+            .await
     }
 
     pub async fn pending_activity(&self, id: &SpaceId, urls: &[String]) -> Result<Vec<Update>> {
@@ -262,16 +288,9 @@ fn recorded_urls(
     agents: &OwnAgents,
 ) -> Result<Option<Vec<String>>> {
     let selection = &poll.selection;
-    if selection.input.is_some() {
+    let Some(items) = selected_items(records, db, id, selection, agents)? else {
         return Ok(None);
-    }
-    let items = followed_items(db, id, selection.kind)?;
-    if items.is_empty() {
-        ensure!(
-            links_kind(records, db, id, selection.kind, agents)?,
-            "{NO_LINKED_ITEMS}"
-        );
-    }
+    };
     // A PR linked or unlinked since the poll changes what the branch
     // reports, and a completion recorded since ends its check; a chat works
     // on none.
@@ -287,6 +306,30 @@ fn recorded_urls(
             .chain(branch)
             .collect(),
     ))
+}
+
+/// The items of the space `id` that a watch of `selection` follows, or
+/// `None` for a watch of an explicit item. Refuses a selection of a kind
+/// that neither the space nor a space below it whose activity it receives
+/// links.
+fn selected_items(
+    records: &dyn Records,
+    db: &rusqlite::Connection,
+    id: &SpaceId,
+    selection: &Selection,
+    agents: &OwnAgents,
+) -> Result<Option<Vec<ItemRef>>> {
+    if selection.input.is_some() {
+        return Ok(None);
+    }
+    let items = followed_items(db, id, selection.kind)?;
+    if items.is_empty() {
+        ensure!(
+            links_kind(records, db, id, selection.kind, agents)?,
+            "{NO_LINKED_ITEMS}"
+        );
+    }
+    Ok(Some(items))
 }
 
 /// The branch of the workspace `id` while its conflicts are checked: none

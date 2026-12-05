@@ -425,6 +425,11 @@ read, so announcing them would keep the waits running with nothing to do. A
 transaction that writes a claim beside other records, such as an operation's
 step, announces them as any other commit does.
 
+A pass of a background loop, such as the agent queue's, a watch's poll or a
+cleanup sweep, reads first whether it has anything to change, and claims
+nothing when it has not. An idle daemon thus writes nothing, and what
+records work later wakes the loop again.
+
 ### Operations recorded in the store
 
 A workflow that takes several steps and must survive a restart, such as a

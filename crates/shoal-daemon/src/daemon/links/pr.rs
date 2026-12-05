@@ -39,6 +39,12 @@ impl Manager {
         if self.pr_sweep_skips(listed).await? {
             return Ok(());
         }
+        // Most workspaces register no PR, and a sweep claims nothing for
+        // those: a registration recorded after this read waits for the next
+        // sweep. A failed read goes on to report its failure under the claim.
+        if matches!(self.links.pr_registration(&listed.id).await, Ok(None)) {
+            return Ok(());
+        }
         match self.claim_for_pr_sweep(listed).await? {
             Some((workspace, _guard)) => self.sweep_workspace_prs(&workspace).await,
             None => Ok(()),
