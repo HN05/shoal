@@ -63,18 +63,24 @@ pub(super) fn keep_for_claim(
     let Some(number) = renumbering(tx, id)?.or(of_listed(tx, id)?) else {
         return Ok(None);
     };
-    tx.execute(
-        "INSERT INTO hub_numbers(number, member_id, space_id) VALUES (?1,?2,?3)
-         ON CONFLICT(number) DO UPDATE SET member_id=excluded.member_id,
-            space_id=excluded.space_id, reserved=NULL",
-        params![number, member, id],
-    )?;
+    keep_for_space(tx, member, id, number)?;
     Ok(Some(number))
 }
 
 /// Keep `number` for `member`'s space `id`, which it claimed from the pool
 /// and recorded, until it lists the space.
 pub(super) fn keep_for_pooled_claim(
+    tx: &Write<'_>,
+    member: &MemberId,
+    id: &SpaceId,
+    number: SpaceNumber,
+) -> Result<()> {
+    keep_for_space(tx, member, id, number)
+}
+
+/// Keep `number` for `member`'s space `id`, in place of whatever the hub
+/// kept it for.
+fn keep_for_space(
     tx: &Write<'_>,
     member: &MemberId,
     id: &SpaceId,
@@ -119,17 +125,20 @@ pub(super) fn take_for_pool(
         true => holders.smallest_free(),
         false => number,
     };
+    drop_spare(tx, member, number)?;
+    // A return gives up the number the hub kept for the claimer's space.
+    release(tx, member, id)?;
+    Ok(number)
+}
+
+/// Drop `number` from the spares the hub keeps for `member`, if it is one.
+fn drop_spare(tx: &Write<'_>, member: &MemberId, number: SpaceNumber) -> Result<()> {
     tx.execute(
         "DELETE FROM hub_numbers WHERE number=?1 AND member_id=?2
             AND space_id IS NULL AND reserved IS NULL",
         params![number, member],
     )?;
-    // A return gives up the number the hub kept for the claimer's space.
-    tx.execute(
-        "DELETE FROM hub_numbers WHERE space_id=?1 AND member_id=?2",
-        params![id, member],
-    )?;
-    Ok(number)
+    Ok(())
 }
 
 /// Drop the new number the hub keeps for `member`'s space `id`, which

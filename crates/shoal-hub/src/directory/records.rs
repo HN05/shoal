@@ -48,8 +48,8 @@ pub(super) fn apply(tx: &Write<'_>, member: &MemberId, report: Report) -> Result
 /// Forget every space and repository of `member`, as once the hub revoked
 /// it; another machine's copy takes the place of each space it owned.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    tx.execute("DELETE FROM hub_space_claims WHERE member_id=?1", [member])?;
-    tx.execute("DELETE FROM hub_kept_removed WHERE member_id=?1", [member])?;
+    drop_claims(tx, member)?;
+    keep(tx, member, &KeptRemoved::default())?;
     numbers::forget(tx, member)?;
     repositories::forget(tx, member)?;
     for space in held(tx, member)? {
@@ -284,19 +284,35 @@ fn write_listing(
     summary: &Json<KeptMessage>,
     listing: StoredListing,
 ) -> Result<()> {
+    upsert_listing(tx, (id, member), summary, listing)?;
+    crate::packages::listed(tx, id, Some(member)).map(drop)
+}
+
+/// Write the directory's listing of the space `id` under `member`.
+fn upsert_listing(
+    tx: &Write<'_>,
+    (id, member): (&SpaceId, &MemberId),
+    summary: &Json<KeptMessage>,
+    listing: StoredListing,
+) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_spaces(space_id, member_id, summary, record) VALUES (?1,?2,?3,?4)
          ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id,
             summary=excluded.summary, record=excluded.record",
         params![id, member, summary, Json::<ListingRecord>::new(listing)],
     )?;
-    crate::packages::listed(tx, id, Some(member)).map(drop)
+    Ok(())
 }
 
 /// Record that `member` claims the space `id`, which it imports, unless the
 /// hub revoked it meanwhile.
 pub(super) fn claim(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
     ensure_admitted(tx, member)?;
+    write_claim(tx, member, id)
+}
+
+/// Record `member` as the one machine that claims the space `id`.
+fn write_claim(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_space_claims(space_id, member_id) VALUES (?1,?2)
          ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id",
@@ -325,6 +341,12 @@ pub(super) fn claimed_by(tx: &Connection, id: &SpaceId, member: &MemberId) -> Re
         params![id, member],
         |row| row.get(0),
     )?)
+}
+
+/// Drop every claim of `member`.
+fn drop_claims(tx: &Write<'_>, member: &MemberId) -> Result<()> {
+    tx.execute("DELETE FROM hub_space_claims WHERE member_id=?1", [member])?;
+    Ok(())
 }
 
 /// Whether `member` claimed the space `id`, a claim this spends.
@@ -413,11 +435,17 @@ fn disown(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<bool> {
         return Ok(false);
     }
     crate::packages::listed(tx, id, None)?;
+    drop_listing(tx, member, id)?;
+    Ok(true)
+}
+
+/// Drop the directory's listing of `member`'s space `id`.
+fn drop_listing(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
     tx.execute(
         "DELETE FROM hub_spaces WHERE space_id=?1 AND member_id=?2",
         params![id, member],
     )?;
-    Ok(true)
+    Ok(())
 }
 
 /// Drop `member`'s copy of the space `id`, if it kept one.
