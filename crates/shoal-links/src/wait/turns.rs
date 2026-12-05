@@ -1,0 +1,83 @@
+//! Whose turn it is to read an item that machines of a hub follow, which
+//! every machine decides alike from what the hub told it, as
+//! [shared polls](../../../../docs/design/links.md#shared-polls) describes.
+use shoal_daemon_base::shared_polls::{ItemShare, Latest};
+use shoal_ids::member_ids::MemberId;
+use shoal_protocol::time::UnixTime;
+
+/// What a machine does about an item in a poll.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Turn {
+    /// It reads the item now.
+    Read,
+    /// It takes the item's latest whole read, its own or another machine's.
+    Take(Latest),
+    /// Another machine reads it, and no whole read came yet.
+    Wait,
+}
+
+/// What the machine `item.own` does about `item` at `now`. The item's
+/// poller, the first of [`ranking`], reads once the item's interval has
+/// passed since its latest whole read; the k-th in rank reads k intervals
+/// later without one. A poll comes within half an interval of its time, so
+/// polls that run at the item's interval read it at each one. A poller
+/// whose read failed since then drops out of the ranking, so the next one
+/// reads. A machine reads for itself when no poller is left, or a read came
+/// from another release.
+pub fn turn(item: &ItemShare, now: UnixTime) -> Turn {
+    let pollers: Vec<MemberId> = (item.pollers.iter())
+        .filter(|poller| !item.reads.failed.contains(*poller))
+        .cloned()
+        .collect();
+    if item.reads.refused || pollers.is_empty() {
+        return Turn::Read;
+    }
+    let ranked = ranking(&item.url, &pollers, &item.followers);
+    let base = match &item.reads.latest {
+        Some(latest) => latest.received_at + item.interval,
+        None => item.wanted_since,
+    };
+    let rank = ranked.iter().position(|poller| **poller == item.own);
+    let early = item.interval / 2;
+    let due = rank.is_some_and(|rank| now + early >= base + item.interval * rank as u32);
+    match (&item.reads.latest, due) {
+        (_, true) => Turn::Read,
+        (Some(latest), false) => Turn::Take(latest.clone()),
+        (None, false) => Turn::Wait,
+    }
+}
+
+/// The order `pollers` take the item at `url` in: those among `followers`
+/// first, then by a hash of the URL and the machine that is the same on
+/// every machine and release.
+pub fn ranking<'a>(
+    url: &str,
+    pollers: &'a [MemberId],
+    followers: &[MemberId],
+) -> Vec<&'a MemberId> {
+    let mut ranked: Vec<&MemberId> = pollers.iter().collect();
+    ranked.sort_by_cached_key(|poller| {
+        let follows = followers.contains(poller);
+        (
+            !follows,
+            stable_hash(url, poller.as_str()),
+            poller.as_str().to_owned(),
+        )
+    });
+    ranked.dedup();
+    ranked
+}
+
+/// FNV-1a over `url`, a zero byte and `machine`: fixed here, never seeded
+/// per process, so every machine computes the same ranking.
+fn stable_hash(url: &str, machine: &str) -> u64 {
+    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let bytes = (url.bytes()).chain([0]).chain(machine.bytes());
+    bytes.fold(OFFSET, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(PRIME)
+    })
+}
+
+#[cfg(test)]
+mod tests;
