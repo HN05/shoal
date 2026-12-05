@@ -1,5 +1,5 @@
 use shoal_protocol::forge::items::link::LinkKind;
-use shoal_protocol::hub::polls::{Follow, ReadId, ReadOutcome};
+use shoal_protocol::hub::polls::{Follow, ReadOutcome};
 
 use super::*;
 
@@ -25,7 +25,6 @@ fn follows(urls: &[&str], hosts: &[&str]) -> PollsReport {
 
 fn read(url: &str, outcome: ReadOutcome) -> SharedRead {
     SharedRead {
-        id: ReadId::from_u128(1),
         url: url.to_owned(),
         version: "1".to_owned(),
         age_millis: 0,

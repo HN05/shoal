@@ -68,7 +68,7 @@ impl Links {
     }
 
     /// Record `observations` from `polled`, returning the updates its
-    /// watch reports.
+    /// watch reports, and note that the space recorded their items.
     pub(super) async fn record_poll(
         &self,
         daemon: &dyn Daemon,
@@ -76,6 +76,8 @@ impl Links {
         observations: Vec<(String, Snapshot)>,
         polled: Polled<'_>,
     ) -> Result<Vec<Update>> {
+        let recorded_at = UnixTime::now();
+        let observed: Vec<String> = observations.iter().map(|(url, _)| url.clone()).collect();
         let _claim = self.claims.space_items([id]).await?;
         let merges = self.merge_target(daemon, id, &observations).await?;
         let urls = observations.iter().map(|(url, _)| url);
@@ -95,6 +97,7 @@ impl Links {
             .store
             .write(move |tx| record_observations(&*records, tx, &id, observations, &poll, &agents))
             .await?;
+        self.observed.note(&id, observed.iter(), recorded_at);
         self.follow_up(daemon, follow_ups).await;
         Ok(updates)
     }

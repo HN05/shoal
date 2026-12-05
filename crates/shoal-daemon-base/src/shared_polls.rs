@@ -12,7 +12,7 @@ use std::{
 use shoal_forge_types::updates::SnapshotState;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
-    hub::polls::{Follow, MachinePolls, PollNews, PollsReport, ReadId, ReadOutcome, SharedRead},
+    hub::polls::{Follow, MachinePolls, PollNews, PollsReport, ReadOutcome, SharedRead},
     time::UnixTime,
 };
 use tokio::{
@@ -59,7 +59,6 @@ struct Polls {
 /// A read this machine made, waiting for the hub's link to send it.
 #[derive(Debug, Clone)]
 pub struct Unsent {
-    id: ReadId,
     url: String,
     outcome: ReadOutcome,
     began: Instant,
@@ -70,7 +69,6 @@ impl Unsent {
     /// `outcome`.
     pub fn new(url: String, outcome: ReadOutcome, began: Instant) -> Self {
         Self {
-            id: ReadId::new(),
             url,
             outcome,
             began,
@@ -82,7 +80,6 @@ impl Unsent {
     pub fn aged(&self) -> SharedRead {
         let age = self.began.elapsed().as_millis();
         SharedRead {
-            id: self.id,
             url: self.url.clone(),
             version: RELEASE.to_owned(),
             age_millis: u64::try_from(age).unwrap_or(u64::MAX),
@@ -120,7 +117,6 @@ pub struct ItemReads {
 /// A failed read of an item.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Failure {
-    pub id: ReadId,
     /// When the read began, by this machine's clock.
     pub read_at: UnixTime,
     /// Each source it could not read, with its error.
@@ -130,7 +126,6 @@ pub struct Failure {
 /// A whole read of an item.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Latest {
-    pub id: ReadId,
     /// When this machine received it, by its own clock.
     pub received_at: UnixTime,
     /// When the read began, by this machine's clock.
@@ -294,15 +289,6 @@ impl SharedPolls {
         })
     }
 
-    /// The read of the item at `url` that a follower takes now: the failure
-    /// since the latest whole read, or else that read.
-    pub fn taken_id(&self, url: &str) -> Option<ReadId> {
-        let state = self.lock();
-        let reads = state.joined.as_ref()?.reads.get(url)?;
-        let failure = reads.failure.as_ref().map(|failure| failure.id);
-        failure.or(reads.latest.as_ref().map(|latest| latest.id))
-    }
-
     /// The items other machines follow on the forges among `hosts` that
     /// this machine's spaces do not follow, which it polls for them.
     pub fn followed_elsewhere(&self, hosts: &[String]) -> Vec<Follow> {
@@ -378,7 +364,6 @@ impl Joined {
             ReadOutcome::Read { snapshot, state } => {
                 *reads = ItemReads {
                     latest: Some(Latest {
-                        id: read.id,
                         received_at: now,
                         read_at,
                         machine,
@@ -395,11 +380,7 @@ impl Joined {
                 let later =
                     (reads.failure.as_ref()).is_none_or(|failure| read_at >= failure.read_at);
                 if later {
-                    reads.failure = Some(Failure {
-                        id: read.id,
-                        read_at,
-                        errors,
-                    });
+                    reads.failure = Some(Failure { read_at, errors });
                 }
             }
         }

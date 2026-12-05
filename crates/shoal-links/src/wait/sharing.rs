@@ -9,7 +9,7 @@ use shoal_forge::{transport::limits::rate_limited, updates::Snapshot};
 use shoal_forge_types::items::{link::LinkKind, reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    hub::polls::{Follow, ReadId, ReadOutcome},
+    hub::polls::{Follow, ReadOutcome},
     time::UnixTime,
 };
 use tokio::time::Instant;
@@ -58,14 +58,14 @@ impl Links {
     /// reads those whose turn is this machine's, and takes the latest read
     /// of the others: the failure a read met since the latest whole read,
     /// or else that whole read. It leaves out an item another machine reads
-    /// that no read of came yet, and one whose latest read the space took
-    /// already.
+    /// that no read of came yet, and one whose latest read began before the
+    /// space last recorded the item.
     pub fn take_turns(&self, space: &SpaceId, lookups: Vec<Lookup>, now: UnixTime) -> Turns {
         let urls: Vec<String> = lookups
             .iter()
             .map(|lookup| lookup.item.to_string())
             .collect();
-        self.taken_reads.keep(space, &urls);
+        self.observed.keep(space, &urls);
         let mut turns = Turns::default();
         for lookup in lookups {
             let item = self.shared_polls.item(&follow(&lookup.item), now);
@@ -85,21 +85,11 @@ impl Links {
                 Some(Turn::TakeFailure(failure)) => Taken::failure(lookup.item.kind(), failure),
             };
             let url = lookup.item.to_string();
-            if self.taken_reads.first(space, &url, taken.id) {
+            if self.observed.began_since(space, &url, taken.began) {
                 turns.take(url, taken);
             }
         }
         turns
-    }
-
-    /// Note that `space` took the reads it just made of the items at
-    /// `urls`, which are their latest, so it takes none of them again.
-    pub fn took_own_reads<'a>(&self, space: &SpaceId, urls: impl Iterator<Item = &'a String>) {
-        for url in urls {
-            if let Some(id) = self.shared_polls.taken_id(url) {
-                self.taken_reads.first(space, url, id);
-            }
-        }
     }
 
     /// Read the items other machines follow on `hosts`, which this machine
@@ -175,7 +165,6 @@ impl Turns {
 /// A read a space takes: the snapshot the space observes, and when the
 /// read began by this machine's clock.
 struct Taken {
-    id: ReadId,
     snapshot: Snapshot,
     began: UnixTime,
 }
@@ -185,7 +174,6 @@ impl Taken {
     fn whole(latest: Latest) -> Option<Self> {
         let snapshot: Snapshot = serde_json::from_value(latest.snapshot).ok()?;
         Some(Self {
-            id: latest.id,
             snapshot: snapshot.with_state(latest.state),
             began: latest.read_at,
         })
@@ -194,39 +182,52 @@ impl Taken {
     /// The failed lookup of the `kind` item that `failure` reports.
     fn failure(kind: LinkKind, failure: Failure) -> Self {
         Self {
-            id: failure.id,
             snapshot: Snapshot::failed_elsewhere(kind, failure.errors),
             began: failure.read_at,
         }
     }
 }
 
-/// The read each space last took of each item it follows, so it takes
-/// each read once: observing one read twice would confirm what only that
-/// read saw, such as a passing merge conflict.
+/// When each space last recorded each item it follows. A space takes only
+/// a read that began since: a read it recorded, which may come again, as
+/// when a link reopens, began before it recorded it, and observing one
+/// read twice would confirm what only that read saw, such as a passing
+/// merge conflict.
 #[derive(Default)]
-pub struct TakenReads(Mutex<HashMap<(SpaceId, String), ReadId>>);
+pub struct Observed(Mutex<HashMap<(SpaceId, String), UnixTime>>);
 
-impl TakenReads {
-    /// Note that `space` takes the read `id` of the item at `url`, and
-    /// whether it is the first time.
-    fn first(&self, space: &SpaceId, url: &str, id: ReadId) -> bool {
-        let key = (space.to_owned(), url.to_owned());
-        self.lock().insert(key, id) != Some(id)
+impl Observed {
+    /// Note that `space` records its observations of the items at `urls`,
+    /// as of `at`, after every read they came from began.
+    pub fn note<'a>(&self, space: &SpaceId, urls: impl Iterator<Item = &'a String>, at: UnixTime) {
+        let mut observed = self.lock();
+        for url in urls {
+            let noted = observed
+                .entry((space.to_owned(), url.clone()))
+                .or_insert(at);
+            *noted = (*noted).max(at);
+        }
     }
 
-    /// Forget what `space` took of the items other than `urls`.
+    /// Whether a read of the item at `url` that began at `began` began
+    /// after `space` last recorded the item.
+    fn began_since(&self, space: &SpaceId, url: &str, began: UnixTime) -> bool {
+        let key = (space.to_owned(), url.to_owned());
+        self.lock().get(&key).is_none_or(|noted| began > *noted)
+    }
+
+    /// Forget what `space` recorded of the items other than `urls`.
     fn keep(&self, space: &SpaceId, urls: &[String]) {
         (self.lock()).retain(|(taker, url), _| taker != space || urls.contains(url));
     }
 
-    /// Forget what the spaces other than `spaces` took.
+    /// Forget what the spaces other than `spaces` recorded.
     pub fn keep_spaces(&self, spaces: &[LinkSpace]) {
         let kept = |taker: &SpaceId| spaces.iter().any(|space| space.id == *taker);
         (self.lock()).retain(|(taker, _), _| kept(taker));
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(SpaceId, String), ReadId>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(SpaceId, String), UnixTime>> {
         (self.0.lock()).unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }

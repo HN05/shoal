@@ -68,7 +68,7 @@ pub struct Links {
     records: Arc<dyn daemon::Records>,
     /// This machine's side of the polls the hub's machines share.
     shared_polls: Arc<SharedPolls>,
-    taken_reads: wait::sharing::TakenReads,
+    observed: wait::sharing::Observed,
     waits: wait::ActiveWaits,
     watch_starts: wait::starts::WatchStarts,
     agent_settles: issue::agent_settles::AgentSettles,
@@ -106,7 +106,7 @@ impl Links {
             operations,
             records,
             shared_polls,
-            taken_reads: Default::default(),
+            observed: Default::default(),
             waits: Default::default(),
             watch_starts: Default::default(),
             agent_settles: Default::default(),

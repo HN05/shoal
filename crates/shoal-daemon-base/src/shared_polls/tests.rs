@@ -31,7 +31,6 @@ fn polls(name: &str, follows: Vec<Follow>, hosts: &[&str]) -> MachinePolls {
 
 fn read(url: &str, version: &str, outcome: ReadOutcome) -> SharedRead {
     SharedRead {
-        id: ReadId::from_u128(1),
         url: url.to_owned(),
         version: version.to_owned(),
         age_millis: 0,
@@ -275,21 +274,4 @@ async fn a_read_waiting_to_be_sent_ages_until_it_is_sent() {
     tokio::time::advance(std::time::Duration::from_secs(7)).await;
     let sent = reads.recv().await.unwrap().aged();
     assert_eq!(sent.age_millis, 7_000);
-}
-
-#[test]
-fn a_read_received_again_after_the_link_reopens_keeps_its_name() {
-    let shared = SharedPolls::default();
-    let news = || PollNews::Read {
-        machine: machine("b"),
-        read: read(PR, RELEASE, whole()),
-    };
-    shared.join(machine("a"));
-    shared.take(news(), at(10));
-    let first = shared.taken_id(PR);
-    shared.leave();
-    shared.join(machine("a"));
-    shared.take(news(), at(20));
-    assert_eq!(shared.taken_id(PR), first);
-    assert_eq!(first, Some(ReadId::from_u128(1)));
 }

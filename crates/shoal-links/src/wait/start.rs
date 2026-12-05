@@ -118,6 +118,7 @@ impl Links {
         if reads.is_empty() {
             return Ok(());
         }
+        let recorded_at = UnixTime::now();
         let starting = Starting {
             read_at: began.at,
             start,
@@ -129,6 +130,7 @@ impl Links {
             .write(move |tx| start_followed(&*records, tx, &owned, reads, &starting))
             .await?;
         self.follow_up(daemon, follow_ups).await;
+        self.observed.note(id, urls.iter(), recorded_at);
         self.watch_starts().started(id, urls, began);
         Ok(())
     }
