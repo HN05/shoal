@@ -188,13 +188,11 @@ pub(crate) fn describe(
 
 /// The smallest number no member holds.
 pub(crate) fn smallest_free_number(tx: &Connection) -> Result<MemberNumber> {
-    Ok(tx.query_row(
-        "WITH held(number) AS (SELECT number FROM hub_members WHERE number IS NOT NULL)
-        SELECT MIN(n) FROM (SELECT 1 AS n UNION ALL SELECT number+1 FROM held)
-            WHERE n NOT IN (SELECT number FROM held)",
-        [],
-        |row| row.get(0),
-    )?)
+    let held = tx
+        .prepare("SELECT number FROM hub_members WHERE number IS NOT NULL")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(MemberNumber::smallest_free(held))
 }
 
 /// Have the member `id` give its number up.

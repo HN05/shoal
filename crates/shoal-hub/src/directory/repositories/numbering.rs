@@ -134,7 +134,7 @@ pub(super) fn number(
             None => {
                 let number = match given.get() > 0 && !in_use.contains(given) {
                     true => *given,
-                    false => smallest_free(&in_use),
+                    false => RepositoryNumber::smallest_free(in_use.iter().copied()),
                 };
                 kept.insert(key.clone(), number);
                 in_use.insert(number);
@@ -149,18 +149,6 @@ pub(super) fn number(
         taken,
         numbers,
     }
-}
-
-fn smallest_free(in_use: &BTreeSet<RepositoryNumber>) -> RepositoryNumber {
-    let mut candidate = 1;
-    for number in in_use {
-        match number.get().cmp(&candidate) {
-            std::cmp::Ordering::Less => continue,
-            std::cmp::Ordering::Equal => candidate += 1,
-            std::cmp::Ordering::Greater => break,
-        }
-    }
-    RepositoryNumber::new(candidate)
 }
 
 #[cfg(test)]

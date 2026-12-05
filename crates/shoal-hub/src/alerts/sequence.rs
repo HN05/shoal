@@ -146,15 +146,17 @@ fn is_free(db: &Connection, number: i64) -> Result<bool> {
 
 /// The smallest number no machine holds and no quiet period holds back.
 fn smallest_free(db: &Connection) -> Result<i64> {
-    Ok(db.query_row(
-        "WITH held(number) AS (
-            SELECT number FROM hub_alert_numbers
-            UNION ALL SELECT number FROM hub_freed_alert_numbers)
-        SELECT MIN(n) FROM (SELECT 1 AS n UNION ALL SELECT number+1 FROM held)
-            WHERE n NOT IN (SELECT number FROM held)",
-        [],
-        |row| row.get(0),
-    )?)
+    let held = db
+        .prepare(
+            "SELECT number FROM hub_alert_numbers
+            UNION ALL SELECT number FROM hub_freed_alert_numbers",
+        )?
+        .query_map([], |row| row.get::<_, i64>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let held = held
+        .into_iter()
+        .filter_map(|number| u64::try_from(number).ok());
+    Ok(i64::try_from(shoal_ids::numbers::smallest_free(held))?)
 }
 
 /// Whether the hub keeps `number` for `member`, as a spare or for an

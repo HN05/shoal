@@ -29,15 +29,15 @@ pub fn next(db: &Connection, id: &SpaceId) -> Result<ItemNumber> {
 /// The smallest item number no thread or approval request of the space
 /// numbered `space` holds.
 fn free(db: &Connection, space: SpaceNumber) -> Result<u32> {
-    Ok(db.query_row(
-        "WITH held(number) AS (
-            SELECT number FROM threads WHERE space_number=?1
-            UNION ALL SELECT number FROM access_requests WHERE space_number=?1)
-        SELECT MIN(n) FROM (SELECT 1 AS n UNION ALL SELECT number+1 FROM held)
-            WHERE n NOT IN (SELECT number FROM held)",
-        [space],
-        |row| row.get(0),
-    )?)
+    let held = db
+        .prepare(
+            "SELECT number FROM threads WHERE space_number=?1
+            UNION ALL SELECT number FROM access_requests WHERE space_number=?1",
+        )?
+        .query_map([space], |row| row.get::<_, u32>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let free = shoal_ids::numbers::smallest_free(held.into_iter().map(u64::from));
+    Ok(u32::try_from(free)?)
 }
 
 /// The refusal of `number`, which names no item of `kind`: one naming the
