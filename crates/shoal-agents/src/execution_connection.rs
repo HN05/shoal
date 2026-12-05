@@ -890,6 +890,7 @@ fn prepare_overload_stop(
         cause: Some(protection.cause.clone()),
         control: Control::OverloadStop {
             recover: recovering,
+            reason: protection.cause.to_string(),
             protection,
         },
         recovery: Some(OverloadRecovery { recovering }),
@@ -904,6 +905,7 @@ fn prepare_restart() -> PreparedStop {
         cause: Some(protection.cause.clone()),
         control: Control::OverloadStop {
             recover: true,
+            reason: protection.cause.to_string(),
             protection,
         },
         recovery: Some(OverloadRecovery { recovering: true }),
@@ -923,6 +925,7 @@ fn requested_stop(request: Option<StopRequest>, stopping: Stopping<'_>) -> Contr
                 removed: request.keeps_removed_agents(),
                 shutdown: request.before_shutdown(),
                 keep_place,
+                reason: request.cause.to_string(),
                 cause: request.cause,
             }
         }
