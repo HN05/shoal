@@ -9,6 +9,8 @@ use tokio::{
     time::{Duration, Instant, sleep},
 };
 
+use shoal_ids::space_ids::SpaceNumber;
+
 use super::program_status::Reporter;
 use crate::{
     client::{
@@ -25,6 +27,8 @@ pub(super) struct Link {
     connection: Connection,
     reattach: Option<Reattachment>,
     status: Reporter,
+    /// The space's number, once the daemon renumbered it.
+    renumbered: Option<SpaceNumber>,
 }
 
 /// What the link received from the daemon.
@@ -89,7 +93,14 @@ impl Link {
             connection: Connection::Attached(Attached::new(reader, writer, status.clone())),
             reattach: None,
             status,
+            renumbered: None,
         }
+    }
+
+    /// The number of the execution's space as the daemon last told it,
+    /// else `launched`, the one its plan gave.
+    pub(super) fn space_number(&self, launched: SpaceNumber) -> SpaceNumber {
+        self.renumbered.unwrap_or(launched)
     }
 
     /// What writes the space's status to the terminal.
@@ -195,8 +206,20 @@ impl Link {
         }
     }
 
-    /// The next control, or a change of connection. Cancel-safe.
+    /// The next control, or a change of connection, keeping the space's
+    /// number from a renumbering. Cancel-safe.
     pub(super) async fn recv(&mut self) -> Result<Received> {
+        loop {
+            match self.receive().await? {
+                Received::Control(Control::Renumbered { number }) => {
+                    self.renumbered = Some(number);
+                }
+                received => return Ok(received),
+            }
+        }
+    }
+
+    async fn receive(&mut self) -> Result<Received> {
         match &mut self.connection {
             Connection::Attached(attached) => {
                 let received = attached
