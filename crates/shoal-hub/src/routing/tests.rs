@@ -1,6 +1,8 @@
 use serde_json::json;
 
-use super::launch_machine;
+use shoal_protocol::hub::routing::{Forwarded, Vouched};
+
+use super::{from_device, launch_machine};
 
 #[test]
 fn a_device_s_launch_goes_to_the_machine_it_names_else_the_default() {
@@ -52,4 +54,24 @@ fn a_device_s_settling_goes_where_its_launch_would() {
     let mut unnamed = json!({"settle": {"launch": {}}});
     let target = launch_machine(&mut unnamed, Some("desk".into())).unwrap();
     assert_eq!(target.as_deref(), Some("desk"));
+}
+
+/// A device's start names no source of its own:
+/// only the machine that forwards a start vouches for one.
+#[test]
+fn a_device_s_start_names_no_source_of_its_own() {
+    let request = |launch: serde_json::Value| Forwarded {
+        caller: Vouched::User,
+        method: json!({"launch": {"launch": launch}}),
+        summary: "start".into(),
+        space: None,
+        unheard: false,
+    };
+    let named = json!({"forwarded": {"source": {"kind": "trigger", "name": "nightly"}}});
+    let refused = from_device(&mut request(named)).unwrap_err();
+    assert!(
+        refused.to_string().contains("only another joined machine"),
+        "{refused:#}"
+    );
+    from_device(&mut request(json!({"forwarded": {}}))).unwrap();
 }

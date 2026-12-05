@@ -1,7 +1,7 @@
 //! The hub's routing of what one machine sends another.
 use std::sync::Arc;
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context as _, Result, anyhow, bail};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
     Member, MemberKind,
@@ -37,7 +37,7 @@ impl Hub {
     ) -> Result<Reply> {
         let machine = match from.kind {
             MemberKind::Device => {
-                request.caller = Vouched::User;
+                from_device(&mut request)?;
                 self.device_target(daemon, machine, &mut request).await?
             }
             MemberKind::Machine => machine.clone(),
@@ -80,7 +80,7 @@ impl Hub {
         (streams, stream): (&Streams, u64),
     ) -> Result<Reply> {
         if from.kind == MemberKind::Device {
-            request.caller = Vouched::User;
+            from_device(&mut request)?;
         }
         let machine = self.hub_machine(&**daemon, machine).await?;
         self.stream_to(daemon, &machine, request, (streams, stream))
@@ -313,6 +313,15 @@ fn sender_space(caller: &Vouched) -> Option<SpaceId> {
         Vouched::Space(space) => Some(space.space.clone()),
         Vouched::User => None,
     }
+}
+
+/// `request` from a device, which goes as the user's, whatever it vouches.
+/// Refuses a start whose source the device names.
+pub(crate) fn from_device(request: &mut Forwarded) -> Result<()> {
+    request.caller = Vouched::User;
+    let operation: Operation =
+        serde_json::from_value(request.method.clone()).context("unreadable forwarded request")?;
+    crate::forwarding::refuse_named_source(&operation)
 }
 
 /// The machine the launch `method` names, or a round of its settling or the

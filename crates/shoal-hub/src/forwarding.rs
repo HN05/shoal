@@ -529,18 +529,24 @@ type StreamCall = Box<dyn FnOnce(u64) -> Call + Send>;
 
 /// A client's request `method` as this machine vouches for it: without
 /// what belongs to this machine, such as an environment, which another
-/// machine has its own of. Refuses a start whose source the client names,
-/// since only the machine that forwards a start vouches for its source.
+/// machine has its own of. Refuses a start whose source the client names.
 fn without_caller_machine(method: serde_json::Value) -> Result<serde_json::Value> {
     let mut operation: Operation = serde_json::from_value(method)?;
-    if let Operation::Launch(launch) = &operation {
+    refuse_named_source(&operation)?;
+    operation.leave_caller_machine();
+    Ok(serde_json::to_value(operation)?)
+}
+
+/// Refuses a start whose source the client or device that sent `operation`
+/// names: only the machine that forwards a start vouches for its source.
+pub(crate) fn refuse_named_source(operation: &Operation) -> Result<()> {
+    if let Operation::Launch(launch) = operation {
         ensure!(
             launch.carried_source().is_none(),
             "only another joined machine names what made a start"
         );
     }
-    operation.leave_caller_machine();
-    Ok(serde_json::to_value(operation)?)
+    Ok(())
 }
 
 /// `error`, of a request for the space `space` that the hub received but

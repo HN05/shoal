@@ -121,7 +121,7 @@ impl Hub {
         mut request: Forwarded,
     ) -> Result<Routed> {
         if from.kind == MemberKind::Device {
-            request.caller = Vouched::User;
+            super::from_device(&mut request)?;
         }
         let operation: Operation = serde_json::from_value(request.method.clone())
             .context("unreadable forwarded request")?;
