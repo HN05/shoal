@@ -4,7 +4,12 @@
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::{Claim, ClaimKind};
 use shoal_store::{Write, operations::OperationId};
-use std::{collections::HashMap, convert::Infallible, future::Future, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    convert::Infallible,
+    future::Future,
+    time::Duration,
+};
 
 use tokio::time::Instant;
 
@@ -135,8 +140,9 @@ impl Hub {
         turns: &mut HashMap<SpaceId, UnixTime>,
     ) -> Result<Vec<Space>> {
         let spaces = daemon.spaces().listed_spaces(Caller::root()).await?;
+        let recording = self.recording_here().await;
         Ok((spaces.into_iter())
-            .filter(packageable)
+            .filter(|space| packages_hold(space, &recording))
             .filter(|space| {
                 let idle = space.space_state.agent.turn() == Some(AgentState::Idle);
                 let ended = (space.agent_state.as_ref())
@@ -355,9 +361,16 @@ impl Hub {
     }
 }
 
+/// Whether this machine packages `space` now: one a package can hold, but
+/// for the space of a pooled claim it has yet to record whole, among
+/// `recording`, which recovery records again from the hub's grant.
+pub(super) fn packages_hold(space: &Space, recording: &HashSet<SpaceId>) -> bool {
+    packageable(space) && !recording.contains(&space.id)
+}
+
 /// Whether a package can hold `space`: a chat, or a workspace whose
 /// worktree is ready. A task's space stays on its machine.
-pub(super) fn packageable(space: &Space) -> bool {
+fn packageable(space: &Space) -> bool {
     space.task().is_none()
         && space
             .worktree()

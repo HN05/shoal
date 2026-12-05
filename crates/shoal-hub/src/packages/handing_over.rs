@@ -16,7 +16,7 @@ use shoal_protocol::{
 };
 use tokio::time::Instant;
 
-use super::sending::packageable;
+use super::sending::packages_hold;
 use crate::{
     Hub,
     daemon::Daemon,
@@ -83,15 +83,13 @@ impl Hub {
                 return Some(Vec::new());
             }
         };
-        // Recovery records a claim cut off before its record ended again.
         let recording = self.recording_here().await;
         let went = self.went_spaces().await;
         let spaces: Vec<Space> = (spaces.into_iter())
             .filter(|space| {
-                packageable(space)
+                packages_hold(space, &recording)
                     && handing.takes(space)
                     && !kept.contains(&space.id)
-                    && !recording.contains(&space.id)
                     && !went.contains(&space.id)
             })
             .collect();

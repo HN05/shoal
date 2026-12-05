@@ -134,9 +134,20 @@ async fn a_space_s_next_upload_waits_for_the_one_under_way() {
 fn a_task_space_stays_out_of_packages() {
     let path = std::path::Path::new("/repo");
     let mut space = shoal_protocol::test_support::chat("seed", Some("repo"), "chat", path);
-    assert!(packageable(&space));
+    let none = HashSet::new();
+    assert!(packages_hold(&space, &none));
     space.instead.task = Some(shoal_protocol::model::SpaceTask::SeedBuild);
-    assert!(!packageable(&space));
+    assert!(!packages_hold(&space, &none));
+}
+
+/// A pooled claim this machine has yet to record whole stays out of every
+/// package, since recovery records it again here from the hub's grant.
+#[test]
+fn a_claim_at_its_first_step_stays_out_of_packages() {
+    let path = std::path::Path::new("/repo");
+    let space = shoal_protocol::test_support::chat("claimed", Some("repo"), "chat", path);
+    let recording = HashSet::from([space.id.clone()]);
+    assert!(!packages_hold(&space, &recording));
 }
 
 #[tokio::test]
