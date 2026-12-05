@@ -12,8 +12,12 @@ It publishes each platform's binary bare, since a single file needs no archive.
 On macOS, a signed `Shoal.app` bundle also holds the binary. A bundle is a
 directory, so it travels as an archive.
 
-One table of release targets drives the cross-builds, the asset names and the
+One table of release targets drives the builds, the asset names and the
 Homebrew formula's platform selectors. A new target thus needs one entry.
+
+Each platform's binaries build on that platform, as
+[CI](../ci.md#where-each-platform-builds) says. The macOS binaries thus link
+Apple's frameworks from Apple's SDK, like any other library.
 
 ## The Linux allocator
 
@@ -126,8 +130,8 @@ Homebrew taps.
 ### Versions and tags
 
 The workflow bumps the version in a PR and merges it under normal branch
-protection. It tags the exact merged commit, and attaches the cross-built
-binaries from that tag. It never tags a later commit, downgrades or
+protection. It tags the exact merged commit, and attaches the
+binaries built from that tag. It never tags a later commit, downgrades or
 force-merges. Selecting the version already tagged resumes from that tag, so an
 interrupted release finishes without another version.
 
@@ -163,8 +167,10 @@ bare executable, it keeps them by path. Homebrew installs each version at its
 own path, so a bare executable would ask again after each upgrade. An ad-hoc
 signature's requirement is its hash, so each release would need a new grant.
 
-The release job therefore signs each macOS binary with `rcodesign` as
-`com.shoal.cli`, with a project-owned self-signed certificate. It packages a
+The release job therefore signs each macOS binary on the Mac that builds it,
+with `rcodesign` as `com.shoal.cli` and a project-owned self-signed
+certificate. `rcodesign` signs with the certificate's PEM file, so the job
+leaves the Mac's keychains alone. It packages a
 copy as `Shoal.app` and signs the bundle too. It fails unless both signatures
 carry the expected designated requirement. The formula links `bin/shoal` to the
 bundle's executable, so the daemon, the execution wrappers and every command

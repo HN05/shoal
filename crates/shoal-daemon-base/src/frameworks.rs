@@ -1,6 +1,5 @@
-//! Apple frameworks loaded at run time, so that the binary links only
-//! libSystem: the release cross-builds macOS against an SDK without Apple
-//! frameworks.
+//! Apple frameworks loaded at run time with `dlopen`, whose callers declare
+//! each function's signature themselves.
 use std::{
     ffi::{CStr, c_void},
     ptr::NonNull,

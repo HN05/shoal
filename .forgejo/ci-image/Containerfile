@@ -98,10 +98,9 @@ RUN CARGO_PROFILE_RELEASE_LTO=false \
 RUN cargo install --locked cargo-nextest --version 0.9.151 \
  && rm -rf "$CARGO_HOME/registry"
 
-# release.yml cross-builds the release binaries with cargo-zigbuild, and
-# ci.yml's crates job checks the musl build with it. It links every target
-# through Zig: static musl for Linux and macOS without an Apple SDK, against
-# Zig's libSystem and the framework stubs that cross-build.sh supplies.
+# release.yml builds the Linux release binaries with cargo-zigbuild, and
+# ci.yml's crates job checks the musl build with it. It links them through
+# Zig, statically against musl. The Mac builds the macOS ones.
 # The tarball is picked for this host's architecture from Zig's release index
 # and verified against the checksum published there.
 ARG ZIG=0.17.1
@@ -117,14 +116,9 @@ RUN set -eu \
  && ln -s /opt/zig/zig /usr/local/bin/zig \
  && rm -f /tmp/zig.tar.xz /tmp/zig-index.json
 COPY .forgejo/scripts/release-targets.txt /tmp/release-targets.txt
-RUN rustup target add $(cut -d ' ' -f 1 /tmp/release-targets.txt) \
+RUN rustup target add $(awk '$3 == "linux" { print $1 }' /tmp/release-targets.txt) \
  && rm /tmp/release-targets.txt \
  && cargo install --locked cargo-zigbuild --version 0.24.1 \
- && rm -rf "$CARGO_HOME/registry"
-
-# release.yml signs the macOS release binaries with rcodesign, which needs no
-# Apple tools. It is pinned because sign-macos.sh parses its output.
-RUN cargo install --locked apple-codesign --version 0.29.0 \
  && rm -rf "$CARGO_HOME/registry"
 
 # ci.yml's spec job checks the crates' specs with Quint, which runs under
@@ -176,7 +170,7 @@ RUN rustc --version && cargo clippy --version && cargo fmt --version \
  && rustup target list --installed \
  && git --version && lsof -v 2>&1 | head -1 && zsh --version && python3 --version && jq --version \
  && tmux -V && zellij --version \
- && zig version && cargo-zigbuild --version && rcodesign --version \
+ && zig version && cargo-zigbuild --version \
  && cargo audit --version && cargo outdated --version && cargo nextest --version \
  && bun --version && quint --version \
  && tini --version && [ "$(command -v tail)" = /usr/local/bin/tail ] \

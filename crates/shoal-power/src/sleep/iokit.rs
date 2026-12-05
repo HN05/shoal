@@ -1,7 +1,6 @@
 //! IOKit's system power notifications. IOKit and Core Foundation load at
-//! run time, since the release cross-builds macOS against an SDK without
-//! Apple frameworks. macOS tells a client registered this way only of full
-//! wakes, so a dark wake passes unseen.
+//! run time, through `shoal_daemon_base::frameworks`. macOS tells a client
+//! registered this way only of full wakes, so a dark wake passes unseen.
 use std::{
     ffi::{CStr, c_void},
     time::Duration,

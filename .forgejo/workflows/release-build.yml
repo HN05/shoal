@@ -1,0 +1,70 @@
+# Builds every release target on a branch, without a release, each on its own
+# platform as release.yml does: `shoal ci run release-build.yml --branch
+# <branch>`. Kept out of ci.yml so that dispatching the checks never starts it.
+
+name: release-build
+
+on:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: '-D warnings'
+
+jobs:
+  # The Linux targets need their Rust targets and the pinned Zig, which the CI
+  # image has and Shoal runners need not.
+  linux:
+    name: build Linux release binaries
+    runs-on: docker
+    container:
+      # Built from .forgejo/ci-image/Containerfile on the runner host; the tag is
+      # the Rust version.
+      image: git.henriknordvik.com/hn05/ci-shoal:1.100
+    env:
+      # Runner-mounted volume; a plain directory when unmounted.
+      CARGO_TARGET_DIR: /ci-target
+    steps:
+      - name: Checkout
+        run: |
+          git init -q .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:${{ github.token }}' | base64 | tr -d '\n')" \
+            fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+
+      # One step, because the /ci-target slot lasts as long as the step's shell.
+      - name: Build (holding a /ci-target slot)
+        shell: bash
+        run: |
+          set -euo pipefail
+          . .forgejo/scripts/lock-target-dir.sh
+          while read -r target _platform os _arch <&3; do
+            [ "$os" = linux ] || continue
+            .forgejo/scripts/build-release.sh "$target" 3<&-
+          done 3< .forgejo/scripts/release-targets.txt
+
+  # The Mac Forgejo runner, which runs jobs on its host with its user's Xcode.
+  macos:
+    name: build macOS release binaries
+    runs-on: macos
+    steps:
+      - name: Checkout
+        run: |
+          git init -q .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:${{ github.token }}' | base64 | tr -d '\n')" \
+            fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+
+      - name: Build (holding a target directory slot)
+        shell: bash
+        run: |
+          set -euo pipefail
+          . .forgejo/scripts/macos-toolchain.sh
+          CARGO_TARGET_DIR=$MACOS_CI_DIR/target
+          . .forgejo/scripts/lock-target-dir.sh
+          while read -r target _platform os _arch <&3; do
+            [ "$os" = macos ] || continue
+            .forgejo/scripts/build-release.sh "$target" 3<&-
+          done 3< .forgejo/scripts/release-targets.txt

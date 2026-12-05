@@ -1,6 +1,6 @@
 //! What IOKit holds of the lid, the user's last input and the idle sleep
-//! timer, read in process. IOKit and Core Foundation load at run time, since
-//! the release cross-builds macOS against an SDK without Apple frameworks.
+//! timer, read in process. IOKit and Core Foundation load at run time,
+//! through `shoal_daemon_base::frameworks`.
 use std::ffi::{CStr, c_char, c_void};
 
 use anyhow::{Context, Result, bail};

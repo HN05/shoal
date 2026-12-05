@@ -88,7 +88,7 @@ jobs:
           printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
 
   update-tap:
-    needs: [publish, binaries, github-release]
+    needs: [publish, checksums, github-release]
     runs-on: docker
     strategy:
       fail-fast: false
@@ -162,10 +162,12 @@ jobs:
             git -C tap reset --hard origin/main
           done
 
-  # One job for every target, so the targets share one slot's host build
-  # scripts and proc macros. Push mirrors carry no releases, so the GitHub
-  # release below is created from these files once the tag has been mirrored.
-  binaries:
+  # Each platform's binaries build on that platform: Linux's on Docker, and
+  # macOS's on the Mac, against Apple's SDK. Each job attaches its own files,
+  # and the checksums job completes the set. Push mirrors carry no releases,
+  # so the GitHub release below is created from these files once the tag has
+  # been mirrored.
+  linux-binaries:
     needs: publish
     runs-on: docker
     container:
@@ -189,11 +191,59 @@ jobs:
           curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/scripts/release_metadata.py" -o release_metadata.py
           sh checkout-release.sh
           # Build helpers follow the workflow commit when resuming an older tag.
-          for helper in cross-build.sh release-targets.txt sign-macos.sh zig-wrapper.py CoreFoundation.tbd Security.tbd; do
+          for helper in build-release.sh release-targets.txt; do
             curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/$helper" -o "$helper"
             chmod +x "$helper"
           done
-      - name: Cross-build and sign release binaries (holding a /ci-target slot)
+      # One step, so the Linux targets share one slot's host build scripts and
+      # proc macros.
+      - name: Build release binaries (holding a /ci-target slot)
+        run: |
+          set -euo pipefail
+          cd source
+          . .forgejo/scripts/lock-target-dir.sh
+          mkdir -p dist
+          while read -r target platform os _arch <&3; do
+            [ "$os" = linux ] || continue
+            ../build-release.sh "$target" 3<&-
+            cp "$CARGO_TARGET_DIR/$target/release/shoal" "dist/shoal-$RELEASE_TAG-$platform"
+          done 3< ../release-targets.txt
+      - name: Attach to the Forgejo release
+        env:
+          RELEASE_AUTOMATION_TOKEN: ${{ secrets.RELEASE_AUTOMATION_TOKEN }}
+          RELEASE_API_URL: ${{ github.api_url }}
+          RELEASE_REPOSITORY: ${{ github.repository }}
+        run: python3 source/scripts/publish-assets.py forgejo "$RELEASE_TAG" source/dist/*
+
+  # The Mac Forgejo runner, which runs jobs on its host with its user's Xcode.
+  # The job waits while that Mac is offline.
+  macos-binaries:
+    needs: publish
+    runs-on: macos
+    defaults:
+      run:
+        shell: bash
+    env:
+      RELEASE_TAG: ${{ needs.publish.outputs.tag }}
+    steps:
+      - name: Check out release
+        env:
+          FORGEJO_SERVER: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        # Load from the workflow commit so resuming older tags needs no helper there.
+        run: |
+          set -eu
+          curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/checkout-release.sh" -o checkout-release.sh
+          curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/scripts/release_metadata.py" -o release_metadata.py
+          sh checkout-release.sh
+          # Build helpers follow the workflow commit when resuming an older tag.
+          for helper in build-release.sh release-targets.txt sign-macos.sh archive-app.py \
+              macos-toolchain.sh lock-target-dir.sh; do
+            curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/$helper" -o "$helper"
+            chmod +x "$helper"
+          done
+      - name: Build and sign release binaries (holding a target directory slot)
         env:
           MACOS_SIGNING_PEM: ${{ secrets.MACOS_SIGNING_PEM }}
         run: |
@@ -205,26 +255,22 @@ jobs:
           printf '%s\n' "$MACOS_SIGNING_PEM" > "$pem"
           unset MACOS_SIGNING_PEM
           cd source
-          . .forgejo/scripts/lock-target-dir.sh
+          . ../macos-toolchain.sh
+          CARGO_TARGET_DIR=$MACOS_CI_DIR/target
+          . ../lock-target-dir.sh
           mkdir -p dist
-          # The app archive is reproducible for a tag (fixed mtime, owner and
-          # order, no gzip timestamp), though the macOS signature records its
-          # signing time.
+          # The app archive is reproducible for a tag, though the signature
+          # records its signing time.
           epoch=$(git log -1 --format=%ct)
-          while read -r target platform _selectors <&3; do
-            ../cross-build.sh "$target" 3<&-
+          while read -r target platform os _arch <&3; do
+            [ "$os" = macos ] || continue
+            ../build-release.sh "$target" 3<&-
             release="$CARGO_TARGET_DIR/$target/release"
             # Shoal.app is a directory, so it alone travels as an archive.
-            case "$target" in
-              *-apple-darwin)
-                ../sign-macos.sh "$pem" "$release/shoal" "${RELEASE_TAG#v}" "$release/app/Shoal.app" 3<&-
-                tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
-                  -cf - -C "$release/app" Shoal.app \
-                  | gzip -n -9 > "dist/shoal-$RELEASE_TAG-$platform-app.tar.gz" ;;
-            esac
+            ../sign-macos.sh "$pem" "$release/shoal" "${RELEASE_TAG#v}" "$release/app/Shoal.app" 3<&-
+            ../archive-app.py "$release/app/Shoal.app" "dist/shoal-$RELEASE_TAG-$platform-app.tar.gz" "$epoch" 3<&-
             cp "$release/shoal" "dist/shoal-$RELEASE_TAG-$platform"
           done 3< ../release-targets.txt
-          (cd dist && sha256sum shoal-* > SHA256SUMS && cat SHA256SUMS)
       - name: Attach to the Forgejo release
         env:
           RELEASE_AUTOMATION_TOKEN: ${{ secrets.RELEASE_AUTOMATION_TOKEN }}
@@ -232,8 +278,39 @@ jobs:
           RELEASE_REPOSITORY: ${{ github.repository }}
         run: python3 source/scripts/publish-assets.py forgejo "$RELEASE_TAG" source/dist/*
 
+  checksums:
+    needs: [publish, linux-binaries, macos-binaries]
+    runs-on: docker
+    container:
+      image: git.henriknordvik.com/hn05/ci-shoal:1.100
+    env:
+      RELEASE_TAG: ${{ needs.publish.outputs.tag }}
+    steps:
+      - name: Check out release
+        env:
+          FORGEJO_SERVER: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        # Load from the workflow commit so resuming older tags needs no helper there.
+        run: |
+          set -eu
+          curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/checkout-release.sh" -o checkout-release.sh
+          curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/scripts/release_metadata.py" -o release_metadata.py
+          sh checkout-release.sh
+          # The asset names follow the build helpers' workflow commit.
+          for helper in publish-assets.py release_metadata.py release_notes.py; do
+            curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/scripts/$helper" -o "source/scripts/$helper"
+          done
+          curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/release-targets.txt" -o source/.forgejo/scripts/release-targets.txt
+      - name: Attach the checksums to the Forgejo release
+        env:
+          RELEASE_AUTOMATION_TOKEN: ${{ secrets.RELEASE_AUTOMATION_TOKEN }}
+          RELEASE_API_URL: ${{ github.api_url }}
+          RELEASE_REPOSITORY: ${{ github.repository }}
+        run: python3 source/scripts/publish-assets.py checksums "$RELEASE_TAG" --directory "$(mktemp -d)"
+
   github-release:
-    needs: [publish, binaries]
+    needs: [publish, checksums]
     runs-on: docker
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100

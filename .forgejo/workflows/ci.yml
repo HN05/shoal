@@ -338,7 +338,7 @@ jobs:
           .forgejo/scripts/fetch-base.sh
 
       # One step, because the /ci-target slot lasts as long as the step's
-      # shell. The slot keeps its build, unlike cross-build.yml's: Cargo
+      # shell. The slot keeps its build, unlike a release build's: Cargo
       # fingerprints its units by content there (lock-target-dir.sh), so it
       # rebuilds only what this change's files alter.
       - name: cargo check of each crate alone for musl and wasm32, and the musl tests (holding a /ci-target slot)

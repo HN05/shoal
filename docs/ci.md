@@ -162,6 +162,25 @@ checksum flag, so the code still builds as on stable. A build script's
 `rerun-if-changed` still goes by mtime, so the workspace's packages have no
 build scripts.
 
+## Where each platform builds
+
+Each platform's release binaries build on that platform. `release.yml` builds
+the Linux targets on the Docker runner, statically against musl with Zig, and
+the macOS targets on the Mac runner with Apple's toolchain, which also signs
+them. `.forgejo/scripts/build-release.sh` refuses a target on any other
+platform.
+
+## The Mac runner
+
+The macOS jobs run with `runs-on: macos` on the Mac's Forgejo runner, which
+other repositories share. It runs jobs on its host, as its user, with that
+user's Xcode. A job that needs it waits while the Mac is offline.
+
+`.forgejo/scripts/macos-toolchain.sh` installs the Rust toolchain at
+`rust-version`, cargo-nextest and rcodesign in `~/ci/shoal`, apart from any
+Rust of the Mac's user, and the jobs build in target directory slots there.
+The Mac needs Xcode, and the tools the tests spawn.
+
 ## Other workflows
 
 None of these is a required check.
@@ -170,8 +189,9 @@ None of these is a required check.
   rewrites one evergreen `tracking` issue, found by the marker comment in its
   body, with `cargo audit` and `cargo outdated` findings. Findings do not fail
   it; a tool that could not run does.
-- `cross-build.yml` runs only on `shoal ci run cross-build.yml --branch
-  <branch>`, and cross-builds every release target there.
+- `release-build.yml` runs only on `shoal ci run release-build.yml --branch
+  <branch>`, and builds every release target there, each on its own
+  platform.
 - `flaky.yml` runs `cargo nextest run` repeatedly on `main` every night, and on
   `shoal ci run flaky.yml --branch main`. It rewrites the evergreen `Flaky test
   report` issue with every test that failed, and a failure fails the run. The
