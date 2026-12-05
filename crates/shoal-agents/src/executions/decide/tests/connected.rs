@@ -254,6 +254,26 @@ fn an_exit_is_the_previous_daemons_stop_once_the_agent_was_saved_for_it() {
 }
 
 #[test]
+fn a_reattached_exit_is_a_stop_no_request_records_once_the_agent_was_saved_for_it() {
+    let saved = Records {
+        saved_stopped: true,
+        ..records()
+    };
+    let reattached = Some(AskedStop::None);
+    let decision = on(at(Phase::Running { prior: reattached }), &saved, exit(0));
+    assert!(stopped(&decision), "{decision:?}");
+    let decision = on(
+        at(Phase::Running { prior: reattached }),
+        &records(),
+        exit(0),
+    );
+    assert!(!stopped(&decision), "{decision:?}");
+    // A wrapper this daemon started saves its agent only on this connection.
+    let decision = on(at(Phase::Running { prior: None }), &saved, exit(0));
+    assert!(!stopped(&decision), "{decision:?}");
+}
+
+#[test]
 fn an_exit_keeps_the_memory_its_pause_reported_unless_it_reports_its_own() {
     let paused = Some(ScopeMemory {
         oom_kills: 1,
@@ -510,7 +530,7 @@ fn an_unsaved_agent_ends_the_connection() {
 
 #[test]
 fn a_wrapper_that_reattached_waiting_continues_its_wait_without_saving_again() {
-    let connection = Connection::reattached(None, true);
+    let connection = Connection::reattached(AskedStop::None, true);
     let decision = on(connection, &protected(), Event::ReattachedWaiting);
     assert!(
         matches!(
@@ -527,7 +547,7 @@ fn a_wrapper_that_reattached_waiting_continues_its_wait_without_saving_again() {
 
 #[test]
 fn a_pause_whose_restore_nothing_awaits_is_cancelled_for_its_stop() {
-    let connection = Connection::reattached(Some(AskedStop::Saving), true);
+    let connection = Connection::reattached(AskedStop::Saving, true);
     let records = stopped_for(StopRequest::manual());
     let decision = on(connection, &records, Event::ReattachedWaiting);
     assert_eq!(decision.connection.phase, Phase::Paused);

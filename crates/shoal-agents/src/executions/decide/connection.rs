@@ -44,15 +44,15 @@ impl Connection {
     /// previous daemon asked of it: one whose child runs, or one that waits
     /// to restore its agent, whose wait [`super::Event::ReattachedWaiting`]
     /// continues.
-    pub fn reattached(prior: Option<AskedStop>, waiting: bool) -> Self {
+    pub fn reattached(prior: AskedStop, waiting: bool) -> Self {
         let phase = match waiting {
             true => Phase::Stopping(Stop {
-                asked: prior.unwrap_or(AskedStop::None),
-                prior: prior.is_some(),
+                asked: prior,
+                prior: true,
                 halt: None,
                 recovering: true,
             }),
-            false => Phase::Running { prior },
+            false => Phase::Running { prior: Some(prior) },
         };
         let ending = Ending {
             started: true,
@@ -135,8 +135,9 @@ pub enum Phase {
     /// Until the wrapper reports its child: after it registered, or once
     /// the daemon resumed its stopped agent here.
     Starting,
-    /// Its child runs, with the stop the previous daemon asked of a
-    /// reattached wrapper, which this connection has not asked again.
+    /// Its child runs. A reattached wrapper's carries the stop the previous
+    /// daemon asked of it, which this connection has not asked again, until
+    /// the daemon restores its agent here.
     Running { prior: Option<AskedStop> },
     /// The daemon asked the wrapper to stop, or refused its request.
     Stopping(Stop),
@@ -199,8 +200,9 @@ pub struct Resuming {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stop {
     pub asked: AskedStop,
-    /// The previous daemon asked the reattached wrapper to stop, so the
-    /// wrapper may have saved its agent for it before this connection.
+    /// The wrapper reattached, so it may have saved its agent before this
+    /// connection: for the stop the previous daemon asked, for one no
+    /// request records, such as a restart's, or as its session ended.
     pub prior: bool,
     /// What the stop saves of the agent it pauses.
     pub halt: Option<Halt>,

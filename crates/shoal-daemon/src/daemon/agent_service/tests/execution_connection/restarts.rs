@@ -1,12 +1,13 @@
 //! A daemon restart in the middle of an execution's stop or completion,
 //! which the next daemon resumes from the execution's record.
 use super::*;
-use crate::daemon::executions::StopRequest;
+use crate::daemon::executions::{StartedExecution, StopRequest};
 use crate::daemon::test_support::overload::{executions, restart};
 use crate::model::ExecutionPlan;
 use crate::model::Workspace;
 use crate::process::identity::Identity;
 use crate::state::ExecutionState;
+use shoal_protocol::agent_ends::EndCause;
 
 /// A command that runs in a new workspace, with this test's process as its
 /// wrapper and a child that already exited, which the daemon asked to stop
@@ -15,6 +16,22 @@ async fn stopping(
     manager: &Manager,
     root: &std::path::Path,
 ) -> (Workspace, ExecutionPlan, Identity) {
+    let (workspace, started, child) = running(manager, root).await;
+    let connections = manager.agents.executions().connections().await;
+    let request = StopRequest::manual();
+    let asked = (manager.agents).request_stop(&connections, &started.plan.id, &request);
+    assert!(asked.await.unwrap());
+    drop(connections);
+    (workspace, started.plan, child)
+}
+
+/// A command that runs in a new workspace, with this test's process as its
+/// wrapper and a child that already exited. Its wrapper stays connected
+/// while the caller keeps its stop channel. Returns its child too.
+async fn running(
+    manager: &Manager,
+    root: &std::path::Path,
+) -> (Workspace, StartedExecution, Identity) {
     let path = repository(root, "repo");
     let repo = (manager.repositories)
         .register(path.to_str().unwrap().into(), None, None)
@@ -37,17 +54,11 @@ async fn stopping(
         )
         .await
         .unwrap();
-    let id = started.plan.id.clone();
     (manager.agents)
-        .record_execution_child(id.clone(), Some(child.clone()), child.pid)
+        .record_execution_child(started.plan.id.clone(), Some(child.clone()), child.pid)
         .await
         .unwrap();
-    let connections = manager.agents.executions().connections().await;
-    let request = StopRequest::manual();
-    let asked = (manager.agents).request_stop(&connections, &id, &request);
-    assert!(asked.await.unwrap());
-    drop(connections);
-    (workspace, started.plan, child)
+    (workspace, started, child)
 }
 
 /// The identity of a process in a group of its own that has exited, which
@@ -190,13 +201,17 @@ async fn agent_ends(manager: &Manager, workspace: &Workspace) -> Vec<(String, se
 }
 
 /// Save the stopped agent of `plan` in `workspace`, as its wrapper does
-/// when it pauses for a stop.
-async fn saved_for_stop(manager: &Manager, workspace: &Workspace, plan: &ExecutionPlan) {
+/// when it pauses for a stop with `cause`.
+async fn saved_for_stop(
+    manager: &Manager,
+    workspace: &Workspace,
+    plan: &ExecutionPlan,
+    cause: &EndCause,
+) {
     use crate::execution::recovery::{self, RecordExt};
     let agent = TrackedAgent::named("claude");
     let stage = shoal_protocol::executions::Stage::Stopped;
-    let cause = StopRequest::manual().cause;
-    let record = recovery::Record::new(&agent, Some(&cause), stage, None);
+    let record = recovery::Record::new(&agent, Some(cause), stage, None);
     (manager.agents)
         .seed_saved_record(&workspace.id, &plan.id, record, None)
         .await
@@ -210,7 +225,7 @@ async fn saved_for_stop(manager: &Manager, workspace: &Workspace, plan: &Executi
 async fn restart_in_completion(steps: &[ExecutionState]) {
     let (root, manager) = manager().await;
     let (workspace, plan, child) = stopping(&manager, root.path()).await;
-    saved_for_stop(&manager, &workspace, &plan).await;
+    saved_for_stop(&manager, &workspace, &plan, &StopRequest::manual().cause).await;
     for step in steps {
         (manager.agents.record_completion_step(&plan.id, *step)).await;
     }
@@ -276,4 +291,28 @@ async fn an_exit_the_recorded_stop_never_reached_stays_the_agents_own() {
         agent_ends(&reopened, &workspace).await,
         [("agent_exited".to_owned(), serde_json::Value::Null)]
     );
+}
+
+#[tokio::test]
+async fn a_daemon_restart_after_a_restarts_pause_ends_the_agent_for_it() {
+    let (root, manager) = manager().await;
+    let (workspace, StartedExecution { plan, .. }, child) = running(&manager, root.path()).await;
+    // A restart's stop records no request. The wrapper paused for it and
+    // finished for a new wrapper before the restart.
+    saved_for_stop(&manager, &workspace, &plan, &EndCause::Restart).await;
+
+    let reopened = restart(&manager).await;
+    let (mut wrapper_side, reattaching) =
+        reattached(&reopened, &plan, &child, Some("claude")).await;
+    report_exit(&mut wrapper_side).await;
+    bounded(reattaching).await.unwrap().unwrap();
+    assert_eq!(
+        agent_ends(&reopened, &workspace).await,
+        [("agent_stopped".to_owned(), serde_json::Value::Null)]
+    );
+    // What it saved stays a stopped agent, for the new wrapper to restore,
+    // instead of a last session.
+    let saved = reopened.agents.saved(&workspace.id).await.unwrap();
+    assert_eq!(saved.agents.len(), 1);
+    assert!(saved.sessions.is_empty());
 }

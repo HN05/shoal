@@ -202,8 +202,11 @@ pub async fn reattach(
     .tier();
     let request_agent = request.agent.is_some();
     // A wrapper that reports its exit at once still ends for the stop the
-    // previous daemon asked.
-    let prior = (stopping.as_ref()).map(|request| AskedStop::of(request.saves(request_agent)));
+    // previous daemon asked, or for one it saved its agent for that no
+    // request records.
+    let prior = (stopping.as_ref()).map_or(AskedStop::None, |request| {
+        AskedStop::of(request.saves(request_agent))
+    });
     let waiting = request.awaiting_restore.is_some();
     let mut connection = Connection::reattached(prior, waiting);
     connection.ending.stop_cause = stopping.map(|request| request.cause);

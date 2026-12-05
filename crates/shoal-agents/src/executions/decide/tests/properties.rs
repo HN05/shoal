@@ -170,8 +170,8 @@ fn saved_here(phase: &Phase) -> bool {
     matches!(phase, Phase::Saving | Phase::Paused | Phase::Waiting(_))
 }
 
-/// The stop asked in `phase`, if any, and whether the previous daemon
-/// asked it.
+/// The stop asked in `phase`, if any, and whether its wrapper reattached,
+/// so it may have saved its agent before this connection.
 fn asked_in(phase: &Phase) -> (AskedStop, bool) {
     match phase {
         Phase::Running { prior } => (prior.unwrap_or(AskedStop::None), prior.is_some()),
@@ -201,7 +201,7 @@ proptest::proptest! {
         if stopped {
             prop_assert!(saved || asked == AskedStop::NotSaving, "{asked:?}");
         }
-        if asked == AskedStop::Saving && saved {
+        if saved {
             prop_assert!(stopped);
         }
     }

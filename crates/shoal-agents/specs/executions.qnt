@@ -10,8 +10,9 @@ module executions {
   // is forgotten.
   type Phase = Running | Stopping | Finished | StoppingSurvivors | Verifying | Unknown | Gone
 
-  // What the wrapper does: runs its command, stops it for the daemon's
-  // stop, waits for the daemon to acknowledge its reported exit, or ended.
+  // What the wrapper does: runs its command, which it may hold paused to
+  // restore, stops it for the daemon's stop, waits for the daemon to
+  // acknowledge its reported exit, or ended.
   type Wrapper = Runs | StopsCommand | Reported | Ended
 
   // How the daemon recorded the execution's end.
@@ -27,8 +28,8 @@ module executions {
   // as it paused on this connection (the `Saving`, `Paused` and `Waiting`
   // phases), or before a reattached wrapper's restart (`Stop::prior`).
   var connectionStop: bool
-  // Whether a stop reached the wrapper, which then saved its agent as
-  // stopped. Nothing clears it.
+  // Whether a stop reached the wrapper, or its session ended, and it saved
+  // its agent as stopped. Only a restore of the agent clears it.
   var stopReached: bool
   var ended: End
 
@@ -75,6 +76,32 @@ module executions {
     wrapper == Reported,
     phase' = phase, stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected,
     ended' = ended, connectionStop' = connectionStop, stopReached' = stopReached,
+  }
+
+  // The wrapper saves its agent as stopped: as it pauses it for a stop it
+  // took, such as a restart's, which records no request, or unasked once
+  // the agent's session ended (`paused`).
+  action pauses = all {
+    connected,
+    wrapper == Runs or wrapper == StopsCommand,
+    connectionStop' = true,
+    stopReached' = true,
+    phase' = phase, stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected,
+    ended' = ended,
+  }
+
+  // A wrapper that holds its agent paused to restore it resumes it, which
+  // no recorded stop cancelled, and the connection forgets the stop as
+  // the restored child starts (`started`).
+  action resumes = all {
+    connected,
+    wrapper == Runs,
+    connectionStop,
+    not(stopRecorded),
+    connectionStop' = false,
+    stopReached' = false,
+    phase' = phase, stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected,
+    ended' = ended,
   }
 
   // The command exits, on its own or for the stop.
@@ -141,14 +168,15 @@ module executions {
   }
 
   // `decide::reattached`: the wrapper reattaches to stopping while a stop
-  // is recorded, else to running. Its connection ends it for that stop
-  // once the wrapper saved its agent for it (`saved_for_stop`).
+  // is recorded, else to running. Its connection ends it for a stop once
+  // the wrapper saved its agent for one, recorded or not
+  // (`ends_for_a_stop`).
   action reattach = all {
     phase == Unknown,
     wrapper != Ended,
     phase' = if (stopRecorded) Stopping else Running,
     connected' = true,
-    connectionStop' = (stopRecorded and stopReached),
+    connectionStop' = stopReached,
     stopReached' = stopReached,
     stopRecorded' = stopRecorded, wrapper' = wrapper, ended' = ended,
   }
@@ -156,6 +184,8 @@ module executions {
   action step = any {
     requestStop,
     deliverStop,
+    pauses,
+    resumes,
     stopCrossesExit,
     commandExits,
     reportExit,
@@ -172,8 +202,8 @@ module executions {
   // The wrapper hears of a stop only once it is recorded.
   val stopRecordedBeforeDelivery = wrapper == StopsCommand implies stopRecorded
 
-  // An execution a stop reached ends as stopped, never as a voluntary exit,
-  // across restarts too.
+  // An execution whose wrapper saved its agent for a stop ends as stopped,
+  // never as a voluntary exit, across restarts too.
   val reachedStopsEndAsStops = ended == Exited implies not(stopReached)
 
   // An execution no stop reached ends as its own exit, which keeps its
@@ -264,6 +294,31 @@ module executions {
       .then(requestStop)
       .then(commandExits)
       .then(stopCrossesExit)
+      .then(reportExit)
+      .then(verify)
+      .then(complete)
+      .expect(ended == Exited and invariants)
+
+  // A wrapper that saved its agent for a stop no request records, such as
+  // a restart's, and then finished: a restart before its report reached
+  // the daemon still ends it as stopped, keeping what it saved.
+  run aRestartAfterAnUnrecordedPauseEndsAsTheStopTest =
+    init
+      .then(pauses)
+      .then(commandExits)
+      .then(daemonRestarts)
+      .then(reattach)
+      .then(all { assert(phase == Running and connectionStop), reportExit })
+      .then(verify)
+      .then(complete)
+      .expect(ended == Stopped and invariants)
+
+  // A restored agent that exits on its own ends as its exit.
+  run anExitAfterARestoreEndsAsAnExitTest =
+    init
+      .then(pauses)
+      .then(resumes)
+      .then(commandExits)
       .then(reportExit)
       .then(verify)
       .then(complete)
