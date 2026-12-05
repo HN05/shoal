@@ -366,22 +366,12 @@ shoal-core = [
     "crates/shoal-core/src/workers/tests.rs pid_t",
 ]
 shoal-daemon = [
-    "crates/shoal-daemon/src/daemon/connections.rs EMFILE",
-    "crates/shoal-daemon/src/daemon/connections.rs ENFILE",
-    "crates/shoal-daemon/src/daemon/connections.rs ENOBUFS",
-    "crates/shoal-daemon/src/daemon/connections.rs ENOMEM",
-    "crates/shoal-daemon/src/daemon/connections.rs getrlimit",
-    "crates/shoal-daemon/src/daemon/connections.rs rlimit",
-    "crates/shoal-daemon/src/daemon/connections.rs RLIMIT_NOFILE",
-    "crates/shoal-daemon/src/daemon/connections.rs setrlimit",
     "crates/shoal-daemon/src/daemon/runner_service/tests.rs SIGKILL",
     "crates/shoal-daemon/src/daemon/space_service/tests/spaces_export.rs SIGKILL",
     "crates/shoal-daemon/src/daemon/space_service/tests/workspace_files.rs geteuid",
     "crates/shoal-daemon/src/daemon/test_support.rs kill",
     "crates/shoal-daemon/src/daemon/test_support.rs pid_t",
     "crates/shoal-daemon/src/daemon/test_support.rs SIGKILL",
-    "crates/shoal-daemon/src/daemon/work_memory.rs _SC_PAGESIZE",
-    "crates/shoal-daemon/src/daemon/work_memory.rs sysconf",
 ]
 shoal-daemon-base = [
     "crates/shoal-daemon-base/src/log/tests.rs ENOSPC",
