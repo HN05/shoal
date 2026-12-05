@@ -158,11 +158,13 @@ impl Turns {
     /// new to each.
     fn take(&mut self, url: String, taken: Taken, on: (bool, bool)) {
         let (baseline, cursor) = on;
+        if baseline || cursor {
+            self.began.insert(url.clone(), taken.began);
+        }
         if baseline {
             self.baseline.push((url.clone(), taken.snapshot.clone()));
         }
         if cursor {
-            self.began.insert(url.clone(), taken.began);
             self.cursor.push((url, taken.snapshot));
         }
     }

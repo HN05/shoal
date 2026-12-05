@@ -165,7 +165,7 @@ impl Links {
         };
         let baseline: Vec<_> = (activity.iter().cloned()).chain(turns.baseline).collect();
         if !baseline.is_empty() {
-            let recorded = self.record_background_activity(daemon, &space.id, baseline);
+            let recorded = self.record_polled_baseline(daemon, &space.id, baseline, &turns.began);
             self.follow_up(daemon, recorded.await?).await;
         }
         observations.splice(0..0, activity.into_iter().chain(turns.cursor));
@@ -232,6 +232,26 @@ impl Links {
         id: &SpaceId,
         observations: Vec<(String, Snapshot)>,
     ) -> Result<FollowUps> {
+        (self.record_polled_baseline(daemon, id, observations, &HashMap::new())).await
+    }
+
+    /// Record `observations` on the baseline as
+    /// [`Self::record_background_activity`] does, those of the items in
+    /// `taken` from the other reads they were taken from, which began at the
+    /// given times. A taken read the baseline recorded the item since is
+    /// left out: it is checked under the space's claim, which a watch start
+    /// establishing a baseline holds as well.
+    async fn record_polled_baseline(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        mut observations: Vec<(String, Snapshot)>,
+        taken: &HashMap<String, UnixTime>,
+    ) -> Result<FollowUps> {
+        let _claim = self.claims.space_items([id]).await?;
+        let began = |url: &String| taken[url];
+        let recorded = (self.observed).recorded_since(id, Record::Baseline, taken.keys(), began);
+        observations.retain(|(url, _)| !recorded.contains(url));
         let recorded_at = UnixTime::now();
         let observed: Vec<String> = observations.iter().map(|(url, _)| url.clone()).collect();
         // The baseline sees a merge whatever the cursor still delivers.
