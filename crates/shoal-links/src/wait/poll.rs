@@ -12,14 +12,19 @@ use shoal_forge_types::{
     updates::Update,
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{links::Updates, model::Space, space_names::SpaceSelector, time::UnixTime};
+use shoal_protocol::{
+    links::Updates,
+    model::{Space, SpaceRef},
+    space_names::SpaceSelector,
+    time::UnixTime,
+};
 
 use super::{
     UpdatesExt,
     branch_report::{BranchReport, branch_conflicts, branch_report, watches_branch},
     delivery::receiving,
     followed::{Follower, observed_item, recorded_activity},
-    framing::own_batch,
+    framing::{Batch, own_batch},
     reads::Lookup,
     starts::PollStart,
 };
@@ -78,7 +83,6 @@ impl Links {
             Some(_) => Vec::new(),
             None => self.delegated_spaces(daemon, id).await?,
         };
-        let guard = self.claims.space_items(receiving(id, &children)).await?;
         let space = (self.find_link_space(daemon, id, repository).await?)
             .with_context(|| format!("space {id} no longer exists"))?;
         let items = self.watched_items(daemon, &space, selection).await?;
@@ -87,16 +91,17 @@ impl Links {
         let branch = branch.flatten();
         let mut keys = items.iter().map(ToString::to_string).collect::<Vec<_>>();
         keys.extend(branch.clone());
-        let mut batch = own_batch(id, self.pending_activity(id, &keys).await?);
-        batch.extend(self.delegated_pending(&children, selection.kind).await?);
-        // A wait returns messages on their own, without updates.
-        let mut pending = self.fit_response(batch, 0).await?;
+        let pending = Pending {
+            id,
+            keys: &keys,
+            children: &children,
+            kind: selection.kind,
+        };
+        let mut pending = self.claimed_pending(pending).await?;
         if !pending.is_empty() {
-            drop(guard);
             (self.summarize_failed_checks(daemon, &SpaceSelector::id(id), &mut pending)).await;
             return Ok(pending);
         }
-        drop(guard);
         let start = self.poll_start();
         let items = (self.items_to_look_up(&space, items, Follower::Watch)).await?;
         let items = self.item_activity(items, selection).await;
@@ -128,6 +133,31 @@ impl Links {
                 Ok(updates)
             }
         }
+    }
+
+    /// The updates `pending` names that fit one response. Most polls find
+    /// none, and a read that finds none claims nothing: what queues an
+    /// update later wakes the waits again. Otherwise it reads them again
+    /// under the item claims, since fitting a large batch writes its split.
+    async fn claimed_pending(&self, pending: Pending<'_>) -> Result<Vec<Update>> {
+        if self.pending_batch(&pending).await?.is_empty() {
+            return Ok(Vec::new());
+        }
+        let receives = receiving(pending.id, pending.children);
+        let _guard = self.claims.space_items(receives).await?;
+        // A wait returns messages on their own, without updates.
+        self.fit_response(self.pending_batch(&pending).await?, 0)
+            .await
+    }
+
+    /// The updates `pending` names, on the space's own cursor, then on
+    /// those of the spaces below it.
+    async fn pending_batch(&self, pending: &Pending<'_>) -> Result<Batch> {
+        let own = self.pending_activity(pending.id, pending.keys).await?;
+        let mut batch = own_batch(pending.id, own);
+        let delegated = self.delegated_pending(pending.children, pending.kind);
+        batch.extend(delegated.await?);
+        Ok(batch)
     }
 
     /// Record `observations` and return the updates that fit one response;
@@ -210,6 +240,16 @@ pub(super) async fn until(deadline: Option<tokio::time::Instant>) {
         Some(deadline) => tokio::time::sleep_until(deadline).await,
         None => std::future::pending().await,
     }
+}
+
+/// The updates queued for a watch's poll of the space `id`: those of `keys`
+/// on its own cursor, and those of `kind` on the cursors of `children`,
+/// the spaces below it whose activity it receives.
+struct Pending<'a> {
+    id: &'a SpaceId,
+    keys: &'a [String],
+    children: &'a [SpaceRef],
+    kind: Option<LinkKind>,
 }
 
 /// Poll every [`POLL_INTERVAL`], or once a forge's rate limit ends, and at

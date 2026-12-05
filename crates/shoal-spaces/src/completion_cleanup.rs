@@ -57,6 +57,12 @@ impl Spaces {
         // An ancestor's completion that takes the space changes under the
         // ancestor's claim, so claim that one too.
         let gated = self.completed_ancestor(&listed.id).await?;
+        // Most spaces are neither done nor below a done one, and a sweep
+        // claims nothing for those: a completion recorded after this read
+        // wakes the next sweep.
+        if gated.is_none() && self.completion(&listed.id).await?.is_none() {
+            return Ok(());
+        }
         let gates = std::iter::once(&listed.id).chain(gated.as_ref().map(|a| &a.id));
         let _claim = self.claims.space_items(gates).await?;
         let Some(space) = self.find_space(&listed.id).await? else {
