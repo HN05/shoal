@@ -41,8 +41,8 @@ impl Spaces {
         let work = AgentWork::of(&workspace);
         let blockers = self.launch_blockers(daemon, &launch, work, caller).await?;
         if !launch.reads.is_empty() {
-            self.check_reads(daemon, caller, &launch.reads).await?;
-            workspace.reads = self.read(daemon, &workspace.id, &launch.reads).await?;
+            let reads = self.check_reads(daemon, caller, &launch.reads).await?;
+            workspace.reads = self.read(daemon, &workspace.id, &reads).await?;
         }
         let entry = daemon
             .queue()

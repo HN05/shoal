@@ -2,6 +2,7 @@ use crate::lifecycle::Removal;
 use crate::model::{Space, Workspace};
 use crate::notifications::AlertKind;
 use crate::removal::{InspectionPolicy, UnsavedWork};
+use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::repository;
 use shoal_ids::space_ids::SpaceId;
@@ -147,4 +148,17 @@ async fn a_recorded_start_reads_what_is_left_and_warns_of_a_worktree_gone_since(
     assert_eq!(read, ["docs"]);
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(warnings[0].contains(fix.id.as_str()), "{}", warnings[0]);
+}
+
+#[tokio::test]
+async fn a_start_s_checked_reads_name_each_worktree_by_its_id() {
+    let manager = Fixture::new().await;
+    let (fix, ..) = spaces(&manager).await;
+    let by_number = SpaceSelector::parse(&fix.number.to_string()).unwrap();
+    let checked = (manager
+        .spaces
+        .check_reads(&*manager, Caller::root(), &[by_number]))
+    .await
+    .unwrap();
+    assert_eq!(checked, [selector(&fix)]);
 }
