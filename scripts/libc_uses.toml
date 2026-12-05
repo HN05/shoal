@@ -23,9 +23,6 @@
 "crates/shoal-core/src/fsutil/copy.rs clonefile" = "rustix has no macOS `clonefile`"
 "crates/shoal-core/src/fsutil/home.rs getpwuid_r" = "rustix has no user database reads"
 "crates/shoal-core/src/fsutil/home.rs passwd" = "rustix has no user database reads"
-"crates/shoal-core/src/fsutil/subvolume.rs _IOW" = "the btrfs ioctl numbers, which rustix does not define"
-"crates/shoal-core/src/fsutil/subvolume.rs _IOWR" = "the btrfs ioctl numbers, which rustix does not define"
-"crates/shoal-core/src/fsutil/subvolume.rs Ioctl" = "the btrfs ioctl numbers, which rustix does not define"
 "crates/shoal-core/src/process/directories.rs proc_bsdshortinfo" = "rustix has no macOS `proc_*` reads"
 "crates/shoal-core/src/process/directories.rs PROC_PIDT_SHORTBSDINFO" = "rustix has no macOS `proc_*` reads"
 "crates/shoal-core/src/process/directories.rs PROC_PIDVNODEPATHINFO" = "rustix has no macOS `proc_*` reads"
@@ -203,11 +200,6 @@ shoal-core = [
     "crates/shoal-core/src/execution/detached.rs dup2",
     "crates/shoal-core/src/execution/detached.rs STDERR_FILENO",
     "crates/shoal-core/src/execution/detached.rs STDOUT_FILENO",
-    "crates/shoal-core/src/fsutil/disk_space.rs statvfs",
-    "crates/shoal-core/src/fsutil/subvolume.rs ioctl",
-    "crates/shoal-core/src/fsutil/subvolume.rs O_DIRECTORY",
-    "crates/shoal-core/src/fsutil/subvolume.rs O_NOFOLLOW",
-    "crates/shoal-core/src/fsutil/subvolume.rs statfs",
     "crates/shoal-core/src/process/code_signing.rs c_int",
     "crates/shoal-core/src/process/code_signing.rs pid_t",
     "crates/shoal-core/src/process/identity.rs memchr",
@@ -241,14 +233,6 @@ shoal-core = [
     "crates/shoal-core/src/process/tier/tests.rs PRIO_PROCESS",
     "crates/shoal-core/src/process/usage.rs _SC_CLK_TCK",
     "crates/shoal-core/src/process/usage.rs _SC_PAGESIZE",
-    "crates/shoal-core/src/test_support.rs EINVAL",
-    "crates/shoal-core/src/test_support.rs ENOSYS",
-    "crates/shoal-core/src/test_support.rs ENOTTY",
-    "crates/shoal-core/src/test_support.rs EOPNOTSUPP",
-    "crates/shoal-core/src/test_support.rs EPERM",
-    "crates/shoal-core/src/test_support.rs EXDEV",
-    "crates/shoal-core/src/test_support.rs FICLONE",
-    "crates/shoal-core/src/test_support.rs ioctl",
     "crates/shoal-core/src/workers.rs setsid",
 ]
 shoal-daemon = [

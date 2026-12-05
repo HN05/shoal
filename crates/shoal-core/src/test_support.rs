@@ -379,30 +379,27 @@ fn cloning_unsupported(error: &std::io::Error) -> bool {
 
 #[cfg(target_os = "linux")]
 fn clone_file(source: &Path, destination: &Path) -> std::io::Result<()> {
-    use std::os::fd::AsRawFd as _;
     let source = fs::File::open(source)?;
     let destination = fs::File::create(destination)?;
-    // SAFETY: both descriptors stay open for the call.
-    match unsafe { libc::ioctl(destination.as_raw_fd(), libc::FICLONE, source.as_raw_fd()) } {
-        0 => Ok(()),
-        _ => Err(std::io::Error::last_os_error()),
-    }
+    rustix::fs::ioctl_ficlone(destination, source)?;
+    Ok(())
 }
 
 /// The errors filesystems without reflinks give, as coreutils' `cp` reads
 /// them. Containers refuse the ioctl with EPERM.
 #[cfg(target_os = "linux")]
 fn cloning_unsupported(error: &std::io::Error) -> bool {
-    error.raw_os_error().is_some_and(|code| {
+    use rustix::io::Errno;
+    Errno::from_io_error(error).is_some_and(|errno| {
         [
-            libc::EOPNOTSUPP,
-            libc::ENOTTY,
-            libc::ENOSYS,
-            libc::EINVAL,
-            libc::EXDEV,
-            libc::EPERM,
+            Errno::OPNOTSUPP,
+            Errno::NOTTY,
+            Errno::NOSYS,
+            Errno::INVAL,
+            Errno::XDEV,
+            Errno::PERM,
         ]
-        .contains(&code)
+        .contains(&errno)
     })
 }
 
