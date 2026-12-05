@@ -87,7 +87,7 @@ pub(super) async fn pause_agent(
         (Some(Restorer::Wrapper), Some(protection)) => protection,
         (restorer, _) => {
             link.disarm();
-            tell_stopped(plan, stop, restorer);
+            tell_stopped(plan, link.space_number(plan.space.number), stop, restorer);
             return Ok(AfterPause::Finish);
         }
     };
@@ -97,16 +97,21 @@ pub(super) async fn pause_agent(
 
 /// Tell the user that the agent stopped as `stop` says, and how it comes
 /// back, as `restorer`, which the daemon decided, says; `None` when the
-/// daemon could not say.
-fn tell_stopped(plan: &ExecutionPlan, stop: &Halt, restorer: Option<Restorer>) {
+/// daemon could not say. The space is numbered `number` now.
+fn tell_stopped(
+    plan: &ExecutionPlan,
+    number: SpaceNumber,
+    stop: &Halt,
+    restorer: Option<Restorer>,
+) {
     let line = match restorer {
         Some(Restorer::Queue) => format!(
             "shoal: agent stopped{}; its restore waits in the agent queue",
             stop.stated_reason()
         ),
-        // The plan's number, not a lookup: a stopping daemon serves no new
-        // connection, which would hold the pause past its deadline.
-        _ => stop.manual_restore(&plan.space.id, plan.space.number, &plan.id),
+        // The number the link heard, not a lookup: a stopping daemon serves
+        // no new connection, which would hold the pause past its deadline.
+        _ => stop.manual_restore(&plan.space.id, number, &plan.id),
     };
     // The terminal may have closed with the session.
     let _ = writeln!(std::io::stderr(), "{line}");
@@ -169,7 +174,12 @@ async fn await_restore(
                 "shoal: agent stopped{}; automatic restore cancelled{}; {}",
                 stop.stated_reason(),
                 cancelled.unwrap_or_default(),
-                restore_steps(&plan.space.id, plan.space.number, &plan.id, removed)
+                restore_steps(
+                    &plan.space.id,
+                    link.space_number(plan.space.number),
+                    &plan.id,
+                    removed
+                )
             );
             Ok(match keep_place {
                 true => AfterPause::Moved,
@@ -197,7 +207,7 @@ async fn leave_to_queue(link: &mut Link, env: &Environment, plan: &ExecutionPlan
         );
         None
     });
-    tell_stopped(plan, &ended, restorer);
+    tell_stopped(plan, link.space_number(plan.space.number), &ended, restorer);
 }
 
 /// Tell the daemon the agent paused, with what its scope recorded of its
@@ -270,7 +280,7 @@ pub(super) async fn record_stopped_command(
         Ok(()) => eprintln!(
             "shoal: command stopped{}; shoal resume {} lists it",
             stop.stated_reason(),
-            plan.space.number
+            link.space_number(plan.space.number)
         ),
         Err(error) => eprintln!("warning: cannot record stopped command: {error:#}"),
     }

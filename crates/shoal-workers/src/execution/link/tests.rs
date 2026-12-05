@@ -13,3 +13,25 @@ fn a_frame_too_large_reaches_its_caller_whatever_the_link() {
     assert!(surfaced(too_large(), true).is_err());
     assert!(surfaced(too_large(), false).is_err());
 }
+
+#[tokio::test]
+async fn a_renumbering_names_the_space_from_the_next_control_on() {
+    let (wrapper, mut daemon) = tokio::net::UnixStream::pair().unwrap();
+    let (reader, writer) = wrapper.into_split();
+    let mut link = Link::new(BufReader::new(reader), writer);
+    let launched = SpaceNumber::new(3);
+    let renumbered = Control::Renumbered {
+        number: SpaceNumber::new(9),
+    };
+    protocol::write(&mut daemon, &renumbered).await.unwrap();
+    protocol::write(&mut daemon, &Control::CommandKept)
+        .await
+        .unwrap();
+    assert_eq!(link.space_number(launched), launched);
+    let received = link.recv().await.unwrap();
+    assert!(
+        matches!(received, Received::Control(Control::CommandKept)),
+        "{received:?}"
+    );
+    assert_eq!(link.space_number(launched), SpaceNumber::new(9));
+}
