@@ -49,20 +49,23 @@ impl Spaces {
 
     /// Refuses before a start records anything unless `caller`'s scope
     /// reaches each of `targets` and each has a worktree here to read.
+    /// Returns them by ID, which the start grants, so a number another
+    /// space takes meanwhile grants nothing the check did not reach.
     pub async fn check_reads(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         targets: &[SpaceSelector],
-    ) -> Result<()> {
+    ) -> Result<Vec<SpaceSelector>> {
         let coordination = daemon.coordination();
+        let mut checked = Vec::new();
         for target in targets {
             let reached = coordination.reached_space(daemon.coordination_daemon(), caller, target);
-            let id = reached.await?;
-            self.readable_worktree(daemon, &SpaceSelector::id(&id))
-                .await?;
+            let id = SpaceSelector::id(&reached.await?);
+            self.readable_worktree(daemon, &id).await?;
+            checked.push(id);
         }
-        Ok(())
+        Ok(checked)
     }
 
     /// Make the space a start just recorded, `reader`, a reader of each of

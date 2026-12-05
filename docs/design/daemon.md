@@ -260,9 +260,11 @@ It frees a few MiB in each write, so other operations run between them.
 Every space has one row in `spaces`. A space has a worktree exactly when it
 also has a `workspaces` row, so the store keeps no kind beside it, and a
 query that needs workspaces joins on that table. A space without a worktree
-records where it runs in its `spaces` row: the workspace whose worktree it
-runs in, or the `root_dir` it started in. The writer of `spaces` refuses a
-worktree for a space without a repository.
+runs in its repository's checkout, or else in the `root_dir` its `spaces`
+row records, which a `CHECK` keeps from a space with a repository. The
+writer of `spaces` refuses a worktree for a space without a repository.
+`space_reads` records which spaces read which worktrees, as
+[Readers](spaces.md#readers) says.
 
 A column that names a party, such as an alert's recipient, records the user
 as [space 0](spaces.md#space-0)'s ID, never as `NULL`, so a query compares it

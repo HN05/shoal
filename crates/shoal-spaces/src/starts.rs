@@ -125,8 +125,8 @@ impl Spaces {
         let named = new.name.take();
         new.name = (self.start_name(&**daemon, &home, named, issue.as_ref(), &preparing)).await?;
         (self.check_start(&**daemon, repository.as_ref(), &preparing, caller)).await?;
-        let reads = std::mem::take(&mut new.reads);
-        self.check_reads(&**daemon, caller, &reads).await?;
+        let named_reads = std::mem::take(&mut new.reads);
+        let reads = self.check_reads(&**daemon, caller, &named_reads).await?;
         // A pooled start settled its issue's claim where it was first
         // recorded, under the ID every machine records it with again.
         if new.pooled.is_none() {
