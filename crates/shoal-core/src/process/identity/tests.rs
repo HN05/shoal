@@ -138,7 +138,7 @@ async fn children_of_an_orphaned_group_member_are_owned_with_a_live_leader() -> 
         None,
     )
     .await?;
-    signal(&child, libc::SIGKILL)?;
+    signal(&child, Signal::KILL)?;
     leader.stdin.take().context("stdin")?.shutdown().await?;
     assert!(owned.contains(&child), "{owned:?}");
     Ok(())
@@ -179,7 +179,7 @@ async fn a_foreign_wrapper_and_its_agent_are_not_the_leaders() -> Result<()> {
         None,
     )
     .await?;
-    signal(&agent, libc::SIGKILL)?;
+    signal(&agent, Signal::KILL)?;
     leader.stdin.take().context("stdin")?.shutdown().await?;
     assert!(owned.contains(&identity), "{owned:?}");
     assert!(!owned.contains(&wrapper), "{owned:?}");
@@ -240,7 +240,7 @@ async fn an_exited_commands_background_job_is_owned_through_its_lineage() -> Res
         None,
     )
     .await?;
-    signal(&job, libc::SIGKILL)?;
+    signal(&job, Signal::KILL)?;
     assert!(owned.contains(&job), "{owned:?}");
     assert!(!candidates.contains(&job), "{candidates:?}");
     Ok(())
@@ -527,7 +527,7 @@ async fn a_job_stays_owned_after_its_shell_and_agent_exit() -> Result<()> {
     let before = inventories.scan(ids.clone()).await?;
     agent.kill().await?;
     agent.wait().await?;
-    signal(&shell, libc::SIGKILL)?;
+    signal(&shell, Signal::KILL)?;
     let deadline = std::time::Instant::now() + Duration::from_secs(60);
     // Init or the subreaper above takes it once the shell's exit is seen.
     while lineage(job.pid)?.is_some_and(|lineage| lineage.parent_pid == shell.pid) {
@@ -538,7 +538,7 @@ async fn a_job_stays_owned_after_its_shell_and_agent_exit() -> Result<()> {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     let after = inventories.scan(ids).await;
-    signal(&job, libc::SIGKILL)?;
+    signal(&job, Signal::KILL)?;
     let after = after?;
 
     assert!(owned(&before));
@@ -648,7 +648,7 @@ async fn an_adopted_job_with_a_hidden_environment_is_unreadable() -> Result<()> 
             HashSet::from(["unrelated-execution".to_owned()]),
         )
         .await;
-    signal(&job, libc::SIGKILL)?;
+    signal(&job, Signal::KILL)?;
     let unreadable = scan?.unreadable.iter().any(|u| u.identity == job);
     assert_eq!(unreadable, hidden);
     Ok(())
@@ -922,9 +922,9 @@ async fn discovers_marked_processes_and_rejects_changed_identity() {
         birth: "different-process".into(),
         ..identity.clone()
     };
-    signal(&changed, libc::SIGKILL).unwrap();
+    signal(&changed, Signal::KILL).unwrap();
     assert!(alive(&identity).unwrap());
-    signal(&identity, libc::SIGKILL).unwrap();
+    signal(&identity, Signal::KILL).unwrap();
     child.wait().await.unwrap();
     assert!(!alive(&identity).unwrap());
 }
@@ -941,10 +941,10 @@ async fn a_group_stays_alive_while_a_member_outlives_its_leader() -> Result<()> 
         .spawn()?;
     let group = leader.id();
     let output = leader.wait_with_output()?;
-    let member: i32 = String::from_utf8(output.stdout)?.trim().parse()?;
+    let member: u32 = String::from_utf8(output.stdout)?.trim().parse()?;
     let alive = group_alive(group).await;
-    // SAFETY: the member is the test's own background sleep.
-    unsafe { libc::kill(member, libc::SIGKILL) };
+    let member = crate::process::pid(member).context("the member's ID names a process")?;
+    kill_process(member, Signal::KILL)?;
     assert!(alive?, "the member keeps the group alive");
     // A hang guard well past the member's exit; whichever process adopts
     // orphans reaps it.

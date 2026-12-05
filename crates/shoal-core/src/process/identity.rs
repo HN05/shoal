@@ -6,7 +6,12 @@
 //! the programs processes run leave this module, and the command lines
 //! [`details`] reads.
 use crate::protocol::timing;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
+pub use rustix::process::Signal;
+use rustix::{
+    io::Errno,
+    process::{kill_process, test_kill_process_group},
+};
 use shoal_ids::execution_ids::ExecutionId;
 pub use shoal_protocol::processes::Identity;
 use std::{
@@ -240,7 +245,7 @@ pub fn unreaped(identity: &Identity) -> Result<bool> {
     platform::unreaped(identity)
 }
 
-pub fn signal(identity: &Identity, signal: i32) -> Result<()> {
+pub fn signal(identity: &Identity, signal: Signal) -> Result<()> {
     ensure!(
         identity.pid != std::process::id(),
         "refusing to signal the daemon itself"
@@ -248,13 +253,10 @@ pub fn signal(identity: &Identity, signal: i32) -> Result<()> {
     if alive(identity)? {
         // Signal only the individual PID whose UID and birth time were checked.
         // This is cooperative recovery, not a race-free hostile-process boundary.
-        let result = unsafe { libc::kill(identity.pid as i32, signal) };
-        if result != 0 {
-            let error = std::io::Error::last_os_error();
-            ensure!(
-                error.raw_os_error() == Some(libc::ESRCH),
-                "signal owned process: {error}"
-            );
+        let pid = super::pid(identity.pid).context("process ID out of range")?;
+        match kill_process(pid, signal) {
+            Ok(()) | Err(Errno::SRCH) => {}
+            Err(error) => bail!("signal owned process: {error}"),
         }
     }
     Ok(())
@@ -381,9 +383,10 @@ pub async fn group_alive(group: u32) -> Result<bool> {
         "invalid process group"
     );
     tokio::task::spawn_blocking(move || {
-        // SAFETY: signal 0 only checks whether the group has members it may
-        // signal, so a group with none of this user's processes fails.
-        if unsafe { libc::killpg(group as i32, 0) } != 0 {
+        // Signal 0 only checks whether the group has members it may signal,
+        // so a group with none of this user's processes fails.
+        let leader = super::pid(group).context("invalid process group")?;
+        if test_kill_process_group(leader).is_err() {
             return Ok(false);
         }
         for pid in platform::group_members(group)? {
@@ -559,7 +562,7 @@ fn descendants_of(
 
 pub async fn stop_verified(targets: &[Identity]) -> Result<()> {
     for identity in targets {
-        signal(identity, libc::SIGTERM)?;
+        signal(identity, Signal::TERM)?;
     }
     if targets.is_empty() {
         return Ok(());
@@ -570,7 +573,7 @@ pub async fn stop_verified(targets: &[Identity]) -> Result<()> {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     for identity in targets {
-        signal(identity, libc::SIGKILL)?;
+        signal(identity, Signal::KILL)?;
     }
     let deadline = tokio::time::Instant::now() + timing::PROCESS_KILL_WAIT;
     while tokio::time::Instant::now() < deadline && targets.iter().any(|p| alive(p).unwrap_or(true))

@@ -199,12 +199,6 @@ shoal = [
     "tests/integration/workspaces/zellij.rs TIOCSWINSZ",
     "tests/integration/workspaces/zellij.rs winsize",
 ]
-shoal-agents = [
-    "crates/shoal-agents/src/oom_scores/tests.rs SIGKILL",
-]
-shoal-cli = [
-    "crates/shoal-cli/src/cli/commands/service/daemon.rs SIGTERM",
-]
 shoal-core = [
     "crates/shoal-core/src/daemon_handoff.rs pid_t",
     "crates/shoal-core/src/daemon_handoff.rs waitpid",
@@ -213,13 +207,8 @@ shoal-core = [
     "crates/shoal-core/src/daemon_handoff/tests.rs waitpid",
     "crates/shoal-core/src/daemon_handoff/tests.rs WNOHANG",
     "crates/shoal-core/src/execution/detached.rs dup2",
-    "crates/shoal-core/src/execution/detached.rs kill",
-    "crates/shoal-core/src/execution/detached.rs pid_t",
-    "crates/shoal-core/src/execution/detached.rs SIGINT",
     "crates/shoal-core/src/execution/detached.rs STDERR_FILENO",
     "crates/shoal-core/src/execution/detached.rs STDOUT_FILENO",
-    "crates/shoal-core/src/execution/detached/tests.rs kill",
-    "crates/shoal-core/src/execution/detached/tests.rs pid_t",
     "crates/shoal-core/src/execution/terminal.rs getpgrp",
     "crates/shoal-core/src/execution/terminal.rs ioctl",
     "crates/shoal-core/src/execution/terminal.rs kill",
@@ -244,20 +233,9 @@ shoal-core = [
     "crates/shoal-core/src/fsutil/subvolume.rs O_DIRECTORY",
     "crates/shoal-core/src/fsutil/subvolume.rs O_NOFOLLOW",
     "crates/shoal-core/src/fsutil/subvolume.rs statfs",
-    "crates/shoal-core/src/hooks.rs kill",
-    "crates/shoal-core/src/hooks.rs SIGKILL",
-    "crates/shoal-core/src/hooks.rs SIGTERM",
     "crates/shoal-core/src/process/code_signing.rs c_int",
     "crates/shoal-core/src/process/code_signing.rs pid_t",
-    "crates/shoal-core/src/process/execution/tests.rs SIGKILL",
-    "crates/shoal-core/src/process/identity.rs ESRCH",
-    "crates/shoal-core/src/process/identity.rs kill",
-    "crates/shoal-core/src/process/identity.rs killpg",
     "crates/shoal-core/src/process/identity.rs memchr",
-    "crates/shoal-core/src/process/identity.rs SIGKILL",
-    "crates/shoal-core/src/process/identity.rs SIGTERM",
-    "crates/shoal-core/src/process/identity/attribution.rs EPERM",
-    "crates/shoal-core/src/process/identity/attribution.rs kill",
     "crates/shoal-core/src/process/identity/linux.rs _SC_CLK_TCK",
     "crates/shoal-core/src/process/identity/linux.rs c_int",
     "crates/shoal-core/src/process/identity/linux.rs CLOCK_BOOTTIME",
@@ -268,7 +246,6 @@ shoal-core = [
     "crates/shoal-core/src/process/identity/linux.rs ESRCH",
     "crates/shoal-core/src/process/identity/linux.rs sysconf",
     "crates/shoal-core/src/process/identity/linux.rs timespec",
-    "crates/shoal-core/src/process/identity/linux/subreaper.rs SIGKILL",
     "crates/shoal-core/src/process/identity/linux/tests.rs EACCES",
     "crates/shoal-core/src/process/identity/linux/tests.rs EIO",
     "crates/shoal-core/src/process/identity/linux/tests.rs ENOENT",
@@ -277,10 +254,8 @@ shoal-core = [
     "crates/shoal-core/src/process/identity/spaces/tests.rs PR_SET_CHILD_SUBREAPER",
     "crates/shoal-core/src/process/identity/spaces/tests.rs prctl",
     "crates/shoal-core/src/process/identity/tests.rs ESRCH",
-    "crates/shoal-core/src/process/identity/tests.rs kill",
     "crates/shoal-core/src/process/identity/tests.rs P_PID",
     "crates/shoal-core/src/process/identity/tests.rs siginfo_t",
-    "crates/shoal-core/src/process/identity/tests.rs SIGKILL",
     "crates/shoal-core/src/process/identity/tests.rs waitid",
     "crates/shoal-core/src/process/identity/tests.rs WEXITED",
     "crates/shoal-core/src/process/identity/tests.rs WNOWAIT",
@@ -313,8 +288,6 @@ shoal-core = [
     "crates/shoal-core/src/process/tty/tests.rs ttyname_r",
     "crates/shoal-core/src/process/usage.rs _SC_CLK_TCK",
     "crates/shoal-core/src/process/usage.rs _SC_PAGESIZE",
-    "crates/shoal-core/src/process/usage/tests.rs killpg",
-    "crates/shoal-core/src/process/usage/tests.rs SIGKILL",
     "crates/shoal-core/src/releases/responsibility/tests.rs kill",
     "crates/shoal-core/src/releases/responsibility/tests.rs pid_t",
     "crates/shoal-core/src/releases/responsibility/tests.rs SIGKILL",
@@ -335,11 +308,8 @@ shoal-core = [
     "crates/shoal-core/src/test_support.rs EXDEV",
     "crates/shoal-core/src/test_support.rs FICLONE",
     "crates/shoal-core/src/test_support.rs ioctl",
-    "crates/shoal-core/src/test_support.rs kill",
     "crates/shoal-core/src/test_support.rs openpty",
-    "crates/shoal-core/src/test_support.rs pid_t",
     "crates/shoal-core/src/test_support.rs setsid",
-    "crates/shoal-core/src/test_support.rs SIGKILL",
     "crates/shoal-core/src/test_support.rs TIOCSCTTY",
     "crates/shoal-core/src/workers.rs setsid",
 ]
@@ -352,8 +322,6 @@ shoal-daemon = [
     "crates/shoal-daemon/src/daemon/connections.rs rlimit",
     "crates/shoal-daemon/src/daemon/connections.rs RLIMIT_NOFILE",
     "crates/shoal-daemon/src/daemon/connections.rs setrlimit",
-    "crates/shoal-daemon/src/daemon/runner_service/tests.rs SIGKILL",
-    "crates/shoal-daemon/src/daemon/space_service/tests/spaces_export.rs SIGKILL",
     "crates/shoal-daemon/src/daemon/space_service/tests/workspace_files.rs geteuid",
     "crates/shoal-daemon/src/daemon/test_support.rs kill",
     "crates/shoal-daemon/src/daemon/test_support.rs pid_t",
@@ -381,10 +349,4 @@ shoal-daemon = [
     "crates/shoal-daemon/src/daemon/viewer_terminals/pty.rs write",
     "crates/shoal-daemon/src/daemon/work_memory.rs _SC_PAGESIZE",
     "crates/shoal-daemon/src/daemon/work_memory.rs sysconf",
-]
-shoal-daemon-base = [
-    "crates/shoal-daemon-base/src/operations/worker.rs SIGTERM",
-]
-shoal-demos = [
-    "crates/shoal-demos/src/test_support.rs SIGKILL",
 ]

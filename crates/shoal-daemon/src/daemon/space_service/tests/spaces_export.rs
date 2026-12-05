@@ -213,7 +213,7 @@ async fn a_chat_ends_with_the_agent_its_launcher_started() {
         .unwrap();
     let survived = identity::alive(&agent).unwrap();
     // A survivor would hold the test runner's output open.
-    identity::signal(&agent, libc::SIGKILL).unwrap();
+    identity::signal(&agent, identity::Signal::KILL).unwrap();
     assert!(!survived);
     assert_eq!(identity::capture(pid).unwrap(), None);
 }

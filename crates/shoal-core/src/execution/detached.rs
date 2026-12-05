@@ -87,11 +87,9 @@ impl DetachedExecution {
             .wrapper
             .id()
             .context("the execution wrapper was reaped")?;
-        let pid = libc::pid_t::try_from(pid).context("wrapper process ID out of range")?;
-        // SAFETY: kill takes no pointers.
-        if unsafe { libc::kill(pid, libc::SIGINT) } == -1 {
-            return Err(std::io::Error::last_os_error()).context("interrupt the execution wrapper");
-        }
+        let pid = crate::process::pid(pid).context("wrapper process ID out of range")?;
+        rustix::process::kill_process(pid, rustix::process::Signal::INT)
+            .context("interrupt the execution wrapper")?;
         self.wrapper
             .wait()
             .await

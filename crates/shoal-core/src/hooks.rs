@@ -3,6 +3,7 @@
 use std::{collections::BTreeMap, ffi::OsString, path::Path, process::Stdio, time::Duration};
 
 use anyhow::{Context, Result, ensure};
+use rustix::process::{Signal, kill_process_group};
 use tokio::process::Command;
 
 pub use crate::config::hooks::{HookDirectory, HookKind};
@@ -159,7 +160,7 @@ pub async fn run_until(
         .stdin(Stdio::null())
         .spawn()
         .with_context(|| format!("launch {} {}", hook.kind().key(), executable.display()))?;
-    let group = child.id().context("hook process ID unavailable")? as i32;
+    let group = child.id().context("hook process ID unavailable")?;
     let status = tokio::select! {
         status = child.wait() => status,
         () = stop => {
@@ -180,23 +181,19 @@ pub async fn run_until(
 /// Stop the hook's process `group`, which `command` started it in: SIGTERM,
 /// then SIGKILL unless the whole group exits within the stop grace, as a
 /// tracked command is stopped.
-async fn stop_group(child: &mut tokio::process::Child, group: i32) -> Result<()> {
-    // SAFETY: signalling the hook's own process group.
-    unsafe {
-        libc::kill(-group, libc::SIGTERM);
-    }
+async fn stop_group(child: &mut tokio::process::Child, group: u32) -> Result<()> {
+    let leader = crate::process::pid(group).context("hook process ID out of range")?;
+    // A group none of whose members is left has nothing to stop.
+    let _ = kill_process_group(leader, Signal::TERM);
     let exited = async {
         child.wait().await?;
-        crate::process::identity::group_exited(group as u32).await
+        crate::process::identity::group_exited(group).await
     };
     if !matches!(
         tokio::time::timeout(timing::EXECUTION_STOP_GRACE, exited).await,
         Ok(Ok(()))
     ) {
-        // SAFETY: as above.
-        unsafe {
-            libc::kill(-group, libc::SIGKILL);
-        }
+        let _ = kill_process_group(leader, Signal::KILL);
         child.wait().await?;
     }
     Ok(())

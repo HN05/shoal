@@ -327,7 +327,7 @@ async fn a_foreign_agent_wrappers_processes_are_not_the_starters() -> anyhow::Re
     let agents = process::AgentTrees::of(wrappers).await;
     let beside_runs =
         agents.map(|agents| Processes::runs_outside_group(&execution, &scan, &agents));
-    process::signal(&agent, libc::SIGKILL)?;
+    process::signal(&agent, process::Signal::KILL)?;
     wrapper.wait().await?;
     assert_eq!(alone?.owned, [agent]);
     assert!(beside?.owned.is_empty());
@@ -354,7 +354,7 @@ async fn an_agent_below_another_agents_wrapper_keeps_its_processes() -> anyhow::
     let inspected = Processes::inspect(&execution, workspace.path(), &scan, &wrappers).await;
     let agents = process::AgentTrees::of(&wrappers).await;
     let runs = agents.map(|agents| Processes::runs_outside_group(&execution, &scan, &agents));
-    process::signal(&job, libc::SIGKILL)?;
+    process::signal(&job, process::Signal::KILL)?;
     outer.wait().await?;
     let owned = inspected?.owned;
     assert!(owned.contains(&job), "{owned:?}");

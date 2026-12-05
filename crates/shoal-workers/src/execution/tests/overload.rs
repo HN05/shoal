@@ -816,7 +816,7 @@ async fn an_agent_whose_terminal_closes_is_saved_as_stopped() {
         .wrapper
         .clone()
         .unwrap();
-    crate::process::identity::signal(&wrapper, Signal::HUP.as_raw()).unwrap();
+    crate::process::identity::signal(&wrapper, Signal::HUP).unwrap();
     assert_eq!(bounded(agent).await.unwrap().unwrap(), 129);
     assert_eq!(last_sessions(&manager, &workspace).await, []);
     let saved = manager.agents.saved(&workspace.id).await.unwrap();
@@ -897,7 +897,7 @@ async fn an_agent_whose_wrapper_ends_unreported_is_saved_by_reconciliation() {
         Some("fixture")
     );
     let wrapper = execution.wrapper.clone().unwrap();
-    crate::process::identity::signal(&wrapper, Signal::TERM.as_raw()).unwrap();
+    crate::process::identity::signal(&wrapper, Signal::TERM).unwrap();
     // The agent traps the stop the wrapper sends it and suspends the wrapper
     // before it reports the stop.
     bounded(async {
@@ -906,7 +906,7 @@ async fn an_agent_whose_wrapper_ends_unreported_is_saved_by_reconciliation() {
         }
     })
     .await;
-    crate::process::identity::signal(&wrapper, Signal::KILL.as_raw()).unwrap();
+    crate::process::identity::signal(&wrapper, Signal::KILL).unwrap();
     assert_eq!(
         bounded(agent).await.unwrap().unwrap(),
         128 + Signal::KILL.as_raw()
@@ -1246,7 +1246,7 @@ async fn a_waiting_agent_whose_terminal_closes_leaves_its_restore_to_the_queue()
     // forgets the request, waits while the request is read.
     let gate = manager.agents.claim_admission().await.unwrap();
     let wrapper = execution.wrapper.clone().unwrap();
-    crate::process::identity::signal(&wrapper, Signal::HUP.as_raw()).unwrap();
+    crate::process::identity::signal(&wrapper, Signal::HUP).unwrap();
 
     bounded(launched).await.unwrap().unwrap();
     let requested: Vec<_> = (manager.agents.restore_requests_of(&workspace.id).await)
@@ -1369,7 +1369,7 @@ async fn an_idle_agent_a_signal_to_it_and_its_wrapper_ends_sleeps_until_an_updat
     let (_root, manager, workspace, serving) = fixture().await;
     let (agent, execution) = idle_dying_agent(&manager, &workspace).await;
     let wrapper = execution.wrapper.clone().unwrap();
-    crate::process::identity::signal(&wrapper, Signal::TERM.as_raw()).unwrap();
+    crate::process::identity::signal(&wrapper, Signal::TERM).unwrap();
     signal_agent(&execution, Signal::TERM);
     bounded(agent).await.unwrap().unwrap();
     sleeps_until_an_update(&manager, &workspace, &execution).await;
@@ -1393,7 +1393,7 @@ async fn an_asleep_agent_a_signal_to_its_waiting_wrapper_ends_sleeps_until_an_up
     drop(monitor);
     wait_paused(&manager, &workspace).await;
     let wrapper = execution.wrapper.clone().unwrap();
-    crate::process::identity::signal(&wrapper, Signal::TERM.as_raw()).unwrap();
+    crate::process::identity::signal(&wrapper, Signal::TERM).unwrap();
     bounded(agent).await.unwrap().unwrap();
     sleeps_until_an_update(&manager, &workspace, &execution).await;
     serving.abort();

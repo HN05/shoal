@@ -234,8 +234,8 @@ pub(super) struct Inventory<'a> {
 
 /// Signalling is refused only for a live process of another user.
 fn another_users(pid: u32) -> bool {
-    let result = unsafe { libc::kill(pid as i32, 0) };
-    result != 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    crate::process::pid(pid)
+        .is_some_and(|pid| rustix::process::test_kill_process(pid) == Err(rustix::io::Errno::PERM))
 }
 
 impl<'a> Inventory<'a> {

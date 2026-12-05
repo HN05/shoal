@@ -126,7 +126,7 @@ impl Helper {
 impl Drop for Helper {
     fn drop(&mut self) {
         if let Some(process) = &self.process {
-            let _ = process::signal(process, libc::SIGKILL);
+            let _ = process::signal(process, process::Signal::KILL);
         }
     }
 }
