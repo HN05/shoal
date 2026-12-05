@@ -30,6 +30,7 @@ pub(super) fn kept_for(tx: &Write<'_>, member: &MemberId) -> Result<Numbering> {
         spares,
         renumbered: renumbered(tx, member)?,
         reserved: renumbered_reserved(tx, member)?,
+        repositories: Vec::new(),
     })
 }
 

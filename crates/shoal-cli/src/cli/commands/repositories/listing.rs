@@ -32,7 +32,8 @@ pub(super) async fn list(ctx: &CommandContext<RepoLsArgs>) -> Result<i32> {
 }
 
 /// A row for each repository: its number, name and source, the machine of
-/// one another machine registers, and whether it is shared.
+/// one another machine registers, and whether it is shared. A repository
+/// another machine registers has the number the hub gave it.
 fn rows(listed: &[Listed], palette: Palette) -> Vec<String> {
     let rows = (listed.iter()).map(|listed| {
         let (number, name, source, machine, shared) = match listed {
@@ -44,7 +45,7 @@ fn rows(listed: &[Listed], palette: Palette) -> Vec<String> {
                 repo.shared_url.is_some(),
             ),
             Listed::Elsewhere(other) => (
-                String::new(),
+                other.registered.number.to_string(),
                 other.name().to_owned(),
                 other.source().to_owned(),
                 format!("on {}", other.machine),

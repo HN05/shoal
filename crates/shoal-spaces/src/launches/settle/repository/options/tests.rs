@@ -20,6 +20,7 @@ fn listed(machine: &str, url: &str) -> Listed {
             .unwrap_or(url)
             .trim_end_matches(".git")
             .to_owned(),
+        number: 1.into(),
         shared: false,
     }
 }

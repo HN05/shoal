@@ -111,6 +111,7 @@ shoal-hub = [
     "hub_presence",
     "hub_queue",
     "hub_repositories",
+    "hub_repository_numbers",
     "hub_reserved_numbers",
     "hub_shared_items",
     "hub_space_claims",

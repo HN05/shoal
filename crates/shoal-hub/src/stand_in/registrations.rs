@@ -3,6 +3,7 @@ use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::hub::numbering::RepositoryNumbering;
 use shoal_protocol::model::Repository;
 
 use super::Recorded;
@@ -26,6 +27,18 @@ impl Registrations for Recorded {
     ) -> BoxFuture<'a, Result<()>> {
         let shared = self.change(id, |found| found.repository.shared_url = url);
         Box::pin(async move { shared })
+    }
+
+    fn take_repository_numbers(
+        &self,
+        numbers: Vec<RepositoryNumbering>,
+    ) -> BoxFuture<'_, Result<()>> {
+        let taken = (numbers.into_iter()).try_for_each(|numbering| {
+            self.change(&numbering.repository, |found| {
+                found.repository.number = numbering.number;
+            })
+        });
+        Box::pin(async move { taken })
     }
 
     fn local_config_text<'a>(

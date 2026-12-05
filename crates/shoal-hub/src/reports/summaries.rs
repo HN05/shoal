@@ -124,17 +124,23 @@ impl Hub {
 }
 
 impl Hub {
-    /// Each repository this machine registers, as other machines tell it.
+    /// Each repository this machine registers, as other machines tell it,
+    /// by its number.
     pub(super) async fn registrations(
         &self,
         daemon: &dyn Daemon,
         origins: &mut Origins,
     ) -> Result<Vec<RegisteredRepository>> {
+        let mut repositories = daemon.registrations().repositories().await?;
+        // The hub numbers new ones in this order, by the numbers they took
+        // here.
+        repositories.sort_by_key(|repository| repository.number);
         let mut registered = Vec::new();
-        for repository in daemon.registrations().repositories().await? {
+        for repository in repositories {
             registered.push(RegisteredRepository {
                 repository: origins.of(&repository).await,
                 shared: repository.shared_url.is_some(),
+                number: repository.number,
                 id: repository.id,
             });
         }

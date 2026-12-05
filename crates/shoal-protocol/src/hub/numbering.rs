@@ -1,7 +1,10 @@
-//! The one sequence of space numbers across a hub's machines.
+//! The sequences of space and repository numbers across a hub's machines.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_ids::{
+    repository_ids::{RepositoryId, RepositoryNumber},
+    space_ids::{SpaceId, SpaceNumber},
+};
 
 /// The numbers the hub keeps for a machine, which it answers each of the
 /// machine's reports with.
@@ -17,6 +20,16 @@ pub struct Numbering {
     /// machine's space held first, each with the number it takes instead.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reserved: Vec<ReservedRenumbering>,
+    /// The number of each of the machine's repositories the hub numbers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repositories: Vec<RepositoryNumbering>,
+}
+
+/// The number the hub gives the machine's repository `repository`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RepositoryNumbering {
+    pub repository: RepositoryId,
+    pub number: RepositoryNumber,
 }
 
 /// The number the space `space` takes instead of one another machine's

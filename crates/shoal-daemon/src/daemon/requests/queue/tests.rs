@@ -97,6 +97,7 @@ async fn join_with_fedora(
         machine: "fedora".into(),
         repository: RegisteredRepository {
             id: "shoal".into(),
+            number: 1.into(),
             repository: RepositoryOrigin {
                 origin: Some("example.com/shoal".into()),
                 url: None,

@@ -23,10 +23,17 @@ fn view(offline: &[&str]) -> HubView {
     serde_json::from_value(json!({"machine": "here", "machines": machines, "spaces": []})).unwrap()
 }
 
-/// The registration `id` of `machine`, named `name`, of `origin`.
-fn other(machine: &str, id: &str, name: &str, origin: Option<&str>) -> RepositoryElsewhere {
+/// The registration `id` of `machine`, named `name`, of `origin`, which
+/// the hub numbers `number`.
+fn other(
+    machine: &str,
+    id: &str,
+    name: &str,
+    origin: Option<&str>,
+    number: u32,
+) -> RepositoryElsewhere {
     serde_json::from_value(json!({
-        "machine": machine, "machine_id": machine, "id": id, "number": 1, "name": name,
+        "machine": machine, "machine_id": machine, "id": id, "number": number, "name": name,
         "origin": origin,
     }))
     .unwrap()
@@ -57,9 +64,9 @@ fn places(resolved: Result<Resolved>) -> Vec<String> {
 /// `api` on desk alone.
 fn elsewhere() -> Vec<RepositoryElsewhere> {
     vec![
-        other("desk", "d-web", "web", Some("forge/web")),
-        other("desk", "d-api", "api", Some("forge/api")),
-        other("laptop", "l-site", "site", Some("forge/web")),
+        other("desk", "d-web", "web", Some("forge/web"), 1),
+        other("desk", "d-api", "api", Some("forge/api"), 2),
+        other("laptop", "l-site", "site", Some("forge/web"), 1),
     ]
 }
 
@@ -95,8 +102,8 @@ fn one_registered_here_is_removed_here_and_another_s_on_its_one_machine() {
 #[test]
 fn one_registered_on_several_other_machines_is_chosen_among_them() {
     let elsewhere = vec![
-        other("desk", "d-web", "web", None),
-        other("laptop", "l-web", "web", None),
+        other("desk", "d-web", "web", None, 1),
+        other("laptop", "l-web", "web", None, 2),
     ];
     let view = view(&[]);
     let found = registered(None, &elsewhere, &view);
@@ -122,6 +129,23 @@ fn every_machine_takes_its_registration_of_the_name_or_else_of_the_origin() {
     assert_eq!(
         places(resolve("web", &found, &named)),
         ["laptop:l-site", "here"]
+    );
+}
+
+#[test]
+fn a_number_selects_the_registrations_it_numbers_before_any_name() {
+    let view = view(&[]);
+    let mut elsewhere = elsewhere();
+    // A name of digits predates numbers, and digits select by number.
+    elsewhere.push(other("laptop", "l-old", "2", None, 3));
+    let found = registered(None, &elsewhere, &view);
+    assert_eq!(
+        places(resolve("2", &found, &Machines::Found)),
+        ["desk:d-api"]
+    );
+    assert_eq!(
+        places(resolve("1", &found, &Machines::All)),
+        ["desk:d-web", "laptop:l-site"]
     );
 }
 

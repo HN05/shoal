@@ -48,6 +48,7 @@ fn registered(machine: &str, id: &str, origin: &str) -> ListedRepository {
         machine: machine.into(),
         repository: RegisteredRepository {
             id: id.into(),
+            number: 1.into(),
             repository: RepositoryOrigin {
                 origin: Some(origin.into()),
                 url: None,

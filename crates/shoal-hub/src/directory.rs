@@ -122,7 +122,10 @@ impl Hub {
                 records::keep(tx, &member, &held.kept)?;
                 let (listed, _) = records::read(tx)?;
                 let overlaps = overlaps::due_overlaps(tx, &listed, &reported, UnixTime::now())?;
-                let numbering = numbers::kept_for(tx, &member)?;
+                let numbering = Numbering {
+                    repositories: repositories::numbers_of(tx, &member)?,
+                    ..numbers::kept_for(tx, &member)?
+                };
                 Ok((conflicts, overlaps, numbering, arrivals))
             })
             .await?;

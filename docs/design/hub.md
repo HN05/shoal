@@ -270,6 +270,39 @@ An import's claim of a space's ID keeps its number for the claiming machine
 while the hub still lists the space. So `shoal move --machine` and `--ssh` keep
 the number. A package imported after its source is gone takes a new one.
 
+### Repository numbers
+
+Repository numbers form a third sequence the hub holds. One number stands for
+an origin, since machines match repositories by it, so a repository selects
+the same way on every machine. A repository without an origin has a number
+of its own registration. So does a machine's second checkout of an origin,
+since a machine holds each number once. Of an origin's checkouts on one
+machine, the one holding the origin's number keeps standing for it.
+
+A machine never waits for the hub to register a repository. It gives the
+repository the smallest number free among its own, and reports it with that
+number. The hub keeps the number of an origin it numbers already. Otherwise
+it takes the machine's number while that is free, so a machine that knew the
+hub's numbers keeps the one it gave, and else gives the smallest free. It
+numbers a report's new repositories in the order of their machine's numbers,
+which is the order they were registered. Its answer to each report gives the
+machine its repositories' numbers, and the machine takes them. A repository
+whose number another takes then moves to its machine's smallest free one,
+until the hub numbers it too.
+
+The hub frees a number once no machine registers its origin, as when the
+last one removes it or leaves. Each machine's repository row names the
+number it holds, so a number stays held while an offline machine's row
+does, even when another release wrote that row's summary.
+
+A number the hub gave never changes while what it stands for stays the
+same, so only a number the hub has not confirmed moves. A checkout's
+number changes only when the checkout comes to stand for an origin: when
+it gains an origin, or when its machine's checkout that stood for its
+origin goes. It then takes the origin's number, since one number stands
+for an origin. It keeps its own when no other machine registers the
+origin, since the origin's number is then free to give up.
+
 ### Alert numbers
 
 Alert numbers, to the user and to spaces alike, form another sequence the hub

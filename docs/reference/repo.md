@@ -40,7 +40,13 @@ registers as `r12-1`, or `r12-2` when that is taken.
 ### Repository numbers
 
 Each repository takes the smallest number no other repository of the machine
-holds. The number lasts as long as the registration.
+holds. On a machine joined to a hub, the hub numbers every repository from
+one sequence across its machines, and `repo ls` shows each other machine's
+repositories with their numbers too. Repositories with the same origin have
+the same number on every machine, except a second checkout of an origin on
+one machine, which takes a number of its own. The hub frees a number once no machine
+registers its repository. A repository registered before its machine reports
+it to the hub keeps its machine's number until the hub gives it its own.
 
 ### Repository directories
 

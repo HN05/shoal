@@ -2,6 +2,7 @@
 //! its own registration of the name or of the same origin.
 use anyhow::{Result, bail};
 use shoal_client::output::repositories::RepositoryElsewhere;
+use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::{
     hub::{MachineSelector, Member, directory::HubView},
     model::Repository,
@@ -207,6 +208,9 @@ fn one(candidates: &[&RepositoryElsewhere], machine: &str) -> Result<RepositoryE
 
 /// Whether `named` names `other`: by its ID, its name or its origin.
 fn names(other: &RepositoryElsewhere, named: &str) -> bool {
+    if RepositoryNumber::selects(named) {
+        return named.parse::<RepositoryNumber>().ok() == Some(other.registered.number);
+    }
     other.registered.id.as_str() == named
         || other.name() == named
         || origin(other).is_some_and(|origin| origin == url_key(named))

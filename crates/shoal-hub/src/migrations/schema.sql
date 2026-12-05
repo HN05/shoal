@@ -69,7 +69,7 @@ CREATE TABLE "hub_outbox" (
 CREATE TABLE "hub_repositories" (
     member_id TEXT NOT NULL REFERENCES hub_members(id),
     repository_id TEXT NOT NULL,
-    summary TEXT NOT NULL CHECK (json_valid(summary)),
+    summary TEXT NOT NULL CHECK (json_valid(summary)), number INTEGER REFERENCES hub_repository_numbers(number),
     PRIMARY KEY(member_id, repository_id)
 );
 
@@ -264,6 +264,15 @@ CREATE TABLE hub_pool_receipts (
 );
 
 CREATE TABLE hub_numbering_spent (number INTEGER PRIMARY KEY);
+
+CREATE TABLE hub_repository_numbers (
+    number INTEGER PRIMARY KEY,
+    origin TEXT UNIQUE,
+    member_id TEXT REFERENCES hub_members(id),
+    repository_id TEXT,
+    UNIQUE(member_id, repository_id),
+    CHECK((origin IS NULL) = (member_id IS NOT NULL AND repository_id IS NOT NULL))
+);
 
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);
 
