@@ -94,7 +94,8 @@ The first run records a `merge` request in `shoal approvals` and exits 2 with
 - files [changed on both sides](#files-changed-on-both-sides).
 
 After approval, the agent runs the merge again. It merges the approved commit
-and makes every check above.
+and makes every check above. The approval lets one merge run: running the
+same merge again, as after an unmerge, asks again.
 
 A new request replaces the old one when any of these changes:
 

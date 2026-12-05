@@ -376,22 +376,39 @@ pub fn release(tx: &Write<'_>, owner: &SpaceId, target: &Target, name: &str) -> 
 
 /// Replace a merge or unmerge request for another commit, another push or
 /// another warning with `request`. Returns the request still awaiting or
-/// refused a decision; an approval for the same merge lets it proceed. A
-/// request for the same merge keeps the reason it was decided on, though the
-/// commit count or open PRs it names changed since.
+/// refused a decision; an approval for the same merge lets it proceed once,
+/// so the merge uses it up. A request for the same merge keeps the reason it
+/// was decided on, though the commit count or open PRs it names changed
+/// since.
 pub fn request_merge(
     tx: &Write<'_>,
     mut request: ApprovalRequest,
 ) -> Result<Option<ApprovalRequest>> {
     let owner = request.space_id.clone();
     if let Some(existing) = current(tx, &owner, &request.target, MERGE)? {
-        if existing.specification == request.specification {
-            request.reason = existing.reason;
-        } else {
+        if existing.specification != request.specification {
             retire(tx, &existing.key)?;
+        } else if existing.status == DecisionStatus::Approved {
+            use_up(tx, existing)?;
+            return Ok(None);
+        } else {
+            request.reason = existing.reason;
         }
     }
     check(tx, request)
+}
+
+/// Keep the approved `request`, which the command it lets has used, as no
+/// longer current: the next run of the command asks again, and its number
+/// is never reused.
+fn use_up(tx: &Write<'_>, request: ApprovalRequest) -> Result<()> {
+    row::write(
+        tx,
+        &ApprovalRequest {
+            active: false,
+            ..request
+        },
+    )
 }
 
 /// Record `request` for an action a permission held back, or find the one

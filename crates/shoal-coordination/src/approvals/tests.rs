@@ -199,6 +199,26 @@ async fn current_lookup_isolates_names_and_ignores_unrelated_history() -> Result
         }).await
 }
 
+/// The owner's request to merge `feature` at `head`, for `reason`.
+fn merge(head: &str, reason: &str) -> ApprovalRequest {
+    ApprovalRequest::new(
+        &SpaceId::from("owner"),
+        Target::Merge,
+        MERGE,
+        Specification::Merge(MergeSpecification {
+            branch: "feature".into(),
+            head: head.into(),
+            method: crate::forge::items::action::MergeMethod::Merge,
+            message: None,
+            push: None,
+            unpushed: None,
+            changed_on_both_sides: Vec::new(),
+        }),
+        Lifetime::Lease,
+        Some(reason),
+    )
+}
+
 #[tokio::test]
 async fn replaced_merge_requests_keep_their_numbers_and_refuse_decisions() -> Result<()> {
     let fixture = &Fixture::new().await;
@@ -208,23 +228,7 @@ async fn replaced_merge_requests_keep_their_numbers_and_refuse_decisions() -> Re
             owners(db)?;
             let mut requests = Vec::new();
             for head in ["first", "second", "third"] {
-                let request = ApprovalRequest::new(
-                    &SpaceId::from("owner"),
-                    Target::Merge,
-                    MERGE,
-                    Specification::Merge(MergeSpecification {
-                        branch: "feature".into(),
-                        head: head.into(),
-                        method: crate::forge::items::action::MergeMethod::Merge,
-                        message: None,
-                        push: None,
-                        unpushed: None,
-                        changed_on_both_sides: Vec::new(),
-                    }),
-                    Lifetime::Lease,
-                    Some("merge it"),
-                );
-                requests.push(request_merge(db, request)?.unwrap());
+                requests.push(request_merge(db, merge(head, "merge it"))?.unwrap());
             }
             let numbers: Vec<_> = requests.iter().map(|request| request.number).collect();
             assert_eq!(numbers, [item(1, 1), item(1, 2), item(1, 3)]);
@@ -247,24 +251,7 @@ async fn a_merge_retried_with_other_wording_keeps_its_request_and_approval() -> 
         .store()
         .write(|db| {
             owners(db)?;
-            let request = |reason: &str| {
-                ApprovalRequest::new(
-                    &SpaceId::from("owner"),
-                    Target::Merge,
-                    MERGE,
-                    Specification::Merge(MergeSpecification {
-                        branch: "feature".into(),
-                        head: "abc".into(),
-                        method: crate::forge::items::action::MergeMethod::Merge,
-                        message: None,
-                        push: None,
-                        unpushed: None,
-                        changed_on_both_sides: Vec::new(),
-                    }),
-                    Lifetime::Lease,
-                    Some(reason),
-                )
-            };
+            let request = |reason: &str| merge("abc", reason);
             // As a request stored before the reason named the commit count.
             let pending = request_merge(db, request("merge feature into main"))?.unwrap();
             let retried = request_merge(db, request("Merge feature (1 commit) into main."))?;
@@ -276,6 +263,30 @@ async fn a_merge_retried_with_other_wording_keeps_its_request_and_approval() -> 
                 by_key(db, &pending.key)?.unwrap().reason,
                 "merge feature into main"
             );
+            Ok(())
+        })
+        .await
+}
+
+#[tokio::test]
+async fn an_approved_merge_lets_one_merge_proceed() -> Result<()> {
+    let fixture = &Fixture::new().await;
+    fixture
+        .store()
+        .write(|db| {
+            owners(db)?;
+            let request = || merge("abc", "merge it");
+            let approved = request_merge(db, request())?.unwrap();
+            assert!(decide(db, &approved.key, true)?.new);
+            assert!(request_merge(db, request())?.is_none());
+            // The same merge at the same commit, as after an unmerge, asks
+            // again under a new number.
+            let again = request_merge(db, request())?.unwrap();
+            assert_eq!(again.status, DecisionStatus::Pending);
+            assert_eq!(again.number, item(1, 2));
+            let used = by_key(db, &approved.key)?.unwrap();
+            assert_eq!(used.status, DecisionStatus::Approved);
+            assert!(!used.active);
             Ok(())
         })
         .await

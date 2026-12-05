@@ -432,8 +432,8 @@ A scoped `merge` is an approval request bound to the branch and its HEAD,
 unless the caller's `merge` and `push` permissions are both `"direct"`. A
 merge may push the default branch, so `push` governs it too. A scoped
 `unmerge` is a request bound to the merge it undoes. Approval lets the agent's
-retry merge that commit, or undo that merge, through the normal checks. It
-thus replaces only the user typing the command.
+retry merge that commit, or undo that merge, once, through the normal checks.
+It thus replaces only the user typing the command.
 
 A forge's `pr revert` opens its PR and pushes at once. A scoped caller thus
 reverts through the forge only where both `pr_open` and `push` are
