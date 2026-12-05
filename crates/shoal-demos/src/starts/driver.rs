@@ -59,7 +59,7 @@ impl Demos {
                             follow_ups = follow_ups.and(FollowUps::time_out(start, launch));
                         }
                         None => {
-                            if let Some(at) = decide::deadline(&start) {
+                            if let Some(at) = decide::deadline(&start, &demos) {
                                 next = Some(next.map_or(at, |next| next.min(at)));
                             }
                         }
@@ -73,8 +73,8 @@ impl Demos {
     }
 
     /// Fail the start of `launch` with `error`, while it still times out
-    /// as its transaction reads it: its demo may have run while the pass
-    /// read its screen.
+    /// as its transaction reads it: its wrapper may have recorded its demo
+    /// while the pass read its screen.
     pub(super) async fn time_out(&self, launch: &str, error: String) -> Result<()> {
         let launch = launch.to_owned();
         (self.store)

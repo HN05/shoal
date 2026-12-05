@@ -14,8 +14,8 @@ pub(crate) struct FollowUps(Vec<FollowUp>);
 enum FollowUp {
     /// Start this effect of the start.
     Apply(Box<Start>, Effect),
-    /// Fail the start, whose demo did not run in time, with what the place
-    /// of its launch shows.
+    /// Fail the start, whose wrapper did not record its demo in time, with
+    /// what the place of its launch shows.
     TimeOut(Box<Start>, Option<Box<Launch>>),
 }
 
@@ -25,8 +25,8 @@ impl FollowUps {
         Self(vec![FollowUp::Apply(Box::new(start), effect)])
     }
 
-    /// Fail `start`, whose demo did not run in time, with what the place of
-    /// `launch` shows.
+    /// Fail `start`, whose wrapper did not record its demo in time, with
+    /// what the place of `launch` shows.
     pub(crate) fn time_out(start: Start, launch: Option<Box<Launch>>) -> Self {
         Self(vec![FollowUp::TimeOut(Box::new(start), launch)])
     }

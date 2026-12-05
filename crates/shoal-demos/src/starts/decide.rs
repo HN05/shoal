@@ -13,8 +13,8 @@ use crate::records::Recorded;
 use crate::time::UnixTime;
 
 /// How long a request waits for the demo it replaces to end, and a start
-/// for its demo to run: a hang guard for a demo that never ends or a worker
-/// that never records it.
+/// for its wrapper to record its demo: a hang guard for a demo that never
+/// ends or a worker that never places it.
 pub(crate) const LIMIT: Duration = Duration::from_secs(120);
 
 /// How long a start that ran or failed stays: a request sent again after a
@@ -83,36 +83,35 @@ pub(crate) fn begin(running: bool) -> Option<(State, Effect)> {
 pub(crate) enum Move {
     /// Into this state, starting this effect.
     To(State, Option<Effect>),
-    /// Its demo did not run in time; it fails with what the place of its
-    /// recorded launch, if any, shows.
+    /// Its wrapper did not record its demo in time; it fails with what the
+    /// place its worker reported, if any, shows.
     TimedOut(Option<Box<Launch>>),
 }
 
 /// How the driver moves `start` on at `now`, given the demos recorded in its
-/// workspace; none while it waits.
+/// workspace; none while it waits. A start whose demo is recorded ends with
+/// that demo: it runs, or its execution ends first and fails the start, so
+/// a demo never runs once its start failed.
 pub(crate) fn advance(start: &Start, demos: &[Recorded], now: UnixTime) -> Option<Move> {
     if start.state != State::Placing {
         return None;
     }
-    let own = demos.iter().find(|demo| demo.launch.id == start.launch);
-    if own.is_some_and(|demo| demo.has_run) {
-        Some(Move::To(State::Running, Some(Effect::Announce)))
-    } else if now >= start.changed_at + LIMIT {
-        // Its wrapper's record names its place, else the place its worker
-        // reported.
-        let launch = (own.map(|demo| demo.launch.clone())).or_else(|| {
-            let place = start.place.clone()?;
-            Some(start.placed.demo.clone().placed(place))
-        });
-        Some(Move::TimedOut(launch.map(Box::new)))
-    } else {
-        None
+    match demos.iter().find(|demo| demo.launch.id == start.launch) {
+        Some(own) if own.has_run => Some(Move::To(State::Running, Some(Effect::Announce))),
+        Some(_) => None,
+        None if now >= start.changed_at + LIMIT => {
+            let launch = (start.place.clone()).map(|place| start.placed.demo.clone().placed(place));
+            Some(Move::TimedOut(launch.map(Box::new)))
+        }
+        None => None,
     }
 }
 
-/// When the driver must look at `start` again though nothing changed.
-pub(crate) fn deadline(start: &Start) -> Option<UnixTime> {
-    (start.state == State::Placing).then(|| start.changed_at + LIMIT)
+/// When the driver must look at `start` again though nothing changed: at
+/// its limit while its wrapper has not recorded its demo among `demos`.
+pub(crate) fn deadline(start: &Start, demos: &[Recorded]) -> Option<UnixTime> {
+    let recorded = demos.iter().any(|demo| demo.launch.id == start.launch);
+    (start.state == State::Placing && !recorded).then(|| start.changed_at + LIMIT)
 }
 
 /// What a stop reaches: the demo `name`, or every demo, of `workspace`, or
@@ -145,7 +144,8 @@ pub(crate) enum Failure {
     StillStopping,
     /// Another start of its name took its place.
     Superseded,
-    /// Its wrapper ended before its command ran, or it did not run in time.
+    /// Its wrapper ended before its command ran, or did not record its demo
+    /// in time.
     NotStarted,
     /// A stop reached it before its wrapper recorded its demo.
     Stopped,

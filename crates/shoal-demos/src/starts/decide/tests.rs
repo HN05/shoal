@@ -69,17 +69,22 @@ fn a_placing_start_runs_once_its_demo_ran_its_command() {
 }
 
 #[test]
-fn a_placing_start_times_out_with_the_launch_it_recorded() {
+fn a_placing_start_times_out_only_while_its_demo_is_not_recorded() {
     let began = UnixTime::now();
     let placing = start(State::Placing, began);
-    let unrun = [recorded("new", LAUNCH, false)];
-    let launch = Box::new(unrun[0].launch.clone());
-    assert_eq!(
-        advance(&placing, &unrun, began + LIMIT),
-        Some(Move::TimedOut(Some(launch)))
-    );
+    assert_eq!(deadline(&placing, &[]), Some(began + LIMIT));
     assert_eq!(
         advance(&placing, &[], began + LIMIT),
+        Some(Move::TimedOut(None))
+    );
+    // Its recorded demo's end fails it instead.
+    let unrun = [recorded("new", LAUNCH, false)];
+    assert_eq!(deadline(&placing, &unrun), None);
+    assert_eq!(advance(&placing, &unrun, began + LIMIT), None);
+    // Another launch's demo is not its own.
+    let theirs = [recorded("other", "theirs", false)];
+    assert_eq!(
+        advance(&placing, &theirs, began + LIMIT),
         Some(Move::TimedOut(None))
     );
 }
@@ -108,7 +113,7 @@ fn a_start_that_ran_or_failed_stays_as_it_is() {
     for state in [State::Running, State::Failed("no host".into())] {
         let ended = start(state, now);
         assert_eq!(advance(&ended, &[], now + LIMIT), None);
-        assert_eq!(deadline(&ended), None);
+        assert_eq!(deadline(&ended, &[]), None);
     }
 }
 

@@ -401,17 +401,18 @@ async fn expired(fixture: &Fixture, workspace: &Workspace, launch: &str, name: &
 }
 
 #[tokio::test]
-async fn a_timeout_fails_an_expired_start_only_while_its_demo_has_not_run() {
+async fn a_timeout_fails_an_expired_start_only_while_its_demo_is_not_recorded() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("first").await;
-    // Its demo ran before the timeout committed.
-    let ran = expired(&fixture, &workspace, "ran", "site").await;
-    let execution = record(&fixture, &ran).await;
-    run(&fixture, &execution).await;
+    // Its wrapper recorded its demo before the timeout committed.
+    let recorded = expired(&fixture, &workspace, "recorded", "site").await;
+    record(&fixture, &recorded).await;
     let error = "the demo did not start";
-    fixture.demos.time_out("ran", error.into()).await.unwrap();
-    assert_eq!(state(&fixture, "ran").await, Some(State::Placing));
-    // Its demo has not run.
+    (fixture.demos.time_out("recorded", error.into()))
+        .await
+        .unwrap();
+    assert_eq!(state(&fixture, "recorded").await, Some(State::Placing));
+    // Its wrapper has not recorded it.
     expired(&fixture, &workspace, "late", "tui").await;
     fixture.demos.time_out("late", error.into()).await.unwrap();
     assert_eq!(

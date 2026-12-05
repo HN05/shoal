@@ -349,11 +349,12 @@ module starts {
     unchangedGhosts,
   }
 
-  // `decide::advance` with `Demos::time_out`: a start whose demo did not
-  // run within the limit fails.
+  // `decide::advance` with `Demos::time_out`: a start whose wrapper did not
+  // record its demo within the limit fails. A recorded demo's start ends
+  // with the demo.
   action driverTimesOut(l: str): bool = all {
     launch(l).start == Placing,
-    not(launch(l).recorded and launch(l).hasRun),
+    not(launch(l).recorded),
     launches' = launches.set(l, { ...launch(l), start: Failed }),
     lease' = lease,
     unchangedGhosts,
@@ -459,7 +460,13 @@ module starts {
   // A stopped demo never runs again.
   val stoppedStaysStopped = not(ranAfterStop)
 
-  val invariants = oneDemo and oneClaim and stoppedStaysStopped
+  // A start that failed never runs its demo.
+  val failedStaysUnrun = not(ranAfterFailing)
+
+  // A request answers that its demo ran only for a demo that did.
+  val answeredRan = LAUNCHES.forall(l => launch(l).answer == AnsweredRan implies launch(l).hasRun)
+
+  val invariants = oneDemo and oneClaim and stoppedStaysStopped and failedStaysUnrun and answeredRan
 
   // A request records its start, and its worker places the demo.
   action placed(l: str): bool = ask(l)
@@ -531,4 +538,23 @@ module starts {
       .then(register("a"))
       .then(answer("a"))
       .expect(launch("a").wrapper == Refused and launch("a").answer == AnsweredFailed and invariants)
+
+  // A wrapper that records its demo before the limit but runs its command
+  // after it, as behind a slow setup, keeps its start from timing out.
+  run aRecordedDemoKeepsItsStartFromTimingOutTest =
+    init
+      .then(placed("a"))
+      .then(register("a"))
+      .then(driverTimesOut("a"))
+      .fail()
+
+  // That start then answers the demo once it runs.
+  run aSlowWrapperAnswersItsDemoOnceItRunsTest =
+    init
+      .then(placed("a"))
+      .then(register("a"))
+      .then(runCommand("a"))
+      .then(driverRuns("a"))
+      .then(answer("a"))
+      .expect(launch("a").answer == AnsweredRan and invariants)
 }

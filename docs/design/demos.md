@@ -75,7 +75,10 @@ answers its demo or its error. Nothing of the start lives in the request. A
 request sent again after a daemon restart finds its start by its launch, and
 a hangup ends only the wait. A start that ran or failed stays for an hour for
 such a request. One generous limit fails a start whose replaced demo never
-ends or whose demo never runs.
+ends or whose wrapper never records its demo. A start whose demo is recorded
+ends with that demo instead: the demo runs, or its execution ends first and
+fails the start. A demo thus never runs once its start failed, even behind a
+slow setup.
 
 A start in `placing` claims its demo's name. A later start of
 that name takes over, failing the earlier one, as starting a demo replaces
@@ -99,8 +102,9 @@ asking.
 one workspace: each start's request, its worker and its demo's wrapper,
 through stops, a removal, the end of the agent that leased the simulator, and
 daemon restarts. Its invariants say that at most one demo of a name is
-recorded and runs its command, that at most one start claims the name, and
-that a stopped demo never runs again.
+recorded and runs its command, that at most one start claims the name, that
+a stopped demo never runs again, and that a failed start never runs its
+demo.
 It assumes that a worker places its wrapper within the hour that a start
 which ran or failed stays.
 
