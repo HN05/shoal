@@ -84,6 +84,7 @@
       "enum": [
         "starting",
         "running",
+        "stopping",
         "stopped",
         "failed"
       ],

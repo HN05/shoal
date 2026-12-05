@@ -134,9 +134,14 @@ workspace's ports in their variables, as podman-compose needs. A stop or
 removal that fails with the file runs again by the project's name. A deleted
 worktree or a broken file thus never keeps a project running.
 
+A stop records the project stopping before `compose stop` runs, and stopped
+once it finishes. A stop that a restart cuts off thus leaves the project
+stopping, and the next acquisition starts it again rather than returning it
+as running.
+
 A project that is not stopped keeps its workspace from cleanup, since a failed
-`up` can leave some services running. Removal takes the project down in the
-[removal path](cleanup.md#the-removal-path).
+`up` or an unfinished stop can leave some services running. Removal takes the
+project down in the [removal path](cleanup.md#the-removal-path).
 
 ### The containers spec
 
@@ -148,6 +153,7 @@ any two steps. Its invariants say these things:
 - The runtime holds only a project Shoal recorded.
 - Services that run keep their project active.
 - A removed workspace leaves no project.
+- An acquisition returns the project only while its services run.
 - A release for an agent's end leaves a project the user took over.
 
 ## Secrets

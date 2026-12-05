@@ -4,7 +4,7 @@ use shoal_protocol::containers::{ContainerProject, ContainerRuntime};
 use shoal_store::test_support::queries::populated_database_with;
 
 use super::*;
-use crate::containers::records::{Recorded, record_released, record_starting};
+use crate::containers::records::{Recorded, record_starting, record_stopped, record_stopping};
 
 /// The Compose project of the workspace `id`, starting.
 fn project(id: &SpaceId) -> Recorded {
@@ -34,9 +34,8 @@ fn each_space_is_kept_by_its_own_leases_and_containers_that_may_run() -> Result<
     )?;
     record_starting(db, &project(&starting))?;
     record_starting(db, &project(&released))?;
-    let mut stopped = project(&released);
-    stopped.project.state = ContainerState::Stopped;
-    record_released(db, &stopped)?;
+    record_stopping(db, &project(&released))?;
+    record_stopped(db, &project(&released))?;
     let held = held_among(db, &Among::new([&leasing, &starting, &released]))?;
     let of = |id: &SpaceId| held.get(id).copied().unwrap_or_default();
     let permits = HeldLeases {

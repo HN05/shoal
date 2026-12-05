@@ -15,9 +15,10 @@ shoal_store::lifecycle! {
     /// Where a workspace's Compose project stands. A new project is
     /// recorded `starting`.
     pub ContainerLifecycle(ContainerState) in container_projects.state by workspace_id: SpaceId {
-        Starting => Running, Failed, Stopped;
-        Running => Stopped;
-        Failed => Starting, Stopped;
+        Starting => Running, Failed, Stopping;
+        Running => Stopping;
+        Failed => Starting, Stopping;
+        Stopping => Starting, Stopped;
         Stopped => Starting;
     }
     schema = crate::SCHEMA;
@@ -106,6 +107,7 @@ pub fn record_starting(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     let id = &recorded.project.workspace_id;
     let idle = [
         ContainerState::Starting,
+        ContainerState::Stopping,
         ContainerState::Stopped,
         ContainerState::Failed,
     ];
@@ -144,31 +146,35 @@ pub fn record_renewed(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     }
 }
 
-/// Record the project `recorded`, which a release stopped, from whatever
-/// state it may run in.
-pub fn record_released(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
+/// Record the project `recorded` stopping, before `compose stop` runs, so
+/// a stop that a restart cuts off leaves a project the next start runs
+/// again.
+pub fn record_stopping(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     let id = &recorded.project.workspace_id;
     let active = [
         ContainerState::Starting,
         ContainerState::Running,
+        ContainerState::Stopping,
         ContainerState::Failed,
     ];
-    match ContainerLifecycle::transition(db, id, &active, ContainerState::Stopped)? {
+    match ContainerLifecycle::transition(db, id, &active, ContainerState::Stopping)? {
         Transition::Moved => update(db, recorded),
-        // Another path stopped or removed it, and keeps its holder.
-        Transition::Stale(_) | Transition::Gone => Ok(()),
+        Transition::Stale(state) => bail!("the containers are {state} now"),
+        Transition::Gone => bail!("the containers were removed"),
     }
 }
 
-/// Record the failed project of the workspace `id` stopped.
-pub fn record_failed_stopped(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    let stopped = ContainerState::Stopped;
-    match ContainerLifecycle::transition(db, id, &[ContainerState::Failed], stopped)? {
-        Transition::Moved | Transition::Gone => Ok(()),
-        Transition::Stale(state) if state == stopped => Ok(()),
+/// Record the stopping project `recorded` stopped, once `compose stop`
+/// finished.
+pub fn record_stopped(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
+    let id = &recorded.project.workspace_id;
+    let stopping = ContainerState::Stopping;
+    match ContainerLifecycle::transition(db, id, &[stopping], ContainerState::Stopped)? {
+        Transition::Moved => update(db, recorded),
         Transition::Stale(state) => {
-            bail!("the failed containers became {state} while they stopped")
+            bail!("the containers became {state} while they stopped")
         }
+        Transition::Gone => bail!("the containers were removed while they stopped"),
     }
 }
 

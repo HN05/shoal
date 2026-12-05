@@ -38,6 +38,8 @@ states!(
         /// Recorded before `compose up`, which has not finished.
         Starting => "starting",
         Running => "running",
+        /// Recorded before `compose stop`, which has not finished.
+        Stopping => "stopping",
         /// Stopped by a release, its volumes kept.
         Stopped => "stopped",
         /// `compose up` failed, perhaps after some services started; the
@@ -48,10 +50,13 @@ states!(
 
 impl ContainerState {
     /// Whether the project may hold containers that run, as a failed `up`
-    /// may leave some: a lease that keeps the workspace and ends with its
-    /// acquirer.
+    /// or an unfinished stop may leave some: a lease that keeps the
+    /// workspace and ends with its acquirer.
     pub fn active(self) -> bool {
-        matches!(self, Self::Starting | Self::Running | Self::Failed)
+        matches!(
+            self,
+            Self::Starting | Self::Running | Self::Stopping | Self::Failed
+        )
     }
 }
 

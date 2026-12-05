@@ -309,18 +309,34 @@ impl Leases {
         {
             return Ok(false);
         }
-        let mut recorded =
-            recorded.with_context(|| format!("{} has no containers", workspace.name))?;
+        let recorded = recorded.with_context(|| format!("{} has no containers", workspace.name))?;
         if recorded.project.state == ContainerState::Stopped {
             return Ok(false);
         }
-        let compose = (self.compose(&recorded.project, Some(&workspace.path))).await?;
+        let released = |recorded: &mut Recorded| {
+            recorded.project.acquirer = Acquirer::User;
+            recorded.for_agent = false;
+        };
+        (self.stop_project(recorded, &workspace.path, released)).await?;
+        Ok(true)
+    }
+
+    /// Stop the project `recorded` in `worktree`, recording it stopping
+    /// before `compose stop` runs and stopped, as `stopped` leaves it, once
+    /// it finished.
+    async fn stop_project(
+        &self,
+        mut recorded: Recorded,
+        worktree: &Path,
+        stopped: impl FnOnce(&mut Recorded),
+    ) -> Result<()> {
+        recorded.project.state = ContainerState::Stopping;
+        let compose = self.compose(&recorded.project, Some(worktree)).await?;
+        (self.record_containers(&recorded, records::record_stopping)).await?;
         compose.stop().await?;
         recorded.project.state = ContainerState::Stopped;
-        recorded.project.acquirer = Acquirer::User;
-        recorded.for_agent = false;
-        (self.record_containers(&recorded, records::record_released)).await?;
-        Ok(true)
+        stopped(&mut recorded);
+        (self.record_containers(&recorded, records::record_stopped)).await
     }
 
     /// Take the project of `workspace` down with its volumes: with its file
@@ -363,13 +379,7 @@ impl Leases {
                 .repository
                 .worktree
                 .path;
-            self.compose(&recorded.project, Some(&worktree))
-                .await?
-                .stop()
-                .await?;
-            let id = workspace.clone();
-            let record = move |tx: &Write<'_>| records::record_failed_stopped(tx, &id);
-            self.store.write(record).await
+            self.stop_project(recorded, &worktree, |_| {}).await
         };
         if let Err(error) = stopped.await {
             log!("the failed containers of {workspace} were not stopped: {error:#}");
