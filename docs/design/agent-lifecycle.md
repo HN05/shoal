@@ -558,7 +558,7 @@ stop, lets the restart begin again. A restart whose wrapper finished before
 the previous daemon started the new wrapper gets one from the next.
 
 `crates/shoal-agents/specs/restarts.qnt` models these steps across daemon
-restarts.
+restarts, with the execution they act on and what the agent's stops save.
 
 Lists, status and `shoal restart --cancel` take only a restart not begun yet.
 
