@@ -75,14 +75,42 @@ async fn the_queue_admits_nothing_while_the_user_is_away() {
     assert!(!presence.borrow().away);
 }
 
+/// Record a launch `id` of the agent of `space`, waiting in the queue,
+/// whose launch plans `plan`.
+fn seed_launch(
+    db: &shoal_store::Write<'_>,
+    id: &str,
+    space: &SpaceId,
+    plan: serde_json::Value,
+) -> anyhow::Result<()> {
+    let launch = seeds::QueueEntry {
+        repository: Some("repo".into()),
+        space: Some(space.clone()),
+        ..seeds::QueueEntry::new(id, QueueKind::Launch, QueueState::Queued)
+    };
+    let entry = serde_json::json!({"name": id, "agent": "codex", "created_at": 0});
+    let record = serde_json::json!({"kind": "launch", "entry": entry, "plan": plan, "env": {}});
+    seeds::queue_entry_with(db, &launch, record)
+}
+
+/// Hold the queued launch `id` back until the space `blocker` is done.
+fn block(db: &shoal_store::Write<'_>, id: &str, blocker: &SpaceId) -> anyhow::Result<()> {
+    db.execute(
+        "INSERT INTO agent_queue_blockers(entry_id,kind,target) VALUES (?1,?2,?3)",
+        rusqlite::params![id, crate::state::BlockerKind::Space, blocker],
+    )?;
+    Ok(())
+}
+
 #[tokio::test]
-async fn a_space_has_something_to_do_while_its_agent_works_or_waits_to_be_restored() {
+async fn a_space_has_something_to_do_while_its_agent_works_waits_to_be_restored_or_to_start() {
     let (fixture, working, idle) = handing_over().await;
     let launching = fixture.workspace("launching").await;
-    let (idle_id, launching_id) = (idle.id.clone(), launching.id.clone());
+    let preparing = fixture.workspace("preparing").await;
+    let (idle_id, launching_id, preparing_id) =
+        (idle.id.clone(), launching.id.clone(), preparing.id.clone());
     (fixture.agents.store)
         .write(move |db| {
-            // A launch, whose agent never ran, has nothing to carry.
             let restore = seeds::QueueEntry {
                 repository: Some("repo".into()),
                 space: Some(idle_id.clone()),
@@ -91,21 +119,60 @@ async fn a_space_has_something_to_do_while_its_agent_works_or_waits_to_be_restor
             };
             let entry = serde_json::json!({"name": "restore", "agent": "codex", "created_at": 0, "seen_at": 99});
             seeds::queue_entry_with(db, &restore, serde_json::json!({"kind": "restore", "entry": entry, "env": {}}))?;
-            let launch = seeds::QueueEntry {
-                repository: Some("repo".into()),
-                space: Some(launching_id.clone()),
-                ..seeds::QueueEntry::new("launch", QueueKind::Launch, QueueState::Queued)
-            };
-            let entry = serde_json::json!({"name": "launch", "agent": "codex", "created_at": 0, "seen_at": 99});
-            seeds::queue_entry_with(db, &launch, serde_json::json!({"kind": "launch", "entry": entry, "plan": {"launch": {}}, "env": {}}))?;
-            Ok(())
+            seed_launch(db, "launch", &launching_id, serde_json::json!({"launch": {}}))?;
+            // Its space's preparation holds it back, which goes with it.
+            seed_launch(db, "prepared", &preparing_id, serde_json::json!({"launch": {}}))?;
+            crate::queue::blockers::wait_for_setup(db, &"prepared".into(), &preparing_id)
         })
         .await
         .unwrap();
     let spaces = (fixture.agents.spaces_to_hand_over(&*fixture.daemon))
         .await
         .unwrap();
-    assert_eq!(spaces, [working.id, idle.id].into());
+    assert_eq!(
+        spaces,
+        [working.id, idle.id, launching.id, preparing.id].into()
+    );
+}
+
+#[tokio::test]
+async fn a_launch_another_machine_cannot_queue_as_it_is_leaves_its_space_here() {
+    let (fixture, working, idle) = handing_over().await;
+    let (blocked, forked, here) = (
+        fixture.workspace("blocked").await,
+        fixture.workspace("forked").await,
+        fixture.workspace("here").await,
+    );
+    let ids = (
+        blocked.id.clone(),
+        forked.id.clone(),
+        here.id.clone(),
+        idle.id.clone(),
+    );
+    (fixture.agents.store)
+        .write(move |db| {
+            let (blocked, forked, here, idle) = &ids;
+            seed_launch(db, "blocked", blocked, serde_json::json!({"launch": {}}))?;
+            block(db, "blocked", idle)?;
+            seed_launch(
+                db,
+                "forked",
+                forked,
+                serde_json::json!({"launch": {"fork": "s1"}}),
+            )?;
+            seed_launch(
+                db,
+                "here",
+                here,
+                serde_json::json!({"launch": {"here": true}}),
+            )
+        })
+        .await
+        .unwrap();
+    let spaces = (fixture.agents.spaces_to_hand_over(&*fixture.daemon))
+        .await
+        .unwrap();
+    assert_eq!(spaces, [working.id].into());
 }
 
 #[tokio::test]

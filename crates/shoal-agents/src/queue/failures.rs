@@ -169,6 +169,29 @@ pub fn give(
     Ok(())
 }
 
+/// Why a waiting launch stands aside as its space's failed launch once the
+/// space leaves this machine.
+const LEFT: &str = "its space left this machine, where shoal resume queues it again";
+
+/// Set each launch that waits in the queue to start the agent of `space`,
+/// which leaves this machine, aside as that space's failed launch: no boot
+/// here starts it, and `shoal resume` queues it again if the space stays.
+fn set_waiting_aside(tx: &Write<'_>, space: &SpaceId) -> Result<FollowUps> {
+    let waiting: Vec<QueueEntryId> = tx
+        .prepare("SELECT id FROM agent_queue WHERE space_id=?1 AND kind=?2 AND state=?3")?
+        .query_map(
+            params![space, QueueKind::Launch, QueueState::Queued],
+            |row| row.get(0),
+        )?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut follow_ups = FollowUps::default();
+    for id in waiting {
+        let (_, ended) = end_launch(tx, &id, QueueState::Queued, LEFT)?;
+        follow_ups = follow_ups.and(ended);
+    }
+    Ok(follow_ups)
+}
+
 /// Drop the failed launch of `space`, which a new launch there replaces.
 pub fn replace(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
     tx.execute("DELETE FROM failed_launches WHERE space_id=?1", [space])?;
@@ -407,6 +430,16 @@ impl Agents {
         (entries.into_iter())
             .find(|entry| entry.id == *id)
             .context("the restored launch left the queue at once")
+    }
+
+    /// Set the launches waiting to start the agent of `space`, which leaves
+    /// this machine, aside as its failed launch, as [`set_waiting_aside`]
+    /// says.
+    pub async fn set_launch_aside(&self, space: &SpaceId) -> Result<()> {
+        let _gate = self.claim_admission().await?;
+        let space = space.clone();
+        let set_aside = move |tx: &Write<'_>| Ok(((), set_waiting_aside(tx, &space)?));
+        self.write_saved(set_aside).await
     }
 
     /// The failed launch of the space `space`, if it has one.
