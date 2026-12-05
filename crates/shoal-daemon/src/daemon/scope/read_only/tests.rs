@@ -3,7 +3,8 @@ use crate::daemon::{
     test_support::{manager, repository, workspace_below},
 };
 use crate::protocol::{
-    AgentMethod, MergingMethod, Operation, ReviewMethod, SpaceMethod, ThreadMethod,
+    AgentMethod, MergingMethod, Operation, RepositoryMethod, ReviewMethod, SpaceMethod,
+    ThreadMethod,
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::reviews::ReviewId;
@@ -149,4 +150,32 @@ async fn a_review_or_answer_runs_scope_writes_only_its_own() {
     // An answer run posts, which coordination keeps to its thread.
     let answer = [false, true, false, false, false];
     assert_eq!(allowed, [review, answer].concat());
+}
+
+/// Every scope lists the repositories it sees, as `shoal repo ls` does,
+/// however little else it may do.
+#[tokio::test]
+async fn every_scope_lists_repositories() {
+    let (root, manager) = manager().await;
+    let path = repository(root.path(), "repo");
+    let repository = manager
+        .repositories
+        .register(path.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&repository.id, "listing".into(), None, None, None)
+        .await
+        .unwrap();
+    let accesses = [
+        Access::ReadOnly,
+        Access::Review(ReviewId(1)),
+        Access::Answer(1),
+    ];
+    for access in accesses {
+        let token = (manager.operations).issue(&caller(&workspace.id, access));
+        let mut listing = Operation::Repository(RepositoryMethod::RepositoryListing);
+        let authorized = authorize(&manager, Some(&token), &mut listing).await;
+        assert!(authorized.is_ok(), "{access:?}: {authorized:?}");
+    }
 }
