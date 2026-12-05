@@ -27,16 +27,19 @@ fn project(id: &SpaceId) -> Recorded {
 fn each_space_is_kept_by_its_own_leases_and_containers_that_may_run() -> Result<()> {
     let mut db = populated_database_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
-    let [leasing, starting, released] = ["owner-0", "owner-1", "owner-2"].map(SpaceId::from);
+    let [leasing, starting, stopping, released] =
+        ["owner-0", "owner-1", "owner-2", "owner-3"].map(SpaceId::from);
     db.execute(
         "DELETE FROM resource_leases WHERE workspace_id<>?1",
         [&leasing],
     )?;
     record_starting(db, &project(&starting))?;
+    record_starting(db, &project(&stopping))?;
+    record_stopping(db, &project(&stopping))?;
     record_starting(db, &project(&released))?;
     record_stopping(db, &project(&released))?;
     record_stopped(db, &project(&released))?;
-    let held = held_among(db, &Among::new([&leasing, &starting, &released]))?;
+    let held = held_among(db, &Among::new([&leasing, &starting, &stopping, &released]))?;
     let of = |id: &SpaceId| held.get(id).copied().unwrap_or_default();
     let permits = HeldLeases {
         permits: true,
@@ -48,6 +51,8 @@ fn each_space_is_kept_by_its_own_leases_and_containers_that_may_run() -> Result<
     };
     assert_eq!(of(&leasing), permits);
     assert_eq!(of(&starting), containers);
+    // A stop a restart cut off may have left services running.
+    assert_eq!(of(&stopping), containers);
     assert_eq!(of(&released), HeldLeases::default());
     Ok(())
 }
