@@ -12,6 +12,11 @@ fn space(id: &str, name: &str) -> SpaceSummary {
         .unwrap()
 }
 
+/// Record that `member` claims the space `id`.
+fn claim(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
+    super::super::space_claims::claim(tx, member, id, UnixTime::from_seconds(1))
+}
+
 fn report(db: &mut Connection, member: &str, report: Report) -> Vec<Conflict> {
     let tx = shoal_store::test_support::write(db).unwrap();
     let conflicts = apply(&tx, &MemberId::from(member.to_owned()), report).unwrap();

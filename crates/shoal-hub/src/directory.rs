@@ -25,20 +25,22 @@ mod records;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use records::seed_listed;
 mod repositories;
+mod space_claims;
 mod stored;
 pub(crate) mod takeovers;
 mod tickets;
 
 pub(super) use records::{forget, listed_spaces, listed_under, owner};
 
-/// Record that `member` claims the space `id`, as for an import or a
-/// pooled start it recorded.
+/// Record that `member` claims the space `id` from `now`, as for a pooled
+/// start granted to it.
 pub(crate) fn claim_space(
     tx: &shoal_store::Write<'_>,
     member: &MemberId,
     id: &SpaceId,
+    now: UnixTime,
 ) -> Result<()> {
-    records::claim(tx, member, id)
+    space_claims::claim(tx, member, id, now)
 }
 
 /// Drop `member`'s claim of the space `id`, which it will not record.
@@ -47,17 +49,20 @@ pub(crate) fn release_space_claim(
     member: &MemberId,
     id: &SpaceId,
 ) -> Result<()> {
-    records::take_claim(tx, id, member).map(drop)
+    space_claims::take_claim(tx, id, member).map(drop)
 }
 
 /// Keep `number` for the pooled space `id`, which `member` claimed and
-/// recorded, until `member` lists the space.
+/// recorded by `now`, until `member` lists the space. The claim its grant
+/// took counts from `now`, since `member` may have recorded the space after
+/// it wrote a report the hub has yet to take.
 pub(crate) fn keep_number_for_claim(
     tx: &shoal_store::Write<'_>,
     member: &MemberId,
-    id: &SpaceId,
-    number: SpaceNumber,
+    (id, number): (&SpaceId, SpaceNumber),
+    now: UnixTime,
 ) -> Result<()> {
+    space_claims::refresh(tx, member, id, now)?;
     numbers::keep_for_pooled_claim(tx, member, id, number)
 }
 
@@ -187,7 +192,7 @@ impl Hub {
                         FollowUps::default()
                     }
                 };
-                records::claim(tx, &member, &id)?;
+                space_claims::claim(tx, &member, &id, UnixTime::now())?;
                 Ok((numbers::keep_for_claim(tx, &member, &id)?, follow_ups))
             })
             .await?;

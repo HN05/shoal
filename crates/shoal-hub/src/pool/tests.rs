@@ -47,7 +47,7 @@ fn a_former_caller_has_nothing_of_the_start_to_run_again() {
     put(&tx, &member("laptop"), &task(), at(10)).unwrap();
     let claimed = claim(&tx, &task().space, &member("server"), at(20)).unwrap();
     claims::claim(&tx, &claimed.unwrap().space).unwrap();
-    confirm(&tx, &task().space, &member("server"), true).unwrap();
+    confirm(&tx, (&task().space, &member("server")), true, at(1)).unwrap();
     assert!(
         entries(&tx).unwrap().is_empty(),
         "the claimer records it now"
@@ -82,7 +82,7 @@ fn a_grant_a_crash_left_unrecorded_is_recorded_on_restart() {
         decide::record(claimed, Some(PooledStart::Queued)),
         Record::Recorded
     );
-    confirm(&tx, &task().space, &member("server"), true).unwrap();
+    confirm(&tx, (&task().space, &member("server")), true, at(1)).unwrap();
     assert!(entries(&tx).unwrap().is_empty());
 }
 

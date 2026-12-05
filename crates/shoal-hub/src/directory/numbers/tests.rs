@@ -131,7 +131,7 @@ fn a_claimed_space_keeps_its_number_on_the_machine_that_claims_it() {
     report(&mut db, "laptop", vec![space("a", 2)]);
     let (desk, id) = (MemberId::from("desk".to_owned()), SpaceId::from("a"));
     let tx = shoal_store::test_support::write(&mut db).unwrap();
-    super::super::records::claim(&tx, &desk, &id).unwrap();
+    super::super::space_claims::claim(&tx, &desk, &id, crate::time::UnixTime::EPOCH).unwrap();
     assert_eq!(keep_for_claim(&tx, &desk, &id).unwrap(), Some(2.into()));
     // The machine it moves from may end it before the claiming machine
     // reports it, which leaves the number to the claiming machine.
