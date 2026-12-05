@@ -60,12 +60,15 @@ def bump(manifest, lock, requested, occupied):
 
 
 # The commit statuses of main's required checks, named as ci.yml's jobs post them.
+# A tested commit whose ci.yml predates a check, as a resumed older tag's can,
+# requires only the checks its own workflow defines (required_checks).
 REQUIRED_CHECKS = ("ci / rust (fmt, clippy, test) (push)",
                    "ci / scripts (checks, script tests) (push)",
                    "ci / crates (each crate alone on musl, musl tests) (push)",
                    "ci / macos (build, tests of macOS code) (push)")
 # Release version commits start with this subject, and ci.yml runs no checks on them.
 VERSION_COMMIT = "chore: prepare release v"
+CI_WORKFLOW = ".forgejo/workflows/ci.yml"
 CI_POLL_SECONDS = 30
 # Longer than main's CI takes with a runner free; a missing runner fails the release instead.
 CI_WAIT_SECONDS = 3600
@@ -74,7 +77,7 @@ CI_WAIT_SECONDS = 3600
 def validate(commit):
     """Accept a release tree on *commit*; return the main commit whose CI vouches for it."""
     tested = tested_commit(commit)
-    await_passed_ci(tested)
+    await_passed_ci(tested, required_checks(git("show", f"{tested}:{CI_WORKFLOW}")))
     check_only_versions_changed(tested)
     check_versions_build()
     return tested
@@ -104,19 +107,32 @@ def tested_commit(commit):
     return commit
 
 
-def await_passed_ci(commit):
-    """Wait while a required check on *commit* is pending; fail unless each passed in time."""
+def check_label(check):
+    """The label a required check's job takes from the gate's output, such as
+    `fmt, clippy, test` for `ci / rust (fmt, clippy, test) (push)`."""
+    return re.fullmatch(r"ci / \S+ [(](.*)[)] [(]push[)]", check)[1]
+
+
+def required_checks(workflow):
+    """The required checks that *workflow*, a commit's ci.yml, posts: those whose
+    label its gate outputs."""
+    return tuple(check for check in REQUIRED_CHECKS
+                 if re.search(rf"^ +\w+: {re.escape(check_label(check))}$", workflow, re.M))
+
+
+def await_passed_ci(commit, required):
+    """Wait while a check of *required* on *commit* is pending; fail unless each passed in time."""
     deadline = time.monotonic() + CI_WAIT_SECONDS
     while True:
         # Every push to main runs CI, but ci.yml posts these checks only once
         # its gate has finished, so a missing one is still to come.
         states = {check: state for check, state in ci_states(commit).items()
-                  if check in REQUIRED_CHECKS}
+                  if check in required}
         failed = [f"{check} is {state}" for check, state in states.items()
                   if state not in ("success", "pending")]
         if failed:
             raise ValueError(f"main commit {commit} has not passed CI: {'; '.join(failed)}")
-        waiting = [f"{check} is {states.get(check, 'missing')}" for check in REQUIRED_CHECKS
+        waiting = [f"{check} is {states.get(check, 'missing')}" for check in required
                    if states.get(check) != "success"]
         if not waiting:
             return

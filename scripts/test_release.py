@@ -226,17 +226,34 @@ class ReleaseTests(unittest.TestCase):
         return {name: "success" for name in cls.CONTEXTS if name != "gate"}
 
     def test_validation_reads_main_ci_from_the_forge_and_checks_the_build(self):
+        workflow = (release.ROOT / release.CI_WORKFLOW).read_text()
         with patch.dict(release.os.environ, {"RELEASE_REPOSITORY": "HN05/shoal"}), \
                 patch.object(release, "tested_commit", return_value="m" * 40), \
+                patch.object(release, "git", return_value=workflow) as git, \
                 patch.object(release, "forge",
                              return_value=self.statuses(**self.all_passed())) as forge, \
                 patch.object(release, "check_only_versions_changed") as versions_only, \
                 patch.object(release, "run") as run:
             self.assertEqual(release.validate("r" * 40), "m" * 40)
+        git.assert_called_once_with("show", f"{'m' * 40}:{release.CI_WORKFLOW}")
         forge.assert_called_once_with(f"/repos/HN05/shoal/commits/{'m' * 40}/status")
         versions_only.assert_called_once_with("m" * 40)
         self.assertEqual([c.args[1:3] for c in run.call_args_list],
                          [("fmt", "--all"), ("CARGO_BUILD_WARNINGS=deny", "cargo")])
+
+    def test_the_current_workflow_posts_every_required_check(self):
+        workflow = (release.ROOT / release.CI_WORKFLOW).read_text()
+        self.assertEqual(release.required_checks(workflow), release.REQUIRED_CHECKS)
+
+    def test_an_older_workflow_requires_only_the_checks_it_posts(self):
+        workflow = (release.ROOT / release.CI_WORKFLOW).read_text()
+        older = workflow.replace(f"      macos_checks: {release.check_label(self.CONTEXTS['macos'])}\n", "")
+        self.assertNotEqual(older, workflow)
+        self.assertEqual(release.required_checks(older),
+                         tuple(check for check in release.REQUIRED_CHECKS if check != self.CONTEXTS["macos"]))
+        with patch.object(release, "forge", return_value=self.statuses(rust="success", scripts="success",
+                                                                       crates="success")):
+            release.await_passed_ci("m" * 40, release.required_checks(older))
 
     def test_ci_status_waits_while_a_check_is_pending_or_not_posted(self):
         with patch.object(release, "forge", side_effect=[
@@ -244,7 +261,7 @@ class ReleaseTests(unittest.TestCase):
                     self.statuses(rust="pending", gate="success"),
                     self.statuses(**self.all_passed(), gate="success")]) as forge, \
                 patch.object(release.time, "sleep") as sleep:
-            release.await_passed_ci("m" * 40)
+            release.await_passed_ci("m" * 40, release.REQUIRED_CHECKS)
         self.assertEqual(forge.call_count, 3)
         self.assertEqual(sleep.call_count, 2)
 
@@ -255,7 +272,7 @@ class ReleaseTests(unittest.TestCase):
                 patch.object(release.time, "monotonic", side_effect=lambda: next(clock)), \
                 patch.object(release.time, "sleep"), \
                 self.assertRaises(ValueError) as refused:
-            release.await_passed_ci("m" * 40)
+            release.await_passed_ci("m" * 40, release.REQUIRED_CHECKS)
         self.assertEqual(forge.call_count, 2)
         self.assertIn(f"{self.CONTEXTS['crates']} is missing", str(refused.exception))
 
@@ -264,7 +281,7 @@ class ReleaseTests(unittest.TestCase):
                           return_value=self.statuses(rust="pending", crates="failure")), \
                 patch.object(release.time, "sleep") as sleep, \
                 self.assertRaises(ValueError) as refused:
-            release.await_passed_ci("m" * 40)
+            release.await_passed_ci("m" * 40, release.REQUIRED_CHECKS)
         self.assertIn("m" * 40, str(refused.exception))
         self.assertIn(f"{self.CONTEXTS['crates']} is failure", str(refused.exception))
         sleep.assert_not_called()
