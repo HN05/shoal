@@ -1,9 +1,9 @@
 //! Reads of the log's entries in sequence order, from the rows of its tail
 //! and the blocks of its older history alike.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params_from_iter, types::Value};
 
-use super::{Body, Entry, Header, Query, Sequence, blocks, bodies};
+use super::{Body, Entry, Header, Order, Query, Sequence, blocks, bodies};
 
 /// An entry a read found, with its body as the log keeps it.
 pub(super) struct Found {
@@ -90,8 +90,8 @@ pub(super) enum Columns {
 
 /// The entries `query` returns, from the rows and the blocks, the bodies
 /// only when `columns` selects them. The blocks come in the order of their
-/// first entries, so the read stops at the first block that starts after
-/// the last entry its page keeps.
+/// entries, so the read stops at the first block whose entries all come
+/// after the last its page keeps.
 fn found(db: &Connection, query: &Query, columns: Columns) -> Result<Vec<Found>> {
     let page = Page::new(query, columns, rows(db, query, columns)?);
     page.fill(blocks::starts(db, query)?, |start| {
@@ -100,10 +100,10 @@ fn found(db: &Connection, query: &Query, columns: Columns) -> Result<Vec<Found>>
     })
 }
 
-/// The first entries of a read, in sequence order, as it gathers them from
-/// rows and blocks.
+/// The first entries of a read, in its order, as it gathers them from rows
+/// and blocks.
 pub(super) struct Page {
-    after: Sequence,
+    query: Query,
     limit: usize,
     columns: Columns,
     entries: Vec<Found>,
@@ -114,7 +114,7 @@ impl Page {
     /// entries rows keep.
     pub(super) fn new(query: &Query, columns: Columns, rows: Vec<Found>) -> Self {
         Self {
-            after: query.after,
+            query: query.clone(),
             limit: query.limit as usize,
             columns,
             entries: rows,
@@ -123,14 +123,14 @@ impl Page {
 
     /// The page's entries once it takes those of the blocks that start at
     /// `starts`, in their order, each of which `load` reads. It stops at
-    /// the first block that starts after its last entry.
+    /// the first block whose entries all come after its last.
     pub(super) fn fill(
         mut self,
         starts: Vec<blocks::Start>,
         mut load: impl FnMut(&blocks::Start) -> Result<Vec<Found>>,
     ) -> Result<Vec<Found>> {
         for start in starts {
-            if self.ends_before(start.first) {
+            if self.ends_before(start.nearest) {
                 break;
             }
             self.add(load(&start)?.into_iter());
@@ -138,60 +138,110 @@ impl Page {
         Ok(self.entries)
     }
 
-    /// Whether the page is full of entries before `first`, so that no
-    /// entry from there on joins it.
-    fn ends_before(&self, first: Sequence) -> bool {
+    /// Whether the page is full of entries that come before `nearest` in
+    /// its order, so that no entry from there on joins it.
+    fn ends_before(&self, nearest: Sequence) -> bool {
         self.entries.len() >= self.limit
-            && (self.entries.last()).is_none_or(|last| last.header.sequence < first)
+            && (self.entries.last()).is_none_or(|last| match self.query.order {
+                Order::OldestFirst => last.header.sequence < nearest,
+                Order::NewestFirst => last.header.sequence > nearest,
+            })
     }
 
-    /// Take those of `found` that come after the read's cursor, keeping the
-    /// first entries up to the limit.
+    /// Take those of `found` that the read returns, keeping the first
+    /// entries in its order up to the limit.
     fn add(&mut self, found: impl Iterator<Item = Found>) {
-        let after = found.filter(|found| found.header.sequence > self.after);
-        self.entries.extend(after.map(|found| match self.columns {
-            Columns::Headers => Found {
-                body: None,
-                ..found
-            },
-            Columns::Bodies => found,
-        }));
-        self.entries.sort_by_key(|found| found.header.sequence);
+        let admitted = found.filter(|found| self.query.admits(&found.header));
+        let admitted: Vec<_> = admitted
+            .map(|found| match self.columns {
+                Columns::Headers => Found {
+                    body: None,
+                    ..found
+                },
+                Columns::Bodies => found,
+            })
+            .collect();
+        self.entries.extend(admitted);
+        match self.query.order {
+            Order::OldestFirst => self.entries.sort_by_key(|found| found.header.sequence),
+            Order::NewestFirst => {
+                (self.entries).sort_by_key(|found| std::cmp::Reverse(found.header.sequence))
+            }
+        }
         self.entries.truncate(self.limit);
     }
 }
 
 /// The first entries `query` returns of those rows keep.
 fn rows(db: &Connection, query: &Query, columns: Columns) -> Result<Vec<Found>> {
-    let mut statement = db.prepare_cached(&select_sql(query, columns))?;
-    let rows = statement.query_map(
-        params![query.after, query.space, query.class, query.limit],
-        found_row,
-    )?;
+    let (sql, values) = select_sql(query, columns);
+    let mut statement = db.prepare_cached(&sql)?;
+    let rows = statement.query_map(params_from_iter(values), found_row)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The SQL of [`rows`], which binds `query`'s fields in their order.
-pub(super) fn select_sql(query: &Query, columns: Columns) -> String {
+/// The SQL of [`rows`], with the values it binds.
+pub(super) fn select_sql(query: &Query, columns: Columns) -> (String, Vec<Value>) {
     let body = match columns {
         Columns::Headers => "NULL",
         Columns::Bodies => "body",
     };
-    // A space's entries read by its index, one class's by theirs, and the
-    // others in sequence order.
-    let space = match query.space {
-        Some(_) => "space=?2",
-        None => "?2 IS NULL",
+    let mut filter = Filter::default();
+    filter.add("sequence>?", query.after.get());
+    if let Some(before) = query.before {
+        filter.add("sequence<?", before.get());
+    }
+    filter.matching(
+        query,
+        "space=?",
+        "class=?",
+        "kind IN (SELECT value FROM json_each(?))",
+    );
+    if let Some(since) = query.since {
+        filter.add("at>=?", since.seconds());
+    }
+    if let Some(until) = query.until {
+        filter.add("at<?", until.seconds());
+    }
+    let order = match query.order {
+        Order::OldestFirst => "sequence",
+        Order::NewestFirst => "sequence DESC",
     };
-    let class = match query.class {
-        Some(_) => "class=?3",
-        None => "?3 IS NULL",
-    };
-    format!(
-        "SELECT {HEADER_COLUMNS},{body} FROM log
-            WHERE {space} AND {class} AND sequence>?1
-            ORDER BY sequence LIMIT ?4"
-    )
+    filter.values.push(Value::Integer(query.limit.into()));
+    let sql = format!(
+        "SELECT {HEADER_COLUMNS},{body} FROM log WHERE {} ORDER BY {order} LIMIT ?",
+        filter.conditions.join(" AND ")
+    );
+    (sql, filter.values)
+}
+
+/// The conditions of a read's SQL, each with the value it binds.
+#[derive(Default)]
+pub(super) struct Filter {
+    pub conditions: Vec<String>,
+    pub values: Vec<Value>,
+}
+
+impl Filter {
+    /// Add `condition`, which binds `value` at its one `?`.
+    pub(super) fn add(&mut self, condition: &str, value: impl Into<Value>) {
+        self.conditions.push(condition.to_owned());
+        self.values.push(value.into());
+    }
+
+    /// Add the conditions on the space, class and kinds `query` names,
+    /// as `space`, `class` and `kinds` state them.
+    pub(super) fn matching(&mut self, query: &Query, space: &str, class: &str, kinds: &str) {
+        if let Some(id) = &query.space {
+            self.add(space, id.as_str().to_owned());
+        }
+        if let Some(named) = query.class {
+            self.add(class, named.as_str().to_owned());
+        }
+        if let Some(named) = &query.kinds {
+            self.add(kinds, serde_json::Value::from(named.clone()).to_string());
+        }
+    }
 }
 
 /// The columns of a row's header, which [`header`] reads, in its order.

@@ -141,4 +141,50 @@ fn a_value_rename_changes_the_value_and_the_items_that_match() -> Result<()> {
     Ok(())
 }
 
+/// A rename of a field of the change log's journal entries.
+const LOG_EDITS: &[FieldEdit] = &[FieldEdit::rename(
+    super::LOG,
+    "journal",
+    &["agent", "mode"],
+    "launched_as",
+)];
+
+#[test]
+fn an_edit_of_the_change_log_renames_the_field_of_its_class_s_bodies() -> Result<()> {
+    let mut db = crate::test_support::migrated()?;
+    let tx = crate::test_support::write(&mut db)?;
+    let bodies = [
+        ("agent_started", json!({"agent": {"mode": "worker"}})),
+        ("renamed", json!({"name": "fix"})),
+    ];
+    for (kind, value) in &bodies {
+        let entry = crate::log::NewEntry {
+            at: shoal_protocol::time::UnixTime::from_seconds(1),
+            space: None,
+            thread: None,
+            change: crate::log::Change::Journal { kind, value },
+        };
+        crate::log::append(&tx, &entry)?;
+    }
+    tx.commit()?;
+
+    super::edit(&db, LOG_EDITS)?;
+
+    let all = crate::log::Query::after(crate::log::Sequence::START, 10);
+    let read: Vec<Value> = (crate::log::entries(&db, &all)?.into_iter())
+        .map(|entry| entry.body.map(|body| body.json()).transpose())
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
+        .flatten()
+        .collect();
+    assert_eq!(
+        read,
+        [
+            json!({"agent": {"launched_as": "worker"}}),
+            json!({"name": "fix"}),
+        ]
+    );
+    Ok(())
+}
+
 mod properties;

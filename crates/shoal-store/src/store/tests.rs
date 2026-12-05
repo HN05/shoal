@@ -170,7 +170,10 @@ pub(super) fn append_event(tx: &Write<'_>, text: &str) -> Result<Sequence> {
         at: shoal_protocol::time::UnixTime::from_seconds(1),
         space: None,
         thread: None,
-        change: crate::log::Change::Journal(&value),
+        change: crate::log::Change::Journal {
+            kind: "renamed",
+            value: &value,
+        },
     };
     crate::log::append(tx, &entry)
 }

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serializer};
 
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 
 use super::*;
 use crate::{
@@ -33,17 +33,15 @@ fn journal<'a>(space: Option<&'a SpaceId>, value: &'a Record) -> NewEntry<'a, Re
         at: at(1),
         space,
         thread: None,
-        change: Change::Journal(value),
+        change: Change::Journal {
+            kind: "renamed",
+            value,
+        },
     }
 }
 
 fn after(sequence: i64) -> Query {
-    Query {
-        after: Sequence::new(sequence),
-        space: None,
-        class: None,
-        limit: 100,
-    }
+    Query::after(Sequence::new(sequence), 100)
 }
 
 /// The sequence numbers of `entries`.
@@ -118,7 +116,7 @@ fn entries_read_back_in_order_with_their_headers_and_bodies() -> Result<()> {
     assert_eq!(entries[2].header.class, EntryClass::Journal);
     assert_eq!(
         (&entries[2].header.kind, &entries[2].header.key),
-        (&None, &None)
+        (&Some("renamed".to_owned()), &None)
     );
     assert_eq!(entries[2].body.as_ref().unwrap().decode::<Record>()?, event);
     Ok(())
@@ -158,12 +156,11 @@ fn a_read_returns_the_first_entries_after_its_sequence_of_its_space_and_class() 
 
 /// How SQLite plans the read of `query`.
 fn plan(db: &Connection, query: &Query) -> Result<String> {
-    let sql = format!("EXPLAIN QUERY PLAN {}", select_sql(query, Columns::Bodies));
-    let mut statement = db.prepare(&sql)?;
-    let steps = statement.query_map(
-        params![query.after, query.space, query.class, query.limit],
-        |row| row.get::<_, String>(3),
-    )?;
+    let (sql, values) = select_sql(query, Columns::Bodies);
+    let mut statement = db.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
+    let steps = statement.query_map(rusqlite::params_from_iter(values), |row| {
+        row.get::<_, String>(3)
+    })?;
     Ok(steps.collect::<rusqlite::Result<Vec<_>>>()?.join("\n"))
 }
 
@@ -280,7 +277,10 @@ fn a_body_that_does_not_shrink_is_stored_raw() -> Result<()> {
         at: at(1),
         space: None,
         thread: None,
-        change: Change::Journal(&value),
+        change: Change::Journal {
+            kind: "renamed",
+            value: &value,
+        },
     };
     let sequence = append(&tx, &entry)?;
     tx.commit()?;
@@ -368,7 +368,10 @@ fn a_body_reads_as_json_with_its_bytes_as_numbers() -> Result<()> {
         at: at(1),
         space: None,
         thread: None,
-        change: Change::Journal(&value),
+        change: Change::Journal {
+            kind: "renamed",
+            value: &value,
+        },
     };
     append(&tx, &entry)?;
     tx.commit()?;

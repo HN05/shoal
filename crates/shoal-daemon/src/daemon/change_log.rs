@@ -18,10 +18,9 @@ impl Manager {
             None => None,
         };
         let query = log::Query {
-            after: query.after,
             space,
             class: query.class,
-            limit: query.limit.min(LARGEST_PAGE),
+            ..log::Query::after(query.after, query.limit.min(LARGEST_PAGE))
         };
         let read = (self.store).read_log(move |db| log::entries(db, &query));
         read.await?.into_iter().map(entry).collect()

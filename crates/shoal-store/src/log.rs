@@ -12,6 +12,7 @@ use shoal_protocol::time::UnixTime;
 pub use pack::pack;
 pub use read::{entries, entry, headers, last_sequence};
 pub use remove::remove;
+pub(crate) use rewrite::rewrite;
 pub use shoal_protocol::change_log::{EntryClass, Sequence};
 
 use crate::Write;
@@ -24,6 +25,7 @@ mod json;
 mod pack;
 mod read;
 mod remove;
+mod rewrite;
 
 /// How long the log keeps each entry as it was appended, one row each: a
 /// reader that resumes within it reads the rows, and older history is
@@ -43,7 +45,11 @@ pub enum Change<'a, T> {
         kind: &'a str,
         key: &'a str,
     },
-    Journal(&'a T),
+    /// An event of the journal, of the kind its body records.
+    Journal {
+        kind: &'a str,
+        value: &'a T,
+    },
     Edit(&'a T),
 }
 
@@ -51,22 +57,25 @@ impl<T> Change<'_, T> {
     fn class(&self) -> EntryClass {
         match self {
             Self::Put { .. } | Self::Remove { .. } => EntryClass::State,
-            Self::Journal(_) => EntryClass::Journal,
+            Self::Journal { .. } => EntryClass::Journal,
             Self::Edit(_) => EntryClass::Edit,
         }
     }
 
-    /// The kind and key of the record a state entry changes.
+    /// The entry's kind, and the key of the record a state entry changes.
     fn record(&self) -> (Option<&str>, Option<&str>) {
         match self {
             Self::Put { kind, key, .. } | Self::Remove { kind, key } => (Some(kind), Some(key)),
-            Self::Journal(_) | Self::Edit(_) => (None, None),
+            Self::Journal { kind, .. } => (Some(kind), None),
+            Self::Edit(_) => (None, None),
         }
     }
 
     fn value(&self) -> Option<&T> {
         match self {
-            Self::Put { value, .. } | Self::Journal(value) | Self::Edit(value) => Some(value),
+            Self::Put { value, .. } | Self::Journal { value, .. } | Self::Edit(value) => {
+                Some(value)
+            }
             Self::Remove { .. } => None,
         }
     }
@@ -148,14 +157,71 @@ impl Body {
     }
 }
 
-/// Which entries a read returns: the first `limit` after `after`, of the
-/// space and class it names, oldest first.
+/// Which entries a read returns: the first `limit` in its order between
+/// `after` and `before`, of the space, class, kinds and times it names.
 #[derive(Debug, Clone)]
 pub struct Query {
     pub after: Sequence,
+    /// The entry the read ends before; none reads to the last.
+    pub before: Option<Sequence>,
     pub space: Option<SpaceId>,
     pub class: Option<EntryClass>,
+    /// The kinds of the entries it returns; none returns every kind, and
+    /// entries without one.
+    pub kinds: Option<Vec<String>>,
+    /// The earliest time an entry it returns was appended at.
+    pub since: Option<UnixTime>,
+    /// The time the entries it returns were appended before.
+    pub until: Option<UnixTime>,
+    pub order: Order,
     pub limit: u32,
+}
+
+impl Query {
+    /// The first `limit` entries after `after`, of every space, class, kind
+    /// and time, oldest first.
+    pub fn after(after: Sequence, limit: u32) -> Self {
+        Self {
+            after,
+            before: None,
+            space: None,
+            class: None,
+            kinds: None,
+            since: None,
+            until: None,
+            order: Order::OldestFirst,
+            limit,
+        }
+    }
+
+    /// The newest `limit` entries, of every space, class, kind and time,
+    /// newest first.
+    pub fn newest(limit: u32) -> Self {
+        Self {
+            order: Order::NewestFirst,
+            ..Self::after(Sequence::START, limit)
+        }
+    }
+
+    /// Whether the read returns an entry with `header`, by what its header
+    /// holds beyond the space and class of a block.
+    fn admits(&self, header: &Header) -> bool {
+        let kind = header.kind.as_deref();
+        header.sequence > self.after
+            && self.before.is_none_or(|before| header.sequence < before)
+            && (self.kinds.as_ref())
+                .is_none_or(|kinds| kind.is_some_and(|kind| kinds.iter().any(|k| k == kind)))
+            && self.since.is_none_or(|since| header.at >= since)
+            && self.until.is_none_or(|until| header.at < until)
+    }
+}
+
+/// The order in which a read returns entries, and so which of them its
+/// limit keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Order {
+    OldestFirst,
+    NewestFirst,
 }
 
 #[cfg(test)]

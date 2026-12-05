@@ -5,6 +5,7 @@ use anyhow::{Context, Result, bail};
 use rusqlite::Connection;
 use rusqlite::functions::FunctionFlags;
 use serde_json::{Map, Value};
+use shoal_protocol::change_log::EntryClass;
 
 /// The SQL function that returns a record with an edit made, or null when
 /// the edit leaves it as it is.
@@ -14,7 +15,12 @@ const EDITED: &str = "shoal_edited_record";
 /// array.
 pub const EACH: &str = "[]";
 
-/// A change to one field of the records that a column holds.
+/// The table whose records [`FieldEdit`]s of the change log name, with the
+/// class of its entries as their column, as `log.journal`.
+pub const LOG: &str = "log";
+
+/// A change to one field of the records that a column holds, or of the
+/// bodies of one class of the change log's entries.
 pub struct FieldEdit {
     pub table: &'static str,
     pub column: &'static str,
@@ -105,12 +111,18 @@ pub(super) fn edit(db: &Connection, edits: &'static [FieldEdit]) -> Result<()> {
 }
 
 /// Make `field` to every row whose record it changes, so that a trigger
-/// fires only for those.
+/// fires only for those, or to every body of the change log's class it
+/// names.
 fn edit_rows(db: &Connection, field: &'static FieldEdit) -> Result<()> {
+    if field.table == LOG {
+        let class: EntryClass = (serde_json::from_value(field.column.into()))
+            .with_context(|| format!("the change log has no class {}", field.column))?;
+        return crate::log::rewrite(db, class, |_, record| edited(record, field));
+    }
     let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
     db.create_scalar_function(EDITED, 1, flags, move |context| {
         let text: Option<String> = context.get(0)?;
-        let edited = text.map(|text| edited(&text, field)).transpose();
+        let edited = text.map(|text| edited_text(&text, field)).transpose();
         edited
             .map(Option::flatten)
             .map_err(|error| rusqlite::Error::UserFunctionError(format!("{error:#}").into()))
@@ -130,8 +142,14 @@ fn edit_rows(db: &Connection, field: &'static FieldEdit) -> Result<()> {
 
 /// The record `text` with `field` edited, or `None` where the record lacks
 /// the field.
-fn edited(text: &str, field: &FieldEdit) -> Result<Option<String>> {
-    let mut record: Value = serde_json::from_str(text).context("a record holds no JSON")?;
+fn edited_text(text: &str, field: &FieldEdit) -> Result<Option<String>> {
+    let record: Value = serde_json::from_str(text).context("a record holds no JSON")?;
+    Ok(edited(record, field)?.map(|record| record.to_string()))
+}
+
+/// `record` with `field` edited, or `None` where the record lacks the
+/// field.
+fn edited(mut record: Value, field: &FieldEdit) -> Result<Option<Value>> {
     let Some((name, parents)) = field.path.split_last() else {
         bail!("a field edit names no field");
     };
@@ -139,7 +157,7 @@ fn edited(text: &str, field: &FieldEdit) -> Result<Option<String>> {
     for object in holders(&mut record, parents) {
         changed |= field.change.make(object, name)?;
     }
-    Ok(changed.then(|| record.to_string()))
+    Ok(changed.then_some(record))
 }
 
 impl FieldChange {

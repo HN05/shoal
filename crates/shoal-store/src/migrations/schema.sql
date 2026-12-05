@@ -161,22 +161,6 @@ CREATE TABLE dictionaries (
     content BLOB NOT NULL CHECK(length(content) > 0)
 );
 
-CREATE TABLE log (
-    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-    at INTEGER NOT NULL,
-    class TEXT NOT NULL CHECK(class IN ('state','journal','edit')),
-    kind TEXT,
-    key TEXT,
-    space TEXT,
-    thread INTEGER CHECK(thread IS NULL OR space IS NOT NULL),
-    dictionary INTEGER REFERENCES dictionaries(id),
-    compressed INTEGER NOT NULL CHECK(compressed IN (0,1)),
-    body BLOB,
-    CHECK((class = 'state') = (kind IS NOT NULL AND key IS NOT NULL)),
-    CHECK(body IS NOT NULL OR class = 'state'),
-    CHECK(dictionary IS NULL OR compressed = 1)
-);
-
 CREATE TABLE "executions" (
     id TEXT PRIMARY KEY,
     space_id TEXT NOT NULL,
@@ -331,6 +315,30 @@ CREATE TABLE log_blocks (
     body BLOB NOT NULL CHECK(length(body) > 0)
 );
 
+CREATE TABLE "log" (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    class TEXT NOT NULL CHECK(class IN ('state','journal','edit')),
+    kind TEXT,
+    key TEXT,
+    space TEXT,
+    thread INTEGER CHECK(thread IS NULL OR space IS NOT NULL),
+    dictionary INTEGER REFERENCES dictionaries(id),
+    compressed INTEGER NOT NULL CHECK(compressed IN (0,1)),
+    body BLOB,
+    CHECK((class = 'state') = (key IS NOT NULL)),
+    CHECK(kind IS NOT NULL OR class <> 'state'),
+    CHECK(body IS NOT NULL OR class = 'state'),
+    CHECK(dictionary IS NULL OR compressed = 1)
+);
+
+CREATE TABLE log_block_kinds (
+    block INTEGER NOT NULL REFERENCES log_blocks(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    entries INTEGER NOT NULL CHECK(entries > 0),
+    PRIMARY KEY(block, kind)
+) WITHOUT ROWID;
+
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
 
 CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);
@@ -376,10 +384,6 @@ CREATE INDEX space_files_home ON space_files(repository_id, root_dir);
 
 CREATE INDEX space_files_parent ON space_files(parent_id);
 
-CREATE INDEX log_by_space ON log(space, sequence);
-
-CREATE INDEX log_by_age ON log(class, at);
-
 CREATE INDEX executions_space ON executions(space_id);
 
 CREATE UNIQUE INDEX threads_number ON threads(space_number, number);
@@ -411,11 +415,19 @@ CREATE INDEX repository_operations_ages ON repository_operations(created_at);
 
 CREATE INDEX moving_spaces_operation ON moving_spaces(operation_id);
 
-CREATE INDEX log_by_class ON log(class, sequence);
-
 CREATE INDEX log_blocks_by_space ON log_blocks(space, last_sequence);
 
 CREATE INDEX log_blocks_by_sequence ON log_blocks(last_sequence);
+
+CREATE INDEX log_by_space ON log(space, sequence);
+
+CREATE INDEX log_by_age ON log(class, at);
+
+CREATE INDEX log_by_class ON log(class, sequence);
+
+CREATE INDEX log_by_kind ON log(kind, at);
+
+CREATE INDEX log_block_kinds_by_kind ON log_block_kinds(kind, block);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

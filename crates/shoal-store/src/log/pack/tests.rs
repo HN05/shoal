@@ -204,12 +204,36 @@ fn packing_moves_each_whole_day_of_history_into_a_block_per_space_and_class() ->
     let event = body(20);
     let old = 28 * DAY + 60;
     for (seconds, space) in [(old, &worker), (old, &other), (old + 1, &worker)] {
-        add(&mut db, seconds, Some(space), Change::Journal(&event))?;
+        add(
+            &mut db,
+            seconds,
+            Some(space),
+            Change::Journal {
+                kind: "renamed",
+                value: &event,
+            },
+        )?;
     }
     add(&mut db, old, Some(&worker), Change::Edit(&event))?;
-    add(&mut db, old, None, Change::Journal(&event))?;
+    add(
+        &mut db,
+        old,
+        None,
+        Change::Journal {
+            kind: "renamed",
+            value: &event,
+        },
+    )?;
     let older_day = 27 * DAY;
-    add(&mut db, older_day, Some(&worker), Change::Journal(&event))?;
+    add(
+        &mut db,
+        older_day,
+        Some(&worker),
+        Change::Journal {
+            kind: "renamed",
+            value: &event,
+        },
+    )?;
     // A state entry stays until a snapshot holds it, and a day the resume
     // window reaches stays whole.
     let put = Change::Put {
@@ -222,7 +246,10 @@ fn packing_moves_each_whole_day_of_history_into_a_block_per_space_and_class() ->
         &mut db,
         29 * DAY + 1,
         Some(&worker),
-        Change::Journal(&event),
+        Change::Journal {
+            kind: "renamed",
+            value: &event,
+        },
     )?;
 
     pack_at(&mut db, NOW)?;
@@ -247,7 +274,15 @@ fn packing_again_leaves_the_blocks_as_they_are() -> Result<()> {
     let mut db = test_support::migrated()?;
     let worker = SpaceId::from("worker");
     let event = body(20);
-    add(&mut db, 28 * DAY, Some(&worker), Change::Journal(&event))?;
+    add(
+        &mut db,
+        28 * DAY,
+        Some(&worker),
+        Change::Journal {
+            kind: "renamed",
+            value: &event,
+        },
+    )?;
     pack_at(&mut db, NOW)?;
     let packed = blocks(&db)?;
 
@@ -269,7 +304,10 @@ async fn the_store_packs_its_log_as_the_sweep_asks() -> Result<()> {
                     at: at(seconds),
                     space: None,
                     thread: None,
-                    change: Change::Journal(&event),
+                    change: Change::Journal {
+                        kind: "renamed",
+                        value: &event,
+                    },
                 };
                 append(tx, &entry)?;
             }

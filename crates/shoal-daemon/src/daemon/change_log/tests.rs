@@ -36,12 +36,7 @@ async fn an_entry_carries_its_header_and_its_body_as_json() -> Result<()> {
         })
         .await?;
 
-    let query = Query {
-        after: Sequence::START,
-        space: None,
-        class: None,
-        limit: 10,
-    };
+    let query = Query::after(Sequence::START, 10);
     let read = store.read_log(move |db| log::entries(db, &query)).await?;
     let entries: Vec<Entry> = read.into_iter().map(entry).collect::<Result<_>>()?;
 

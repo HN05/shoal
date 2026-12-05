@@ -6,12 +6,7 @@ use crate::store::tests::append_event;
 
 /// Every entry of the log.
 fn everything() -> Query {
-    Query {
-        after: Sequence::START,
-        space: None,
-        class: None,
-        limit: 100,
-    }
+    Query::after(Sequence::START, 100)
 }
 
 /// The sequence numbers of the entries `store`'s readers read.

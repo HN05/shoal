@@ -1,17 +1,18 @@
 //! Blocks: history entries packed together as one zstd frame against
 //! their class's dictionary, and the rows of `log_blocks` that keep them.
 use anyhow::{Context, Result};
-use rusqlite::{Connection, Row, params};
+use std::collections::BTreeMap;
+
+use rusqlite::{Connection, Row, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use serde_bytes::ByteBuf;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 
 use super::{
-    EntryClass, Header, Query, Sequence, bodies, dictionaries, frames,
-    read::{Found, Kept},
+    EntryClass, Header, Order, Query, Sequence, bodies, dictionaries, frames,
+    read::{Filter, Found, Kept},
 };
-use crate::Write;
 
 /// The most bytes a block's frame holds once decompressed, which a write
 /// refuses to pass and a read refuses to allocate. A block takes entries
@@ -108,34 +109,47 @@ impl Block {
     }
 }
 
-/// Where a block starts: its ID and the sequence number of its first
-/// entry.
+/// Where a read meets a block: its ID and the sequence number of its entry
+/// that comes first in the read's order.
 pub(super) struct Start {
     pub id: i64,
-    pub first: Sequence,
+    pub nearest: Sequence,
 }
 
-/// Where each block starts that may hold entries `query` returns, in the
-/// order of their first entries. The sort takes no block's body, which
-/// [`load`] reads once a read needs the block.
+/// Where each block that may hold entries `query` returns meets the read,
+/// in the read's order. The sort takes no block's body, which [`load`]
+/// reads once a read needs the block.
 pub(super) fn starts(db: &Connection, query: &Query) -> Result<Vec<Start>> {
-    let space = match query.space {
-        Some(_) => "space=?2",
-        None => "?2 IS NULL",
-    };
-    let class = match query.class {
-        Some(_) => "class=?3",
-        None => "?3 IS NULL",
+    let mut filter = Filter::default();
+    filter.add("last_sequence>?", query.after.get());
+    if let Some(before) = query.before {
+        filter.add("first_sequence<?", before.get());
+    }
+    filter.matching(
+        query,
+        "space=?",
+        "class=?",
+        "EXISTS(SELECT 1 FROM log_block_kinds WHERE block=log_blocks.id
+            AND kind IN (SELECT value FROM json_each(?)))",
+    );
+    if let Some(since) = query.since {
+        filter.add("last_at>=?", since.seconds());
+    }
+    if let Some(until) = query.until {
+        filter.add("first_at<?", until.seconds());
+    }
+    let (nearest, order) = match query.order {
+        Order::OldestFirst => ("first_sequence", "first_sequence"),
+        Order::NewestFirst => ("last_sequence", "last_sequence DESC"),
     };
     let mut statement = db.prepare_cached(&format!(
-        "SELECT id,first_sequence FROM log_blocks
-            WHERE {space} AND {class} AND last_sequence>?1
-            ORDER BY first_sequence"
+        "SELECT id,{nearest} FROM log_blocks WHERE {} ORDER BY {order}",
+        filter.conditions.join(" AND ")
     ))?;
-    let starts = statement.query_map(params![query.after, query.space, query.class], |row| {
+    let starts = statement.query_map(params_from_iter(filter.values), |row| {
         Ok(Start {
             id: row.get(0)?,
-            first: row.get(1)?,
+            nearest: row.get(1)?,
         })
     })?;
     Ok(starts.collect::<rusqlite::Result<_>>()?)
@@ -160,7 +174,7 @@ pub(super) fn covering(db: &Connection, sequence: Sequence) -> Result<Vec<Block>
 
 /// Keep `entries` of `stream`, none of which another block or a row
 /// keeps, in a new block.
-pub(super) fn insert(tx: &Write<'_>, stream: &Stream, entries: &[Packed]) -> Result<()> {
+pub(super) fn insert(tx: &Connection, stream: &Stream, entries: &[Packed]) -> Result<()> {
     let block = Framed::new(stream.class, entries)?;
     tx.execute(
         "INSERT INTO log_blocks(space,class,first_sequence,last_sequence,first_at,last_at,
@@ -178,16 +192,17 @@ pub(super) fn insert(tx: &Write<'_>, stream: &Stream, entries: &[Packed]) -> Res
         ],
     )
     .context("insert a change log block")?;
-    Ok(())
+    record_kinds(tx, tx.last_insert_rowid(), entries)
 }
 
 /// Write `block` again holding only `entries`, or delete it when they are
 /// none.
-pub(super) fn rewrite(tx: &Write<'_>, block: &Block, entries: &[Packed]) -> Result<()> {
+pub(super) fn rewrite(tx: &Connection, block: &Block, entries: &[Packed]) -> Result<()> {
     if entries.is_empty() {
         tx.execute("DELETE FROM log_blocks WHERE id=?1", [block.id])?;
         return Ok(());
     }
+    tx.execute("DELETE FROM log_block_kinds WHERE block=?1", [block.id])?;
     let framed = Framed::new(block.stream.class, entries)?;
     tx.execute(
         "UPDATE log_blocks SET first_sequence=?2,last_sequence=?3,first_at=?4,last_at=?5,
@@ -204,6 +219,21 @@ pub(super) fn rewrite(tx: &Write<'_>, block: &Block, entries: &[Packed]) -> Resu
         ],
     )
     .context("write a change log block again")?;
+    record_kinds(tx, block.id, entries)
+}
+
+/// Record how many of `entries`, which the block `id` holds, are of each
+/// kind.
+fn record_kinds(tx: &Connection, id: i64, entries: &[Packed]) -> Result<()> {
+    let mut kinds: BTreeMap<&str, i64> = BTreeMap::new();
+    for kind in entries.iter().filter_map(|entry| entry.kind.as_deref()) {
+        *kinds.entry(kind).or_default() += 1;
+    }
+    let mut inserting =
+        tx.prepare_cached("INSERT INTO log_block_kinds(block,kind,entries) VALUES (?1,?2,?3)")?;
+    for (kind, entries) in kinds {
+        inserting.execute(params![id, kind, entries])?;
+    }
     Ok(())
 }
 

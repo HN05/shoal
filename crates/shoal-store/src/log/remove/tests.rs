@@ -34,7 +34,10 @@ fn packed() -> Result<Connection> {
             at,
             space: Some(space),
             thread: None,
-            change: Change::Journal(&event),
+            change: Change::Journal {
+                kind: "renamed",
+                value: &event,
+            },
         };
         append(&tx, &entry)?;
     }
@@ -45,12 +48,7 @@ fn packed() -> Result<Connection> {
 
 /// The sequence numbers of every entry the log keeps.
 fn kept(db: &Connection) -> Result<Vec<i64>> {
-    let all = Query {
-        after: Sequence::START,
-        space: None,
-        class: None,
-        limit: 100,
-    };
+    let all = Query::after(Sequence::START, 100);
     Ok((entries(db, &all)?.iter())
         .map(|entry| entry.header.sequence.get())
         .collect())

@@ -4,7 +4,7 @@ use proptest::prelude::*;
 use serde_json::{Map, Value};
 use shoal_core::test_support::properties::config;
 
-use super::super::{EACH, FieldEdit, edited};
+use super::super::{EACH, FieldEdit, edited_text};
 
 const SIZE: FieldEdit = FieldEdit::rename("notes", "record", &["parts", EACH, "size"], "bytes");
 const BYTES: FieldEdit = FieldEdit::rename("notes", "record", &["parts", EACH, "bytes"], "size");
@@ -69,7 +69,7 @@ fn kinds_record() -> impl Strategy<Value = Value> {
 
 /// `record` edited by `field`, as the store reads the edited text.
 fn edit(record: &Value, field: &FieldEdit) -> Option<Value> {
-    let text = edited(&record.to_string(), field).expect("the edit applies");
+    let text = edited_text(&record.to_string(), field).expect("the edit applies");
     text.map(|text| serde_json::from_str(&text).expect("an edit writes JSON"))
 }
 

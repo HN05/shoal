@@ -22,6 +22,7 @@ type Said = (
     UnixTime,
     EntryClass,
     Option<String>,
+    Option<String>,
     Option<SpaceId>,
     Option<i64>,
     Option<Vec<String>>,
@@ -36,6 +37,7 @@ fn said(entries: Vec<Entry>) -> Result<Vec<Said>> {
                 header.sequence.get(),
                 header.at,
                 header.class,
+                header.kind,
                 header.key,
                 header.space,
                 header.thread,
@@ -59,7 +61,10 @@ fn varied() -> Result<Connection> {
                 .map(|line| format!("line {line} of entry {number}.{offset}"))
                 .collect();
             let change = match (number + offset) % 3 {
-                0 => Change::Journal(&body),
+                0 => Change::Journal {
+                    kind: ["renamed", "moved", "gone"][(number + 2 * offset) % 3],
+                    value: &body,
+                },
                 1 => Change::Edit(&body),
                 _ => Change::Put {
                     kind: "records",
@@ -81,27 +86,46 @@ fn varied() -> Result<Connection> {
     Ok(db)
 }
 
-/// Every read of `db`'s entries by each space, class, cursor and limit.
+/// The kinds a read may name.
+const KINDS: [Option<&[&str]>; 3] = [None, Some(&["renamed"]), Some(&["moved", "records"])];
+
+/// Every read of `db`'s entries by each space, class, kind, time, cursor,
+/// order and limit.
 fn every_read(db: &Connection) -> Result<Vec<(Query, Vec<Said>)>> {
     let last = last_sequence(db)?.get();
+    let times = [
+        (None, None),
+        (Some(28 * DAY), None),
+        (None, Some(29 * DAY + 2)),
+    ];
     let mut reads = Vec::new();
     for space in [None, Some("worker"), Some("other")] {
-        for class in [
-            None,
-            Some(EntryClass::Journal),
-            Some(EntryClass::Edit),
-            Some(EntryClass::State),
-        ] {
-            for after in 0..=last {
-                for limit in [1, 2, 5, 100] {
-                    let query = Query {
-                        after: Sequence::new(after),
-                        space: space.map(SpaceId::from),
-                        class,
-                        limit,
-                    };
-                    let read = said(entries(db, &query)?)?;
-                    reads.push((query, read));
+        for class in [None, Some(EntryClass::Journal), Some(EntryClass::State)] {
+            for kinds in KINDS {
+                for (since, until) in times {
+                    for cursor in 0..=last + 1 {
+                        for limit in [1, 4] {
+                            let filtered = Query {
+                                space: space.map(SpaceId::from),
+                                class,
+                                kinds: kinds.map(|kinds| {
+                                    kinds.iter().map(|kind| (*kind).to_owned()).collect()
+                                }),
+                                since: since.map(UnixTime::from_seconds),
+                                until: until.map(UnixTime::from_seconds),
+                                ..Query::after(Sequence::new(cursor), limit)
+                            };
+                            let newest = Query {
+                                before: Some(Sequence::new(cursor)),
+                                order: Order::NewestFirst,
+                                ..filtered.clone()
+                            };
+                            for query in [filtered, newest] {
+                                let read = said(entries(db, &query)?)?;
+                                reads.push((query, read));
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -129,12 +153,7 @@ fn a_packed_entry_s_header_names_its_block() -> Result<()> {
     let mut db = varied()?;
     pack_at(&mut db, NOW)?;
 
-    let all = Query {
-        after: Sequence::START,
-        space: None,
-        class: None,
-        limit: 100,
-    };
+    let all = Query::after(Sequence::START, 100);
     let headers = headers(&db, &all)?;
     let first = &headers[0];
     assert!(first.block.is_some() && first.compressed, "{first:?}");
@@ -148,12 +167,7 @@ fn a_packed_entry_s_header_names_its_block() -> Result<()> {
 #[test]
 fn a_reference_finds_its_entry_in_a_block_or_a_row() -> Result<()> {
     let mut db = varied()?;
-    let all = Query {
-        after: Sequence::START,
-        space: None,
-        class: None,
-        limit: 100,
-    };
+    let all = Query::after(Sequence::START, 100);
     let unpacked = said(entries(&db, &all)?)?;
     pack_at(&mut db, NOW)?;
 
@@ -181,7 +195,10 @@ fn a_block_keeps_fewer_bytes_than_its_entries_did() -> Result<()> {
             at: UnixTime::from_seconds(28 * DAY),
             space: Some(&worker),
             thread: None,
-            change: Change::Journal(sample),
+            change: Change::Journal {
+                kind: "renamed",
+                value: sample,
+            },
         };
         append(&tx, &entry)?;
     }
@@ -223,12 +240,7 @@ fn found_at(sequence: i64) -> Found {
 /// A page of the read after `after` up to `limit`, which rows start with
 /// `rows`.
 fn page(after: i64, limit: u32, columns: Columns, rows: &[i64]) -> Page {
-    let query = Query {
-        after: Sequence::new(after),
-        space: None,
-        class: None,
-        limit,
-    };
+    let query = Query::after(Sequence::new(after), limit);
     Page::new(
         &query,
         columns,
@@ -304,9 +316,9 @@ proptest::proptest! {
             .collect();
         let mut starts: Vec<blocks::Start> = (blocks.iter())
             .filter(|(_, held)| held.last().is_some_and(|last| *last > after))
-            .map(|(id, held)| blocks::Start { id: *id as i64, first: Sequence::new(held[0]) })
+            .map(|(id, held)| blocks::Start { id: *id as i64, nearest: Sequence::new(held[0]) })
             .collect();
-        starts.sort_by_key(|start| start.first);
+        starts.sort_by_key(|start| start.nearest);
 
         let filled = page(after, limit, Columns::Bodies, &rows)
             .fill(starts, |start| {

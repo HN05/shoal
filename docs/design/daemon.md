@@ -635,15 +635,17 @@ sequence. It is to become the store's source of truth: each subsystem's
 records, the journal and agents' edits move into it in turn.
 
 Each entry has a header and a body. The header holds the sequence number, the
-time, the class, the record kind and key of a state entry, the space and
-thread where the entry has them, and how its body is stored. Sequence numbers
+time, the class, the kind, the key of a state entry, the space and thread
+where the entry has them, and how its body is stored. A state entry's kind
+names its record's kind, and a journal entry's its event's. Sequence numbers
 only grow and are never reused, so a reader resumes after the last it read.
 
 - A state entry is a put, the whole new value of one record, or a remove of a
   key. The kind and key sit in the header, so a replay never decodes a
   body's shape.
 - A history entry, a journal event or an agent's edit, changes no live state.
-  It is kept to be read by space and by age, which the table's indexes serve.
+  It is kept to be read by space, by kind and by age, which the table's
+  indexes serve.
 
 A write appends its entries in its own transaction, so they commit with its
 other changes or not at all. After a commit that appended entries, the store's
@@ -697,7 +699,8 @@ of its own. A day whose entries outgrow a few MiB fills more than one block,
 so a read of a few entries decompresses little.
 
 A block keeps each entry's sequence number and header. Its row records its
-space, class, sequence range and time range, by which reads select blocks. A
+space, class, sequence range and time range, and `log_block_kinds` how many
+entries of each kind it holds, by which reads select blocks. A
 read merges the blocks it selects with the rows, and returns entries in
 sequence order as it returns rows. A packed entry's header names its block. A
 reference to an entry, such as a post's to an edit, finds it by its sequence
