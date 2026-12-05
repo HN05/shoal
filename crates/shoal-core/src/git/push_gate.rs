@@ -19,10 +19,6 @@ use tokio::process::Command;
 /// a URL that starts with it.
 const TRANSPORT: &str = "shoal::";
 
-/// The section of the settings that rewrite URLs to [`TRANSPORT`], which
-/// agents launched before the system config file pass on as settings.
-const PREFIX: &str = "url.shoal::";
-
 /// The system Git config file that sends an agent's pushes through the
 /// helper: the rewrites, then an include of the file Git reads without
 /// them. Git reads the system file first, and of equally long prefixes
@@ -347,17 +343,8 @@ fn host_prefixes(url: &str) -> Vec<String> {
 /// Remove the gate from what `command` passes its Git over `env`, which
 /// this process inherited, for a push Shoal already authorized or the
 /// helper runs itself: the system config file gives way to the one it
-/// includes.
+/// includes, as Git chose it before the gate, by [`ungating`].
 pub fn strip(command: &mut Command, env: &Environment) {
-    // Agents launched before the system config file pass the rewrites on as
-    // settings, and run the helper of the Shoal installed now (#4303).
-    super::config_env::retain(command, |(key, _)| !is_rewrite(key), env);
-    restore_ungated_system_config(command, env);
-}
-
-/// Have `command`'s Git choose its system config file as it did before
-/// the gate, by [`ungating`].
-fn restore_ungated_system_config(command: &mut Command, env: &Environment) {
     let changes = ungating(
         |name| super::config_env::set(command, name),
         |name| env.var_os(name).map(ToOwned::to_owned),
@@ -392,23 +379,6 @@ fn ungating(
         }
     }
     changes
-}
-
-/// Whether the Git setting `key` is one of the rewrites; Git compares the
-/// section and variable names without case.
-fn is_rewrite(key: &OsStr) -> bool {
-    let key = key.to_string_lossy();
-    let Some(rest) = key
-        .get(..PREFIX.len())
-        .filter(|start| start.eq_ignore_ascii_case(PREFIX))
-        .map(|_| &key[PREFIX.len()..])
-    else {
-        return false;
-    };
-    let variable = rest.rsplit_once('.').map(|(_, variable)| variable);
-    variable.is_some_and(|variable| {
-        variable.eq_ignore_ascii_case("pushInsteadOf") || variable.eq_ignore_ascii_case("insteadOf")
-    })
 }
 
 /// The refs where a push to `url` goes, as `git ls-remote` prints them.
