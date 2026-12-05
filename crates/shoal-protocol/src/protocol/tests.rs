@@ -2,7 +2,7 @@ use super::*;
 use crate::agent_ends::EndCause;
 use crate::alerts::Alert;
 use crate::executions::ExecutionKind;
-use crate::model::{ExecutionPlan, Protection, Workspace};
+use crate::model::{ExecutionPlan, Workspace};
 use serde_json::json;
 use shoal_ids::space_ids::SpaceId;
 
