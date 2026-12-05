@@ -64,11 +64,6 @@ impl Links {
     /// that no read of came yet, and one whose latest read began before the
     /// space last recorded the item.
     pub fn take_turns(&self, space: &SpaceId, lookups: Vec<Lookup>, now: UnixTime) -> Turns {
-        let urls: Vec<String> = lookups
-            .iter()
-            .map(|lookup| lookup.item.to_string())
-            .collect();
-        self.observed.keep(space, &urls);
         let mut turns = Turns::default();
         for lookup in lookups {
             let item = self.shared_polls.item(&follow(&lookup.item), now);
@@ -272,12 +267,9 @@ impl Observed {
             .collect()
     }
 
-    /// Forget what `space` recorded of the items other than `urls`.
-    fn keep(&self, space: &SpaceId, urls: &[String]) {
-        (self.lock()).retain(|(taker, url, _), _| taker != space || urls.contains(url));
-    }
-
-    /// Forget what the spaces other than `spaces` recorded.
+    /// Forget what the spaces other than `spaces` recorded. A present space
+    /// keeps what it recorded of every item, even one its polls leave out
+    /// for a while, since the item's records stay.
     pub fn keep_spaces(&self, spaces: &[Space]) {
         let kept = |taker: &SpaceId| spaces.iter().any(|space| space.id == *taker);
         (self.lock()).retain(|(taker, _, _), _| kept(taker));

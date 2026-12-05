@@ -58,12 +58,6 @@ fn a_space_takes_only_reads_that_began_since_it_last_recorded_the_item() {
     );
     assert!(new(&other, Record::Cursor, at(5)), "another space takes it");
     assert!(new(&space, Record::Cursor, at(10)), "a later read is taken");
-
-    observed.keep(&space, &[]);
-    assert!(
-        new(&space, Record::Cursor, at(5)),
-        "a space forgets what it no longer follows"
-    );
 }
 
 #[test]
