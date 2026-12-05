@@ -24,32 +24,47 @@ pub(super) async fn list(ctx: &CommandContext<RepoLsArgs>) -> Result<i32> {
         .chain(others.into_iter().map(Listed::Elsewhere))
         .collect();
     ctx.show(listed, |listed| {
-        let palette = Palette::stdout(ctx.json);
-        for listed in listed {
-            outln!("{}", row(listed, palette));
+        for row in rows(listed, Palette::stdout(ctx.json)) {
+            outln!("{row}");
         }
     })?;
     Ok(0)
 }
 
-fn row(listed: &Listed, palette: Palette) -> String {
-    let (label, shared) = match listed {
-        Listed::Here(repo) => (
-            ui::repository_label(repo, palette),
-            repo.shared_url.is_some(),
-        ),
-        Listed::Elsewhere(other) => (
-            format!(
-                "{}  {}  {}",
-                palette.paint(Style::Heading, other.name()),
-                palette.paint(Style::Muted, other.source()),
-                palette.paint(Style::Muted, format!("on {}", other.machine)),
+/// A row for each repository: its number, name and source, the machine of
+/// one another machine registers, and whether it is shared.
+fn rows(listed: &[Listed], palette: Palette) -> Vec<String> {
+    let rows = (listed.iter()).map(|listed| {
+        let (number, name, source, machine, shared) = match listed {
+            Listed::Here(repo) => (
+                repo.number.to_string(),
+                repo.display_name().to_owned(),
+                repo.source.clone(),
+                String::new(),
+                repo.shared_url.is_some(),
             ),
-            other.registered.shared,
-        ),
-    };
-    match shared {
-        true => format!("{label}  {}", palette.paint(Style::Muted, "shared")),
-        false => label,
-    }
+            Listed::Elsewhere(other) => (
+                String::new(),
+                other.name().to_owned(),
+                other.source().to_owned(),
+                format!("on {}", other.machine),
+                other.registered.shared,
+            ),
+        };
+        let shared = match shared {
+            true => "shared".to_owned(),
+            false => String::new(),
+        };
+        [
+            (number, Some(Style::Muted)),
+            (name, Some(Style::Heading)),
+            (source, Some(Style::Muted)),
+            (machine, Some(Style::Muted)),
+            (shared, Some(Style::Muted)),
+        ]
+    });
+    ui::aligned(rows.collect(), palette)
 }
+
+#[cfg(test)]
+mod tests;

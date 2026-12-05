@@ -62,7 +62,7 @@ pub struct WatchArgs {
     #[command(flatten)]
     pub items: ItemArgs,
     /// The registered repository of the item number a chat without a
-    /// repository watches, by name, ID, path or remote URL.
+    /// repository watches, by number, name, ID, path or remote URL.
     #[arg(short = 'r', long, value_name = "REPOSITORY")]
     pub repo: Option<String>,
     /// Return no updates when the wait expires (1–3600 seconds); omitted means unbounded.

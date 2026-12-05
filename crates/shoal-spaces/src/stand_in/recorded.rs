@@ -79,6 +79,7 @@ impl Recorded {
         let name = path.file_name().context("a named checkout")?;
         let repository = Repository {
             id: RepositoryId::generate(),
+            number: 1.into(),
             path: path.clone(),
             source: path.display().to_string(),
             last_used: 1,

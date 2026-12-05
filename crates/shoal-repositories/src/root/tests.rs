@@ -58,6 +58,7 @@ async fn an_excluded_root_refuses_a_recorded_repository_directory() {
     std::fs::create_dir(&root.path).unwrap();
     let recorded = shoal_protocol::model::Repository {
         id: "recorded".into(),
+        number: 1.into(),
         path: parent.join("elsewhere/checkout"),
         source: "https://example.invalid/recorded.git".into(),
         last_used: 1,
@@ -86,6 +87,7 @@ fn the_destination_avoids_a_missing_checkout_recorded_inside_it() -> anyhow::Res
     let root = std::fs::canonicalize(temp.path())?;
     let clone = shoal_protocol::model::Repository {
         id: "clone".into(),
+        number: 1.into(),
         path: root.join("project/.checkout"),
         source: "https://example.invalid/clone.git".into(),
         last_used: 1,

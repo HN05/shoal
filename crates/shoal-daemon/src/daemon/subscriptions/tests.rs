@@ -8,6 +8,7 @@ use shoal_protocol::subscriptions::records::{Record, RecordKey, RecordKind, Topi
 fn repository(id: &str, name: &str) -> (RecordKey, (Record, serde_json::Value)) {
     let record = Record::Repository(crate::model::Repository {
         id: id.into(),
+        number: 1.into(),
         path: "/repo".into(),
         source: "/repo".into(),
         last_used: 0,

@@ -178,7 +178,7 @@ fn a_chat_agent_gets_its_repositorys_workspaces_and_temporary_directories() {
 fn repository(id: &str, workspaces_dir: &Path) -> crate::model::Repository {
     serde_json::from_value(serde_json::json!({
         "id": id, "path": workspaces_dir.join("checkout"), "source": id,
-        "last_used": 0, "name": null, "workspaces_dir": workspaces_dir,
+        "number": 1, "last_used": 0, "name": null, "workspaces_dir": workspaces_dir,
     }))
     .unwrap()
 }

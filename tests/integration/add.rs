@@ -274,11 +274,11 @@ impl FakeDaemon {
                     .to_owned();
                 let reply = match method.as_str() {
                     "list_repositories" => json!({"type": "repositories", "data": [{
-                        "id": "test", "path": repo_path,
+                        "id": "test", "number": 1, "path": repo_path,
                         "source": "https://forge.example/team/repo", "last_used": 0,
                         "workspaces_dir": repo_path.join("shoal")
                     }, {
-                        "id": "registered", "path": repo_path.join("registered"),
+                        "id": "registered", "number": 2, "path": repo_path.join("registered"),
                         "source": "https://forge.example/team/registered", "last_used": 0,
                         "workspaces_dir": repo_path.join("shoal-registered")
                     }]}),
@@ -288,7 +288,7 @@ impl FakeDaemon {
                         let contribution = method == "register_contribution";
                         method = format!("{method} {}", source.as_str().unwrap());
                         let repository = json!({
-                            "id": "registered", "path": repo_path, "source": source,
+                            "id": "registered", "number": 2, "path": repo_path, "source": source,
                             "last_used": 0, "workspaces_dir": repo_path.join("shoal-registered")
                         });
                         // The daemon refuses a contribution's unknown agent

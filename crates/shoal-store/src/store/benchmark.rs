@@ -113,7 +113,7 @@ fn fixture(path: &std::path::Path, rows: usize) -> Result<()> {
     migrate(&mut db, &[&crate::CORE])?;
     let tx = db.transaction()?;
     tx.execute(
-        "INSERT INTO repositories(id,path,record) VALUES ('repo','/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}')",
+        "INSERT INTO repositories(id,number,path,record) VALUES ('repo',1,'/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}')",
         [],
     )?;
     for row in 0..rows {

@@ -6,7 +6,7 @@ fn preview(spaces: serde_json::Value) -> RepositoryRemovalPreview {
     serde_json::from_value(json!({
         "repository": {
             "id": "r1", "path": "/shoal/app/.checkout", "source": "https://forge/app",
-            "last_used": 0, "name": "app", "workspaces_dir": "/shoal/app",
+            "number": 1, "last_used": 0, "name": "app", "workspaces_dir": "/shoal/app",
         },
         "spaces": spaces,
     }))
@@ -38,7 +38,7 @@ fn each_space_shows_the_work_its_removal_loses_on_its_machine() {
 fn a_target_whose_spaces_cannot_be_read_names_its_checkout_and_why() {
     let local: crate::model::Repository = serde_json::from_value(json!({
         "id": "r1", "path": "/shoal/app/.checkout", "source": "https://forge/app",
-        "last_used": 0, "name": "app", "workspaces_dir": "/shoal/app",
+        "number": 1, "last_used": 0, "name": "app", "workspaces_dir": "/shoal/app",
     }))
     .unwrap();
     let block = unread(&Target::Here(local), &anyhow::anyhow!("admin is propose"));

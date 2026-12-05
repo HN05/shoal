@@ -26,7 +26,8 @@ fn view(offline: &[&str]) -> HubView {
 /// The registration `id` of `machine`, named `name`, of `origin`.
 fn other(machine: &str, id: &str, name: &str, origin: Option<&str>) -> RepositoryElsewhere {
     serde_json::from_value(json!({
-        "machine": machine, "machine_id": machine, "id": id, "name": name, "origin": origin,
+        "machine": machine, "machine_id": machine, "id": id, "number": 1, "name": name,
+        "origin": origin,
     }))
     .unwrap()
 }
@@ -34,7 +35,7 @@ fn other(machine: &str, id: &str, name: &str, origin: Option<&str>) -> Repositor
 fn local(name: &str) -> Repository {
     serde_json::from_value(json!({
         "id": format!("{name}-here"), "path": format!("/{name}"), "source": format!("/{name}"),
-        "last_used": 0, "name": name, "workspaces_dir": format!("/shoal/{name}"),
+        "number": 1, "last_used": 0, "name": name, "workspaces_dir": format!("/shoal/{name}"),
     }))
     .unwrap()
 }

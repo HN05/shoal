@@ -10,6 +10,7 @@ fn registered(id: &str, url: &str, local: Option<&str>) -> Registered {
     Registered {
         repository: Repository {
             id: id.into(),
+            number: 1.into(),
             path: format!("/repositories/{id}/.checkout").into(),
             source: url.into(),
             last_used: 0,

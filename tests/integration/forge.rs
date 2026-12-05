@@ -379,6 +379,34 @@ fn forgejo_lists_organization_labels_and_reviewers_except_the_author() {
 }
 
 #[test]
+fn a_workspace_process_names_a_registered_repository_by_its_number_or_name() {
+    let fixture = Fixture::new(Forge::Forgejo, "");
+    fixture.respond(json!({
+        "GET repos/team/project/labels?limit=50&page=1": {"body": [{"name": "type/bug"}]},
+        "GET orgs/team": {"status": 404, "body": {"message": "GetOrgByName"}},
+    }));
+    for repo in ["1", "repo"] {
+        let labels = scoped(&fixture, &["repo", "labels", "--repo", repo]);
+        assert_eq!(labels[0]["name"], "type/bug", "--repo {repo}: {labels}");
+    }
+}
+
+#[test]
+fn issues_open_from_a_named_space_in_the_repository_a_number_names() {
+    let fixture = Fixture::new(Forge::Forgejo, "");
+    fixture.respond(json!({
+        "POST repos/team/project/issues": {"status": 201, "body": {"number": 40}},
+        "GET repos/team/project/issues/40": {"body": {"number": 40, "title": "Flaky",
+            "state": "open", "labels": []}},
+    }));
+    let topic = fixture.id("topic");
+    let opened = fixture.ok(&[
+        "issue", "open", "--space", &topic, "--repo", "1", "--title", "Flaky",
+    ]);
+    assert_eq!(opened["url"], format!("{}/issues/40", fixture.web));
+}
+
+#[test]
 fn github_lists_assignable_users_and_an_organizations_teams_as_reviewers() {
     let fixture = Fixture::new(Forge::GitHub, "");
     let mut pr = pull(8, "open", "Fix", &[]);

@@ -233,6 +233,7 @@ fn a_space_reports_saved_work_before_a_failed_launch_unless_its_assignment_is_do
 async fn a_changed_origin_reaches_reports_once_the_read_one_goes_stale() {
     let mut repository = Repository {
         id: "repo".into(),
+        number: 1.into(),
         path: "/repo".into(),
         source: "https://forge.example/me/old.git".into(),
         last_used: 0,

@@ -9,6 +9,7 @@ const URL: &str = "https://example.test/team/app.git";
 fn repository(id: &str, source: &str, shared_url: Option<&str>) -> Repository {
     Repository {
         id: id.into(),
+        number: 1.into(),
         path: format!("/repositories/{id}").into(),
         source: source.into(),
         last_used: 0,

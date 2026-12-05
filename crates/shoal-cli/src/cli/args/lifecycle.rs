@@ -118,7 +118,7 @@ pub struct CleanupArgs {
     /// List what would be removed without removing anything.
     #[arg(long, global = true)]
     pub dry_run: bool,
-    /// Only this repository's spaces, kept branches and caches, by name or ID.
+    /// Only this repository's spaces, kept branches and caches, by number, name or ID.
     #[arg(short = 'r', long, global = true)]
     pub repo: Option<String>,
     /// Delete kept branches without asking.

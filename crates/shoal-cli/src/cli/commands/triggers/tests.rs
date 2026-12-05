@@ -17,6 +17,7 @@ fn status(name: &str, repository: Option<&str>, last_run: Option<TriggerRun>) ->
 fn rows_name_where_each_trigger_is_and_what_its_last_run_did() {
     let repositories = [Repository {
         id: "r1".into(),
+        number: 1.into(),
         path: "/work/app".into(),
         source: "/work/app".into(),
         last_used: 0,

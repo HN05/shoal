@@ -287,6 +287,7 @@ mod queue_space;
 mod queued_plans;
 mod removal_directories;
 mod removed_space_columns;
+mod repository_numbers;
 mod repository_operations;
 mod request_branches;
 mod restart_askers;

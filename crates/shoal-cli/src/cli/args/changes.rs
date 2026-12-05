@@ -612,7 +612,7 @@ pub struct ListArgs {
     /// which matches by words alone on a forge without that search.
     #[arg(long = "match", value_enum, default_value_t = crate::forge::items::list::Matching::Both)]
     pub matching: crate::forge::items::list::Matching,
-    /// Search another repository: a registered repository's name, OWNER/NAME
+    /// Search another repository: a registered repository's number or name, OWNER/NAME
     /// on the current repository's forge, or a repository URL on any forge;
     /// defaults to the current workspace's or checkout's repository.
     #[arg(short = 'r', long, value_name = "REPOSITORY")]
@@ -648,7 +648,7 @@ pub struct ItemSelector {
 // flag that names a space where it is flattened.
 #[derive(Debug, Default, Args)]
 pub struct TargetRepo {
-    /// Act in this repository: a registered repository's name, OWNER/NAME on
+    /// Act in this repository: a registered repository's number or name, OWNER/NAME on
     /// the current repository's forge, or a repository URL on any forge;
     /// workspace processes read it, and change only their own.
     #[arg(id = "repo", short = 'r', long = "repo", value_name = "REPOSITORY")]

@@ -49,6 +49,7 @@ pub(super) fn open<T: std::fmt::Debug>(step: Step<T>) -> OpenChoice {
 pub(super) fn repository(id: &str) -> Repository {
     Repository {
         id: id.into(),
+        number: 1.into(),
         path: format!("/work/{id}").into(),
         source: format!("/work/{id}"),
         last_used: 0,

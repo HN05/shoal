@@ -89,6 +89,7 @@ pub fn repository(id: &str, path: &Path) -> crate::model::Repository {
         "id": id,
         "path": path,
         "source": path,
+        "number": 1,
         "last_used": 0,
         "workspaces_dir": path.parent().unwrap(),
     }))

@@ -27,8 +27,20 @@ match, or else by its canonical path. Registering a URL again with its existing
 path succeeds, and with another path is refused. Shoal drops a clone URL's
 trailing slashes, so forge CLIs recognize the worktrees' remote.
 
-`repo ls` lists the registered repositories. `repo rename` renames one, and
-asks for the new name when you omit it.
+`repo ls` lists the registered repositories, each with its number. `repo
+rename` renames one, and asks for the new name when you omit it.
+
+A repository's name, from `--name`, `repo rename` or its source, is never
+made only of digits, which select a repository by its number. Nor is it
+lowercase letters followed by digits, such as `r12`, which read as a
+selector. `--name` and `repo rename` refuse such a name. One inferred from
+the source takes the smallest suffix free instead, so `.../r12.git`
+registers as `r12-1`, or `r12-2` when that is taken.
+
+### Repository numbers
+
+Each repository takes the smallest number no other repository of the machine
+holds. The number lasts as long as the registration.
 
 ### Repository directories
 
@@ -69,9 +81,13 @@ says why.
 
 ## Select a repository
 
-A command that takes a registered repository selects it by its ID, its source
-URL, its path or its name. A command that omits it uses the repository of the
-current registered checkout or workspace, else one a terminal picks.
+A command that takes a registered repository selects it by its number, its
+ID, its source URL, its path or its name, such as `--repo 3`. A command that
+omits it uses the repository of the current registered checkout or
+workspace, else one a terminal picks.
+
+- A selector made only of digits is always a number. Write a path of digits
+  as `./12`.
 
 - A name from `--name` or `repo rename` is unique. A name Shoal inferred from
   the source selects the repository only when no other has it.

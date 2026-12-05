@@ -32,6 +32,7 @@ fn registered(
 ) -> Registered {
     let repository = Repository {
         id: id.into(),
+        number: 1.into(),
         path: format!("/repositories/{id}/.checkout").into(),
         source: source.into(),
         last_used: 0,

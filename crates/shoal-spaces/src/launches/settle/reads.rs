@@ -165,22 +165,15 @@ fn named(launch: &Launch) -> Option<String> {
     launch.repository.clone().or(positional)
 }
 
-/// Only a checkout or URL that could be registered is offered; an ID names
-/// a registered repository.
+/// Only a checkout or URL that could be registered is offered.
 async fn named_repository(repos: &[crate::model::Repository], selector: Selector) -> Result<Found> {
     let error = match crate::repository::select(repos, selector.clone()).await {
         Ok(repository) => return Ok(Found::Repository(Some(repository.id.clone()))),
         Err(error) => error,
     };
-    let source = match &selector {
-        Selector::Id(_) => None,
-        selector => selector.source().ok().map(str::to_owned),
-    };
-    match source
-        .filter(|source| NotRegistered::refused(&error) && crate::repository::registrable(source))
-    {
+    match crate::repository::registrable(&selector).filter(|_| NotRegistered::refused(&error)) {
         Some(source) => Ok(Found::Unregistered {
-            source,
+            source: source.to_owned(),
             refusal: error,
         }),
         None => Err(error),

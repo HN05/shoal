@@ -3,6 +3,7 @@ use super::*;
 fn repository(id: &str, path: &str, name: Option<&str>) -> Repository {
     Repository {
         id: id.into(),
+        number: 1.into(),
         path: path.into(),
         source: format!("https://example.test/team/{id}"),
         last_used: 0,
@@ -268,12 +269,16 @@ async fn an_item_url_is_refused_as_no_repository_and_names_its_repository() {
         Some(("https://example.test/team/other".to_owned(), None))
     );
     // Registration offers neither, though both are remote URLs.
-    assert!(!registrable("https://example.test/team/other/pulls/3"));
-    assert!(registrable("https://example.test/team/other"));
+    assert_eq!(
+        registrable(&"https://example.test/team/other/pulls/3".into()),
+        None
+    );
+    let repository = "https://example.test/team/other";
+    assert_eq!(registrable(&repository.into()), Some(repository));
     // A repository nested below a group that shares a branch route's name
     // is still a repository.
     let nested = "https://gitlab.com/team/subgroup/tree/project.git";
-    assert!(registrable(nested));
+    assert_eq!(registrable(&nested.into()), Some(nested));
     assert_eq!(item(refusal(nested).await), None);
     // Anything else is still an unregistered repository.
     assert_eq!(item(refusal("missing").await), None);
@@ -309,5 +314,43 @@ async fn another_machine_s_origin_names_the_registration_with_that_origin() {
         with_origin(&repositories, &unknown.unwrap())
             .await
             .is_none()
+    );
+}
+
+#[tokio::test]
+async fn digits_select_a_repository_by_its_number_and_never_by_name_or_path() {
+    let mut numbered = repository("numbered", "/tmp/numbered", None);
+    numbered.number = 2.into();
+    let named = repository("named", "/tmp/2", Some("2"));
+    let repositories = [named, numbered];
+    let selector = Selector::Path {
+        value: "2".into(),
+        path: "/tmp/2".into(),
+    };
+    assert_eq!(
+        select(&repositories, selector).await.unwrap().id,
+        "numbered"
+    );
+    let unknown = select(&repositories, Selector::from("7"))
+        .await
+        .unwrap_err();
+    assert!(unknown.to_string().contains("number 7"), "{unknown}");
+    assert!(NotRegistered::refused(&unknown), "{unknown:#}");
+}
+
+#[test]
+fn digits_name_nothing_to_register_even_where_a_directory_has_them() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("12");
+    std::fs::create_dir(&directory).unwrap();
+    let typed = |value: &str| Selector::Path {
+        value: value.into(),
+        path: directory.clone(),
+    };
+    assert_eq!(registrable(&typed("12")), None);
+    assert_eq!(registrable(&typed("./12")), directory.to_str());
+    assert_eq!(
+        registrable(&shoal_ids::repository_ids::RepositoryId::from("12").into()),
+        None
     );
 }

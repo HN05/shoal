@@ -134,13 +134,15 @@ Without a terminal, the call fails and says so.
 
 `-r`/`--repo`, instead of `--space`, names another repository:
 
-- a registered repository's name,
+- a registered repository's number or name,
 - `OWNER/NAME` on the current repository's forge,
 - a repository URL on any forge.
 
 An issue or PR URL names its own repository. Both work from anywhere, for a
 repository registered or not, so a client acting as you needs no workspace.
-Shoal acts on a registered repository through its checkout.
+Your command, or a chat's without a repository, acts on a registered
+repository through its checkout. Any other scoped process reaches it by its
+origin, from its own space.
 
 Anyone reads another repository's items. Changing them is yours, with your own
 logins: a scoped process's change there is refused.

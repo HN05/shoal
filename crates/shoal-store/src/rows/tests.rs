@@ -36,7 +36,7 @@ fn repository_and_workspace_mappers_use_named_columns() -> Result<()> {
         REPOSITORY_COLUMNS,
         repository,
         serde_json::json!({
-            "id": "repo", "path": "/checkout", "source": "origin", "last_used": 42,
+            "id": "repo", "number": 7, "path": "/checkout", "source": "origin", "last_used": 42,
             "name": "project", "workspaces_dir": "/workspaces"
         }),
     )?;

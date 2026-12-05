@@ -6,6 +6,7 @@ async fn reading_the_branches_of_a_repository_removed_meanwhile_says_so() {
     let root = tempfile::tempdir().unwrap();
     let repo = Repository {
         id: "repo-id".into(),
+        number: 1.into(),
         path: root.path().join("removed"),
         source: "https://example.com/team/repo".into(),
         last_used: 0,
@@ -30,6 +31,7 @@ async fn a_failed_read_of_a_repository_s_branches_names_it_by_its_id() {
     // removal deletes them.
     let repo = Repository {
         id: "repo-id".into(),
+        number: 1.into(),
         path: root.path().to_owned(),
         source: "https://example.com/team/repo".into(),
         last_used: 0,
