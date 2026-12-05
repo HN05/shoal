@@ -374,28 +374,50 @@ pub fn release(tx: &Write<'_>, owner: &SpaceId, target: &Target, name: &str) -> 
     Ok(true)
 }
 
-/// Replace a merge or unmerge request for another commit, another push or
-/// another warning with `request`. Returns the request still awaiting or
-/// refused a decision; an approval for the same merge lets it proceed once,
-/// so the merge uses it up. A request for the same merge keeps the reason it
-/// was decided on, though the commit count or open PRs it names changed
-/// since.
+/// Record `request` for a merge or unmerge, as [`merge_run`] decides.
+/// Returns the request still awaiting or refused a decision, or none when
+/// an approval lets the merge proceed.
 pub fn request_merge(
     tx: &Write<'_>,
     mut request: ApprovalRequest,
 ) -> Result<Option<ApprovalRequest>> {
-    let owner = request.space_id.clone();
-    if let Some(existing) = current(tx, &owner, &request.target, MERGE)? {
-        if existing.specification != request.specification {
-            retire(tx, &existing.key)?;
-        } else if existing.status == DecisionStatus::Approved {
-            use_up(tx, existing)?;
+    let held = current(tx, &request.space_id, &request.target, MERGE)?;
+    match merge_run(held, &request) {
+        MergeRun::Asks => {}
+        MergeRun::Replaces(held) => retire(tx, &held.key)?,
+        MergeRun::AsksAgain(held) => request.reason = held.reason,
+        MergeRun::Proceeds(held) => {
+            use_up(tx, held)?;
             return Ok(None);
-        } else {
-            request.reason = existing.reason;
         }
     }
     check(tx, request)
+}
+
+/// What a run of a merge does with the request its target holds.
+#[derive(Debug)]
+pub(super) enum MergeRun {
+    /// No request holds it, so the run asks.
+    Asks,
+    /// The held request names another commit, push or warning, so this
+    /// request replaces it.
+    Replaces(ApprovalRequest),
+    /// The held request approved this merge, which proceeds and uses it up.
+    Proceeds(ApprovalRequest),
+    /// The held request awaits or refused a decision on this merge, which
+    /// asks again with the reason it was decided on.
+    AsksAgain(ApprovalRequest),
+}
+
+/// Decide what the merge run that asks with `request` does with `held`, the
+/// current request of its target.
+pub(super) fn merge_run(held: Option<ApprovalRequest>, request: &ApprovalRequest) -> MergeRun {
+    match held {
+        None => MergeRun::Asks,
+        Some(held) if held.specification != request.specification => MergeRun::Replaces(held),
+        Some(held) if held.status == DecisionStatus::Approved => MergeRun::Proceeds(held),
+        Some(held) => MergeRun::AsksAgain(held),
+    }
 }
 
 /// Keep the approved `request`, which the command it lets has used, as no

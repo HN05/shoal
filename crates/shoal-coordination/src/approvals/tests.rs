@@ -8,8 +8,8 @@ use shoal_store::test_support::{lifecycles, seeds};
 use super::routing::{decide, route};
 use super::row::RequestLifecycle;
 use super::store::{
-    BY_KEY, CANDIDATES, CURRENT, by_key, list, record_withdrawal, request_merge, undecodable,
-    withdraw,
+    BY_KEY, CANDIDATES, CURRENT, MergeRun, by_key, list, merge_run, record_withdrawal,
+    request_merge, undecodable, withdraw,
 };
 use super::text::RequestText;
 use super::*;
@@ -266,6 +266,25 @@ async fn a_merge_retried_with_other_wording_keeps_its_request_and_approval() -> 
             Ok(())
         })
         .await
+}
+
+#[test]
+fn a_merge_run_proceeds_only_on_an_approval_for_the_same_merge() {
+    let request = merge("abc", "merge it");
+    let held = |head: &str, status| ApprovalRequest {
+        status,
+        ..merge(head, "merged before")
+    };
+    let run = merge_run(None, &request);
+    assert!(matches!(run, MergeRun::Asks), "{run:?}");
+    let run = merge_run(Some(held("abc", DecisionStatus::Approved)), &request);
+    assert!(matches!(run, MergeRun::Proceeds(_)), "{run:?}");
+    let run = merge_run(Some(held("old", DecisionStatus::Approved)), &request);
+    assert!(matches!(run, MergeRun::Replaces(_)), "{run:?}");
+    for status in [DecisionStatus::Pending, DecisionStatus::Denied] {
+        let run = merge_run(Some(held("abc", status)), &request);
+        assert!(matches!(run, MergeRun::AsksAgain(_)), "{run:?}");
+    }
 }
 
 #[tokio::test]
