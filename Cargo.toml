@@ -21,6 +21,7 @@ proptest = { version = "1.12", default-features = false, features = ["std"] }
 quay-core = { path = "crates/quay-core" }
 rmp-serde = "1"
 rusqlite = "0.43.0"
+rustix = "1"
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_bytes = "0.11"
