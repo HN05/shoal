@@ -136,11 +136,33 @@ async fn a_queued_write_runs_before_what_is_queued_after_it() {
         .await
         .unwrap();
 
-    let queued = (store.try_queue_write(|tx| Ok(insert_repository(tx, "queued")?))).unwrap();
+    let queued = store.try_queue_write_unannounced(|tx| Ok(insert_repository(tx, "queued")?));
+    let queued = queued.unwrap();
     let later = store.read(repositories).await.unwrap();
 
     assert_eq!(later, ["queued"]);
     assert_eq!(queued.await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn an_unannounced_write_wakes_no_wait_for_changes() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(root.path().join("state.db"), &[])
+        .await
+        .unwrap();
+    let changes = store.watch_changes();
+
+    (store.write_unannounced(|tx| Ok(insert_repository(tx, "unannounced")?)))
+        .await
+        .unwrap();
+    let queued = store.try_queue_write_unannounced(|tx| Ok(insert_repository(tx, "queued")?));
+    queued.unwrap().await.unwrap();
+    assert!(!changes.has_changed().unwrap());
+
+    (store.write(|tx| Ok(insert_repository(tx, "announced")?)))
+        .await
+        .unwrap();
+    assert!(changes.has_changed().unwrap());
 }
 
 #[tokio::test]

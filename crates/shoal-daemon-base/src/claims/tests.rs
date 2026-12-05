@@ -79,6 +79,23 @@ async fn a_release_wakes_the_wait_for_the_claim() {
 }
 
 #[tokio::test]
+async fn taking_and_releasing_a_claim_wakes_no_wait_for_changes() {
+    let (_dir, claims) = claims().await;
+    let changes = claims.store.watch_changes();
+    let released = claims.signals.watch_claims();
+
+    let held = claims.try_take(items(&["a"])).await.unwrap().unwrap();
+    held.release().await.unwrap();
+    drop(claims.try_take(items(&["a"])).await.unwrap().unwrap());
+    let other = claims.try_take(items(&["b"])).await.unwrap().unwrap();
+    other.release().await.unwrap();
+    claims.release_earlier_runs().await.unwrap();
+
+    assert!(!changes.has_changed().unwrap());
+    assert!(released.has_changed().unwrap());
+}
+
+#[tokio::test]
 async fn a_dropped_claim_is_released_before_what_follows_its_drop() {
     let (_dir, claims) = claims().await;
     drop(claims.try_take(items(&["a"])).await.unwrap().unwrap());

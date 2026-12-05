@@ -9,6 +9,7 @@ use shoal_protocol::profile::{self, Kind, Source};
 
 use crate::{Schemas, Write, log::Sequence};
 use tokio::sync::watch;
+use worker::Announce;
 
 #[cfg(test)]
 mod benchmark;
@@ -85,7 +86,7 @@ impl Store {
         &self,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T>> + Send + '_ {
-        self.timed(Location::caller(), operation)
+        self.timed(Location::caller(), Announce::Changes, operation)
     }
 
     /// Run once in an immediate transaction that commits when the operation
@@ -95,20 +96,34 @@ impl Store {
         &self,
         operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T>> + Send + '_ {
-        self.timed(Location::caller(), |db| write_transaction(db, operation))
+        let write = |db: &mut Connection| write_transaction(db, operation);
+        self.timed(Location::caller(), Announce::Changes, write)
     }
 
-    /// [`Self::write`], queued before this returns, so it runs after every
-    /// operation queued before and before every one queued after, as a
-    /// `Drop` that cannot wait needs. None when the queue is full or shut
-    /// down; the result arrives once the write ran.
+    /// [`Self::write`] for a transaction that only takes or releases
+    /// claims: its commit wakes no wait on [`Self::watch_changes`], since
+    /// a wait for a claim wakes through the claims' own signal.
     #[track_caller]
-    pub fn try_queue_write<T: Send + 'static>(
+    pub fn write_unannounced<T: Send + 'static>(
+        &self,
+        operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
+    ) -> impl Future<Output = Result<T>> + Send + '_ {
+        let write = |db: &mut Connection| write_transaction(db, operation);
+        self.timed(Location::caller(), Announce::Nothing, write)
+    }
+
+    /// [`Self::write_unannounced`], queued before this returns, so it runs
+    /// after every operation queued before and before every one queued
+    /// after, as a `Drop` that cannot wait needs. None when the queue is
+    /// full or shut down; the result arrives once the write ran.
+    #[track_caller]
+    pub fn try_queue_write_unannounced<T: Send + 'static>(
         &self,
         operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
     ) -> Option<impl Future<Output = Result<T>> + Send + 'static> {
         let caller = Location::caller();
-        let receive = (self.worker).try_run(|db| write_transaction(db, operation))?;
+        let write = |db: &mut Connection| write_transaction(db, operation);
+        let receive = (self.worker).try_run(Announce::Nothing, write)?;
         Some(async move {
             let (result, timing) = receive.await.context("database worker failed")?;
             count(caller, timing);
@@ -124,7 +139,8 @@ impl Store {
         &self,
         operation: impl FnOnce(Write<'_>) -> Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T>> + Send + '_ {
-        self.timed(Location::caller(), |db| operation(Write::begin(db)?))
+        let write = |db: &mut Connection| operation(Write::begin(db)?);
+        self.timed(Location::caller(), Announce::Changes, write)
     }
 
     /// Run once in a deferred transaction, so every query reads one snapshot.
@@ -135,7 +151,7 @@ impl Store {
         &self,
         operation: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T>> + Send + '_ {
-        self.timed(Location::caller(), |db| {
+        self.timed(Location::caller(), Announce::Changes, |db| {
             db.pragma_update(None, "query_only", true)?;
             let value = read_transaction(db, operation);
             db.pragma_update(None, "query_only", false)?;
@@ -176,13 +192,16 @@ impl Store {
     async fn timed<T: Send + 'static>(
         &self,
         caller: &'static Location<'static>,
+        announce: Announce,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> Result<T> {
-        let (result, timing) = self.worker.run(operation).await?;
+        let (result, timing) = self.worker.run(announce, operation).await?;
         count(caller, timing);
         result
     }
 
+    /// Changed after each commit that changed a row, except one that
+    /// [`Self::write_unannounced`] makes.
     pub fn watch_changes(&self) -> watch::Receiver<()> {
         self.worker.changed.subscribe()
     }
