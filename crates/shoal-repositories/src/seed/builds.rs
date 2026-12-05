@@ -23,10 +23,11 @@ use shoal_protocol::model::Repository;
 use shoal_protocol::time::UnixTime;
 use shoal_refs::{BranchName, CommitId};
 
+use self::decide::Refresh;
 use super::{
     Layout, Snapshot, Staged,
     build::{self, Build, Previous, Toolchains},
-    state::SeedSlot,
+    state::{Build as SeedBuild, SeedSlot},
     steps::{BuildMemory, Built, SeedStopped, StepFailure, StepIdentity, run_build},
     worktree::check_out_seed,
 };
@@ -34,6 +35,8 @@ use crate::{
     Repositories,
     daemon::{Daemon, SeedAdmission},
 };
+
+mod decide;
 
 /// How often the daemon looks for a default branch that moved.
 const REFRESH_INTERVAL: Duration = Duration::from_secs(60);
@@ -113,22 +116,25 @@ pub async fn run_spares(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>
 }
 
 impl Repositories {
-    /// Rebuild, one at a time, each seed whose default branch moved since its
-    /// snapshot. A commit whose build failed is not retried until the branch
-    /// moves again or the daemon restarts; one whose soft steps alone failed
-    /// built a current snapshot.
+    /// Refresh each repository's seed, one at a time.
     pub async fn refresh_seeds(&self, daemon: &dyn Daemon) {
         let repositories = match self.list().await {
             Ok(repositories) => repositories,
             Err(error) => return log!("seed refresh: {error:#}"),
         };
         for repo in repositories {
-            if let Err(error) = self.refresh_seed(daemon, &repo).await {
-                let name = repo.display_name();
-                let message = format!("Seed build for {name} failed: {error:#}");
-                self.alert_seed_failed(daemon, About::named(None), message)
-                    .await;
-            }
+            self.refresh_one(daemon, &repo).await;
+        }
+    }
+
+    /// Rebuild the seed of `repo` when its default branch or its settings
+    /// changed since its snapshot, and alert its failure.
+    async fn refresh_one(&self, daemon: &dyn Daemon, repo: &Repository) {
+        if let Err(error) = self.refresh_seed(daemon, repo).await {
+            let name = repo.display_name();
+            let message = format!("Seed build for {name} failed: {error:#}");
+            self.alert_seed_failed(daemon, About::named(None), message)
+                .await;
         }
     }
 
@@ -137,18 +143,84 @@ impl Repositories {
         let Some(plan) = self.seed_plan(repo, &layout).await? else {
             return self.discard_seed(repo, &layout).await;
         };
+        // Only whether to wait for an admission: the admitted build reads
+        // the tip again.
+        match self.wanted_build(repo, &layout, &plan).await? {
+            Some(queued) => {
+                self.build_when_admitted(daemon, repo, &layout, queued)
+                    .await
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// The build the default branch's tip asks for under `plan`, or `None`
+    /// when the snapshot holds it or it last failed.
+    async fn wanted_build(
+        &self,
+        repo: &Repository,
+        layout: &Layout,
+        plan: &Plan,
+    ) -> Result<Option<SeedBuild>> {
         let tip = git::seed::branch_commit(&repo.path, &plan.branch).await?;
-        let build = (tip, plan.settings()?);
-        let current = Snapshot::open(&layout)?
-            .is_some_and(|snapshot| (snapshot.commit, snapshot.settings) == build);
-        // Checked first: seeing any other build, a current one included,
-        // forgets the failed one.
-        let failed = self.seeds.repeats_failure(&repo.id, &build);
-        if failed || current || !self.seed_headroom(daemon, &layout) {
+        let wanted = (tip, plan.settings()?);
+        let installed =
+            Snapshot::open(layout)?.map(|snapshot| (snapshot.commit, snapshot.settings));
+        let failed = self.seeds.failure(&repo.id);
+        let refresh = decide::refresh(&wanted, installed.as_ref(), failed.as_ref());
+        if !refresh.keeps_failure() {
+            self.seeds.record_result(&repo.id, None);
+        }
+        Ok((refresh == Refresh::Build).then_some(wanted))
+    }
+
+    /// Build the seed once the agent queue admits a build, at the default
+    /// branch's tip then, so one build covers every commit that arrived
+    /// while it waited. A failure before the admission counts against
+    /// `queued`, the build that asked for it.
+    async fn build_when_admitted(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+        layout: &Layout,
+        queued: SeedBuild,
+    ) -> Result<()> {
+        let slot = self.seeds.slot(&repo.id);
+        let _build = slot.gate().lock().await;
+        if self.repository(&repo.id).await.is_err() {
             return Ok(());
         }
-        let result = self.build_seed(daemon, repo, &layout, &plan, &build).await;
-        // A build protection stopped builds again once it fits.
+        let admission = match self.admitted_build(daemon, &repo.id, &slot).await {
+            Ok(admission) => admission,
+            Err(error) => return self.record_build(daemon, repo, queued, Err(error)).await,
+        };
+        // A repository that no longer configures a seed loses it at the
+        // next refresh.
+        let Some(plan) = self.seed_plan(repo, layout).await? else {
+            return Ok(());
+        };
+        let Some(build) = self.wanted_build(repo, layout, &plan).await? else {
+            return Ok(());
+        };
+        let admitted = (&*slot, &*admission);
+        let result = self
+            .build_seed(repo, layout, (&plan, &build), admitted)
+            .await;
+        self.record_build(daemon, repo, build, result).await
+    }
+
+    /// Remember how the build `build` of the seed of `repo` ended, and
+    /// report its failures. A build protection stopped builds again once it
+    /// fits. A failed build is not retried until the branch or the settings
+    /// change or the daemon restarts; one whose soft steps alone failed
+    /// built a current snapshot.
+    async fn record_build(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+        build: SeedBuild,
+        result: Result<Vec<StepFailure>>,
+    ) -> Result<()> {
         let stopped = matches!(&result, Err(error) if error.is::<SeedStopped>());
         self.seeds.record_stop(&repo.id, stopped);
         if stopped {
@@ -202,26 +274,20 @@ impl Repositories {
         Ok(())
     }
 
-    /// Check the seed worktree out at `tip`, build it once the agent queue
-    /// admits it, keep what it used for the next build's estimate and
-    /// freeze the outputs. Returns how its soft steps failed. Repository
-    /// removal cancels the build and waits for it to return, and
-    /// protection's stop fails it with [`SeedStopped`].
+    /// Check the seed worktree out at `build`'s commit, build it under
+    /// `plan` with the agent queue's `admission`, keep what it used for the
+    /// next build's estimate and freeze the outputs. Returns how its soft
+    /// steps failed. The caller holds `slot`'s gate. Repository removal
+    /// cancels the build and waits for it to return, and protection's stop
+    /// fails it with [`SeedStopped`].
     async fn build_seed(
         &self,
-        daemon: &dyn Daemon,
         repo: &Repository,
         layout: &Layout,
-        plan: &Plan,
-        build: &(CommitId, String),
+        (plan, build): (&Plan, &SeedBuild),
+        (slot, admission): (&SeedSlot, &dyn SeedAdmission),
     ) -> Result<Vec<StepFailure>> {
         let tip = &build.0;
-        let slot = self.seeds.slot(&repo.id);
-        let _build = slot.gate().lock().await;
-        if self.repository(&repo.id).await.is_err() {
-            return Ok(Vec::new());
-        }
-        let admission = self.admitted_build(daemon, &repo.id, &slot).await?;
         {
             let _git = self.gates.lock_git(&repo.id).await;
             self.ensure_available(&repo.id).await?;
@@ -237,8 +303,8 @@ impl Repositories {
             (plan, self.config.inherited()),
             previous.as_ref(),
             layout,
-            (&slot, &identity),
-            &*admission,
+            (slot, &identity),
+            admission,
         )
         .await?;
         self.freeze_seed(repo, layout, plan, build, built.toolchains)
@@ -280,7 +346,7 @@ impl Repositories {
         repo: &Repository,
         layout: &Layout,
         plan: &Plan,
-        build: &(CommitId, String),
+        build: &SeedBuild,
         toolchains: Toolchains,
     ) -> Result<()> {
         let staged = Snapshot::stage(layout, &plan.paths).await?;
@@ -298,7 +364,7 @@ impl Repositories {
         repo: &Repository,
         layout: &Layout,
         staged: Staged,
-        (tip, settings): &(CommitId, String),
+        (tip, settings): &SeedBuild,
         toolchains: Toolchains,
     ) -> Result<()> {
         let slot = self.seeds.slot(&repo.id);
@@ -363,7 +429,8 @@ impl Repositories {
     }
 
     /// Whether memory and disk space are clear of their overload warning
-    /// thresholds, so a seed build or spare adds no load to a strained host.
+    /// thresholds, so a spare adds no load to a strained host. A spare takes
+    /// no admission in the agent queue, unlike a build.
     fn seed_headroom(&self, daemon: &dyn Daemon, layout: &Layout) -> bool {
         daemon
             .host()

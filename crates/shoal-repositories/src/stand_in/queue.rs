@@ -1,6 +1,9 @@
 //! An agent queue that admits every seed build at once, keeping its runs,
-//! until a test stops it.
-use std::sync::{Arc, Mutex};
+//! until a test holds its repository's builds or stops it.
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex},
+};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -12,11 +15,14 @@ use super::Recorded;
 use crate::daemon::{Queue, SeedAdmission};
 
 /// The seed builds the agent queue admitted: whether protection stops the
-/// running one, the process groups they said they ran in, and the runs they
-/// reported.
+/// running one, the repositories whose builds wait to be let go, the builds
+/// that asked for an admission, the process groups they said they ran in,
+/// and the runs they reported.
 #[derive(Clone)]
 pub(crate) struct SeedBuilds {
     pub(crate) stop: Arc<tokio::sync::watch::Sender<bool>>,
+    pub(crate) held: Arc<tokio::sync::watch::Sender<HashSet<RepositoryId>>>,
+    pub(crate) asked: Arc<tokio::sync::watch::Sender<usize>>,
     pub(crate) groups: Arc<Mutex<Vec<Option<u32>>>>,
     pub(crate) runs: Arc<Mutex<Vec<RunUsage>>>,
     pub(crate) scope_token: ScopeToken,
@@ -26,6 +32,8 @@ impl Default for SeedBuilds {
     fn default() -> Self {
         Self {
             stop: Arc::new(tokio::sync::watch::channel(false).0),
+            held: Arc::new(tokio::sync::watch::channel(HashSet::new()).0),
+            asked: Arc::new(tokio::sync::watch::channel(0).0),
             groups: Default::default(),
             runs: Default::default(),
             scope_token: ScopeToken::generate(),
@@ -33,38 +41,79 @@ impl Default for SeedBuilds {
     }
 }
 
-impl SeedAdmission for SeedBuilds {
+impl SeedBuilds {
+    /// Keep the builds of `repository` waiting for their admission until
+    /// [`Self::release`].
+    pub(crate) fn hold(&self, repository: &RepositoryId) {
+        self.held.send_modify(|held| {
+            held.insert(repository.clone());
+        });
+    }
+
+    pub(crate) fn release(&self, repository: &RepositoryId) {
+        self.held.send_modify(|held| {
+            held.remove(repository);
+        });
+    }
+
+    /// The admission of a build of the seed of `repository`.
+    pub(crate) fn admission(&self, repository: &RepositoryId) -> Admission {
+        Admission {
+            builds: self.clone(),
+            repository: repository.clone(),
+        }
+    }
+
+    /// Wait until `count` builds have asked for an admission.
+    pub(crate) async fn asked_for(&self, count: usize) {
+        let mut asked = self.asked.subscribe();
+        asked.wait_for(|asked| *asked >= count).await.unwrap();
+    }
+}
+
+/// One build's admission, which waits while its repository is held.
+pub(crate) struct Admission {
+    builds: SeedBuilds,
+    repository: RepositoryId,
+}
+
+impl SeedAdmission for Admission {
     fn admitted(&mut self) -> BoxFuture<'_, ()> {
-        Box::pin(async {})
+        let mut held = self.builds.held.subscribe();
+        Box::pin(async move {
+            let free = held.wait_for(|held| !held.contains(&self.repository));
+            free.await.unwrap();
+        })
     }
 
     fn stopped(&self) -> tokio::sync::watch::Receiver<bool> {
-        self.stop.subscribe()
+        self.builds.stop.subscribe()
     }
 
     fn using(&self, _: u64) {}
 
     fn runs_in(&self, group: Option<u32>) {
-        self.groups.lock().unwrap().push(group);
+        self.builds.groups.lock().unwrap().push(group);
     }
 
     fn ran(&self, run: RunUsage) -> BoxFuture<'_, ()> {
-        self.runs.lock().unwrap().push(run);
+        self.builds.runs.lock().unwrap().push(run);
         Box::pin(async {})
     }
 
     fn scope_token(&self) -> &ScopeToken {
-        &self.scope_token
+        &self.builds.scope_token
     }
 }
 
 impl Queue for Recorded {
     fn admit_seed_build<'a>(
         &'a self,
-        _: &'a RepositoryId,
+        repository: &'a RepositoryId,
         _: bool,
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>> {
-        let admission: Box<dyn SeedAdmission> = Box::new(self.seed_builds.clone());
+        let admission: Box<dyn SeedAdmission> = Box::new(self.seed_builds.admission(repository));
+        self.seed_builds.asked.send_modify(|asked| *asked += 1);
         Box::pin(async { Ok(admission) })
     }
 }

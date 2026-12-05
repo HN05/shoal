@@ -36,15 +36,10 @@ impl Seeds {
             .clone()
     }
 
-    /// Whether `build` is the one that last failed; any other build makes
-    /// the failed one worth retrying when it comes back.
-    pub(crate) fn repeats_failure(&self, repository_id: &RepositoryId, build: &Build) -> bool {
-        let mut failures = self.failures.lock().expect("seed failures lock");
-        if failures.get(repository_id) == Some(build) {
-            return true;
-        }
-        failures.remove(repository_id);
-        false
+    /// The repository's build that last failed.
+    pub(crate) fn failure(&self, repository_id: &RepositoryId) -> Option<Build> {
+        let failures = self.failures.lock().expect("seed failures lock");
+        failures.get(repository_id).cloned()
     }
 
     /// Have the spare task refill spares: a workspace took one, or a new

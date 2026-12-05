@@ -235,8 +235,8 @@ pub trait Branches: Send + Sync {
 #[interface]
 pub trait Host: Send + Sync {
     /// Whether memory and the disks of `paths` are clear of their overload
-    /// warning thresholds, so a seed build or spare adds no load to a
-    /// strained host. A failed reading defers it.
+    /// warning thresholds, so a seed's spare adds no load to a strained
+    /// host. A failed reading defers it.
     fn clear_of_overload(&self, paths: &[&Path]) -> bool;
 }
 

@@ -318,12 +318,13 @@ in the repository directory's `.seed`. It builds there when that branch or the
 seed's settings change. The settings come from the repository's local config
 and its registered checkout's file.
 
-The daemon checks every minute, one repository at a time. It waits while memory
-or free disk space is past its `[machine.overload.warning]` threshold. It
-retries a failed build only after such a change or a daemon restart.
+The daemon checks every minute, one repository at a time. It retries a failed
+build only after such a change or a daemon restart.
 
 A build then waits in the [agent queue](queue.md#commands-and-seed-builds)
 until the memory its earlier builds used fits, as a `shoal run` command does.
+Once admitted, it builds the branch's tip as it is then, or gives up its turn
+when the seed already holds that commit.
 Protection stops it, newest first, before any agent. A stopped build is no
 failure, and runs again at the next check once readings are healthy.
 

@@ -67,11 +67,9 @@ async fn a_failed_build_is_reported_once_per_commit() {
     let fixture = Fixture::new().await;
     let (checkout, repo) = seeded(&fixture, "#!/bin/sh\necho broken\nexit 3\n").await;
     let layout = Layout::of(&repo);
-    // A strained host defers the build.
+    // A strained host still builds: the agent queue's admission alone
+    // decides when.
     fixture.recorded.strain(true);
-    refresh(&fixture).await;
-    assert!(!layout.log().exists(), "the build waits for headroom");
-    fixture.recorded.strain(false);
     refresh(&fixture).await;
     let log = fs::read_to_string(layout.log()).unwrap();
     assert!(log.contains("broken\n"), "{log}");
@@ -97,6 +95,53 @@ async fn a_failed_build_is_reported_once_per_commit() {
     assert!(layout.log().exists(), "a revisited failure is retried");
     assert!(!seed_failures(&fixture).await.is_empty());
     assert!(Snapshot::open(&layout).unwrap().is_none());
+}
+
+/// Commit a change to `checkout`'s default branch.
+fn move_branch(checkout: &std::path::Path) {
+    fs::write(checkout.join("other"), "moved\n").unwrap();
+    commit(checkout, "other");
+}
+
+#[tokio::test]
+async fn a_build_that_waited_builds_the_tip_at_its_admission() {
+    let fixture = Fixture::new().await;
+    let script = "#!/bin/sh\nmkdir -p out\ngit rev-parse HEAD > out/commit\n";
+    let (checkout, repo) = seeded(&fixture, script).await;
+    let builds = fixture.recorded.seed_builds.clone();
+    builds.hold(&repo.id);
+    let moving = async {
+        builds.asked_for(1).await;
+        move_branch(&checkout);
+        builds.release(&repo.id);
+    };
+    tokio::join!(refresh(&fixture), moving);
+    let built = fs::read_to_string(Layout::of(&repo).worktree().join("out/commit"));
+    let tip = git(&checkout, &["rev-parse", "main"]);
+    assert_eq!(built.unwrap().trim(), tip.trim());
+    assert_eq!(builds.runs.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_admitted_build_gives_up_for_a_tip_the_snapshot_holds() {
+    let fixture = Fixture::new().await;
+    let (checkout, repo) = seeded(&fixture, "#!/bin/sh\nmkdir -p out\n").await;
+    let layout = Layout::of(&repo);
+    refresh(&fixture).await;
+    if !native_cloning(layout.root()) {
+        return assert_clone_refused(&fixture, &layout).await;
+    }
+    let built = git(&checkout, &["rev-parse", "main"]);
+    move_branch(&checkout);
+    let builds = fixture.recorded.seed_builds.clone();
+    builds.hold(&repo.id);
+    let returning = async {
+        builds.asked_for(2).await;
+        git(&checkout, &["reset", "-q", "--hard", built.trim()]);
+        builds.release(&repo.id);
+    };
+    tokio::join!(refresh(&fixture), returning);
+    assert_eq!(builds.runs.lock().unwrap().len(), 1, "no second build ran");
 }
 
 #[tokio::test]

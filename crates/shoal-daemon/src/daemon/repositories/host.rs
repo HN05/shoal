@@ -1,5 +1,5 @@
-//! The host the daemon runs on, whose headroom seed builds wait for, and
-//! the agent queue that admits them by their memory.
+//! The host the daemon runs on, whose headroom seeds' spares wait for, and
+//! the agent queue that admits seed builds by their memory.
 use std::path::Path;
 
 use anyhow::Result;

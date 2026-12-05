@@ -265,16 +265,25 @@ skips the seed rather than copy it.
 
 ### Best effort
 
-A seed is best effort. Its failures notify and never fail creation. Builds and
-spare clones wait while the host is under pressure, so they never add load an
-agent would feel.
+A seed is best effort. Its failures notify and never fail creation.
 
-A build also takes admission in the agent queue at the memory its earlier
-builds used, as a `shoal run` command does. While it waits or runs, it has a
-[task space](spaces.md#task-spaces) below [the system
-space](spaces.md#the-system-space), whose number selects its entry. It reads
-its steps' process trees every second for its peak. Protection stops it before any agent. A stopped
-build is no failure, and builds again once readings recover.
+A build waits only for its admission in the agent queue, at the memory its
+earlier builds used, as a `shoal run` command does. The queue already waits
+for healthy memory and holds back on low disk, so a build joins it as soon as
+the branch moves, under load too. A machine that always runs jobs would
+otherwise seldom queue one. Spare clones take no admission, so they wait while
+the host is under pressure instead, and never add load an agent would feel.
+
+A build reads the default branch's tip once admitted, and builds that. One
+build thus covers every commit that arrived while it waited. It gives up its
+admission when the snapshot already holds that commit with the current
+settings.
+
+While a build waits or runs, it has a [task space](spaces.md#task-spaces)
+below [the system space](spaces.md#the-system-space), whose number selects its
+entry. It reads its steps' process trees every second for its peak. Protection
+stops it before any agent. A stopped build is no failure, and builds again once
+readings recover.
 
 ## Build tool presets
 
