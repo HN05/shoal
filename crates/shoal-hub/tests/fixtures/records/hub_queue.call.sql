@@ -1,6 +1,6 @@
--- Rows as v0.21.0, the floor, wrote them: the message alone.
--- Rows that record their release came with migration 356.
-INSERT INTO hub_members(id,kind,name,public_key,joined_at) VALUES ('laptop','machine','laptop','key-laptop',1);
-INSERT INTO hub_queue(member_id,sender_id,call,summary,queued_at,expires_at) VALUES ('laptop','desk','{"name":"repo","lifetime":"lasting","seq":1}','a call',1,100);
--- At core migration 356, which records the release:
-INSERT INTO hub_queue(member_id,sender_id,call,summary,queued_at,expires_at) VALUES ('laptop','desk','{"release":"0.22.1","message":{"tell":{"told":{}}}}','a call',2,100);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('laptop','machine','key-laptop',1,NULL,'auto','{"name":"laptop","joined_at":1}');
+INSERT INTO hub_queue(seq,member_id,call,record,expires_at,delivering) VALUES (1,'laptop','{"message":{"name":"repo","lifetime":"lasting","seq":1}}','{"sender":"desk","summary":"a call","queued_at":1}',100,0);
+INSERT INTO hub_queue(seq,member_id,call,record,expires_at,delivering) VALUES (2,'laptop','{"release":"0.22.1","message":{"tell":{"told":{}}}}','{"sender":"desk","summary":"a call","queued_at":2}',100,0);
+COMMIT;

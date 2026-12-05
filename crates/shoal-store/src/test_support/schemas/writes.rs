@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::Result;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 
-use super::at_floor;
+use super::floor_of;
 use crate::schema::{Schema, migrate::migrate_until};
 
 /// The tables and views one migration of a schema writes.
@@ -21,7 +21,7 @@ pub struct Written {
 /// floor, in the order they run. The store's own bookkeeping of versions
 /// is left out.
 pub fn by_migration(schemas: &[&'static Schema]) -> Result<Vec<Written>> {
-    let mut db = at_floor()?;
+    let mut db = floor_of(schemas)?;
     crate::journal::register(&db)?;
     let written = Arc::new(Mutex::new(BTreeSet::new()));
     let recorded = Arc::clone(&written);

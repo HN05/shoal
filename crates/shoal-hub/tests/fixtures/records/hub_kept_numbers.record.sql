@@ -1,2 +1,4 @@
--- Rows as v0.21.0, the floor, wrote them: the number in a column.
-INSERT INTO hub_kept_numbers(space_id,number) VALUES ('space-0',7);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO hub_kept_numbers(space_id,record) VALUES ('space-0','{"number":7}');
+COMMIT;

@@ -1,9 +1,8 @@
--- Rows as v0.21.0, the floor, wrote them: the record's value in a column
--- of its own.
-INSERT INTO repositories(id,path,source,last_used)
-    VALUES ('repo','/repo','/repo',1);
-INSERT INTO spaces(id,kind,repository_id,name,number)
-    VALUES ('work-0','workspace','repo','work-0',1);
-INSERT INTO workspaces(id,path,state,base_commit,git_dir,branch)
-    VALUES ('work-0','/work/0','ready','cccccccccccccccccccccccccccccccccccccccc','/git/0','topic-0');
-INSERT INTO workspace_renames(workspace_id,branch) VALUES ('work-0','fix-9');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-0','/work/0','topic-0','ready','cccccccccccccccccccccccccccccccccccccccc',NULL,'/git/0',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-0','repo',1,NULL,NULL,NULL,0,'{"name":"work-0","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work-0','00000000-0000-0000-0000-000000000000');
+INSERT INTO workspace_renames(workspace_id,kind,record) VALUES ('work-0','rename','{"branch":"fix-9"}');
+COMMIT;

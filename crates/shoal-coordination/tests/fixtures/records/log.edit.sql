@@ -1,40 +1,17 @@
--- Rows as v0.21.0, the floor, wrote them in space_changes, which kept
+-- Rows as v0.26.1, the floor, wrote them in space_changes, which kept
 -- edits before the log: a command's two hunks in one file for a thread
 -- with someone else's binary file, then a call that changed a text, a
 -- generated and a large file.
-INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
 BEGIN;
-INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
-    VALUES ('work','/work','worker','ready','abc','/admin');
-INSERT INTO spaces(id,kind,repository_id,name,number) VALUES ('work','workspace','repo','worker',3);
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work','/work','worker','ready','abc',NULL,'/admin',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work','repo',3,NULL,NULL,NULL,0,'{"name":"worker","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work','00000000-0000-0000-0000-000000000000');
+INSERT INTO threads(id,space_number,number) VALUES (1,3,1);
+INSERT INTO space_changes(id,space_id,number,repository_id,author,kind,thread_id,start,end,latest_start,latest_end,state,removed,added,record) VALUES (1,'work',1,'repo','agent','text',1,5,7,5,7,'unchanged','["fn old() {}"]','["fn new() {}",""]','{"space_name":"worker","made_at":1795721037,"path":"src/lib.rs","before":4,"added":2,"removed":1,"latest_path":"src/lib.rs","turn":3,"execution":"6d9b3c1e-8f2a-4b7e-9c1d-2a3b4c5d6e7f","commit":"4b825dc642cb6eb9a060e54bf8d69288fbee4904","blob":"e69de29bb2d1d6434b8b29ae775ad8c2e48c5391","latest_blob":"e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"}');
+INSERT INTO space_changes(id,space_id,number,repository_id,author,kind,thread_id,start,end,latest_start,latest_end,state,removed,added,record) VALUES (2,'work',2,'repo','mixed','text',1,10,10,10,10,'unchanged','["// gone"]','[]','{"space_name":"worker","made_at":1795721037,"path":"src/lib.rs","before":9,"added":0,"removed":1,"latest_path":"src/lib.rs","turn":3,"execution":"6d9b3c1e-8f2a-4b7e-9c1d-2a3b4c5d6e7f","commit":"4b825dc642cb6eb9a060e54bf8d69288fbee4904","blob":"e69de29bb2d1d6434b8b29ae775ad8c2e48c5391","latest_blob":"e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"}');
+INSERT INTO space_changes(id,space_id,number,repository_id,author,kind,thread_id,start,end,latest_start,latest_end,state,removed,added,record) VALUES (3,'work',3,'repo','others','binary',NULL,NULL,NULL,NULL,NULL,'unchanged','[]','[]','{"space_name":"worker","made_at":1795721037,"path":"logo.png","before":0,"added":0,"removed":0,"latest_path":"logo.png","turn":3,"execution":"6d9b3c1e-8f2a-4b7e-9c1d-2a3b4c5d6e7f","commit":"4b825dc642cb6eb9a060e54bf8d69288fbee4904","size":2048}');
+INSERT INTO space_changes(id,space_id,number,repository_id,author,kind,thread_id,start,end,latest_start,latest_end,state,removed,added,record) VALUES (4,'work',4,'repo','agent','text',NULL,0,1,0,1,'unchanged','[]','["//! A library."]','{"space_name":"worker","made_at":1795721100,"path":"src/lib.rs","before":0,"added":1,"removed":0,"latest_path":"src/lib.rs","blob":"5716ca5987cbf97d6bb54920bea6adde242d87e6","latest_blob":"5716ca5987cbf97d6bb54920bea6adde242d87e6"}');
+INSERT INTO space_changes(id,space_id,number,repository_id,author,kind,thread_id,start,end,latest_start,latest_end,state,removed,added,record) VALUES (5,'work',5,'repo','agent','generated',NULL,NULL,NULL,NULL,NULL,'unchanged','[]','[]','{"space_name":"worker","made_at":1795721100,"path":"Cargo.lock","before":0,"added":0,"removed":0,"latest_path":"Cargo.lock","size":1024}');
+INSERT INTO space_changes(id,space_id,number,repository_id,author,kind,thread_id,start,end,latest_start,latest_end,state,removed,added,record) VALUES (6,'work',6,'repo','agent','large',NULL,NULL,NULL,NULL,NULL,'unchanged','[]','[]','{"space_name":"worker","made_at":1795721100,"path":"model.bin","before":0,"added":0,"removed":0,"latest_path":"model.bin","size":50000000}');
 COMMIT;
-INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener,holder_id)
-    VALUES (1,'work',3,1,'request','Parse it',1795721037,'space','work');
-INSERT INTO space_changes(space_id,space_name,number,repository_id,author,kind,made_at,turn,
-        execution_id,thread_id,commit_id,path,start,end,blob,before_start,removed,added,
-        removed_count,added_count,latest_path,latest_start,latest_end,latest_blob,state)
-    VALUES ('work','worker',1,'repo','agent','text',1795721037,3,
-        '6d9b3c1e-8f2a-4b7e-9c1d-2a3b4c5d6e7f',1,'4b825dc642cb6eb9a060e54bf8d69288fbee4904',
-        'src/lib.rs',5,7,'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391',4,'["fn old() {}"]',
-        '["fn new() {}",""]',1,2,'src/lib.rs',5,7,'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391',
-        'unchanged'),
-    ('work','worker',2,'repo','mixed','text',1795721037,3,
-        '6d9b3c1e-8f2a-4b7e-9c1d-2a3b4c5d6e7f',1,'4b825dc642cb6eb9a060e54bf8d69288fbee4904',
-        'src/lib.rs',10,10,'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391',9,'["// gone"]','[]',1,0,
-        'src/lib.rs',10,10,'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391','unchanged');
-INSERT INTO space_changes(space_id,space_name,number,repository_id,author,kind,made_at,turn,
-        execution_id,commit_id,path,size,latest_path,state)
-    VALUES ('work','worker',3,'repo','others','binary',1795721037,3,
-        '6d9b3c1e-8f2a-4b7e-9c1d-2a3b4c5d6e7f','4b825dc642cb6eb9a060e54bf8d69288fbee4904',
-        'logo.png',2048,'logo.png','unchanged');
-INSERT INTO space_changes(space_id,space_name,number,repository_id,author,kind,made_at,path,
-        start,end,blob,added,added_count,latest_path,latest_start,latest_end,latest_blob,state)
-    VALUES ('work','worker',4,'repo','agent','text',1795721100,'src/lib.rs',0,1,
-        '5716ca5987cbf97d6bb54920bea6adde242d87e6','["//! A library."]',1,'src/lib.rs',0,1,
-        '5716ca5987cbf97d6bb54920bea6adde242d87e6','unchanged');
-INSERT INTO space_changes(space_id,space_name,number,repository_id,author,kind,made_at,path,
-        size,latest_path,state)
-    VALUES ('work','worker',5,'repo','agent','generated',1795721100,'Cargo.lock',1024,
-        'Cargo.lock','unchanged'),
-    ('work','worker',6,'repo','agent','large',1795721100,'model.bin',50000000,'model.bin',
-        'unchanged');

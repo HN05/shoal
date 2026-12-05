@@ -8,7 +8,7 @@ use crate::migrations::SCHEMA;
 
 #[test]
 fn a_false_positives_failure_becomes_an_execution_failure() -> Result<()> {
-    let mut db = quiet_floor()?;
+    let mut db = quiet_floor(&SCHEMA)?;
     migrate_to(&mut db, &SCHEMA, 4)?;
     seeds::ready_workspace(&db, "repo", "work", "work")?;
     db.execute_batch(

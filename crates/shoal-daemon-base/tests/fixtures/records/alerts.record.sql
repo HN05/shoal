@@ -1,166 +1,86 @@
--- Rows as v0.21.0, the floor, wrote them: what an alert says and names in
--- columns, and its files another machine keeps in one of their own.
-INSERT INTO alerts(created_at,kind,sender,space,subject,message,relayed_files)
-    VALUES (1,'message','shoal','work','3.1','Report attached','[{"id":3,"machine":"laptop","name":"report.md","space":"work","title":"Findings"},{"id":4,"name":"chart.png","path":"/state/files/4","space":"work"}]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'approval_requested','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'approval_withdrawn','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'push_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'thread_posted','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'thread_forwarded','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'thread_resolved','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'resource_busy','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'port_conflict','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'agent_exited','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'agent_stopped','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'agent_resumed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'recovery_blocked','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'saved_work_unreadable','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'move_finished','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'space_moved','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'workspace_removed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'read_ended','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'workspace_done','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'space_blocked','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'cleanup_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'removal_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'stop_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'hook_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'gate_unavailable','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'message','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'approval_decided','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'review_finished','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'ready_marked','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'pr_ended','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'gate_decided','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'idle_wake','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'wake_timer','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'turn_retried','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'chat_message_unsent','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'load_warning','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'journal_bounded','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'blockers_changed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'space_absorbed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'base_changed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'branches_conflict','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'item_activity','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'queue_started','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'queue_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'start_warned','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'issue_shared','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'start_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'preparation_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'seed_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'caches_emptied','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'results_deleted','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'forge_limited','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'system_shutdown','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'daemon_stopped','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'handed_over','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'keep_awake_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'repository_removed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'trust_left','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'turn_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'state_report_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'environment_problem','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'sync_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'update_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'access_stalled','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'runner_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'jobs_rerun','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'config_ignored','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'unassign_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'release_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'lease_taken','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'hub_refused','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'space_conflict','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'space_renumbered','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'alert_renumbered','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'hub_expired','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'hub_package_refused','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'space_diverged','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'machine_unreachable','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'handover_failed','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'spaces_taken_over','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'shared_file_kept','shoal','Seen','[]');
-INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
-    VALUES (1,'shared_repository_failed','shoal','Seen','[]');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+UPDATE alert_sequence SET record='{"last":82}' WHERE id=1;
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (1,1,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"message","space":"work","subject":"3.1","message":"Report attached","relayed_files":[{"id":3,"machine":"laptop","name":"report.md","space":"work","title":"Findings"},{"id":4,"name":"chart.png","path":"/state/files/4","space":"work"}]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (2,2,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"approval_requested","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (3,3,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"approval_withdrawn","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (4,4,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"push_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (5,5,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"thread_posted","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (6,6,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"thread_forwarded","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (7,7,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"thread_resolved","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (8,8,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"resource_busy","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (9,9,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"port_conflict","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (10,10,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"agent_exited","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (11,11,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"agent_stopped","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (12,12,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"agent_resumed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (13,13,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"recovery_blocked","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (14,14,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"saved_work_unreadable","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (15,15,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"move_finished","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (16,16,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"space_moved","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (17,17,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"workspace_removed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (18,18,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"read_ended","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (19,19,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"workspace_done","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (20,20,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"space_blocked","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (21,21,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"cleanup_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (22,22,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"removal_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (23,23,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"stop_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (24,24,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"hook_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (25,25,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"gate_unavailable","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (26,26,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"message","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (27,27,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"approval_decided","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (28,28,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"review_finished","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (29,29,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"ready_marked","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (30,30,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"gate_decided","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (31,31,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"idle_wake","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (32,32,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"wake_timer","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (33,33,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"turn_retried","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (34,34,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"chat_message_unsent","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (35,35,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"load_warning","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (36,36,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"blockers_changed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (37,37,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"space_absorbed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (38,38,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"base_changed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (39,39,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"branches_conflict","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (40,40,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"item_activity","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (41,41,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"queue_started","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (42,42,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"queue_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (43,43,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"start_warned","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (44,44,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"issue_shared","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (45,45,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"start_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (46,46,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"preparation_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (47,47,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"seed_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (48,48,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"caches_emptied","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (49,49,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"results_deleted","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (50,50,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"forge_limited","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (51,51,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"system_shutdown","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (52,52,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"daemon_stopped","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (53,53,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"handed_over","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (54,54,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"keep_awake_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (55,55,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"repository_removed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (56,56,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"trust_left","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (57,57,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"turn_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (58,58,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"state_report_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (59,59,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"environment_problem","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (60,60,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"sync_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (61,61,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"update_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (62,62,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"access_stalled","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (63,63,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"runner_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (64,64,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"jobs_rerun","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (65,65,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"config_ignored","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (66,66,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"unassign_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (67,67,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"release_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (68,68,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"lease_taken","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (69,69,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"hub_refused","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (70,70,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"space_conflict","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (71,71,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"space_renumbered","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (72,72,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"alert_renumbered","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (73,73,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"hub_expired","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (74,74,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"hub_package_refused","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (75,75,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"space_diverged","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (76,76,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"machine_unreachable","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (77,77,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"handover_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (78,78,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"spaces_taken_over","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (79,79,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"shared_file_kept","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (80,80,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"shared_repository_failed","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (81,81,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"pr_ended","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (82,82,1,'shoal','00000000-0000-0000-0000-000000000000',NULL,1,0,0,0,'{"kind":"journal_bounded","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+COMMIT;

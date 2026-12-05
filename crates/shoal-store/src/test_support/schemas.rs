@@ -8,16 +8,12 @@ use anyhow::{Context, Result, bail};
 use rusqlite::Connection;
 
 use crate::CORE;
-use crate::schema::{Schema, migrate::migrate};
+use crate::schema::{FLOOR_RELEASE, Schema, migrate::migrate, versions};
 
 pub mod generated;
 pub mod samples;
 #[cfg(feature = "test-support")]
 pub mod writes;
-
-/// The schema [`FLOOR_RELEASE`](crate::schema::FLOOR_RELEASE) wrote, which
-/// every migration starts from.
-const FLOOR_SCHEMA: &str = include_str!("../../tests/fixtures/schema_v0.21.0.sql");
 
 /// Give the crate that invokes it the tests of `$schema`: that a new
 /// database takes the schema its migrations make, and that its records'
@@ -45,13 +41,24 @@ macro_rules! schema_tests {
     };
 }
 
-/// A database of [`FLOOR_RELEASE`](crate::schema::FLOOR_RELEASE), which
-/// records core's version as `PRAGMA user_version`.
-pub fn at_floor() -> Result<Connection> {
+/// A database of [`FLOOR_RELEASE`] with core and `schema`.
+pub fn at_floor(schema: &'static Schema) -> Result<Connection> {
+    floor_of(&checked(schema))
+}
+
+/// A database of [`FLOOR_RELEASE`] with each of `schemas`, which start
+/// with core: the schema the release wrote of each, from the fixture of the
+/// package that declares it, at its floor's version.
+pub fn floor_of(schemas: &[&Schema]) -> Result<Connection> {
     let db = Connection::open_in_memory()?;
     db.pragma_update(None, "foreign_keys", true)?;
-    db.execute_batch(FLOOR_SCHEMA)?;
-    db.pragma_update(None, "user_version", CORE.floor.version())?;
+    for schema in schemas {
+        let path = package_dir(schema)?.join(format!("tests/fixtures/schema_{FLOOR_RELEASE}.sql"));
+        let sql =
+            std::fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
+        (db.execute_batch(&sql)).with_context(|| format!("make {}", path.display()))?;
+        versions::record(&db, schema.name, schema.floor)?;
+    }
     Ok(db)
 }
 

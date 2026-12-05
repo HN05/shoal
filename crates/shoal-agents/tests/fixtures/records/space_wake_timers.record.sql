@@ -1,4 +1,9 @@
--- Rows as v0.21.0, the floor, wrote them.
-INSERT INTO spaces(id,kind,name) VALUES ('space-0','chat','space-0'),('space-1','chat','space-1');
-INSERT INTO space_wake_timers(space_id,due_at,message)
-    VALUES ('space-0',1795721037,'Check whether CI finished'),('space-1',1795721037,NULL);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,1,NULL,NULL,NULL,0,'{"name":"space-0","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-1',NULL,2,NULL,NULL,NULL,0,'{"name":"space-1","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-0','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-1','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_wake_timers(space_id,record) VALUES ('space-0','{"due_at":1795721037,"message":"Check whether CI finished"}');
+INSERT INTO space_wake_timers(space_id,record) VALUES ('space-1','{"due_at":1795721037}');
+COMMIT;

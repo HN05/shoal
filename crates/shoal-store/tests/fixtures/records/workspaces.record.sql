@@ -1,24 +1,15 @@
--- Rows as v0.21.0, the floor, wrote them: the record's values in columns
--- of their own.
-INSERT INTO repositories(id,path,source,last_used)
-    VALUES ('repo','/repo','/repo',1);
-INSERT INTO spaces(id,kind,repository_id,name,number)
-    VALUES ('work-0','workspace','repo','work-0',1),('work-1','workspace','repo','work-1',2),
-        ('work-2','workspace','repo','work-2',3);
-INSERT INTO workspaces(id,path,state,base_commit,git_dir,branch)
-    VALUES ('work-0','/work/0','ready','cccccccccccccccccccccccccccccccccccccccc','/git/0','topic-0');
-INSERT INTO workspaces(id,path,state,base_commit,git_dir,branch,active_at,copied_from,
-        copied_from_checkpoint,starting_checkpoint,starting_index,error,observed_branch,
-        lifecycle_generation)
-    VALUES ('work-1','/work/1','failed','cccccccccccccccccccccccccccccccccccccccc','/git/1','topic-1',
-        5,'source',2,1,'cccccccccccccccccccccccccccccccccccccccc','setup failed','topic-1',3);
-INSERT INTO workspaces(id,path,state,base_commit,git_dir,branch,copied_from,starting_checkpoint,
-        observed_branch)
-    VALUES ('work-2','/work/2','ready','cccccccccccccccccccccccccccccccccccccccc','/git/2','topic-2',
-        'source',3,'topic-2');
--- At core migration 420, which the record of a removal's directory follows
-INSERT INTO spaces(id,repository_id,record,number)
-    VALUES ('work-3','repo','{"name":"work-3"}',4);
-INSERT INTO workspaces(id,path,state,base_commit,git_dir,branch,record)
-    VALUES ('work-3','/work/3','removing','cccccccccccccccccccccccccccccccccccccccc','/git/3','topic-3',
-        '{"removal_directory":"1:2"}');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-0','/work/0','topic-0','ready','cccccccccccccccccccccccccccccccccccccccc',NULL,'/git/0',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-1','/work/1','topic-1','failed','cccccccccccccccccccccccccccccccccccccccc',NULL,'/git/1',0,NULL,NULL,NULL,0,NULL,NULL,'{"active_at":5,"copy":{"from":"source","checkpoint":2,"starting_checkpoint":1,"index":"cccccccccccccccccccccccccccccccccccccccc"},"error":"setup failed","observed_branch":"topic-1","lifecycle_generation":3}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-2','/work/2','topic-2','ready','cccccccccccccccccccccccccccccccccccccccc',NULL,'/git/2',0,NULL,NULL,NULL,0,NULL,NULL,'{"copy":{"from":"source","starting_checkpoint":3},"observed_branch":"topic-2"}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-3','/work/3','topic-3','removing','cccccccccccccccccccccccccccccccccccccccc',NULL,'/git/3',0,NULL,NULL,NULL,0,NULL,NULL,'{"removal_directory":"1:2"}');
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-0','repo',1,NULL,NULL,NULL,0,'{"name":"work-0","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-1','repo',2,NULL,NULL,NULL,0,'{"name":"work-1","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-2','repo',3,NULL,NULL,NULL,0,'{"name":"work-2","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-3','repo',4,NULL,NULL,NULL,0,'{"name":"work-3"}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work-0','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work-1','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work-2','00000000-0000-0000-0000-000000000000');
+COMMIT;

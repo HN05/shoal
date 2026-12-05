@@ -1,2 +1,0 @@
--- A conversion's state says whether its preparation ended, so its record
--- no longer does: the migration's field step drops `prepared`.

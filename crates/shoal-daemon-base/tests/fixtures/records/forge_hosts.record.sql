@@ -1,6 +1,7 @@
--- Rows as v0.21.0, the floor, wrote them: the forge and scheme in
--- columns.
-INSERT INTO forge_hosts(host,kind,scheme) VALUES ('github.example','github','https');
-INSERT INTO forge_hosts(host,kind,scheme) VALUES ('forgejo.example','forgejo','https');
-INSERT INTO forge_hosts(host,kind,scheme) VALUES ('gitlab.example','gitlab','https');
-INSERT INTO forge_hosts(host,kind,scheme) VALUES ('bitbucket.example','bitbucket','https');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO forge_hosts(host,record) VALUES ('github.example','{"kind":"github","scheme":"https"}');
+INSERT INTO forge_hosts(host,record) VALUES ('forgejo.example','{"kind":"forgejo","scheme":"https"}');
+INSERT INTO forge_hosts(host,record) VALUES ('gitlab.example','{"kind":"gitlab","scheme":"https"}');
+INSERT INTO forge_hosts(host,record) VALUES ('bitbucket.example','{"kind":"bitbucket","scheme":"https"}');
+COMMIT;

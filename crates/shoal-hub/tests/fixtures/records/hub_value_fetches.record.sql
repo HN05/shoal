@@ -1,3 +1,6 @@
--- Rows as v0.21.0, the floor, wrote them: the times in columns.
-INSERT INTO hub_members(id,kind,name,public_key,joined_at) VALUES ('laptop','machine','laptop','key-laptop',1),('desk','machine','desk','key-desk',1);
-INSERT INTO hub_value_fetches(requester,machine,setting,first_at,last_at) VALUES ('laptop','desk','forge.token',1700000000,1700000600);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('laptop','machine','key-laptop',2,NULL,'auto','{"name":"laptop","joined_at":1}');
+INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('desk','machine','key-desk',1,NULL,'auto','{"name":"desk","joined_at":1}');
+INSERT INTO hub_value_fetches(requester,machine,setting,record) VALUES ('laptop','desk','forge.token','{"first_at":1700000000,"last_at":1700000600}');
+COMMIT;

@@ -1,7 +1,6 @@
--- Rows as migration 299, which created the runs table, wrote them: the
--- peak and duration in columns, and none for a CI job's run kept before.
-INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
-INSERT INTO run_usage(repository_id,kind,key,ended_at,peak_memory,duration,whole,oom_killed)
-    VALUES ('repo','command','{"named":"test"}',1,100,10,1,0);
-INSERT INTO run_usage(repository_id,kind,key,ended_at,peak_memory,duration,whole,oom_killed)
-    VALUES ('repo','ci_job','["ci.yml","rust"]',1,900,NULL,1,0);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO run_usage(repository_id,kind,key,family,ended_at,whole,oom_killed,record) VALUES ('repo','command','{"named":"test"}',NULL,1,1,0,'{"peak_memory":100,"duration":10}');
+INSERT INTO run_usage(repository_id,kind,key,family,ended_at,whole,oom_killed,record) VALUES ('repo','ci_job','["ci.yml","rust"]',NULL,1,1,0,'{"peak_memory":900,"duration":null}');
+COMMIT;

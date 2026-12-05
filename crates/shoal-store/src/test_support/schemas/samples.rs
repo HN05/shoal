@@ -6,10 +6,9 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use rusqlite::Connection;
-use rusqlite::functions::FunctionFlags;
 use serde_json::Value;
 
-use super::{at_floor, checked};
+use super::{at_floor, checked, floor_of};
 use crate::schema::migrate::{migrate_registered, migrate_until};
 use crate::schema::{LOG, Schema};
 use crate::test_support::records::{
@@ -159,7 +158,7 @@ pub(super) fn reach(
 /// log starts at the floor, where its sample's rows go into the table that
 /// kept the record before the log.
 fn holding(schemas: &[&Schema], table: &str) -> Result<Connection> {
-    let mut db = quiet_floor()?;
+    let mut db = quiet(floor_of(schemas)?)?;
     if table == LOG {
         return Ok(db);
     }
@@ -182,15 +181,15 @@ fn holding(schemas: &[&Schema], table: &str) -> Result<Connection> {
     Ok(db)
 }
 
-/// A database of the floor whose triggers journal nothing, so the rows a
-/// test inserts are all its tables hold.
-pub fn quiet_floor() -> Result<Connection> {
-    let db = at_floor()?;
-    let ignore = FunctionFlags::SQLITE_UTF8;
-    db.create_scalar_function("journal_append", 3, ignore, |_| Ok(rusqlite::types::Null))?;
-    db.create_scalar_function("journal_amend_created_base", 2, ignore, |_| {
-        Ok(rusqlite::types::Null)
-    })?;
+/// A database of the floor of `schema` whose triggers journal nothing, so
+/// the rows a test inserts are all its tables hold.
+pub fn quiet_floor(schema: &'static Schema) -> Result<Connection> {
+    quiet(at_floor(schema)?)
+}
+
+/// `db`, whose triggers then journal nothing.
+fn quiet(db: Connection) -> Result<Connection> {
+    crate::journal::register_quiet(&db)?;
     Ok(db)
 }
 

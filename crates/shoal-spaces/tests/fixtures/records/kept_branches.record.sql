@@ -1,6 +1,5 @@
--- Rows as v0.21.0, the floor, wrote them: the record's values in columns
--- of their own.
-INSERT INTO repositories(id,path,source,last_used)
-    VALUES ('repo','/repo','/repo',1);
-INSERT INTO kept_branches(repository_id,branch,head,kept_at)
-    VALUES ('repo','topic','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',1);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO kept_branches(repository_id,branch,record) VALUES ('repo','topic','{"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","kept_at":1}');
+COMMIT;

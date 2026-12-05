@@ -1,2 +1,4 @@
--- Rows as v0.21.0, the floor, wrote them: the key's expiry in a column.
-INSERT INTO trigger_keys(scope,name,key,expires_at) VALUES ('global','nightly','issue-12',1700003600);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO trigger_keys(scope,name,key,record) VALUES ('global','nightly','issue-12','{"expires_at":1700003600}');
+COMMIT;

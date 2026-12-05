@@ -1,11 +1,10 @@
--- Rows as v0.21.0, the floor, wrote them: the shape they keep.
-INSERT INTO repositories(id,path,source,last_used)
-    VALUES ('repo','/repo','/repo',1);
-INSERT INTO spaces(id,kind,repository_id,name,number)
-    VALUES ('work-0','workspace','repo','work-0',1);
-INSERT INTO workspaces(id,path,state,base_commit,git_dir,start_commit,made_for)
-    VALUES ('work-0','/work/0','ready','cccccccccccccccccccccccccccccccccccccccc','/git/0','dddddddddddddddddddddddddddddddddddddddd','{"ref":"v1.0"}');
-INSERT INTO spaces(id,kind,repository_id,name,number)
-    VALUES ('work-1','workspace','repo','work-1',2);
-INSERT INTO workspaces(id,path,state,base_commit,git_dir,start_commit,made_for)
-    VALUES ('work-1','/work/1','ready','cccccccccccccccccccccccccccccccccccccccc','/git/1','dddddddddddddddddddddddddddddddddddddddd','{"pr":7}');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-0','/work/0',NULL,'ready','cccccccccccccccccccccccccccccccccccccccc',NULL,'/git/0',0,NULL,'dddddddddddddddddddddddddddddddddddddddd','{"ref":"v1.0"}',0,NULL,NULL,'{}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-1','/work/1',NULL,'ready','cccccccccccccccccccccccccccccccccccccccc',NULL,'/git/1',0,NULL,'dddddddddddddddddddddddddddddddddddddddd','{"pr":7}',0,NULL,NULL,'{}');
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-0','repo',1,NULL,NULL,NULL,0,'{"name":"work-0","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-1','repo',2,NULL,NULL,NULL,0,'{"name":"work-1","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work-0','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work-1','00000000-0000-0000-0000-000000000000');
+COMMIT;

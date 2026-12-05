@@ -1,4 +1,6 @@
--- Rows as the migration that named the table wrote them: since when in a
--- column, none where it is unknown.
-INSERT INTO hub_members(id,kind,name,public_key,joined_at) VALUES ('laptop','machine','laptop','key-laptop',1);
-INSERT INTO hub_dark_lags(space_id,member_id,since) VALUES ('space-0','laptop',1700000000),('space-1','laptop',NULL);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('laptop','machine','key-laptop',NULL,NULL,'auto','{"name":"laptop","joined_at":1}');
+INSERT INTO hub_dark_lags(space_id,member_id,record) VALUES ('space-0','laptop','{"since":1700000000}');
+INSERT INTO hub_dark_lags(space_id,member_id,record) VALUES ('space-1','laptop','{}');
+COMMIT;

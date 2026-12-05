@@ -14,7 +14,7 @@ fn record(path: &str, at: i64) -> String {
 
 #[test]
 fn a_post_points_at_the_same_edits_once_they_move_into_the_log() -> Result<()> {
-    let mut db = quiet_floor()?;
+    let mut db = quiet_floor(&SCHEMA)?;
     migrate_to(&mut db, &SCHEMA, 8)?;
     db.execute_batch(
         "INSERT INTO repositories(id,number,path,record) VALUES ('repo',1,'/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');

@@ -6,12 +6,10 @@ use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OptionalExtension};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::{
     AgentStateEvent, DemoEvent, EventKind, HandoffEvent, ReviewEvent, SimulatorEvent, SpaceEvent,
-    ThreadEvent,
 };
-use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::model::SpaceRef;
 use shoal_protocol::transcripts::HandedOverSession;
 
@@ -49,11 +47,6 @@ pub(super) fn event(
         EventKind::AgentState => built::<State>,
         EventKind::DemoStarted | EventKind::DemoStopped => built::<Demo>,
         EventKind::SimulatorAcquired | EventKind::SimulatorReleased => built::<Simulator>,
-        // The thread triggers that core's migrations make until 405 drops
-        // them, which fire as older migrations rewrite threads; until the
-        // floor rises past 405, coordination records these events itself.
-        EventKind::ThreadOpened | EventKind::ThreadResolved => built::<Thread>,
-        EventKind::ThreadPosted | EventKind::ThreadForwarded => built::<Post>,
         EventKind::Converted => built::<Conversion>,
         other => bail!("no trigger records {other}"),
     };
@@ -320,128 +313,6 @@ impl Source for Simulator {
             EventKind::SimulatorReleased => SpaceEvent::SimulatorReleased { simulator },
             other => return unexpected(other),
         })
-    }
-}
-
-/// A thread as its row holds it, with its outcome once resolved.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Thread {
-    space_number: Option<SpaceNumber>,
-    number: u32,
-    name: String,
-    #[serde(default)]
-    outcome: Option<shoal_protocol::threads::OutcomeKind>,
-}
-
-impl Source for Thread {
-    fn event(self, _: &Connection, kind: EventKind, _: &SpaceId) -> Result<Option<Triggered>> {
-        let Some(thread) = self.thread(kind).map(Box::new) else {
-            return Ok(None);
-        };
-        recorded(match kind {
-            EventKind::ThreadOpened => SpaceEvent::ThreadOpened { thread },
-            EventKind::ThreadResolved => SpaceEvent::ThreadResolved { thread },
-            other => return unexpected(other),
-        })
-    }
-}
-
-impl Thread {
-    /// The thread's part of its event, as `kind` names what happened to
-    /// it; none for a thread its space's number no longer numbers.
-    fn thread(self, kind: EventKind) -> Option<ThreadEvent> {
-        let outcome = match kind {
-            EventKind::ThreadResolved => self.outcome,
-            _ => None,
-        };
-        Some(ThreadEvent {
-            number: ItemNumber {
-                space: self.space_number?,
-                item: self.number,
-            },
-            name: self.name,
-            text: None,
-            sender: None,
-            to: None,
-            outcome,
-        })
-    }
-}
-
-/// A post as its row holds it.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Post {
-    thread_id: i64,
-    text: String,
-    sender: String,
-    sender_name: Option<String>,
-    forwarded_to: Option<SpaceId>,
-    forwarded_name: Option<String>,
-}
-
-impl Source for Post {
-    fn event(self, db: &Connection, kind: EventKind, _: &SpaceId) -> Result<Option<Triggered>> {
-        let forwarded = kind == EventKind::ThreadForwarded;
-        let Some(thread) = self.thread(db, forwarded)?.map(Box::new) else {
-            return Ok(None);
-        };
-        recorded(match kind {
-            EventKind::ThreadPosted => SpaceEvent::ThreadPosted { thread },
-            EventKind::ThreadForwarded => SpaceEvent::ThreadForwarded { thread },
-            other => return unexpected(other),
-        })
-    }
-}
-
-impl Post {
-    /// The post's part of its event, in its thread, naming whom it went to
-    /// when it `forwarded` the thread; none once the thread is gone or no
-    /// longer numbered.
-    fn thread(self, db: &Connection, forwarded: bool) -> Result<Option<ThreadEvent>> {
-        let thread = db
-            .query_row(
-                "SELECT space_number,number,name FROM threads WHERE id=?1",
-                [self.thread_id],
-                |row| {
-                    Ok(Thread {
-                        space_number: row.get(0)?,
-                        number: row.get(1)?,
-                        name: row.get(2)?,
-                        outcome: None,
-                    })
-                },
-            )
-            .optional()?;
-        let Some(mut event) = thread.and_then(|thread| thread.thread(EventKind::ThreadPosted))
-        else {
-            return Ok(None);
-        };
-        event.to = match forwarded {
-            true => Some(self.recipient(db)?),
-            false => None,
-        };
-        event.sender = Some(self.sender_name.unwrap_or_else(|| {
-            match self.sender.as_str() {
-                "user" => "the user",
-                _ => "Shoal",
-            }
-            .to_owned()
-        }));
-        event.text = Some(self.text);
-        Ok(Some(event))
-    }
-
-    /// Whom a forward went to, as text names them: the user for space 0.
-    fn recipient(&self, db: &Connection) -> Result<String> {
-        let Some(space) = (self.forwarded_to.as_ref()).filter(|space| !space.is_root()) else {
-            return Ok("the user".to_owned());
-        };
-        let name = crate::space_records::name_of(db, space)?.map(|name| name.to_string());
-        Ok(name
-            .or_else(|| self.forwarded_name.clone())
-            .unwrap_or_else(|| space.to_string()))
     }
 }
 

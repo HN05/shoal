@@ -1,0 +1,71 @@
+-- The schema Shoal v0.26.1, the store's floor, wrote, which every migration
+-- of the schema starts from:
+-- `git show v0.26.1:crates/shoal-reviews/src/migrations/schema.sql`.
+
+CREATE TABLE "gate_sessions" (
+    space_id TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(space_id, subject),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "gate_verdicts" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    space_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    verdict TEXT NOT NULL CHECK(verdict IN ('allow','deny','escalate','failed')),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "review_answered_posts" (
+    post_id INTEGER PRIMARY KEY,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "review_reopens" (
+    review_id INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(review_id, thread_id)
+);
+
+CREATE TABLE "reviews" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    -- The JSON target: the workspace, or a PR and whether to post there.
+    target TEXT NOT NULL CHECK (json_valid(target)),
+    -- Who writes it, and the space that does.
+    opener TEXT NOT NULL CHECK(opener IN ('shoal','user','space')),
+    opener_id TEXT,
+    -- The agent Shoal's reviewer runs.
+    agent TEXT,
+    -- The JSON model and effort asked for the agent, when any.
+    model TEXT CHECK (json_valid(model)),
+    state TEXT NOT NULL
+        CHECK(state IN ('queued','running','pending','finished','failed','cancelled')),
+    failure TEXT CHECK(failure IN ('usage-limit','quota-exhausted','rate-limit',
+        'authentication-failed','execution-failed','invalid-output','timed-out',
+        'invalid-false-positives','not-submitted')),
+    verdict TEXT CHECK(verdict IN ('approve','comment','request_changes')),
+    -- The JSON result of posting a PR review.
+    posted TEXT CHECK (json_valid(posted)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    CHECK((state='failed') = (failure IS NOT NULL)),
+    CHECK((opener='shoal') = (agent IS NOT NULL)),
+    CHECK((opener='shoal') = (opener_id IS NULL)),
+    CHECK(opener='shoal' OR state IN ('pending','finished','cancelled'))
+);
+
+CREATE INDEX gate_verdicts_action ON gate_verdicts(space_id, action);
+
+CREATE INDEX reviews_workspace ON reviews(workspace_id, id);
+
+CREATE UNIQUE INDEX reviews_active ON reviews(workspace_id)
+    WHERE state IN ('queued','running');
+
+CREATE UNIQUE INDEX reviews_pending ON reviews(workspace_id, opener, COALESCE(opener_id, ''))
+    WHERE state='pending';

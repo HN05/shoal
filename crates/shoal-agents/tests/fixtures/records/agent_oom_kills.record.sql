@@ -1,4 +1,6 @@
--- Rows as core migration 328, which created the table, wrote them.
-INSERT INTO spaces(id,kind,name) VALUES ('space-0','chat','space-0');
-INSERT INTO agent_oom_kills(space_id,kills,killed_at,execution_id)
-    VALUES ('space-0',2,1795721037,'agent');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,1,NULL,NULL,NULL,0,'{"name":"space-0","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-0','00000000-0000-0000-0000-000000000000');
+INSERT INTO agent_oom_kills(space_id,kills,record) VALUES ('space-0',2,'{"killed_at":1795721037,"execution":"agent"}');
+COMMIT;

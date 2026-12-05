@@ -1,0 +1,561 @@
+-- The schema Shoal v0.26.1, the store's floor, wrote, which every migration
+-- of the schema starts from:
+-- `git show v0.26.1:crates/shoal-store/src/migrations/schema.sql`.
+
+CREATE TABLE journal_pruned (id INTEGER NOT NULL);
+
+CREATE TABLE removed_space_files (
+    space_id TEXT PRIMARY KEY,
+    expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE schema_versions (
+    name TEXT PRIMARY KEY,
+    version INTEGER NOT NULL
+);
+
+CREATE TABLE applied_reports (
+    id TEXT PRIMARY KEY,
+    applied_at INTEGER NOT NULL DEFAULT (unixepoch())
+) WITHOUT ROWID;
+
+CREATE TABLE "agent_handoffs" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    space_id TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    session TEXT,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "demos" (
+    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    has_run INTEGER NOT NULL DEFAULT 0 CHECK(has_run IN (0,1)),
+    UNIQUE(workspace_id,name)
+);
+
+CREATE TABLE "removed_spaces" (
+    space_id TEXT PRIMARY KEY,
+    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
+    chat INTEGER NOT NULL CHECK(chat IN (0,1)),
+    expires_at INTEGER NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "resource_pools" (
+            scope TEXT NOT NULL, name TEXT NOT NULL, definition TEXT NOT NULL CHECK (json_valid(definition)), PRIMARY KEY(scope,name)
+        );
+
+CREATE TABLE "simulators"(
+    id TEXT PRIMARY KEY, state TEXT NOT NULL, workspace_id TEXT, last_workspace_id TEXT,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "space_events" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    space_id TEXT,
+    kind TEXT NOT NULL,
+    bulk INTEGER NOT NULL CHECK(bulk IN (0,1)),
+    repository_id TEXT,
+    child_id TEXT,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "workspaces" (
+    id TEXT PRIMARY KEY
+        REFERENCES spaces(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    path TEXT NOT NULL UNIQUE,
+    branch TEXT,
+    state TEXT NOT NULL,
+    base_commit TEXT,
+    base_ref TEXT,
+    git_dir TEXT,
+    setup_finished INTEGER NOT NULL DEFAULT 0 CHECK(setup_finished IN (0,1)),
+    base_workspace_id TEXT,
+    start_commit TEXT,
+    made_for TEXT CHECK(made_for IS NULL OR start_commit IS NOT NULL)
+        CHECK((branch IS NULL) <> (start_commit IS NULL)) CHECK (json_valid(made_for)),
+    setup_skipped INTEGER NOT NULL DEFAULT 0 CHECK(setup_skipped IN (0,1)),
+    pending_plan TEXT
+        CHECK(pending_plan IS NOT NULL OR (base_commit IS NOT NULL AND git_dir IS NOT NULL))
+        CHECK(base_ref IS NULL OR base_commit IS NOT NULL) CHECK (json_valid(pending_plan)), builds_on INTEGER
+    CHECK(builds_on IS NULL OR branch IS NOT NULL), record TEXT NOT NULL DEFAULT '{}'
+    CHECK (json_valid(record)));
+
+CREATE TABLE "space_parents" (
+    space_id TEXT PRIMARY KEY,
+    parent_id TEXT NOT NULL,
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_completion" (
+    space_id TEXT PRIMARY KEY,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "access_requests" (
+    id TEXT PRIMARY KEY,
+    space_id TEXT REFERENCES spaces(id) ON DELETE CASCADE,
+    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
+    proposer_id TEXT,
+    target_key TEXT NOT NULL,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL,
+    decider TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+    number INTEGER NOT NULL DEFAULT 0,
+    space_number INTEGER NOT NULL DEFAULT 0,
+    CHECK((space_id IS NULL) <> (repository_id IS NULL)),
+    CHECK((repository_id IS NULL) = (proposer_id IS NULL))
+);
+
+CREATE TABLE space_operations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    kind TEXT NOT NULL,
+    state TEXT NOT NULL,
+    claim INTEGER REFERENCES claims(id) ON DELETE SET NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE TABLE "space_review" (
+    space_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    kind TEXT CHECK(kind IN ('issue','pr')),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(space_id,url),
+    CHECK((url='') = (kind IS NULL)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "workspace_renames" (
+    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('rename','create','pull_head')),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "space_files" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    space_id TEXT NOT NULL,
+    parent_id TEXT NOT NULL,
+    repository_id TEXT,
+    root_dir TEXT,
+    path TEXT NOT NULL UNIQUE,
+    attached_by TEXT CHECK (json_valid(attached_by)),
+    session TEXT CHECK (json_valid(session)),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE dictionaries (
+    id INTEGER PRIMARY KEY,
+    class TEXT NOT NULL CHECK(class IN ('state','journal','edit')),
+    content BLOB NOT NULL CHECK(length(content) > 0)
+);
+
+CREATE TABLE log (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    class TEXT NOT NULL CHECK(class IN ('state','journal','edit')),
+    kind TEXT,
+    key TEXT,
+    space TEXT,
+    thread INTEGER CHECK(thread IS NULL OR space IS NOT NULL),
+    dictionary INTEGER REFERENCES dictionaries(id),
+    compressed INTEGER NOT NULL CHECK(compressed IN (0,1)),
+    body BLOB,
+    CHECK((class = 'state') = (kind IS NOT NULL AND key IS NOT NULL)),
+    CHECK(body IS NOT NULL OR class = 'state'),
+    CHECK(dictionary IS NULL OR compressed = 1)
+);
+
+CREATE TABLE "executions" (
+    id TEXT PRIMARY KEY,
+    space_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    record TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE threads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    space_number INTEGER,
+    number INTEGER NOT NULL
+);
+
+CREATE TABLE space_issue (
+    space_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    PRIMARY KEY(space_id,url),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE space_items (
+    space_id TEXT NOT NULL,
+    relation TEXT NOT NULL CHECK(relation IN ('opened','related')),
+    kind TEXT NOT NULL CHECK(kind IN ('issue','pr','ci')),
+    url TEXT NOT NULL,
+    PRIMARY KEY(space_id,relation,url),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE ci_jobs (
+    id TEXT PRIMARY KEY,
+    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL UNIQUE REFERENCES workspaces(id) ON DELETE CASCADE
+);
+
+CREATE TABLE "space_turn_retries" (
+    space_id TEXT PRIMARY KEY,
+    execution_id TEXT NOT NULL,
+    delivered INTEGER NOT NULL CHECK(delivered IN (0,1)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_agent_state" (
+    space_id TEXT PRIMARY KEY,
+    state TEXT NOT NULL CHECK(state IN ('working','waiting','idle')),
+    execution_id TEXT REFERENCES executions(id) ON DELETE CASCADE,
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "spaces" (
+    id TEXT PRIMARY KEY,
+    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
+    number INTEGER UNIQUE,
+    narrowing TEXT CHECK (json_valid(narrowing)),
+    within_id TEXT REFERENCES workspaces(id),
+    root_dir TEXT,
+    disposable INTEGER NOT NULL DEFAULT 0 CHECK(disposable IN (0,1)),
+    record TEXT NOT NULL CHECK (json_valid(record)), task TEXT CHECK(task IN ('seed_build')),
+    CHECK(within_id IS NULL OR root_dir IS NULL)
+);
+
+CREATE TABLE "agent_queue" (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL CHECK(kind IN ('launch','restore','job')),
+    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
+    execution_id TEXT UNIQUE,
+    state TEXT NOT NULL CHECK(state IN ('queued','starting')),
+    space_id TEXT,
+    job TEXT CHECK (json_valid(job)),
+    handle TEXT,
+    scope_space_id TEXT,
+    launch_scope_id TEXT GENERATED ALWAYS AS (iif(space_id IS NULL, scope_space_id, NULL))
+        VIRTUAL,
+    CHECK(CASE kind
+        WHEN 'launch' THEN execution_id IS NULL AND job IS NULL AND handle IS NULL
+        WHEN 'restore' THEN execution_id IS NOT NULL AND space_id IS NOT NULL
+            AND job IS NULL AND handle IS NULL
+        ELSE execution_id IS NULL AND job IS NOT NULL AND handle IS NOT NULL
+    END),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED,
+    FOREIGN KEY(launch_scope_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "claims" (id INTEGER PRIMARY KEY AUTOINCREMENT);
+
+CREATE TABLE "ports" (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    port INTEGER NOT NULL UNIQUE CHECK(port BETWEEN 1 AND 65535),
+    env_var TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(workspace_id, name),
+    UNIQUE(workspace_id, env_var)
+);
+
+CREATE TABLE "resource_leases" (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    scope TEXT NOT NULL,
+    pool TEXT NOT NULL,
+    name TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK(mode IN ('permit','read','write')),
+    acquirer TEXT NOT NULL CHECK(acquirer IN ('user','agent','demo')),
+    acquirer_id TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    UNIQUE(workspace_id,pool,name),
+    FOREIGN KEY(scope,pool) REFERENCES resource_pools(scope,name)
+);
+
+CREATE TABLE "repositories" (
+    id TEXT PRIMARY KEY,
+    path TEXT NOT NULL UNIQUE,
+    name TEXT,
+    contribution INTEGER NOT NULL DEFAULT 0 CHECK(contribution IN (0,1)),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE repository_operations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    kind TEXT NOT NULL,
+    state TEXT NOT NULL,
+    claim INTEGER REFERENCES claims(id) ON DELETE SET NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE TABLE "moving_spaces" (
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    operation_id INTEGER NOT NULL REFERENCES space_operations(id) ON DELETE CASCADE,
+    PRIMARY KEY(space_id, operation_id)
+);
+
+CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
+
+CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);
+
+CREATE INDEX space_events_space ON space_events(space_id, bulk, id);
+
+CREATE INDEX space_events_kind ON space_events(space_id, kind, id);
+
+CREATE INDEX space_events_child ON space_events(child_id) WHERE child_id IS NOT NULL;
+
+CREATE INDEX space_events_agents ON space_events(created_at)
+    WHERE kind IN ('agent_started','agent_stopped','agent_exited');
+
+CREATE INDEX workspaces_base ON workspaces(base_workspace_id);
+
+CREATE INDEX space_parents_parent ON space_parents(parent_id);
+
+CREATE UNIQUE INDEX access_request_name
+    ON access_requests(space_id,target_key,name) WHERE active=1;
+
+CREATE INDEX access_request_target ON access_requests(space_id,target_key);
+
+CREATE UNIQUE INDEX access_request_number ON access_requests(space_number, number);
+
+CREATE INDEX access_request_repository ON access_requests(repository_id);
+
+CREATE INDEX access_request_decider ON access_requests(decider);
+
+CREATE INDEX access_request_proposer ON access_requests(proposer_id)
+    WHERE proposer_id IS NOT NULL;
+
+CREATE INDEX space_operations_subjects ON space_operations(subject, kind);
+
+CREATE INDEX space_operations_ages ON space_operations(created_at);
+
+CREATE INDEX removed_spaces_expiry ON removed_spaces(expires_at);
+
+CREATE INDEX removed_space_files_expiry ON removed_space_files(expires_at);
+
+CREATE INDEX space_files_space ON space_files(space_id, id);
+
+CREATE INDEX space_files_home ON space_files(repository_id, root_dir);
+
+CREATE INDEX space_files_parent ON space_files(parent_id);
+
+CREATE INDEX log_by_space ON log(space, sequence);
+
+CREATE INDEX log_by_age ON log(class, at);
+
+CREATE INDEX executions_space ON executions(space_id);
+
+CREATE UNIQUE INDEX threads_number ON threads(space_number, number);
+
+CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
+
+CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
+
+CREATE INDEX spaces_repository ON spaces(repository_id);
+
+CREATE INDEX spaces_within ON spaces(within_id);
+
+CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle)
+    WHERE kind = 'job';
+
+CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
+
+CREATE INDEX agent_queue_space ON agent_queue(space_id);
+
+CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
+
+CREATE INDEX resource_lease_acquirers ON resource_leases(acquirer_id);
+
+CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
+
+CREATE INDEX repository_operations_subjects ON repository_operations(subject, kind);
+
+CREATE INDEX repository_operations_ages ON repository_operations(created_at);
+
+CREATE INDEX moving_spaces_operation ON moving_spaces(operation_id);
+
+CREATE VIEW space_numbers AS
+    SELECT number FROM spaces WHERE number IS NOT NULL
+    UNION ALL SELECT space_number FROM access_requests WHERE space_id IS NULL;
+
+CREATE VIEW free_space_number AS
+    SELECT MIN(n) AS number FROM (SELECT 1 AS n UNION ALL SELECT number+1 FROM space_numbers)
+        WHERE n NOT IN (SELECT number FROM space_numbers);
+
+INSERT INTO "sqlite_sequence" VALUES ('thread_code', 0);
+
+INSERT INTO "sqlite_sequence" VALUES ('thread_posts', 0);
+
+INSERT INTO "sqlite_sequence" VALUES ('space_events', 0);
+
+INSERT INTO "sqlite_sequence" VALUES ('alerts', 0);
+
+INSERT INTO "sqlite_sequence" VALUES ('threads', 0);
+
+INSERT INTO "sqlite_sequence" VALUES ('space_operations', 0);
+
+INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
+
+INSERT INTO "sqlite_sequence" VALUES ('repository_operations', 0);
+
+INSERT INTO "journal_pruned" VALUES (0);
+
+INSERT INTO "spaces" VALUES ('00000000-0000-0000-0000-000000000000', NULL, 0, NULL, NULL, NULL, 0, '{"name":"user","mode":"root","created_at":0,"hidden":true}', NULL);
+
+CREATE TRIGGER agent_handoff_started AFTER UPDATE OF session ON agent_handoffs
+WHEN OLD.session IS NULL AND NEW.session IS NOT NULL BEGIN
+    SELECT journal_append('converted', NEW.space_id,
+        json_object('record', json(NEW.record), 'session', NEW.session));
+END;
+
+CREATE TRIGGER demo_started AFTER UPDATE OF has_run ON demos
+WHEN NEW.has_run AND NOT OLD.has_run BEGIN
+    SELECT journal_append('demo_started', NEW.workspace_id,
+        json_object('name', NEW.name, 'record', json(NEW.record)));
+END;
+
+CREATE TRIGGER demo_stopped AFTER DELETE ON demos WHEN OLD.has_run BEGIN
+    SELECT journal_append('demo_stopped', OLD.workspace_id,
+        json_object('name', OLD.name, 'record', json(OLD.record)));
+END;
+
+CREATE TRIGGER simulator_acquired AFTER UPDATE OF state ON simulators
+WHEN NEW.state='leased' AND OLD.state IS NOT 'leased' BEGIN
+    SELECT journal_append('simulator_acquired', NEW.workspace_id,
+        json_object('record', json(NEW.record)));
+END;
+
+CREATE TRIGGER simulator_released AFTER UPDATE OF state ON simulators
+WHEN OLD.state='leased' AND NEW.state IS NOT 'leased' BEGIN
+    SELECT journal_append('simulator_released', OLD.workspace_id,
+        json_object('record', json(OLD.record)));
+END;
+
+CREATE TRIGGER simulator_deleted AFTER DELETE ON simulators
+WHEN OLD.state='leased' BEGIN
+    SELECT journal_append('simulator_released', OLD.workspace_id,
+        json_object('record', json(OLD.record)));
+END;
+
+CREATE TRIGGER workspace_base_recorded AFTER UPDATE OF base_ref ON workspaces
+WHEN OLD.base_ref IS NULL AND NEW.base_ref IS NOT NULL BEGIN
+    SELECT journal_amend_created_base(NEW.id, NEW.base_ref);
+END;
+
+CREATE TRIGGER workspace_branch_renamed AFTER UPDATE OF branch ON workspaces
+WHEN NEW.branch IS NOT OLD.branch BEGIN
+    SELECT journal_append('renamed', NEW.id, json_object());
+END;
+
+CREATE TRIGGER space_parent_changed AFTER UPDATE OF parent_id ON space_parents
+WHEN NEW.parent_id IS NOT OLD.parent_id BEGIN
+    SELECT journal_append('parent_changed', NEW.space_id,
+        json_object('parent_id', NEW.parent_id));
+END;
+
+CREATE TRIGGER space_undone AFTER DELETE ON space_completion BEGIN
+    SELECT journal_append('undone', OLD.space_id, json_object());
+END;
+
+CREATE TRIGGER space_parent_set AFTER INSERT ON space_parents
+WHEN NEW.parent_id<>'00000000-0000-0000-0000-000000000000' BEGIN
+    SELECT journal_append('parent_changed', NEW.space_id,
+        json_object('parent_id', NEW.parent_id));
+END;
+
+CREATE TRIGGER space_parent_cleared AFTER DELETE ON space_parents
+WHEN OLD.parent_id<>'00000000-0000-0000-0000-000000000000' BEGIN
+    SELECT journal_append('parent_changed', OLD.space_id, json_object('parent_id', NULL));
+END;
+
+CREATE TRIGGER space_review_ready AFTER INSERT ON space_review BEGIN
+    SELECT journal_append('review_ready', NEW.space_id,
+        json_object('kind', NEW.kind, 'url', NEW.url));
+END;
+
+CREATE TRIGGER space_review_ready_again AFTER UPDATE ON space_review BEGIN
+    SELECT journal_append('review_ready', NEW.space_id,
+        json_object('kind', NEW.kind, 'url', NEW.url));
+END;
+
+CREATE TRIGGER space_review_cleared AFTER DELETE ON space_review BEGIN
+    SELECT journal_append('review_cleared', OLD.space_id,
+        json_object('kind', OLD.kind, 'url', OLD.url));
+END;
+
+CREATE TRIGGER file_added AFTER INSERT ON space_files BEGIN
+    SELECT journal_append('file_added', NEW.space_id,
+        json_object('id', NEW.id, 'space_id', NEW.space_id,
+            'repository_id', NEW.repository_id, 'path', NEW.path,
+            'attached_by', json(NEW.attached_by), 'session', json(NEW.session),
+            'record', json(NEW.record)));
+END;
+
+CREATE TRIGGER file_removed AFTER DELETE ON space_files BEGIN
+    SELECT journal_append('file_removed', OLD.space_id,
+        json_object('id', OLD.id, 'space_id', OLD.space_id,
+            'repository_id', OLD.repository_id, 'path', OLD.path,
+            'attached_by', json(OLD.attached_by), 'session', json(OLD.session),
+            'record', json(OLD.record)));
+END;
+
+CREATE TRIGGER space_agent_state_set AFTER INSERT ON space_agent_state BEGIN
+    SELECT journal_append('agent_state', NEW.space_id, json_object('state', NEW.state));
+END;
+
+CREATE TRIGGER space_agent_state_changed AFTER UPDATE OF state ON space_agent_state
+WHEN OLD.state IS NOT NEW.state BEGIN
+    SELECT journal_append('agent_state', NEW.space_id, json_object('state', NEW.state));
+END;
+
+CREATE TRIGGER space_agent_state_cleared AFTER DELETE ON space_agent_state BEGIN
+    SELECT journal_append('agent_state', OLD.space_id, json_object('state', NULL));
+END;
+
+CREATE TRIGGER space_leaving BEFORE DELETE ON spaces BEGIN
+    SELECT journal_append('child_removed', parent_id, json_object('id', OLD.id))
+        FROM space_parents WHERE space_id=OLD.id;
+END;
+
+CREATE TRIGGER workspace_ready AFTER UPDATE OF state ON workspaces
+WHEN NEW.state='ready' AND OLD.state IN ('preparing','failed','reconciling') BEGIN
+    SELECT journal_append('ready', NEW.id, json_object('record', json(NEW.record)));
+END;
+
+CREATE TRIGGER workspace_setup_failed AFTER UPDATE OF state ON workspaces
+WHEN NEW.state='failed' AND OLD.state='preparing' BEGIN
+    SELECT journal_append('setup_failed', NEW.id, json_object('record', json(NEW.record)));
+END;
+
+CREATE TRIGGER space_created AFTER INSERT ON spaces BEGIN
+    SELECT journal_append('created', NEW.id, json_object());
+    SELECT journal_append('ready', NEW.id, json_object())
+        WHERE NEW.id IN (SELECT id FROM workspaces WHERE state='ready');
+    SELECT journal_append('child_created', parent_id, json_object('id', NEW.id))
+        FROM space_parents WHERE space_id=NEW.id;
+END;

@@ -1,11 +1,9 @@
--- Rows as hub migration 19, which made the table, wrote them: a space's
--- package sends, with changes the hub's package lacked or none.
-INSERT INTO spaces(id,record) VALUES ('fix','{}'),('plan','{}');
-INSERT INTO hub_member_operations(subject,kind,state,record)
-    VALUES ('fix','package','changed','{"sent":"state-1","tried_at":1700000000,"unsent_since":1700000060}');
-INSERT INTO hub_member_operations(subject,kind,state,record)
-    VALUES ('plan','package','current','{}');
--- At hub migration 21, as a hand-over that began wrote it:
-INSERT INTO spaces(id,record) VALUES ('talk','{}');
-INSERT INTO hub_member_operations(subject,kind,state,record)
-    VALUES ('talk','handover','unconfirmed','{"began_at":1700000000}');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('fix',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('plan',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('talk',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
+INSERT INTO hub_member_operations(id,subject,kind,state,claim,record,created_at) VALUES (1,'fix','package','changed',NULL,'{"sent":"state-1","tried_at":1700000000,"unsent_since":1700000060}',1796480509);
+INSERT INTO hub_member_operations(id,subject,kind,state,claim,record,created_at) VALUES (2,'plan','package','current',NULL,'{}',1796480509);
+INSERT INTO hub_member_operations(id,subject,kind,state,claim,record,created_at) VALUES (3,'talk','handover','unconfirmed',NULL,'{"began_at":1700000000}',1796480509);
+COMMIT;

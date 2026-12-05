@@ -1,3 +1,4 @@
--- Rows as core migration 346, which created the sequence with its one row,
--- wrote them: the last place in a column.
-UPDATE alert_sequence SET last=7;
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+UPDATE alert_sequence SET record='{"last":7}' WHERE id=1;
+COMMIT;

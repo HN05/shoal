@@ -1,19 +1,17 @@
--- Rows as v0.21.0, the floor, wrote them: the Compose file, holder,
--- reason and error in columns, and no holder's ID for the user.
-INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
+-- Rows as v0.26.1, the floor, wrote them.
 BEGIN;
-INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
-    VALUES ('work','/work','worker','ready','abc','/admin');
-INSERT INTO spaces(id,kind,repository_id,name,number) VALUES ('work','workspace','repo','worker',3);
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work','/work','worker','ready','abc',NULL,'/admin',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work','repo',3,NULL,NULL,NULL,0,'{"name":"worker","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work','00000000-0000-0000-0000-000000000000');
+INSERT INTO container_projects(workspace_id,project,runtime,state,acquirer,for_agent,record) VALUES ('work','shoal-work','docker','failed','user',0,'{"compose":"compose.yaml","acquirer_id":"00000000-0000-0000-0000-000000000000","reason":"Run the API","error":"port taken"}');
 COMMIT;
-INSERT INTO container_projects(workspace_id,project,runtime,compose,state,acquirer,acquirer_id,reason,error)
-    VALUES ('work','shoal-work','docker','compose.yaml','failed','user',NULL,'Run the API','port taken');
 -- In another database:
-INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
+-- Rows as v0.26.1, the floor, wrote them.
 BEGIN;
-INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
-    VALUES ('work','/work','worker','ready','abc','/admin');
-INSERT INTO spaces(id,kind,repository_id,name,number) VALUES ('work','workspace','repo','worker',3);
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work','/work','worker','ready','abc',NULL,'/admin',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work','repo',3,NULL,NULL,NULL,0,'{"name":"worker","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work','00000000-0000-0000-0000-000000000000');
+INSERT INTO container_projects(workspace_id,project,runtime,state,acquirer,for_agent,record) VALUES ('work','shoal-work','docker','running','agent',0,'{"compose":"compose.yaml","acquirer_id":"work","reason":null,"error":null}');
 COMMIT;
-INSERT INTO container_projects(workspace_id,project,runtime,compose,state,acquirer,acquirer_id,reason,error)
-    VALUES ('work','shoal-work','docker','compose.yaml','running','agent','work',NULL,NULL);

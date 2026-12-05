@@ -1,33 +1,24 @@
--- Rows as agents migration 8, which made the table, wrote them: restarts
--- the user or a space asked for, waiting or begun.
-INSERT INTO spaces(id,record)
-    VALUES ('space-0','{}'),
-        ('space-1','{}'),
-        ('space-2','{}'),
-        ('space-3','{}'),
-        ('space-4','{}'),
-        ('space-5','{}'),
-        ('space-6','{}'),
-        ('space-7','{}'),
-        ('space-8','{}');
-INSERT INTO agent_operations(subject,kind,state,record)
-    VALUES ('space-0','restart','begun','{"execution":"run-0","restart":{"change":{"dropped":["issue_open","pr_open","issue_other_repositories","merge","push","api_writes","daemon","admin","limits","user_holds","notifications","decide","ci_approve","pr_review","triggers","any_space"]},"in_place":true,"sequential":true,"wait":true}}');
-INSERT INTO agent_operations(subject,kind,state,record)
-    VALUES ('space-1','restart','waiting','{"execution":"run-1","restart":{"change":{"set":{"admin":"deny","any_space":"propose","api_writes":"direct","ci_approve":"propose","daemon":"deny","decide":"deny","issue_open":"direct","issue_other_repositories":"deny","limits":"direct","merge":"gate","notifications":"direct","pr_open":"propose","pr_review":"propose","push":"deny","triggers":"deny","user_holds":"propose"}}}}');
-INSERT INTO agent_operations(subject,kind,state,record)
-    VALUES ('space-2','restart','waiting','{"execution":"run-2","restart":{"change":{"set":{"admin":"direct","decide":"direct","issue_open":"gate","issue_other_repositories":"gate","merge":"propose","push":"gate"}}}}');
-INSERT INTO agent_operations(subject,kind,state,record)
-    VALUES ('space-3','restart','waiting','{"execution":"run-3","restart":{"change":{"set":{"issue_other_repositories":"direct","pr_open":"direct","push":"direct"}}}}');
-INSERT INTO agent_operations(subject,kind,state,record)
-    VALUES ('space-4','restart','waiting','{"execution":"run-4","restart":{"change":{"set":{"issue_other_repositories":"propose","push":"propose"}}}}');
-INSERT INTO agent_operations(subject,kind,state,record)
-    VALUES ('space-5','restart','waiting','{"execution":"run-5","restart":{"change":{"set":{"merge":"deny","pr_open":"gate"}}}}');
-INSERT INTO agent_operations(subject,kind,state,record)
-    VALUES ('space-6','restart','waiting','{"execution":"run-6","restart":{"change":{}}}');
-INSERT INTO agent_operations(subject,kind,state,record)
-    VALUES ('space-7','restart','waiting','{"execution":"run-7","restart":{}}');
-INSERT INTO agent_operations(subject,kind,state,record)
-    VALUES ('space-8','restart','waiting','{"asked_by":"asker","execution":"run-asked","restart":{}}');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-1',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-2',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-3',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-4',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-5',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-6',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-7',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-8',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
+INSERT INTO agent_operations(id,subject,kind,state,claim,record,created_at) VALUES (1,'space-0','restart','begun',NULL,'{"execution":"run-0","restart":{"change":{"dropped":["issue_open","pr_open","issue_other_repositories","merge","push","api_writes","daemon","admin","limits","user_holds","notifications","decide","ci_approve","pr_review","triggers","control_any_space"]},"in_place":true,"sequential":true,"wait":true}}',1796480545);
+INSERT INTO agent_operations(id,subject,kind,state,claim,record,created_at) VALUES (2,'space-1','restart','waiting',NULL,'{"execution":"run-1","restart":{"change":{"set":{"admin":"deny","api_writes":"direct","ci_approve":"propose","control_any_space":"propose","daemon":"deny","decide":"deny","issue_open":"direct","issue_other_repositories":"deny","limits":"direct","merge":"gate","notifications":"direct","pr_open":"propose","pr_review":"propose","push":"deny","triggers":"deny","user_holds":"propose"}}}}',1796480545);
+INSERT INTO agent_operations(id,subject,kind,state,claim,record,created_at) VALUES (3,'space-2','restart','waiting',NULL,'{"execution":"run-2","restart":{"change":{"set":{"admin":"direct","decide":"direct","issue_open":"gate","issue_other_repositories":"gate","merge":"propose","push":"gate"}}}}',1796480545);
+INSERT INTO agent_operations(id,subject,kind,state,claim,record,created_at) VALUES (4,'space-3','restart','waiting',NULL,'{"execution":"run-3","restart":{"change":{"set":{"issue_other_repositories":"direct","pr_open":"direct","push":"direct"}}}}',1796480545);
+INSERT INTO agent_operations(id,subject,kind,state,claim,record,created_at) VALUES (5,'space-4','restart','waiting',NULL,'{"execution":"run-4","restart":{"change":{"set":{"issue_other_repositories":"propose","push":"propose"}}}}',1796480545);
+INSERT INTO agent_operations(id,subject,kind,state,claim,record,created_at) VALUES (6,'space-5','restart','waiting',NULL,'{"execution":"run-5","restart":{"change":{"set":{"merge":"deny","pr_open":"gate"}}}}',1796480545);
+INSERT INTO agent_operations(id,subject,kind,state,claim,record,created_at) VALUES (7,'space-6','restart','waiting',NULL,'{"execution":"run-6","restart":{"change":{}}}',1796480545);
+INSERT INTO agent_operations(id,subject,kind,state,claim,record,created_at) VALUES (8,'space-7','restart','waiting',NULL,'{"execution":"run-7","restart":{}}',1796480545);
+INSERT INTO agent_operations(id,subject,kind,state,claim,record,created_at) VALUES (9,'space-8','restart','waiting',NULL,'{"asked_by":"asker","execution":"run-asked","restart":{}}',1796480545);
+COMMIT;
 -- At agents migration 12, from which a restart records its steps: one that
 -- waits for the stopped agent's processes, and ones a new wrapper starts.
 INSERT INTO spaces(id,record)

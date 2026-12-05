@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail, ensure};
 use rusqlite::Connection;
 
 use super::versions::{self, Recorded};
-use super::{FLOOR_RELEASE, Floor, Migration, Schema};
+use super::{FLOOR_RELEASE, Migration, Schema};
 
 /// Bring `db` to every schema of `schemas`, which start with core: a new
 /// database takes their generated schemas, and another their migrations.
@@ -37,7 +37,7 @@ fn migrate_schemas(db: &mut Connection, schemas: &[&Schema]) -> Result<()> {
     }
     let recorded = migratable(db, schemas)?;
     for schema in schemas {
-        let version = start(db, schema, &recorded)?;
+        let version = start(schema, &recorded)?;
         migrate_between(db, schema, version, schema.version)?;
     }
     Ok(())
@@ -63,7 +63,7 @@ fn vacuum_incrementally(db: &Connection) -> Result<()> {
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn migrate_until(db: &mut Connection, schema: &Schema, target: i64) -> Result<()> {
     let recorded = versions::recorded(db)?;
-    let version = start(db, schema, &recorded)?;
+    let version = start(schema, &recorded)?;
     migrate_between(db, schema, version, target)
 }
 
@@ -93,12 +93,8 @@ fn migratable(db: &Connection, schemas: &[&Schema]) -> Result<Recorded> {
     let recorded = versions::recorded(db)?;
     for schema in schemas {
         let version = recorded.get(schema.name).copied();
-        let below_floor = match schema.floor {
-            Floor::At(floor) => version.is_none_or(|version| version < floor),
-            Floor::InCore => false,
-        };
         ensure!(
-            !below_floor,
+            version.is_some_and(|version| version >= schema.floor),
             "the state database was written by a Shoal version older than {FLOOR_RELEASE}, \
              whose schema this version migrates from; start Shoal {FLOOR_RELEASE} once \
              before this version"
@@ -114,18 +110,11 @@ fn migratable(db: &Connection, schemas: &[&Schema]) -> Result<Recorded> {
     Ok(recorded)
 }
 
-/// The version of `schema` that its migrations in `db` start from: the
-/// recorded one, or version 1 of a schema whose tables core's migrations
-/// made, which this records.
-fn start(db: &mut Connection, schema: &Schema, recorded: &Recorded) -> Result<i64> {
-    if let Some(version) = recorded.get(schema.name) {
-        return Ok(*version);
-    }
-    let version = schema.floor.version();
-    let tx = db.transaction()?;
-    versions::record(&tx, schema.name, version)?;
-    tx.commit()?;
-    Ok(version)
+/// The version of `schema` that its migrations start from, which
+/// `recorded` holds.
+fn start(schema: &Schema, recorded: &Recorded) -> Result<i64> {
+    (recorded.get(schema.name).copied())
+        .with_context(|| format!("the state database records no {} schema", schema.name))
 }
 
 /// Apply the migrations of `schema` after `version` up to `until`.

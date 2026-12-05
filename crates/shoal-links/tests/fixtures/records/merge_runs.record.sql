@@ -1,12 +1,9 @@
--- Rows as v0.21.0, the floor, wrote them: the lookup's branch, time and
--- runs in columns.
-INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
+-- Rows as v0.26.1, the floor, wrote them.
 BEGIN;
-INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
-    VALUES ('work','/work','worker','ready','abc','/admin');
-INSERT INTO spaces(id,kind,repository_id,name,number) VALUES ('work','workspace','repo','worker',3);
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work','/work','worker','ready','abc',NULL,'/admin',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work','repo',3,NULL,NULL,NULL,0,'{"name":"worker","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work','00000000-0000-0000-0000-000000000000');
+INSERT INTO merge_runs(space_id,pr_url,remote_url,merge_commit,looking,ended,record) VALUES ('work','https://forge.example/team/repo/pulls/12',NULL,'commit-0',1,0,'{"branch":"main","merged_at":1,"runs":["https://forge.example/team/repo/actions/runs/3"]}');
+INSERT INTO merge_runs(space_id,pr_url,remote_url,merge_commit,looking,ended,record) VALUES ('work','https://forge.example/team/repo/pulls/12',NULL,'commit-1',1,0,'{"branch":"main","merged_at":1,"runs":[]}');
 COMMIT;
-INSERT INTO merge_runs(space_id,pr_url,merge_commit,branch,merged_at,runs)
-    VALUES ('work','https://forge.example/team/repo/pulls/12','commit-0','main',1,'["https://forge.example/team/repo/actions/runs/3"]');
-INSERT INTO merge_runs(space_id,pr_url,merge_commit,branch,merged_at,runs)
-    VALUES ('work','https://forge.example/team/repo/pulls/12','commit-1','main',1,'[]');

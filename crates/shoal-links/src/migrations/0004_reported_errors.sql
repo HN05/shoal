@@ -1,3 +1,0 @@
--- A reported failure in what a space's watch or poll last saw of an item
--- names its error, which `reported_errors` gives each record before this
--- migration. The tables keep their shape.

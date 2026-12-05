@@ -1,4 +1,5 @@
--- Rows as v0.21.0, the floor, wrote them:
--- values in the shape they have now.
-INSERT INTO shared_items(kind,key,hub_key,value,revision) VALUES ('file','key-0','hub-key','"[pr]\nwatch_merge_runs = true\n"',1);
-INSERT INTO shared_items(kind,key,hub_key,value,revision) VALUES ('repository','key-1','hub-key','{"name":"repo","url":"https://forge.example/team/repo.git"}',2);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO shared_items(kind,key,value,record) VALUES ('file','key-0','"[pr]\nwatch_merge_runs = true\n"','{"hub_key":"hub-key","revision":1}');
+INSERT INTO shared_items(kind,key,value,record) VALUES ('repository','key-1','{"name":"repo","url":"https://forge.example/team/repo.git"}','{"hub_key":"hub-key","revision":2}');
+COMMIT;

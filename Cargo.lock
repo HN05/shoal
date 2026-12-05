@@ -4048,7 +4048,6 @@ name = "shoal-store"
 version = "0.26.2"
 dependencies = [
  "anyhow",
- "base64",
  "hex",
  "proptest",
  "rmp-serde",
