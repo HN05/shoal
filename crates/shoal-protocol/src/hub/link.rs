@@ -371,10 +371,10 @@ pub enum Call {
         /// When the machine sent it, by its own clock, which the hub
         /// carries the report's times over to its own by.
         sent_at: UnixTime,
-        /// When the hub answered the machine's latest report the machine
-        /// heard back from before it wrote this one, by the hub's clock;
-        /// none before its first answer.
-        heard: Option<UnixTime>,
+        /// The revision of the hub's answer to the machine's latest report
+        /// that the machine heard back from before it wrote this one; none
+        /// before its first answer.
+        heard: Option<super::numbering::Revision>,
     },
     /// Why a machine could not give the hub its capacity, apart from the
     /// report that would carry it, so the reason reaches the hub when that

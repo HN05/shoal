@@ -223,9 +223,13 @@ a space removed, opened or restored while the machine reads its spaces'
 summaries is in one or the other.
 
 A machine may record a claimed space after it wrote a report that the hub
-has yet to take. So each report sends back when the hub answered the
-machine's previous report on the link, and the hub releases only the claims
-it took before that answer. The first report on a link releases none.
+has yet to take. So each report sends back which answer of the hub the
+machine heard last on the link, and the hub releases only the claims it took
+before that answer. The first report on a link releases none.
+
+The hub orders its claims and answers by revision, not by its clock, which
+may step back. Each claim, each confirmation that keeps one and each answer
+takes the next revision in the transaction that records it.
 
 A restore asks the hub first and refuses a space another machine runs. It goes
 on while the hub cannot be asked, since a lost hub must not keep the user from

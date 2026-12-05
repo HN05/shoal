@@ -50,11 +50,12 @@ module pool {
     // it recorded the space, until it lists it (`keep_number_for_claim`).
     keptFor: str,
     // The machine whose claim of the space the hub keeps (`space_claims`),
-    // and when the hub took it, by its clock.
+    // and the revision the hub took it in.
     claimFor: str,
-    claimedAt: int,
-    // The hub's clock, in whole seconds.
-    clock: int,
+    claimedIn: int,
+    // The hub's latest revision (`hub_revisions`), which each claim, each
+    // confirmation that keeps one and each answer takes the next of.
+    revision: int,
     // The machine that confirmed it recorded the space and has yet to list
     // it, which the hub must keep the number for while it has the space.
     owed: str,
@@ -102,8 +103,8 @@ module pool {
       receipts: Set(CALLER),
       keptFor: NONE,
       claimFor: NONE,
-      claimedAt: 0,
-      clock: 0,
+      claimedIn: 0,
+      revision: 0,
       owed: NONE,
       heard: MACHINES.mapBy(_ => UNHEARD),
       report: MACHINES.mapBy(_ => NoReport),
@@ -139,7 +140,8 @@ module pool {
 
   // `confirm`: the row granted to `m` goes. Where `m` recorded the space,
   // the hub keeps its number for `m` and counts `m`'s claim, while `m`
-  // still holds it, from now; where it did not, `m`'s claim goes.
+  // still holds it, from the next revision; where it did not, `m`'s claim
+  // goes.
   def confirmed(s: State, m: str, recorded: bool): State =
     if (s.row != Granted(m)) s
     else { ...s,
@@ -148,7 +150,8 @@ module pool {
       keptFor: if (recorded) m else s.keptFor,
       owed: if (recorded) m else s.owed,
       claimFor: if (not(recorded) and s.claimFor == m) NONE else s.claimFor,
-      claimedAt: if (recorded and s.claimFor == m) s.clock else s.claimedAt,
+      claimedIn: if (recorded and s.claimFor == m) s.revision + 1 else s.claimedIn,
+      revision: if (recorded) s.revision + 1 else s.revision,
     }
 
   // `records::apply`: the report `r` of `m` lists the space under `m`
@@ -173,7 +176,7 @@ module pool {
     not(r.holds),
     s.row != Granted(m),
     r.heard != UNHEARD,
-    s.claimedAt < r.heard,
+    s.claimedIn < r.heard,
   }
 
   // `release_abandoned`: the claim goes with the number kept for it.
@@ -195,12 +198,12 @@ module pool {
     st.row == Waiting,
     st.step.get(m) == NoClaim,
     not(st.paused.get(m)),
-    st' = { ...st, row: Granted(m), claimFor: m, claimedAt: st.clock },
-  }
-
-  // The hub's clock moves on; the steps between ticks share a second.
-  action tick = all {
-    st' = { ...st, clock: st.clock + 1 },
+    st' = { ...st,
+      row: Granted(m),
+      claimFor: m,
+      claimedIn: st.revision + 1,
+      revision: st.revision + 1,
+    },
   }
 
   // ---- A machine's reports (`reports.rs`)
@@ -231,15 +234,16 @@ module pool {
     st' = { ...st, report: st.report.set(m, Sent(w)) },
   }
 
-  // The hub takes the report (`record_report`) and answers it at its
-  // clock's time, which the machine hears unless the link drops first.
+  // The hub takes the report (`record_report`) and answers it in the next
+  // revision, which the machine hears unless the link drops first.
   action takeReport(m: str, answered: bool): bool = all {
     isSent(st.report.get(m)),
     val r = written(st.report.get(m))
     val taken = released(listed(st, m, r), m, r)
     st' = { ...taken,
       report: st.report.set(m, NoReport),
-      heard: st.heard.set(m, if (answered) st.clock else UNHEARD),
+      revision: st.revision + 1,
+      heard: st.heard.set(m, if (answered) st.revision + 1 else UNHEARD),
     },
   }
 
@@ -389,7 +393,8 @@ module pool {
       launch: st.launch.set(m, NoLaunch),
       kept: st.kept.set(m, false),
       claimFor: DEST,
-      claimedAt: st.clock,
+      claimedIn: st.revision + 1,
+      revision: st.revision + 1,
       moved: true,
     },
   }
@@ -448,7 +453,6 @@ module pool {
   action step = any {
     cancel,
     callerSent,
-    tick,
     nondet m = MACHINES.oneOf()
     nondet answered = Set(true, false).oneOf()
     any {
@@ -595,7 +599,6 @@ module pool {
       .then(endHere("m1"))
       .then(endHere("m1"))
       .then(forgetRemoval("m1"))
-      .then(tick)
       .then(readHeld("m1"))
       .then(readSpaces("m1"))
       .then(takeReport("m1", true))
@@ -605,12 +608,11 @@ module pool {
       .expect(st.keptFor == NONE and st.claimFor == NONE)
 
   // A report written before the machine recorded the space, which the hub
-  // takes after the confirmation of the same second, releases nothing.
+  // takes after the confirmation, releases nothing.
   run aReportWrittenBeforeTheConfirmationKeepsTheNumberTest =
     init
       .then(claim("m1"))
       .then(recordClaim("m1"))
-      .then(tick)
       .then(readHeld("m1"))
       .then(readSpaces("m1"))
       .then(takeReport("m1", true))
@@ -629,7 +631,6 @@ module pool {
     init
       .then(claim("m1"))
       .then(recordClaim("m1"))
-      .then(tick)
       .then(readHeld("m1"))
       .then(readSpaces("m1"))
       .then(takeReport("m1", true))
@@ -639,7 +640,6 @@ module pool {
       .then(recordRecorded("m1"))
       .then(confirmRecorded("m1"))
       .then(endHere("m1"))
-      .then(tick)
       .then(takeReport("m1", true))
       .then(readHeld("m1"))
       .then(endHere("m1"))

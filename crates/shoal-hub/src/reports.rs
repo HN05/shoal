@@ -9,6 +9,7 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
     directory::{RegisteredRepository, Report, SpaceSummary},
     link::{Call, Reply},
+    numbering::Revision,
     placement::{Unreportable, Unreported},
 };
 use shoal_schedule::placement::speeds::Medians;
@@ -238,11 +239,11 @@ impl Hub {
 
     /// Send `report` to `sink`, with what this machine `measured` of its
     /// capacity and runs, what it `held` of the spaces it does not
-    /// have, its `repositories`, none when unchanged, and when the hub gave
+    /// have, its `repositories`, none when unchanged, and the revision of
     /// the last answer this machine `heard` on this link before it wrote the
     /// report. Numbers this machine's spaces from the hub's answer, and
-    /// returns when the hub gave it. While the machine has no capacity to
-    /// send, first tells `sink` why.
+    /// returns its revision. While the machine has no capacity to send,
+    /// first tells `sink` why.
     async fn report(
         &self,
         daemon: &dyn Daemon,
@@ -250,9 +251,9 @@ impl Hub {
         (report, measured): (Report, Measured),
         ((held, repositories), heard): (
             (Held, Option<Vec<RegisteredRepository>>),
-            Option<UnixTime>,
+            Option<Revision>,
         ),
-    ) -> Result<UnixTime> {
+    ) -> Result<Revision> {
         let Measured {
             capacity,
             medians,
@@ -286,7 +287,7 @@ impl Hub {
                 }
             }
         };
-        let answered = numbering.answered_at;
+        let answered = numbering.answered_in;
         self.take_numbering(daemon, numbering).await?;
         Ok(answered)
     }

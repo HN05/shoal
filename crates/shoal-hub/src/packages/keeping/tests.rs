@@ -44,9 +44,7 @@ async fn a_package_goes_once_its_space_moves_to_another_machine() {
         MemberId::from("desk".to_owned()),
         SpaceId::from("plan".to_owned()),
     );
-    let claimed = move |tx: &Write<'_>| {
-        directory::claim_space(tx, &desk, &plan, crate::time::UnixTime::EPOCH)
-    };
+    let claimed = move |tx: &Write<'_>| directory::claim_space(tx, &desk, &plan);
     hub.store.write(claimed).await.unwrap();
     report(&hub, "desk", &["plan"]).await;
     assert_eq!(kept(&hub, "plan"), None);
