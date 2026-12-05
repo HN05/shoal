@@ -33,32 +33,35 @@ fn a_whole_read_shares_the_item_with_its_state() {
 
 #[test]
 fn a_space_takes_only_reads_that_began_since_it_last_recorded_the_item() {
-    let observed = Observed::default();
+    let observed = Observed {
+        since: at(0),
+        noted: Mutex::default(),
+    };
     let (space, other) = (SpaceId::from("space"), SpaceId::from("other"));
     let url = "https://forge.example/o/r/pulls/1".to_owned();
+    let new = |space: &SpaceId, record, began| observed.began_since(space, &url, record, began);
+    assert!(new(&space, Record::Cursor, at(1)), "nothing recorded yet");
     assert!(
-        observed.began_since(&space, &url, at(0)),
-        "nothing recorded yet"
+        !new(&space, Record::Cursor, at(0)),
+        "a read that began before the daemon started may be one it recorded"
     );
     // The space records a whole read that began at 5, then a failure.
-    observed.note(&space, [&url].into_iter(), at(6));
-    observed.note(&space, [&url].into_iter(), at(9));
+    observed.note(&space, Record::Cursor, [&url].into_iter(), at(6));
+    observed.note(&space, Record::Cursor, [&url].into_iter(), at(9));
     assert!(
-        !observed.began_since(&space, &url, at(5)),
+        !new(&space, Record::Cursor, at(5)),
         "the whole read, sent again once a link reopens, is not taken twice"
     );
     assert!(
-        observed.began_since(&other, &url, at(5)),
-        "another space takes it"
+        new(&space, Record::Baseline, at(5)),
+        "the baseline did not record it"
     );
-    assert!(
-        observed.began_since(&space, &url, at(10)),
-        "a later read is taken"
-    );
+    assert!(new(&other, Record::Cursor, at(5)), "another space takes it");
+    assert!(new(&space, Record::Cursor, at(10)), "a later read is taken");
 
     observed.keep(&space, &[]);
     assert!(
-        observed.began_since(&space, &url, at(5)),
+        new(&space, Record::Cursor, at(5)),
         "a space forgets what it no longer follows"
     );
 }

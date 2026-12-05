@@ -87,7 +87,7 @@ impl Links {
     ) -> Result<Snapshot> {
         let item = &lookup.item;
         let began = Instant::now();
-        let forge = self.read_forge(item, linked, began).await?;
+        let forge = self.linked_forge(item, linked, began).await?;
         let read = match forge
             .item_activity(account, item, lookup.known.as_ref())
             .await
@@ -107,7 +107,12 @@ impl Links {
     /// The forge of `item`. A failure to find the forge of a `linked` item
     /// is shared with its followers as the failure of the read that began
     /// at `began`.
-    async fn read_forge(&self, item: &ItemRef, linked: bool, began: Instant) -> Result<ForgeRepo> {
+    async fn linked_forge(
+        &self,
+        item: &ItemRef,
+        linked: bool,
+        began: Instant,
+    ) -> Result<ForgeRepo> {
         let forge = self.forges.item_forge(item).await;
         if let Err(error) = &forge
             && linked

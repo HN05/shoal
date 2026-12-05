@@ -22,6 +22,7 @@ use super::{
     followed::{followed_items, follows},
     merge_lookups::{MergeTarget, follow_reported_merge},
     selection::NO_LINKED_ITEMS,
+    sharing::Record,
     starts::PollStart,
 };
 use crate::{
@@ -91,13 +92,15 @@ impl Links {
             merges,
             stale,
         };
-        let (id, records) = (id.to_owned(), self.records.clone());
+        let (owned, records) = (id.to_owned(), self.records.clone());
         let agents = daemon.agents().own_agents().await?;
         let (updates, follow_ups) = self
             .store
-            .write(move |tx| record_observations(&*records, tx, &id, observations, &poll, &agents))
+            .write(move |tx| {
+                record_observations(&*records, tx, &owned, observations, &poll, &agents)
+            })
             .await?;
-        self.observed.note(&id, observed.iter(), recorded_at);
+        (self.observed).note(id, Record::Cursor, observed.iter(), recorded_at);
         self.follow_up(daemon, follow_ups).await;
         Ok(updates)
     }

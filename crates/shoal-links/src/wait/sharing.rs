@@ -33,8 +33,10 @@ const READ_FOR_OTHERS_AT_ONCE: usize = 4;
 #[derive(Default)]
 pub struct Turns {
     pub read: Vec<Lookup>,
-    /// The observation of each read it takes.
-    pub taken: Vec<(String, Snapshot)>,
+    /// The observation of each read it takes onto the background baseline.
+    pub baseline: Vec<(String, Snapshot)>,
+    /// The observation of each read it takes onto the space's cursor.
+    pub cursor: Vec<(String, Snapshot)>,
     /// When each taken read began by this machine's clock, by its item's
     /// URL.
     pub began: HashMap<String, UnixTime>,
@@ -85,9 +87,9 @@ impl Links {
                 Some(Turn::TakeFailure(failure)) => Taken::failure(lookup.item.kind(), failure),
             };
             let url = lookup.item.to_string();
-            if self.observed.began_since(space, &url, taken.began) {
-                turns.take(url, taken);
-            }
+            let new_on = |record| self.observed.began_since(space, &url, record, taken.began);
+            let records = (new_on(Record::Baseline), new_on(Record::Cursor));
+            turns.take(url, taken, records);
         }
         turns
     }
@@ -156,9 +158,17 @@ fn shared_outcome(snapshot: &Snapshot) -> ReadOutcome {
 }
 
 impl Turns {
-    fn take(&mut self, url: String, taken: Taken) {
-        self.began.insert(url.clone(), taken.began);
-        self.taken.push((url, taken.snapshot));
+    /// Take `taken` onto the baseline and the cursor, as `on` says it is
+    /// new to each.
+    fn take(&mut self, url: String, taken: Taken, on: (bool, bool)) {
+        let (baseline, cursor) = on;
+        if baseline {
+            self.baseline.push((url.clone(), taken.snapshot.clone()));
+        }
+        if cursor {
+            self.began.insert(url.clone(), taken.began);
+            self.cursor.push((url, taken.snapshot));
+        }
     }
 }
 
@@ -188,47 +198,76 @@ impl Taken {
     }
 }
 
-/// When each space last recorded each item it follows. A space takes only
-/// a read that began since: a read it recorded, which may come again, as
-/// when a link reopens, began before it recorded it, and observing one
-/// read twice would confirm what only that read saw, such as a passing
-/// merge conflict.
-#[derive(Default)]
-pub struct Observed(Mutex<HashMap<(SpaceId, String), UnixTime>>);
+/// What a space records an item's reads on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Record {
+    /// Its watch cursor, which watches and background polls record on.
+    Cursor,
+    /// The background poll's baseline.
+    Baseline,
+}
+
+/// When each space last recorded each item it follows on each record. A
+/// space takes a read onto a record only when it began since: a read it
+/// recorded, which may come again, as when a link reopens, began before it
+/// recorded it, and observing one read twice would confirm what only that
+/// read saw, such as a passing merge conflict.
+pub struct Observed {
+    /// When this daemon started: a read that began before may be one its
+    /// previous run recorded.
+    since: UnixTime,
+    noted: Mutex<HashMap<(SpaceId, String, Record), UnixTime>>,
+}
+
+impl Default for Observed {
+    fn default() -> Self {
+        Self {
+            since: UnixTime::now(),
+            noted: Mutex::default(),
+        }
+    }
+}
 
 impl Observed {
-    /// Note that `space` records its observations of the items at `urls`,
-    /// as of `at`, after every read they came from began.
-    pub fn note<'a>(&self, space: &SpaceId, urls: impl Iterator<Item = &'a String>, at: UnixTime) {
-        let mut observed = self.lock();
+    /// Note that `space` records its observations of the items at `urls`
+    /// on `record`, as of `at`, after every read they came from began.
+    pub fn note<'a>(
+        &self,
+        space: &SpaceId,
+        record: Record,
+        urls: impl Iterator<Item = &'a String>,
+        at: UnixTime,
+    ) {
+        let mut noted = self.lock();
         for url in urls {
-            let noted = observed
-                .entry((space.to_owned(), url.clone()))
-                .or_insert(at);
-            *noted = (*noted).max(at);
+            let key = (space.to_owned(), url.clone(), record);
+            let at_least = noted.entry(key).or_insert(at);
+            *at_least = (*at_least).max(at);
         }
     }
 
     /// Whether a read of the item at `url` that began at `began` began
-    /// after `space` last recorded the item.
-    fn began_since(&self, space: &SpaceId, url: &str, began: UnixTime) -> bool {
-        let key = (space.to_owned(), url.to_owned());
-        self.lock().get(&key).is_none_or(|noted| began > *noted)
+    /// after `space` last recorded the item on `record`, and after this
+    /// daemon started.
+    fn began_since(&self, space: &SpaceId, url: &str, record: Record, began: UnixTime) -> bool {
+        let key = (space.to_owned(), url.to_owned(), record);
+        let noted = self.lock().get(&key).copied();
+        began > noted.map_or(self.since, |noted| noted.max(self.since))
     }
 
     /// Forget what `space` recorded of the items other than `urls`.
     fn keep(&self, space: &SpaceId, urls: &[String]) {
-        (self.lock()).retain(|(taker, url), _| taker != space || urls.contains(url));
+        (self.lock()).retain(|(taker, url, _), _| taker != space || urls.contains(url));
     }
 
     /// Forget what the spaces other than `spaces` recorded.
     pub fn keep_spaces(&self, spaces: &[LinkSpace]) {
         let kept = |taker: &SpaceId| spaces.iter().any(|space| space.id == *taker);
-        (self.lock()).retain(|(taker, _), _| kept(taker));
+        (self.lock()).retain(|(taker, _, _), _| kept(taker));
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(SpaceId, String), UnixTime>> {
-        (self.0.lock()).unwrap_or_else(|poisoned| poisoned.into_inner())
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(SpaceId, String, Record), UnixTime>> {
+        (self.noted.lock()).unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 

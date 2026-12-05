@@ -32,7 +32,7 @@ use super::{
     merge_lookups::{MergeTarget, follow_merge, followed_pr},
     pr_ends::PrEnd,
     reads::Lookup,
-    sharing,
+    sharing::{self, Record},
     starts::PollStart,
 };
 use crate::{Links, daemon::Daemon, follow_ups::FollowUps, space::LinkSpace};
@@ -161,16 +161,16 @@ impl Links {
         );
         // A failed item lookup must hold back neither the branch's changes
         // nor the reads other machines made.
-        let (mut activity, looked_up) = match activity {
+        let (activity, looked_up) = match activity {
             Ok(activity) => (activity, Ok(())),
             Err(error) => (Vec::new(), Err(error)),
         };
-        activity.extend(turns.taken);
-        if !activity.is_empty() {
-            let recorded = self.record_background_activity(daemon, &space.id, activity.clone());
+        let baseline: Vec<_> = (activity.iter().cloned()).chain(turns.baseline).collect();
+        if !baseline.is_empty() {
+            let recorded = self.record_background_activity(daemon, &space.id, baseline);
             self.follow_up(daemon, recorded.await?).await;
-            observations.splice(0..0, activity);
         }
+        observations.splice(0..0, activity.into_iter().chain(turns.cursor));
         let start = lookups.start;
         (self.queue_polled_updates(daemon, &space.id, observations, start, turns.began)).await?;
         looked_up
@@ -234,13 +234,18 @@ impl Links {
         id: &SpaceId,
         observations: Vec<(String, Snapshot)>,
     ) -> Result<FollowUps> {
+        let recorded_at = UnixTime::now();
+        let observed: Vec<String> = observations.iter().map(|(url, _)| url.clone()).collect();
         // The baseline sees a merge whatever the cursor still delivers.
         let merges = self.merge_target(daemon, id, &observations).await?;
         let agents = daemon.agents().own_agents().await?;
-        let id = id.to_owned();
-        self.store
-            .write(move |tx| record_baseline(tx, &id, observations, merges.as_ref(), &agents))
-            .await
+        let owned = id.to_owned();
+        let follow_ups = self
+            .store
+            .write(move |tx| record_baseline(tx, &owned, observations, merges.as_ref(), &agents))
+            .await?;
+        (self.observed).note(id, Record::Baseline, observed.iter(), recorded_at);
+        Ok(follow_ups)
     }
 }
 

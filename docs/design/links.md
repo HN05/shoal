@@ -233,11 +233,12 @@ A follower takes the latest read in each background poll, and waits while
 none came yet. That is the latest whole read, unless a read failed since:
 the follower then takes the sources the read could not read, with their
 errors, as a [failed lookup](#failed-lookups) of its own, so a follower that
-cannot reach the forge still hears of its failures. A space takes only a read that
-began after it last recorded the item, from a watch or a poll. A read it
-recorded, which may come again, as when a link reopens, began before then,
-and observing one read twice would confirm what only that read saw, such as
-a passing merge conflict. It reads the item itself when no machine polls the
+cannot reach the forge still hears of its failures. A space takes a read onto its
+watch cursor, or onto the background poll's baseline, only when it began
+after the space last recorded the item there, and after the daemon started.
+A read it recorded, which may come again, as when a link reopens or the
+daemon restarts, began before then, and observing one read twice would
+confirm what only that read saw, such as a passing merge conflict. It reads the item itself when no machine polls the
 item's forge, as a [failed lookup](#failed-lookups) then reports where it
 cannot, or when a read came from another release of Shoal, whose snapshot it
 refuses.

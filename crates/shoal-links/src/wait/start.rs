@@ -15,6 +15,7 @@ use super::{
     cursor::{cursor_record, save_cursor_record},
     followed::{followed_items, follows},
     merge_lookups::{MergeTarget, follow_reported_merge},
+    sharing::Record,
     starts::PollStart,
 };
 use crate::{
@@ -130,7 +131,7 @@ impl Links {
             .write(move |tx| start_followed(&*records, tx, &owned, reads, &starting))
             .await?;
         self.follow_up(daemon, follow_ups).await;
-        self.observed.note(id, urls.iter(), recorded_at);
+        (self.observed).note(id, Record::Cursor, urls.iter(), recorded_at);
         self.watch_starts().started(id, urls, began);
         Ok(())
     }
