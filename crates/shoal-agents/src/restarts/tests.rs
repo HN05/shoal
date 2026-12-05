@@ -1509,3 +1509,86 @@ async fn a_newer_request_answers_a_request_whose_stop_never_arrived() {
     );
     assert_eq!(earlier.await.unwrap().unwrap(), outcome);
 }
+
+/// A newer restart takes over the requests of the one it supersedes, while
+/// the daemon's action on that one hears it no longer begins, so it lets go
+/// of its claim instead of waiting for the newer restart.
+#[tokio::test]
+async fn a_superseded_restart_hands_its_requests_over_and_releases_its_action() {
+    let fixture = Arc::new(Fixture::new().await);
+    let (older, newer) = (recorded_for("old"), recorded_for("other"));
+    let (older, newer) = (
+        older,
+        Recorded {
+            space_id: "elsewhere".into(),
+            ..newer
+        },
+    );
+    let generations = (fixture.agents.store)
+        .write(move |tx| {
+            shoal_store::test_support::seeds::bare_space(tx, &older.space_id)?;
+            shoal_store::test_support::seeds::bare_space(tx, &newer.space_id)?;
+            Ok((
+                begin_recorded(tx, &older, None)?,
+                begin_recorded(tx, &newer, None)?,
+            ))
+        })
+        .await
+        .unwrap();
+    let answers = &fixture.agents.restarts.answers;
+    let action = answers.wait(generations.0, super::answers::Waiter::Action);
+    let request = answers.wait(generations.0, super::answers::Waiter::Request);
+
+    let adopted = answers.supersede(generations.0);
+    let error = action.await.unwrap().unwrap_err();
+    assert!(
+        error
+            .downcast_ref::<super::answers::Undelivered>()
+            .is_some(),
+        "{error}"
+    );
+    answers.adopt(generations.1, adopted);
+    answers.answer(generations.1, &super::answers::Answer::Ran(None));
+    assert_eq!(request.await.unwrap().unwrap(), None);
+}
+
+/// A wrapper that reconnects between a restart's record and its stop has a
+/// new connection, which the stop does not reach; the restart waits to
+/// begin again on it.
+#[tokio::test]
+async fn a_restart_stop_never_reaches_a_wrapper_that_reconnected() {
+    let fixture = Arc::new(Fixture::new().await);
+    let (workspace, reattach, _stop) = wrapped_agent(&fixture).await;
+    let id = reattach.execution.clone();
+    let connections = fixture.agents.executions().connections().await;
+    let connection = connections.stop_channel(&id).unwrap().clone();
+    drop(connections);
+    let running = crate::protocol::Reattach {
+        awaiting_restore: None,
+        ..reattach
+    };
+    let stop = take_over(&fixture, &running).await;
+    let restart = Recorded {
+        space_id: workspace.id.clone(),
+        execution: id.clone(),
+        restart: AgentRestart::default(),
+        asked_by: None,
+        begun: false,
+    };
+    (fixture.agents.store)
+        .write(move |tx| begin_recorded(tx, &restart, None))
+        .await
+        .unwrap();
+
+    let delivery = fixture
+        .agents
+        .stop_for_restart(&id, None, &connection)
+        .await;
+    assert_eq!(
+        delivery.unwrap(),
+        crate::control::restart::Delivery::Reconnected
+    );
+    assert!(!*stop.borrow());
+    fixture.agents.restart_undelivered(&id).await;
+    assert!(!recorded(&fixture).await[0].begun);
+}

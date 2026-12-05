@@ -94,11 +94,19 @@ impl Answers {
         receiver
     }
 
-    /// Take those that wait for the restart of `generation`, which a newer
-    /// restart supersedes.
-    pub fn take(&self, generation: OperationId) -> Adopted {
+    /// Take the requests that wait for the restart of `generation`, which a
+    /// newer restart supersedes. The daemon's action on it hears that it no
+    /// longer begins, so it lets go of the restart.
+    pub fn supersede(&self, generation: OperationId) -> Adopted {
         let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
-        Adopted(waiting.remove(&generation).unwrap_or_default())
+        let all = waiting.remove(&generation).unwrap_or_default();
+        let (requests, actions): (Vec<_>, Vec<_>) =
+            (all.into_iter()).partition(|(waiter, _)| *waiter == Waiter::Request);
+        for (_, sender) in actions {
+            // The action may have ended already.
+            let _ = sender.send(Err(Undelivered.into()));
+        }
+        Adopted(requests)
     }
 
     /// Have `adopted` wait for the restart of `generation`, which

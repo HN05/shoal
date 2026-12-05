@@ -145,6 +145,12 @@ impl Agents {
     ) -> Result<Requested> {
         let id = &recorded.execution;
         let stopped = self.agent_stop(id).await;
+        // Before the restart is recorded, so a wrapper that reconnects after
+        // it has another connection, which the stop does not reach.
+        let connection = (self.executions)
+            .with_agent(id, |agent| agent.stop.clone())
+            .await
+            .with_context(|| format!("no connected agent runs execution {id}"))?;
         let (request, answers) = (recorded.clone(), self.restarts.answers.clone());
         let (taken, follow_ups) = (self.store)
             .write(move |tx| {
@@ -158,8 +164,13 @@ impl Agents {
             Taken::Joined(answer) => return Ok(Requested::Answers(answer)),
             Taken::Settled(adopted) => return Ok(Requested::Settled(adopted)),
         };
-        match self.stop_for_restart(id, stopped).await {
-            Ok(()) => Ok(Requested::Answers(answer)),
+        match self.stop_for_restart(id, stopped, &connection).await {
+            Ok(Delivery::Sent) => Ok(Requested::Answers(answer)),
+            // The restart waits to begin again, and the request with it.
+            Ok(Delivery::Reconnected) => {
+                self.restart_undelivered(id).await;
+                Ok(Requested::Answers(answer))
+            }
             Err(error) => {
                 let reason = format!("{error:#}");
                 let ended = (self.store).write(move |tx| record::fail(tx, generation, &reason));
@@ -174,24 +185,35 @@ impl Agents {
 
     /// Stop the agent of `id`, which the protection stop `stopped` stopped
     /// if any, for its restart, saving its handoff first, so a wrapper that
-    /// dies stopping the agent leaves it for `shoal resume`.
-    async fn stop_for_restart(&self, id: &ExecutionId, stopped: Option<AgentStop>) -> Result<()> {
+    /// dies stopping the agent leaves it for `shoal resume`. Only the
+    /// `connection` the restart was recorded for receives the stop: a
+    /// wrapper that reconnected since reset the restart, or will.
+    pub(crate) async fn stop_for_restart(
+        &self,
+        id: &ExecutionId,
+        stopped: Option<AgentStop>,
+        connection: &tokio::sync::watch::Sender<bool>,
+    ) -> Result<Delivery> {
         let turn = self.reported_turn(id).await;
         let handoff = (self.save_restart_handoff(id, stopped.as_ref(), turn)).await?;
         let sent = (self.executions)
             .with_agent(id, |agent| {
+                if !agent.stop.same_channel(connection) {
+                    return Ok(Delivery::Reconnected);
+                }
                 ensure!(
                     agent.recover,
                     "{} has no command to resume its session; configure its [agents.<name>] resume_command",
                     agent.name
                 );
                 agent.ensure_not_stopped(stopped.as_ref())?;
-                (agent.stop.send(true)).map_err(|_| anyhow!("{} disconnected", agent.name))
+                (agent.stop.send(true)).map_err(|_| anyhow!("{} disconnected", agent.name))?;
+                Ok(Delivery::Sent)
             })
             .await
             .with_context(|| format!("no connected agent runs execution {id}"))
             .flatten();
-        if sent.is_err() && handoff {
+        if !matches!(sent, Ok(Delivery::Sent)) && handoff {
             self.discard_restart_handoff(id).await;
         }
         sent
@@ -480,6 +502,14 @@ impl Agents {
             Err(error) => log!("restart of execution {id} not recorded: {error:#}"),
         }
     }
+}
+
+/// Whether a restart's stop reached the connection it was recorded for.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Delivery {
+    Sent,
+    /// The agent's wrapper reconnected, so the stop was not sent.
+    Reconnected,
 }
 
 /// What a request for an agent's restart began.

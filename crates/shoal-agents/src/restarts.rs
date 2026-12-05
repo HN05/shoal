@@ -340,7 +340,7 @@ impl Agents {
             return Ok(Superseded::default());
         };
         // Before the follow-ups, which answer whoever still waits for it.
-        let adopted = self.restarts.answers.take(generation);
+        let adopted = self.restarts.answers.supersede(generation);
         self.follow_up(follow_ups);
         Ok(Superseded {
             earlier: Some(recorded),
