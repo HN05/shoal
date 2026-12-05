@@ -168,6 +168,11 @@ runs the update, since the hub would take it at the release it is about to
 leave. An automatic update holds joins off while it replaces the binary, so
 a join waiting on it ends with that refusal.
 
+A member that follows the hub downloads its release first, then holds joins
+and leaves off while it installs it. It installs the release only while it is
+still the member the hub refused. So a machine that left meanwhile, or joined
+again at another release, never takes it.
+
 A Homebrew installation is only told to upgrade, since one package manager
 owns each installation.
 
@@ -1422,7 +1427,9 @@ invariants are these:
 - A machine records only a revocation the hub made.
 - The hub serves no link of a member it revoked once the revocation ended its
   links.
-- A machine never installs a release too old to read its state.
+- A machine never installs a release too old to read its state. While
+  joined, it never takes a release past every one its hub ran since it
+  welcomed it.
 
 ## The crate's boundary
 

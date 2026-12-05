@@ -15,9 +15,9 @@
 // which the updates spec imports.
 module membershipSteps {
   // Who holds the membership claim (`ClaimKind::Membership`): a join, a
-  // leave, or another caller of `Hub::hold_membership`, such as the
-  // automatic update.
-  type Holder = Free | Joining | Leaving | Held
+  // leave, the install that follows the hub's release, or another caller of
+  // `Hub::hold_membership`, such as the automatic update.
+  type Holder = Free | Joining | Leaving | Following | Held
 
   // The member a join's welcome names, and the release the hub ran then.
   type Welcome = { member: int, release: int }
@@ -70,8 +70,9 @@ module membership {
   // The hub's release a follow downloads, for the member the hub refused.
   type Followed = { release: int, member: int }
 
-  // Following the hub's release, which the link's loop awaits.
-  type Follow = NoFollow | Downloading(Followed)
+  // Following the hub's release, which the link's loop awaits: the
+  // download, then the install under the membership's claim.
+  type Follow = NoFollow | Downloading(Followed) | Installing(Followed)
 
   // The hub's admission of a link (`Hub::admit`): the member it took, then
   // the link it registered.
@@ -105,6 +106,10 @@ module membership {
     // The members whose link it serves.
     served: Set[int],
     admission: Admission,
+    // ---- What the invariants read
+    // The newest release the hub ran since it welcomed the machine's
+    // membership.
+    peak: int,
   }
 
   var st: State
@@ -127,6 +132,7 @@ module membership {
       released: Set(),
       served: Set(),
       admission: NoAdmission,
+      peak: 0,
     },
   }
 
@@ -163,6 +169,7 @@ module membership {
 
   pure def welcomed(j: Join): bool = match j { | Welcomed(_) => true | _ => false }
   pure def downloading(f: Follow): bool = match f { | Downloading(_) => true | _ => false }
+  pure def installing(f: Follow): bool = match f { | Installing(_) => true | _ => false }
   pure def calling(l: Leave): bool = match l { | Calling(_) => true | _ => false }
   pure def called(l: Leave): bool = match l { | Called(_) => true | _ => false }
 
@@ -215,6 +222,7 @@ module membership {
     st' = match st.join {
       | Welcomed(w) => { ...st,
           membership: Joined({ member: w.member, revoked: false }),
+          peak: maxOf(w.release, st.hub),
           claim: Free,
           join: JoinIdle,
         }
@@ -377,12 +385,33 @@ module membership {
 
   // ---- Releases
 
-  // The machine installs the release its follow downloaded
-  // (`install_hub_version`).
-  action installFollowed = all {
-    downloading(st.follow),
+  // `follow::still_follows`: the machine is still the member whose link
+  // the hub refused.
+  pure def stillFollows(ms: Membership, f: Followed): bool =
+    ms == Joined({ member: f.member, revoked: false })
+
+  // `install_hub_version` holds the membership once the release is
+  // downloaded.
+  action holdFollow = all {
+    st.claim == Free,
     st' = match st.follow {
-      | Downloading(f) => { ...st, installed: f.release, follow: NoFollow }
+      | Downloading(f) => { ...st, claim: Following, follow: Installing(f) }
+      | _ => st
+    },
+    downloading(st.follow),
+  }
+
+  // It installs the release under the hold while the machine is still
+  // that member: a join or leave since the hub refused the link leaves it
+  // uninstalled.
+  action installFollowed = all {
+    installing(st.follow),
+    st' = match st.follow {
+      | Installing(f) => { ...st,
+          installed: if (stillFollows(st.membership, f)) f.release else st.installed,
+          follow: NoFollow,
+          claim: Free,
+        }
       | _ => st
     },
   }
@@ -399,6 +428,7 @@ module membership {
   action restartHub(r: int): bool = all {
     st' = { ...st,
       hub: r,
+      peak: maxOf(st.peak, r),
       served: Set(),
       stopDue: Set(),
       admission: NoAdmission,
@@ -447,6 +477,7 @@ module membership {
       loseLink,
       revoke(m),
       stopLinks(m),
+      holdFollow,
       installFollowed,
       failFollow,
       restartHub(r),
@@ -462,6 +493,7 @@ module membership {
   val oneHolder = and {
     (st.join == WaitsForWelcome or welcomed(st.join)) implies st.claim == Joining,
     (calling(st.leave) or called(st.leave)) implies st.claim == Leaving,
+    installing(st.follow) implies st.claim == Following,
   }
 
   // The machine records only a revocation the hub made: a revocation counts
@@ -486,7 +518,15 @@ module membership {
   // The machine never installs a release too old to read its state.
   val readsItsState = readsState(schema(st.installed), st.written)
 
+  // A joined machine never takes a release past every one its hub ran
+  // since it welcomed it: that release would migrate its state past what
+  // the hub's reads. The hub's update to an older release leaves a machine
+  // past it, which the hub's refusal then tells the user of.
+  val joinedNeverPastItsHub =
+    joined(st) implies (st.installed <= st.peak and st.running <= st.peak)
+
   val invariants = and {
+    joinedNeverPastItsHub,
     oneHolder,
     revokedByTheHub,
     memberRecorded,
@@ -507,7 +547,7 @@ module membership {
   run connects = attempt.then(take).then(register).then(recheck)
 
   // The machine follows the hub's release and restarts on it.
-  run followsTheHub = refuseVersion.then(installFollowed).then(restartMachine)
+  run followsTheHub = refuseVersion.then(holdFollow).then(installFollowed).then(restartMachine)
 
   // A joined machine follows the hub to its new release, and connects once
   // its daemon restarts on it.
@@ -519,6 +559,23 @@ module membership {
       .then(followsTheHub)
       .then(connects)
       .expect(st.link == Served(1) and st.running == 2 and invariants)
+
+  // A follow whose download outlived the membership it followed for
+  // installs nothing. Here the machine left and joined again once the hub
+  // went back to an older release, which the follow's release would have
+  // passed.
+  run aFollowOfAnEarlierMembershipInstallsNothingTest =
+    init
+      .then(joins)
+      .then(restartHub(2))
+      .then(attempt)
+      .then(refuseVersion)
+      .then(leaves)
+      .then(restartHub(1))
+      .then(joins)
+      .then(holdFollow)
+      .then(installFollowed)
+      .expect(st.installed == 1 and invariants)
 
   // A revocation between the hub's take of a member and its welcome
   // refuses the link, sealed, which the machine records.

@@ -124,10 +124,12 @@ module updates {
   }
 
   // `Hub::follow_hub`: a joined machine the hub refuses installs the hub's
-  // release, unless that release cannot read the state this one keeps.
+  // release under the membership's hold, unless that release cannot read
+  // the state this one keeps.
   action follow = all {
     joined,
     not(takes(running, hub)),
+    claim == Free,
     follows(hub, schema(running)),
     installed' = hub,
     hub' = hub, running' = running, joined' = joined, claim' = claim,

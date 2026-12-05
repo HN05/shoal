@@ -3,16 +3,22 @@ use std::{sync::Mutex, time::Duration};
 
 use anyhow::Result;
 use shoal_core::update::{
-    self, HOMEBREW_UPGRADE, Installation, Installed, RELEASES, Target,
+    self, HOMEBREW_UPGRADE, Installation, Installed, RELEASES, Release, Target,
     way::{Way, way},
 };
+use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::link::Updates;
 use tokio::time::Instant;
 
 use shoal_daemon_base::notifications::About;
 use shoal_protocol::alerts::AlertKind;
 
-use crate::{Hub, daemon::Daemon, log};
+use crate::{
+    Hub,
+    daemon::Daemon,
+    log,
+    membership::{self, Joined},
+};
 
 /// How long this machine waits before acting again on a version it did not
 /// install.
@@ -63,6 +69,12 @@ pub(super) fn reads_state(schema: i64, own: i64) -> bool {
     schema >= own
 }
 
+/// Whether this machine, whose membership is `joined`, is still `member`,
+/// whose link the hub refused for its version, and not revoked.
+fn still_follows(joined: Option<&Joined>, member: Option<&MemberId>) -> bool {
+    joined.is_some_and(|joined| !joined.revoked && Some(&joined.membership.member) == member)
+}
+
 /// Whether Homebrew can bring this machine to `version`: it only ever
 /// upgrades, so never to a release older than the one running here.
 fn homebrew_reaches(version: &str) -> bool {
@@ -106,9 +118,15 @@ impl Hub {
             .map_or(Updates::Manual, |way| updates(&way))
     }
 
-    /// Follow the hub to its `version`, whose state version is `schema`, at
-    /// most once per [`RETRY`].
-    pub(super) async fn follow_hub(&self, daemon: &dyn Daemon, version: &str, schema: i64) {
+    /// Follow the hub that refused the link of `member` to its `version`,
+    /// whose state version is `schema`, at most once per [`RETRY`].
+    pub(super) async fn follow_hub(
+        &self,
+        daemon: &dyn Daemon,
+        member: Option<&MemberId>,
+        version: &str,
+        schema: i64,
+    ) {
         if !self.member.followed.take(version) {
             return;
         }
@@ -119,9 +137,10 @@ impl Hub {
                 env!("CARGO_PKG_VERSION")
             ),
             Ok(Way::Install(installation)) => {
-                match self.install_hub_version(&installation, version).await {
-                    Ok(()) if self.member.restarts() => return,
-                    Ok(()) => format!(
+                match (self.install_hub_version(&installation, member, version)).await {
+                    Ok(false) => return,
+                    Ok(true) if self.member.restarts() => return,
+                    Ok(true) => format!(
                         "Shoal installed {version}, the hub's version, but this daemon runs in the foreground, {stays}: restart it"
                     ),
                     Err(error) => format!(
@@ -148,14 +167,38 @@ impl Hub {
             .await;
     }
 
-    /// Install the hub's `version` over `installation`.
-    async fn install_hub_version(&self, installation: &Installation, version: &str) -> Result<()> {
+    /// Install the hub's `version` over `installation` while this machine
+    /// is still `member`, whose link the hub refused, returning whether it
+    /// did.
+    async fn install_hub_version(
+        &self,
+        installation: &Installation,
+        member: Option<&MemberId>,
+        version: &str,
+    ) -> Result<bool> {
         log!("hub: installing Shoal {version}, the hub's version");
         let target = Target::Exact(version.to_owned());
-        update::update(&self.http, RELEASES, installation, &target).await?;
+        let release = Release::of(&self.http, RELEASES, installation, &target).await?;
+        let staged = release.stage_replacing(&self.http, installation, &target);
+        if let Some(staged) = staged.await? {
+            // The download takes a while, in which this machine may leave
+            // the hub and join one that runs an older release. A join holds
+            // the membership before it records it, so deciding again under
+            // that hold sees every join and leave, and none starts until the
+            // release is in place.
+            let _membership = self.hold_membership().await?;
+            let joined = self.store.read(membership::load).await?;
+            if !still_follows(joined.as_ref(), member) {
+                log!(
+                    "hub: left Shoal {version} uninstalled, since this machine is no longer the member the hub refused"
+                );
+                return Ok(false);
+            }
+            staged.install()?;
+        }
         self.member.followed.installed(version);
         log!("hub: installed Shoal {version}, the hub's version");
-        Ok(())
+        Ok(true)
     }
 }
 

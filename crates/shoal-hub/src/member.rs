@@ -480,7 +480,7 @@ impl Hub {
         }
         self.member.down(Some(text));
         if let Some(hub) = hub_version {
-            self.follow_hub(daemon, &shown(&hub.version), hub.schema)
+            self.follow_hub(daemon, member, &shown(&hub.version), hub.schema)
                 .await;
         } else if sealed || self.member.unsealed_alert.due() {
             self.notify(
