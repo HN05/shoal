@@ -1,4 +1,7 @@
-use super::{Followed, RETRY, homebrew_reaches, reads_state};
+use shoal_ids::member_ids::MemberId;
+
+use super::{Followed, RETRY, homebrew_reaches, reads_state, still_follows};
+use crate::test_support::joined;
 
 #[tokio::test(start_paused = true)]
 async fn a_version_is_acted_on_again_only_while_it_is_not_installed() {
@@ -25,4 +28,15 @@ fn homebrew_never_reaches_a_release_older_than_this_one() {
     assert!(!homebrew_reaches("0.0.1"));
     assert!(homebrew_reaches(env!("CARGO_PKG_VERSION")));
     assert!(homebrew_reaches("999.0.0"));
+}
+
+#[test]
+fn a_follow_installs_only_while_the_machine_is_the_member_the_hub_refused() {
+    let laptop = MemberId::from("laptop".to_owned());
+    let refused = Some(&laptop);
+    assert!(still_follows(Some(&joined("laptop", false)), refused));
+    // It left the hub, joined it again, or the hub revoked it.
+    assert!(!still_follows(None, refused));
+    assert!(!still_follows(Some(&joined("desk", false)), refused));
+    assert!(!still_follows(Some(&joined("laptop", true)), refused));
 }
