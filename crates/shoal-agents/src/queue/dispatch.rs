@@ -17,6 +17,7 @@ use super::{
     limits::{Admission, Place, Waiting, Wake, Work, admit},
     state::OneShotWork,
     store::{QueuedRow, queued_rows},
+    wake::StillBlocked,
     weight::Light,
 };
 use crate::Agents;
@@ -47,6 +48,9 @@ pub struct Start {
 /// waits for and what carries it out once admitted.
 struct QueuedRestore {
     execution: ExecutionId,
+    space: SpaceId,
+    /// Whether Shoal queued it on its own.
+    automatic: bool,
     wake: Wake,
     carrier: Carrier,
 }
@@ -207,12 +211,39 @@ impl Agents {
         if admission.admitted.is_empty() {
             return Ok(false);
         }
+        self.tell_alerted_restores(daemon, &work, &admission.admitted)
+            .await?;
         let Some(admitted) = self.grant_admission(daemon, &work, admission.admitted, published)
         else {
             return Ok(false);
         };
         let starts = self.mark_starting(admitted, bases).await?;
         self.start_launches(daemon, starts, caller).await
+    }
+
+    /// Tell the agent of each automatic restore in `admitted` of `work`
+    /// that an alert restores while its space is still blocked what blocks
+    /// it, before the restore lets it read its alerts. A pass that admits
+    /// it again repeats nothing, since an identical unread alert is not
+    /// queued twice.
+    async fn tell_alerted_restores(
+        &self,
+        daemon: &dyn Daemon,
+        work: &WaitingWork,
+        admitted: &[QueueEntryId],
+    ) -> Result<()> {
+        for (_, restore) in work.admitted_restores(admitted) {
+            if restore.automatic
+                && (self.restore_alerted(daemon, &restore.space, &restore.execution)).await?
+            {
+                let why = StillBlocked::Alerted;
+                daemon
+                    .alerts()
+                    .tell_still_blocked(&restore.space, why)
+                    .await;
+            }
+        }
+        Ok(())
     }
 
     /// Leave out of `work` every entry the daemon would start while an exit
@@ -376,6 +407,8 @@ impl Agents {
                         (self.restore_wake(daemon, &workspace, &execution, automatic)).await?;
                     let restore = QueuedRestore {
                         execution,
+                        space: workspace,
+                        automatic,
                         wake,
                         carrier,
                     };

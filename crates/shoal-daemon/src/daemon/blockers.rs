@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use anyhow::Result;
 
 use crate::daemon::{Manager, log, progress::Cleared};
+use shoal_agents::queue::wake::StillBlocked;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{progress::Progress, space_names::SpaceSelector};
 
@@ -49,9 +50,9 @@ impl Manager {
         self.tell(&selector, text).await;
     }
 
-    /// Tell the agent of the space `id`, restored while the space is still
-    /// blocked, what blocks it.
-    pub(crate) async fn tell_still_blocked(&self, id: &SpaceId) {
+    /// Tell the agent of the space `id`, restored as `why` says while the
+    /// space is still blocked, what blocks it.
+    pub(crate) async fn tell_still_blocked(&self, id: &SpaceId, why: StillBlocked) {
         let selector = SpaceSelector::id(id);
         let progress = match self.spaces.space_progress(&selector).await {
             Ok(progress) => progress.filter(Progress::blocked),
@@ -61,8 +62,8 @@ impl Manager {
             }
         };
         if let Some(progress) = progress {
-            let text = format!("Your work is still blocked:{}", open_blockers(&progress));
-            self.tell(&selector, text).await;
+            self.tell(&selector, still_blocked_message(&progress, why))
+                .await;
         }
     }
 
@@ -97,6 +98,21 @@ fn cleared_message(cleared: &Cleared, progress: Option<&Progress>) -> String {
         text += &open_blockers(progress);
     }
     text
+}
+
+/// What the agent of a space restored as `why` says, while `progress`
+/// still blocks it, is told.
+fn still_blocked_message(progress: &Progress, why: StillBlocked) -> String {
+    let blockers = open_blockers(progress);
+    match why {
+        StillBlocked::Resumed => format!("Your work is still blocked:{blockers}"),
+        StillBlocked::Alerted => format!(
+            "Shoal restored you for the alerts that arrived, but your work is still \
+             blocked:{blockers}\nOnce this turn ends, Shoal stops you again until \
+             nothing blocks your space or another alert arrives. Drop a blocker that \
+             no longer applies with `shoal progress --remove-blocker`."
+        ),
+    }
 }
 
 /// Each blocker of `progress` on a line of its own, with its step and reason.

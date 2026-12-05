@@ -182,6 +182,11 @@ continue. Its session opens with only the handoff it needs, with the wake
 prompt whose hook delivers the updates that wait for it, or with no prompt. It
 then waits.
 
+A blocked agent that an alert restores is told, with that alert, that its
+space is still blocked and on what, so that it answers the alert and drops a
+blocker that no longer applies rather than resume its own work. One restored
+once nothing blocks it is told what cleared.
+
 A restore that resumes a session never replays the original task prompt.
 Commands the user ran with `shoal run` save their arguments. A restore reports
 them once, as the restored agent's first prompt or else to the user, and never

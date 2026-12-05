@@ -5,6 +5,7 @@ use crate::daemon::notifications::AlertKind;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Alerts;
+use shoal_agents::queue::wake::StillBlocked;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
@@ -45,8 +46,8 @@ impl Alerts for Manager {
         Box::pin(self.coordination.tell_space(self, id, kind, message))
     }
 
-    fn tell_still_blocked<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()> {
-        Box::pin(self.tell_still_blocked(id))
+    fn tell_still_blocked<'a>(&'a self, id: &'a SpaceId, why: StillBlocked) -> BoxFuture<'a, ()> {
+        Box::pin(self.tell_still_blocked(id, why))
     }
 
     fn report_state_failure<'a>(

@@ -1,5 +1,6 @@
 //! What the agents need of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
+use crate::queue::wake::StillBlocked;
 use shoal_store::Write;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
@@ -444,8 +445,9 @@ pub trait Alerts: Send + Sync {
         message: String,
     ) -> BoxFuture<'a, bool>;
 
-    /// Tell the coordinator of the space `id` that it is still blocked.
-    fn tell_still_blocked<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
+    /// Tell the agent of the space `id`, restored as `why` says while the
+    /// space is still blocked, what blocks it.
+    fn tell_still_blocked<'a>(&'a self, id: &'a SpaceId, why: StillBlocked) -> BoxFuture<'a, ()>;
 
     /// Tell the user that a state report of the agent of the space
     /// `selector` names failed with `error`.

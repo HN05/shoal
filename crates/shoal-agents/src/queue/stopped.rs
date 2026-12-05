@@ -19,6 +19,7 @@ use super::Start;
 use super::store::record::StoredEntry;
 use super::store::record::{RestoreEntry, StoredQueued};
 use super::store::restores;
+use super::wake::StillBlocked;
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::execution::recovery;
@@ -512,7 +513,9 @@ impl Agents {
         let space = daemon.spaces().space(space).await?;
         let id = space.id.clone();
         // Read before the restored agent reads its messages.
-        daemon.alerts().tell_still_blocked(&id).await;
+        (daemon.alerts())
+            .tell_still_blocked(&id, StillBlocked::Resumed)
+            .await;
         let entry = (self.record_stopped_restore(daemon, &space, execution, env, now)).await?;
         daemon.completions().reopen_for_resume(&id).await;
         // The queued agent works its issues again.

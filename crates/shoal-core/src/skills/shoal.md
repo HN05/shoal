@@ -356,10 +356,11 @@ once. Once a blocked agent's turn ends, Shoal stops it. Shoal
 restores it once nothing blocks the space, and its first message names what
 cleared. An alert that wakes it, such as a thread post, a message or a ready
 mark, completion or blocked notice of a space below, restores it for one turn
-while the space is still blocked. Activity on its own issues and PRs waits
-for the next restore. A blocker clears when its issue closes, its PR merges or
-closes, its space is done or removed, or its CI run passes. A CI run also
-clears when a later run of its workflow passes on the default branch.
+while the space is still blocked, and says what still blocks it. Activity on
+its own issues and PRs waits for the next restore. A blocker clears when its
+issue closes, its PR merges or closes, its space is done or removed, or its CI
+run passes. A CI run also clears when a later run of its workflow passes on
+the default branch.
 
 An issue or PR blocker of a space with an assigned issue also shows on the
 forge, as a "blocked by" dependency of that issue; with several assigned

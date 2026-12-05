@@ -7,6 +7,7 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
 use super::Recorded;
 use crate::daemon::Alerts;
+use crate::queue::wake::StillBlocked;
 
 impl Alerts for Recorded {
     fn notify<'a>(
@@ -59,7 +60,7 @@ impl Alerts for Recorded {
         Box::pin(async { Ok(()) })
     }
 
-    fn tell_still_blocked<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
+    fn tell_still_blocked<'a>(&'a self, _: &'a SpaceId, _: StillBlocked) -> BoxFuture<'a, ()> {
         Box::pin(async {})
     }
 }

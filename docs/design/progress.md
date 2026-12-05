@@ -250,9 +250,10 @@ every red CI run from waking the agents it blocks. That activity arrives with
 the next restore something else causes. The user releases a blocked agent
 through its blockers instead.
 
-An agent an alert restores stays blocked. Once its turn ends with the space
-still blocked, Shoal stops it again as a blocked stop, so a conversation with
-a space below takes one restore per turn.
+An agent an alert restores stays blocked. Its first message names what still
+blocks it and how to drop a blocker that no longer applies. Once its turn ends
+with the space still blocked, Shoal stops it again as a blocked stop, so a
+conversation with a space below takes one restore per turn.
 
 Whether a blocked stop's restore is due is a pure decision over whether the
 space is blocked and whether a waking alert is unread, which the queue reads
