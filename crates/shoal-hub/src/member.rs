@@ -92,11 +92,18 @@ impl UnsealedAlert {
 
 #[derive(Default)]
 struct State {
-    /// The calls to the hub, while the link is open, with the link's
-    /// number.
-    calls: Option<(Arc<Calls>, LinkNumber)>,
+    /// The link, while it is open.
+    open: Option<Open>,
     /// Why the link is down.
     problem: Option<String>,
+}
+
+/// An open link: its calls to the hub, its number and the member it opened
+/// as.
+struct Open {
+    calls: Arc<Calls>,
+    link: LinkNumber,
+    member: MemberId,
 }
 
 impl Link {
@@ -127,14 +134,21 @@ impl Link {
 
     pub(super) fn calls(&self) -> Option<Arc<Calls>> {
         let state = self.state.lock().unwrap();
-        state.calls.as_ref().map(|(calls, _)| calls.clone())
+        state.open.as_ref().map(|open| open.calls.clone())
+    }
+
+    /// The calls of the open link, while it is open as `member`.
+    fn calls_as(&self, member: &MemberId) -> Option<Arc<Calls>> {
+        let state = self.state.lock().unwrap();
+        let open = state.open.as_ref().filter(|open| &open.member == member)?;
+        Some(open.calls.clone())
     }
 
     /// The number of the link whose calls `calls` are, while it is open.
     pub(super) fn link_of(&self, calls: &Arc<Calls>) -> Option<LinkNumber> {
         let state = self.state.lock().unwrap();
-        let (current, link) = state.calls.as_ref()?;
-        Arc::ptr_eq(current, calls).then_some(*link)
+        let open = state.open.as_ref()?;
+        Arc::ptr_eq(&open.calls, calls).then_some(open.link)
     }
 
     /// The number of the next link this daemon run opens.
@@ -163,10 +177,15 @@ impl Link {
         (self.availability_changes).load(std::sync::atomic::Ordering::SeqCst)
     }
 
-    /// Keep the calls of the open link `link`.
-    pub(super) fn serve(&self, calls: Arc<Calls>, link: LinkNumber) {
+    /// Keep the calls of the open link `link`, which opened as `member`.
+    pub(super) fn serve(&self, calls: Arc<Calls>, link: LinkNumber, member: MemberId) {
+        let open = Open {
+            calls,
+            link,
+            member,
+        };
         *self.state.lock().unwrap() = State {
-            calls: Some((calls, link)),
+            open: Some(open),
             problem: None,
         };
     }
@@ -176,7 +195,7 @@ impl Link {
     pub(super) fn down(&self, problem: Option<String>) {
         let problem = problem.as_deref().map(shown);
         *self.state.lock().unwrap() = State {
-            calls: None,
+            open: None,
             problem,
         };
     }
@@ -253,6 +272,14 @@ fn plan_member(attempt: &Attempt) -> Option<&MemberId> {
     }
 }
 
+/// A link the hub welcomed: its transport, its number and the member it
+/// opened as.
+struct WelcomedLink {
+    transport: Transport,
+    link: LinkNumber,
+    member: MemberId,
+}
+
 /// How keeping a link ended.
 enum Kept {
     /// It was open, then ended.
@@ -300,7 +327,7 @@ impl Hub {
             Err(error) => return self.link_failed(&error),
         };
         let route = plan.route.clone();
-        let (transport, link) = match self.open_attempt(plan).await {
+        let welcomed = match self.open_attempt(plan).await {
             Ok(Ok(opened)) => opened,
             Ok(Err(refused)) => {
                 let refused = HubRefusal {
@@ -311,7 +338,7 @@ impl Hub {
             }
             Err(error) => return self.link_failed(&error),
         };
-        self.serve_hub(daemon, transport, link, &route, stop).await
+        self.serve_hub(daemon, welcomed, &route, stop).await
     }
 
     /// How to open the link `attempt` names, none for an idle one.
@@ -331,11 +358,8 @@ impl Hub {
         }))
     }
 
-    /// Open the link `plan` names, with its number, or the hub's refusal.
-    async fn open_attempt(
-        &self,
-        plan: Plan,
-    ) -> Result<Result<(Transport, LinkNumber), LinkRefused>> {
+    /// Open the link `plan` names, or the hub's refusal.
+    async fn open_attempt(&self, plan: Plan) -> Result<Result<WelcomedLink, LinkRefused>> {
         let route = plan.route.clone();
         let (transport, opened) = self.open_link(plan).await?;
         let welcomed = match opened {
@@ -352,27 +376,36 @@ impl Hub {
         // A rename a call of the link before told this machine never lands
         // after its welcome's name, since the welcome names this link.
         let link = self.member.next_link();
+        let welcomed = member.clone();
         (self.store)
-            .write(move |tx| membership::welcomed(tx, &member, number, &name, link))
+            .write(move |tx| membership::welcomed(tx, &welcomed, number, &name, link))
             .await?;
-        Ok(Ok((transport, link)))
+        Ok(Ok(WelcomedLink {
+            transport,
+            link,
+            member,
+        }))
     }
 
-    /// Serve the open link on `transport` until it ends or `stop` resolves. It
+    /// Serve the `welcomed` link until it ends or `stop` resolves. It
     /// answers what the hub passes this machine and sends what waited for the
     /// link. Meanwhile it reports this machine's spaces, describes the machine,
     /// sends its packages and shares its shared items and polls.
     async fn serve_hub(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
-        mut transport: Transport,
-        link: LinkNumber,
+        welcomed: WelcomedLink,
         route: &Route,
         stop: impl Future<Output = ()>,
     ) -> Kept {
+        let WelcomedLink {
+            mut transport,
+            link,
+            member,
+        } = welcomed;
         let channel = transport.take_channel();
         let calls = Calls::new(channel.sender(), "the hub");
-        self.member.serve(calls.clone(), link);
+        self.member.serve(calls.clone(), link, member);
         let answer = |call| {
             self.clone()
                 .answer_from_hub(daemon.clone(), call, calls.clone())
@@ -509,6 +542,17 @@ impl Hub {
         self.hub_calls().await?.call(call).await
     }
 
+    /// The hub's reply to `call`, over this machine's link while it is open
+    /// as `member`. A link the loop opened as a member that a leave since
+    /// forgot stays open until the link reads the membership again, and the
+    /// hub would take a call over it as from that member.
+    pub(super) async fn through_hub_as(&self, member: &MemberId, call: Call) -> Result<Reply> {
+        let Some(calls) = self.member.calls_as(member) else {
+            anyhow::bail!("this machine has no link to the hub as {member}");
+        };
+        calls.call(call).await
+    }
+
     /// The calls and streams of this machine's link to the hub, failing
     /// while it has none, naming why.
     pub async fn hub_calls(&self) -> Result<Arc<Calls>> {
@@ -532,7 +576,7 @@ impl Hub {
         Ok(Some(HubRole::Member {
             membership: joined.membership,
             route,
-            connected: state.calls.is_some(),
+            connected: state.open.is_some(),
             problem: state.problem.clone(),
             availability,
         }))

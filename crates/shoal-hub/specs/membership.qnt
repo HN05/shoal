@@ -249,16 +249,19 @@ module membership {
     },
   }
 
-  // The leave calls the hub over the link, unless it recorded the hub's
-  // revocation. The hub revokes the member whose link the call came on
-  // (`release_member`), unless it revoked it already (`admitted_member`),
-  // and its answer may be lost. A call without a link fails.
+  // The leave calls the hub over the link of the member it leaves as
+  // (`through_hub_as`), unless it recorded the hub's revocation. The hub
+  // revokes that member (`release_member`), unless it revoked it already
+  // (`admitted_member`), and its answer may be lost. A call without such a
+  // link fails: a link the loop opened as a member an earlier leave forgot
+  // stays open until the link reads the membership again.
   action callLeave(answered: bool): bool = all {
     calling(st.leave),
     st' = match st.leave {
       | Calling(j) =>
         val on = match st.link {
-          | Served(l) => if (j.revoked or st.revoked.contains(l)) NO_MEMBER else l
+          | Served(l) =>
+            if (l != j.member or j.revoked or st.revoked.contains(l)) NO_MEMBER else l
           | _ => NO_MEMBER
         }
         if (on == NO_MEMBER) { ...st, leave: Called(j) }
@@ -515,6 +518,12 @@ module membership {
   val noLinkPastItsRevocation = st.served.forall(m =>
     st.revoked.contains(m) implies (st.stopDue.contains(m) or st.released.contains(m)))
 
+  // A leave reports the membership revoked only where the hub revoked it.
+  val leaveReportsTheHub = match st.leave {
+    | Called(j) => j.revoked implies st.revoked.contains(j.member)
+    | _ => true
+  }
+
   // The machine never installs a release too old to read its state.
   val readsItsState = readsState(schema(st.installed), st.written)
 
@@ -531,6 +540,7 @@ module membership {
     revokedByTheHub,
     memberRecorded,
     noLinkPastItsRevocation,
+    leaveReportsTheHub,
     readsItsState,
   }
 
@@ -576,6 +586,24 @@ module membership {
       .then(holdFollow)
       .then(installFollowed)
       .expect(st.installed == 1 and invariants)
+
+  // A leave reads the membership of a later join while the link the loop
+  // opened as the earlier member is still open. It calls the hub only as
+  // its own member, so it reports no revocation the hub did not make.
+  run aLeaveCallsTheHubOnlyAsItsMemberTest =
+    init
+      .then(joins)
+      .then(attempt)
+      .then(leaves)
+      .then(joins)
+      .then(take)
+      .then(register)
+      .then(recheck)
+      .expect(st.link == Served(1) and st.membership == Joined({ member: 2, revoked: false }))
+      .then(requestLeave)
+      .then(claimLeave)
+      .then(callLeave(true))
+      .expect(st.leave == Called({ member: 2, revoked: false }) and invariants)
 
   // A revocation between the hub's take of a member and its welcome
   // refuses the link, sealed, which the machine records.

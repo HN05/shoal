@@ -110,11 +110,12 @@ pub(crate) async fn serve_welcomed(hub: &Hub, calls: Arc<Calls>) {
         ..
     } = joined.membership;
     let link = hub.member.next_link();
+    let welcomed = member.clone();
     (hub.store)
-        .write(move |tx| membership::welcomed(tx, &member, number, &name, link))
+        .write(move |tx| membership::welcomed(tx, &welcomed, number, &name, link))
         .await
         .unwrap();
-    hub.member.serve(calls, link);
+    hub.member.serve(calls, link, member);
 }
 
 impl Linked {

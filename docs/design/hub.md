@@ -1408,6 +1408,11 @@ another machine records its claim first:
 - An upload of a space's package claims the space's upload, so a package
   built later arrives later.
 
+A leave calls the hub only over a link open as the member it leaves as. A
+link opened as a member that an earlier leave forgot stays open until the
+link reads the membership again, and the hub would revoke that member
+instead.
+
 A transaction orders the hub's other conflicts, so they need no claim:
 
 - An admission registers the member's link before it reads the member's
@@ -1424,7 +1429,8 @@ and lost answers, as [the spec](states.md#the-spec) describes for specs. Its
 invariants are these:
 
 - The membership claim has one holder.
-- A machine records only a revocation the hub made.
+- A machine records only a revocation the hub made, and a leave reports only
+  that one.
 - The hub serves no link of a member it revoked once the revocation ended its
   links.
 - A machine never installs a release too old to read its state. While

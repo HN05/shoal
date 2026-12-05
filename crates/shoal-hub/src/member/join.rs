@@ -151,7 +151,8 @@ impl Hub {
         let Some(joined) = self.store.read(membership::load).await? else {
             return Err(Refusal::new(Reason::NotFound, "this machine joined no hub").into());
         };
-        let revoked = joined.revoked || self.through_hub(Call::Leave).await.is_ok();
+        let member = &joined.membership.member;
+        let revoked = joined.revoked || self.through_hub_as(member, Call::Leave).await.is_ok();
         self.forget_hub_unless_joined(membership::forget).await?;
         self.config.values().forget_all();
         self.member.wake.notify_one();
