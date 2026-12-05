@@ -167,11 +167,11 @@ impl RepositoryMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
             Self::ListRepositories
+            | Self::RepositoryListing
             | Self::WorktreeRepository { .. }
             | Self::ListBranches { .. }
             | Self::KeptBranches { .. } => true,
             Self::RepositoriesElsewhere
-            | Self::RepositoryListing
             | Self::RegisterRepository { .. }
             | Self::RegisterContribution { .. }
             | Self::HoldContribution { .. }
