@@ -65,13 +65,8 @@ pub fn read(pid: u32) -> Result<Option<Reading>> {
     let Some(stat) = super::identity::read_process_stat(&format!("/proc/{pid}/stat"))? else {
         return Ok(None);
     };
-    let sysconf = super::identity::sysconf;
-    linux_reading(
-        &stat,
-        sysconf(libc::_SC_CLK_TCK)?,
-        sysconf(libc::_SC_PAGESIZE)?,
-    )
-    .map(Some)
+    let page_size = rustix::param::page_size() as u64;
+    linux_reading(&stat, super::identity::ticks_per_second()?, page_size).map(Some)
 }
 
 #[cfg(target_os = "linux")]

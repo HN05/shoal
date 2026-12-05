@@ -78,7 +78,7 @@ fn command_name(comm: &[u8]) -> String {
 fn present<T>(read: std::io::Result<T>) -> Result<Option<T>> {
     match read {
         Ok(value) => Ok(Some(value)),
-        Err(error) if super::identity::process_record_unavailable(error.raw_os_error()) => Ok(None),
+        Err(error) if super::identity::process_record_unavailable(&error) => Ok(None),
         Err(error) => Err(error.into()),
     }
 }

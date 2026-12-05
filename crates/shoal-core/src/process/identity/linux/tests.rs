@@ -2,11 +2,13 @@ use super::*;
 
 #[test]
 fn a_hidden_or_exited_process_record_is_unavailable_not_an_error() {
-    for errno in [libc::ENOENT, libc::ESRCH, libc::EACCES, libc::EPERM] {
-        assert!(process_record_unavailable(Some(errno)), "{errno}");
+    for errno in [Errno::NOENT, Errno::SRCH, Errno::ACCESS, Errno::PERM] {
+        assert!(process_record_unavailable(&errno.into()), "{errno}");
     }
-    assert!(!process_record_unavailable(Some(libc::EIO)));
-    assert!(!process_record_unavailable(None));
+    assert!(!process_record_unavailable(&Errno::IO.into()));
+    assert!(!process_record_unavailable(
+        &std::io::ErrorKind::Other.into()
+    ));
 }
 
 #[test]

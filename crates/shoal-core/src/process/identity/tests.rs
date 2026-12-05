@@ -758,7 +758,7 @@ async fn stat_read_after_process_exit_is_not_an_inventory_failure() {
     let path = format!("/proc/self/fd/{}", stat.as_raw_fd());
     assert_eq!(
         std::fs::read_to_string(&path).unwrap_err().raw_os_error(),
-        Some(libc::ESRCH)
+        Some(Errno::SRCH.raw_os_error())
     );
     assert!(read_process_stat(&path).unwrap().is_none());
     assert!(capture(pid).unwrap().is_none());

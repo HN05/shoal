@@ -89,8 +89,7 @@ async fn detached_processes_a_subreaper_adopted_are_leftovers() {
 #[tokio::test]
 #[ignore = "helper process tests start"]
 async fn surveys_as_a_subreaper() {
-    // SAFETY: prctl only sets a flag of this process.
-    assert_eq!(unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1) }, 0);
+    rustix::process::set_child_subreaper(Some(rustix::process::getpid())).unwrap();
     let root = tempfile::tempdir().unwrap();
     let space = workspace(root.path());
     let worktree = space.programs.clone().unwrap();
