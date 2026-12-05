@@ -75,6 +75,15 @@
     "mode": "worker"
   },
   {
+    "chat": {
+      "id": "c",
+      "mode": "chat"
+    },
+    "execution": "e7",
+    "held": true,
+    "mode": "worker"
+  },
+  {
     "carrying": {
       "model": {
         "effort": "low"

@@ -143,6 +143,7 @@ impl Spaces {
                 chat,
                 execution,
                 hook_failure,
+                held,
                 carrying,
                 ..
             }) => {
@@ -152,11 +153,12 @@ impl Spaces {
                     execution,
                     carrying,
                 };
-                match hook_failure {
-                    Some(failure) => {
+                match (hook_failure, held) {
+                    (Some(failure), _) => {
                         (self.stop_after_failed_hook(daemon, id, converted, &failure)).await
                     }
-                    None => self.relocate_to_workspace(daemon, id, converted).await,
+                    (None, true) => self.keep_held_agent(daemon, id, converted).await,
+                    (None, false) => self.relocate_to_workspace(daemon, id, converted).await,
                 }
             }
             Pending::Chat(ToChat {
@@ -314,6 +316,21 @@ impl Spaces {
             message,
         ))
         .await;
+        Ok(())
+    }
+
+    /// Keeps the agent as [`Self::hand_over`] does, stopped for `shoal
+    /// resume`, as the stop that held it asked. A hand-over that fails
+    /// leaves the conversion pending, to try again.
+    async fn keep_held_agent(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        converted: Converted,
+    ) -> Result<()> {
+        if let Err(error) = self.hand_over(daemon, id, converted).await {
+            log!("agent of {id} not handed over yet: {error:#}");
+        }
         Ok(())
     }
 

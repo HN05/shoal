@@ -57,7 +57,7 @@ module conversionSteps {
 
   // A chat's conversion into a workspace (`to_workspace`): a worktree that
   // failed gives the chat back, and from then on a failed undo or a retry
-  // makes it wait for the workspace's repair.
+  // makes it wait for the workspace's repair. A stop holds it in any step.
   pure def toWorkspace(w: WorkspaceStep, p: Pending, e: Event): Decision = {
     pure def moved(target: WorkspaceStep, effect: Effect): Decision =
       { next: MoveTo(ToWorkspace(target)), pending: p, effect: effect }
@@ -79,6 +79,7 @@ module conversionSteps {
       | Proceed => if (w == Undoing) moved(Undoing, GiveChatBack) else moved(HandingOver, HandOver)
       | UndoFailed => if (w == Undoing) moved(Repairing, NoEffect) else stays(p)
       | PreparationRetried => if (w == Undoing) moved(Repairing, NoEffect) else stays(p)
+      | Held => { next: Stay, pending: { ...p, held: true }, effect: NoEffect }
       | _ => stays(p)
     }
   }
@@ -156,7 +157,7 @@ module conversions {
   // What a hand-over to the workspace does once the conversion is
   // forgotten: restart the agent there (`restore_workspace`), tell the user
   // of the failed hook (`stop_after_failed_hook`), or leave the agent as
-  // the stop that handed it over keeps it.
+  // the stop that handed it over, or held it, keeps it (`keep_held_agent`).
   type After = RestartAgent | TellHook | KeepStopped
 
   // What runs under the conversions' hand-overs, which one task holds at a
@@ -212,6 +213,8 @@ module conversions {
     // The agent's kept session is the one its conversion saved for the new
     // place or agent tool (`LastSession::converted`, `save_taking`).
     forked: bool,
+    // The user's stop ended, and the user has not resumed the agent since.
+    userStopped: bool,
   }
 
   var s: State
@@ -223,7 +226,7 @@ module conversions {
       kind: Chat, presence: P::Ready, worktree: false, moving: false,
       step: NoConversion, pending: NO_PENDING, claim: Free, task: NoTask,
       creating: false, preparing: 0, followed: false, ending: NO_ENDING, operations: 0,
-      agent: Working, place: Checkout, why: NotStopped, forked: false,
+      agent: Working, place: Checkout, why: NotStopped, forked: false, userStopped: false,
     },
   }
 
@@ -416,7 +419,11 @@ module conversions {
   def relocationTask(begun: State): Task = match begun.step {
     | ToWorkspace(w) =>
       if (w == Undoing) Undo
-      else HandOverTask(if (begun.pending.hookFailed) TellHook else RestartAgent)
+      else HandOverTask(
+        if (begun.pending.hookFailed) TellHook
+        else if (begun.pending.held) KeepStopped
+        else RestartAgent
+      )
     | ToChat(_) => HandOffTask(begun.pending.held)
     | ToAgent(_) => SwitchTask(begun.pending.held)
     | NoConversion => NoTask
@@ -460,7 +467,7 @@ module conversions {
     s' = { ...s,
       forked: true, place: Worktree,
       agent: if (stops) Stopped else s.agent,
-      why: if (not(stops)) s.why else if (afterOf(s.task) == KeepStopped) UserStop else ConversionStop,
+      why: if (afterOf(s.task) == KeepStopped) UserStop else if (stops) ConversionStop else s.why,
     },
   }
 
@@ -484,12 +491,13 @@ module conversions {
     val after = afterOf(s.task)
     s' = { ...s,
       task: NoTask, claim: Free,
+      userStopped: s.userStopped or after == KeepStopped,
       agent: if (after == RestartAgent and not(restartFails) and s.agent == Stopped) Queued else s.agent,
       why: if (s.agent != Stopped) s.why
         else if (after == TellHook) HookFailed
         else if (after == RestartAgent and restartFails) Told
         else if (after == RestartAgent) NotStopped
-        else s.why,
+        else UserStop,
     },
   }
 
@@ -628,7 +636,7 @@ module conversions {
     s.task == NoTask,
     s.presence != P::Removed,
     not(P::isRemoving(s.presence)),
-    s.agent != Stopped and s.agent != Away,
+    s.agent != Away,
     val held = decided(Held)
     val handsOver = match s.step {
       | ToWorkspace(_) => s.claim == Free and begins(s.step, s.pending, Proceed, HandOver)
@@ -637,7 +645,7 @@ module conversions {
     if (handsOver)
       s' = { ...decided(Proceed), claim: ConversionStep, task: HandOverTask(KeepStopped) }
     else
-      s' = { ...held, agent: Stopped, why: UserStop },
+      s' = { ...held, agent: Stopped, why: UserStop, userStopped: true },
   }
 
   // `shoal resume` queues a stopped agent's restore, once the user's stop
@@ -646,7 +654,7 @@ module conversions {
     s.agent == Stopped,
     not(P::isRemoving(s.presence)),
     s.task != HandOverTask(KeepStopped),
-    s' = { ...s, agent: Queued, why: NotStopped },
+    s' = { ...s, agent: Queued, why: NotStopped, userStopped: false },
   }
 
   // The agent queue admits an agent only while its space converts nothing
@@ -680,7 +688,7 @@ module conversions {
     not(s.creating),
     s' = { ...s,
       presence: P::Removed, worktree: false, step: NoConversion, pending: NO_PENDING,
-      agent: Away, why: NotStopped, ending: NO_ENDING,
+      agent: Away, why: NotStopped, userStopped: false, ending: NO_ENDING,
     },
   }
 
@@ -716,7 +724,7 @@ module conversions {
     s' = { ...s,
       moving: false, claim: Free, presence: P::Removed, worktree: false,
       step: NoConversion, pending: NO_PENDING,
-      agent: Away, why: NotStopped, ending: NO_ENDING,
+      agent: Away, why: NotStopped, userStopped: false, ending: NO_ENDING,
     },
   }
 
@@ -821,11 +829,15 @@ module conversions {
     s.step == NoConversion and s.task == NoTask and s.agent == Stopped
       implies s.why != ConversionStop
 
+  // Only the user's resume undoes the user's stop.
+  val aUserStopStands = s.userStopped implies not(agentRuns or s.agent == Queued)
+
   val invariants = and {
     aChatHasNoWorktree,
     aConversionMatchesTheKind,
     aWorkspaceWithoutWorktreeWaitsForRepair,
     theAgentRunsWhereTheSpaceIs,
+    aUserStopStands,
   }
 
   // ---- Scenarios: each race docs/design/spaces.md names, and #4833
@@ -986,6 +998,24 @@ module conversions {
       .then(moveStays)
       .then(relocationBegins)
       .expect(s.claim == ConversionStep and s.step == ToChat(HandingOff))
+
+  // A stop while a move's worker holds a chat that becomes a workspace
+  // cannot hand its agent over, so it holds the conversion, whose hand-over
+  // once the space stays here leaves the agent stopped.
+  run aStopWhileAMoveHoldsTheSpaceStandsTest =
+    prepared
+      .then(preparationEnds(false, false))
+      .then(preparationEndKept)
+      .then(moveTakes)
+      .then(userStops)
+      .expect(s.pending.held and s.step == ToWorkspace(Prepared))
+      .then(moveStays)
+      .then(relocationBegins)
+      .expect(s.task == HandOverTask(KeepStopped))
+      .then(handOverStopsAgent)
+      .then(handOverForgets)
+      .then(handOverEnds(false))
+      .expect(s.step == NoConversion and s.agent == Stopped and s.userStopped and s.place == Worktree)
 
   // #4833: a daemon restart once the switch forgot the conversion, before
   // it queued the new tool's start, leaves the agent stopped, and nobody

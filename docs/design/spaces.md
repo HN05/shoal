@@ -1007,6 +1007,12 @@ for its setup, or for the repair of a setup the cancel cut off. A conversion
 that waits for a turn to end changes nothing until its hand-off, so a cancel
 before then only forgets it.
 
+A stop that keeps the agent down until `shoal resume` holds the conversion, so
+its hand-over leaves the agent stopped in the new place. The stop hands the
+agent of a chat that became a workspace over at once, in whatever step it
+finds. A move's step on the space keeps it from doing so, and the hand-over
+that comes once the move lets go then finds the conversion held.
+
 One task watches agent states. It stops the agent and starts it again in the
 new place from a fork of its session, as `start --fork` and a copy's restore
 do. A session resumed in another directory would not find its files there. The

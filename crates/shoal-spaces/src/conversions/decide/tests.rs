@@ -209,3 +209,19 @@ fn a_conversion_waiting_for_its_repair_never_turns_back() {
     );
     assert_eq!(due.next, Next::Move(Step::ToWorkspace(HandingOver)));
 }
+
+#[test]
+fn a_stop_holds_a_workspace_s_conversion_in_any_step() {
+    for state in [
+        Creating,
+        Preparing,
+        Prepared,
+        HandingOver,
+        Undoing,
+        Repairing,
+    ] {
+        let decision = decide(&Step::ToWorkspace(state), &workspace(None), &Event::Held);
+        assert_eq!(decision.next, Next::Stay);
+        assert!(changed_workspace(&decision).held, "{state:?}");
+    }
+}

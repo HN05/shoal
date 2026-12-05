@@ -51,6 +51,11 @@ pub struct ToWorkspace {
     pub preparation: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook_failure: Option<String>,
+    /// A stop that keeps the agent down until `shoal resume` held it, as
+    /// when a move's step kept the stop from handing it over: the hand-over
+    /// then leaves it stopped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
     #[serde(default, skip_serializing_if = "Carrying::is_default")]
     pub carrying: Carrying,
 }
@@ -84,7 +89,7 @@ impl Pending {
     /// the new workspace's post-setup hook failed.
     pub fn restarts_agent(&self) -> bool {
         match self {
-            Self::Workspace(to) => to.hook_failure.is_none(),
+            Self::Workspace(to) => to.hook_failure.is_none() && !to.held,
             Self::Chat(ToChat { held, .. }) | Self::Agent(ToAgent { held, .. }) => !held,
         }
     }

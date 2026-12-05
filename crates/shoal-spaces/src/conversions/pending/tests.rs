@@ -50,6 +50,8 @@ pub(crate) fn samples() -> Vec<Pending> {
                     "narrowing": some, "note": "Carry on"}},
         }),
         json!({"mode": "worker", "chat": {"id": "c", "mode": "chat"}, "execution": "e2"}),
+        json!({"mode": "worker", "chat": {"id": "c", "mode": "chat"}, "execution": "e7",
+            "held": true}),
         json!({
             "chat": {"agent": "claude", "execution": "e3",
                 "origin": {"host": "rex", "place": "block:1", "group": "session:01a1",
@@ -102,6 +104,7 @@ pub(crate) fn to_workspace() -> ToWorkspace {
         execution: ExecutionId::generate(),
         preparation: Some("operation".into()),
         hook_failure: None,
+        held: false,
         carrying: Carrying::default(),
     }
 }
@@ -232,6 +235,12 @@ async fn a_cancel_of_a_waiting_switch_forgets_it() {
 #[tokio::test]
 async fn a_hold_keeps_the_agent_that_carries_on_stopped() {
     let read = stored(Pending::Agent(to_agent()), hold).await;
+    assert!(!read.pending.restarts_agent());
+}
+
+#[tokio::test]
+async fn a_hold_keeps_the_agent_a_workspace_takes_over_stopped() {
+    let read = stored(Pending::Workspace(to_workspace()), hold).await;
     assert!(!read.pending.restarts_agent());
 }
 
