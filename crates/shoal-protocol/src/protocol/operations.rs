@@ -301,7 +301,7 @@ pub struct Preparation {
 
 /// An agent to queue in a ready workspace. A request names it as a
 /// [`LaunchRequest`], which the daemon resolves into the launch it queues.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct QueuedLaunch<A = crate::agent::Agent> {
     pub agent: A,
     /// Its first message when no issue gives it one.
@@ -435,7 +435,7 @@ impl From<QueuedLaunch> for LaunchRequest {
 
 /// The issue a queued agent works on. The start looks up its URL for the
 /// prompt; the queue shows its title and ranks by its labels.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LaunchIssue {
     pub url: crate::forge::items::reference::ItemRef,
     pub title: String,

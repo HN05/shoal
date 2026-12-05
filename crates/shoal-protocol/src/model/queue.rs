@@ -180,7 +180,7 @@ pub struct QueueRequest {
 /// The plan of a queued agent start, the same for every kind of space: the
 /// launch of the agent of the recorded space its entry names, and the PR it
 /// links as it starts, which the `queue-start` worker carries out.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct QueuedStart {
     pub launch: crate::protocol::operations::QueuedLaunch,
     #[serde(default, skip_serializing_if = "Option::is_none")]
