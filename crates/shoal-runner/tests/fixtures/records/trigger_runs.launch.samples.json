@@ -111,6 +111,9 @@
         "push": "gate"
       },
       "pr": "pick",
+      "reads": [
+        "5"
+      ],
       "setup": "config"
     }
   },
