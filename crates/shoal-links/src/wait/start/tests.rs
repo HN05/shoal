@@ -10,7 +10,7 @@ use shoal_core::test_support::{git, global_config, repository};
 use shoal_forge::test_support::Server;
 use shoal_forge_types::{
     items::{link::Selection, reference::ItemRef},
-    updates::{Update, UpdateKind},
+    updates::{SnapshotState, Update, UpdateKind},
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
@@ -372,4 +372,36 @@ fn a_watch_start_that_keeps_a_queued_condition_wakes_the_watches() {
 #[test]
 fn a_watch_start_that_queues_nothing_wakes_nothing() {
     assert_eq!(start_after(None), Default::default());
+}
+
+#[test]
+fn a_skipped_start_of_an_item_watched_before_its_link_starts_its_baseline() {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = &shoal_store::test_support::write(&mut db).unwrap();
+    let (id, url) = (SpaceId::from("workspace"), ISSUE.to_owned());
+    shoal_store::test_support::seeds::ready_workspace(tx, "repo", id.as_str(), "fix").unwrap();
+    crate::issue::details::link(tx, &id, &url).unwrap();
+    let open = serde_json::from_value::<shoal_forge::updates::Snapshot>(json!({
+        "kind": "issue", "comments": {}, "checks": {}, "conflict": null, "errors": {},
+    }))
+    .unwrap()
+    .with_state(Some(SnapshotState::Open));
+    // An explicit watch read the issue before the space linked it.
+    let mut watched = shoal_forge::updates::WatchRecord::default();
+    watched.snapshot = open.clone();
+    crate::wait::cursor::save_cursor_record(tx, &id, &url, &watched).unwrap();
+    let starting = Starting {
+        read_at: UnixTime::now(),
+        start: Start::Unread,
+        merges: None,
+    };
+    let records = StandInRecords::default();
+    let reads = vec![(url.clone(), open)];
+    let (started, _) = start_followed(&records, tx, &id, reads, &starting).unwrap();
+    assert!(started.is_empty(), "{started:?}");
+    let baseline = crate::wait::followed::observed_item(tx, &id, &url).unwrap();
+    assert_eq!(
+        baseline.and_then(|baseline| baseline.state()),
+        Some(SnapshotState::Open)
+    );
 }

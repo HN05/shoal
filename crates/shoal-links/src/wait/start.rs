@@ -160,6 +160,9 @@ fn start_followed(
         if !follows(tx, id, &url)? {
             continue;
         }
+        // Before the skip: a watch of the item before it was linked, such
+        // as an explicit one, read it without starting the baseline.
+        super::background::start_baseline(tx, id, &url, &snapshot)?;
         let mut record = cursor_record(tx, id, &url)?.unwrap_or_default();
         if matches!(starting.start, Start::Unread) && record.has_read() {
             continue;
@@ -168,7 +171,6 @@ fn start_followed(
             record.own_change_running(starting.read_at);
         }
         let replayed = (record.pending.iter()).any(|update| update.kind == UpdateKind::Merged);
-        super::background::start_baseline(tx, id, &url, &snapshot)?;
         record.start_from(snapshot, &url, starting.read_at);
         if let Some(target) = starting.merges.as_ref().filter(|_| !replayed) {
             follow_reported_merge(tx, id, &url, &mut record, target, UnixTime::now())?;
