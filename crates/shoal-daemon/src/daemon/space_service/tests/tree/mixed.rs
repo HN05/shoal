@@ -383,28 +383,25 @@ async fn a_scoped_chat_starts_readers_only_of_the_worktrees_of_its_tree() {
         .await
         .unwrap();
     let (root, chat, worker, _process) = mixed_tree(&manager, &repo.id).await;
-    manager
-        .agents
-        .executions()
-        .issue_scope(
-            "scope".into(),
-            crate::daemon::scope::Caller {
-                space_id: chat.id.clone(),
-                execution: None,
-                granted: None,
-                access: Access::Full,
-                vouched: None,
-            },
-        )
+    let caller = crate::daemon::scope::Caller {
+        space_id: chat.id.clone(),
+        execution: None,
+        granted: None,
+        access: Access::Full,
+        vouched: None,
+    };
+    (manager.agents.executions())
+        .issue_scope("scope".into(), caller.clone())
         .await;
+    let launch = |workspace: &Workspace| shoal_protocol::launches::Launch {
+        reads: vec![SpaceSelector::id(&workspace.id)],
+        mode: Some("chat".into()),
+        name: Some("auditing".into()),
+        agent: Some("claude".into()),
+        ..Default::default()
+    };
     let start = |workspace: &Workspace| crate::protocol::LaunchMethod::Launch {
-        launch: Box::new(shoal_protocol::launches::Launch {
-            reads: vec![SpaceSelector::id(&workspace.id)],
-            mode: Some("chat".into()),
-            name: Some("auditing".into()),
-            agent: Some("claude".into()),
-            ..Default::default()
-        }),
+        launch: Box::new(launch(workspace)),
     };
     // The workspace above the chat is outside its tree...
     let authorized =
@@ -414,6 +411,24 @@ async fn a_scoped_chat_starts_readers_only_of_the_worktrees_of_its_tree() {
     crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut start(&worker))
         .await
         .unwrap();
+    // The start refuses the outside one itself, whatever its scope check
+    // let pass, before it records the reader.
+    let refused = manager
+        .spaces
+        .launch(
+            &manager.daemon(),
+            launch(&root),
+            shoal_protocol::launches::LaunchSource::Manual,
+            &caller,
+        )
+        .await
+        .and_then(shoal_protocol::protocol::LaunchAnswer::launched);
+    let refused = format!("{:#}", refused.expect_err("read a worktree outside its tree"));
+    assert!(refused.contains(root.id.as_str()) || refused.contains("root"), "{refused}");
+    assert!(manager.spaces.readers(&root.id).await.unwrap().is_empty());
+    let root_caller = crate::daemon::scope::Caller::root();
+    let spaces = (manager.spaces.listed_spaces(&*manager, root_caller)).await.unwrap();
+    assert!(!spaces.iter().any(|space| space.name.as_str() == "auditing"));
 }
 
 #[tokio::test]

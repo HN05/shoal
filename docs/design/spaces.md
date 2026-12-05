@@ -1066,6 +1066,11 @@ would change it. A post's code reference may point into a worktree it reads.
 A caller makes a space read only spaces its scope reaches. A reader keeps
 reading them, and stops with `shoal unread`.
 
+A start checks each worktree it reads before it records the space. One that
+goes between that check and the grant is left out with a warning, and the
+start goes on, as a removal just after the grant would end the reading and
+keep the reader.
+
 ### When reading ends
 
 A space that loses its worktree on its machine ends every reading of it: its

@@ -41,6 +41,7 @@ impl Spaces {
         let work = AgentWork::of(&workspace);
         let blockers = self.launch_blockers(daemon, &launch, work, caller).await?;
         if !launch.reads.is_empty() {
+            self.check_reads(daemon, caller, &launch.reads).await?;
             workspace.reads = self.read(daemon, &workspace.id, &launch.reads).await?;
         }
         let entry = daemon
@@ -82,9 +83,7 @@ impl Spaces {
         let work = AgentWork::of(&workspace);
         self.launch_blockers(daemon, launch, work, caller).await?;
         self.check_takes_worker(daemon, launch, &workspace).await?;
-        for read in &launch.reads {
-            self.readable_worktree(daemon, read).await?;
-        }
+        self.check_reads(daemon, caller, &launch.reads).await?;
         Ok(workspace)
     }
 

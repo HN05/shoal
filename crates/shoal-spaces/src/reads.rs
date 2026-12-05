@@ -10,6 +10,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use crate::{
     fsutil::off_runtime,
     model::{ReadWorktree, Reads, SpaceRef, Workspace},
+    scope::Caller,
 };
 
 pub mod records;
@@ -44,6 +45,50 @@ impl Spaces {
                 records::of(tx, &reader)
             })
             .await
+    }
+
+    /// Refuses before a start records anything unless `caller`'s scope
+    /// reaches each of `targets` and each has a worktree here to read.
+    pub async fn check_reads(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        targets: &[SpaceSelector],
+    ) -> Result<()> {
+        let coordination = daemon.coordination();
+        for target in targets {
+            let reached = coordination.reached_space(daemon.coordination_daemon(), caller, target);
+            let id = reached.await?;
+            self.readable_worktree(daemon, &SpaceSelector::id(&id))
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Make the space a start just recorded, `reader`, a reader of each of
+    /// `targets`, which the start checked, and return what it reads then,
+    /// unless it read none of them. A target removed or reserved since is
+    /// left out with a warning instead of failing the recorded start, as its
+    /// removal a moment later would end the reading and keep the reader.
+    pub async fn read_for_start(
+        &self,
+        daemon: &dyn Daemon,
+        reader: &SpaceId,
+        targets: &[SpaceSelector],
+    ) -> (Option<Vec<ReadWorktree>>, Vec<String>) {
+        let (mut read, mut warnings) = (None, Vec::new());
+        for target in targets {
+            match self
+                .read(daemon, reader, std::slice::from_ref(target))
+                .await
+            {
+                Ok(now) => read = Some(now),
+                Err(error) => warnings.push(format!(
+                    "the space does not read the worktree of {target}: {error:#}"
+                )),
+            }
+        }
+        (read, warnings)
     }
 
     /// End `reader`'s reading of the worktree of each of `targets`, and

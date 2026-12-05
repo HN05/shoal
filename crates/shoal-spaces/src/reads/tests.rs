@@ -35,6 +35,24 @@ async fn read_names(manager: &Fixture, id: &SpaceId) -> Vec<String> {
         .collect()
 }
 
+async fn remove(manager: &Fixture, workspace: &Workspace) {
+    let unsaved = UnsavedWork::default();
+    let removal = Removal::Manual {
+        unsaved: &unsaved,
+        inspection: InspectionPolicy::GitOnly,
+        release_holds: true,
+        taking: None,
+        for_repository: false,
+        moved: None,
+        lives_on: false,
+    };
+    (manager
+        .spaces
+        .remove(&**manager, &selector(workspace), removal))
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn a_space_reads_each_worktree_it_names_with_its_path() {
     let manager = Fixture::new().await;
@@ -104,19 +122,7 @@ async fn removing_a_read_workspace_ends_its_reading_tells_the_reader_and_keeps_i
     (manager.spaces.read(&*manager, &chat.id, &both))
         .await
         .unwrap();
-    let unsaved = UnsavedWork::default();
-    let removal = Removal::Manual {
-        unsaved: &unsaved,
-        inspection: InspectionPolicy::GitOnly,
-        release_holds: true,
-        taking: None,
-        for_repository: false,
-        moved: None,
-        lives_on: false,
-    };
-    (manager.spaces.remove(&*manager, &selector(&fix), removal))
-        .await
-        .unwrap();
+    remove(&manager, &fix).await;
     assert_eq!(read_names(&manager, &chat.id).await, ["docs"]);
     let told = (manager.store)
         .read(move |db| shoal_daemon_base::alerts::unread_of(db, Some(&chat.id)))
@@ -126,4 +132,19 @@ async fn removing_a_read_workspace_ends_its_reading_tells_the_reader_and_keeps_i
         .map(|alert| alert.resent().kind)
         .collect();
     assert_eq!(kinds, [AlertKind::ReadEnded]);
+}
+
+#[tokio::test]
+async fn a_recorded_start_reads_what_is_left_and_warns_of_a_worktree_gone_since() {
+    let manager = Fixture::new().await;
+    let (fix, docs, chat) = spaces(&manager).await;
+    remove(&manager, &fix).await;
+    let both = [selector(&fix), selector(&docs)];
+    let (read, warnings) = (manager.spaces.read_for_start(&*manager, &chat.id, &both)).await;
+    let read: Vec<_> = (read.unwrap().iter())
+        .map(|read| read.name.to_string())
+        .collect();
+    assert_eq!(read, ["docs"]);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains(fix.id.as_str()), "{}", warnings[0]);
 }
