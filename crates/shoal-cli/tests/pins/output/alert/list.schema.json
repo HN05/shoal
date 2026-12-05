@@ -107,7 +107,6 @@
         "agent_stopped",
         "agent_resumed",
         "recovery_blocked",
-        "saved_work_unreadable",
         "move_finished",
         "space_moved",
         "workspace_removed",

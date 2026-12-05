@@ -117,15 +117,6 @@ the space also takes what no claim holds, as once a daemon restart or its
 resume's end released the claim: the first start takes it, and another
 naming it is refused.
 
-Startup imports the files earlier releases saved under each space's state
-directory, then deletes them. It marks each file it took in the transaction of
-its rows, so a file it failed to delete is deleted again, never imported
-twice. A file it cannot read goes to a quarantine under the state directory,
-outside every space, so the space's removal leaves it, and the user hears
-where. Shoal restores nothing from it. A wrapper of an earlier release that an upgrade
-left running is not supported: what it writes later is not read, so an agent
-whose session ended under it, without a stop from the daemon, starts anew.
-
 ### What restores a saved agent
 
 What brings a stopped agent back besides `shoal resume` is a decision of the

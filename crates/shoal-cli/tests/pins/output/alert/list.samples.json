@@ -858,15 +858,6 @@
       "seq": 1006
     },
     {
-      "created_at": 1795900240,
-      "id": 7,
-      "kind": "saved_work_unreadable",
-      "message": "message 4",
-      "read": true,
-      "sender": "space",
-      "seq": 1007
-    },
-    {
       "created_at": 1795900300,
       "id": 8,
       "kind": "move_finished",

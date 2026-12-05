@@ -9,7 +9,7 @@ use shoal_store::schema::{Migration, Schema};
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
-    version: 4,
+    version: 5,
     floor: 3,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -22,7 +22,14 @@ pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA];
 
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`.
-const MIGRATIONS: &[Migration] = &[(4, include_str!("migrations/0004_started_spaces.sql"), None)];
+const MIGRATIONS: &[Migration] = &[
+    (4, include_str!("migrations/0004_started_spaces.sql"), None),
+    (
+        5,
+        include_str!("migrations/0005_no_saved_work_unreadable.sql"),
+        None,
+    ),
+];
 
 #[cfg(test)]
 mod tests;
