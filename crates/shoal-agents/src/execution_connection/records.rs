@@ -4,8 +4,8 @@ use anyhow::Result;
 use rusqlite::Connection;
 use shoal_ids::execution_ids::ExecutionId;
 
-use crate::execution::recovery::SavedValue;
-use crate::executions::decide::Records;
+use crate::execution::recovery::{SavedValue, Stage};
+use crate::executions::decide::{Records, SavedStop};
 
 /// What the store holds of execution `id`. What only the daemon keeps of
 /// it, the caller adds.
@@ -15,8 +15,18 @@ pub(super) fn recorded(db: &Connection, id: &ExecutionId) -> Result<Records> {
         stop: crate::executions::stop_requests::get(db, id)?,
         protection: crate::control::stops::get(db, id)?,
         restart: (crate::restarts::record::under_way(db, id)?).map(|under_way| under_way.state),
-        saved_stopped: saved
-            .is_some_and(|(_, entry)| matches!(entry.value, SavedValue::Stopped(_))),
+        saved: saved.map_or(SavedStop::None, |(_, entry)| saved_stop(&entry.value)),
         ..Records::default()
     })
+}
+
+/// What `saved` holds of a stop. Only a record at `stopped` shows the
+/// wrapper paused: the daemon saves a `stopping` handoff before its stop,
+/// which may never arrive, and a record from before stages may be either.
+fn saved_stop(saved: &SavedValue) -> SavedStop {
+    match saved {
+        SavedValue::Stopped(record) if record.stage == Some(Stage::Stopped) => SavedStop::Paused,
+        SavedValue::Stopped(_) => SavedStop::Handoff,
+        SavedValue::LastSession(_) | SavedValue::Command(_) => SavedStop::None,
+    }
 }

@@ -13,8 +13,8 @@ pub struct Records {
     pub protection: Option<Protection>,
     /// Where the restart under way of its agent stands.
     pub restart: Option<RestartState>,
-    /// Its wrapper saved its agent as stopped, as it does when it pauses.
-    pub saved_stopped: bool,
+    /// What its agent's record holds of a stop.
+    pub saved: SavedStop,
     /// The daemon tracks its agent, with the stop asked of it that the
     /// store could not record, as on a full disk.
     pub tracked: Option<Option<StopRequest>>,
@@ -22,6 +22,26 @@ pub struct Records {
     pub shutting_down: bool,
     /// The overload policy restores what load stopped.
     pub recovery_enabled: bool,
+}
+
+/// What an agent's record holds of a stop.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SavedStop {
+    /// No record of a stop.
+    #[default]
+    None,
+    /// The agent as saved before a stop reached its wrapper, such as the
+    /// handoff the daemon saves before its stop, which may never arrive.
+    Handoff,
+    /// The agent as its wrapper paused it for a stop that reached it.
+    Paused,
+}
+
+impl SavedStop {
+    /// Whether the record holds the agent, for its restore.
+    pub fn holds_agent(self) -> bool {
+        self != Self::None
+    }
 }
 
 impl Records {

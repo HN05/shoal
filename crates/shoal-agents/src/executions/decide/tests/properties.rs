@@ -40,6 +40,10 @@ fn protections() -> impl Strategy<Value = Protection> {
     ])
 }
 
+fn saved_stops() -> impl Strategy<Value = SavedStop> {
+    select(vec![SavedStop::None, SavedStop::Handoff, SavedStop::Paused])
+}
+
 pub(super) fn records_of() -> impl Strategy<Value = Records> {
     let restart = option::of(select(vec![
         RestartState::Waiting,
@@ -50,20 +54,16 @@ pub(super) fn records_of() -> impl Strategy<Value = Records> {
     ]));
     (
         (option::of(requests()), option::of(protections()), restart),
-        (any::<bool>(), option::of(option::of(requests()))),
+        (saved_stops(), option::of(option::of(requests()))),
         (any::<bool>(), any::<bool>()),
     )
         .prop_map(
-            |(
-                (stop, protection, restart),
-                (saved_stopped, tracked),
-                (shutting_down, recovery_enabled),
-            )| {
+            |((stop, protection, restart), (saved, tracked), (shutting_down, recovery_enabled))| {
                 Records {
                     stop,
                     protection,
                     restart,
-                    saved_stopped,
+                    saved,
                     tracked,
                     shutting_down,
                     recovery_enabled,
@@ -193,7 +193,7 @@ proptest::proptest! {
         records in records_of(),
     ) {
         let (asked, prior) = asked_in(&phase);
-        let saved = saved_here(&phase) || (prior && records.saved_stopped);
+        let saved = saved_here(&phase) || (prior && records.saved == SavedStop::Paused);
         let decision = decide(&execution, at(phase), &records, exit(0));
         let Some(End::Finished { stopped, .. }) = decision.end else {
             panic!("{decision:?}");

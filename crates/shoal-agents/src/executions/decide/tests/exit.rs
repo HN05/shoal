@@ -90,30 +90,30 @@ fn an_agent_a_stop_ended_records_the_stops_cause_and_no_session() {
 
 #[test]
 fn a_failed_restore_with_its_record_queues_again_instead_of_ending_the_agent() {
-    let saved = Records {
-        saved_stopped: true,
-        ..records()
-    };
     let exit = Exit {
         code: 127,
         error: Some("no binary".into()),
     };
-    let decision = finished(&resuming(), &exit, false, &held(saved));
-    let requeued = FailedRestore {
-        exit: exit.clone(),
-        requeue: true,
-    };
-    assert_eq!(decision.restore_failed, Some(requeued));
-    assert!(decision.release_restore);
-    assert_eq!(decision.end, None);
-    // It never ran, so it keeps no session of its own.
-    assert_eq!(decision.session, Some(Session::Forget));
+    // A handoff holds the agent as a pause's record does.
+    for saved in [SavedStop::Paused, SavedStop::Handoff] {
+        let saved = Records { saved, ..records() };
+        let decision = finished(&resuming(), &exit, false, &held(saved));
+        let requeued = FailedRestore {
+            exit: exit.clone(),
+            requeue: true,
+        };
+        assert_eq!(decision.restore_failed, Some(requeued));
+        assert!(decision.release_restore);
+        assert_eq!(decision.end, None);
+        // It never ran, so it keeps no session of its own.
+        assert_eq!(decision.session, Some(Session::Forget));
+    }
 }
 
 #[test]
 fn a_failed_restore_the_queue_cannot_take_ends_the_agent() {
     let saved = Records {
-        saved_stopped: true,
+        saved: SavedStop::Paused,
         ..records()
     };
     let not_ready = ExitRecords {
@@ -155,7 +155,7 @@ fn a_restart_that_continues_in_a_new_wrapper_ends_nothing() {
 #[test]
 fn an_unclaimed_handoff_of_a_protection_stop_goes_once_the_end_is_verified() {
     let saved = Records {
-        saved_stopped: true,
+        saved: SavedStop::Paused,
         ..protected()
     };
     let decision = finished(&started(), &ended(0), true, &held(saved.clone()));
@@ -182,7 +182,7 @@ fn an_unclaimed_handoff_of_a_protection_stop_goes_once_the_end_is_verified() {
 #[test]
 fn a_protection_stops_recovery_record_stays_beside_a_stops_end() {
     let saved = Records {
-        saved_stopped: true,
+        saved: SavedStop::Paused,
         ..protected()
     };
     let claimed = Ending {

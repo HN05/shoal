@@ -5,7 +5,7 @@ use shoal_protocol::executions::Restorer;
 use super::connection::{Connection, Execution, Phase, Stop};
 use super::events::{Event, PauseReport, StartedChild};
 use super::outcome::{Decision, End, Exit, Hold, Step};
-use super::records::Records;
+use super::records::{Records, SavedStop};
 use super::stops::{self, AskedStop, Chosen, ends_for_stop};
 use super::waiting;
 use crate::protocol::Control;
@@ -238,6 +238,6 @@ fn ends_for_a_stop(phase: &Phase, records: &Records) -> bool {
         Phase::Running { prior } => (prior.unwrap_or(AskedStop::None), prior.is_some(), false),
         Phase::Stopping(stop) => (stop.asked, stop.prior, false),
     };
-    let saved = saved_here || (prior && records.saved_stopped);
+    let saved = saved_here || (prior && records.saved == SavedStop::Paused);
     ends_for_stop(asked, saved)
 }

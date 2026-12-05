@@ -241,7 +241,7 @@ fn an_exit_after_a_pause_here_is_the_stops() {
 #[test]
 fn an_exit_is_the_previous_daemons_stop_once_the_agent_was_saved_for_it() {
     let saved = Records {
-        saved_stopped: true,
+        saved: SavedStop::Paused,
         ..records()
     };
     let prior = Some(AskedStop::Saving);
@@ -256,18 +256,21 @@ fn an_exit_is_the_previous_daemons_stop_once_the_agent_was_saved_for_it() {
 #[test]
 fn a_reattached_exit_is_a_stop_no_request_records_once_the_agent_was_saved_for_it() {
     let saved = Records {
-        saved_stopped: true,
+        saved: SavedStop::Paused,
         ..records()
     };
     let reattached = Some(AskedStop::None);
     let decision = on(at(Phase::Running { prior: reattached }), &saved, exit(0));
     assert!(stopped(&decision), "{decision:?}");
-    let decision = on(
-        at(Phase::Running { prior: reattached }),
-        &records(),
-        exit(0),
-    );
-    assert!(!stopped(&decision), "{decision:?}");
+    // A handoff saved before a stop that never arrived shows no pause.
+    let handoff = Records {
+        saved: SavedStop::Handoff,
+        ..records()
+    };
+    for unpaused in [records(), handoff] {
+        let decision = on(at(Phase::Running { prior: reattached }), &unpaused, exit(0));
+        assert!(!stopped(&decision), "{decision:?}");
+    }
     // A wrapper this daemon started saves its agent only on this connection.
     let decision = on(at(Phase::Running { prior: None }), &saved, exit(0));
     assert!(!stopped(&decision), "{decision:?}");

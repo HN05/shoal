@@ -170,7 +170,7 @@ pub fn exit(
             false => Session::Forget,
         }
     });
-    let restorable = records.records.saved_stopped && !discard_handoff;
+    let restorable = records.records.saved.holds_agent() && !discard_handoff;
     let restore_failed = failed_restore.map(|exit| FailedRestore {
         exit: exit.clone(),
         // A restart that goes on in a new wrapper restores the agent
