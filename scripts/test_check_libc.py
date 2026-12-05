@@ -53,6 +53,19 @@ class CheckLibcTests(unittest.TestCase):
             ("crates/core/src/imports.rs", 3, "uses `libc::getpgrp`"),
         ])
 
+    def test_a_glob_import_or_another_name_for_libc_is_refused(self):
+        self.write("crates/core/src/hidden.rs",
+                   "use libc::*;\n"
+                   "use libc as sys;\n"
+                   "extern crate libc as c;\n"
+                   "use libc::{self as raw, kill};\n"
+                   "use ::libc::{getpid, *};\n"
+                   "use libc::{self};\n")
+        listing = {"pending": {"core": ["crates/core/src/hidden.rs getpid",
+                                        "crates/core/src/hidden.rs kill"]}}
+        self.assertEqual(self.found(listing), [
+            ("crates/core/src/hidden.rs", line, check.HIDES) for line in range(1, 6)])
+
     def test_comments_strings_other_paths_and_build_output_pass(self):
         self.write("crates/core/src/notes.rs",
                    "// Calls libc::kill through rustix.\n"

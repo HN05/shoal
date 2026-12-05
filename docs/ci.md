@@ -74,8 +74,9 @@ there that matches nothing.
 It also runs `scripts/check_libc.py`. It refuses each `libc` item, a call,
 type or constant, that a Rust file of the repository names, tests included, as
 AGENTS.md's [Code](../AGENTS.md#code) rules say. It names each one's file, line
-and item. It skips what `scripts/libc_uses.toml` lists, and refuses an entry
-there that matches nothing.
+and item. It also refuses a glob import of `libc` and another name for it,
+which would hide those items. It skips what `scripts/libc_uses.toml` lists, and
+refuses an entry there that matches nothing.
 
 It also runs `scripts/check_spec_imports.py`. It refuses a Quint file or an
 import that [space states](design/states.md#the-spec) rules out, and names each
