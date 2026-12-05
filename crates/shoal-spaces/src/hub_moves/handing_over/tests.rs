@@ -60,3 +60,21 @@ async fn a_chat_in_a_repository_hands_over_needing_a_mode_in_one_of_any_kind() {
     };
     assert_eq!(fit, Some(in_repository));
 }
+
+/// A space whose agent has yet to start is placed by the tool its carried
+/// launch starts, not each machine's default one.
+#[tokio::test]
+async fn a_space_with_a_carried_launch_hands_over_needing_its_agent() {
+    let manager = Fixture::new().await;
+    let chat = manager.chat("lead", "chat", None, None).await;
+    let spaces = &manager.spaces;
+    let mut packaged =
+        (spaces.present_removal_record(&*manager, &chat.id, None, EventCause::Manual))
+            .await
+            .unwrap();
+    let launch = serde_json::json!({"launch": {"agent": "codex", "prompt": "Fix it"}});
+    packaged.launch = Some(serde_json::from_value(launch).unwrap());
+    let start = spaces.package_start(&*manager, &chat, &packaged).await;
+    let agent = start.unwrap().agent.and_then(|start| start.agent);
+    assert_eq!(agent.as_deref(), Some("codex"));
+}
