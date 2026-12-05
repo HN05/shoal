@@ -3,6 +3,7 @@
 //! the command all the same and records why in its log.
 use std::time::Duration;
 
+use rustix::process::Signal;
 use tokio::time::timeout;
 
 use crate::{
@@ -23,7 +24,7 @@ pub(super) struct SignalReport<'a> {
 impl SignalReport<'_> {
     /// Tell the daemon that `signal` ends the session, when the plan asks for
     /// it, and wait for its answer.
-    pub(super) async fn send(&self, signal: i32) {
+    pub(super) async fn send(&self, signal: Signal) {
         let Some(signal) = session_signal(signal).filter(|_| self.plan.reports_signals) else {
             return;
         };
@@ -46,10 +47,10 @@ impl SignalReport<'_> {
 }
 
 /// The session signal `signal` is, if it is one.
-fn session_signal(signal: i32) -> Option<SessionSignal> {
+fn session_signal(signal: Signal) -> Option<SessionSignal> {
     match signal {
-        libc::SIGHUP => Some(SessionSignal::Hangup),
-        libc::SIGTERM => Some(SessionSignal::Terminate),
+        Signal::HUP => Some(SessionSignal::Hangup),
+        Signal::TERM => Some(SessionSignal::Terminate),
         _ => None,
     }
 }

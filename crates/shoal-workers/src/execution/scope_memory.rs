@@ -7,6 +7,7 @@ use std::{
     time::Duration,
 };
 
+use rustix::process::Signal;
 use shoal_core::process::{control_group, oom};
 use shoal_protocol::protocol::ScopeMemory;
 use tokio::sync::watch;
@@ -15,7 +16,7 @@ use tokio::sync::watch;
 const INTERVAL: Duration = Duration::from_secs(1);
 
 /// The exit code of a command the kernel killed, as SIGKILL ends it.
-const KILLED: i32 = 128 + libc::SIGKILL;
+const KILLED: i32 = 128 + Signal::KILL.as_raw();
 
 /// The slice's count of kills before a command starts, which a kill of the
 /// command before its scope is found shows against.

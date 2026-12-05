@@ -3,9 +3,10 @@ use shoal_ids::execution_ids::ExecutionId;
 use std::{ffi::OsString, os::unix::process::ExitStatusExt, process::ExitStatus};
 
 use anyhow::{Context, Result, bail, ensure};
+use rustix::process::{Pid, Signal};
 use tokio::{
     process::Child,
-    signal::unix::{Signal, SignalKind, signal},
+    signal::unix::{self as unix_signal, SignalKind, signal},
     sync::watch,
     time::timeout,
 };
@@ -74,7 +75,7 @@ impl Outcome {
         let code = exit_code(status);
         match (halt, status.signal()) {
             (Some(stop), _) => Self::Paused { code, stop },
-            (None, Some(libc::SIGKILL)) => Self::Killed(code),
+            (None, Some(signal)) if signal == Signal::KILL.as_raw() => Self::Killed(code),
             (None, Some(_)) => Self::Interrupted(code),
             (None, None) => Self::Exited(code),
         }
@@ -276,7 +277,8 @@ fn spawn_registered_child(
         terminal.as_ref(),
         launcher,
     )?;
-    let group = ProcessGroup(child.id().context("child PID unavailable")? as i32);
+    let pid = child.id().and_then(|pid| Pid::from_raw(pid.cast_signed()));
+    let group = ProcessGroup(pid.context("child PID unavailable")?);
     scope.command(group.pid())?;
     handoff_terminal(&mut terminal, &group)?;
     Ok((child, group, terminal, scope))
@@ -341,9 +343,9 @@ fn report_detached_launch(plan: &ExecutionPlan, mode: &Mode, group: &ProcessGrou
 /// on terminal I/O before then.
 fn handoff_terminal(terminal: &mut Option<Terminal>, group: &ProcessGroup) -> Result<()> {
     if let Some(terminal) = terminal {
-        terminal.give_to(group.0)?;
+        terminal.give_to(group.0.as_raw_pid())?;
     }
-    group.send(libc::SIGCONT);
+    group.send(Signal::CONT);
     Ok(())
 }
 
@@ -374,17 +376,19 @@ async fn wait_for_child(
             // A hangup reaches the command and this wrapper together, so the
             // wrapper's signal goes first when both are ready.
             biased;
-            _ = signals.hangup.recv() => return end_session(child, group, libc::SIGHUP, &report).await,
-            _ = signals.terminate.recv() => return end_session(child, group, libc::SIGTERM, &report).await,
-            _ = signals.interrupt.recv() => return interrupted(child, group, libc::SIGINT).await,
-            _ = signals.quit.recv() => return interrupted(child, group, libc::SIGQUIT).await,
+            _ = signals.hangup.recv() => return end_session(child, group, Signal::HUP, &report).await,
+            _ = signals.terminate.recv() => return end_session(child, group, Signal::TERM, &report).await,
+            _ = signals.interrupt.recv() => return interrupted(child, group, Signal::INT).await,
+            _ = signals.quit.recv() => return interrupted(child, group, Signal::QUIT).await,
             _ = signals.cancelled.wait_for(|cancelled| *cancelled) => {
-                return interrupted(child, group, libc::SIGTERM).await;
+                return interrupted(child, group, Signal::TERM).await;
             }
-            () = memory_stop(&mut signals.stopped) => return interrupted(child, group, libc::SIGTERM).await,
+            () = memory_stop(&mut signals.stopped) => return interrupted(child, group, Signal::TERM).await,
             status = child.wait() => {
                 let status = status?;
-                let halt = status.signal().and_then(|signal| Halt::ended_by(signal, SignalTarget::Agent));
+                let halt = (status.signal())
+                    .and_then(Signal::from_named_raw)
+                    .and_then(|signal| Halt::ended_by(signal, SignalTarget::Agent));
                 return Ok(Outcome::ended(status, halt));
             }
             received = link.recv() => {
@@ -396,7 +400,7 @@ async fn wait_for_child(
                 if let Ok(Control::OverloadStop { protection, .. }) = &control {
                     eprintln!("shoal: stopping agent: {}; workspace and resource leases retained", protection.cause);
                 }
-                let status = stop(child, group, libc::SIGTERM).await?;
+                let status = stop(child, group, Signal::TERM).await?;
                 return Outcome::stopped_by(control, exit_code(status));
             }
         }
@@ -408,7 +412,7 @@ async fn wait_for_child(
 async fn end_session(
     child: &mut Child,
     group: &ProcessGroup,
-    signal: i32,
+    signal: Signal,
     report: &SignalReport<'_>,
 ) -> Result<Outcome> {
     let halt = Halt::ended_by(signal, SignalTarget::Wrapper);
@@ -418,17 +422,17 @@ async fn end_session(
 }
 
 /// Stop the command with `signal` as the wrapper's own choice.
-async fn interrupted(child: &mut Child, group: &ProcessGroup, signal: i32) -> Result<Outcome> {
+async fn interrupted(child: &mut Child, group: &ProcessGroup, signal: Signal) -> Result<Outcome> {
     Ok(Outcome::Interrupted(exit_code(
         stop(child, group, signal).await?,
     )))
 }
 
 struct ExecutionSignals {
-    hangup: Signal,
-    terminate: Signal,
-    interrupt: Signal,
-    quit: Signal,
+    hangup: unix_signal::Signal,
+    terminate: unix_signal::Signal,
+    interrupt: unix_signal::Signal,
+    quit: unix_signal::Signal,
     cancelled: watch::Receiver<bool>,
     /// Protection's stop of an admitted command.
     stopped: Option<watch::Receiver<Option<String>>>,
@@ -460,32 +464,30 @@ async fn memory_stop(stopped: &mut Option<watch::Receiver<Option<String>>>) {
 }
 
 /// The command's process group; killed when dropped.
-struct ProcessGroup(i32);
+struct ProcessGroup(Pid);
 
 impl ProcessGroup {
     fn pid(&self) -> u32 {
-        self.0 as u32
+        self.0.as_raw_pid().cast_unsigned()
     }
 
     async fn wait_for_exit(&self) -> Result<()> {
         process::identity::group_exited(self.pid()).await
     }
 
-    fn send(&self, signal: i32) {
-        // SAFETY: this is the process group of the child just spawned here.
-        unsafe {
-            libc::kill(-self.0, signal);
-        }
+    /// Send `signal` to the group, which has gone once it fails.
+    fn send(&self, signal: Signal) {
+        let _ = rustix::process::kill_process_group(self.0, signal);
     }
 }
 
 impl Drop for ProcessGroup {
     fn drop(&mut self) {
-        self.send(libc::SIGKILL);
+        self.send(Signal::KILL);
     }
 }
 
-async fn stop(child: &mut Child, group: &ProcessGroup, signal: i32) -> Result<ExitStatus> {
+async fn stop(child: &mut Child, group: &ProcessGroup, signal: Signal) -> Result<ExitStatus> {
     group.send(signal);
     let graceful_exit = async {
         let status = child.wait().await?;
@@ -497,7 +499,7 @@ async fn stop(child: &mut Child, group: &ProcessGroup, signal: i32) -> Result<Ex
         // Inventory failure must still force cleanup and preserve the child's
         // status; the daemon independently verifies execution completion.
         Ok(Err(_)) | Err(_) => {
-            group.send(libc::SIGKILL);
+            group.send(Signal::KILL);
             Ok(child.wait().await?)
         }
     }

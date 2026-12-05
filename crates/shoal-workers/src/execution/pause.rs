@@ -6,6 +6,7 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use std::{ffi::OsString, io::Write, path::PathBuf};
 
 use anyhow::Result;
+use rustix::process::Signal;
 
 use shoal_protocol::agent_ends::{EndCause, EndingSignal, SessionEnd, SignalTarget};
 use shoal_protocol::protocol::ScopeMemory;
@@ -358,10 +359,10 @@ impl Halt {
 
     /// The halt for a session ended by `signal`, which `reached` the wrapper
     /// or ended the command before the wrapper's own arrived.
-    pub(super) fn ended_by(signal: i32, reached: SignalTarget) -> Option<Self> {
+    pub(super) fn ended_by(signal: Signal, reached: SignalTarget) -> Option<Self> {
         let signal = match signal {
-            libc::SIGHUP => EndingSignal::Hangup,
-            libc::SIGTERM => EndingSignal::Terminate,
+            Signal::HUP => EndingSignal::Hangup,
+            Signal::TERM => EndingSignal::Terminate,
             _ => return None,
         };
         let end = SessionEnd { signal, reached };
@@ -529,8 +530,8 @@ pub(super) async fn wait(link: &mut Link, place: &mut Place) -> Result<Waited> {
                 Key::Stop => return signalled(),
             },
             _ = interrupt.recv() => return signalled(),
-            _ = terminate.recv() => return ended(libc::SIGTERM),
-            _ = hangup.recv() => return ended(libc::SIGHUP),
+            _ = terminate.recv() => return ended(Signal::TERM),
+            _ = hangup.recv() => return ended(Signal::HUP),
             _ = quit.recv() => return signalled(),
         }
     }

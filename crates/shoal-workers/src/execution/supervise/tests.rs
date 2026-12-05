@@ -425,7 +425,7 @@ async fn ended_session_child() {
     let (mut link, mut daemon) = connected(&paths, &plan);
     let hangup = async {
         acknowledge_start(&mut daemon).await;
-        unsafe { libc::kill(std::process::id() as i32, libc::SIGHUP) };
+        rustix::process::kill_process(rustix::process::getpid(), Signal::HUP).unwrap();
     };
     let wrapper = async {
         supervise(
@@ -675,8 +675,7 @@ async fn terminate_once_ready(ready: &Path) {
     while !ready.exists() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    // SAFETY: kill only sends a signal.
-    unsafe { libc::kill(std::process::id() as i32, libc::SIGTERM) };
+    rustix::process::kill_process(rustix::process::getpid(), Signal::TERM).unwrap();
 }
 
 #[tokio::test]
@@ -774,7 +773,7 @@ fn unsaved() -> Saving<'static> {
 #[test]
 fn a_command_a_signal_ended_was_interrupted_rather_than_ran_whole() {
     use std::os::unix::process::ExitStatusExt as _;
-    let interrupted = Outcome::ended(ExitStatus::from_raw(libc::SIGINT), None);
+    let interrupted = Outcome::ended(ExitStatus::from_raw(Signal::INT.as_raw()), None);
     assert!(
         matches!(interrupted, Outcome::Interrupted(130)),
         "{interrupted:?}"

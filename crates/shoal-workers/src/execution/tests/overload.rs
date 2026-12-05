@@ -3,6 +3,7 @@ use crate::client::connection::CommandPaths;
 use crate::model::Space;
 use crate::test_support::install_test_script;
 use anyhow::Result;
+use rustix::process::{Pid, Signal};
 use shoal_core::execution::recovery::LastSessionExt;
 use shoal_daemon::test_daemon::{
     Manager, StopRequest,
@@ -812,7 +813,7 @@ async fn an_agent_whose_terminal_closes_is_saved_as_stopped() {
         .wrapper
         .clone()
         .unwrap();
-    crate::process::identity::signal(&wrapper, libc::SIGHUP).unwrap();
+    crate::process::identity::signal(&wrapper, Signal::HUP.as_raw()).unwrap();
     assert_eq!(bounded(agent).await.unwrap().unwrap(), 129);
     assert_eq!(last_sessions(&manager, &workspace).await, []);
     let saved = manager.agents.saved(&workspace.id).await.unwrap();
@@ -843,11 +844,12 @@ async fn an_agent_killed_from_outside_is_saved_for_its_restore() {
         .unwrap()
         .executions
         .remove(0);
-    // SAFETY: the agent's own process group, which the wrapper does not stop.
-    unsafe {
-        libc::kill(-(execution.group_id.unwrap() as i32), libc::SIGKILL);
-    }
-    assert_eq!(bounded(agent).await.unwrap().unwrap(), 128 + libc::SIGKILL);
+    // The agent's own process group, which the wrapper does not stop.
+    signal_agent(&execution, Signal::KILL);
+    assert_eq!(
+        bounded(agent).await.unwrap().unwrap(),
+        128 + Signal::KILL.as_raw()
+    );
     assert_eq!(last_sessions(&manager, &workspace).await, []);
     let record = manager.agents.saved_record(&execution.id).await.unwrap();
     assert_eq!(record.session, Some("killed-session".into()));
@@ -892,7 +894,7 @@ async fn an_agent_whose_wrapper_ends_unreported_is_saved_by_reconciliation() {
         Some("fixture")
     );
     let wrapper = execution.wrapper.clone().unwrap();
-    crate::process::identity::signal(&wrapper, libc::SIGTERM).unwrap();
+    crate::process::identity::signal(&wrapper, Signal::TERM.as_raw()).unwrap();
     // The agent traps the stop the wrapper sends it and suspends the wrapper
     // before it reports the stop.
     bounded(async {
@@ -901,12 +903,13 @@ async fn an_agent_whose_wrapper_ends_unreported_is_saved_by_reconciliation() {
         }
     })
     .await;
-    crate::process::identity::signal(&wrapper, libc::SIGKILL).unwrap();
-    assert_eq!(bounded(agent).await.unwrap().unwrap(), 128 + libc::SIGKILL);
-    // SAFETY: the killed wrapper's agent group, which nothing else stops.
-    unsafe {
-        libc::kill(-(execution.group_id.unwrap() as i32), libc::SIGKILL);
-    }
+    crate::process::identity::signal(&wrapper, Signal::KILL.as_raw()).unwrap();
+    assert_eq!(
+        bounded(agent).await.unwrap().unwrap(),
+        128 + Signal::KILL.as_raw()
+    );
+    // The killed wrapper's agent group, which nothing else stops.
+    signal_agent(&execution, Signal::KILL);
     bounded(async {
         while only_execution_record(&manager, &workspace).await.state
             != crate::state::ExecutionState::Unknown
@@ -1240,7 +1243,7 @@ async fn a_waiting_agent_whose_terminal_closes_leaves_its_restore_to_the_queue()
     // forgets the request, waits while the request is read.
     let gate = manager.agents.claim_admission().await.unwrap();
     let wrapper = execution.wrapper.clone().unwrap();
-    crate::process::identity::signal(&wrapper, libc::SIGHUP).unwrap();
+    crate::process::identity::signal(&wrapper, Signal::HUP.as_raw()).unwrap();
 
     bounded(launched).await.unwrap().unwrap();
     let requested: Vec<_> = (manager.agents.restore_requests_of(&workspace.id).await)
@@ -1305,11 +1308,9 @@ async fn only_execution_record(
 }
 
 /// Send `signal` to the agent's own process group.
-fn signal_agent(execution: &crate::model::Execution, signal: i32) {
-    // SAFETY: the agent's own process group, which the test launched.
-    unsafe {
-        libc::kill(-(execution.group_id.unwrap() as i32), signal);
-    }
+fn signal_agent(execution: &crate::model::Execution, signal: Signal) {
+    let group = Pid::from_raw(execution.group_id.unwrap().cast_signed()).unwrap();
+    rustix::process::kill_process_group(group, signal).unwrap();
 }
 
 /// The idle agent of `execution` sleeps: its restore waits in the agent
@@ -1345,8 +1346,11 @@ async fn sleeps_until_an_update(
 async fn an_idle_agent_a_signal_to_it_alone_ends_sleeps_until_an_update() {
     let (_root, manager, workspace, serving) = fixture().await;
     let (agent, execution) = idle_dying_agent(&manager, &workspace).await;
-    signal_agent(&execution, libc::SIGTERM);
-    assert_eq!(bounded(agent).await.unwrap().unwrap(), 128 + libc::SIGTERM);
+    signal_agent(&execution, Signal::TERM);
+    assert_eq!(
+        bounded(agent).await.unwrap().unwrap(),
+        128 + Signal::TERM.as_raw()
+    );
     sleeps_until_an_update(&manager, &workspace, &execution).await;
     serving.abort();
 }
@@ -1358,8 +1362,8 @@ async fn an_idle_agent_a_signal_to_it_and_its_wrapper_ends_sleeps_until_an_updat
     let (_root, manager, workspace, serving) = fixture().await;
     let (agent, execution) = idle_dying_agent(&manager, &workspace).await;
     let wrapper = execution.wrapper.clone().unwrap();
-    crate::process::identity::signal(&wrapper, libc::SIGTERM).unwrap();
-    signal_agent(&execution, libc::SIGTERM);
+    crate::process::identity::signal(&wrapper, Signal::TERM.as_raw()).unwrap();
+    signal_agent(&execution, Signal::TERM);
     bounded(agent).await.unwrap().unwrap();
     sleeps_until_an_update(&manager, &workspace, &execution).await;
     serving.abort();
@@ -1382,7 +1386,7 @@ async fn an_asleep_agent_a_signal_to_its_waiting_wrapper_ends_sleeps_until_an_up
     drop(monitor);
     wait_paused(&manager, &workspace).await;
     let wrapper = execution.wrapper.clone().unwrap();
-    crate::process::identity::signal(&wrapper, libc::SIGTERM).unwrap();
+    crate::process::identity::signal(&wrapper, Signal::TERM.as_raw()).unwrap();
     bounded(agent).await.unwrap().unwrap();
     sleeps_until_an_update(&manager, &workspace, &execution).await;
     serving.abort();

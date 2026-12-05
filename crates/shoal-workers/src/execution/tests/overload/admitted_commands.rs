@@ -153,8 +153,9 @@ async fn a_signal_ends_a_stopped_command_that_waits_to_run_again() {
         }
     })
     .await;
-    // SAFETY: kill takes no pointers; the PID is the child's, not yet reaped.
-    unsafe { libc::kill(child.id().unwrap() as i32, libc::SIGTERM) };
+    // The PID is the child's, not yet reaped.
+    let pid = rustix::process::Pid::from_raw(child.id().unwrap().cast_signed()).unwrap();
+    rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
     let status = bounded(child.wait()).await.unwrap();
     assert!(!status.success(), "{status:?}");
     assert_eq!(runs(&workspace), 1);
