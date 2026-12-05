@@ -46,7 +46,7 @@ fn share(own: &str, pollers: &[&str], followers: &[&str]) -> ItemShare {
 fn ranked(pollers: &[&str], followers: &[&str]) -> Vec<String> {
     let pollers: Vec<_> = pollers.iter().copied().map(machine).collect();
     let followers: Vec<_> = followers.iter().copied().map(machine).collect();
-    let ranked = ranking(URL, &pollers, &followers);
+    let ranked = ranking(URL, &pollers, &followers, &BTreeSet::new());
     ranked
         .into_iter()
         .map(|poller| poller.to_string())
@@ -100,11 +100,13 @@ fn a_failed_read_hands_the_item_to_the_next_poller_at_once() {
     next.reads.latest = Some(latest(100));
     next.reads.failed.insert(machine(&first));
     assert_eq!(turn(&next, at(115)), Turn::Read);
+
     next.reads.failed.insert(machine(&second));
+    assert_eq!(turn(&next, at(115)), Turn::Take(latest(100)));
     assert_eq!(
-        turn(&next, at(101)),
+        turn(&next, at(145)),
         Turn::Read,
-        "with no poller left, it reads itself"
+        "once every poller failed, they read again in rank"
     );
 }
 
@@ -132,8 +134,9 @@ proptest! {
         let turned = rotation % listed.len();
         listed.rotate_left(turned);
         listed.reverse();
-        let ranked = ranking(&url, &pollers, &followers);
-        prop_assert_eq!(&ranked, &ranking(&url, &listed, &followers));
+        let none = BTreeSet::new();
+        let ranked = ranking(&url, &pollers, &followers, &none);
+        prop_assert_eq!(&ranked, &ranking(&url, &listed, &followers, &none));
         prop_assert_eq!(ranked.len(), pollers.len());
         let follows: Vec<bool> = ranked.iter().map(|poller| followers.contains(poller)).collect();
         prop_assert!(follows.windows(2).all(|pair| pair[0] || !pair[1]), "{:?}", follows);
@@ -160,5 +163,24 @@ proptest! {
             .collect();
         let first = ranked(&pollers, &followers).remove(0);
         prop_assert_eq!(readers, vec![first.as_str()]);
+    }
+
+    /// However many reads failed, and whichever failures each machine
+    /// heard of, every poller reads once as many intervals passed as there
+    /// are pollers, so no item waits on pollers that wait on each other.
+    #[test]
+    fn every_poller_reads_by_its_last_turn_whichever_failures_it_heard_of(
+        names in proptest::collection::btree_set("[a-f]{1,3}", 1..6),
+        heard in proptest::collection::vec(proptest::collection::btree_set("[a-f]{1,3}", 0..6), 6),
+        received in 0u64..1000,
+    ) {
+        let pollers: Vec<&str> = names.iter().map(String::as_str).collect();
+        let now = at(received + 30 * pollers.len() as u64);
+        for (own, failed) in pollers.iter().zip(heard) {
+            let mut item = share(own, &pollers, &[]);
+            item.reads.latest = Some(latest(received));
+            item.reads.failed = failed.into_iter().map(MemberId::from).collect();
+            prop_assert_eq!(turn(&item, now), Turn::Read, "{} at its last turn", own);
+        }
     }
 }

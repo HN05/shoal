@@ -1,6 +1,8 @@
 //! Whose turn it is to read an item that machines of a hub follow, which
 //! every machine decides alike from what the hub told it, as
 //! [shared polls](../../../../docs/design/links.md#shared-polls) describes.
+use std::collections::BTreeSet;
+
 use shoal_daemon_base::shared_polls::{ItemShare, Latest};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::time::UnixTime;
@@ -20,19 +22,19 @@ pub enum Turn {
 /// poller, the first of [`ranking`], reads once the item's interval has
 /// passed since its latest whole read; the k-th in rank reads k intervals
 /// later without one. A poll comes within half an interval of its time, so
-/// polls that run at the item's interval read it at each one. A poller
-/// whose read failed since then drops out of the ranking, so the next one
-/// reads. A machine reads for itself when no poller is left, or a read came
+/// polls that run at the item's interval read it at each one. A machine
+/// reads for itself when no machine polls the item's forge, or a read came
 /// from another release.
 pub fn turn(item: &ItemShare, now: UnixTime) -> Turn {
-    let pollers: Vec<MemberId> = (item.pollers.iter())
-        .filter(|poller| !item.reads.failed.contains(*poller))
-        .cloned()
-        .collect();
-    if item.reads.refused || pollers.is_empty() {
+    if item.reads.refused || item.pollers.is_empty() {
         return Turn::Read;
     }
-    let ranked = ranking(&item.url, &pollers, &item.followers);
+    let ranked = ranking(
+        &item.url,
+        &item.pollers,
+        &item.followers,
+        &item.reads.failed,
+    );
     let base = match &item.reads.latest {
         Some(latest) => latest.received_at + item.interval,
         None => item.wanted_since,
@@ -47,19 +49,23 @@ pub fn turn(item: &ItemShare, now: UnixTime) -> Turn {
     }
 }
 
-/// The order `pollers` take the item at `url` in: those among `followers`
+/// The order `pollers` take the item at `url` in: those whose read
+/// `failed` since the latest whole read last, those among `followers`
 /// first, then by a hash of the URL and the machine that is the same on
-/// every machine and release.
+/// every machine and release. A failed poller still ranks: a machine that
+/// missed another's failure, such as one that joined after it, would wait
+/// on it, so each poller keeps a turn.
 pub fn ranking<'a>(
     url: &str,
     pollers: &'a [MemberId],
     followers: &[MemberId],
+    failed: &BTreeSet<MemberId>,
 ) -> Vec<&'a MemberId> {
     let mut ranked: Vec<&MemberId> = pollers.iter().collect();
     ranked.sort_by_cached_key(|poller| {
-        let follows = followers.contains(poller);
         (
-            !follows,
+            failed.contains(*poller),
+            !followers.contains(poller),
             stable_hash(url, poller.as_str()),
             poller.as_str().to_owned(),
         )
