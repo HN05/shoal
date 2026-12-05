@@ -636,8 +636,10 @@ Close an audit issue when it is fixed, or explain in a comment or with
 ### Finishing
 
 When your work is a PR, run `shoal done` only after it merges and Shoal has
-reported the `ci.yml` run on `main` for its merge. Until then, keep handling its
-reviews, CI results and merge conflicts. You are finished once that run passes.
+reported the first `ci.yml` run on `main` that contains its merge. That run is
+the merge commit's own, unless a newer merge cancelled it as superseded. Until
+then, keep handling its reviews, CI results and merge conflicts. You are
+finished once that run passes.
 
 When it fails, open or join its `main-broken` issue at once, by steps 1 and 2
 under A failed check. Link it with `shoal link issue <n> assigned` and open the
