@@ -1,5 +1,7 @@
 //! Repository selectors and the names and identity a source path or URL
 //! gives a repository.
+pub mod by_origin;
+
 use anyhow::{Context, Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
