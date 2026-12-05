@@ -110,7 +110,8 @@ impl Subvolumes for Btrfs {
         // SAFETY: the arguments are plain integers, valid when zeroed.
         let mut args: ioctl::RootRefArgs = unsafe { std::mem::zeroed() };
         // Kernels before 4.18 lack the ioctl, so their answer is unknown.
-        ioctl::call(&directory, ioctl::GET_SUBVOL_ROOTREF, &mut args).is_err() || args.num_items > 0
+        ioctl::call::<{ ioctl::GET_SUBVOL_ROOTREF }, _>(&directory, &mut args).is_err()
+            || args.num_items > 0
     }
 
     fn create(&self, path: &Path) -> io::Result<()> {
@@ -120,15 +121,14 @@ impl Subvolumes for Btrfs {
             name: [0; 4088],
         };
         ioctl::set_name(&mut args.name, name)?;
-        ioctl::call(&parent, ioctl::SUBVOL_CREATE, &mut args)
+        ioctl::call::<{ ioctl::SUBVOL_CREATE }, _>(&parent, &mut args)
     }
 
     fn snapshot(&self, source: &Path, destination: &Path) -> io::Result<()> {
-        use std::os::{fd::AsRawFd as _, unix::fs::OpenOptionsExt as _};
-        let source = fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-            .open(source)?;
+        use rustix::fs::{Mode, OFlags};
+        use std::os::fd::AsRawFd as _;
+        let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        let source = rustix::fs::open(source, flags, Mode::empty())?;
         let (parent, name) = ioctl::parent_and_name(destination)?;
         let mut args = ioctl::VolArgsV2 {
             fd: i64::from(source.as_raw_fd()),
@@ -138,7 +138,7 @@ impl Subvolumes for Btrfs {
             name: [0; 4040],
         };
         ioctl::set_name(&mut args.name, name)?;
-        ioctl::call(&parent, ioctl::SNAP_CREATE_V2, &mut args)
+        ioctl::call::<{ ioctl::SNAP_CREATE_V2 }, _>(&parent, &mut args)
     }
 
     fn destroy(&self, path: &Path) -> io::Result<()> {
@@ -151,7 +151,7 @@ impl Subvolumes for Btrfs {
             name: [0; 4088],
         };
         ioctl::set_name(&mut args.name, name)?;
-        ioctl::call(&parent, ioctl::SNAP_DESTROY, &mut args)
+        ioctl::call::<{ ioctl::SNAP_DESTROY }, _>(&parent, &mut args)
     }
 }
 
@@ -181,21 +181,17 @@ impl Subvolumes for Btrfs {
 /// The btrfs ioctls, as `linux/btrfs.h` defines them.
 #[cfg(target_os = "linux")]
 mod ioctl {
-    use std::{
-        ffi::OsStr,
-        fs, io,
-        os::{fd::AsRawFd as _, unix::ffi::OsStrExt as _},
-        path::Path,
-    };
+    use rustix::ioctl::{Opcode, Updater, opcode};
+    use std::{ffi::OsStr, fs, io, os::unix::ffi::OsStrExt as _, path::Path};
 
     /// The inode number of every subvolume's root directory.
     pub(super) const FIRST_FREE_OBJECTID: u64 = 256;
     const SUPER_MAGIC: u32 = 0x9123_683e;
-    const MAGIC: u32 = 0x94;
-    pub(super) const SUBVOL_CREATE: libc::Ioctl = libc::_IOW::<VolArgs>(MAGIC, 14);
-    pub(super) const SNAP_DESTROY: libc::Ioctl = libc::_IOW::<VolArgs>(MAGIC, 15);
-    pub(super) const SNAP_CREATE_V2: libc::Ioctl = libc::_IOW::<VolArgsV2>(MAGIC, 23);
-    pub(super) const GET_SUBVOL_ROOTREF: libc::Ioctl = libc::_IOWR::<RootRefArgs>(MAGIC, 61);
+    const MAGIC: u8 = 0x94;
+    pub(super) const SUBVOL_CREATE: Opcode = opcode::write::<VolArgs>(MAGIC, 14);
+    pub(super) const SNAP_DESTROY: Opcode = opcode::write::<VolArgs>(MAGIC, 15);
+    pub(super) const SNAP_CREATE_V2: Opcode = opcode::write::<VolArgsV2>(MAGIC, 23);
+    pub(super) const GET_SUBVOL_ROOTREF: Opcode = opcode::read_write::<RootRefArgs>(MAGIC, 61);
 
     /// `struct btrfs_ioctl_vol_args`.
     #[repr(C)]
@@ -226,16 +222,8 @@ mod ioctl {
 
     /// Whether `path` lies on a btrfs filesystem.
     pub(super) fn on_btrfs(path: &Path) -> bool {
-        let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
-            return false;
-        };
-        // SAFETY: `stat` is a valid, writable statfs for the call to fill.
-        let mut stat: libc::statfs = unsafe { std::mem::zeroed() };
-        // SAFETY: `path` is NUL-terminated and outlives the call.
-        let status = unsafe { libc::statfs(path.as_ptr(), &mut stat) };
         // The field's type differs between targets; the magic fits 32 bits.
-        let magic = stat.f_type as u32;
-        status == 0 && magic == SUPER_MAGIC
+        rustix::fs::statfs(path).is_ok_and(|stat| stat.f_type as u32 == SUPER_MAGIC)
     }
 
     /// The opened parent directory of `path`, on btrfs, and its last
@@ -265,21 +253,15 @@ mod ioctl {
         Ok(())
     }
 
-    /// Run the ioctl `request` with `args` on the directory `directory`.
-    pub(super) fn call<T>(
+    /// Run the ioctl `OPCODE` with `args` on the directory `directory`.
+    pub(super) fn call<const OPCODE: Opcode, T>(
         directory: &fs::File,
-        request: libc::Ioctl,
         args: &mut T,
     ) -> io::Result<()> {
-        // SAFETY: `args` is the structure `request` reads and writes, alive
+        // SAFETY: `args` is the structure `OPCODE` reads and writes, alive
         // for the call.
-        let status =
-            unsafe { libc::ioctl(directory.as_raw_fd(), request, std::ptr::from_mut(args)) };
-        if status == 0 {
-            Ok(())
-        } else {
-            Err(io::Error::last_os_error())
-        }
+        unsafe { rustix::ioctl::ioctl(directory, Updater::<OPCODE, T>::new(args)) }?;
+        Ok(())
     }
 }
 
