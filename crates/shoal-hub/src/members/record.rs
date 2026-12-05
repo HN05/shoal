@@ -186,6 +186,17 @@ pub(crate) fn describe(
     Ok(())
 }
 
+/// The smallest number no member holds.
+pub(crate) fn smallest_free_number(tx: &Connection) -> Result<MemberNumber> {
+    Ok(tx.query_row(
+        "WITH held(number) AS (SELECT number FROM hub_members WHERE number IS NOT NULL)
+        SELECT MIN(n) FROM (SELECT 1 AS n UNION ALL SELECT number+1 FROM held)
+            WHERE n NOT IN (SELECT number FROM held)",
+        [],
+        |row| row.get(0),
+    )?)
+}
+
 /// Have the member `id` give its number up.
 pub(crate) fn release_number(tx: &Write<'_>, id: &MemberId) -> Result<()> {
     tx.execute("UPDATE hub_members SET number=NULL WHERE id=?1", [id])?;
