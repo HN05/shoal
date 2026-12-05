@@ -328,7 +328,11 @@ CREATE TABLE log_block_kinds (
     PRIMARY KEY(block, kind)
 ) WITHOUT ROWID;
 
-CREATE TABLE journal_bounds (space_id TEXT PRIMARY KEY) WITHOUT ROWID;
+CREATE TABLE journal_bounds (
+    space_id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK(kind IN ('agent_state','progress_changed','item_activity')),
+    alerted INTEGER NOT NULL CHECK(alerted IN (0,1))
+) WITHOUT ROWID;
 
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
 

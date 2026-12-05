@@ -50,22 +50,13 @@ pub async fn expire(store: &Store, retention: &dyn Retention) -> Result<()> {
     Ok(())
 }
 
-/// A space whose journal reached the bound for the first time, with the
-/// kind of event it passed it in.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Reached {
-    pub space: SpaceId,
-    pub kind: EventKind,
-}
-
 /// Drop each space's events past the journal's bound, a batch in each
-/// write, and return the spaces that reached it for the first time. Each
-/// pass that drops events logs it.
-pub async fn bound(store: &Store) -> Result<Vec<Reached>> {
+/// write, and return the spaces whose user has not heard yet that they
+/// reached it. Each pass that drops events logs it.
+pub async fn bound(store: &Store) -> Result<Vec<bound::Reached>> {
     let past = store
         .read_log(|db| bound::past_bound(db, bound::BOUND))
         .await?;
-    let mut reached = Vec::new();
     for past in past {
         log!(
             "the journal of {} holds more than {} {} events; dropping the oldest {}",
@@ -74,22 +65,16 @@ pub async fn bound(store: &Store) -> Result<Vec<Reached>> {
             past.kind,
             past.dropped.len()
         );
-        for batch in past.dropped.chunks(journal::BATCH as usize) {
-            let batch = batch.to_vec();
+        for batch in past.batches(journal::BATCH as usize) {
             store.write(move |tx| bound::drop_past(tx, &batch)).await?;
         }
-        let space = past.space.clone();
-        if store
-            .write(move |tx| bound::mark_reached(tx, &space))
-            .await?
-        {
-            reached.push(Reached {
-                space: past.space,
-                kind: past.kind,
-            });
-        }
     }
-    Ok(reached)
+    store.read(bound::unalerted).await
+}
+
+/// Record that the user heard that the space `id` reached the bound.
+pub async fn alerted(store: &Store, id: SpaceId) -> Result<()> {
+    store.write(move |tx| bound::mark_alerted(tx, &id)).await
 }
 
 /// The IDs of the `gone` spaces whose retention after their removal has

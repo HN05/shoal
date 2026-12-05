@@ -31,6 +31,20 @@ pub struct PastBound {
     pub dropped: Vec<Sequence>,
 }
 
+impl PastBound {
+    /// The events in batches of at most `size`, each of which one write
+    /// drops.
+    pub fn batches(self, size: usize) -> Vec<Self> {
+        (self.dropped.chunks(size.max(1)))
+            .map(|chunk| Self {
+                space: self.space.clone(),
+                kind: self.kind,
+                dropped: chunk.to_vec(),
+            })
+            .collect()
+    }
+}
+
 /// Each space's events past `bound`, by kind, read from the log's
 /// headers, and from the bodies of forge activity, which tell an item's
 /// closing, merging and reopening apart. The daemon passes [`BOUND`].
@@ -49,21 +63,48 @@ pub fn past_bound(db: &Connection, bound: i64) -> Result<Vec<PastBound>> {
     Ok(past)
 }
 
-/// Remove `sequences`, a batch of the events [`past_bound`] found.
-pub fn drop_past(tx: &Write<'_>, sequences: &[Sequence]) -> Result<()> {
-    log::remove(tx, sequences)?;
-    pruning::mark_pruned(tx, sequences.iter().copied().max())?;
+/// A space whose journal reached the bound, with the kind of event it
+/// passed it in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reached {
+    pub space: SpaceId,
+    pub kind: EventKind,
+}
+
+/// Remove the events of `past`, a batch of those [`past_bound`] found, and
+/// record that its space reached the bound, unless it had, in the same
+/// write: the user then hears of it even when the daemon stops before it
+/// alerts them.
+pub fn drop_past(tx: &Write<'_>, past: &PastBound) -> Result<()> {
+    log::remove(tx, &past.dropped)?;
+    pruning::mark_pruned(tx, past.dropped.iter().copied().max())?;
+    tx.execute(
+        "INSERT OR IGNORE INTO journal_bounds(space_id,kind,alerted) VALUES (?1,?2,0)",
+        params![past.space, past.kind],
+    )?;
     Ok(())
 }
 
-/// Record that the space `id` reached the bound; whether it had not before,
-/// so that the user hears of it once.
-pub fn mark_reached(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
-    let inserted = tx.execute(
-        "INSERT OR IGNORE INTO journal_bounds(space_id) VALUES (?1)",
+/// The spaces that reached the bound whose user has not heard of it yet.
+pub fn unalerted(db: &Connection) -> Result<Vec<Reached>> {
+    let mut statement =
+        db.prepare("SELECT space_id,kind FROM journal_bounds WHERE alerted=0 ORDER BY space_id")?;
+    let rows = statement.query_map([], |row| {
+        Ok(Reached {
+            space: row.get(0)?,
+            kind: row.get(1)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Record that the user heard that the space `id` reached the bound.
+pub fn mark_alerted(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    tx.execute(
+        "UPDATE journal_bounds SET alerted=1 WHERE space_id=?1",
         [id],
     )?;
-    Ok(inserted > 0)
+    Ok(())
 }
 
 /// Forget that the space `id` reached the bound, as its events go.

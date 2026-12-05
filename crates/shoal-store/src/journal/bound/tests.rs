@@ -71,7 +71,7 @@ fn a_space_past_the_bound_drops_its_oldest_events_of_that_kind() -> Result<()> {
             dropped: turns[..2].to_vec(),
         }]
     );
-    drop_past(db, &past[0].dropped)?;
+    drop_past(db, &past[0])?;
     let kinds = journal::kinds(db, &"busy".into())?;
     assert_eq!(kinds.len(), 4, "{kinds:?}");
     let pruned: i64 = db.query_row("SELECT id FROM journal_pruned", [], |row| row.get(0))?;
@@ -101,13 +101,37 @@ fn an_item_s_closing_merging_and_reopening_stay_past_the_bound() -> Result<()> {
 }
 
 #[test]
-fn a_space_reaches_the_bound_once_until_its_events_go() -> Result<()> {
+fn a_space_that_reaches_the_bound_waits_for_its_alert_once() -> Result<()> {
     let mut db = migrated()?;
     let db = &write(&mut db)?;
-    let busy = SpaceId::from("busy");
-    assert!(mark_reached(db, &busy)?);
-    assert!(!mark_reached(db, &busy)?);
-    forget_reached(db, &busy)?;
-    assert!(mark_reached(db, &busy)?);
+    journal::clear(db)?;
+    let now = UnixTime::now();
+    for _ in 0..KEPT + 2 {
+        journaled(db, "busy", turn(), now)?;
+    }
+    let past = past_bound(db, KEPT)?;
+    let reached = Reached {
+        space: "busy".into(),
+        kind: EventKind::AgentState,
+    };
+
+    // The write that drops events records the space, before any alert.
+    let [first, second] = &past[0].clone().batches(1)[..] else {
+        anyhow::bail!("two events past the bound: {past:?}");
+    };
+    drop_past(db, first)?;
+    assert_eq!(unalerted(db)?, std::slice::from_ref(&reached));
+    mark_alerted(db, &reached.space)?;
+    drop_past(db, second)?;
+    assert_eq!(unalerted(db)?, []);
+
+    // Once its events go, a space reaching the bound again is new.
+    forget_reached(db, &reached.space)?;
+    for _ in 0..KEPT + 1 {
+        journaled(db, "busy", turn(), now)?;
+    }
+    let past = past_bound(db, KEPT)?;
+    drop_past(db, &past[0])?;
+    assert_eq!(unalerted(db)?, [reached]);
     Ok(())
 }

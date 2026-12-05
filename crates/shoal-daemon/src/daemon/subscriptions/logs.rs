@@ -134,14 +134,16 @@ impl Manager {
     pub(crate) async fn expire_events(&self) -> Result<()> {
         retention::expire(&self.store, self).await?;
         for reached in retention::bound(&self.store).await? {
+            let space = reached.space.clone();
             self.alert_bound(reached).await?;
+            retention::alerted(&self.store, space).await?;
         }
         Ok(())
     }
 
     /// Tell the user that the journal of a space reached its bound, which
     /// normal use never does.
-    async fn alert_bound(&self, reached: retention::Reached) -> Result<()> {
+    async fn alert_bound(&self, reached: shoal_store::journal::bound::Reached) -> Result<()> {
         let kind = AlertKind::JournalBounded;
         let message = format!(
             "The log of this space holds more than {} {} events, which normal use never \
