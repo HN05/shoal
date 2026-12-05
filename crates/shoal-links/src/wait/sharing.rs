@@ -2,6 +2,8 @@
 //! [shared polls](../../../../docs/design/links.md#shared-polls) describes:
 //! what it announces, which items it reads in a background poll, and the
 //! reads it shares and makes for the other machines.
+use std::collections::HashMap;
+
 use futures_util::{StreamExt, stream};
 use shoal_forge::{transport::limits::rate_limited, updates::Snapshot};
 use shoal_forge_types::items::reference::ItemRef;
@@ -30,9 +32,11 @@ const READ_FOR_OTHERS_AT_ONCE: usize = 4;
 #[derive(Default)]
 pub struct Turns {
     pub read: Vec<Lookup>,
-    /// Each taken read's item URL, snapshot and when the read began, as
-    /// far as this machine's clock can tell.
-    pub taken: Vec<(String, Snapshot, UnixTime)>,
+    /// The observation of each read it takes.
+    pub taken: Vec<(String, Snapshot)>,
+    /// When each taken read began by this machine's clock, by its item's
+    /// URL.
+    pub began: HashMap<String, UnixTime>,
 }
 
 impl Links {
@@ -60,10 +64,10 @@ impl Links {
             match item.map(|item| turn(&item, now)) {
                 None | Some(Turn::Read) => turns.read.push(lookup),
                 Some(Turn::Take(latest)) => match taken_snapshot(latest) {
-                    Some((snapshot, read_at)) => {
-                        turns
-                            .taken
-                            .push((lookup.item.to_string(), snapshot, read_at));
+                    Some((snapshot, began)) => {
+                        let url = lookup.item.to_string();
+                        turns.began.insert(url.clone(), began);
+                        turns.taken.push((url, snapshot));
                     }
                     None => turns.read.push(lookup),
                 },

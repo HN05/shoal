@@ -163,16 +163,14 @@ impl Links {
             Ok(activity) => (activity, Ok(())),
             Err(error) => (Vec::new(), Err(error)),
         };
-        let taken = (turns.taken.iter())
-            .map(|(url, _, began)| (url.clone(), *began))
-            .collect();
-        activity.extend((turns.taken.into_iter()).map(|(url, snapshot, _)| (url, snapshot)));
+        activity.extend(turns.taken);
         if !activity.is_empty() {
             let recorded = self.record_background_activity(daemon, &space.id, activity.clone());
             self.follow_up(daemon, recorded.await?).await;
             observations.splice(0..0, activity);
         }
-        (self.queue_polled_updates(daemon, &space.id, observations, lookups.start, taken)).await?;
+        let start = lookups.start;
+        (self.queue_polled_updates(daemon, &space.id, observations, start, turns.began)).await?;
         looked_up
     }
 
