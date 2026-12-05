@@ -170,7 +170,7 @@ impl Agents {
             Ok(Delivery::Sent) => Ok(Requested::Answers(answer)),
             // The restart waits to begin again, and the request with it.
             Ok(Delivery::Reconnected) => {
-                self.reset_undelivered(id).await;
+                self.reset_undelivered(id, generation).await;
                 Ok(Requested::Answers(answer))
             }
             Err(error) => {
@@ -326,24 +326,46 @@ impl Agents {
         }
     }
 
-    /// Let the restart the daemon recorded and began for the agent of `id`
-    /// in the space `space` begin again, as its wrapper reattached still
-    /// running the agent, without the stop the previous daemon sent. Under
-    /// the space's decision claim, so no request decides on the space's
-    /// restarts meanwhile.
-    pub async fn restart_undelivered(&self, space: &SpaceId, id: &ExecutionId) {
+    /// The generation of the restart under way of the agent of `id`, which
+    /// a wrapper that reattaches reads before its connection is published,
+    /// so its reset leaves a restart begun on that connection alone. One
+    /// the store cannot read is logged, and reads as none.
+    pub async fn restart_generation(&self, id: &ExecutionId) -> Option<OperationId> {
+        let execution = id.to_owned();
+        let read = (self.store)
+            .read(move |db| record::under_way_generation(db, &execution))
+            .await;
+        read.unwrap_or_else(|error| {
+            log!("restart of execution {id} unreadable: {error:#}");
+            None
+        })
+    }
+
+    /// Let the restart of `generation`, which the daemon recorded and began
+    /// for the agent of `id` in the space `space`, begin again, as its
+    /// wrapper reattached still running the agent, without the stop the
+    /// previous connection was sent. Under the space's decision claim, so no
+    /// request decides on the space's restarts meanwhile.
+    pub async fn restart_undelivered(
+        &self,
+        space: &SpaceId,
+        id: &ExecutionId,
+        generation: Option<OperationId>,
+    ) {
+        let Some(generation) = generation else {
+            return;
+        };
         match self.claim_restart_decision(space).await {
-            Ok(_deciding) => self.reset_undelivered(id).await,
+            Ok(_deciding) => self.reset_undelivered(id, generation).await,
             Err(error) => log!("undelivered restart of execution {id} not reset: {error:#}"),
         }
     }
 
     /// [`Self::restart_undelivered`] for a caller that holds the space's
     /// decision claim.
-    async fn reset_undelivered(&self, id: &ExecutionId) {
-        let execution = id.to_owned();
+    async fn reset_undelivered(&self, id: &ExecutionId, generation: OperationId) {
         let reset = (self.store)
-            .write(move |tx| record::undelivered(tx, &execution))
+            .write(move |tx| record::undelivered(tx, generation))
             .await;
         match reset {
             Ok(follow_ups) => self.follow_up(follow_ups),

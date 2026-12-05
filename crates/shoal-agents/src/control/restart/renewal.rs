@@ -44,13 +44,13 @@ impl Agents {
             Ok(gate) => gate,
             Err(error) => return self.fail_renewal(execution, format!("{error:#}")).await,
         };
-        if !self.follow_start(execution, &entry).await {
-            return;
-        }
-        let admitted = self.admit_stopped_restore(space, execution, entry).await;
+        let renewed = execution.to_owned();
+        let starts = move |tx: &Write<'_>, entry: &QueueEntryId| record_start(tx, &renewed, entry);
+        let admitted = (self.admit_stopped_restore(space, execution, entry, starts)).await;
         drop(gate);
         let started = match admitted {
             Ok(start) => self.spawn_restore(daemon, &start).await,
+            Err(error) if error.downcast_ref::<NotStarted>().is_some() => return,
             Err(error) => Err(error),
         };
         if let Err(error) = started {
@@ -68,32 +68,6 @@ impl Agents {
         self.fail_queue_entry(daemon, &start.id, &format!("{error:#}"))
             .await?;
         Err(error)
-    }
-
-    /// Record that the queue entry `entry` starts the new wrapper of the
-    /// agent that ran as `execution`; false when its restart was cancelled
-    /// or another entry starts it, or its record cannot be written, which
-    /// ends it.
-    async fn follow_start(&self, execution: &ExecutionId, entry: &QueueEntryId) -> bool {
-        let (id, started_by) = (execution.to_owned(), entry.to_owned());
-        let followed = (self.store)
-            .write(move |tx| {
-                let follow_ups = record::step(tx, &id, &Event::Starts(&started_by))?;
-                let renewal = renewal_of(tx, &id)?;
-                let ours = renewal.is_some_and(|renewal| renewal.entry == Some(started_by));
-                Ok((ours, follow_ups))
-            })
-            .await;
-        match followed {
-            Ok((followed, follow_ups)) => {
-                self.follow_up(follow_ups);
-                followed
-            }
-            Err(error) => {
-                self.fail_renewal(execution, format!("{error:#}")).await;
-                false
-            }
-        }
     }
 
     /// Start the new wrapper of each restart whose agent's wrapper finished
@@ -217,6 +191,36 @@ fn end_renewals(
         Ok(crate::follow_ups::FollowUps::and(follow_ups, failed))
     })
 }
+
+/// Record that the queue entry `entry` starts the new wrapper of the
+/// agent that ran as `execution`, in the transaction that queues it.
+/// Refuses it with [`NotStarted`] when the restart was cancelled or another
+/// entry starts it, so the queue holds no start for it.
+fn record_start(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    entry: &QueueEntryId,
+) -> Result<crate::follow_ups::FollowUps> {
+    let follow_ups = record::step(tx, execution, &Event::Starts(entry))?;
+    let renewal = renewal_of(tx, execution)?;
+    if !renewal.is_some_and(|renewal| renewal.entry.as_ref() == Some(entry)) {
+        return Err(NotStarted.into());
+    }
+    Ok(follow_ups)
+}
+
+/// A restart in a new wrapper that a stop cancelled, or that another
+/// entry starts already.
+#[derive(Debug)]
+struct NotStarted;
+
+impl std::fmt::Display for NotStarted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the restart was cancelled, or another start carries it on")
+    }
+}
+
+impl std::error::Error for NotStarted {}
 
 /// The restart in a new wrapper of the agent that ran as `execution`.
 fn renewal_of(db: &rusqlite::Connection, execution: &ExecutionId) -> Result<Option<Renewal>> {

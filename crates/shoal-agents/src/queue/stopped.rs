@@ -518,12 +518,16 @@ impl Agents {
     /// Record the restore of the agent stopped as `execution` in `workspace`
     /// as the admitted entry `id`, so it starts at once in the slot the
     /// agent kept while its record waits, and return its start, where the
-    /// agent ran. Requires the queue gate.
+    /// agent ran. `starts` records what the entry starts in the same
+    /// transaction, and its error refuses the entry. Requires the queue gate.
     pub async fn admit_stopped_restore(
         &self,
         space: &Space,
         execution: &ExecutionId,
         id: QueueEntryId,
+        starts: impl FnOnce(&Write<'_>, &QueueEntryId) -> Result<crate::follow_ups::FollowUps>
+        + Send
+        + 'static,
     ) -> Result<Start> {
         let query = execution.clone();
         let record = (self.store.read(move |db| saved_record(db, &query)).await?)
@@ -539,7 +543,13 @@ impl Agents {
             name: space.name.clone(),
             env,
         };
-        self.store.write(move |tx| insert(tx, &restore)).await?;
+        let follow_ups = (self.store)
+            .write(move |tx| {
+                insert(tx, &restore)?;
+                starts(tx, &restore.id)
+            })
+            .await?;
+        self.follow_up(follow_ups);
         Ok(start)
     }
 

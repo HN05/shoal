@@ -827,3 +827,44 @@ async fn a_request_between_wrappers_is_kept_for_the_agent_the_new_one_runs() {
     }
     newer.abort();
 }
+
+/// The new wrapper's queue entry and the restart's record of it are written
+/// in one transaction: a start the record refuses, as another start
+/// carries the restart on, queues nothing.
+#[tokio::test]
+async fn a_new_wrapper_is_queued_only_with_the_start_its_restart_records() {
+    let fixture = Arc::new(Fixture::new().await);
+    let daemon = &*fixture.daemon;
+    let workspace = workspace(&fixture).await;
+    let space = fixture.space(&workspace.id);
+    let first = (fixture.agents)
+        .begin_execution(
+            daemon,
+            workspace.id.as_str(),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    let id = first.plan.id.clone();
+    let _restarting = hand_over(&fixture, &workspace, &first).await;
+    let (execution, other) = (
+        id.clone(),
+        shoal_ids::queue_entry_ids::QueueEntryId::generate(),
+    );
+    let _ = (fixture.agents.store)
+        .write(move |tx| {
+            let starts = crate::restarts::decide::Event::Starts(&other);
+            crate::restarts::record::step(tx, &execution, &starts)
+        })
+        .await
+        .unwrap();
+
+    (fixture
+        .agents
+        .restart_in_new_wrapper(daemon, &space, &id, true))
+    .await;
+    assert_eq!(restores_of(&fixture, id.as_str()).await, 0);
+    assert!(fixture.agents.restart_continues_elsewhere(&id).await);
+}

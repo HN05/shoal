@@ -1354,8 +1354,9 @@ async fn a_deferred_restart_whose_stop_never_arrived_waits_to_begin_again() {
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
 
+    let begun = fixture.agents.restart_generation(&execution.plan.id).await;
     (fixture.agents)
-        .restart_undelivered(&workspace.id, &execution.plan.id)
+        .restart_undelivered(&workspace.id, &execution.plan.id, begun)
         .await;
     assert!(!acting.await.unwrap());
     assert!(!recorded(&fixture).await[0].begun);
@@ -1591,7 +1592,11 @@ async fn a_restart_stop_never_reaches_a_wrapper_that_reconnected() {
         crate::control::restart::Delivery::Reconnected
     );
     assert!(!*stop.borrow());
-    fixture.agents.restart_undelivered(&workspace.id, &id).await;
+    let begun = fixture.agents.restart_generation(&id).await;
+    fixture
+        .agents
+        .restart_undelivered(&workspace.id, &id, begun)
+        .await;
     assert!(!recorded(&fixture).await[0].begun);
 }
 
@@ -1605,9 +1610,11 @@ async fn an_undelivered_reset_waits_for_the_decision_on_the_space() {
     let deciding = (fixture.agents.claim_restart_decision(&workspace.id))
         .await
         .unwrap();
-    let resetting = fixture
-        .agents
-        .restart_undelivered(&workspace.id, &execution.plan.id);
+    let resetting = (fixture.agents).restart_undelivered(
+        &workspace.id,
+        &execution.plan.id,
+        Some(begin_space_restart(&fixture, &workspace.id, &execution.plan.id).await),
+    );
     tokio::pin!(resetting);
     tokio::select! {
         () = &mut resetting => panic!("reset while a decision claimed the space"),
@@ -1615,4 +1622,44 @@ async fn an_undelivered_reset_waits_for_the_decision_on_the_space() {
     }
     deciding.release().await.unwrap();
     resetting.await;
+}
+
+/// Record a begun restart of the agent that runs as `execution` in the
+/// space `space`, returning its generation.
+async fn begin_space_restart(
+    fixture: &Fixture,
+    space: &shoal_ids::space_ids::SpaceId,
+    execution: &ExecutionId,
+) -> shoal_store::operations::OperationId {
+    let restart = Recorded {
+        space_id: space.clone(),
+        execution: execution.clone(),
+        restart: AgentRestart::default(),
+        asked_by: None,
+        begun: false,
+    };
+    (fixture.agents.store)
+        .write(move |tx| begin_recorded(tx, &restart, None))
+        .await
+        .unwrap()
+}
+
+/// A reattached wrapper's reset leaves a restart that began after the
+/// wrapper reattached, on its new connection, alone.
+#[tokio::test]
+async fn an_undelivered_reset_leaves_a_restart_begun_since_alone() {
+    let fixture = Arc::new(Fixture::new().await);
+    let (workspace, execution) = working(&fixture).await;
+    let id = &execution.plan.id;
+    let earlier = begin_space_restart(&fixture, &workspace.id, id).await;
+    let _ = (fixture.agents.store)
+        .write(move |tx| record::fail(tx, earlier, "ended"))
+        .await
+        .unwrap();
+    let _begun = begin_space_restart(&fixture, &workspace.id, id).await;
+
+    (fixture.agents)
+        .restart_undelivered(&workspace.id, id, Some(earlier))
+        .await;
+    assert!(recorded(&fixture).await[0].begun);
 }

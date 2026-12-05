@@ -567,11 +567,23 @@ pub fn settle(
     Ok(Some((restart.record.restart.into(), follow_ups)))
 }
 
-/// Let the restart begun for the agent that runs as `execution` begin
-/// again, as its wrapper still runs the agent it never stopped, and end
-/// one whose agent it resumed already.
-pub fn undelivered(db: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
-    change_of_execution(db, execution, &Event::Undelivered)
+/// Let the restart of `generation` begin again, as the agent's wrapper
+/// still runs the agent it never stopped, or end it once it resumed the
+/// agent already. A restart begun since stays.
+pub fn undelivered(db: &Write<'_>, generation: OperationId) -> Result<FollowUps> {
+    match of_generation(db, generation)? {
+        Some(restart) => change(db, &restart, &Event::Undelivered),
+        None => Ok(FollowUps::default()),
+    }
+}
+
+/// The generation of the restart under way of the agent that runs as
+/// `execution`, if any.
+pub fn under_way_generation(
+    db: &Connection,
+    execution: &ExecutionId,
+) -> Result<Option<OperationId>> {
+    Ok(under_way_of(db, execution)?.map(|restart| restart.id))
 }
 
 /// End the restart under way of the agent that ran as `execution`, whose

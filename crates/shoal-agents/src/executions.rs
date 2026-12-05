@@ -1025,6 +1025,9 @@ impl Agents {
                 narrowing,
                 new_session: false,
             };
+            // Before the agent is tracked, which lets a request stop it on
+            // this connection for a restart the reset must leave alone.
+            let begun = self.restart_generation(&request.execution).await;
             self.track_agent(
                 daemon,
                 &request.execution,
@@ -1040,7 +1043,9 @@ impl Agents {
                     let protection = Protection::awaited(waiting);
                     (self.await_agent_restore(&request.execution, protection)).await
                 }
-                None => (self.restart_undelivered(&space.id, &request.execution)).await,
+                None => {
+                    (self.restart_undelivered(&space.id, &request.execution, begun)).await;
+                }
             }
         }
         // The previous daemon asked it to stop, which its wrapper may not
