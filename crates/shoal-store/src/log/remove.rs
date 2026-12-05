@@ -33,35 +33,26 @@ pub fn remove_stream(
     until: Option<UnixTime>,
     limit: u32,
 ) -> Result<Option<Sequence>> {
-    let until = until.unwrap_or(UnixTime::from_seconds(i64::MAX));
-    let rows: Vec<Sequence> = {
-        let mut statement = tx.prepare_cached(
-            "SELECT sequence FROM log WHERE space IS ?1 AND class=?2 AND at<?3
-                ORDER BY sequence LIMIT ?4",
-        )?;
-        let rows = statement.query_map(params![space, class, until, limit], |row| row.get(0))?;
-        rows.collect::<rusqlite::Result<_>>()?
+    let stream = Stream {
+        space,
+        class,
+        until: until.unwrap_or(UnixTime::from_seconds(i64::MAX)),
+        limit,
     };
-    let mut last = rows.iter().copied().max();
-    for &sequence in &rows {
-        delete_row(tx, sequence)?;
-    }
-    let ids: Vec<i64> = {
-        let mut statement = tx.prepare_cached(
-            "SELECT id FROM log_blocks WHERE space IS ?1 AND class=?2 AND first_at<?3
-                ORDER BY first_sequence LIMIT ?4",
-        )?;
-        let ids = statement.query_map(params![space, class, until, limit], |row| row.get(0))?;
-        ids.collect::<rusqlite::Result<_>>()?
-    };
-    for id in ids {
-        let block = blocks::load(tx, id)?;
-        let (gone, kept): (Vec<Packed>, Vec<Packed>) =
-            (block.unpack(tx)?.into_iter()).partition(|entry| entry.at < until);
-        last = last.max(gone.iter().map(|entry| entry.sequence).max());
-        blocks::rewrite(tx, &block, &kept)?;
-    }
+    let removal = Removal::of_stream(tx, &stream)?;
+    let last = removal.last();
+    removal.apply(tx)?;
     Ok(last)
+}
+
+/// The entries a batch of [`remove_stream`] takes: those of `class` of the
+/// space `space` appended before `until`, at most `limit` rows and `limit`
+/// blocks of them.
+struct Stream<'a> {
+    space: Option<&'a SpaceId>,
+    class: EntryClass,
+    until: UnixTime,
+    limit: u32,
 }
 
 /// What removing some entries changes, read before anything changes.
@@ -70,6 +61,8 @@ struct Removal {
     rows: Vec<Sequence>,
     /// Each block that loses entries, with those it keeps.
     blocks: Vec<(Block, Vec<Packed>)>,
+    /// The last entry it removes from a block.
+    last_in_blocks: Option<Sequence>,
 }
 
 impl Removal {
@@ -88,12 +81,61 @@ impl Removal {
         }
         let removed: BTreeSet<Sequence> = sequences.iter().copied().collect();
         let mut blocks = Vec::new();
+        let mut last_in_blocks = None;
         for block in covering.into_values() {
-            if let Some(kept) = kept(block.unpack(db)?, &removed) {
+            let held = block.unpack(db)?;
+            let lost = (held.iter().map(|entry| entry.sequence)).filter(|s| removed.contains(s));
+            last_in_blocks = last_in_blocks.max(lost.max());
+            if let Some(kept) = kept(held, &removed) {
                 blocks.push((block, kept));
             }
         }
-        Ok(Self { rows, blocks })
+        Ok(Self {
+            rows,
+            blocks,
+            last_in_blocks,
+        })
+    }
+
+    /// What removing a batch of `stream`'s entries changes in `db`.
+    fn of_stream(db: &Connection, stream: &Stream<'_>) -> Result<Self> {
+        let selected = params![stream.space, stream.class, stream.until, stream.limit];
+        let rows: Vec<Sequence> = {
+            let mut statement = db.prepare_cached(
+                "SELECT sequence FROM log WHERE space IS ?1 AND class=?2 AND at<?3
+                    ORDER BY sequence LIMIT ?4",
+            )?;
+            let rows = statement.query_map(selected, |row| row.get(0))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let ids: Vec<i64> = {
+            let mut statement = db.prepare_cached(
+                "SELECT id FROM log_blocks WHERE space IS ?1 AND class=?2 AND first_at<?3
+                    ORDER BY first_sequence LIMIT ?4",
+            )?;
+            let ids = statement.query_map(selected, |row| row.get(0))?;
+            ids.collect::<rusqlite::Result<_>>()?
+        };
+        let mut blocks = Vec::new();
+        let mut last_in_blocks = None;
+        for id in ids {
+            let block = blocks::load(db, id)?;
+            let (gone, kept): (Vec<Packed>, Vec<Packed>) =
+                (block.unpack(db)?.into_iter()).partition(|entry| entry.at < stream.until);
+            last_in_blocks = last_in_blocks.max(gone.iter().map(|entry| entry.sequence).max());
+            blocks.push((block, kept));
+        }
+        Ok(Self {
+            rows,
+            blocks,
+            last_in_blocks,
+        })
+    }
+
+    /// The last entry the removal takes, in a row or a block; none when it
+    /// takes none.
+    fn last(&self) -> Option<Sequence> {
+        self.rows.iter().copied().max().max(self.last_in_blocks)
     }
 
     fn apply(self, tx: &Write<'_>) -> Result<()> {
