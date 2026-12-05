@@ -18,7 +18,7 @@ use super::{
     UpdatesExt,
     branch_report::{BranchReport, branch_conflicts, branch_report, watches_branch},
     delivery::receiving,
-    followed::{activity_to_come, observed_item, recorded_activity},
+    followed::{Follower, followed_activity, recorded_activity},
     framing::own_batch,
     reads::Lookup,
     starts::PollStart,
@@ -98,7 +98,7 @@ impl Links {
         }
         drop(guard);
         let start = self.poll_start();
-        let items = self.items_to_look_up(&space, items).await?;
+        let items = (self.items_to_look_up(&space, items, Follower::Watch)).await?;
         let items = self.item_activity(items, selection).await;
         let mut observations = Vec::new();
         if let Some(branch) = branch {
@@ -175,21 +175,21 @@ impl Links {
     /// space's watch recorded of it: a merged PR has none, and once the
     /// space's assignment is done neither has an item seen closed nor a run
     /// seen finished, so a forge that cannot be reached fails no poll for
-    /// them, once [`activity_to_come`] says the background poll saw that
-    /// too.
+    /// them. Which record says so is `follower`'s.
     pub async fn items_to_look_up(
         &self,
         space: &LinkSpace,
         items: Vec<ItemRef>,
+        follower: Follower,
     ) -> Result<Vec<Lookup>> {
         let (id, done) = (space.id.to_owned(), space.done());
         self.store
             .read(move |db| {
                 let mut open = Vec::new();
                 for item in items {
-                    let known = recorded_activity(db, &id, item.url())?;
-                    let baseline = observed_item(db, &id, item.url())?;
-                    if activity_to_come(known.as_ref(), baseline.as_ref(), done) {
+                    let followed = followed_activity(db, follower, &id, item.url())?;
+                    if !followed.is_some_and(|followed| followed.activity_ended(done)) {
+                        let known = recorded_activity(db, &id, item.url())?;
                         open.push(Lookup { item, known });
                     }
                 }

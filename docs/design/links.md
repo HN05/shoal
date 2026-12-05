@@ -176,9 +176,9 @@ The poll keeps an activity snapshot of each item. It appends an
 conflict, closure, merge, reopening or lookup failure. Watch acknowledgements
 do not affect this stream.
 
-The first observation sets the baseline, counting from what the space's watch
-read when it linked the item. A PR that merges or closes before the first
-background poll thus still appends its event and
+The watch's read of a newly linked item sets the baseline, or else the first
+observation does. A PR that merges or closes before the first background poll
+thus still appends its event and
 [tells the coordinator](spaces.md#activity-of-the-spaces-below).
 
 The same poll queues each change on the space's watch cursor and wakes a
@@ -200,8 +200,8 @@ checks the watch set again, so a cancelled watch cannot recreate its cursor.
 
 A merged PR is not looked up again, nor a closed item once the assignment is
 done. An unreachable forge thus cannot fail or wake the wait of a finished
-workspace. A watch that sees the end first does not stop the lookups until the
-background poll has seen it too, since that poll records the end.
+workspace. Each poll decides this by its own record: the background poll goes
+on after a watch saw the end, since it records the end.
 
 ## Open items
 

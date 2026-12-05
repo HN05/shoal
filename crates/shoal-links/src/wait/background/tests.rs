@@ -21,7 +21,8 @@ async fn last_read_of(relation: Relation, agents: &OwnAgents, reads: Vec<Snapsho
     last_read_after(relation, agents, None, reads).await
 }
 
-/// [`last_read_of`], once the workspace's watch read the PR as `linked`.
+/// [`last_read_of`], once the workspace's watch started from the PR read as
+/// `linked`.
 async fn last_read_after(
     relation: Relation,
     agents: &OwnAgents,
@@ -42,9 +43,7 @@ async fn last_read_after(
         seeds::ready_workspace(tx, "repo", id.as_str(), "fix")?;
         links.record(tx, &id, relation, LinkKind::Pr, PR, Some("Fix"))?;
         if let Some(linked) = linked {
-            let mut record = shoal_forge::updates::WatchRecord::default();
-            record.snapshot = linked;
-            crate::wait::cursor::save_cursor_record(tx, &id, PR, &record)?;
+            start_baseline(tx, &id, PR, &linked)?;
         }
         let mut follow_ups = FollowUps::default();
         for read in reads {
@@ -143,7 +142,7 @@ async fn an_assigned_pr_closing_in_a_space_with_its_own_agent_tells_its_coordina
 }
 
 #[tokio::test]
-async fn a_merge_before_the_first_background_read_counts_from_the_watchs_link() {
+async fn a_merge_before_the_first_background_read_counts_from_the_watchs_start() {
     let agents = OwnAgents::new([fix()], []);
     let merged = pr().with_state(Some(SnapshotState::Merged));
     let follow_ups = last_read_after(Relation::Assigned, &agents, Some(pr()), vec![merged]).await;

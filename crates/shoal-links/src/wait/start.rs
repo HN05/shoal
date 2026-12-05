@@ -168,6 +168,7 @@ fn start_followed(
             record.own_change_running(starting.read_at);
         }
         let replayed = (record.pending.iter()).any(|update| update.kind == UpdateKind::Merged);
+        super::background::start_baseline(tx, id, &url, &snapshot)?;
         record.start_from(snapshot, &url, starting.read_at);
         if let Some(target) = starting.merges.as_ref().filter(|_| !replayed) {
             follow_reported_merge(tx, id, &url, &mut record, target, UnixTime::now())?;

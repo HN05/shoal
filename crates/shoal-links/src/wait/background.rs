@@ -26,8 +26,7 @@ use super::{
     activity::{Delivery, Polled},
     branch_report::{BranchReport, branch_report},
     conflict_cancels::Conflict,
-    cursor::cursor_record,
-    followed::{followed_items, observed_item, opened_open_prs},
+    followed::{Follower, followed_items, observed_item, opened_open_prs},
     merge_lookups::{MergeTarget, follow_merge, followed_pr},
     pr_ends::PrEnd,
     reads::Lookup,
@@ -103,7 +102,7 @@ impl Links {
         }
         let start = self.poll_start();
         let report = branch_report(&items);
-        let mut items = self.items_to_look_up(space, items).await?;
+        let mut items = (self.items_to_look_up(space, items, Follower::Background)).await?;
         items.extend(opened.into_iter().map(Lookup::from));
         let activity = (self.item_activity(items, &Selection::default())).await;
         let mut observations = Vec::new();
@@ -245,10 +244,8 @@ struct Observed<'a> {
 }
 
 /// Record `observed` on the space `id`'s baseline, adding what changed
-/// since the last read to `seen`. Without a baseline, the change counts
-/// from what the space's watch read when it linked the item, so an end
-/// before the first background read is seen; without either, the first
-/// read establishes the baseline.
+/// since the last read to `seen`. The first read establishes the baseline,
+/// unless [`start_baseline`] did when the space's watch started.
 fn record_baseline_item(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -257,10 +254,7 @@ fn record_baseline_item(
     seen: &mut Seen,
 ) -> Result<()> {
     let (url, mut snapshot) = (observed.url, observed.snapshot);
-    let previous = match observed_item(tx, id, url)? {
-        Some(previous) => Some(previous),
-        None => linked_read(tx, id, url)?,
-    };
+    let previous = observed_item(tx, id, url)?;
     if previous.is_none() && snapshot.unread() {
         return Ok(());
     }
@@ -292,13 +286,6 @@ fn record_baseline_item(
     save_observation(tx, id, url, &snapshot)
 }
 
-/// What the watch of the space `id` has read of the item at `url`, once it
-/// has.
-fn linked_read(db: &Connection, id: &SpaceId, url: &str) -> Result<Option<Snapshot>> {
-    let record = cursor_record(db, id, url)?.filter(|record| record.has_read());
-    Ok(record.map(|record| record.snapshot))
-}
-
 /// The conflict of the PR at `url` at the head `snapshot` shows, when the
 /// space `id` is assigned the PR or opened it, and so owns it.
 fn owned_conflict(
@@ -324,6 +311,19 @@ fn owned_conflict(
 /// a space without one has no setup to wait for.
 fn is_ready(space: &Space) -> bool {
     (space.worktree()).is_none_or(|worktree| worktree.state == WorkspaceState::Ready)
+}
+
+/// Establish the background baseline of the item at `url` for the space
+/// `id` from `snapshot`, which its watch read as it started, unless a poll
+/// already did: an end between the link and the first background read is
+/// then a change the baseline sees.
+pub fn start_baseline(db: &Write<'_>, id: &SpaceId, url: &str, snapshot: &Snapshot) -> Result<()> {
+    if snapshot.unread() || observed_item(db, id, url)?.is_some() {
+        return Ok(());
+    }
+    let mut snapshot = snapshot.clone();
+    snapshot.normalize(&Snapshot::default(), UnixTime::now());
+    save_observation(db, id, url, &snapshot)
 }
 
 /// Store `snapshot` as the background poll's observation of the item at
