@@ -540,15 +540,15 @@ async fn a_forced_absorb_leaves_a_detached_workspaces_commits_to_its_removal() {
 }
 
 #[tokio::test]
-async fn the_chats_in_the_absorbed_worktree_go_with_the_spaces_below_them() {
+async fn a_reader_of_the_absorbed_worktree_stays_and_stops_reading_it() {
     let Tree {
         _temp,
         manager,
         worker,
         ..
     } = tree().await;
-    let in_worktree = manager
-        .start_chat_in_workspace(
+    let reader = manager
+        .start_reader(
             &SpaceSelector::id(&worker.id),
             "reader".into(),
             "claude".into(),
@@ -556,22 +556,7 @@ async fn the_chats_in_the_absorbed_worktree_go_with_the_spaces_below_them() {
         )
         .await
         .unwrap();
-    let repo = manager
-        .repositories
-        .repository(worker.repository_id())
-        .await
-        .unwrap();
-    let below = chat(
-        &manager,
-        "helper",
-        "chat",
-        Some(&repo),
-        Some(&in_worktree.id),
-    )
-    .await;
-    for space in [&worker.id, &in_worktree.id, &below.id] {
-        done(&manager, space).await;
-    }
+    done(&manager, &worker.id).await;
 
     manager
         .spaces
@@ -580,60 +565,8 @@ async fn the_chats_in_the_absorbed_worktree_go_with_the_spaces_below_them() {
         .unwrap();
 
     drop(manager.gates.quiesce().await);
-    for space in [&worker.id, &in_worktree.id, &below.id] {
-        let left = manager.spaces.space(&SpaceSelector::id(space)).await;
-        assert!(left.is_err(), "{space} stays");
-    }
-}
-
-#[tokio::test]
-async fn a_space_below_a_chat_in_the_absorbed_worktree_cannot_take_the_work() {
-    let Tree {
-        _temp,
-        manager,
-        parent,
-        worker,
-        ..
-    } = tree().await;
-    let in_worktree = manager
-        .start_chat_in_workspace(
-            &SpaceSelector::id(&worker.id),
-            "reader".into(),
-            "claude".into(),
-            None,
-        )
-        .await
-        .unwrap();
-    let repo = manager
-        .repositories
-        .repository(worker.repository_id())
-        .await
-        .unwrap();
-    let below = chat(
-        &manager,
-        "helper",
-        "chat",
-        Some(&repo),
-        Some(&in_worktree.id),
-    )
-    .await;
-    done(&manager, &worker.id).await;
-    let request = Absorb {
-        into: Some(SpaceSelector::id(&below.id)),
-        force: true,
-        ..absorb(&worker)
-    };
-    let before = head(&parent.path);
-
-    let refused = manager
-        .spaces
-        .absorb_space(&manager.daemon(), &request, Caller::root())
-        .await
-        .unwrap_err();
-
-    assert!(format!("{refused:#}").contains("--into"), "{refused:#}");
-    assert!(manager.spaces.workspace_by_id(&worker.id).await.is_ok());
-    assert_eq!(head(&parent.path), before);
+    let reader = manager.spaces.space_by_id(&reader.id).await.unwrap();
+    assert!(reader.reads.is_empty(), "{:?}", reader.reads);
 }
 
 #[tokio::test]

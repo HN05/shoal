@@ -132,7 +132,7 @@ shoal start my-project --branch fix-api --base feature/api  # Stacked on feature
 shoal start https://github.com/owner/repo/issues/34  # An issue, PR, CI run or branch link
 shoal start --in 3 -a codex                # Workspace 3's own agent, on its issue
 shoal start my-project --mode chat         # Discuss the repository in its checkout
-shoal start --in 3 -m chat                 # A chat in workspace 3's worktree, beside its agent
+shoal start -m chat --read 3               # A chat that reads workspace 3's worktree
 shoal start --mode plan --issue            # Settle the plan of an issue that needs one
 shoal start --mode orchestrate             # A master session that steers every repository
 shoal contribute https://github.com/owner/repo/issues/68  # Fork when you cannot push

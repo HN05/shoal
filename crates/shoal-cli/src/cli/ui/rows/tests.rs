@@ -663,24 +663,6 @@ async fn repository_choices_label_unreadable_origins_by_their_recorded_source() 
 }
 
 #[test]
-fn a_chat_in_a_workspace_shows_the_workspace() {
-    let chat: Space = serde_json::from_value(serde_json::json!({
-        "id": "c", "number": 4, "repository_id": "a", "name": "worker-chat", "agent": "claude",
-        "running": true, "started_at": 0,
-        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "running"}, "work": {"blocked": false}, "retention": []},
-        "workdir": {"kind": "worktree", "path": "/worker",
-                    "workspace": {"id": "w", "name": "worker", "branch": "worker"}},
-    }))
-    .unwrap();
-    let plain = Palette::stdout(true);
-    let rows = workspace_tree_rows(&[], &[chat], &Statuses::default(), &[], plain, None);
-    assert_eq!(
-        rows,
-        ["◐ 4  worker-chat  in worker  process running  claude"]
-    );
-}
-
-#[test]
 fn a_chat_shows_its_agents_turn_state_with_its_marker() {
     let chat = |agent_state: serde_json::Value, running: bool| -> Space {
         let agent = match running {
@@ -724,8 +706,7 @@ fn spaces_show_a_mode_other_than_their_kinds_usual_one() {
         "id": "c", "number": 4, "repository_id": "a", "name": "repo-plan-7", "agent": "claude",
         "mode": "plan", "running": true, "started_at": 0,
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "running"}, "work": {"blocked": false}, "retention": []},
-        "workdir": {"kind": "worktree", "path": "/worker",
-                    "workspace": {"id": "w", "name": "worker", "branch": "worker"}},
+        "workdir": {"kind": "checkout", "path": "/repo"},
     }))
     .unwrap();
     let mut worker = workspace("a", "worker", "worker", WorkspaceState::Ready);
@@ -744,9 +725,9 @@ fn spaces_show_a_mode_other_than_their_kinds_usual_one() {
     assert_eq!(
         rows,
         [
-            "◐ 4  repo-plan-7  in worker  plan         process running  claude",
-            "○ 1  worker                               inactive",
-            "○ 1  orchestrate             orchestrate  inactive",
+            "◐ 4  repo-plan-7  plan         process running  claude",
+            "○ 1  worker                    inactive",
+            "○ 1  orchestrate  orchestrate  inactive",
         ]
     );
     // A column no row has a mode for is left out.

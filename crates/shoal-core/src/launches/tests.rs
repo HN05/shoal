@@ -116,13 +116,6 @@ fn a_workspaces_worker_refuses_what_only_a_new_space_takes() {
         let error = worker(launch).unwrap_err().to_string();
         assert!(error.starts_with(&format!("{flag} ")), "{error}");
     }
-    // A chat in the worktree may take its own issue and name.
-    let reader = in_workspace(|launch| {
-        launch.issue = issue("7");
-        launch.name = Some("Review".into());
-        launch.priority = Some("low".parse().unwrap());
-    });
-    ensure_fits(&reader, false, Some(&"chat".into())).unwrap();
 }
 
 #[test]
@@ -133,25 +126,17 @@ fn a_start_in_a_workspace_refuses_what_no_role_takes_before_its_picker() {
             change(launch);
         })
     };
-    ensure_in_fits(&current(|launch| {
-        launch.mode = Some(ModeName::CHAT);
-        launch.issue = issue("7");
-    }))
-    .unwrap();
-    // The worker mode starts the workspace's own agent, so what only a new
-    // space takes is refused before the picker too.
+    // --in starts the workspace's own agent, so what only a new space takes
+    // is refused before the picker too, in any mode.
     ensure_in_fits(&current(|launch| launch.mode = Some(ModeName::DEFAULT))).unwrap();
     let refused: [fn(&mut Launch); 6] = [
         |launch| launch.mode = Some(ModeName::SETUP),
         |launch| launch.setup = Some(Setup::Config),
         |launch| launch.target = Some("repo".parse().unwrap()),
         |launch| launch.repository = Some("repo".into()),
+        |launch| launch.name = Some("Other".into()),
         |launch| {
-            launch.mode = Some(ModeName::DEFAULT);
-            launch.name = Some("Other".into());
-        },
-        |launch| {
-            launch.mode = Some(ModeName::DEFAULT);
+            launch.mode = Some(ModeName::CHAT);
             launch.issue = issue("7");
         },
     ];
@@ -170,7 +155,6 @@ fn a_chat_takes_a_positional_issue_as_its_issue() {
             Some(positional.to_owned().parse().unwrap()),
             repository.map(str::to_owned),
             issue,
-            false,
         )
     };
     let url = "https://forge.example/team/repo/issues/37";
@@ -202,25 +186,6 @@ fn a_chat_takes_a_positional_issue_as_its_issue() {
             .unwrap_err()
             .to_string();
         assert!(error.contains(refusal), "{positional}: {error}");
-    }
-}
-
-#[test]
-fn a_chat_in_a_workspace_takes_no_repository() {
-    let in_workspace = |positional: Option<&str>, repository: Option<&str>| {
-        chat_target(
-            positional.map(|positional| positional.parse().unwrap()),
-            repository.map(str::to_owned),
-            None,
-            true,
-        )
-    };
-    assert_eq!(in_workspace(Some("37"), None).unwrap(), (None, issue("37")));
-    for (positional, repository) in [(None, Some("other")), (Some("other"), None)] {
-        let error = in_workspace(positional, repository)
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("--in"), "{error}");
     }
 }
 

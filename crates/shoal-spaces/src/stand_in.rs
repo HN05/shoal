@@ -518,7 +518,7 @@ impl StandIn {
             ..new_chat(name, crate::model::chat_mode(), None, false)
         };
         let repository = repository.map(|repository| repository.id.clone().into());
-        (self.spaces.start_new_chat(self, repository, None, new))
+        (self.spaces.start_new_chat(self, repository, new))
             .await
             .unwrap()
     }
@@ -544,7 +544,7 @@ impl StandIn {
     ) -> Space {
         let new = new_chat(name, mode, parent, disposable);
         let repository = repository.map(|repository| repository.id.clone().into());
-        (self.spaces.start_new_chat(self, repository, None, new))
+        (self.spaces.start_new_chat(self, repository, new))
             .await
             .unwrap()
     }
@@ -665,9 +665,12 @@ impl StandIn {
         self.agents.report(id, state);
     }
 
-    /// Records the chat as a start in the workspace does before its agent
-    /// runs.
-    pub(crate) async fn chat_in(&self, workspace: &SpaceSelector, name: &str) -> Result<Space> {
+    /// Records a chat in the repository of the workspace `workspace` names,
+    /// as a start that reads it does before its agent runs, reading its
+    /// worktree.
+    pub(crate) async fn reader_of(&self, workspace: &SpaceSelector, name: &str) -> Result<Space> {
+        let read = self.spaces.readable_worktree(self, workspace).await?;
+        let repository = Some(read.repository_id().into());
         let new = crate::chats::NewChat {
             priority: None,
             disposable: false,
@@ -679,7 +682,12 @@ impl StandIn {
             origin: None,
             parent: None,
         };
-        (self.spaces.start_new_chat(self, None, Some(workspace), new)).await
+        let chat = (self.spaces.start_new_chat(self, repository, new)).await?;
+        (self
+            .spaces
+            .read(self, &chat.id, std::slice::from_ref(workspace)))
+        .await?;
+        self.spaces.space_by_id(&chat.id).await
     }
 
     /// As `shoal resume` does.

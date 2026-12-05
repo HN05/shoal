@@ -17,10 +17,7 @@ use crate::refusal::{Reason, Refusal};
 use crate::transfer::Claim;
 use crate::{
     git,
-    model::{
-        Head, RefWorktree, RemovedKind, RemovedSpace, Repository, RestoredSpace, SpaceRef,
-        WorkspaceRef,
-    },
+    model::{Head, RefWorktree, RemovedKind, RemovedSpace, Repository, RestoredSpace, SpaceRef},
     time::UnixTime,
 };
 use shoal_protocol::space_names::SpaceName;
@@ -64,21 +61,18 @@ impl Spaces {
         daemon: &dyn Daemon,
         import: SpaceImport,
     ) -> Result<RestoredSpace> {
-        let (removed, warnings) = self.record_import(daemon, import).await?;
-        let id = removed.space_id;
-        let mut restored = (self.reopen_space(daemon, &SpaceSelector::id(&id), Caller::root()))
+        let id = self.record_import(daemon, import).await?.space_id;
+        (self.reopen_space(daemon, &SpaceSelector::id(&id), Caller::root()))
             .await
             .with_context(|| {
                 format!("the imported space is recorded as removed; shoal restore {id} retries")
-            })?;
-        restored.warnings_mut().extend(warnings);
-        Ok(restored)
+            })
     }
 
     /// Fetches a workspace's checkpoint from its bundle, or else from the
     /// default branch, keeps the agents' session files, and claims the space
     /// at the hub so it takes the ID over from the machine it moves from.
-    /// Returns the warnings of what it changed. An error leaves no record.
+    /// An error leaves no record.
     /// The claim of a move through the hub, or of a takeover, makes the
     /// space this machine's, so one the hub refused forgets the record, and
     /// an import whose claim stood, or may have, keeps the record for `shoal
@@ -89,7 +83,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         import: SpaceImport,
-    ) -> Result<(RemovedSpace, Vec<String>)> {
+    ) -> Result<RemovedSpace> {
         let id = import.space.space_id.clone();
         let claim = import.claim.clone();
         // Held until the hub answers, so no restore or move of the record
@@ -149,7 +143,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         import: SpaceImport,
-    ) -> Result<(RemovedSpace, Vec<String>)> {
+    ) -> Result<RemovedSpace> {
         self.ensure_not_here(&import.space.space_id, import.copy)
             .await?;
         let repo = match &import.repository {
@@ -161,15 +155,13 @@ impl Spaces {
             ),
             None => None,
         };
-        let mut warnings = Vec::new();
         let prerequisite = import.prerequisite.as_deref();
         let space = self.below_copies(import.space, &import.copies).await?;
         let here = Here {
             repo: repo.as_ref(),
             recorded: &import.recorded,
         };
-        let removed =
-            (self.recorded_here(daemon, here, prerequisite, space, &mut warnings)).await?;
+        let removed = (self.recorded_here(daemon, here, prerequisite, space)).await?;
         // A repository move holds this gate; the checkout may have moved.
         let locked = match &repo {
             Some(repo) => Some(
@@ -199,7 +191,7 @@ impl Spaces {
         let removed = self
             .record_imported(daemon, removed, &import.session_files, ticket)
             .await?;
-        Ok((removed, warnings))
+        Ok(removed)
     }
 
     /// Refuses while a space here has the ID, whose kept session files and
@@ -220,15 +212,13 @@ impl Spaces {
 
     /// Recorded as [`Self::imported_record`] records it, once a workspace's
     /// checkpoint is its own and its repository has the `prerequisite` its
-    /// bundle builds on. A chat goes in the place it runs here, with a
-    /// warning when that is not where it ran.
+    /// bundle builds on.
     async fn recorded_here(
         &self,
         daemon: &dyn Daemon,
         here: Here<'_>,
         prerequisite: Option<&str>,
         removed: RemovedSpace,
-        warnings: &mut Vec<String>,
     ) -> Result<RemovedSpace> {
         let repo = here.repo;
         if let Some(kept) = removed.workspace() {
@@ -240,49 +230,13 @@ impl Spaces {
         if let (Some(commit), Some(repo)) = (prerequisite, repo) {
             self.fetch_missing(daemon, repo, &commit.into()).await?;
         }
-        let mut removed = self.imported_record(daemon, here, removed).await?;
-        let recorded = here.recorded;
-        warnings.extend(
-            self.without_absent_worktree(daemon, &mut removed, recorded)
-                .await,
-        );
-        Ok(removed)
-    }
-
-    /// The chat runs in its repository's checkout when the workspace whose
-    /// worktree it ran in is not ready here, which its restore would
-    /// otherwise wait for in vain, with a warning that says so. A workspace
-    /// among the `recorded` spaces of its package opens before it.
-    async fn without_absent_worktree(
-        &self,
-        daemon: &dyn Daemon,
-        removed: &mut RemovedSpace,
-        recorded: &BTreeSet<SpaceId>,
-    ) -> Option<String> {
-        let RemovedKind::Chat { chat } = &mut removed.kind else {
-            return None;
-        };
-        let workspace = chat.workspace.as_ref()?;
-        if recorded.contains(&workspace.id) {
-            return None;
-        }
-        let selector = SpaceSelector::id(&workspace.id);
-        if self.chat_workspace(daemon, &selector).await.is_ok() {
-            return None;
-        }
-        let warning = format!(
-            "{} ran in the worktree of {}, which is not ready here, so it opens in the checkout",
-            removed.name, workspace.name
-        );
-        chat.workspace = None;
-        Some(warning)
+        self.imported_record(daemon, here, removed).await
     }
 
     /// Puts the copies this import opened before it in place of the
     /// originals the record names: below the copy of the space it was below,
     /// building on the copy's branch for a workspace that builds on that
-    /// space's branch, and for a chat in the worktree of the copy of the
-    /// workspace it ran in.
+    /// space's branch.
     async fn below_copies(
         &self,
         mut removed: RemovedSpace,
@@ -293,16 +247,6 @@ impl Spaces {
         {
             on_copied_base(&mut removed, &parent, &copy);
             removed.parent = Some(copy);
-        }
-        if let RemovedKind::Chat { chat } = &mut removed.kind
-            && let Some(workspace) = &chat.workspace
-            && let Some(copy) = self.copy_among(copies, &workspace.id).await?
-        {
-            chat.workspace = Some(WorkspaceRef {
-                branch: copy.branch().cloned(),
-                id: copy.id,
-                name: copy.name,
-            });
         }
         Ok(removed)
     }

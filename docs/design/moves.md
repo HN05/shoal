@@ -332,8 +332,8 @@ anything. So every import takes one path, whether a terminal, another daemon
 or the hub delivers it.
 
 The daemon records every space the package carries along with the package's
-own space, and opens its own. The caller opens the rest in order, setting each
-workspace up before the chats in its worktree.
+own space, and opens its own. The caller opens the rest in order, each after
+the space above it.
 
 An import resumes the agents of every space it opens, a chat's as a
 workspace's, unless `--no-resume` leaves them stopped. It does so over SSH as
@@ -342,11 +342,9 @@ from a file, so a move behaves the same whatever carries it.
 ### Chats
 
 The import starts a chat through the chat launch, in its mode, with the
-agent's resume arguments. The chat opens in the worktree of the workspace it
-ran in, where that workspace is on the importing machine and ready. Workspaces
-keep their IDs across moves, so a chat finds a workspace that moved before it.
-Otherwise the chat opens in the repository's checkout, or in the importing
-machine's `root_dir` without a repository.
+agent's resume arguments. The chat opens in the repository's checkout, or in
+the importing machine's `root_dir` without a repository. It reads no worktree
+there, as [Readers](spaces.md#readers) says.
 
 The chat takes a free name, since its own may be taken there. It starts in the
 background when no terminal attends the import, as queued agents start.

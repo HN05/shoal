@@ -405,8 +405,8 @@ Shoal's closing posts. A thread something resolved since stays resolved.
 ### References belong to posts
 
 A post may point at code: a file or its lines in the worktree of a space the
-poster's scope reaches, or of the workspace its chat runs in. A reference only
-reads the worktree.
+poster's scope reaches, or of one its space reads. A reference only reads
+the worktree.
 
 References belong to posts rather than threads. A request about several places,
 a reply that points elsewhere and an answer that says where something should go

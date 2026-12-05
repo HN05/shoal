@@ -87,11 +87,11 @@ async fn a_stop_s_selection_takes_the_spaces_below_after_the_one_above_only_when
 }
 
 #[tokio::test]
-async fn a_chat_in_a_worktree_reaches_neither_its_workspace_nor_itself_on_its_machine() {
+async fn a_reader_reaches_neither_the_workspace_it_reads_nor_itself_on_its_machine() {
     let manager = &Fixture::new().await;
     let [home] = workspaces(manager, ["home"]).await;
     let chat = manager
-        .chat_in(&SpaceSelector::id(&home.id), "reader")
+        .reader_of(&SpaceSelector::id(&home.id), "reader")
         .await
         .unwrap();
     let caller = Caller::of_space(chat.id.clone());

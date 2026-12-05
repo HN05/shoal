@@ -344,7 +344,7 @@ refuses it. A scoped caller replaces only the agent of a space below its own,
 as it discards one.
 
 A last session, whose agent exited on its own, does not count: the new agent
-replaces it. Chats in the workspace's worktree never count.
+replaces it. A space that reads the workspace's worktree never counts.
 
 ## Restores
 

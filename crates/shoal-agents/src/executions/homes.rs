@@ -5,7 +5,6 @@ use rusqlite::Connection;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
-use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::Write;
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
 
@@ -130,29 +129,15 @@ impl Agents {
     }
 
     /// The directory the agents of `space` run in, which tells their
-    /// processes apart: a workspace's worktree, or a chat's directory,
-    /// whether or not a chat could run in the worktree there now.
+    /// processes apart: a workspace's worktree, or a chat's directory.
     pub async fn space_directory(&self, space: &Space) -> Result<PathBuf> {
         Ok(space.workdir.path().to_owned())
     }
 
-    /// The directory the agent of `chat` runs in: the worktree of the
-    /// workspace it runs in, once a chat may run there, else its checkout
-    /// or `root_dir`.
+    /// The directory the agent of `chat` runs in: its repository's checkout
+    /// or its `root_dir`.
     pub async fn chat_path(&self, daemon: &dyn Daemon, chat: &Space) -> Result<PathBuf> {
-        match chat.workdir.workspace() {
-            Some(workspace) => {
-                let selector = SpaceSelector::id(&workspace.id);
-                Ok(daemon
-                    .chats()
-                    .chat_workspace(&selector)
-                    .await?
-                    .repository
-                    .worktree
-                    .path)
-            }
-            None => daemon.chats().chat_checkout_path(chat).await,
-        }
+        daemon.chats().chat_checkout_path(chat).await
     }
 }
 

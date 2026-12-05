@@ -133,6 +133,13 @@
     "subject": null
   },
   {
+    "kind": "read_ended",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
     "kind": "workspace_done",
     "message": "Seen",
     "relayed_files": [],

@@ -144,66 +144,6 @@ async fn removal_takes_a_child_being_prepared_below_a_parent_listed_first() {
 }
 
 #[tokio::test]
-async fn removal_takes_a_child_being_prepared_below_a_chat_in_a_workspace_listed_first() {
-    let (root, manager) = test_support::manager().await;
-    let checkout = test_support::repository(root.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    let top = manager
-        .spaces
-        .create_workspace_with(
-            &*manager,
-            &repo.id,
-            "a-top".into(),
-            None,
-            Default::default(),
-        )
-        .await
-        .unwrap();
-    let below_top = crate::daemon::workspace::NewWorkspace {
-        parent: Some(top.id.clone()),
-        ..Default::default()
-    };
-    let host = manager
-        .spaces
-        .create_workspace_with(&*manager, &repo.id, "b-host".into(), None, below_top)
-        .await
-        .unwrap();
-    let chat = manager
-        .start_chat_in_workspace(
-            &SpaceSelector::id(&host.id),
-            "watching".into(),
-            "claude".into(),
-            None,
-        )
-        .await
-        .unwrap();
-    let below_chat = crate::daemon::workspace::NewWorkspace {
-        pending: true,
-        parent: Some(chat.id.clone()),
-        ..Default::default()
-    };
-    let child = manager
-        .spaces
-        .create_workspace_with(&*manager, &repo.id, "c-child".into(), None, below_chat)
-        .await
-        .unwrap();
-    assert_eq!(child.state, WorkspaceState::Preparing);
-
-    let removal = manager
-        .repositories
-        .remove(&*manager, &repo.id)
-        .await
-        .unwrap();
-    assert_eq!(removal.workspaces_removed, 3);
-    assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
-    assert!(!repo.path.exists());
-}
-
-#[tokio::test]
 async fn removal_takes_a_chat_in_the_checkout_with_the_workspace_below_it() {
     let (root, manager) = test_support::manager().await;
     let checkout = test_support::repository(root.path(), "repo");

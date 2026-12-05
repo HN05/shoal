@@ -79,10 +79,13 @@ pub struct Launch {
     /// A new workspace whose every removal deletes it whatever it holds.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disposable: bool,
-    /// The existing workspace the agent starts in instead of a new space:
-    /// its worker, or a chat in its worktree.
+    /// The existing workspace whose own agent starts instead of a new
+    /// space's.
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "in")]
     pub in_workspace: Option<SpaceChoice>,
+    /// The spaces whose worktrees the space reads from its start.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reads: Vec<SpaceSelector>,
     /// Discard the stopped or asleep agent of the existing workspace the
     /// agent starts in, so the new agent takes its place.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

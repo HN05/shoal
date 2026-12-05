@@ -56,6 +56,8 @@ const REQUESTS: &[&str] = &[
     r#"{"locate_space":{"space":"3"}}"#,
     r#"{"select_spaces":{"spaces":["3"],"machines":[{"named":"laptop"}],"below":true}}"#,
     r#"{"rename_space":{"space":"3","name":"Login retries"}}"#,
+    r#"{"read_worktrees":{"space":"3","reads":["7","9"]}}"#,
+    r#"{"unread_worktrees":{"space":"3","reads":["9"]}}"#,
     r#"{"space_places":{"space":"fix"}}"#,
     r#"{"set_base_workspace":{"workspace":"part","base":"fix"}}"#,
     r#"{"inspect_workspace":{"workspace":"fix"}}"#,

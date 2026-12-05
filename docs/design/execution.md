@@ -146,7 +146,7 @@ explains.
 Every process Shoal starts names its space in `SHOAL_SPACE`, whatever the
 space's kind. That covers executions, hooks, exported environments and the
 steps of CI jobs. Only a space with a worktree gives the worktree's variables,
-so a chat in a workspace's worktree carries none of the workspace's.
+so a space that reads another's worktree carries none of that space's.
 
 Hooks run as untracked user processes. They carry the space's identity but no
 scope token. A hook exists to start or stop what outlives it, such as a tmux

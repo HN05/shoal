@@ -62,7 +62,7 @@ impl Spaces {
             .ok()
             .flatten()
             .map(Box::new);
-        let chats = self.chats_in(&workspace.id).await?;
+        let readers = self.readers(&workspace.id).await?;
         Ok(WorktreeStatus {
             workspace,
             executions,
@@ -79,7 +79,7 @@ impl Spaces {
             leftovers,
             sync,
             changed_on_both_sides,
-            chats,
+            readers,
         })
     }
 }

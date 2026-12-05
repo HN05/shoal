@@ -185,6 +185,7 @@ impl Spaces {
             priority: launch.priority,
             disposable: launch.disposable,
             pooled: launch.pooled.clone(),
+            reads: launch.reads.clone(),
         };
         let preparing = Preparing {
             issue: None,

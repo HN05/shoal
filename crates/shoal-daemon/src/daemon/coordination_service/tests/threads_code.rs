@@ -147,7 +147,7 @@ async fn a_reference_follows_its_file_renamed_whole() {
 }
 
 #[tokio::test]
-async fn a_chat_points_at_code_in_the_worktree_it_runs_in() {
+async fn a_reader_points_at_code_in_a_worktree_it_reads() {
     let tree = tree().await;
     let manager = &tree.manager;
     let new = crate::daemon::chats::NewChat {
@@ -162,11 +162,17 @@ async fn a_chat_points_at_code_in_the_worktree_it_runs_in() {
         parent: None,
     };
     let beside = shoal_protocol::space_names::SpaceSelector::id(&tree.beside.id);
+    let repository = Some(tree.beside.repository_id().clone().into());
     let chat = manager
         .spaces
-        .start_new_chat(&**manager, None, Some(&beside), new)
+        .start_new_chat(&**manager, repository, new)
         .await
         .unwrap();
+    (manager
+        .spaces
+        .read(&**manager, &chat.id, std::slice::from_ref(&beside)))
+    .await
+    .unwrap();
     let reader = crate::daemon::test_support::caller_in(
         &shoal_protocol::space_names::SpaceSelector::id(&chat.id),
     );

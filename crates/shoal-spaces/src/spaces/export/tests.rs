@@ -453,10 +453,6 @@ async fn a_finished_move_tells_the_user_how_each_space_ended() {
 async fn a_copied_subtree_opens_as_copies_below_the_copies() {
     let (manager, repo) = exporter().await;
     let [worker, child, notes] = tree(&manager, &repo).await;
-    let reading = manager
-        .chat_in(&SpaceSelector::id(&child), "reading")
-        .await
-        .unwrap();
     let file = manager.root.path().join("copy.shoal");
     let selector = SpaceSelector::id(&worker);
 
@@ -467,20 +463,7 @@ async fn a_copied_subtree_opens_as_copies_below_the_copies() {
     .unwrap();
     let opened = import_package(&manager, &repo, &fs::read(file).unwrap()).await;
 
-    let [worker_copy, child_copy, notes_copy, reading_copy] = opened.try_into().unwrap();
-    let reading_copy = manager
-        .spaces
-        .find_space(&reading_copy)
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(reading_copy.worktree().is_none());
-    assert_ne!(reading_copy.id, reading.id);
-    let ran_in = reading_copy
-        .workdir
-        .workspace()
-        .map(|workspace| &workspace.id);
-    assert_eq!(ran_in, Some(&child_copy));
+    let [worker_copy, child_copy, notes_copy] = opened.try_into().unwrap();
     for (original, copy) in [
         (&worker, &worker_copy),
         (&child, &child_copy),

@@ -327,28 +327,8 @@ async fn a_chat_opens_workspaces_only_in_its_own_repository() {
     );
 }
 
-/// Start the chat `name` in the worktree of `workspace`, running as a
-/// process that lives until stopped.
-async fn chat_in(
-    manager: &std::sync::Arc<Manager>,
-    workspace: &Workspace,
-    name: &str,
-) -> (Space, ProcessGroup) {
-    let chat = manager
-        .start_chat_in_workspace(
-            &SpaceSelector::id(&workspace.id),
-            name.into(),
-            "claude".into(),
-            None,
-        )
-        .await
-        .unwrap();
-    let process = agent_process(manager, &chat.id).await;
-    (chat, process)
-}
-
 #[tokio::test]
-async fn removing_a_workspace_removes_the_chats_in_it_first() {
+async fn removing_a_workspace_keeps_its_readers_and_ends_their_reading() {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
     let repo = manager
@@ -360,64 +340,23 @@ async fn removing_a_workspace_removes_the_chats_in_it_first() {
         .create_workspace(&repo.id, "host".into(), None, None, None)
         .await
         .unwrap();
-    let (watching, mut process) = chat_in(&manager, &host, "watching").await;
-    let opened = manager
-        .spaces
-        .create_workspace_below(
-            &*manager,
-            repo.id.clone().into(),
-            "opened".into(),
-            None,
-            Default::default(),
-            Some(watching.id.clone()),
-        )
-        .await
-        .unwrap();
-    let (earlier, earlier_process) = chat_in(&manager, &host, "earlier").await;
-    stop_chat(&manager, &earlier, earlier_process).await;
-
-    // The removal lists what it takes, deepest first.
-    let check = manager
-        .spaces
-        .check_manual_removal(&*manager, &SpaceSelector::id(&host.id), false)
-        .await
-        .unwrap();
-    let mut taken: Vec<_> = check.children.iter().map(|space| &space.name).collect();
-    assert_eq!(taken.remove(0), "opened");
-    taken.sort();
-    assert_eq!(taken, ["earlier", "watching"]);
-    let confirmed = UnsavedWork::confirming(&check);
-
-    // A chat started in it after the confirmation keeps it all.
-    let (late, late_process) = chat_in(&manager, &host, "late").await;
-    let removed = manager
-        .spaces
-        .remove_selected(
-            &*manager,
+    let reader = manager
+        .start_reader(
             &SpaceSelector::id(&host.id),
-            confirmed,
-            InspectionPolicy::GitOnly,
-        )
-        .await;
-    assert!(removed.is_err());
-    assert_eq!(manager.spaces.chats().await.unwrap().len(), 3);
-    manager
-        .spaces
-        .remove_selected(
-            &*manager,
-            &SpaceSelector::id(&late.id),
-            UnsavedWork::default(),
-            InspectionPolicy::GitOnly,
+            "watching".into(),
+            "claude".into(),
+            None,
         )
         .await
         .unwrap();
-    drop(late_process);
+    let _process = agent_process(&manager, &reader.id).await;
 
     let check = manager
         .spaces
         .check_manual_removal(&*manager, &SpaceSelector::id(&host.id), false)
         .await
         .unwrap();
+    assert!(check.children.is_empty(), "{:?}", check.children);
     let removed = manager
         .spaces
         .remove_selected(
@@ -428,83 +367,14 @@ async fn removing_a_workspace_removes_the_chats_in_it_first() {
         )
         .await
         .unwrap();
-    // Each chat goes after the spaces below it.
-    assert_eq!(removed.children, ["earlier", "opened", "watching"]);
-    assert!(manager.spaces.chats().await.unwrap().is_empty());
-    assert!(!process.wait().unwrap().success(), "its agent stopped");
-    for workspace in [&host, &opened] {
-        let found = manager.spaces.find_space(&workspace.id).await.unwrap().and_then(|space| space.into_workspace().ok());
-        assert!(found.is_none(), "{}", workspace.name);
-    }
+    assert!(removed.children.is_empty());
+    let reader = manager.spaces.space_by_id(&reader.id).await.unwrap();
+    assert!(reader.space_state.runs());
+    assert!(reader.reads.is_empty(), "{:?}", reader.reads);
 }
 
 #[tokio::test]
-async fn a_chat_never_takes_a_workspace_it_runs_in_or_one_above_it() {
-    let (temp, manager) = manager().await;
-    let checkout = repository(temp.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    let host = manager
-        .create_workspace(&repo.id, "host".into(), None, None, None)
-        .await
-        .unwrap();
-    let split = manager
-        .spaces
-        .create_child(
-            &*manager,
-            &SpaceSelector::id(&host.id),
-            "split".into(),
-            None,
-            Default::default(),
-        )
-        .await
-        .unwrap();
-    let (watching, _process) = chat_in(&manager, &split, "watching").await;
-    // Removing host takes the chat first, so host cannot be below it.
-    let assigned = manager
-        .spaces
-        .assign_parent(&*manager, &host.id, Some(watching.id.clone()))
-        .await;
-    assert!(assigned.is_err());
-    assert!(
-        manager
-            .spaces
-            .workspace_by_id(&host.id)
-            .await
-            .unwrap()
-            .parent
-            .is_none()
-    );
-    // A split workspace stays below the one it was split from.
-    manager
-        .spaces
-        .assign_parent(&*manager, &split.id, Some(watching.id.clone()))
-        .await
-        .unwrap();
-    let parent = manager
-        .spaces
-        .workspace_by_id(&split.id)
-        .await
-        .unwrap()
-        .parent;
-    assert_eq!(parent.map(|parent| parent.id), Some(host.id.clone()));
-    let below: Vec<_> = (manager
-        .spaces
-        .check_manual_removal(&*manager, &SpaceSelector::id(&host.id), false)
-        .await)
-        .unwrap()
-        .children
-        .into_iter()
-        .map(|space| space.name)
-        .collect();
-    assert_eq!(below, ["watching", "split"]);
-}
-
-#[tokio::test]
-async fn a_scoped_chat_starts_chats_only_in_the_worktrees_of_its_tree() {
+async fn a_scoped_chat_starts_readers_only_of_the_worktrees_of_its_tree() {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
     let repo = manager
@@ -529,9 +399,7 @@ async fn a_scoped_chat_starts_chats_only_in_the_worktrees_of_its_tree() {
         .await;
     let start = |workspace: &Workspace| crate::protocol::LaunchMethod::Launch {
         launch: Box::new(shoal_protocol::launches::Launch {
-            in_workspace: Some(shoal_protocol::launches::SpaceChoice::Space(
-                SpaceSelector::id(&workspace.id),
-            )),
+            reads: vec![SpaceSelector::id(&workspace.id)],
             mode: Some("chat".into()),
             name: Some("auditing".into()),
             agent: Some("claude".into()),

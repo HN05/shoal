@@ -85,11 +85,12 @@ fn permitted(access: Access, method: &impl Scoped) -> Result<()> {
     }
 }
 
-/// Why a chat may not change the workspace it runs in, which it only reads.
-const CHAT_HOME_READS: &str = "a chat only reads the workspace it runs in; ask the user, or the workspace's agent, to change it";
+/// Why a space may not change a space whose worktree it reads.
+const READER_READS: &str = "a reader changes nothing in the space whose worktree it reads; ask the user, or that space's agent, to change it";
 
-/// Refuse a `target` outside `caller`'s scope, except the workspace a chat
-/// runs in for a request that only `reads` it, and name it by ID. A
+/// Refuse a `target` outside `caller`'s scope, except a space whose worktree
+/// the caller's space reads for a request that only `reads` it, and name it
+/// by ID. A
 /// caller's own space on another machine, which vouches for it, is its
 /// own.
 pub(in crate::daemon) async fn confine_target(
@@ -104,10 +105,10 @@ pub(in crate::daemon) async fn confine_target(
     let space = manager.spaces.space(target).await?;
     let id = space.id.to_owned();
     if !manager.coordination.reaches(manager, caller, &id).await? {
-        let home = manager.spaces.chat_home(&caller.space_id).await?;
-        let refusal = match (home.as_ref() == Some(&id), reads) {
+        let read = manager.spaces.read_spaces(&caller.space_id).await?;
+        let refusal = match (read.contains(&id), reads) {
             (true, true) => None,
-            (true, false) => Some(CHAT_HOME_READS.to_owned()),
+            (true, false) => Some(READER_READS.to_owned()),
             (false, _) => Some(unreached(&space.label())),
         };
         if let Some(refusal) = refusal {
@@ -132,8 +133,8 @@ pub(crate) trait Scoped {
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>>;
 
-    /// Whether the request only reads the space it targets, which a chat
-    /// may do in the workspace it runs in.
+    /// Whether the request only reads the space it targets, which a space
+    /// may do in one whose worktree it reads.
     fn reads_space(&self) -> bool {
         false
     }

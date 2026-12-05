@@ -134,13 +134,6 @@ pub trait Spaces: Send + Sync {
 /// Where chats run, and the repositories they belong to.
 #[interface]
 pub trait Chats: Send + Sync {
-    /// The workspace a chat in it reads, for a chat in a workspace's
-    /// worktree.
-    fn chat_workspace<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<Workspace>>;
-
     fn chat_repository<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<Option<Repository>>>;
 
     fn chat_checkout_path<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<PathBuf>>;

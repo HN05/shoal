@@ -33,6 +33,7 @@ fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
         restart: None,
         parent: None,
         children: Vec::new(),
+        reads: Vec::new(),
         workdir: crate::model::Workdir::Checkout {
             path: "/repos/shoal".into(),
         },
@@ -61,7 +62,6 @@ fn a_chats_agent_gets_its_rules_in_its_first_message_unless_it_takes_them_apart(
     let space = HomeRecords::Chat {
         chat,
         repository: Some(repository),
-        workspace: None,
     };
     let home = space.home().unwrap();
     let opening = Opening::New {
@@ -101,7 +101,6 @@ fn a_new_sessions_note_ends_its_first_message() {
     let space = HomeRecords::Chat {
         chat,
         repository: Some(repository),
-        workspace: None,
     };
     let home = space.home().unwrap();
     let opening = Opening::New {

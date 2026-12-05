@@ -90,11 +90,6 @@ pub struct ClaimRecords {
     pub waiting_thread: bool,
     pub pr_proposal: bool,
     pub push_request: bool,
-    /// Whether a chat runs in its worktree.
-    pub chat_running: bool,
-    /// Whether a chat in its worktree saved a stopped agent's record, which
-    /// restores there.
-    pub chat_recovery: bool,
     /// Whether a conversion waits to restart its agent in the new place.
     pub converting: bool,
     /// Whether it looks for, or follows, the CI runs of a merge.

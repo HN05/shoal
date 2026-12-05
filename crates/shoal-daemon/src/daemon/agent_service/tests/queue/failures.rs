@@ -138,7 +138,7 @@ async fn a_chats_failed_launch_keeps_the_chat() {
     };
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, Some((&repo.id).into()), None, chat);
+        .start_new_chat(&*manager, Some((&repo.id).into()), chat);
     let chat = chat.await.unwrap();
     let launch = crate::protocol::operations::QueuedLaunch::new("claude".into());
     let request = crate::start_plan::queued_agent_request(&chat, launch, None, &Default::default());
@@ -235,7 +235,7 @@ async fn a_coordinator_changes_the_permissions_of_a_failed_chat_below_it() {
     };
     let child = manager
         .spaces
-        .start_new_chat(&*manager, Some((&repo.id).into()), None, child);
+        .start_new_chat(&*manager, Some((&repo.id).into()), child);
     let child = child.await.unwrap();
     let caller = crate::daemon::scope::Caller {
         space_id: parent.id.clone(),

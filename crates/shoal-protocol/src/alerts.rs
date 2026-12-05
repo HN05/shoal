@@ -46,6 +46,9 @@ states!(AlertKind: Variants {
     SpaceMoved => "space_moved",
     /// The daemon removed or forgot a space on its own.
     SpaceRemoved => "workspace_removed",
+    /// A space whose worktree the recipient read lost it here, as its
+    /// removal, conversion or move does, which ended the read.
+    ReadEnded => "read_ended",
     /// An agent explicitly marked its space's work finished.
     SpaceDone => "workspace_done",
     /// A space's progress came to record what blocks it.

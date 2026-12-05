@@ -193,7 +193,7 @@ pub async fn chat_fixture(
     };
     let chat = (manager
         .spaces
-        .start_new_chat(manager, Some(repository.into()), None, new))
+        .start_new_chat(manager, Some(repository.into()), new))
     .await
     .unwrap();
     (chat, checkout)

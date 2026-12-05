@@ -384,6 +384,7 @@ impl Workspace {
             tmp_dir: None,
             parent: None,
             children: Vec::new(),
+            reads: Vec::new(),
             workdir,
             space_state: SpaceState::of(&SpaceSnapshot::workspace(state)),
             repository: SpaceRepository {

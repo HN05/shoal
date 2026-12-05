@@ -48,12 +48,12 @@ async fn the_diff_base_names_only_the_workspaces_own_worktree() {
 }
 
 #[tokio::test]
-async fn a_chat_runs_only_in_a_ready_workspace_with_its_worktree() {
+async fn a_space_reads_only_a_ready_workspace_with_its_worktree() {
     let manager = Fixture::new().await;
     let temp = &manager.root;
     let (_, workspace) = workspace(temp.path(), &manager).await;
     let selected = SpaceSelector::id(&workspace.id);
-    let start = |name: &'static str| manager.chat_in(&selected, name);
+    let start = |name: &'static str| manager.reader_of(&selected, name);
     let moved = temp.path().join("moved");
     std::fs::rename(&workspace.path, &moved).unwrap();
     assert!(start("missing").await.is_err());

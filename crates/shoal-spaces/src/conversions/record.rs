@@ -42,9 +42,6 @@ pub struct ChatRow {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct ChatColumns {
     id: SpaceId,
-    /// The workspace whose worktree it ran in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    within_id: Option<SpaceId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     root_dir: Option<PathBuf>,
     mode: ModeName,
@@ -94,7 +91,7 @@ pub fn replace_chat(
         .context("the chat was stopped meanwhile; it stays a chat")?;
     let row = chat_row(tx, id)?;
     forget_completion(tx, id)?;
-    spaces::convert(tx, id, (None, None), mode, narrowing)?;
+    spaces::convert(tx, id, None, mode, narrowing)?;
     Ok((row, execution))
 }
 
@@ -126,7 +123,7 @@ pub fn restore_chat(
 ) -> Result<FollowUps> {
     // The chat's agent, which has yet to move, runs on as the chat's.
     records.executions().forget_command_executions(tx, id)?;
-    forget_worktree(tx, id)?;
+    let reads_ended = forget_worktree(tx, id)?;
     give_back_chat_row(tx, id, row)?;
     forget_completion(tx, id)?;
     if let Some(kept) = &row.space_completion {
@@ -134,7 +131,7 @@ pub fn restore_chat(
         crate::spaces::done::rows::write(tx, id, &completion, kept.cause)?;
     }
     forget(tx, id)?;
-    Ok(FollowUps::wake(Wake::Agents))
+    Ok(FollowUps::wake(Wake::Agents).and(reads_ended))
 }
 
 /// The chat restores in its repository's checkout. The workspace's threads,
@@ -157,17 +154,19 @@ pub fn replace_workspace(
     // too: the record a conversion keeps does not take them with it.
     records.executions().forget_executions(tx, id)?;
     forget_completion(tx, id)?;
-    forget_worktree(tx, id)?;
-    spaces::convert(tx, id, (None, None), &chat.mode, &chat.narrowing)?;
+    let reads_ended = forget_worktree(tx, id)?;
+    spaces::convert(tx, id, None, &chat.mode, &chat.narrowing)?;
     forget(tx, id)?;
-    Ok(FollowUps::call(FollowUp::PassOnReleased(released)))
+    Ok(FollowUps::call(FollowUp::PassOnReleased(released)).and(reads_ended))
 }
 
 /// The space keeps no worktree, and what built on it builds on its base.
-fn forget_worktree(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+/// Returns what tells the spaces that read it.
+fn forget_worktree(tx: &Write<'_>, id: &SpaceId) -> Result<FollowUps> {
     crate::workspace::stack::pass_on_base(tx, id)?;
+    let reads_ended = crate::reads::records::end(tx, id)?;
     tx.execute("DELETE FROM workspaces WHERE id=?1", [id])?;
-    Ok(())
+    Ok(reads_ended)
 }
 
 /// The completion ends with the kind the space had.
@@ -187,7 +186,7 @@ fn chat_row(db: &Connection, id: &SpaceId) -> Result<ChatRow> {
 /// The chat's columns, by name.
 fn chat_columns(db: &Connection, id: &SpaceId) -> Result<ChatColumns> {
     db.query_row(
-        "SELECT id,within_id,root_dir,record,narrowing FROM spaces WHERE id=?1",
+        "SELECT id,root_dir,record,narrowing FROM spaces WHERE id=?1",
         [id],
         |row| {
             let mode = shoal_store::space_records::stored(row, "record")?.mode;
@@ -201,7 +200,6 @@ fn chat_columns(db: &Connection, id: &SpaceId) -> Result<ChatColumns> {
             })?;
             Ok(ChatColumns {
                 id: row.get("id")?,
-                within_id: row.get("within_id")?,
                 root_dir: (row.get::<_, Option<String>>("root_dir")?).map(PathBuf::from),
                 mode,
                 narrowing: shoal_store::narrowing(row, "narrowing")?,
@@ -226,14 +224,12 @@ fn kept_completion(db: &Connection, id: &SpaceId) -> Result<Option<KeptCompletio
 
 fn give_back_chat_row(tx: &Write<'_>, id: &SpaceId, row: &ChatRow) -> Result<()> {
     let ChatColumns {
-        within_id,
         root_dir,
         mode,
         narrowing,
         ..
     } = &row.columns;
-    let place = (within_id.as_ref(), root_dir.as_deref());
-    spaces::convert(tx, id, place, mode, narrowing)?;
+    spaces::convert(tx, id, root_dir.as_deref(), mode, narrowing)?;
     tokens::clear(tx, id)?;
     match &row.scope_token {
         Some(token) => tokens::record_agent(tx, id, token),

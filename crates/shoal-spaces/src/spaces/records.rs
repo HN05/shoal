@@ -31,10 +31,7 @@ pub struct NewSpace<'a> {
     pub narrowing: &'a PermissionsConfig,
     /// A conversion keeps it.
     pub created_at: crate::time::UnixTime,
-    /// Where a space without a worktree runs: the workspace whose worktree
-    /// it runs in, or the `root_dir` a space without a repository started
-    /// in.
-    pub within: Option<&'a SpaceId>,
+    /// The `root_dir` a space without a repository started in.
     pub root_dir: Option<&'a Path>,
     pub disposable: bool,
     /// Whether lists leave it out, as they do a task's space.
@@ -70,10 +67,9 @@ fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<S
         hidden: space.hidden,
     };
     Ok(tx.query_row(
-        "INSERT INTO spaces(id,repository_id,record,number,narrowing,within_id,root_dir,
-            disposable)
+        "INSERT INTO spaces(id,repository_id,record,number,narrowing,root_dir,disposable)
          VALUES (?1,?2,?3,COALESCE(NULLIF(?4,0),(SELECT number FROM free_space_number)),
-            ?5,?6,?7,?8)
+            ?5,?6,?7)
          RETURNING number",
         params![
             space.id,
@@ -81,7 +77,6 @@ fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<S
             Json::<SpaceRecord>::new(record),
             number,
             store::narrowing_column(space.narrowing),
-            space.within,
             space
                 .root_dir
                 .map(|root| root.to_string_lossy().into_owned()),
@@ -111,7 +106,7 @@ fn below_root(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 pub fn convert(
     tx: &Write<'_>,
     id: &SpaceId,
-    (within, root_dir): (Option<&SpaceId>, Option<&Path>),
+    root_dir: Option<&Path>,
     mode: &ModeName,
     narrowing: &PermissionsConfig,
 ) -> Result<()> {
@@ -123,11 +118,10 @@ pub fn convert(
     ensure_worktree_has_repository(tx, id, repository.as_ref())?;
     super::record::update(tx, id, |stored| stored.mode = Some(mode.clone()))?;
     tx.execute(
-        "UPDATE spaces SET narrowing=?2,within_id=?3,root_dir=?4 WHERE id=?1",
+        "UPDATE spaces SET narrowing=?2,root_dir=?3 WHERE id=?1",
         params![
             id,
             store::narrowing_column(narrowing),
-            within,
             root_dir.map(|root| root.to_string_lossy().into_owned()),
         ],
     )?;

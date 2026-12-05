@@ -260,7 +260,7 @@ async fn a_chat_without_a_repository_splits_a_copy_in_the_copied_repository() {
     };
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, None, None, new)
+        .start_new_chat(&*manager, None, new)
         .await
         .unwrap();
     let selector = SpaceSelector::id(&chat.id);

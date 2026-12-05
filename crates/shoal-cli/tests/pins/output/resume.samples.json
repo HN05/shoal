@@ -461,6 +461,14 @@
           "number": 3,
           "parent": null,
           "path": "/home/user/src/repo-0/path",
+          "reads": [
+            {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "name": "fix-login",
+              "number": 7,
+              "path": "/home/user/.shoal/workspaces/repo/fix-login"
+            }
+          ],
           "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
           "setup_skipped": true,
           "space_state": {
@@ -482,7 +490,7 @@
             "kind": "worktree",
             "path": "/home/user/src/repo-0/path",
             "workspace": {
-              "branch": null,
+              "branch": "fix-login",
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
               "name": "fix-login"
             }
@@ -562,6 +570,14 @@
           "number": 4,
           "parent": null,
           "path": "/home/user/src/repo-1/path",
+          "reads": [
+            {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "name": "fix-login",
+              "number": 7,
+              "path": "/home/user/.shoal/workspaces/repo/fix-login"
+            }
+          ],
           "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
           "setup_skipped": false,
           "space_state": {
@@ -1836,9 +1852,6 @@
           "claim": "push_request"
         },
         {
-          "claim": "chat_running"
-        },
-        {
           "claim": "converting"
         },
         {
@@ -2968,12 +2981,7 @@
           ],
           "cause": "manual",
           "chat": {
-            "mode": "mode 0",
-            "workspace": {
-              "branch": "fix-login",
-              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-              "name": "fix-login"
-            }
+            "mode": "mode 0"
           },
           "expires_at": 1795900000,
           "last_sessions": [
@@ -4027,9 +4035,6 @@
                 "claim": "push_request"
               },
               {
-                "claim": "chat_running"
-              },
-              {
                 "claim": "converting"
               },
               {
@@ -4672,12 +4677,7 @@
           ],
           "cause": "manual",
           "chat": {
-            "mode": "mode 0",
-            "workspace": {
-              "branch": "fix-login",
-              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-              "name": "fix-login"
-            }
+            "mode": "mode 0"
           },
           "expires_at": 1795900000,
           "last_sessions": [
@@ -5557,9 +5557,6 @@
               },
               {
                 "claim": "push_request"
-              },
-              {
-                "claim": "chat_running"
               },
               {
                 "claim": "converting"

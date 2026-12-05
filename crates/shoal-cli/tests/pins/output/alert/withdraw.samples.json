@@ -306,6 +306,15 @@
     "seq": 1033
   },
   {
+    "created_at": 1795901800,
+    "id": 33,
+    "kind": "read_ended",
+    "message": "message 30",
+    "read": true,
+    "sender": "user",
+    "seq": 1033
+  },
+  {
     "created_at": 1795901860,
     "id": 34,
     "kind": "load_warning",

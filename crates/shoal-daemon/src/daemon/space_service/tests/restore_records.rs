@@ -1,4 +1,3 @@
-use crate::daemon::scope::Caller;
 use crate::model::EventCause;
 use crate::time::UnixTime;
 
@@ -45,7 +44,6 @@ async fn a_removed_chat_keeps_a_record_of_how_and_where_it_ran() {
     assert!(record.expires_at > UnixTime::now());
     let kept = record.chat().expect("a chat's record");
     assert_eq!(kept.mode.as_str(), "plan");
-    assert_eq!(kept.workspace, None);
     // A chat is no workspace to open, export or copy.
     assert!(
         manager
@@ -63,7 +61,7 @@ async fn a_removed_chat_keeps_a_record_of_how_and_where_it_ran() {
 }
 
 #[tokio::test]
-async fn a_chat_a_conversion_removed_restores_in_the_workspace_restored_beside() {
+async fn converting_a_read_workspace_into_a_chat_keeps_its_reader_reading_nothing() {
     let (root, manager) = manager().await;
     let checkout = repository(root.path(), "repo");
     let repo = manager
@@ -75,8 +73,8 @@ async fn a_chat_a_conversion_removed_restores_in_the_workspace_restored_beside()
         .create_workspace(&repo.id, "fix-login".into(), None, None, None)
         .await
         .unwrap();
-    let resident = manager
-        .start_chat_in_workspace(
+    let reader = manager
+        .start_reader(
             &SpaceSelector::id(&workspace.id),
             "review".into(),
             "claude".into(),
@@ -97,32 +95,6 @@ async fn a_chat_a_conversion_removed_restores_in_the_workspace_restored_beside()
     .await
     .unwrap();
 
-    let removed = manager.spaces.removed_workspaces().await.unwrap();
-    let [record] = removed.as_slice() else {
-        panic!("{removed:?}");
-    };
-    manager
-        .spaces
-        .restore_space(
-            &*manager,
-            &SpaceSelector::id(&record.space_id),
-            Caller::root(),
-        )
-        .await
-        .unwrap();
-    let restored =
-        (manager
-            .spaces
-            .restore_space(&*manager, &SpaceSelector::id(&resident.id), Caller::root()))
-        .await
-        .unwrap();
-    let crate::model::RestoredSpace::Chat(restored) = restored else {
-        panic!("{restored:?}");
-    };
-    let place = restored
-        .chat
-        .workdir
-        .workspace()
-        .map(|workspace| workspace.id.clone());
-    assert_eq!(place.as_ref(), Some(&record.space_id));
+    let reader = manager.spaces.space_by_id(&reader.id).await.unwrap();
+    assert!(reader.reads.is_empty(), "{:?}", reader.reads);
 }

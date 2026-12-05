@@ -8,7 +8,7 @@ use tokio::net::UnixStream;
 use super::super::{
     Manager,
     answer::{Answer, OperationGuard},
-    scope::{Caller, Scoped, denied},
+    scope::{Caller, Scoped, confine_target, denied},
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{self, Body, ErrorCode, Response, SpaceMethod};
@@ -84,6 +84,16 @@ pub(super) async fn handle(
         ),
         SpaceMethod::RenameSpace { space, name } => {
             Body::RenamedSpace(manager.spaces.rename_space(&space, &name).await?)
+        }
+        SpaceMethod::ReadWorktrees { space, reads } => {
+            let reader = manager.spaces.space(&space).await?.id;
+            (manager.spaces.read(&**manager, &reader, &reads)).await?;
+            Body::Reads(manager.spaces.reads_of(&reader).await?)
+        }
+        SpaceMethod::UnreadWorktrees { space, reads } => {
+            let reader = manager.spaces.space(&space).await?.id;
+            manager.spaces.unread(&reader, &reads).await?;
+            Body::Reads(manager.spaces.reads_of(&reader).await?)
         }
         SpaceMethod::IssueScope { space } => {
             Body::ScopeToken(manager.spaces.issue_scope(&space).await?)
@@ -168,6 +178,8 @@ impl Checked for SpaceMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
             Self::RenameSpace { .. }
+            | Self::ReadWorktrees { .. }
+            | Self::UnreadWorktrees { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
             | Self::SpaceEnvironment { .. }
@@ -207,6 +219,15 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::FindSpaces { .. }
             | SpaceMethod::LocateSpace { .. }
             | SpaceMethod::SelectSpaces { .. } => None,
+            // The reader reads only spaces the caller reaches, or those it
+            // reads already.
+            SpaceMethod::ReadWorktrees { space, reads }
+            | SpaceMethod::UnreadWorktrees { space, reads } => {
+                for read in reads {
+                    confine_target(manager, caller, read, true).await?;
+                }
+                Some(space)
+            }
             SpaceMethod::RenameSpace { space, .. }
             | SpaceMethod::SpaceStatus { space }
             | SpaceMethod::EnterSpace { space }

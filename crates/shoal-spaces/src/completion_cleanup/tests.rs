@@ -754,7 +754,6 @@ async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
             .start_new_chat(
                 &*manager,
                 Some(parent.repository_id().clone().into()),
-                None,
                 start,
             )
             .await

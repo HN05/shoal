@@ -638,7 +638,7 @@ async fn a_chat_without_a_repository_keeps_its_files_in_root_dir() {
     };
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, None, None, new)
+        .start_new_chat(&*manager, None, new)
         .await
         .unwrap();
     let chat = manager.run_chat_agent(chat, None).await.unwrap();
@@ -727,7 +727,7 @@ async fn files_of_a_chat_without_a_repository_stay_with_the_root_dir_it_started_
     };
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, None, None, new)
+        .start_new_chat(&*manager, None, new)
         .await
         .unwrap();
     let chat = manager.run_chat_agent(chat, None).await.unwrap();

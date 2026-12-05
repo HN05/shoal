@@ -100,8 +100,8 @@ impl Spaces {
         }
         match (shape.worktree, starts) {
             (false, _) => {
-                self.check_chat_placement(daemon, launch, shape, caller)
-                    .await
+                (self.check_chat_placement(daemon, launch, shape, caller)).await?;
+                Ok(None)
             }
             (true, Starts::Agent) => self.check_workspace_placement(daemon, launch, caller).await,
             (true, Starts::Nothing) => self.check_workspace_creation(daemon, launch, caller).await,
@@ -154,8 +154,8 @@ impl Spaces {
         read.await.map(Some)
     }
 
-    /// Refuses the workspace whose worktree the space runs in, one outside
-    /// the caller's scope, and one that cannot take it now. The space goes
+    /// Refuses a parent outside the caller's scope, and one that cannot
+    /// take the space now. The space goes
     /// below the caller's own unless it names another.
     pub(super) async fn check_launch_parent(
         &self,
@@ -164,9 +164,7 @@ impl Spaces {
         repository: Option<&RepositoryId>,
         caller: &Caller,
     ) -> Result<()> {
-        let parent = launch.parent.as_ref();
-        (self.ensure_parent_not_host(daemon, named_workspace(launch), parent)).await?;
-        let mut parent = parent.cloned();
+        let mut parent = launch.parent.clone();
         daemon
             .coordination()
             .parent_below(daemon.coordination_daemon(), caller, &mut parent)

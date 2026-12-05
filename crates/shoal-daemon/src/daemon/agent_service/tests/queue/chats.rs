@@ -124,7 +124,7 @@ async fn a_recorded_chats_agent_queues_as_a_workspaces_does() {
     };
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, Some((&repo.id).into()), None, chat);
+        .start_new_chat(&*manager, Some((&repo.id).into()), chat);
     let chat = chat.await.unwrap();
     let launch = crate::protocol::operations::QueuedLaunch {
         mode: Some("pair".into()),

@@ -416,11 +416,6 @@
         "merge": "propose",
         "notifications": "deny",
         "push": "propose"
-      },
-      "workspace": {
-        "branch": "topic",
-        "id": "work",
-        "name": "work"
       }
     },
     "links": {
@@ -438,11 +433,6 @@
       "mode": "chat",
       "narrowing": {
         "merge": "direct"
-      },
-      "workspace": {
-        "branch": null,
-        "id": "work",
-        "name": "work"
       }
     },
     "links": {

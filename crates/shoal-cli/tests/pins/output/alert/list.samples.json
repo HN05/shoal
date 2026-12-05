@@ -313,6 +313,15 @@
       "seq": 1012
     },
     {
+      "created_at": 1795900540,
+      "id": 12,
+      "kind": "read_ended",
+      "message": "message 9",
+      "read": false,
+      "sender": "user",
+      "seq": 1012
+    },
+    {
       "created_at": 1795900600,
       "id": 13,
       "kind": "load_warning",

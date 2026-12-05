@@ -250,46 +250,7 @@ async fn a_disposable_workspace_is_refused_before_its_removal() {
 }
 
 #[tokio::test]
-async fn a_chat_in_a_workspace_moves_naming_the_workspace() {
-    let (root, manager) = manager().await;
-    let checkout = repository(root.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    let workspace = manager
-        .create_workspace(&repo.id, "worker".into(), None, None, None)
-        .await
-        .unwrap();
-    let chat = manager
-        .start_chat_in_workspace(
-            &SpaceSelector::id(&workspace.id),
-            "worker-chat".into(),
-            "claude".into(),
-            None,
-        )
-        .await
-        .unwrap();
-    crate::daemon::test_support::report_session(&manager, &chat.id, "s1").await;
-    let file = root.path().join("worker-chat.shoal");
-
-    export(&manager, &chat.name, &file).await.unwrap();
-    let import = Import::read(&mut &fs::read(&file).unwrap()[..]).unwrap();
-    let kept = import
-        .manifest
-        .space
-        .record
-        .chat()
-        .expect("a chat's record");
-    let ran_in = kept.workspace.as_ref().map(|workspace| &workspace.id);
-    assert_eq!(ran_in, Some(&workspace.id));
-    assert!(manager.spaces.find_space(&chat.id).await.unwrap().is_none());
-    assert!(workspace.path.exists());
-}
-
-#[tokio::test]
-async fn a_workspace_moves_with_the_chats_in_it_and_below_it() {
+async fn a_workspace_moves_with_the_spaces_below_it_and_leaves_its_readers() {
     let (source, exporting, source_repo, origin) = transfer::exporter().await;
     let (_target, importing, target_repo) = transfer::importer(&origin).await;
     let workspace = exporting
@@ -298,7 +259,7 @@ async fn a_workspace_moves_with_the_chats_in_it_and_below_it() {
         .unwrap();
     let selector = SpaceSelector::id(&workspace.id);
     let reading = exporting
-        .start_chat_in_workspace(&selector, "reading".into(), "claude".into(), None)
+        .start_reader(&selector, "reading".into(), "claude".into(), None)
         .await
         .unwrap();
     let chat = |name, parent| {
@@ -317,13 +278,15 @@ async fn a_workspace_moves_with_the_chats_in_it_and_below_it() {
         &Carrying::Subtree,
     );
     moving.await.unwrap();
-    assert!(exporting.spaces.chats().await.unwrap().is_empty());
+    // Its reader stays here, and reads nothing.
+    let reading = exporting.spaces.space_by_id(&reading.id).await.unwrap();
+    assert!(reading.reads.is_empty(), "{:?}", reading.reads);
     let bytes = fs::read(&file).unwrap();
     let import = Import::read(&mut &bytes[..]).unwrap();
     let carried: Vec<_> = (import.manifest.carried.iter())
         .map(|carried| &carried.space.record.space_id)
         .collect();
-    assert_eq!(carried.len(), 3, "{carried:?}");
+    assert_eq!(carried.len(), 2, "{carried:?}");
     let position = |id| carried.iter().position(|carried| *carried == id).unwrap();
     assert!(position(&child.id) < position(&grandchild.id));
     transfer::import(&importing, &target_repo, &bytes).await;
@@ -338,23 +301,16 @@ async fn a_workspace_moves_with_the_chats_in_it_and_below_it() {
             .unwrap();
     }
 
-    // Each opens again under its ID, stopped, where it ran.
+    // Each opens again under its ID, stopped, below its parent.
     let importing = &importing;
-    let place = |id| async move {
+    let parent = |id| async move {
         let chat = importing.spaces.find_space(id).await.unwrap().unwrap();
         assert!(chat.worktree().is_none());
         assert!(!chat.space_state.runs());
-        let parent = chat.parent.map(|parent| parent.id);
-        (
-            parent,
-            chat.workdir
-                .workspace()
-                .map(|workspace| workspace.id.clone()),
-        )
+        chat.parent.map(|parent| parent.id)
     };
-    assert_eq!(place(&reading.id).await, (None, Some(workspace.id.clone())));
-    assert_eq!(place(&child.id).await, (Some(workspace.id.clone()), None));
-    assert_eq!(place(&grandchild.id).await, (Some(child.id.clone()), None));
+    assert_eq!(parent(&child.id).await, Some(workspace.id.clone()));
+    assert_eq!(parent(&grandchild.id).await, Some(child.id.clone()));
 }
 
 #[tokio::test]
@@ -382,17 +338,16 @@ async fn a_chat_that_starts_after_the_export_checked_keeps_everything() {
         .await
         .unwrap();
     // The export checked and listed what its removal takes, then a chat
-    // started in the workspace below.
+    // started below the workspace below.
     let taking = [split.id.clone()];
-    let chat = manager
-        .start_chat_in_workspace(
-            &SpaceSelector::id(&split.id),
-            "reading".into(),
-            "claude".into(),
-            None,
-        )
-        .await
-        .unwrap();
+    let chat = crate::daemon::test_support::chat(
+        &manager,
+        "reading",
+        "chat",
+        Some(&repo),
+        Some(&split.id),
+    )
+    .await;
     let removed = manager
         .spaces
         .remove_selected_taking(
@@ -591,49 +546,6 @@ async fn a_chat_without_a_repository_below_one_moves_with_it_into_root_dir() {
         ),
         (None, Some(root_dir))
     );
-}
-
-#[tokio::test]
-async fn a_carried_chat_whose_worktree_is_not_here_opens_in_the_checkout() {
-    let (_source, exporting, source_repo, origin) = transfer::exporter().await;
-    let (_target, importing, target_repo) = transfer::importer(&origin).await;
-    let workspace = exporting
-        .create_workspace(&source_repo.id, "worker".into(), None, None, None)
-        .await
-        .unwrap();
-    let reading = exporting
-        .start_chat_in_workspace(
-            &SpaceSelector::id(&workspace.id),
-            "reading".into(),
-            "claude".into(),
-            None,
-        )
-        .await
-        .unwrap();
-    crate::daemon::test_support::report_session(&exporting, &reading.id, "s1").await;
-    (exporting.spaces.remove_selected(
-        &*exporting,
-        &SpaceSelector::id(&reading.id),
-        UnsavedWork::default(),
-        InspectionPolicy::GitOnly,
-    ))
-    .await
-    .unwrap();
-    let removed = (exporting.spaces.removed_spaces().await.unwrap().into_iter())
-        .find(|removed| removed.space_id == reading.id)
-        .unwrap();
-
-    let restored = (importing
-        .spaces
-        .import_space(&*importing, chat_import(Some(&target_repo), removed)))
-    .await
-    .unwrap();
-
-    let crate::model::RestoredSpace::Chat(restored) = restored else {
-        panic!("not a chat");
-    };
-    assert_eq!(restored.chat.workdir.workspace(), None);
-    assert_eq!(restored.warnings.len(), 1, "{:?}", restored.warnings);
 }
 
 #[tokio::test]

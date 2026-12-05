@@ -65,12 +65,6 @@
           "reason": "agent_running"
         },
         "space": "fix-login"
-      },
-      {
-        "reason": {
-          "reason": "chat_running"
-        },
-        "space": "laptop"
       }
     ],
     "removed": [],

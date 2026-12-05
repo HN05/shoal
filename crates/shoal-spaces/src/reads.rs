@@ -1,0 +1,130 @@
+//! Which spaces read the worktrees of others: a relation between two spaces
+//! of one machine, which gives the reader's agent tool the worktree as a
+//! readable directory. See `docs/design/spaces.md#readers`.
+use crate::Spaces;
+use crate::daemon::Daemon;
+use anyhow::{Result, ensure};
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::space_names::SpaceSelector;
+
+use crate::{
+    fsutil::off_runtime,
+    model::{ReadWorktree, Reads, SpaceRef, Workspace},
+};
+
+pub mod records;
+
+impl Spaces {
+    /// Make `reader` a reader of the worktree of each of `targets`, and
+    /// return every worktree it reads then. Refuses the reader itself, and a
+    /// target without a worktree here that agents may read.
+    pub async fn read(
+        &self,
+        daemon: &dyn Daemon,
+        reader: &SpaceId,
+        targets: &[SpaceSelector],
+    ) -> Result<Vec<ReadWorktree>> {
+        let mut read = Vec::new();
+        for target in targets {
+            let workspace = self.readable_worktree(daemon, target).await?;
+            ensure!(
+                workspace.id != *reader,
+                "a space reads its own worktree already"
+            );
+            read.push(workspace.id);
+        }
+        let reader = reader.to_owned();
+        self.store
+            .write(move |tx| {
+                for id in &read {
+                    records::record(tx, &reader, id)?;
+                }
+                records::of(tx, &reader)
+            })
+            .await
+    }
+
+    /// End `reader`'s reading of the worktree of each of `targets`, and
+    /// return the worktrees it still reads. Refuses a target it does not
+    /// read, before it ends any.
+    pub async fn unread(
+        &self,
+        reader: &SpaceId,
+        targets: &[SpaceSelector],
+    ) -> Result<Vec<ReadWorktree>> {
+        let mut ids = Vec::new();
+        for target in targets {
+            ids.push(self.space(target).await?.id);
+        }
+        let reader = reader.to_owned();
+        self.store
+            .write(move |tx| {
+                let read = records::read_ids(tx, &reader)?;
+                if let Some(unread) = ids.iter().find(|id| !read.contains(id)) {
+                    let unread = crate::store::spaces::shown(tx, unread)?;
+                    anyhow::bail!("this space does not read the worktree of space {unread}");
+                }
+                for id in &ids {
+                    records::forget(tx, &reader, id)?;
+                }
+                records::of(tx, &reader)
+            })
+            .await
+    }
+
+    /// The space `reader` as a reply to a change of what it reads shows it.
+    pub async fn reads_of(&self, reader: &SpaceId) -> Result<Reads> {
+        let reader = Box::new(self.space_by_id(reader).await?);
+        Ok(Reads { reader })
+    }
+
+    /// The spaces that read the worktree of the workspace `read`, by name.
+    pub async fn readers(&self, read: &SpaceId) -> Result<Vec<SpaceRef>> {
+        let read = read.to_owned();
+        self.store.read(move |db| records::readers(db, &read)).await
+    }
+
+    /// The spaces whose worktrees `reader` reads.
+    pub async fn read_spaces(&self, reader: &SpaceId) -> Result<Vec<SpaceId>> {
+        let reader = reader.to_owned();
+        self.store
+            .read(move |db| records::read_ids(db, &reader))
+            .await
+    }
+
+    /// The workspace `selector` names, once its worktree is ready, there and
+    /// verified as its own, so an agent may work in it or read it.
+    pub async fn readable_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+    ) -> Result<Workspace> {
+        let workspace = self.workspace(selector).await?;
+        ensure!(
+            workspace.state == crate::state::WorkspaceState::Ready,
+            "workspace {} is {}, and only a ready worktree is read",
+            workspace.name,
+            workspace.state
+        );
+        let path = &workspace.path;
+        ensure!(
+            self.file_access
+                .checked(&self.notifications, path, off_runtime::is_dir(path))
+                .await?,
+            "the worktree of workspace {} is missing at {}",
+            workspace.name,
+            path.display()
+        );
+        self.file_access
+            .checked(
+                &self.notifications,
+                path,
+                self.verify_worktree(daemon, &workspace),
+            )
+            .await?;
+        Ok(workspace)
+    }
+}
+
+#[cfg(test)]
+mod tests;

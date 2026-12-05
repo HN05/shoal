@@ -708,7 +708,7 @@ An entry Shoal cannot change, on removal or a
 in:
 
 - a workspace's worktree;
-- the worktree or checkout a chat runs in;
+- the checkout a chat runs in;
 - `root_dir` for a chat without a repository.
 
 Without `--app`, it opens the space's

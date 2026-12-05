@@ -1114,38 +1114,26 @@ fn removing_a_chat_removes_the_workspaces_below_it_and_stops_its_agent() {
         "--parent",
         &fixture.id("opened"),
     ]);
-    // Another chat runs in the opened workspace's worktree.
-    let opened = fixture.id("opened");
-    let (mut resident, _) = fixture.run_chat("reading", &["--in", &opened]);
-
     // Removing the chat asks first, naming what it takes.
     let (output, prompt) = fixture.interactive(&["rm", "--wait", &fixture.id("planning")], "n\n");
     assert!(!output.status.success(), "{prompt}");
-    for name in ["opened", "reading", "below"] {
+    for name in ["opened", "below"] {
         assert!(prompt.contains(name), "{name}: {prompt}");
     }
 
-    // Naming the resident chat too removes it once, with the chat above it.
-    let removed = fixture.ok(&[
-        "rm",
-        "--wait",
-        &fixture.id("planning"),
-        &fixture.id("reading"),
-        "--yes",
-    ]);
+    let removed = fixture.ok(&["rm", "--wait", &fixture.id("planning"), "--yes"]);
     assert_eq!(removed["failed"], serde_json::json!([]), "{removed}");
     let spaces = removed["removed"].as_array().unwrap();
     assert_eq!(spaces.len(), 1, "{removed}");
     assert_eq!(spaces[0]["space"], "planning", "{removed}");
     assert_eq!(
         spaces[0]["children"],
-        serde_json::json!(["reading", "below", "opened"])
+        serde_json::json!(["below", "opened"])
     );
     assert_eq!(fixture.ok(&["list"]), serde_json::json!([]));
     assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
     // Their wrappers end once they stopped their agents.
     agent.wait().unwrap();
-    resident.wait().unwrap();
 }
 
 #[test]
@@ -1282,11 +1270,11 @@ fn a_chat_creates_child_workspaces_below_itself() {
 }
 
 #[test]
-fn a_chat_in_a_workspaces_worktree_creates_below_the_chat() {
+fn a_reader_creates_below_itself_from_a_worktree_it_reads() {
     let fixture = Fixture::new();
     let opened = fixture.add("opened");
     let path = PathBuf::from(opened["path"].as_str().unwrap());
-    let (mut agent, chat) = fixture.run_chat("reading", &["--in", &fixture.id("opened")]);
+    let (mut agent, chat) = fixture.run_chat("reading", &["--read", &fixture.id("opened")]);
     let child = create_in_chat(&fixture, &chat, &path, &["--branch", "child"]);
     assert_eq!(child["parent"]["id"], chat.as_str(), "{child}");
     agent.kill().unwrap();
@@ -1830,10 +1818,10 @@ fn control_any_space_opens_any_kind_of_child() {
     assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
 }
 
-/// A workspace's agent starts a chat in its own worktree, which the daemon
-/// starts below that workspace in a background place.
+/// A workspace's agent starts a chat that reads its own worktree, which the
+/// daemon starts below that workspace in a background place.
 #[test]
-fn a_workspace_agent_starts_a_chat_in_its_own_worktree() {
+fn a_workspace_agent_starts_a_chat_that_reads_its_own_worktree() {
     let fixture = Fixture::with_config(Some(
         "[agents.claude]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
@@ -1841,17 +1829,14 @@ fn a_workspace_agent_starts_a_chat_in_its_own_worktree() {
     fixture.add("parent");
     let parent = fixture.id("parent");
     let args = [
-        "start", "--in", &parent, "--mode", "chat", "--agent", "claude", "--name", "reader",
+        "start", "--read", &parent, "--mode", "chat", "--agent", "claude", "--name", "reader",
     ];
     let reader = scoped_command(&fixture, "parent", &args);
     assert!(reader.status.success(), "{}", printed(&reader));
     let chats = fixture.ok(&["list", "--chats"]);
     assert_eq!(chats[0]["parent"]["id"], parent.as_str(), "{chats}");
-    assert_eq!(
-        chats[0]["workdir"]["workspace"]["id"],
-        parent.as_str(),
-        "{chats}"
-    );
+    assert_eq!(chats[0]["reads"][0]["id"], parent.as_str(), "{chats}");
+    assert_eq!(chats[0]["workdir"]["kind"], "checkout", "{chats}");
 }
 
 /// A chat between two workspaces decides for and coordinates the workspace
@@ -2011,32 +1996,31 @@ fn chat_instructions_append_the_chat_rules_to_shoals_description() {
     );
 }
 
-/// A chat in a workspace runs its agent in the worktree as a chat, told
-/// not to edit; workspace commands it runs act on the workspace, and
-/// removing the workspace lists and removes the chat first.
+/// A chat that reads a workspace runs its agent in the checkout, which gets
+/// the worktree as a readable directory and is told where it is. Its
+/// commands read the workspace with `--space` and change nothing there, and
+/// removing the workspace ends the reading but keeps the chat.
 #[test]
-fn a_chat_runs_in_a_workspaces_worktree_and_goes_with_it() {
+fn a_chat_reads_a_workspaces_worktree_and_outlives_it() {
     let fixture = Fixture::new();
     let home = fixture.root.path();
     install_recording_agent(&fixture, "claude");
     fixture.add("worker");
+    let worker = fixture.id("worker");
     let worktree = fs::canonicalize(
-        fixture.ok(&["status", &fixture.id("worker")])["workspace"]["path"]
+        fixture.ok(&["status", &worker])["workspace"]["path"]
             .as_str()
             .unwrap(),
     )
     .unwrap();
-    // Without a value, the flag takes the current workspace. The chat takes
-    // none of the identity a shell Shoal opened there carries.
     let (output, transcript) = fixture.terminal_command(
         fixture
             .command()
-            .current_dir(&worktree)
+            .current_dir(&fixture.repo)
             .env("ZMX_SESSION", "outer")
-            .env("SHOAL_SPACE", "worker-id")
-            .env("SHOAL_WORKSPACE_PATH", &worktree)
-            .env("SHOAL_WORKSPACE", "worker")
-            .args(["start", "--in", "--mode", "chat", "--agent", "claude"]),
+            .args([
+                "start", "--read", &worker, "--mode", "chat", "--agent", "claude",
+            ]),
         "\n",
         true,
     );
@@ -2045,112 +2029,55 @@ fn a_chat_runs_in_a_workspaces_worktree_and_goes_with_it() {
         "{}\n{transcript}",
         printed(&output)
     );
+    let checkout = fs::canonicalize(&fixture.repo).unwrap();
     assert_eq!(
         fs::read_to_string(home.join("chat-cwd")).unwrap().trim(),
-        worktree.to_str().unwrap()
-    );
-    assert_eq!(
-        fs::read_to_string(home.join("chat-workspace")).unwrap(),
-        "\n"
+        checkout.to_str().unwrap()
     );
     let args = chat_args(&fixture);
-    assert_eq!(args[0], "--append-system-prompt");
-    assert!(args[1].contains("worker"), "{}", args[1]);
+    let worktree_arg = worktree.to_str().unwrap();
+    assert!(args.iter().any(|arg| arg == worktree_arg), "{args:?}");
+    assert!(args[1].contains(worktree_arg), "{}", args[1]);
     let chats = fixture.ok(&["list", "--chats"]);
     let chat = &chats[0];
-    assert_eq!(chat["name"], "worker chat", "{chats}");
-    assert_eq!(chat["workdir"]["workspace"]["name"], "worker", "{chats}");
-    let id = chat["id"].as_str().unwrap();
-    assert_eq!(fs::read_to_string(home.join("chat-id")).unwrap().trim(), id);
-    // The whole list says which space owns a worktree and where each
-    // works: the chat in the worktree it does not own.
-    let listed = fixture.ok(&["list"]);
-    let spaces = listed.as_array().unwrap();
-    let owners: Vec<_> = spaces
-        .iter()
-        .map(|space| space.get("path").is_some())
-        .collect();
-    assert_eq!(owners, [true, false], "{listed}");
-    for space in spaces {
-        assert_eq!(space["workdir"]["path"], spaces[0]["path"], "{listed}");
-    }
+    assert_eq!(chat["reads"][0]["name"], "worker", "{chats}");
+    let id = chat["id"].as_str().unwrap().to_owned();
+    let status = fixture.ok(&["status", &worker]);
+    assert_eq!(status["readers"][0]["id"], id.as_str(), "{status}");
 
-    // Workspace commands the chat runs act on the workspace, which its
-    // scope reads but does not change.
+    // Its commands read the workspace, which its scope does not change.
     let scope = fs::read_to_string(home.join("chat-scope")).unwrap();
     let in_chat = |args: &[&str]| {
         fixture
             .command()
-            .current_dir(&worktree)
-            .env("SHOAL_SPACE", id)
+            .current_dir(&fixture.repo)
+            .env("SHOAL_SPACE", &id)
             .env("SHOAL_SCOPE_TOKEN", scope.trim())
             .arg("--json")
             .args(args)
             .output()
             .unwrap()
     };
-    let status = in_chat(&["status"]);
-    assert!(status.status.success(), "{}", printed(&status));
-    let status: Value = serde_json::from_slice(&status.stdout).unwrap();
-    assert_eq!(status["workspace"]["name"], "worker", "{status}");
-    assert!(in_chat(&["conflicts"]).status.success());
     fs::write(
         worktree.join("tracked"),
         "changed by the workspace's agent\n",
     )
     .unwrap();
-    let diff = in_chat(&["diff"]);
+    let diff = in_chat(&["diff", &worker]);
     assert!(diff.status.success(), "{}", printed(&diff));
     let diff = String::from_utf8_lossy(&diff.stdout);
     assert!(diff.contains("+changed by the workspace's agent"), "{diff}");
-    let view = in_chat(&["view", "--space", &fixture.id("worker"), "--no-comments"]);
+    let view = in_chat(&["view", "--space", &worker, "--no-comments"]);
     assert!(view.status.success(), "{}", printed(&view));
-    let change = in_chat(&["branch", "base", "clear"]);
+    let change = in_chat(&["branch", "base", "clear", "-w", &worker]);
     assert!(!change.status.success(), "{}", printed(&change));
-    // A chat in a workspace takes its repository from it.
-    let both = fixture.run(&[
-        "start",
-        "--mode",
-        "chat",
-        fixture.repo.to_str().unwrap(),
-        "--workspace",
-        "--branch",
-        &fixture.id("worker"),
-    ]);
-    assert!(!both.status.success(), "{}", printed(&both));
 
-    // Each status names the other.
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("worker")])["chats"][0]["name"],
-        "worker chat"
-    );
-
-    // Its agent exited; `shoal resume` restores it in the worktree.
-    assert!(!support::runs(&chats[0]), "{chats}");
-    fs::remove_file(home.join("chat-cwd")).unwrap();
-    let (output, transcript) = fixture.interactive_command(
-        fixture
-            .command()
-            .args(["resume", &fixture.id("worker chat"), "--focus"]),
-        "",
-    );
-    assert!(
-        output.status.success(),
-        "{}\n{transcript}",
-        printed(&output)
-    );
-    assert_eq!(
-        fs::read_to_string(home.join("chat-cwd")).unwrap().trim(),
-        worktree.to_str().unwrap()
-    );
-    assert_eq!(fs::read_to_string(home.join("chat-id")).unwrap().trim(), id);
-
-    let (no, prompt) = fixture.interactive(&["rm", "--wait", &fixture.id("worker")], "n\n");
-    assert!(!no.status.success());
-    assert!(prompt.contains("each back: worker chat"), "{prompt}");
-    let removed = fixture.run(&["rm", "--wait", &fixture.id("worker"), "--yes"]);
+    // Removing the workspace keeps the chat, which reads nothing then.
+    let removed = fixture.run(&["rm", "--wait", &worker, "--yes"]);
     assert!(removed.status.success(), "{}", printed(&removed));
-    assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
+    let chats = fixture.ok(&["list", "--chats"]);
+    assert_eq!(chats[0]["id"], id.as_str(), "{chats}");
+    assert!(chats[0].get("reads").is_none(), "{chats}");
 }
 
 #[test]

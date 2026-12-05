@@ -1110,7 +1110,7 @@ async fn restore_chat(manager: &Fixture, id: &SpaceId) -> crate::model::Restored
 }
 
 #[tokio::test]
-async fn a_chat_in_a_removed_workspace_restores_once_that_workspace_does() {
+async fn a_reader_stays_when_the_workspace_it_reads_goes_and_its_restore_brings_no_reading_back() {
     let manager = Fixture::new().await;
     let repo = manager.repository("repo").await;
     let workspace = manager
@@ -1118,7 +1118,7 @@ async fn a_chat_in_a_removed_workspace_restores_once_that_workspace_does() {
         .await
         .unwrap();
     let selector = SpaceSelector::id(&workspace.id);
-    let removed = manager.chat_in(&selector, "review").await.unwrap();
+    let reader = manager.reader_of(&selector, "review").await.unwrap();
     (manager.spaces.remove_selected(
         &*manager,
         &selector,
@@ -1127,25 +1127,28 @@ async fn a_chat_in_a_removed_workspace_restores_once_that_workspace_does() {
     ))
     .await
     .unwrap();
-    assert_eq!(manager.spaces.removed_spaces().await.unwrap().len(), 2);
-
-    let refused =
-        (manager
+    assert_eq!(manager.spaces.removed_spaces().await.unwrap().len(), 1);
+    let reader = &reader.id;
+    assert!(
+        manager
             .spaces
-            .restore_space(&*manager, &SpaceSelector::id(&removed.id), Caller::root()))
-        .await
-        .unwrap_err();
-    let command = format!("shoal restore {} {}", workspace.id, removed.id);
-    assert!(format!("{refused:#}").contains(&command), "{refused:#}");
+            .space_by_id(reader)
+            .await
+            .unwrap()
+            .reads
+            .is_empty()
+    );
 
     manager.restore_workspace(&selector).await.unwrap();
-    let restored = restore_chat(&manager, &removed.id).await;
-    let place = restored
-        .chat
-        .workdir
-        .workspace()
-        .map(|workspace| workspace.id.clone());
-    assert_eq!(place, Some(workspace.id));
+    assert!(
+        manager
+            .spaces
+            .space_by_id(reader)
+            .await
+            .unwrap()
+            .reads
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -1262,54 +1265,4 @@ async fn a_disposable_chat_below_a_removed_parent_leaves_nothing_to_restore() {
     let selector = SpaceSelector::id(&chat.id);
     let restored = (manager.spaces).restore_space(&*manager, &selector, Caller::root());
     assert!(restored.await.is_err());
-}
-
-/// A removed chat that ran in one workspace outside the caller's subtree,
-/// below another, is refused naming both, so that the command asks to
-/// reach them together.
-#[tokio::test]
-async fn a_chats_outside_place_and_worktree_are_refused_together() {
-    let manager = Fixture::new().await;
-    let repo = manager.repository("repo").await;
-    let create = |name: &str| manager.create_workspace(&repo.id, name.into(), None, None, None);
-    let (host, parent) = (
-        create("host").await.unwrap(),
-        create("parent").await.unwrap(),
-    );
-    let new = crate::chats::NewChat {
-        priority: None,
-        disposable: false,
-        pooled: None,
-        name: "review".into(),
-        agent: "claude".into(),
-        mode: crate::model::chat_mode(),
-        narrowing: Default::default(),
-        origin: None,
-        parent: Some(parent.id.clone()),
-    };
-    let hosted = SpaceSelector::id(&host.id);
-    let chat = (manager
-        .spaces
-        .start_new_chat(&*manager, None, Some(&hosted), new))
-    .await
-    .unwrap();
-    remove(&manager, &chat.id).await;
-    let given = crate::config::permissions::PermissionsConfig {
-        control_any_space: Some(crate::config::permissions::Acting::Propose),
-        ..Default::default()
-    };
-    let lead = Caller::of_space(manager.given_chat("lead", Some(&repo), given).await.id);
-    let selector = SpaceSelector::id(&chat.id);
-    let restoring = manager
-        .spaces
-        .ensure_restorable_by(&*manager, &selector, &lead);
-    let refused = restoring.await.unwrap_err();
-    let outside = refused.downcast_ref::<shoal_protocol::approvals::OutsideReach>();
-    let mut spaces = outside
-        .map(|outside| outside.spaces.clone())
-        .unwrap_or_default();
-    spaces.sort();
-    let mut expected = vec![host.id, parent.id];
-    expected.sort();
-    assert_eq!(spaces, expected, "{refused:#}");
 }

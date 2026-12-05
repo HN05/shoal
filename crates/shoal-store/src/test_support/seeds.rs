@@ -73,7 +73,9 @@ pub fn workspace(db: &Connection, workspace: &Workspace) -> Result<SpaceNumber> 
                 workspace.setup_skipped,
             ],
         )?;
-        space(db, workspace, (None, None))
+        let number = space(db, workspace, None)?;
+        reads(db, workspace)?;
+        Ok(number)
     })
 }
 
@@ -99,8 +101,9 @@ pub fn ready_workspace(
 pub fn chat(db: &Connection, chat: &Space) -> Result<SpaceNumber> {
     in_savepoint(db, || {
         let root_dir = chat.workdir.root_dir().and_then(Path::to_str);
-        let within = chat.workdir.workspace().map(|workspace| &workspace.id);
-        space(db, chat, (within, root_dir))
+        let number = space(db, chat, root_dir)?;
+        reads(db, chat)?;
+        Ok(number)
     })
 }
 
@@ -156,17 +159,30 @@ fn in_savepoint<T>(db: &Connection, record: impl FnOnce() -> Result<T>) -> Resul
     recorded
 }
 
-/// The row in `spaces`, with the workspace whose worktree a space without
-/// one runs in, or its `root_dir`.
+/// The rows that say which worktrees `space` reads.
+fn reads<P: shoal_protocol::model::RepositoryPart>(
+    db: &Connection,
+    space: &Space<P>,
+) -> Result<()> {
+    for read in &space.reads {
+        db.execute(
+            "INSERT INTO space_reads(reader_id,read_id) VALUES (?1,?2)",
+            [&space.id, &read.id],
+        )?;
+    }
+    Ok(())
+}
+
+/// The row in `spaces`, with the `root_dir` of a space without a
+/// repository.
 fn space<P: shoal_protocol::model::RepositoryPart>(
     db: &Connection,
     space: &Space<P>,
-    (within, root_dir): (Option<&SpaceId>, Option<&str>),
+    root_dir: Option<&str>,
 ) -> Result<SpaceNumber> {
     let number = db.query_row(
-        "INSERT INTO spaces(id,repository_id,record,narrowing,within_id,root_dir,disposable,
-                number)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,(SELECT number FROM free_space_number))
+        "INSERT INTO spaces(id,repository_id,record,narrowing,root_dir,disposable,number)
+            VALUES (?1,?2,?3,?4,?5,?6,(SELECT number FROM free_space_number))
             RETURNING number",
         params![
             space.id,
@@ -178,7 +194,6 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
                 hidden: space.hidden,
             }),
             narrowing_column(&space.narrowing),
-            within,
             root_dir,
             space.disposable,
         ],

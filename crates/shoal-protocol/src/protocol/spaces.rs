@@ -48,6 +48,18 @@ pub enum SpaceMethod {
         machines: Vec<crate::hub::MachineSelector>,
         below: bool,
     },
+    /// Make `space` a reader of the worktrees of the spaces `reads` names,
+    /// answered with every worktree it reads then.
+    ReadWorktrees {
+        space: SpaceSelector,
+        reads: Vec<SpaceSelector>,
+    },
+    /// End `space`'s reading of the worktrees of the spaces `reads` names,
+    /// answered with the worktrees it still reads.
+    UnreadWorktrees {
+        space: SpaceSelector,
+        reads: Vec<SpaceSelector>,
+    },
     /// Rename `space`; the reply also gives its name before.
     RenameSpace {
         space: SpaceSelector,
@@ -143,6 +155,8 @@ impl SpaceMethod {
             | Self::ReadSessionFile { .. }
             | Self::SpaceLog { .. } => true,
             Self::RenameSpace { .. }
+            | Self::ReadWorktrees { .. }
+            | Self::UnreadWorktrees { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
             | Self::SpaceEnvironment { .. }
@@ -166,8 +180,11 @@ impl SpaceMethod {
             | Self::ReadSessionFile { .. }
             | Self::SpaceLog { .. }
             | Self::SpaceEnvironment { .. }
-            | Self::WatchSpaceEvents { .. } => true,
-            Self::RenameSpace { .. }
+            | Self::WatchSpaceEvents { .. }
+            | Self::ReadWorktrees { .. } => true,
+            // A repeat refuses the worktrees the first one stopped reading.
+            Self::UnreadWorktrees { .. }
+            | Self::RenameSpace { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
             | Self::AttachSession { .. } => false,
@@ -188,6 +205,8 @@ impl SpaceMethod {
             | Self::LocateSpace { .. }
             | Self::SelectSpaces { .. }
             | Self::RenameSpace { .. }
+            | Self::ReadWorktrees { .. }
+            | Self::UnreadWorktrees { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
             | Self::SpaceEnvironment { .. }
@@ -203,9 +222,11 @@ impl SpaceMethod {
     /// what the caller's execution or terminal reads, stay with the caller.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::RenameSpace { .. } | Self::SpaceLog { .. } | Self::ReadSessionFile { .. } => {
-                Forwarding::Online
-            }
+            Self::RenameSpace { .. }
+            | Self::ReadWorktrees { .. }
+            | Self::UnreadWorktrees { .. }
+            | Self::SpaceLog { .. }
+            | Self::ReadSessionFile { .. } => Forwarding::Online,
             Self::SpaceStatus { .. } => Forwarding::Reported,
             Self::FollowSession { .. } => Forwarding::Streamed,
             Self::AttachSession { .. } => Forwarding::Duplex,
@@ -229,6 +250,8 @@ impl SpaceMethod {
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
             Self::RenameSpace { space, .. }
+            | Self::ReadWorktrees { space, .. }
+            | Self::UnreadWorktrees { space, .. }
             | Self::IssueScope { space }
             | Self::RevokeScope { space, .. }
             | Self::SpaceEnvironment { space }

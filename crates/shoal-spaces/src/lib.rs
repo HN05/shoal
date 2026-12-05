@@ -56,6 +56,7 @@ pub mod ownership;
 mod per_daemon;
 pub mod progress;
 pub mod quarantine;
+pub mod reads;
 pub mod ready_marks;
 pub mod recovery;
 pub mod removed_operations;

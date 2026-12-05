@@ -20,6 +20,10 @@ pub(super) fn acting(command: &SpaceCommand) -> Option<Acting> {
             ..
         }) => spaces::renaming(),
         SpaceCommand::Rename(_) => spaces::asking(),
+        SpaceCommand::Read(args) => spaces::reading(spaces::Reading::Read, args.reads.clone()),
+        SpaceCommand::Unread(args) => {
+            spaces::reading(spaces::Reading::Unread, args.reading.reads.clone())
+        }
         SpaceCommand::Inbox(_)
         | SpaceCommand::List(_)
         | SpaceCommand::Status(_)

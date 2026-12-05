@@ -84,10 +84,11 @@ impl Spaces for Recorded {
         Box::pin(async { Ok(workspaces) })
     }
 
-    fn chat_home<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        let home = (self.find(id))
-            .filter(|space| space.worktree().is_none())
-            .and_then(|chat| Some(chat.workdir.workspace()?.id.clone()));
-        Box::pin(async { Ok(home) })
+    fn read_spaces<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<SpaceId>>> {
+        let read = (self.find(id).into_iter())
+            .flat_map(|space| space.reads)
+            .map(|read| read.id)
+            .collect();
+        Box::pin(async { Ok(read) })
     }
 }

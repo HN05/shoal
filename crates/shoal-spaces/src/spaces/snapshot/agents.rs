@@ -52,7 +52,7 @@ impl Agents {
 
     /// Whether the space `id` saved a stopped agent's record, which a
     /// restore starts from.
-    pub(super) fn recovers(&self, id: &SpaceId) -> bool {
+    fn recovers(&self, id: &SpaceId) -> bool {
         self.saved(id, SavedKind::Stopped)
     }
 

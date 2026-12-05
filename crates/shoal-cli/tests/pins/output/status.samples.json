@@ -7,24 +7,6 @@
       "target": "target 0",
       "target_commit": "target_commit 0"
     },
-    "chats": [
-      {
-        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-        "name": "fix-login",
-        "worktree": {
-          "branch": "fix-login"
-        }
-      },
-      {
-        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-        "name": "laptop"
-      },
-      {
-        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
-        "name": "Plan",
-        "worktree": {}
-      }
-    ],
     "cleanup_at": 1795900000,
     "cleanup_error": "cleanup_error 0",
     "cleanup_reason": {
@@ -314,6 +296,14 @@
         "number": 3,
         "parent": null,
         "path": "/home/user/src/repo-0/path",
+        "reads": [
+          {
+            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+            "name": "fix-login",
+            "number": 7,
+            "path": "/home/user/.shoal/workspaces/repo/fix-login"
+          }
+        ],
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "setup_skipped": true,
         "space_state": {
@@ -613,6 +603,14 @@
         "number": 6,
         "parent": null,
         "path": "/home/user/src/repo-3/path",
+        "reads": [
+          {
+            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+            "name": "fix-login",
+            "number": 7,
+            "path": "/home/user/.shoal/workspaces/repo/fix-login"
+          }
+        ],
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "restart": {
           "change": {
@@ -843,6 +841,14 @@
         "number": 9,
         "parent": null,
         "path": "/home/user/src/repo-6/path",
+        "reads": [
+          {
+            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+            "name": "fix-login",
+            "number": 7,
+            "path": "/home/user/.shoal/workspaces/repo/fix-login"
+          }
+        ],
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "setup_skipped": true,
         "space_state": {
@@ -1152,6 +1158,24 @@
         "review": "changes_requested",
         "state": null,
         "url": "https://git.example.com/owner/repo/pulls/17"
+      }
+    ],
+    "readers": [
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "name": "fix-login",
+        "worktree": {
+          "branch": "fix-login"
+        }
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "name": "laptop"
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+        "name": "Plan",
+        "worktree": {}
       }
     ],
     "resources": [
@@ -1837,6 +1861,14 @@
         ],
         "updated_at": 1795900000
       },
+      "reads": [
+        {
+          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+          "name": "fix-login",
+          "number": 7,
+          "path": "/home/user/.shoal/workspaces/repo/fix-login"
+        }
+      ],
       "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
       "restart": {
         "change": {
@@ -1911,24 +1943,6 @@
       "target": "target 0",
       "target_commit": "target_commit 0"
     },
-    "chats": [
-      {
-        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-        "name": "fix-login",
-        "worktree": {
-          "branch": "fix-login"
-        }
-      },
-      {
-        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-        "name": "laptop"
-      },
-      {
-        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
-        "name": "Plan",
-        "worktree": {}
-      }
-    ],
     "cleanup_at": 1795900000,
     "cleanup_error": "cleanup_error 0",
     "cleanup_reason": {
@@ -2408,9 +2422,6 @@
               "claim": "push_request"
             },
             {
-              "claim": "chat_running"
-            },
-            {
               "claim": "converting"
             },
             {
@@ -2525,6 +2536,14 @@
         "number": 6,
         "parent": null,
         "path": "/home/user/src/repo-3/path",
+        "reads": [
+          {
+            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+            "name": "fix-login",
+            "number": 7,
+            "path": "/home/user/.shoal/workspaces/repo/fix-login"
+          }
+        ],
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "restart": {
           "change": {
@@ -2741,6 +2760,14 @@
         "number": 9,
         "parent": null,
         "path": "/home/user/src/repo-6/path",
+        "reads": [
+          {
+            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+            "name": "fix-login",
+            "number": 7,
+            "path": "/home/user/.shoal/workspaces/repo/fix-login"
+          }
+        ],
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "setup_skipped": true,
         "space_state": {
@@ -3051,6 +3078,24 @@
         "review": "changes_requested",
         "state": null,
         "url": "https://git.example.com/owner/repo/pulls/17"
+      }
+    ],
+    "readers": [
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "name": "fix-login",
+        "worktree": {
+          "branch": "fix-login"
+        }
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "name": "laptop"
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+        "name": "Plan",
+        "worktree": {}
       }
     ],
     "resources": [
@@ -3642,6 +3687,14 @@
         ],
         "updated_at": 1795900000
       },
+      "reads": [
+        {
+          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+          "name": "fix-login",
+          "number": 7,
+          "path": "/home/user/.shoal/workspaces/repo/fix-login"
+        }
+      ],
       "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
       "restart": {
         "change": {
@@ -3961,6 +4014,14 @@
       },
       "number": 6,
       "parent": null,
+      "reads": [
+        {
+          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+          "name": "fix-login",
+          "number": 7,
+          "path": "/home/user/.shoal/workspaces/repo/fix-login"
+        }
+      ],
       "repository_id": null,
       "review": [
         {
@@ -4270,6 +4331,14 @@
       "number": 9,
       "parent": null,
       "path": "/home/user/src/repo-6/path",
+      "reads": [
+        {
+          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+          "name": "fix-login",
+          "number": 7,
+          "path": "/home/user/.shoal/workspaces/repo/fix-login"
+        }
+      ],
       "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": true,
       "space_state": {
@@ -4292,9 +4361,6 @@
           },
           {
             "claim": "push_request"
-          },
-          {
-            "claim": "chat_running"
           },
           {
             "claim": "converting"
@@ -4413,7 +4479,7 @@
       }
     },
     "cleanup_reason": {
-      "reason": "chat_running"
+      "reason": "converting"
     },
     "completion": null,
     "issues": [],
@@ -5583,6 +5649,14 @@
       "number": 9,
       "parent": null,
       "path": "/home/user/src/repo-6/path",
+      "reads": [
+        {
+          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+          "name": "fix-login",
+          "number": 7,
+          "path": "/home/user/.shoal/workspaces/repo/fix-login"
+        }
+      ],
       "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": true,
       "space_state": {
@@ -5769,6 +5843,14 @@
       "name": "fix-login",
       "number": 12,
       "parent": null,
+      "reads": [
+        {
+          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+          "name": "fix-login",
+          "number": 7,
+          "path": "/home/user/.shoal/workspaces/repo/fix-login"
+        }
+      ],
       "repository_id": null,
       "space_state": {
         "agent": {
@@ -5999,6 +6081,14 @@
       "number": 15,
       "parent": null,
       "path": "/home/user/src/repo-12/path",
+      "reads": [
+        {
+          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+          "name": "fix-login",
+          "number": 7,
+          "path": "/home/user/.shoal/workspaces/repo/fix-login"
+        }
+      ],
       "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": true,
       "space_state": {
@@ -6180,9 +6270,6 @@
             "claim": "push_request"
           },
           {
-            "claim": "chat_running"
-          },
-          {
             "claim": "converting"
           },
           {
@@ -6273,6 +6360,14 @@
       "name": "fix-login",
       "number": 12,
       "parent": null,
+      "reads": [
+        {
+          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+          "name": "fix-login",
+          "number": 7,
+          "path": "/home/user/.shoal/workspaces/repo/fix-login"
+        }
+      ],
       "repository_id": null,
       "space_state": {
         "agent": {
@@ -6502,6 +6597,14 @@
       "number": 15,
       "parent": null,
       "path": "/home/user/src/repo-12/path",
+      "reads": [
+        {
+          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+          "name": "fix-login",
+          "number": 7,
+          "path": "/home/user/.shoal/workspaces/repo/fix-login"
+        }
+      ],
       "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": true,
       "space_state": {
@@ -6694,6 +6797,14 @@
       "name": "fix-login",
       "number": 18,
       "parent": null,
+      "reads": [
+        {
+          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+          "name": "fix-login",
+          "number": 7,
+          "path": "/home/user/.shoal/workspaces/repo/fix-login"
+        }
+      ],
       "repository_id": null,
       "space_state": {
         "agent": {
@@ -7297,6 +7408,14 @@
       "number": 15,
       "parent": null,
       "path": "/home/user/src/repo-12/path",
+      "reads": [
+        {
+          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+          "name": "fix-login",
+          "number": 7,
+          "path": "/home/user/.shoal/workspaces/repo/fix-login"
+        }
+      ],
       "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": true,
       "space_state": {
@@ -8557,9 +8676,6 @@
             "claim": "push_request"
           },
           {
-            "claim": "chat_running"
-          },
-          {
             "claim": "converting"
           },
           {
@@ -9187,6 +9303,14 @@
       },
       "number": 6,
       "parent": null,
+      "reads": [
+        {
+          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+          "name": "fix-login",
+          "number": 7,
+          "path": "/home/user/.shoal/workspaces/repo/fix-login"
+        }
+      ],
       "repository_id": null,
       "review": [
         {
@@ -9215,9 +9339,6 @@
           },
           {
             "claim": "push_request"
-          },
-          {
-            "claim": "chat_running"
           },
           {
             "claim": "converting"
@@ -9550,6 +9671,14 @@
       "number": 9,
       "parent": null,
       "path": "/home/user/src/repo-6/path",
+      "reads": [
+        {
+          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+          "name": "fix-login",
+          "number": 7,
+          "path": "/home/user/.shoal/workspaces/repo/fix-login"
+        }
+      ],
       "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": true,
       "space_state": {
@@ -9637,7 +9766,7 @@
       }
     },
     "cleanup_reason": {
-      "reason": "chat_running"
+      "reason": "converting"
     },
     "completion": null,
     "issues": [],

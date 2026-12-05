@@ -39,7 +39,6 @@ fn kept_chat(space: &Space) -> RemovedKind {
         chat: Box::new(KeptChat {
             mode: (space.mode.clone()).unwrap_or_else(crate::model::chat_mode),
             narrowing: space.narrowing,
-            workspace: space.workdir.workspace().cloned(),
             root_dir: space.workdir.root_dir().map(Into::into),
         }),
     }
@@ -324,38 +323,7 @@ pub fn rekey_converted(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     super::super::workspace::checkpoints::reassign(tx, id, &own)?;
     removed.space_id = own.clone();
     removed.kept_workspace_mut()?.checkpoint.workspace_id = own.clone();
-    rewrite(tx, id, &removed)?;
-    // The chats the conversion removed from its worktree ran in the
-    // workspace the record restores, which the ID no longer names.
-    for chat in moved_with(removed_chats(tx)?, id, &own) {
-        rewrite(tx, &chat.space_id, &chat)?;
-    }
-    Ok(())
-}
-
-/// The removal records of chats, expired or not.
-fn removed_chats(db: &Connection) -> Result<Vec<RemovedSpace>> {
-    Ok(db
-        .prepare(&format!("SELECT {COLUMNS} FROM removed_spaces WHERE chat"))?
-        .query_map([], removed_space)?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-/// Of the removed `chats`, those that ran in the workspace `from`, each
-/// naming `to` in its place.
-fn moved_with(chats: Vec<RemovedSpace>, from: &SpaceId, to: &SpaceId) -> Vec<RemovedSpace> {
-    let mut moved = Vec::new();
-    for mut chat in chats {
-        let RemovedKind::Chat { chat: kept } = &mut chat.kind else {
-            continue;
-        };
-        let Some(workspace) = kept.workspace.as_mut().filter(|ran_in| ran_in.id == *from) else {
-            continue;
-        };
-        workspace.id = to.clone();
-        moved.push(chat);
-    }
-    moved
+    rewrite(tx, id, &removed)
 }
 
 /// Replaces one an earlier attempt left.

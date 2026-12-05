@@ -54,10 +54,10 @@ fn launch_on_branch(repo: &crate::model::Repository, branch: Option<&str>) -> La
     }
 }
 
-/// A check of a chat in a workspace's worktree answers with that
-/// workspace, and refuses it as the chat's parent, as the start does.
+/// A start of a chat with `--in` is refused before anything starts, naming
+/// `--read`, which starts a new space that reads the workspace.
 #[tokio::test]
-async fn a_chat_check_answers_its_host_and_refuses_it_as_parent() {
+async fn a_chat_check_with_in_is_refused_naming_read() {
     let manager = Fixture::new().await;
     let repo = offline_machine(&manager).await;
     let base = Some("main".into());
@@ -69,27 +69,14 @@ async fn a_chat_check_answers_its_host_and_refuses_it_as_parent() {
         mode: Some("chat".into()),
         ..Launch::default()
     };
-    let below_host = Launch {
-        parent: Some(SpaceSelector::id(&fix.id)),
-        ..hosted.clone()
-    };
 
-    let checked = manager
+    let refused = manager
         .spaces
         .check_launch(&*manager, hosted, Caller::root())
         .await
-        .unwrap();
-
-    assert_eq!(checked.map(|workspace| workspace.id), Some(fix.id));
-    let refused = manager
-        .spaces
-        .check_launch(&*manager, below_host, Caller::root())
-        .await
         .unwrap_err();
-    assert!(
-        format!("{refused:#}").contains("cannot go below it"),
-        "{refused:#}"
-    );
+
+    assert!(format!("{refused:#}").contains("--read"), "{refused:#}");
 }
 
 /// A check of a plan that asks for its issue leaves it to a picker, which

@@ -86,8 +86,8 @@ pub trait Spaces: Send + Sync {
     /// Every workspace.
     fn list_workspaces(&self) -> BoxFuture<'_, Result<Vec<Workspace>>>;
 
-    /// The workspace whose worktree the chat `id` runs in, if any.
-    fn chat_home<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>>;
+    /// The spaces whose worktrees the space `id` reads.
+    fn read_spaces<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<SpaceId>>>;
 }
 
 /// The holds that keep spaces from cleanup.

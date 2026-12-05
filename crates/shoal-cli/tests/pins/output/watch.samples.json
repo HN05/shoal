@@ -1101,6 +1101,15 @@
         "seq": 1017
       },
       {
+        "created_at": 1795900840,
+        "id": 17,
+        "kind": "read_ended",
+        "message": "message 14",
+        "read": true,
+        "sender": "shoal",
+        "seq": 1017
+      },
+      {
         "created_at": 1795900900,
         "id": 18,
         "kind": "load_warning",

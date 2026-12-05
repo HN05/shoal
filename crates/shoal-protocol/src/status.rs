@@ -244,9 +244,9 @@ pub struct WorktreeStatus {
     /// the committed HEAD; boxed to keep the response small.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed_on_both_sides: Option<Box<ChangedOnBothSides>>,
-    /// The chats running or stopped in its worktree, by name.
+    /// The spaces that read its worktree, by name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub chats: Vec<SpaceRef>,
+    pub readers: Vec<SpaceRef>,
 }
 
 /// The state of the issue at `url`; a failed lookup leaves `state` empty and

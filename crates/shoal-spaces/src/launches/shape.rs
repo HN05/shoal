@@ -101,9 +101,8 @@ impl Spaces {
         })
     }
 
-    /// `mode` must exist. In the existing workspace the launch names,
-    /// whether the mode opens a worktree there decides whether the agent is
-    /// the workspace's worker or a chat in its worktree.
+    /// `mode` must exist. In the existing workspace the launch names, it
+    /// must open a worktree, so the agent is the workspace's own.
     pub(super) async fn launch_mode_space(
         &self,
         daemon: &dyn Daemon,
@@ -116,10 +115,8 @@ impl Spaces {
             SpaceSource::Workspace(workspace) => {
                 let modes =
                     (self.target_modes(daemon, ConfigTarget::Space(workspace.clone()))).await?;
-                Ok(ModeSpace {
-                    worktree: launches::shape::worktree_in_workspace(&modes, mode)?,
-                    repository: true,
-                })
+                launches::shape::ensure_worktree_mode(&modes, mode)?;
+                Ok(ModeSpace::WORKSPACE)
             }
             SpaceSource::Modes => {
                 let modes = self.launch_modes(daemon, launch, caller).await?;

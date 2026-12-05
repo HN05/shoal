@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 
 use crate::{
     config::{Settings, modes},
-    model::{ChatHome, Head, MadeFor, ModeSpace, Workspace},
+    model::{ChatHome, Head, MadeFor, ModeSpace, ReadWorktree, Workspace},
     subject::{IssueFields, Subject},
 };
 
@@ -15,10 +15,6 @@ const WORKSPACE_FACTS: &str = include_str!("templates/facts/workspace.md");
 const COMMIT_WORKSPACE_FACTS: &str = include_str!("templates/facts/commit_workspace.md");
 const FORK_PULL_WORKSPACE_FACTS: &str = include_str!("templates/facts/fork_pull_workspace.md");
 const CHECKOUT_CHAT_FACTS: &str = include_str!("templates/facts/checkout_chat.md");
-/// What the agent of a chat in a workspace's worktree is told about its
-/// space, which [`CHECKOUT_CHAT_FACTS`] would describe as the registered
-/// checkout.
-const WORKSPACE_CHAT_FACTS: &str = include_str!("templates/facts/workspace_chat.md");
 const ROOT_CHAT_FACTS: &str = include_str!("templates/facts/root_chat.md");
 /// The practices Shoal's own mechanics depend on, sent to every agent after
 /// its space's facts.
@@ -45,7 +41,6 @@ pub(crate) fn repeats_guidance(template: &str) -> bool {
         COMMIT_WORKSPACE_FACTS,
         FORK_PULL_WORKSPACE_FACTS,
         CHECKOUT_CHAT_FACTS,
-        WORKSPACE_CHAT_FACTS,
         ROOT_CHAT_FACTS,
     ]
     .map(|facts| facts.lines().next().unwrap_or_default());
@@ -142,12 +137,24 @@ pub enum Place<'a> {
         delivery: Delivery,
     },
     /// A chat about the repository named `repo`, or without one, run in
-    /// `home`, which receives its updates by `delivery`.
+    /// `home`, which receives its updates by `delivery` and `reads` the
+    /// worktrees of other spaces.
     Chat {
         repo: Option<&'a str>,
         home: ChatHome<'a>,
         delivery: Delivery,
+        reads: &'a [ReadWorktree],
     },
+}
+
+impl<'a> Place<'a> {
+    /// The worktrees of other spaces the space reads.
+    fn reads(self) -> &'a [ReadWorktree] {
+        match self {
+            Self::Workspace { workspace, .. } => &workspace.reads,
+            Self::Chat { reads, .. } => reads,
+        }
+    }
 }
 
 impl Place<'_> {
@@ -215,7 +222,7 @@ pub(crate) fn system(
 }
 
 /// The facts of `place`, the space rules, then the rules of `mode`, with
-/// `fields` filled in.
+/// `fields` filled in, and last the worktrees the space reads.
 fn system_text(
     settings: &Settings,
     mode: &modes::ModeName,
@@ -237,7 +244,28 @@ fn system_text(
             .with_context(|| format!("modes.{mode} names rule {name}, which no config defines"))?;
         system.push(rule.text.clone());
     }
-    Ok(fields.render(&join(system)))
+    // After the fields, which a path must not fill in.
+    let reads = reads_fact(place.reads());
+    Ok(join(
+        [fields.render(&join(system))].into_iter().chain(reads),
+    ))
+}
+
+/// What an agent is told of the worktrees its space `reads`; none while it
+/// reads none.
+fn reads_fact(reads: &[ReadWorktree]) -> Option<String> {
+    if reads.is_empty() {
+        return None;
+    }
+    let listed: Vec<String> = (reads.iter())
+        .map(|read| format!("- space {} at {}", read.label(), read.path.display()))
+        .collect();
+    Some(format!(
+        "This space reads the worktrees of other spaces:\n{}\n\
+         Read their files there and change nothing: each space's own agent works in it. \
+         Shoal commands reach each one with `--space <number>`.",
+        listed.join("\n")
+    ))
 }
 
 /// What a workspace's agent is told of running builds and tests, naming
@@ -281,7 +309,6 @@ fn facts(place: Place<'_>) -> &'static str {
         },
         Place::Chat { home, .. } => match home {
             ChatHome::Checkout(_) => CHECKOUT_CHAT_FACTS,
-            ChatHome::Workspace(_) => WORKSPACE_CHAT_FACTS,
             ChatHome::Root(_) => ROOT_CHAT_FACTS,
         },
     }
@@ -332,28 +359,13 @@ impl Fields {
                 repo,
                 home,
                 delivery,
+                ..
             } => {
                 let mut fields = vec![
                     ("{path}", home.path().to_string_lossy().into_owned()),
                     ("{updates}", delivery.description().to_owned()),
                 ];
                 fields.extend(repo.map(|repo| ("{repo}", repo.to_owned())));
-                if let Some(workspace) = home.workspace() {
-                    fields.extend([
-                        ("{workspace}", workspace.directory_name().to_owned()),
-                        // What selects the workspace, which its directory's
-                        // name does not.
-                        ("{workspace_number}", workspace.number.to_string()),
-                        (
-                            "{branch}",
-                            workspace
-                                .branch()
-                                .map(ToString::to_string)
-                                .unwrap_or_default(),
-                        ),
-                        ("{head}", head_label(workspace)),
-                    ]);
-                }
                 fields
             }
         };
@@ -384,8 +396,7 @@ fn fork_pull(workspace: &Workspace) -> Option<crate::forge::numbers::PullNumber>
     }
 }
 
-/// What `workspace` has checked out, as its agent's text, or that of a
-/// chat in its worktree, names it.
+/// What `workspace` has checked out, as its agent's text names it.
 fn head_label(workspace: &Workspace) -> String {
     match &workspace.head {
         Head::Branch(branch) => format!("on branch {branch}"),

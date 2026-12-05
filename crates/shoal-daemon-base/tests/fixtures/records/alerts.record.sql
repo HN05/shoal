@@ -35,6 +35,8 @@ INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
 INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
     VALUES (1,'workspace_removed','shoal','Seen','[]');
 INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
+    VALUES (1,'read_ended','shoal','Seen','[]');
+INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
     VALUES (1,'workspace_done','shoal','Seen','[]');
 INSERT INTO alerts(created_at,kind,sender,message,relayed_files)
     VALUES (1,'space_blocked','shoal','Seen','[]');

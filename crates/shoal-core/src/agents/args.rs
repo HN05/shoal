@@ -124,21 +124,21 @@ pub fn add_dir_args(settings: &Effective, name: &Agent, directories: &[PathBuf])
 }
 
 /// The other working directories of agent `name` of `chat`, as [`dirs`]
-/// gives them: the configured agent directories, `workspaces_dirs` and the
-/// chat's temporary directory; for a setup chat without a repository also
-/// the directory of the global config `paths` names, which it may write.
+/// gives them: the configured agent directories, `extra` and the chat's
+/// temporary directory; for a setup chat without a repository also the
+/// directory of the global config `paths` names, which it may write.
 pub(super) fn chat_dirs(
     settings: &Effective,
     name: &Agent,
     paths: &crate::paths::Paths,
     chat: &Space,
-    workspaces_dirs: &[PathBuf],
+    extra: &[PathBuf],
 ) -> Vec<PathBuf> {
     let tmp_dir = chat
         .tmp_dir
         .as_ref()
         .map(|directory| std::fs::canonicalize(directory).unwrap_or_else(|_| directory.clone()));
-    let extra: Vec<_> = (workspaces_dirs.iter().cloned())
+    let extra: Vec<_> = (extra.iter().cloned())
         .chain(tmp_dir)
         .chain(global_config_dir(chat, &paths.config_home))
         .collect();

@@ -16,7 +16,7 @@ impl Messages for Recorded {
         kind: AlertKind,
         message: String,
     ) -> BoxFuture<'a, Result<()>> {
-        Messages::queue_agent_message_next_turn(&Absent, id, kind, message)
+        self.queue_agent_message(id, kind, message)
     }
 
     fn queue_alert<'a>(

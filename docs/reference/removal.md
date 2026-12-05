@@ -303,14 +303,14 @@ it.
   space needs `--into`.
 - An agent absorbs a space below its own, by default into its own space.
 
-`--into` names any space your scope reaches, except the absorbed space, a space
-below it, a chat in its worktree or a space below such a chat.
+`--into` names any space your scope reaches, except the absorbed space and the
+spaces below it.
 
 ### Done spaces only
 
-Absorb refuses a space whose completion is not recorded at its current HEAD. It
-also refuses one with a chat in its worktree that is not done. `--force` takes
-such a space and stops those agents first. A done space's running agent stops
+Absorb refuses a space whose completion is not recorded at its current HEAD.
+`--force` takes such a space and stops its agent first. A space that reads its
+worktree stays and stops reading it. A done space's running agent stops
 with its removal.
 
 ### Code

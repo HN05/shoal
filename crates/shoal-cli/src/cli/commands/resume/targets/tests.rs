@@ -39,6 +39,7 @@ fn spaces() -> Spaces {
         restart: None,
         parent: None,
         children: Vec::new(),
+        reads: Vec::new(),
         workdir: shoal_protocol::model::Workdir::Checkout {
             path: "/repo".into(),
         },

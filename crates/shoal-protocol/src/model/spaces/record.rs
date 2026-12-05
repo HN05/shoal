@@ -104,6 +104,9 @@ pub struct Space<R: RepositoryPart = Option<SpaceRepository>> {
     /// The spaces below this one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<SpaceRef>,
+    /// The worktrees of other spaces it reads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reads: Vec<super::ReadWorktree>,
     /// Where its agent works.
     pub workdir: Workdir,
     /// Its state by region, as the machine it runs on derived it from its
@@ -146,7 +149,7 @@ pub struct Nothing {}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Workdir {
-    /// A workspace's own worktree, or the one a chat runs in.
+    /// A workspace's own worktree.
     Worktree {
         workspace: WorkspaceRef,
         path: PathBuf,
@@ -251,6 +254,7 @@ impl<R: RepositoryPart> Space<R> {
             tmp_dir,
             parent,
             children,
+            reads,
             workdir,
             space_state,
             instead: own_instead,
@@ -280,6 +284,7 @@ impl<R: RepositoryPart> Space<R> {
             tmp_dir,
             parent,
             children,
+            reads,
             workdir,
             space_state,
             instead,

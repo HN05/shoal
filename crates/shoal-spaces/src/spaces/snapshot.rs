@@ -55,11 +55,9 @@ pub fn states(
 }
 
 /// What a read of several spaces found, by space: of the spaces read, and
-/// of those their snapshots name, the spaces above them and the chats in
-/// their worktrees.
+/// of those their snapshots name, the spaces above them.
 struct Found {
     ancestors: HashMap<SpaceId, Vec<SpaceRef>>,
-    chats: HashMap<SpaceId, Vec<SpaceId>>,
     worktrees: HashMap<SpaceId, WorkspaceState>,
     moving: HashMap<SpaceId, MovePhase>,
     completions: HashMap<SpaceId, Completion>,
@@ -77,17 +75,15 @@ impl Found {
     ) -> Result<Self> {
         let among = Among::new(ids);
         let ancestors = shoal_store::tree::ancestors_among(db, &among)?;
-        let chats = crate::chats::chats_within_among(db, &among)?;
-        let around = around(ids, &ancestors, &chats);
+        let around = around(ids, &ancestors);
         Ok(Self {
             worktrees: worktree_states(db, &among)?,
             moving: super::export::records::carrying_phases(db, &among)?,
             completions: completions(db, &around, decoding)?,
             blocked: crate::progress::blocked_among(db, &among)?,
             agents: agents::Agents::read(db, records, &around)?,
-            claims: claims::Claims::read(db, records, &among, &around)?,
+            claims: claims::Claims::read(db, records, &among)?,
             ancestors,
-            chats,
         })
     }
 
@@ -104,10 +100,7 @@ impl Found {
 
     fn claim_records(&self, id: &SpaceId) -> ClaimRecords {
         let ancestors = self.ancestors.get(id).map_or(&[][..], Vec::as_slice);
-        let mut chats = self.chats.get(id).into_iter().flatten();
         ClaimRecords {
-            chat_running: chats.clone().any(|chat| self.claims.executes(chat)),
-            chat_recovery: chats.any(|chat| self.agents.recovers(chat)),
             completed_ancestor: self.completed_ancestor(ancestors),
             above: (ancestors.iter())
                 .map(|ancestor| self.agents.of(&ancestor.id))
@@ -129,18 +122,11 @@ impl Found {
     }
 }
 
-/// The spaces `ids`, with the `ancestors` and `chats` their snapshots
-/// read the records of.
-fn around(
-    ids: &[SpaceId],
-    ancestors: &HashMap<SpaceId, Vec<SpaceRef>>,
-    chats: &HashMap<SpaceId, Vec<SpaceId>>,
-) -> Among {
+/// The spaces `ids`, with the `ancestors` their snapshots read the
+/// records of.
+fn around(ids: &[SpaceId], ancestors: &HashMap<SpaceId, Vec<SpaceRef>>) -> Among {
     let above = ancestors.values().flatten().map(|ancestor| &ancestor.id);
-    let spaces: BTreeSet<&SpaceId> = (ids.iter())
-        .chain(above)
-        .chain(chats.values().flatten())
-        .collect();
+    let spaces: BTreeSet<&SpaceId> = ids.iter().chain(above).collect();
     Among::new(spaces)
 }
 

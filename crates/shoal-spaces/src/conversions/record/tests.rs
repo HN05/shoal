@@ -81,13 +81,11 @@ async fn a_chat_s_row_kept_by_a_conversion_gives_back_where_it_ran() {
             let chat = shoal_protocol::test_support::chat("c", None, "chat", root);
             seeds::chat(tx, &chat)?;
             let id = "c".into();
-            type Columns = (String, Option<String>, Option<String>);
+            type Columns = (String, Option<String>);
             let read = |tx: &rusqlite::Connection| -> rusqlite::Result<Columns> {
-                tx.query_row(
-                    "SELECT id,within_id,root_dir FROM spaces WHERE id='c'",
-                    [],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-                )
+                tx.query_row("SELECT id,root_dir FROM spaces WHERE id='c'", [], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
             };
             let before = read(tx)?;
             let kept = super::chat_row(tx, &id)?;

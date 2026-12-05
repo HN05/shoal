@@ -537,6 +537,25 @@ another PR gets another branch and worktree instead of switching branches or
 creating worktrees Shoal does not own. The daemon places and records it as a
 launch's new workspace, with nothing to queue.
 
+### A workspace's own agent
+
+`--in` starts the agent of an existing workspace, in a mode that opens a
+worktree. A mode without one starts a new space instead, which reads the
+workspace with `--read`, as [Readers](#readers) says. A workspace has one
+editing agent, its own.
+
+The daemon keeps that agent one. It refuses to queue a launch in an existing
+workspace while that workspace's agent runs, waits in the queue or is stopped
+awaiting `shoal resume`. The CLI, coordinators and apps thus get one answer.
+A start on a terminal asks instead of refusing, since the user is there to
+choose.
+
+A last session gives way, since its agent ended on its own. A stopped or
+asleep agent gives way only to a start with `--replace`. That start discards
+it through the operation `shoal restore --discard-agent` runs, so replacing
+needs the right to discard. A running agent never gives way, so a start never
+cuts off a live turn.
+
 ### Fresh or forked agents
 
 `shoal start --fork` gives a child the parent's agent from a fork of its
@@ -1024,6 +1043,45 @@ both transcripts with the tool of each.
 
 Switching tools automatically on a usage limit is a proposal for a later
 change.
+
+## Readers
+
+Reading another space's worktree is a relation between two spaces, not a
+kind of space. Any space may read the worktree of a ready workspace on its
+machine. `shoal read` and `shoal unread` change what the caller's space, or
+the one `--space` names, reads, and `shoal start --read` sets it at the start.
+
+### What a reader gets
+
+A reader keeps its own working directory: its worktree, else its
+repository's checkout, else `root_dir`. Its agent tool gets each worktree it
+reads as a readable directory, through the `add_dir` arguments the tool's
+config gives, and its rules list them with their paths. An agent that is
+running gets a new directory when it next starts.
+
+A reader changes nothing in a space it reads. Its scope reads that space, so
+its Shoal commands read it with `--space`, and refuses every request that
+would change it. A post's code reference may point into a worktree it reads.
+
+A caller makes a space read only spaces its scope reaches. A reader keeps
+reading them, and stops with `shoal unread`.
+
+### When reading ends
+
+A space that loses its worktree on its machine ends every reading of it: its
+removal, its conversion into a space without a worktree, and its move to
+another machine. Each reader's agent hears of it. Nothing removes, moves or
+keeps a reader for the space it reads, and a reader keeps nothing from
+cleanup.
+
+A reader that is removed or moved ends its own reading. Its restore and its
+move bring none back.
+
+### The record
+
+`space_reads` keeps a row for each reader and each workspace it reads, which
+goes with either space's record. A space's record lists the worktrees it
+reads, with their paths, which a launch gives the agent tool.
 
 ## The crate's boundary
 

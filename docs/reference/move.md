@@ -74,9 +74,9 @@ another move of that space is refused with the error code `move_in_progress`.
 
 ## What a move takes
 
-A space carries the spaces below it, workspaces and chats alike, and the chats
-in the worktree of each workspace among them. They go in its package parents
-first, and the same removal ends them. Each workspace has a checkpoint of its
+A space carries the spaces below it, workspaces and chats alike. They go in
+its package parents first, and the same removal ends them. A space's readers
+stay, and stop reading it. Each workspace has a checkpoint of its
 own.
 
 A workspace ends here as [`shoal rm`](removal.md#remove-a-space) removes it. Its
@@ -98,8 +98,7 @@ as a new one where the space arrives.
 
 `--no-recursive` leaves the spaces below here, with any destination.
 `--recursive` takes them, the default except with `--machine`. A space below
-that is named too goes in the package that carries the space above it. The
-chats in the worktree of a carried workspace always go with it.
+that is named too goes in the package that carries the space above it.
 
 Each space that stays keeps running, with the spaces below it. On a move to a
 joined machine, it stays below the moved space. Otherwise it moves up one level,
@@ -232,8 +231,7 @@ Both machines must be online. A move to this machine or to an offline one is
 refused before anything stops. The refusal of an offline machine names when the
 hub last saw it.
 
-The named spaces move, with the chats in the worktree of each moving workspace.
-`--recursive` takes the spaces below too. The moved space keeps its ID and
+The named spaces move. `--recursive` takes the spaces below too. The moved space keeps its ID and
 number there, and the spaces that stay keep running below it.
 
 The package goes over the hub's links to that machine's daemon. That daemon
@@ -277,8 +275,8 @@ too. It ends a space the user holds as its `user_holds` permission allows. It
 moves the record of a removed space it may restore. A copy of its own space,
 which opens beside it, takes its `admin` permission.
 
-A move that would stop the agent asking for it, as of its own space or of the
-workspace its chat runs in, starts once that agent's turn ends. The agent then
+A move that would stop the agent asking for it, as of its own space or a space
+above it, starts once that agent's turn ends. The agent then
 continues on the other machine from its session. A move that leaves the space
 here tells the agent why.
 
