@@ -126,6 +126,11 @@ The tally also keeps the unit's few slowest steps. A store operation names its
 caller's source line, a gate its name, and a subprocess or call its command.
 The tally has a fixed size, so timing allocates nothing on the common path.
 
+Timing keeps these tallies rather than `tracing` spans. A step on a span that
+a layer times costs many times a tallied step and allocates, so spans would
+break that promise. [The benchmark on #4718](https://git.henriknordvik.com/HN05/shoal/issues/4718)
+measured both.
+
 Steps count toward the unit whose task takes them. A spawned task works for no
 unit, so each background loop's pass is a unit of its own.
 

@@ -27,6 +27,10 @@ A line for work a daemon does as part of a request or an answer names that
 line's kind and subject after `within`, such as `directory within request
 list_spaces`. The daemon's own work, such as its reports, names none.
 
+A daemon writes its `profile` lines to stderr itself, beside its
+[log](design/daemon.md#log)'s events, so `[machine.log]` levels never drop
+them.
+
 ## Under load
 
 `python3 scripts/profile_load.py` measures latency under load, which one timed
