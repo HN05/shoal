@@ -104,10 +104,14 @@ pub(super) async fn handle(
                     .await?,
             )
         }
-        ApprovalMethod::FinishPush { key, failure } => Body::ApprovalRequest(Box::new(
+        ApprovalMethod::FinishPush {
+            key,
+            operation,
+            failure,
+        } => Body::ApprovalRequest(Box::new(
             manager
                 .links
-                .finish_approved_push(&**manager, &key, failure)
+                .finish_approved_push(&**manager, &key, &operation, failure)
                 .await?,
         )),
         ApprovalMethod::EscalateApproval {

@@ -74,10 +74,11 @@ pub enum ApprovalMethod {
         action: String,
         spaces: Vec<shoal_ids::space_ids::SpaceId>,
     },
-    /// The push approval `key` started has ended, failed with `failure`
-    /// or done; a done push decides the request.
+    /// The push approval `key` started in `operation` has ended, failed
+    /// with `failure` or done; a done push decides the request.
     FinishPush {
         key: String,
+        operation: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         failure: Option<String>,
     },

@@ -35,7 +35,9 @@ pub(super) async fn push_approved(
     if failure.is_none() {
         reporter.reached(Step::Pushed).await?;
     }
-    let decided = crate::client::approvals::finish_push(paths, approval, failure.clone()).await;
+    let operation = reporter.id.to_owned();
+    let decided =
+        crate::client::approvals::finish_push(paths, approval, operation, failure.clone()).await;
     match failure {
         Some(message) => Err(Failed(Failure::PushFailed { message }).into()),
         None => decided,
