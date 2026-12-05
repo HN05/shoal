@@ -132,3 +132,26 @@ async fn a_follow_cut_short_passes_none_of_a_machine_s_numbers_it_did_not_delive
     }
     assert_eq!(delivered, [5, 6, 9]);
 }
+
+#[tokio::test]
+async fn a_delivery_sent_again_after_the_user_read_it_records_nothing() {
+    let (_temp, notifications) = notifications().await;
+    let alert = NewAlert {
+        delivery: Some("issue overlap: user".into()),
+        ..NewAlert::shoal(AlertKind::IssueShared, About::default(), "both".into())
+    };
+    let first = notifications.record_for_user(alert.clone()).await.unwrap();
+    (notifications.store)
+        .write(|db| {
+            db.execute("UPDATE alerts SET read=1", [])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let again = notifications.record_for_user(alert).await.unwrap();
+
+    assert_eq!(again, first);
+    let all = notifications.list(false, u32::MAX).await.unwrap();
+    assert_eq!(all.len(), 1);
+}

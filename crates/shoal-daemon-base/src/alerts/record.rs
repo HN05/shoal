@@ -109,6 +109,7 @@ impl Kept {
             message: self.record.message,
             attachments: Vec::new(),
             relayed: relayed::sent(&self.record.relayed_files),
+            delivery: None,
         }
     }
 }

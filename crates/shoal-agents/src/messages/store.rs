@@ -19,11 +19,30 @@ use shoal_ids::space_ids::SpaceId;
 /// its ID, or that of an identical alert from the same sender about the
 /// same space that is still unread, which it does not repeat. An identical
 /// unread alert that does not wake the agent wakes it once queued again
-/// with [`Delivery::Wake`]. A workspace being removed takes none, since
-/// removal decides from the alerts it has. One that would leave more
-/// unread than its agent receives at once fails, and the caller's
-/// transaction rolls back what it recorded.
+/// with [`Delivery::Wake`]. An alert that came by the same delivery from
+/// another machine, read or not, stands for it while this machine keeps it.
+/// A workspace being removed takes none, since removal decides from the
+/// alerts it has. One that would leave more unread than its agent receives
+/// at once fails, and the caller's transaction rolls back what it recorded.
 pub(crate) fn insert(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    space_id: &SpaceId,
+    alert: &NewAlert,
+    delivery: Delivery,
+    for_user: bool,
+    copied: Option<&RecordCopies>,
+) -> Result<Queued> {
+    if let Some(id) = alerts::delivered(tx, alert)? {
+        return Ok(Queued { id, new: false });
+    }
+    let queued = insert_new(tx, records, space_id, alert, delivery, for_user, copied)?;
+    alerts::record_delivery(tx, alert, queued.id)?;
+    Ok(queued)
+}
+
+/// Queue `alert` as [`insert`] does, for a delivery no alert stands for.
+fn insert_new(
     tx: &Write<'_>,
     records: &dyn Records,
     space_id: &SpaceId,

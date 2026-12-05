@@ -236,12 +236,8 @@ impl Coordination {
         }
         let id = space.id.clone();
         let alert = NewAlert {
-            kind: AlertKind::Message,
             sender: sender.0,
-            about: sender.1.clone(),
-            message,
-            attachments: Vec::new(),
-            relayed: Vec::new(),
+            ..NewAlert::shoal(AlertKind::Message, sender.1.clone(), message)
         };
         if attachments.is_empty() {
             return daemon.messages().queue_alert(&id, alert, false).await;
