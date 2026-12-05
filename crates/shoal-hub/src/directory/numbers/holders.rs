@@ -136,14 +136,11 @@ impl Holders {
     /// The smallest number no listed space or machine holds and the hub
     /// keeps for none.
     pub fn smallest_free(&self) -> SpaceNumber {
-        let held: BTreeSet<u32> = (self.listed.iter().map(|listed| listed.number))
+        let held = (self.listed.iter().map(|listed| listed.number))
             .chain(self.kept.iter().map(|kept| kept.number))
             .chain(self.held().map(|(_, number, _)| number))
-            .chain(self.pooled.iter().map(|(_, number)| *number))
-            .map(SpaceNumber::get)
-            .collect();
-        let free = (1..).find(|number| !held.contains(number));
-        SpaceNumber::new(free.expect("a number is free below u32::MAX"))
+            .chain(self.pooled.iter().map(|(_, number)| *number));
+        SpaceNumber::smallest_free(held)
     }
 
     /// The numbers `member` reserves that another machine held first and

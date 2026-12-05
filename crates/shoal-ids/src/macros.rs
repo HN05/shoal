@@ -182,6 +182,12 @@ macro_rules! number {
             pub const fn get(self) -> $inner {
                 self.0
             }
+
+            /// The smallest number from 1 that `held` lacks.
+            pub fn smallest_free(held: impl IntoIterator<Item = Self>) -> Self {
+                let free = crate::numbers::smallest_free(held.into_iter().map(|number| u64::from(number.0)));
+                Self(<$inner>::try_from(free).expect("a number is free below the type's limit"))
+            }
         }
 
         impl std::fmt::Display for $name {

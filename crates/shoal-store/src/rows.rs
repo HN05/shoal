@@ -97,12 +97,11 @@ pub fn repository(row: &Row<'_>) -> rusqlite::Result<Repository> {
 /// The smallest number no registered repository holds, which a repository
 /// registered next takes until its hub numbers it.
 pub fn free_repository_number(db: &rusqlite::Connection) -> rusqlite::Result<RepositoryNumber> {
-    db.query_row(
-        "SELECT MIN(n) FROM (SELECT 1 AS n UNION ALL SELECT number+1 FROM repositories)
-            WHERE n NOT IN (SELECT number FROM repositories)",
-        [],
-        |row| row.get(0),
-    )
+    let held = db
+        .prepare("SELECT number FROM repositories")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(RepositoryNumber::smallest_free(held))
 }
 
 /// Every registered repository, the most recently used first.

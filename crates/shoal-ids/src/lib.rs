@@ -7,6 +7,7 @@ pub mod execution_ids;
 mod macros;
 pub mod member_ids;
 pub mod move_tickets;
+pub mod numbers;
 pub mod queue_entry_ids;
 pub mod report_ids;
 pub mod repository_ids;

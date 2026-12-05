@@ -50,7 +50,7 @@ fn renumbering(
         let new = match given.get(id) {
             Some(given) => *given,
             None if taken.contains(number) => {
-                let free = smallest_free(&in_use);
+                let free = RepositoryNumber::smallest_free(in_use.iter().copied());
                 in_use.insert(free);
                 free
             }
@@ -61,11 +61,6 @@ fn renumbering(
         }
     }
     changed
-}
-
-fn smallest_free(in_use: &BTreeSet<RepositoryNumber>) -> RepositoryNumber {
-    let free = (1..).find(|number| !in_use.contains(&RepositoryNumber::new(*number)));
-    RepositoryNumber::new(free.unwrap_or_default())
 }
 
 /// Give each repository of `changed` its new number. Each first takes a
