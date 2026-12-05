@@ -210,6 +210,13 @@
     "subject": null
   },
   {
+    "kind": "pr_ended",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
     "kind": "gate_decided",
     "message": "Seen",
     "relayed_files": [],

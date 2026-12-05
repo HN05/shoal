@@ -125,6 +125,7 @@
         "approval_decided",
         "review_finished",
         "ready_marked",
+        "pr_ended",
         "gate_decided",
         "idle_wake",
         "wake_timer",

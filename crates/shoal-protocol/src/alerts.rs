@@ -72,6 +72,9 @@ states!(AlertKind: Variants {
     ReviewFinished => "review_finished",
     /// A space below marked its work ready for review.
     ReadyMarked => "ready_marked",
+    /// An assigned PR of a space below with an agent of its own merged or
+    /// closed unmerged.
+    PrEnded => "pr_ended",
     /// The gate decided an approval request of a space below.
     GateDecided => "gate_decided",
     /// The agent stayed idle as long as its mode wakes it after.
