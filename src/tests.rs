@@ -94,5 +94,8 @@ fn c_allocations_come_from_mimalloc() {
     assert!(!pointer.is_null());
     let owned = unsafe { mi_is_in_heap_region(pointer) };
     unsafe { libc::free(pointer) };
-    assert!(owned, "libc's malloc returned memory that mimalloc does not own");
+    assert!(
+        owned,
+        "libc's malloc returned memory that mimalloc does not own"
+    );
 }
