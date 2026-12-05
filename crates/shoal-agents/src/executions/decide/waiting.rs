@@ -91,8 +91,6 @@ pub(super) fn decide(
         | Event::RestoreLeft(_)
         | Event::Disconnected { .. }
         | Event::Acknowledged(_)
-        | Event::ChildReleased(_)
-        | Event::Reregistered(_)
         | Event::CommandKept(_)
         | Event::AgentSaved(_) => connected::decide(execution, connection, records, event),
         Event::Started(_)
@@ -111,7 +109,10 @@ pub(super) fn decide(
         | Event::Admitted(_)
         | Event::Settled(_)
         | Event::Resumed(_)
-        | Event::HandedOver(_) => match &connection.phase {
+        | Event::HandedOver(_)
+        // A waiting wrapper neither releases a child nor registers again.
+        | Event::ChildReleased(_)
+        | Event::Reregistered(_) => match &connection.phase {
             Phase::Waiting(Wait::Restart(step)) => {
                 let step = *step;
                 restart(execution, connection, records, step, event)
