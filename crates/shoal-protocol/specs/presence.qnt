@@ -52,4 +52,11 @@ module presence {
     | WasFailed => Failed
     | WasAwaitingBlockers => Preparing(AwaitingBlockers)
   }
+
+  // The state a failed removal returns `p` to, or `p` when no removal
+  // holds it (`release_space`).
+  pure def released(p: Presence): Presence = match p {
+    | Removing(prior) => restoredFrom(prior)
+    | _ => p
+  }
 }
