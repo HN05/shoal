@@ -1413,6 +1413,17 @@ A transaction orders the hub's other conflicts, so they need no claim:
   its revision there. A welcome records its own link. A name from a link a
   later welcome replaced, or older than the one kept, changes nothing.
 
+`crates/shoal-hub/specs/membership.qnt` models a machine's membership, its
+link and its following of the hub's release, through restarts of either side
+and lost answers, as [the spec](states.md#the-spec) describes for specs. Its
+invariants are these:
+
+- The membership claim has one holder.
+- A machine records only a revocation the hub made.
+- The hub serves no link of a member it revoked once the revocation ended its
+  links.
+- A machine never installs a release too old to read its state.
+
 ## The crate's boundary
 
 The `Hub` service keeps the links, pairing codes, vouches and outbox. It reads
