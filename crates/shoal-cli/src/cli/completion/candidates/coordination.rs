@@ -1,9 +1,14 @@
 //! The records spaces coordinate through: approval requests, threads and
-//! the actions their posts answer, edits, reviews, linked issues, attached files and blockers.
+//! the actions their posts answer, edits, reviews, linked issues,
+//! attached files, and blockers and what new ones name.
 use anyhow::Result;
 use clap_complete::engine::CompletionCandidate;
 
+use super::super::decorate::Target;
 use crate::client::connection::CommandPaths;
+use crate::model::{QueueEntry, Spaces};
+use crate::state::QueueKind;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::DecisionStatus;
 use shoal_protocol::edits::Edit;
 use shoal_protocol::files::AttachedFile;
@@ -124,13 +129,18 @@ pub(in crate::cli::completion) fn linked_issue_candidates(
         .collect()
 }
 
-/// The files attached to `space`.
+/// The files attached to `space`, by name or, for
+/// [`Target::AttachedFileIds`], by record number.
 pub(super) async fn attached_files(
     paths: &CommandPaths,
     space: SpaceSelector,
+    target: Target,
 ) -> Result<Vec<CompletionCandidate>> {
     let files = crate::client::files::list(space).send(paths).await?;
-    Ok(attached_file_candidates(&files))
+    Ok(match target {
+        Target::AttachedFileIds => attached_file_id_candidates(&files),
+        _ => attached_file_candidates(&files),
+    })
 }
 
 /// Each attached file by its name, described by its title when it has one.
@@ -140,6 +150,62 @@ pub(in crate::cli::completion) fn attached_file_candidates(
     (files.iter())
         .map(|file| {
             CompletionCandidate::new(file.name.clone()).help(file.title.clone().map(Into::into))
+        })
+        .collect()
+}
+
+/// Each attached file by its record number, described by its title, else
+/// its name.
+pub(in crate::cli::completion) fn attached_file_id_candidates(
+    files: &[AttachedFile],
+) -> Vec<CompletionCandidate> {
+    (files.iter())
+        .map(|file| {
+            let help = file.title.clone().unwrap_or_else(|| file.name.clone());
+            CompletionCandidate::new(file.id.to_string()).help(Some(help.into()))
+        })
+        .collect()
+}
+
+/// What a launch may wait for that Shoal records: the spaces and queued
+/// launches. The daemon decides the launch's repository, and refuses one
+/// of another; an issue comes from the forge, which completion does not
+/// ask.
+pub(super) async fn blocking_work(
+    paths: &CommandPaths,
+    spaces: &Spaces,
+) -> Result<Vec<CompletionCandidate>> {
+    let entries = crate::client::queue::entries(paths).await?;
+    let mut candidates = blocking_space_candidates(spaces, None);
+    candidates.extend(queued_agent_candidates(&entries));
+    Ok(candidates)
+}
+
+/// Each space but `blocked`, which cannot block itself, by its ID, which
+/// a blocker takes, described by its number and name.
+pub(in crate::cli::completion) fn blocking_space_candidates(
+    spaces: &Spaces,
+    blocked: Option<&SpaceId>,
+) -> Vec<CompletionCandidate> {
+    (spaces.iter())
+        .filter(|space| Some(&space.id) != blocked)
+        .map(|space| {
+            let help = format!("{} {}", space.number, space.name);
+            CompletionCandidate::new(space.id.to_string()).help(Some(help.into()))
+        })
+        .collect()
+}
+
+/// Each queued launch by its ID, which a blocker takes, described by its
+/// name and state. A restore's space completes as a space instead.
+pub(in crate::cli::completion) fn queued_agent_candidates(
+    entries: &[QueueEntry],
+) -> Vec<CompletionCandidate> {
+    (entries.iter())
+        .filter(|entry| entry.kind == QueueKind::Launch)
+        .map(|entry| {
+            let help = format!("{} ({})", entry.name, entry.state);
+            CompletionCandidate::new(entry.id.to_string()).help(Some(help.into()))
         })
         .collect()
 }

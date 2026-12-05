@@ -49,9 +49,18 @@ pub(super) enum Target {
     Holds,
     SimulatorRuntimes,
     SimulatorDevices,
-    /// The files attached to the current or typed space.
+    /// The files attached to the current or typed space, by name.
     AttachedFiles,
+    /// The same files by their record numbers.
+    AttachedFileIds,
+    /// The branches Shoal kept when it removed their workspaces.
+    KeptBranches,
     Blockers,
+    /// The spaces a new blocker names, by their IDs.
+    BlockingSpaces,
+    /// The spaces by their IDs and queued agents by their entries' IDs,
+    /// which a start waits for.
+    BlockingWork,
 }
 
 /// Attach a completer to each argument whose values Shoal knows.
@@ -248,7 +257,11 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("machine" | "machines", _, _) => Some(Target::Machines),
         ("member", "hub", _) => Some(Target::HubMembers),
         ("files", "files", "cp" | "rm") => Some(Target::AttachedFiles),
+        ("ids", "files", "add" | "cp") => Some(Target::AttachedFileIds),
         ("remove_blocker", "", "progress") => Some(Target::Blockers),
+        ("add_blocker", "", "progress") => Some(Target::BlockingSpaces),
+        ("add_blocker", "", "start") => Some(Target::BlockingWork),
+        ("names", "cleanup", "branches") => Some(Target::KeptBranches),
         _ => None,
     }
 }

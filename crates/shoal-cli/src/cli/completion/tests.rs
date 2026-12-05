@@ -7,7 +7,7 @@ use clap_complete::engine::CompletionCandidate;
 use super::{
     candidates::{
         OwnFirst, acted_on, agents, coordination, current_space, files_space, launch_repository,
-        leases, live, machines, offers_own_issues, own_space,
+        leases, live, machines, offers_own_issues, own_space, repository,
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
     decorate::{Completion, Target, completion_of},
@@ -28,7 +28,9 @@ use shoal_protocol::demos::Running;
 use shoal_protocol::edits::Edit;
 use shoal_protocol::files::AttachedFile;
 use shoal_protocol::hub::Member;
-use shoal_protocol::model::{Checkpoint, LinkedItem, Offer, QueueEntry, SpaceHold, SpaceLinks};
+use shoal_protocol::model::{
+    Checkpoint, KeptBranch, LinkedItem, Offer, QueueEntry, SpaceHold, SpaceLinks,
+};
 use shoal_protocol::progress::{Progress, RecordedBlocker};
 use shoal_protocol::reviews::Review;
 use shoal_protocol::sim::SimulatorCatalog;
@@ -626,6 +628,7 @@ fn record_flags_complete_their_records() {
         (&["release", "hold"], "name", Target::Holds),
         (&["acquire", "sim"], "runtime", Target::SimulatorRuntimes),
         (&["acquire", "sim"], "device", Target::SimulatorDevices),
+        (&["cleanup", "branches"], "names", Target::KeptBranches),
     ] {
         assert_eq!(completion_for(path, flag), live(target), "{path:?} {flag}");
     }
@@ -727,6 +730,56 @@ fn a_queue_entry_completes_by_its_agents_space_else_its_id() {
             described("unlisted", "Fix login (queued)"),
             described("oneshot:1", "Fix login (queued)"),
         ]
+    );
+}
+
+#[test]
+fn a_new_blocker_completes_spaces_by_id_and_queued_agents() {
+    let live = |target| Some(Completion::Live(target));
+    assert_eq!(
+        completion_for(&["progress"], "add-blocker"),
+        live(Target::BlockingSpaces)
+    );
+    assert_eq!(
+        completion_for(&["start"], "add-blocker"),
+        live(Target::BlockingWork)
+    );
+    let space = |id: &str, repository: &str| {
+        let path = std::path::Path::new("/work").join(id);
+        let workspace = shoal_protocol::test_support::workspace(id, repository, id, &path);
+        shoal_protocol::test_support::space(&workspace)
+    };
+    let spaces = Spaces(vec![space("fix", "repo"), space("other", "elsewhere")]);
+    // The daemon decides a launch's repository, so every space is offered.
+    let every = shown(coordination::blocking_space_candidates(&spaces, None));
+    assert_eq!(
+        every,
+        [described("fix", "1 fix"), described("other", "1 other")]
+    );
+    // A space cannot block itself.
+    let others = coordination::blocking_space_candidates(&spaces, Some(&"fix".into()));
+    assert_eq!(shown(others), [described("other", "1 other")]);
+    let entry = |id: &str, kind: &str| -> QueueEntry {
+        record(serde_json::json!({
+            "id": id,
+            "kind": kind,
+            "repository_id": "repo",
+            "name": "Fix login",
+            "agent": "claude",
+            "issue_title": null,
+            "state": "queued",
+            "position": 1,
+            "created_at": 0,
+        }))
+    };
+    let entries = [
+        entry("launch", "launch"),
+        entry("restore", "restore"),
+        entry("oneshot:1", "command"),
+    ];
+    assert_eq!(
+        shown(coordination::queued_agent_candidates(&entries)),
+        [described("launch", "Fix login (queued)")]
     );
 }
 
@@ -862,6 +915,24 @@ fn a_recommendation_completes_only_numbers_that_mark_their_own_choice() {
 }
 
 #[test]
+fn a_kept_branch_completes_with_its_repository_and_subject() {
+    let kept: KeptBranch = record(serde_json::json!({
+        "repository_id": "repo",
+        "repository": "shoal",
+        "branch": "fix-login",
+        "head": "0123456789abcdef0123456789abcdef01234567",
+        "kept_at": 0,
+        "unpushed_commits": 2,
+        "committed_at": 0,
+        "subject": "Retry the login",
+    }));
+    assert_eq!(
+        shown(repository::kept_branch_candidates(&[kept])),
+        [described("fix-login", "shoal: Retry the login")]
+    );
+}
+
+#[test]
 fn a_hold_completes_with_its_reason() {
     let hold: SpaceHold = record(serde_json::json!({
         "space_id": "space",
@@ -929,6 +1000,8 @@ fn space_record_arguments_complete_the_spaces_records() {
     for (path, flag, target) in [
         (&["files", "cp"][..], "files", Target::AttachedFiles),
         (&["files", "rm"], "files", Target::AttachedFiles),
+        (&["files", "add"], "id", Target::AttachedFileIds),
+        (&["files", "cp"], "id", Target::AttachedFileIds),
         (&["progress"], "remove-blocker", Target::Blockers),
     ] {
         assert_eq!(completion_for(path, flag), live(target), "{path:?} {flag}");
@@ -960,6 +1033,10 @@ fn an_attached_file_completes_with_its_title() {
             described("chart.html", "Latency by region"),
             ("notes.md".into(), None),
         ]
+    );
+    assert_eq!(
+        shown(coordination::attached_file_id_candidates(&files[1..])),
+        [described("1", "notes.md")]
     );
 }
 
@@ -1347,4 +1424,24 @@ fn a_named_space_completes_its_files_though_no_listing_has_it() {
     assert_eq!(space(Some(&removed), None), Some("removed".into()));
     assert_eq!(space(None, Some(&here)), Some("here".into()));
     assert_eq!(space(None, None), None);
+}
+
+#[test]
+fn a_files_id_completes_from_the_space_it_takes_files_from() {
+    let typed = |line: &str| {
+        let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+        Typed::of(&crate::cli::Cli::command(), &words, Default::default())
+    };
+    let add = typed("shoal files add --from 3 -s 4 --id ");
+    assert_eq!(add.from.as_ref().map(ToString::to_string), Some("3".into()));
+    assert!(!add.item_target);
+    // Only the daemon resolves the space an issue or PR names.
+    let item = typed("shoal files add --from https://github.com/o/r/pull/3 -s 4 --id ");
+    assert!(item.item_target);
+    let cp = typed("shoal files cp 3 --id ");
+    assert_eq!(cp.from, None);
+    assert_eq!(
+        cp.workspace.as_ref().map(ToString::to_string),
+        Some("3".into())
+    );
 }
