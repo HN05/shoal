@@ -1,10 +1,13 @@
 //! A pseudo-terminal the daemon makes for a user on another machine.
-use std::{
-    io,
-    os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd},
-};
+use std::{io, os::fd::OwnedFd};
 
 use anyhow::{Context as _, Result};
+use rustix::{
+    fs::{Mode, OFlags},
+    io::{Errno, FdFlags},
+    pty::OpenptFlags,
+    termios::Winsize,
+};
 use shoal_protocol::attaching::TerminalSize;
 use tokio::io::unix::AsyncFd;
 
@@ -16,41 +19,11 @@ pub(super) struct Pty(AsyncFd<OwnedFd>);
 /// terminal side, neither of which a process this one starts inherits but
 /// as its standard streams.
 pub(super) fn open(size: Option<TerminalSize>) -> Result<(Pty, OwnedFd)> {
-    let (mut controller, mut terminal) = (-1, -1);
-    let mut size = size.map(winsize);
-    let size_pointer = size
-        .as_mut()
-        .map_or(std::ptr::null_mut(), std::ptr::from_mut);
-    // SAFETY: openpty initializes both descriptors on success, and reads
-    // `size` only when it is not null.
-    let opened = unsafe {
-        libc::openpty(
-            &mut controller,
-            &mut terminal,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            size_pointer,
-        )
-    };
-    if opened != 0 {
-        return Err(io::Error::last_os_error()).context("open a terminal");
+    let controller = controller().context("open a terminal")?;
+    let terminal = terminal_side(&controller).context("open a terminal's device")?;
+    if let Some(size) = size {
+        rustix::termios::tcsetwinsize(&controller, winsize(size)).context("size a terminal")?;
     }
-    // SAFETY: openpty returned both descriptors, which nothing else owns.
-    let (controller, terminal) = unsafe {
-        (
-            OwnedFd::from_raw_fd(controller),
-            OwnedFd::from_raw_fd(terminal),
-        )
-    };
-    for fd in [controller.as_raw_fd(), terminal.as_raw_fd()] {
-        set_flag(fd, libc::F_GETFD, libc::F_SETFD, libc::FD_CLOEXEC)?;
-    }
-    set_flag(
-        controller.as_raw_fd(),
-        libc::F_GETFL,
-        libc::F_SETFL,
-        libc::O_NONBLOCK,
-    )?;
     // SAFETY: the `OwnedFd` keeps its descriptor open, naming the same
     // terminal, until the `AsyncFd` drops it.
     let controller = unsafe { AsyncFd::register(controller) };
@@ -58,26 +31,38 @@ pub(super) fn open(size: Option<TerminalSize>) -> Result<(Pty, OwnedFd)> {
     Ok((Pty(controller), terminal))
 }
 
+/// A new pseudo-terminal's controlling side, closed on exec and
+/// non-blocking, which `posix_openpt`'s flags cannot ask for everywhere.
+fn controller() -> rustix::io::Result<OwnedFd> {
+    let controller = rustix::pty::openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
+    rustix::io::fcntl_setfd(&controller, FdFlags::CLOEXEC)?;
+    let flags = rustix::fs::fcntl_getfl(&controller)?;
+    rustix::fs::fcntl_setfl(&controller, flags | OFlags::NONBLOCK)?;
+    rustix::pty::grantpt(&controller)?;
+    rustix::pty::unlockpt(&controller)?;
+    Ok(controller)
+}
+
+/// The terminal side of `controller`, which becomes no controlling terminal
+/// of this process.
+fn terminal_side(controller: &OwnedFd) -> rustix::io::Result<OwnedFd> {
+    let name = rustix::pty::ptsname(controller, Vec::new())?;
+    let flags = OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC;
+    rustix::fs::open(name.as_c_str(), flags, Mode::empty())
+}
+
 impl Pty {
     /// What the terminal's processes wrote next; 0 once none has it open.
     pub(super) async fn read(&self, buffer: &mut [u8]) -> io::Result<usize> {
         loop {
             let mut ready = self.0.readable().await?;
-            let read = ready.try_io(|fd| {
-                // SAFETY: `buffer` is valid for its length.
-                let read =
-                    unsafe { libc::read(fd.as_raw_fd(), buffer.as_mut_ptr().cast(), buffer.len()) };
-                if read < 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                Ok(read as usize)
-            });
-            match read {
-                Ok(Ok(read)) => return Ok(read),
+            let read = ready.try_io(|fd| match rustix::io::read(fd.get_ref(), &mut *buffer) {
                 // The terminal side closed, as once its processes exited.
-                Ok(Err(error)) if error.raw_os_error() == Some(libc::EIO) => return Ok(0),
-                Ok(Err(error)) => return Err(error),
-                Err(_would_block) => {}
+                Err(Errno::IO) => Ok(0),
+                read => Ok(read?),
+            });
+            if let Ok(read) = read {
+                return read;
             }
         }
     }
@@ -86,15 +71,7 @@ impl Pty {
     pub(super) async fn write_all(&self, mut bytes: &[u8]) -> io::Result<()> {
         while !bytes.is_empty() {
             let mut ready = self.0.writable().await?;
-            let written = ready.try_io(|fd| {
-                // SAFETY: `bytes` is valid for its length.
-                let written =
-                    unsafe { libc::write(fd.as_raw_fd(), bytes.as_ptr().cast(), bytes.len()) };
-                if written < 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                Ok(written as usize)
-            });
+            let written = ready.try_io(|fd| Ok(rustix::io::write(fd.get_ref(), bytes)?));
             if let Ok(written) = written {
                 bytes = &bytes[written?..];
             }
@@ -104,35 +81,18 @@ impl Pty {
 
     /// Give the terminal `size`, which signals its foreground processes.
     pub(super) fn resize(&self, size: TerminalSize) -> io::Result<()> {
-        let size = winsize(size);
-        // SAFETY: TIOCSWINSZ reads one winsize from `size`.
-        let resized = unsafe { libc::ioctl(self.0.as_raw_fd(), libc::TIOCSWINSZ as _, &size) };
-        match resized {
-            0 => Ok(()),
-            _ => Err(io::Error::last_os_error()),
-        }
+        Ok(rustix::termios::tcsetwinsize(
+            self.0.get_ref(),
+            winsize(size),
+        )?)
     }
 }
 
-fn winsize(size: TerminalSize) -> libc::winsize {
-    libc::winsize {
+fn winsize(size: TerminalSize) -> Winsize {
+    Winsize {
         ws_row: size.rows,
         ws_col: size.columns,
         ws_xpixel: 0,
         ws_ypixel: 0,
-    }
-}
-
-/// Add `flag` to the flags of `fd` that `get` reads and `set` writes.
-fn set_flag(fd: RawFd, get: libc::c_int, set: libc::c_int, flag: libc::c_int) -> Result<()> {
-    // SAFETY: fcntl reads and writes the flags of a descriptor this
-    // process owns.
-    let changed = unsafe {
-        let flags = libc::fcntl(fd, get);
-        flags >= 0 && libc::fcntl(fd, set, flags | flag) == 0
-    };
-    match changed {
-        true => Ok(()),
-        false => Err(io::Error::last_os_error()).context("set a terminal's flags"),
     }
 }
