@@ -3,20 +3,23 @@
 use crate::env::Environment;
 use std::{
     io::{IsTerminal, Write},
-    os::{
-        fd::{AsFd, AsRawFd},
-        unix::fs::OpenOptionsExt,
-    },
+    os::fd::AsFd,
     process::ExitStatus,
 };
 
 use anyhow::{Context, Result, ensure};
+use rustix::{
+    fs::{Mode, OFlags},
+    process::{Pid, Signal, getpgrp, kill_process_group},
+    stdio::stdin,
+    termios::{OptionalActions, Termios, tcgetattr, tcgetpgrp, tcgetwinsize, tcsetattr, tcsetpgrp},
+};
 use tokio::process::Command;
 
 /// Restore foreground ownership, OS settings and shell input modes on exit.
 pub struct Terminal {
-    previous_group: i32,
-    previous_settings: libc::termios,
+    previous_group: Pid,
+    previous_settings: Termios,
     previous_handler: Option<libc::sighandler_t>,
     output: Option<std::fs::File>,
 }
@@ -29,23 +32,17 @@ impl Terminal {
         if !std::io::stdin().is_terminal() {
             return Ok(None);
         }
-        // SAFETY: tcgetpgrp/getpgrp inspect the calling process and stdin.
-        let previous_group = unsafe { libc::tcgetpgrp(libc::STDIN_FILENO) };
-        if previous_group != unsafe { libc::getpgrp() } {
+        let foreground = tcgetpgrp(stdin()).ok().filter(|group| *group == getpgrp());
+        let Some(previous_group) = foreground else {
             ensure!(
                 !require_foreground,
                 "cannot hand the terminal to a command unless shoal is a foreground terminal job"
             );
             return Ok(None);
-        }
-        let mut settings = std::mem::MaybeUninit::uninit();
-        // SAFETY: tcgetattr initializes settings on success.
-        if unsafe { libc::tcgetattr(libc::STDIN_FILENO, settings.as_mut_ptr()) } != 0 {
-            return Err(std::io::Error::last_os_error()).context("capture terminal settings");
-        }
+        };
         Ok(Some(Self {
             previous_group,
-            previous_settings: unsafe { settings.assume_init() },
+            previous_settings: tcgetattr(stdin()).context("capture terminal settings")?,
             previous_handler: None,
             output: Self::input_mode_output(env),
         }))
@@ -72,12 +69,8 @@ impl Terminal {
         // Ignore SIGTTOU only after spawning, so the child keeps normal job
         // control while the wrapper can reclaim the terminal from background.
         self.previous_handler = Some(unsafe { libc::signal(libc::SIGTTOU, libc::SIG_IGN) });
-        // SAFETY: stdin is our foreground terminal, captured before launch.
-        ensure!(
-            unsafe { libc::tcsetpgrp(libc::STDIN_FILENO, group) } == 0,
-            "cannot hand terminal to command"
-        );
-        Ok(())
+        let group = Pid::from_raw(group).context("invalid process group")?;
+        tcsetpgrp(stdin(), group).context("cannot hand terminal to command")
     }
 }
 
@@ -85,15 +78,19 @@ impl Terminal {
 /// input, as a new child does before exec. With SIGTTOU blocked, a background
 /// group may do so without being stopped.
 pub fn take_foreground() {
+    let mut blocked = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
+    let mut previous = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
     // SAFETY: sigset and mask calls touch only this thread's local set and
-    // mask; tcsetpgrp names this process's own group.
+    // mask.
     unsafe {
-        let mut blocked = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
-        let mut previous = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
         libc::sigemptyset(blocked.as_mut_ptr());
         libc::sigaddset(blocked.as_mut_ptr(), libc::SIGTTOU);
         libc::sigprocmask(libc::SIG_BLOCK, blocked.as_ptr(), previous.as_mut_ptr());
-        libc::tcsetpgrp(libc::STDIN_FILENO, libc::getpgrp());
+    }
+    // A child that cannot take the terminal still runs, as in the background.
+    let _ = tcsetpgrp(stdin(), getpgrp());
+    // SAFETY: as above; `previous` holds the mask the first call saved.
+    unsafe {
         libc::sigprocmask(libc::SIG_SETMASK, previous.as_ptr(), std::ptr::null_mut());
     }
 }
@@ -101,15 +98,18 @@ pub fn take_foreground() {
 impl Drop for Terminal {
     fn drop(&mut self) {
         // SAFETY: ignore SIGTTOU while reclaiming our terminal from the child's
-        // foreground group. TCSANOW restores settings without discarding input
-        // or waiting indefinitely for output to drain.
+        // foreground group.
+        let previous_handler = unsafe { libc::signal(libc::SIGTTOU, libc::SIG_IGN) };
+        // Restoring is best effort: a terminal that went away has nothing to
+        // restore. `Now` restores settings without discarding input or
+        // waiting indefinitely for output to drain.
+        let _ = tcsetpgrp(stdin(), self.previous_group);
+        let _ = tcsetattr(stdin(), OptionalActions::Now, &self.previous_settings);
+        if self.previous_handler.is_some() {
+            self.reset_input_modes();
+        }
+        // SAFETY: restores the disposition the first `signal` replaced.
         unsafe {
-            let previous_handler = libc::signal(libc::SIGTTOU, libc::SIG_IGN);
-            libc::tcsetpgrp(libc::STDIN_FILENO, self.previous_group);
-            libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &self.previous_settings);
-            if self.previous_handler.is_some() {
-                self.reset_input_modes();
-            }
             libc::signal(
                 libc::SIGTTOU,
                 self.previous_handler.unwrap_or(previous_handler),
@@ -135,11 +135,10 @@ impl Terminal {
         // Use the controlling terminal even when both output streams are
         // redirected. Cleanup must neither enter a pipe nor block on output,
         // and inability to open the output must not prevent command launch.
-        std::fs::OpenOptions::new()
-            .write(true)
-            .custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK)
-            .open("/dev/tty")
+        let flags = OFlags::WRONLY | OFlags::NOCTTY | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        rustix::fs::open("/dev/tty", flags, Mode::empty())
             .ok()
+            .map(std::fs::File::from)
     }
 
     fn reset_input_modes(&mut self) {
@@ -175,9 +174,8 @@ pub async fn run_in_terminal(mut command: Command, env: &Environment) -> Result<
         terminal.give_to(group)?;
     }
     // The command may have stopped on terminal I/O before becoming foreground.
-    // SAFETY: signals only the process group spawned above.
-    unsafe {
-        libc::kill(-group, libc::SIGCONT);
+    if let Some(group) = Pid::from_raw(group) {
+        let _ = kill_process_group(group, Signal::CONT);
     }
     let status = child.wait().await?;
     drop(terminal);
@@ -201,21 +199,8 @@ pub fn terminal_width(fd: impl AsFd) -> Option<usize> {
 /// The rows and columns of the terminal `fd` writes to, or `None` when it
 /// is not one.
 pub fn terminal_size(fd: impl AsFd) -> Option<(u16, u16)> {
-    let mut size = libc::winsize {
-        ws_row: 0,
-        ws_col: 0,
-        ws_xpixel: 0,
-        ws_ypixel: 0,
-    };
-    // SAFETY: TIOCGWINSZ writes one winsize into `size` for an open descriptor.
-    let status = unsafe {
-        libc::ioctl(
-            fd.as_fd().as_raw_fd(),
-            libc::TIOCGWINSZ as _,
-            &mut size as *mut libc::winsize,
-        )
-    };
-    (status == 0 && size.ws_col > 0).then_some((size.ws_row, size.ws_col))
+    let size = tcgetwinsize(fd).ok()?;
+    (size.ws_col > 0).then_some((size.ws_row, size.ws_col))
 }
 
 /// What switches off the emulator input modes an interrupted TUI may leave,
