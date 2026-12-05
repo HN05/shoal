@@ -41,7 +41,20 @@ async fn last_read_after(
     let follow_ups = store.write(move |tx| {
         let id = SpaceId::from("fix");
         seeds::ready_workspace(tx, "repo", id.as_str(), "fix")?;
-        links.record(tx, &id, relation, LinkKind::Pr, PR, Some("Fix"))?;
+        match relation {
+            // An assigned PR is linked through its watch.
+            Relation::Assigned => {
+                let registration = shoal_protocol::links::pr::Registration {
+                    kind: shoal_protocol::links::pr::RegistrationKind::Watch {
+                        urls: vec![PR.parse()?],
+                        merged_head: None,
+                    },
+                    error: None,
+                };
+                crate::pr::store_registration(tx, &id, Some(&registration))?;
+            }
+            _ => links.record(tx, &id, relation, LinkKind::Pr, PR, Some("Fix"))?,
+        }
         if let Some(linked) = linked {
             start_baseline(tx, &id, PR, &linked)?;
         }

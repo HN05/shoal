@@ -316,9 +316,10 @@ fn is_ready(space: &Space) -> bool {
 /// Establish the background baseline of the item at `url` for the space
 /// `id` from `snapshot`, which its watch read as it started, unless a poll
 /// already did: an end between the link and the first background read is
-/// then a change the baseline sees.
+/// then a change the baseline sees. An item that ended before is left to
+/// the first background read, which follows its merge.
 pub fn start_baseline(db: &Write<'_>, id: &SpaceId, url: &str, snapshot: &Snapshot) -> Result<()> {
-    if snapshot.unread() || observed_item(db, id, url)?.is_some() {
+    if snapshot.unread() || snapshot.concluded() || observed_item(db, id, url)?.is_some() {
         return Ok(());
     }
     let mut snapshot = snapshot.clone();

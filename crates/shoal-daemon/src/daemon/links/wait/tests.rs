@@ -2331,16 +2331,25 @@ async fn polls_stop_looking_up_items_whose_activity_ended() {
             json!({"comments": {}, "checks": {}, "conflict": null, "errors": {}}),
         )
     };
+    let ends: Vec<(String, _)> = vec![
+        (PR.as_str().into(), ended(SnapshotState::Merged)),
+        (ISSUE.as_str().into(), ended(SnapshotState::Closed)),
+        (RUN.as_str().into(), ended(SnapshotState::Failed)),
+    ];
+    // The background poll stops only once its baseline records the ends too.
+    let (id, baseline) = (workspace.id.clone(), ends.clone());
+    manager
+        .store
+        .write(move |db| {
+            for (url, read) in &baseline {
+                shoal_links::wait::background::save_observation(db, &id, url, read)?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
     let updates = manager
-        .record_activity(
-            &workspace.id,
-            vec![
-                (PR.as_str().into(), ended(SnapshotState::Merged)),
-                (ISSUE.as_str().into(), ended(SnapshotState::Closed)),
-                (RUN.as_str().into(), ended(SnapshotState::Failed)),
-            ],
-            &Selection::default(),
-        )
+        .record_activity(&workspace.id, ends, &Selection::default())
         .await
         .unwrap();
     let deliveries = updates.into_iter().map(|update| update.delivery).collect();
