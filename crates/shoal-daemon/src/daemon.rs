@@ -551,10 +551,6 @@ async fn start(
     {
         log!("{error:#}");
     }
-    // After interrupted removals have their files back, and before requests,
-    // which read the rows.
-    let saved = manager.agents.import_saved_files();
-    startup.step("importing saved agents", saved).await?;
     let reviews = manager.reviews.recover(&*manager);
     if let Err(error) = startup
         .step("removing interrupted reviews' checkouts", reviews)

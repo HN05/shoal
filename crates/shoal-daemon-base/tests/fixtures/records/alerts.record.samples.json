@@ -105,13 +105,6 @@
     "subject": null
   },
   {
-    "kind": "saved_work_unreadable",
-    "message": "Seen",
-    "relayed_files": [],
-    "space": null,
-    "subject": null
-  },
-  {
     "kind": "move_finished",
     "message": "Seen",
     "relayed_files": [],

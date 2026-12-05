@@ -26,7 +26,6 @@ shoal-agents = [
     "queue_entries",
     "reply_times",
     "repository_agent_environments",
-    "saved_file_imports",
     "saved_work",
     "session_cleanup",
     "space_agent_state",

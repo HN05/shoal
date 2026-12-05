@@ -9,7 +9,7 @@ use shoal_store::schema::{Migration, Schema};
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
-    version: 5,
+    version: 6,
     floor: 3,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -27,6 +27,11 @@ const MIGRATIONS: &[Migration] = &[
     (
         5,
         include_str!("migrations/0005_alert_deliveries.sql"),
+        None,
+    ),
+    (
+        6,
+        include_str!("migrations/0006_no_saved_work_unreadable.sql"),
         None,
     ),
 ];
