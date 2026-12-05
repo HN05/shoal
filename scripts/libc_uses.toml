@@ -197,9 +197,6 @@ shoal = [
     "tests/integration/workspaces/zellij.rs winsize",
 ]
 shoal-core = [
-    "crates/shoal-core/src/execution/detached.rs dup2",
-    "crates/shoal-core/src/execution/detached.rs STDERR_FILENO",
-    "crates/shoal-core/src/execution/detached.rs STDOUT_FILENO",
     "crates/shoal-core/src/process/code_signing.rs c_int",
     "crates/shoal-core/src/process/code_signing.rs pid_t",
     "crates/shoal-core/src/process/identity.rs memchr",
@@ -222,10 +219,6 @@ shoal-core = [
     "crates/shoal-core/src/process/identity/spaces/tests.rs prctl",
     "crates/shoal-core/src/process/identity/tests.rs ESRCH",
     "crates/shoal-core/src/process/machine.rs gethostname",
-    "crates/shoal-core/src/process/oom.rs close",
-    "crates/shoal-core/src/process/oom.rs O_WRONLY",
-    "crates/shoal-core/src/process/oom.rs open",
-    "crates/shoal-core/src/process/oom.rs write",
     "crates/shoal-core/src/process/tier.rs getpriority",
     "crates/shoal-core/src/process/tier.rs PRIO_PROCESS",
     "crates/shoal-core/src/process/tier.rs setpriority",
@@ -233,7 +226,6 @@ shoal-core = [
     "crates/shoal-core/src/process/tier/tests.rs PRIO_PROCESS",
     "crates/shoal-core/src/process/usage.rs _SC_CLK_TCK",
     "crates/shoal-core/src/process/usage.rs _SC_PAGESIZE",
-    "crates/shoal-core/src/workers.rs setsid",
 ]
 shoal-daemon = [
     "crates/shoal-daemon/src/daemon/connections.rs EMFILE",

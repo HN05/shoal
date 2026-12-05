@@ -84,14 +84,16 @@ pub fn set_in_scope(pid: u32, scope: &Path, score: i16) -> Result<bool> {
 /// leaves it the wrapper's, for the daemon to correct.
 #[cfg(target_os = "linux")]
 pub fn start_at_last(command: &mut tokio::process::Command) {
-    // SAFETY: the hook makes only async-signal-safe calls on a static path
-    // and buffer, and ignores their failures.
+    use rustix::fs::{Mode, OFlags};
+    // SAFETY: the hook makes only direct system calls on a static path and
+    // buffer, and ignores their failures.
     unsafe {
         command.pre_exec(|| {
-            let file = libc::open(c"/proc/self/oom_score_adj".as_ptr(), libc::O_WRONLY);
-            if file >= 0 {
-                libc::write(file, START_SCORE.as_ptr().cast(), START_SCORE.len());
-                libc::close(file);
+            let path = c"/proc/self/oom_score_adj";
+            if let Ok(file) =
+                rustix::fs::open(path, OFlags::WRONLY | OFlags::CLOEXEC, Mode::empty())
+            {
+                let _ = rustix::io::write(file, START_SCORE);
             }
             Ok(())
         });

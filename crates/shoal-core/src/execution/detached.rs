@@ -114,12 +114,7 @@ pub fn report_launch(launch: &DetachedLaunch) -> Result<()> {
     serde_json::to_writer(&mut stdout, launch)?;
     stdout.write_all(b"\n")?;
     stdout.flush()?;
-    // SAFETY: duplicating one open descriptor onto another in this process.
-    ensure!(
-        unsafe { libc::dup2(libc::STDERR_FILENO, libc::STDOUT_FILENO) } != -1,
-        "redirect wrapper output to the log"
-    );
-    Ok(())
+    rustix::stdio::dup2_stdout(std::io::stderr()).context("redirect wrapper output to the log")
 }
 
 struct DetachedCommand {
