@@ -3462,6 +3462,7 @@ dependencies = [
  "futures-util",
  "libc",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "shoal-agents",
