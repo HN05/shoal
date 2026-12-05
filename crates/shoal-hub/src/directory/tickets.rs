@@ -87,8 +87,8 @@ pub(super) fn settle(
 ) -> Result<bool> {
     expire(tx)?;
     let recorded = outcome(tx, member, id, ticket)?;
-    let holds =
-        records::claimed_by(tx, id, member)? || records::owner(tx, id)?.as_ref() == Some(member);
+    let holds = super::space_claims::claimed_by(tx, id, member)?
+        || records::owner(tx, id)?.as_ref() == Some(member);
     let (arrived, outcome) = settled(recorded, holds);
     if let Some(outcome) = outcome {
         start(tx, member, id, ticket, outcome)?;

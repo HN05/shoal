@@ -261,20 +261,20 @@ pub(super) fn claim(
         // The space follows its claimer from the grant on: the claimer's
         // first report, which may come before its confirmation, is no
         // conflicting copy.
-        crate::directory::claim_space(tx, machine, space)?;
+        crate::directory::claim_space(tx, machine, space, now)?;
     }
     claimed.map(kept_messages::read).transpose()
 }
 
 /// Drop the task of `space` granted to `machine`. Where it `recorded` the
-/// space, keep its number for `machine` until it lists the space, so no
-/// other space takes it meanwhile; a refused start recorded nothing to keep
-/// a number for.
+/// space, keep its number and claim for `machine` from `now` until it lists
+/// the space, so no other space takes it meanwhile; a refused start
+/// recorded nothing to keep a number for.
 pub(super) fn confirm(
     tx: &Write<'_>,
-    space: &SpaceId,
-    machine: &MemberId,
+    (space, machine): (&SpaceId, &MemberId),
     recorded: bool,
+    now: UnixTime,
 ) -> Result<()> {
     let number: Option<SpaceNumber> = tx
         .query_row(
@@ -285,7 +285,7 @@ pub(super) fn confirm(
         .optional()?;
     match number {
         Some(number) if recorded => {
-            crate::directory::keep_number_for_claim(tx, machine, space, number)?;
+            crate::directory::keep_number_for_claim(tx, machine, (space, number), now)?;
         }
         // A refused start leaves the space its grant claimed to no one.
         Some(_) => crate::directory::release_space_claim(tx, machine, space)?,

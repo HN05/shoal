@@ -2,11 +2,6 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-hub -E 'test(a_new_database_takes)'
 
-CREATE TABLE hub_space_claims (
-    space_id TEXT PRIMARY KEY,
-    member_id TEXT NOT NULL REFERENCES hub_members(id)
-);
-
 CREATE TABLE hub_numbers (
     number INTEGER PRIMARY KEY,
     member_id TEXT NOT NULL REFERENCES hub_members(id),
@@ -264,6 +259,12 @@ CREATE TABLE hub_pool_receipts (
 );
 
 CREATE TABLE hub_numbering_spent (number INTEGER PRIMARY KEY);
+
+CREATE TABLE "hub_space_claims" (
+    space_id TEXT PRIMARY KEY,
+    member_id TEXT NOT NULL REFERENCES hub_members(id),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
 
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);
 

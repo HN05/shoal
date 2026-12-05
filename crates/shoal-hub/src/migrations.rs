@@ -11,7 +11,7 @@ mod operations;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 26,
+    version: 27,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: REBUILDS,
@@ -137,6 +137,11 @@ const MIGRATIONS: &[Migration] = &[
     (
         26,
         include_str!("migrations/0026_overlap_found_at.sql"),
+        None,
+    ),
+    (
+        27,
+        include_str!("migrations/0027_space_claim_records.sql"),
         None,
     ),
 ];

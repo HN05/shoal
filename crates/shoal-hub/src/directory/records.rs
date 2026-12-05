@@ -13,6 +13,7 @@ use shoal_protocol::hub::directory::{
 use super::{
     super::members,
     numbers, repositories,
+    space_claims::{claimed_by, take_claim},
     stored::{CopyRecord, ListingRecord, Stored, StoredCopy, StoredListing},
 };
 use crate::kept_messages::KeptMessage;
@@ -48,7 +49,7 @@ pub(super) fn apply(tx: &Write<'_>, member: &MemberId, report: Report) -> Result
 /// Forget every space and repository of `member`, as once the hub revoked
 /// it; another machine's copy takes the place of each space it owned.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    drop_claims(tx, member)?;
+    super::space_claims::forget(tx, member)?;
     keep(tx, member, &KeptRemoved::default())?;
     numbers::forget(tx, member)?;
     repositories::forget(tx, member)?;
@@ -304,23 +305,6 @@ fn upsert_listing(
     Ok(())
 }
 
-/// Record that `member` claims the space `id`, which it imports, unless the
-/// hub revoked it meanwhile.
-pub(super) fn claim(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
-    ensure_admitted(tx, member)?;
-    write_claim(tx, member, id)
-}
-
-/// Record `member` as the one machine that claims the space `id`.
-fn write_claim(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_space_claims(space_id, member_id) VALUES (?1,?2)
-         ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id",
-        params![id, member],
-    )?;
-    Ok(())
-}
-
 /// The machine that owns the space `id`, as `asker` sees it: none while
 /// `asker` claims it.
 pub(super) fn owner_seen_by(
@@ -332,30 +316,6 @@ pub(super) fn owner_seen_by(
         true => Ok(None),
         false => owner(tx, id),
     }
-}
-
-/// Whether `member` claims the space `id`.
-pub(super) fn claimed_by(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {
-    Ok(tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM hub_space_claims WHERE space_id=?1 AND member_id=?2)",
-        params![id, member],
-        |row| row.get(0),
-    )?)
-}
-
-/// Drop every claim of `member`.
-fn drop_claims(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    tx.execute("DELETE FROM hub_space_claims WHERE member_id=?1", [member])?;
-    Ok(())
-}
-
-/// Whether `member` claimed the space `id`, a claim this spends.
-pub(super) fn take_claim(tx: &Write<'_>, id: &SpaceId, member: &MemberId) -> Result<bool> {
-    let taken = tx.execute(
-        "DELETE FROM hub_space_claims WHERE space_id=?1 AND member_id=?2",
-        params![id, member],
-    )?;
-    Ok(taken > 0)
 }
 
 /// Keep the owner's space `id` as a copy its machine retires, as the
@@ -571,7 +531,7 @@ pub(crate) fn seed_listed(
 
 /// Refuse what `member` records once the hub revoked it, in the
 /// transaction that records it, so nothing of it outlasts the revocation.
-fn ensure_admitted(tx: &Connection, member: &MemberId) -> Result<()> {
+pub(super) fn ensure_admitted(tx: &Connection, member: &MemberId) -> Result<()> {
     anyhow::ensure!(
         members::admitted(tx, member)?,
         "the hub revoked this machine's credential"

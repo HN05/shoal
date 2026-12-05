@@ -270,7 +270,10 @@ impl Hub {
     ) -> Result<()> {
         let (machine, space) = (machine.clone(), space.clone());
         (self.store)
-            .write(move |tx| records::confirm(tx, &space, &machine, recorded))
+            .write(move |tx| {
+                // Read in the transaction, as a report's answer reads its time.
+                records::confirm(tx, (&space, &machine), recorded, UnixTime::now())
+            })
             .await
     }
 
