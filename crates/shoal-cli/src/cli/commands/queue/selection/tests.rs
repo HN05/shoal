@@ -89,3 +89,41 @@ fn a_space_selector_refuses_several_entries_without_an_agent_entry() {
         "{refused}"
     );
 }
+
+/// A start that waits in the hub's pool for the space `space`, number 5.
+fn pooled(space: &str) -> PooledEntry {
+    serde_json::from_value(serde_json::json!({"id": space, "number": 5, "name": "docs"})).unwrap()
+}
+
+#[test]
+fn what_waits_is_each_queued_entry_then_each_pooled_start() {
+    let mut starting = listed("starting", "launch", "near", true);
+    starting.entry.state = QueueState::Starting;
+    let queues = Queues {
+        entries: vec![listed("launch", "launch", "near", true), starting],
+        pooled: vec![pooled("pooled")],
+        ..Queues::default()
+    };
+    let selectors: Vec<String> = (Waiting::in_queues(queues).iter())
+        .map(Waiting::selector)
+        .collect();
+    assert_eq!(selectors, ["launch", "pooled"]);
+}
+
+#[test]
+fn the_picker_labels_entries_by_their_rows_and_pooled_starts_by_their_line() {
+    let waiting = [
+        Waiting::Entry(Box::new(listed("launch", "launch", "near", true))),
+        Waiting::Pooled(pooled("pooled")),
+        Waiting::Entry(Box::new(listed("tests", "command", "away", false))),
+    ];
+    let labels = labelled(&waiting, vec!["3 near".into(), "7 away".into()]);
+    assert_eq!(
+        labels,
+        [
+            ("0".into(), "3 near".into()),
+            ("1".into(), ui::pooled_queue_line(&pooled("pooled"))),
+            ("2".into(), "7 away".into()),
+        ]
+    );
+}

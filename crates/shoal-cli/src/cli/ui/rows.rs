@@ -39,7 +39,7 @@ use crate::{
     },
     state::{AgentState, QueueKind, QueueState},
 };
-use shoal_protocol::progress::Progress;
+use shoal_protocol::{model::PooledEntry, progress::Progress};
 use shoal_schedule::rank::{Dependency, First, InheritedRank, QueueRank, SharedArea, Tier};
 
 /// `items` joined by `separator` into lines no wider than `width`, where
@@ -566,20 +566,21 @@ fn queue_machine_cells(entries: &[MachineEntry]) -> Vec<String> {
         .collect()
 }
 
-/// A line for each machine whose queue the listing lacks, with why.
-/// A line for each start that waits in the hub's pool, which `queue cancel`
-/// names by its space's number.
+/// A line for each start that waits in the hub's pool.
 pub fn pooled_queue_lines(queues: &Queues) -> Vec<String> {
-    (queues.pooled.iter())
-        .map(|space| {
-            format!(
-                "pool: space {} {} waits for a machine with room",
-                space.number, space.name
-            )
-        })
-        .collect()
+    queues.pooled.iter().map(pooled_queue_line).collect()
 }
 
+/// The line of a start that waits in the hub's pool, which `queue cancel`
+/// names by its space's number.
+pub fn pooled_queue_line(space: &PooledEntry) -> String {
+    format!(
+        "pool: space {} {} waits for a machine with room",
+        space.number, space.name
+    )
+}
+
+/// A line for each machine whose queue the listing lacks, with why.
 pub fn unreachable_queue_lines(queues: &Queues) -> Vec<String> {
     let machines = (queues.unreachable.iter())
         .map(|queue| format!("{}: unreachable: {}", queue.machine.name, queue.error));
