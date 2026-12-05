@@ -8,7 +8,7 @@ module containers {
   // ---- What the store records
 
   // The project's recorded state (`ContainerState`), or no record.
-  type Recorded = NoRecord | Starting | Running | Failed | Stopped
+  type Recorded = NoRecord | Starting | Running | Failed | Stopping | Stopped
 
   // Who holds the project: the user, or the workspace's agent, whose end
   // releases it.
@@ -20,9 +20,9 @@ module containers {
 
   // ---- The operation that holds the gate
 
-  // What the running operation does next. A release stops the project and
-  // records it stopped; `stop_failed_containers` does the same for a failed
-  // `up`'s services.
+  // What the running operation does next. A release records the project
+  // stopping, stops it and records it stopped; `stop_failed_containers`
+  // does the same for a failed `up`'s services.
   type Op = Free | UpNext | UpSucceeded | UpFailed | ReleaseStopNext | ReleaseStopped
     | FailedStopNext | FailedStopped | DownNext | DownRan
 
@@ -35,6 +35,9 @@ module containers {
     exists: bool,
     // Some of its services run.
     runs: bool,
+    // An acquisition returned the project as running while none of its
+    // services ran.
+    returnedDown: bool,
     // A release decided for the agent stopped a project the user held.
     stoppedUsers: bool,
   }
@@ -48,11 +51,12 @@ module containers {
     op: Free,
     exists: false,
     runs: false,
+    returnedDown: false,
     stoppedUsers: false,
   }
 
   // `ContainerState::active`: the project may hold services that run.
-  pure def active(r: Recorded): bool = r == Starting or r == Running or r == Failed
+  pure def active(r: Recorded): bool = r != NoRecord and r != Stopped
 
   // ---- Acquiring
 
@@ -62,7 +66,7 @@ module containers {
     st.op == Free,
     st.workspace == Ready,
     st.recorded == Running,
-    st' = { ...st, holder: holder },
+    st' = { ...st, holder: holder, returnedDown: st.returnedDown or not(st.runs) },
   }
 
   // Any other project is recorded starting before `compose up` runs
@@ -92,30 +96,38 @@ module containers {
   // `record_started`: how `up` ended. A successful one returns the project.
   action recordStarted = all {
     st.op == UpSucceeded or st.op == UpFailed,
-    st' = { ...st, recorded: if (st.op == UpSucceeded) Running else Failed, op: Free },
+    val ok = st.op == UpSucceeded
+    st' = { ...st,
+      recorded: if (ok) Running else Failed,
+      op: Free,
+      returnedDown: st.returnedDown or (ok and not(st.runs)),
+    },
   }
 
   // ---- Stopping
 
   // `release_containers_held_by`: a release the user asks for, or one for
   // the agent's end that finds the agent still holding the project. It
-  // stops an active project and leaves a stopped one.
+  // records an active project stopping (`record_stopping`) and leaves a
+  // stopped one.
   action releaseBegins(forAgent: bool): bool = all {
     st.op == Free,
     st.workspace == Ready,
     active(st.recorded),
     not(forAgent) or st.holder == Agent,
     st' = { ...st,
+      recorded: Stopping,
       op: ReleaseStopNext,
       stoppedUsers: st.stoppedUsers or (forAgent and st.holder == User),
     },
   }
 
-  // `stop_failed_containers`, after setup's start failed.
+  // `stop_failed_containers`, after setup's start failed, records the
+  // project stopping too.
   action stopFailedBegins = all {
     st.op == Free,
     st.recorded == Failed,
-    st' = { ...st, op: FailedStopNext },
+    st' = { ...st, recorded: Stopping, op: FailedStopNext },
   }
 
   // `compose stop`.
@@ -127,8 +139,7 @@ module containers {
     },
   }
 
-  // `record_released`, or `record_failed_stopped` for a failed `up`'s
-  // services. A release leaves the project the user's.
+  // `record_stopped`. A release leaves the project the user's.
   action recordStopped = all {
     st.op == ReleaseStopped or st.op == FailedStopped,
     st' = { ...st,
@@ -240,6 +251,9 @@ module containers {
   val removedLeavesNothing =
     st.workspace == Removed implies (st.recorded == NoRecord and not(st.exists))
 
+  // An acquisition returns the project only while its services run.
+  val acquireReturnsRunning = not(st.returnedDown)
+
   // A release for the agent's end leaves a project the user took over.
   val agentReleaseSparesTheUser = not(st.stoppedUsers)
 
@@ -247,10 +261,24 @@ module containers {
     projectIsRecorded,
     runningIsActive,
     removedLeavesNothing,
+    acquireReturnsRunning,
     agentReleaseSparesTheUser,
   }
 
   // ---- Scenarios
+
+  // A restart between a release's `compose stop` and its record leaves the
+  // project stopped, and the next acquisition starts it again.
+  run aReleaseCutOffByARestartStartsAgainTest =
+    init
+      .then(acquire(User))
+      .then(composeUp)
+      .then(recordStarted)
+      .then(releaseBegins(false))
+      .then(composeStop)
+      .then(daemonRestarts)
+      .then(acquire(User))
+      .expect(st.op == UpNext and invariants)
 
   // A removal that waits for the gate while the project starts takes it
   // down once the start returns.
