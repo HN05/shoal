@@ -38,12 +38,3 @@ fn a_read_that_missed_part_of_the_item_shares_its_failure() {
     let partial: Snapshot = serde_json::from_value(partial).unwrap();
     assert_eq!(shared_outcome(&partial), ReadOutcome::Failed);
 }
-
-#[test]
-fn a_taken_read_began_no_later_than_it_arrived() {
-    let read = Snapshot::default();
-    // The reader's clock runs ahead of this machine's.
-    let shared = latest(shared_outcome(&read), at(10), at(4));
-    let (_, read_at) = taken_snapshot(shared).unwrap();
-    assert_eq!(read_at, at(4));
-}

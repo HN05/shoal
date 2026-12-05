@@ -32,7 +32,7 @@ fn read(url: &str, version: &str, outcome: ReadOutcome) -> SharedRead {
     SharedRead {
         url: url.to_owned(),
         version: version.to_owned(),
-        read_at: at(0),
+        age_millis: 0,
         outcome,
     }
 }
@@ -105,6 +105,67 @@ fn a_whole_read_clears_the_failures_before_it_and_the_wait_for_it() {
     assert!(item.reads.failed.is_empty(), "{item:?}");
     let latest = item.reads.latest.unwrap();
     assert_eq!((latest.machine, latest.received_at), (machine("a"), at(3)));
+}
+
+#[test]
+fn a_received_read_began_its_age_before_it_arrived() {
+    let shared = SharedPolls::default();
+    shared.join(machine("a"));
+    let read = SharedRead {
+        age_millis: 4_000,
+        ..read(PR, RELEASE, whole())
+    };
+    shared.take(
+        PollNews::Read {
+            machine: machine("b"),
+            read,
+        },
+        at(10),
+    );
+    let item = shared.item(&follow(PR, 30), at(10)).unwrap();
+    assert_eq!(item.reads.latest.map(|latest| latest.read_at), Some(at(6)));
+}
+
+#[test]
+fn a_read_that_began_before_the_latest_whole_read_is_ignored() {
+    let shared = SharedPolls::default();
+    shared.join(machine("a"));
+    let aged = |age_millis, outcome| PollNews::Read {
+        machine: machine("b"),
+        read: SharedRead {
+            age_millis,
+            ..read(PR, RELEASE, outcome)
+        },
+    };
+    shared.take(aged(0, whole()), at(10));
+    shared.take(aged(3_000, whole()), at(11));
+    shared.take(aged(3_000, ReadOutcome::Failed), at(11));
+    let item = shared.item(&follow(PR, 30), at(11)).unwrap();
+    assert!(item.reads.failed.is_empty(), "{item:?}");
+    let latest = item.reads.latest.unwrap();
+    assert_eq!((latest.read_at, latest.received_at), (at(10), at(10)));
+}
+
+#[test]
+fn a_read_older_than_one_made_before_the_link_reopened_is_ignored() {
+    let shared = SharedPolls::default();
+    shared.announce_follows(vec![follow(PR, 30)]);
+    // Made while no hub's news reached the machine.
+    shared.share(read(PR, RELEASE, whole()), at(10));
+    shared.join(machine("a"));
+    let crossed = SharedRead {
+        age_millis: 5_000,
+        ..read(PR, RELEASE, whole())
+    };
+    shared.take(
+        PollNews::Read {
+            machine: machine("b"),
+            read: crossed,
+        },
+        at(12),
+    );
+    let item = shared.item(&follow(PR, 30), at(12)).unwrap();
+    assert_eq!(item.reads.latest, None);
 }
 
 #[test]

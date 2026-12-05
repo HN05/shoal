@@ -9,6 +9,7 @@ use shoal_protocol::{
     hub::polls::{Follow, ReadOutcome, SharedRead},
     time::UnixTime,
 };
+use tokio::time::Instant;
 
 use super::{
     poll::POLL_INTERVAL,
@@ -99,15 +100,16 @@ impl Links {
     }
 
     /// Share `snapshot`, the activity of `item` from a read that began at
-    /// `read_at`, with the machines that follow it or poll its forge.
-    pub(super) fn share_read(&self, item: &ItemRef, snapshot: &Snapshot, read_at: UnixTime) {
+    /// `began`, with the machines that follow it or poll its forge.
+    pub(super) fn share_read(&self, item: &ItemRef, snapshot: &Snapshot, began: Instant) {
+        let age = began.elapsed().as_millis();
         let read = SharedRead {
             url: item.to_string(),
             version: RELEASE.to_owned(),
-            read_at,
+            age_millis: u64::try_from(age).unwrap_or(u64::MAX),
             outcome: shared_outcome(snapshot),
         };
-        self.shared_polls.share(read, read_at);
+        self.shared_polls.share(read, UnixTime::now());
     }
 }
 
@@ -136,12 +138,11 @@ fn shared_outcome(snapshot: &Snapshot) -> ReadOutcome {
     }
 }
 
-/// The snapshot `latest` holds, with when its read began: by the reader's
-/// clock, but no later than this machine received it.
+/// The snapshot `latest` holds, with when its read began by this machine's
+/// clock.
 fn taken_snapshot(latest: Latest) -> Option<(Snapshot, UnixTime)> {
     let snapshot: Snapshot = serde_json::from_value(latest.snapshot).ok()?;
-    let read_at = latest.read_at.min(latest.received_at);
-    Some((snapshot.with_state(latest.state), read_at))
+    Some((snapshot.with_state(latest.state), latest.read_at))
 }
 
 #[cfg(test)]

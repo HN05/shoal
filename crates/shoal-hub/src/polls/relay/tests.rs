@@ -1,8 +1,5 @@
 use shoal_protocol::forge::items::link::LinkKind;
-use shoal_protocol::{
-    hub::polls::{Follow, ReadOutcome},
-    time::UnixTime,
-};
+use shoal_protocol::hub::polls::{Follow, ReadOutcome};
 
 use super::*;
 
@@ -30,7 +27,7 @@ fn read(url: &str, outcome: ReadOutcome) -> SharedRead {
     SharedRead {
         url: url.to_owned(),
         version: "1".to_owned(),
-        read_at: UnixTime::from_seconds(1_800_000_000),
+        age_millis: 0,
         outcome,
     }
 }
@@ -107,4 +104,42 @@ fn a_machine_that_leaves_takes_its_items_latest_reads_with_it() {
     relay.report(machine("a"), follows(&[PR], &[]));
     let first = relay.follow(&machine("a")).first;
     assert_eq!(first.len(), 1, "{first:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_latest_read_passed_on_later_is_aged_by_the_time_the_hub_kept_it() {
+    let relay = Relay::default();
+    relay.report(machine("a"), follows(&[PR], &["forge.example"]));
+    relay.share(machine("a"), read(PR, whole()));
+    tokio::time::advance(std::time::Duration::from_secs(20)).await;
+
+    relay.report(machine("b"), follows(&[PR], &[]));
+    let ages: Vec<u64> = (relay.follow(&machine("b")).first.into_iter())
+        .filter_map(|news| match news {
+            PollNews::Read { read, .. } => Some(read.age_millis),
+            PollNews::Roster(_) => None,
+        })
+        .collect();
+    assert_eq!(ages, vec![20_000]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_hub_keeps_the_read_that_began_last_whatever_order_they_came_in() {
+    let relay = Relay::default();
+    relay.report(machine("a"), follows(&[PR], &["forge.example"]));
+    relay.share(machine("b"), read(PR, whole()));
+    let crossed = SharedRead {
+        age_millis: 5_000,
+        ..read(PR, whole())
+    };
+    relay.share(machine("c"), crossed);
+
+    relay.report(machine("d"), follows(&[PR], &[]));
+    let readers: Vec<String> = (relay.follow(&machine("d")).first.into_iter())
+        .filter_map(|news| match news {
+            PollNews::Read { machine, .. } => Some(machine.to_string()),
+            PollNews::Roster(_) => None,
+        })
+        .collect();
+    assert_eq!(readers, vec!["b".to_owned()]);
 }

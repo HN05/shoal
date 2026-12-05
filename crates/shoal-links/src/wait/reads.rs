@@ -9,7 +9,8 @@ use shoal_forge::{
     updates::Snapshot,
 };
 use shoal_forge_types::items::{link::Selection, reference::ItemRef};
-use shoal_protocol::{alerts::AlertKind, time::UnixTime};
+use shoal_protocol::alerts::AlertKind;
+use tokio::time::Instant;
 
 use crate::Links;
 
@@ -81,7 +82,7 @@ impl Links {
         linked: bool,
     ) -> Result<Snapshot> {
         let item = &lookup.item;
-        let read_at = UnixTime::now();
+        let began = Instant::now();
         let forge = self.forges.item_forge(item).await?;
         let read = match forge
             .item_activity(account, item, lookup.known.as_ref())
@@ -94,7 +95,7 @@ impl Links {
         };
         // A rate limit withdraws this machine as the forge's poller instead.
         if let Ok(snapshot) = &read {
-            self.share_read(item, snapshot, read_at);
+            self.share_read(item, snapshot, began);
         }
         read
     }

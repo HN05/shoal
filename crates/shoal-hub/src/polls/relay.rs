@@ -4,11 +4,12 @@
 use std::{
     collections::{BTreeMap, HashMap},
     sync::Mutex,
+    time::Duration,
 };
 
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::polls::{MachinePolls, PollNews, PollsReport, ReadOutcome, SharedRead};
-use tokio::sync::broadcast;
+use tokio::{sync::broadcast, time::Instant};
 
 /// The changes a follower may fall behind by before its stream ends.
 const QUEUED_NEWS: usize = 1024;
@@ -37,9 +38,24 @@ impl Default for Relay {
 #[derive(Default)]
 struct State {
     machines: BTreeMap<MemberId, PollsReport>,
-    /// Each followed item's latest whole read, with the machine that made
-    /// it, by the item's URL.
-    latest: HashMap<String, (MemberId, SharedRead)>,
+    /// Each followed item's latest whole read, by the item's URL.
+    latest: HashMap<String, Kept>,
+}
+
+/// A read the hub keeps, with the machine that made it and when the hub
+/// received it, which ages it as it passes it on later.
+struct Kept {
+    machine: MemberId,
+    read: SharedRead,
+    received: Instant,
+}
+
+impl Kept {
+    /// When the read began, by the hub's clock.
+    fn began(&self) -> Instant {
+        let age = Duration::from_millis(self.read.age_millis);
+        self.received.checked_sub(age).unwrap_or(self.received)
+    }
 }
 
 /// What a machine takes as it starts to follow the shared polls.
@@ -89,7 +105,17 @@ impl Relay {
             return;
         }
         if matches!(read.outcome, ReadOutcome::Read { .. }) {
-            (state.latest).insert(read.url.clone(), (machine.clone(), read.clone()));
+            let kept = Kept {
+                machine: machine.clone(),
+                read: read.clone(),
+                received: Instant::now(),
+            };
+            // Reads of two machines may cross on their way here.
+            let newer =
+                (state.latest.get(&read.url)).is_none_or(|latest| kept.began() >= latest.began());
+            if newer {
+                state.latest.insert(read.url.clone(), kept);
+            }
         }
         self.send(None, PollNews::Read { machine, read });
     }
@@ -147,9 +173,9 @@ impl State {
     /// The latest reads `machine` takes.
     fn latest_taken(&self, machine: &MemberId) -> Vec<PollNews> {
         (self.latest.values())
-            .map(|(by, read)| PollNews::Read {
-                machine: by.clone(),
-                read: read.clone(),
+            .map(|kept| PollNews::Read {
+                machine: kept.machine.clone(),
+                read: kept.read.clone().held(kept.received.elapsed()),
             })
             .filter(|news| self.takes(machine, news))
             .collect()

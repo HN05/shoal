@@ -2,6 +2,8 @@
 //! follows and polls, and the reads they share through the hub.
 //! [Shared polls](../../../../docs/design/links.md#shared-polls) says how the
 //! machines take turns reading.
+use std::time::Duration;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::{items::link::LinkKind, updates::SnapshotState};
@@ -43,9 +45,27 @@ pub struct SharedRead {
     /// The release of Shoal that read it, since another release may read
     /// an item into another shape.
     pub version: String,
-    /// When the read began, by the reader's clock.
-    pub read_at: UnixTime,
+    /// How long before it was sent the read began, in milliseconds. Each
+    /// machine measures it on its own clock, the hub adding how long it
+    /// held the read, so the receiver counts it back from when it received
+    /// it however the machines' clocks differ.
+    pub age_millis: u64,
     pub outcome: ReadOutcome,
+}
+
+impl SharedRead {
+    /// The read, sent `held` after it was received.
+    pub fn held(mut self, held: Duration) -> Self {
+        let held = u64::try_from(held.as_millis()).unwrap_or(u64::MAX);
+        self.age_millis = self.age_millis.saturating_add(held);
+        self
+    }
+
+    /// When the read began, by the clock of a machine that received it at
+    /// `received_at`: no later, since the age rounds up to whole seconds.
+    pub fn began(&self, received_at: UnixTime) -> UnixTime {
+        received_at - Duration::from_secs(self.age_millis.div_ceil(1000))
+    }
 }
 
 /// What a shared read found.
@@ -82,3 +102,6 @@ pub enum PollNews {
     /// whose forge it polls.
     Read { machine: MemberId, read: SharedRead },
 }
+
+#[cfg(test)]
+mod tests;

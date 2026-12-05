@@ -26,8 +26,7 @@ pub const RELEASE: &str = env!("CARGO_PKG_VERSION");
 const QUEUED_READS: usize = 256;
 
 pub struct SharedPolls {
-    /// What the hub told this machine, while its news reaches it.
-    joined: Mutex<Option<Joined>>,
+    polls: Mutex<Polls>,
     /// What this machine announces now.
     announced: watch::Sender<PollsReport>,
     /// The reads this machine shares, for the hub's link to send.
@@ -37,11 +36,21 @@ pub struct SharedPolls {
 impl Default for SharedPolls {
     fn default() -> Self {
         Self {
-            joined: Mutex::default(),
+            polls: Mutex::default(),
             announced: watch::Sender::new(PollsReport::default()),
             shared: broadcast::Sender::new(QUEUED_READS),
         }
     }
+}
+
+#[derive(Default)]
+struct Polls {
+    /// What the hub told this machine, while its news reaches it.
+    joined: Option<Joined>,
+    /// When the newest whole read of each item began that this machine
+    /// made or took. It outlives the hub's link, so a read that began
+    /// before it and arrives once the link opens again is ignored.
+    newest: HashMap<String, UnixTime>,
 }
 
 /// What the hub told a machine of the shared polls.
@@ -73,7 +82,7 @@ pub struct ItemReads {
 pub struct Latest {
     /// When this machine received it, by its own clock.
     pub received_at: UnixTime,
-    /// When the read began, by the reader's clock.
+    /// When the read began, by this machine's clock.
     pub read_at: UnixTime,
     pub machine: MemberId,
     /// The item's activity snapshot, as this release records it.
@@ -101,7 +110,7 @@ impl SharedPolls {
     /// Take the hub's news as the machine `own` from now on, forgetting
     /// what an earlier link told.
     pub fn join(&self, own: MemberId) {
-        *self.lock() = Some(Joined {
+        self.lock().joined = Some(Joined {
             own,
             roster: Vec::new(),
             reads: HashMap::new(),
@@ -112,18 +121,19 @@ impl SharedPolls {
     /// Stop taking the hub's news, as once the link closes: each machine
     /// then polls its own items.
     pub fn leave(&self) {
-        *self.lock() = None;
+        self.lock().joined = None;
     }
 
     /// Take `news` from the hub, received at `now`.
     pub fn take(&self, news: PollNews, now: UnixTime) {
-        let mut joined = self.lock();
+        let mut polls = self.lock();
+        let Polls { joined, newest } = &mut *polls;
         let Some(joined) = joined.as_mut() else {
             return;
         };
         match news {
             PollNews::Roster(roster) => joined.take_roster(roster),
-            PollNews::Read { machine, read } => joined.take_read(machine, read, now),
+            PollNews::Read { machine, read } => joined.take_read(machine, read, now, newest),
         }
     }
 
@@ -150,7 +160,8 @@ impl SharedPolls {
     }
 
     /// Announce that this machine's spaces follow `follows`, keeping the
-    /// hosts it polls.
+    /// hosts it polls, and forget the newest reads of the items they no
+    /// longer follow.
     pub fn announce_follows(&self, mut follows: Vec<Follow>) {
         follows.sort_by(|a, b| a.url.cmp(&b.url));
         follows.dedup_by(|a, b| {
@@ -160,6 +171,8 @@ impl SharedPolls {
             }
             same
         });
+        let followed = |url: &String| follows.iter().any(|follow| &follow.url == url);
+        self.lock().newest.retain(|url, _| followed(url));
         self.announced.send_if_modified(|report| {
             let changed = report.follows != follows;
             report.follows = follows;
@@ -167,15 +180,19 @@ impl SharedPolls {
         });
     }
 
-    /// Share `read`, which this machine made at `now`, and keep it as the
-    /// item's latest.
+    /// Share `read`, which this machine made and shares at `now`, and keep
+    /// it as the item's latest.
     pub fn share(&self, read: SharedRead, now: UnixTime) {
-        let mut joined = self.lock();
+        let mut polls = self.lock();
+        let Polls { joined, newest } = &mut *polls;
         let Some(joined) = joined.as_mut() else {
+            if matches!(read.outcome, ReadOutcome::Read { .. }) {
+                note_newest(newest, &read.url, read.began(now));
+            }
             return;
         };
         let own = joined.own.clone();
-        joined.take_read(own, read.clone(), now);
+        joined.take_read(own, read.clone(), now, newest);
         // Without a link to send it, a read only goes unshared.
         let _ = self.shared.send(read);
     }
@@ -186,8 +203,8 @@ impl SharedPolls {
     /// machine first wanted it read.
     pub fn item(&self, follow: &Follow, now: UnixTime) -> Option<ItemShare> {
         let announced = self.announced.borrow().clone();
-        let mut joined = self.lock();
-        let joined = joined.as_mut()?;
+        let mut state = self.lock();
+        let joined = state.joined.as_mut()?;
         let reads = (joined.reads.get(&follow.url).cloned()).unwrap_or_default();
         let wanted_since = match reads.latest {
             Some(_) => now,
@@ -227,8 +244,8 @@ impl SharedPolls {
     /// this machine's spaces do not follow, which it polls for them.
     pub fn followed_elsewhere(&self, hosts: &[String]) -> Vec<Follow> {
         let announced = self.announced.borrow().clone();
-        let joined = self.lock();
-        let Some(joined) = joined.as_ref() else {
+        let state = self.lock();
+        let Some(joined) = state.joined.as_ref() else {
             return Vec::new();
         };
         let own = |url: &str| announced.follows.iter().any(|follow| follow.url == url);
@@ -244,8 +261,8 @@ impl SharedPolls {
         follows
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Joined>> {
-        self.joined
+    fn lock(&self) -> std::sync::MutexGuard<'_, Polls> {
+        self.polls
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -274,11 +291,24 @@ impl Joined {
         self.roster = roster;
     }
 
-    /// Take `read`, which `machine` made, received at `now`.
-    fn take_read(&mut self, machine: MemberId, read: SharedRead, now: UnixTime) {
+    /// Take `read`, which `machine` made, received at `now`. A read that
+    /// began before the item's `newest` whole read tells nothing newer, as
+    /// when two machines' reads cross on their way here.
+    fn take_read(
+        &mut self,
+        machine: MemberId,
+        read: SharedRead,
+        now: UnixTime,
+        newest: &mut HashMap<String, UnixTime>,
+    ) {
         let reads = self.reads.entry(read.url.clone()).or_default();
         if read.version != RELEASE {
             reads.refused = true;
+            return;
+        }
+        let read_at = read.began(now);
+        let latest = reads.latest.as_ref().map(|latest| latest.read_at);
+        if (latest.into_iter().chain(newest.get(&read.url).copied())).any(|began| read_at < began) {
             return;
         }
         match read.outcome {
@@ -286,13 +316,14 @@ impl Joined {
                 *reads = ItemReads {
                     latest: Some(Latest {
                         received_at: now,
-                        read_at: read.read_at,
+                        read_at,
                         machine,
                         snapshot,
                         state,
                     }),
                     ..ItemReads::default()
                 };
+                note_newest(newest, &read.url, read_at);
                 self.wanted.remove(&read.url);
             }
             ReadOutcome::Failed => {
@@ -300,6 +331,12 @@ impl Joined {
             }
         }
     }
+}
+
+/// Note that a whole read of the item at `url` began at `began`.
+fn note_newest(newest: &mut HashMap<String, UnixTime>, url: &str, began: UnixTime) {
+    let noted = newest.entry(url.to_owned()).or_insert(began);
+    *noted = (*noted).max(began);
 }
 
 #[cfg(test)]
