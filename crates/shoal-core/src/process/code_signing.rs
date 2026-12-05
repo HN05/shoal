@@ -1,8 +1,9 @@
 //! What a process's code signature says, read from the kernel with `csops`.
-use std::ffi::c_void;
+use rustix::process::RawPid;
+use std::ffi::{c_int, c_void};
 
 unsafe extern "C" {
-    fn csops(pid: libc::pid_t, ops: u32, useraddr: *mut c_void, usersize: usize) -> libc::c_int;
+    fn csops(pid: RawPid, ops: u32, useraddr: *mut c_void, usersize: usize) -> c_int;
 }
 
 /// `CS_OPS_*` operations from `sys/codesign.h`.
@@ -10,7 +11,7 @@ const CS_OPS_STATUS: u32 = 0;
 const CS_OPS_BLOB: u32 = 10;
 
 /// The code signing status flags of process `pid`, from `sys/codesign.h`.
-pub(super) fn status_flags(pid: libc::pid_t) -> Option<u32> {
+pub(super) fn status_flags(pid: RawPid) -> Option<u32> {
     let mut flags = 0_u32;
     // SAFETY: CS_OPS_STATUS writes the 32-bit status flags into `flags`.
     let result = unsafe {
@@ -33,7 +34,7 @@ pub(crate) fn own_signature_has_certificate() -> bool {
 
 /// This process's code signature, a superblob of big-endian blobs.
 fn own_signature() -> Option<Vec<u8>> {
-    let pid = std::process::id() as libc::pid_t;
+    let pid = rustix::process::getpid().as_raw_pid();
     let mut header = [0_u8; 8];
     // SAFETY: CS_OPS_BLOB writes at most `header.len()` bytes; a larger
     // signature fails with ERANGE after writing its header, whose second word

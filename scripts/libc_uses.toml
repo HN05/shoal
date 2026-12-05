@@ -27,6 +27,7 @@
 "crates/shoal-core/src/process/directories.rs PROC_PIDT_SHORTBSDINFO" = "rustix has no macOS `proc_*` reads"
 "crates/shoal-core/src/process/directories.rs PROC_PIDVNODEPATHINFO" = "rustix has no macOS `proc_*` reads"
 "crates/shoal-core/src/process/directories.rs proc_vnodepathinfo" = "rustix has no macOS `proc_*` reads"
+"crates/shoal-core/src/process/identity.rs memchr" = "a search of memory, which makes no system call for rustix to wrap"
 "crates/shoal-core/src/process/identity/linux.rs getpgid" = "rustix's `getpgid` asserts that a group is positive, which a kernel thread's 0 is not"
 "crates/shoal-core/src/process/identity/macos.rs _SC_ARG_MAX" = "the size of `KERN_PROCARGS2`'s buffer: rustix's `param` has no `ARG_MAX`"
 "crates/shoal-core/src/process/identity/macos.rs c_char" = "a parameter of `devname`, which rustix has no wrapper for"
@@ -195,11 +196,6 @@ shoal = [
     "tests/integration/workspaces/zellij.rs TIOCSCTTY",
     "tests/integration/workspaces/zellij.rs TIOCSWINSZ",
     "tests/integration/workspaces/zellij.rs winsize",
-]
-shoal-core = [
-    "crates/shoal-core/src/process/code_signing.rs c_int",
-    "crates/shoal-core/src/process/code_signing.rs pid_t",
-    "crates/shoal-core/src/process/identity.rs memchr",
 ]
 shoal-daemon = [
     "crates/shoal-daemon/src/daemon/connections.rs EMFILE",
