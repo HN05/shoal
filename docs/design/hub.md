@@ -945,8 +945,9 @@ carries the launch, and the machine where the space continues queues it
 again behind the space's preparation there, so the agent starts where the
 space goes. A launch the daemon does not start itself, such as one a
 caller's terminal runs, or one forked from a session of this machine's,
-leaves its space here. So does a workspace still preparing its worktree,
-since its package carries the worktree's files.
+or one another blocker holds, leaves its space here. So does a workspace
+still preparing its worktree, since its package carries the worktree's
+files.
 
 The hub keeps each package that arrives whole, as it keeps any. It places the
 space by its own profile, as it places a start, among the other connected

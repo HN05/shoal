@@ -17,7 +17,7 @@ use crate::{
     daemon::Daemon,
     execution::recovery::{RecordExt as _, SavedValue},
     model::Space,
-    queue::store::{carried_launches, restoring, starting_launches},
+    queue::store::{carried_launches, restoring, starting_launches, uncarried_launches},
     saved_agents,
     shutdown_stop::{HandoverWindow, Shutdown},
     state::AgentState,
@@ -207,11 +207,13 @@ impl Agents {
         // working turn to a restore request to a queued restore, each
         // written before the one before goes. Read in that order, work that
         // moves meanwhile is in a later read.
-        let launching = self.store.read(launching_spaces).await?;
+        let (launching, held) = self.store.read(launches_here).await?;
         let mut spaces = self.working_spaces().await?;
         let present = daemon.spaces().present_spaces().await?;
         spaces.extend(launches_to_hand_over(&present, &launching));
         spaces.extend(self.restores_pending(&present).await?);
+        // A space whose waiting launch no package carries stays here with it.
+        spaces.retain(|space| !held.contains(space));
         Ok(spaces)
     }
 
@@ -298,11 +300,12 @@ impl Agents {
 }
 
 /// The spaces whose agent's launch starts, or waits in the queue as another
-/// machine could queue it.
-fn launching_spaces(db: &rusqlite::Connection) -> Result<HashSet<SpaceId>> {
+/// machine could queue it, and those whose waiting launch no package
+/// carries.
+fn launches_here(db: &rusqlite::Connection) -> Result<(HashSet<SpaceId>, HashSet<SpaceId>)> {
     let mut launching: HashSet<SpaceId> = carried_launches(db)?.into_keys().collect();
     launching.extend(starting_launches(db)?);
-    Ok(launching)
+    Ok((launching, uncarried_launches(db)?))
 }
 
 /// Those of `spaces` among `launching` that a package holds as they are:
