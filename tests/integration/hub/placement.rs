@@ -443,7 +443,7 @@ fn without_an_answer_from_the_placer_balanced_places_the_start() {
 fn listed_elsewhere(machines: &Machines, name: &str) {
     wait_for("the server's repository on the hub", || {
         let listed = machines.hub.ok(&["repo", "ls"]);
-        (listed.as_array().unwrap().iter())
+        (super::repositories::registrations_elsewhere(&listed).iter())
             .any(|repository| {
                 repository["machine"] == "server"
                     && repository["name"] == name
