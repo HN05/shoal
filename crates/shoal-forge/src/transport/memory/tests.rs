@@ -157,8 +157,9 @@ fn a_host_is_read_for_others_unless_it_limits_every_request_or_lately_refused_th
 fn a_limit_of_its_own_still_reads_the_host_for_others() {
     let memory = Memory::default();
     let now = UnixTime::from_seconds(1_800_000_000);
-    let mut refused = response(&[("retry-after", "30")]);
-    refused.status = 429;
-    let _ = memory.observe_limit("forge.example", Some("search"), &refused, now);
+    let exhausted = response(&[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", "60")]);
+    let _ = memory.observe_limit("forge.example", Some("search"), &exhausted, now);
+    let searches = memory.check_limit("forge.example", Some("search"), now);
+    assert!(searches.is_err(), "the search limit holds");
     assert!(memory.reads_for_others("forge.example", now));
 }
