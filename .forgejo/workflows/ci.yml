@@ -437,10 +437,15 @@ jobs:
           SHA: ${{ github.sha }}
           TOKEN: ${{ github.token }}
         run: |
-          # Reset and cleaned, should the host keep the directory from an
-          # earlier job.
+          # A new repository each run, cleaned, should the host keep the
+          # directory from an earlier job. A fetch can start Git's automatic gc
+          # in the background, which rewrites .git/shallow under
+          # fetch-base.sh's next fetch and fails it ("shallow file has changed
+          # since we read it"), so gc stays off.
+          rm -rf .git
           git init -q .
-          git remote remove origin 2>/dev/null || true
+          git config gc.auto 0
+          git config maintenance.auto false
           git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
           git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
