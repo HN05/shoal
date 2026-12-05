@@ -1,14 +1,10 @@
-//! Frames as lines of JSON, which a member's hub link opens with and which
-//! the release before MessagePack wrote.
+//! Frames as lines of JSON, which a member's hub link opens with, since
+//! every release reads that opening.
 use anyhow::{Context as _, Result, ensure};
 use serde::{Serialize, de::DeserializeOwned};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 
-use super::{MAX_FRAME, Response, decode, incomplete};
-use crate::{
-    connection::ProtocolMismatch,
-    protocol::{Body, ErrorCode},
-};
+use super::{MAX_FRAME, decode, incomplete};
 
 /// How a connection encodes its frames, which the first byte of its
 /// opening shows.
@@ -82,37 +78,4 @@ pub(super) async fn rest_of_line(
         line.push(byte[0]);
     }
     Ok(line)
-}
-
-/// The mismatch that `buffer`'s first line, a reply in JSON, states; none
-/// while the line is incomplete.
-pub(super) fn take_line(buffer: &[u8]) -> Option<anyhow::Error> {
-    match buffer.iter().position(|byte| *byte == b'\n') {
-        Some(end) => Some(earlier_daemon(&buffer[..=end])),
-        None if buffer.len() > MAX_FRAME => {
-            Some(anyhow::anyhow!("protocol frame exceeds {MAX_FRAME} bytes"))
-        }
-        None => None,
-    }
-}
-
-/// The mismatch that `line`, a daemon's reply in JSON, states: only a
-/// daemon of an earlier release replies so.
-pub(super) fn earlier_daemon(line: &[u8]) -> anyhow::Error {
-    let reply: Response = match serde_json::from_slice(line) {
-        Ok(reply) => reply,
-        Err(error) => return anyhow::Error::new(error).context("invalid protocol message"),
-    };
-    let updating = matches!(
-        reply.body,
-        Body::Error {
-            code: ErrorCode::Updating,
-            ..
-        }
-    );
-    ProtocolMismatch {
-        daemon: reply.protocol,
-        updating,
-    }
-    .into()
 }

@@ -44,8 +44,7 @@ A connection whose first byte is `{` opens with a line of JSON; no length up
 to 64 KiB starts with that byte. Only a member's hub link opens so, over
 `shoal daemon connect`, since its opening is one every release reads, as
 [Hub](hub.md) says. The daemon answers any other request that opens in JSON
-as unreadable. A client takes a reply in JSON as a daemon of an earlier
-release that speaks another protocol.
+as unreadable.
 
 ### Request limits
 

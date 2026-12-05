@@ -40,32 +40,33 @@ pub async fn write<T: Serialize>(stream: &mut (impl AsyncWrite + Unpin), value: 
     Ok(())
 }
 
-/// The next frame's value. A reply in JSON is a daemon of an earlier
-/// release's, which fails as its [`ProtocolMismatch`](crate::connection::ProtocolMismatch).
+/// The next frame's value.
 pub async fn read<T: DeserializeOwned>(stream: &mut (impl AsyncRead + Unpin)) -> Result<T> {
-    match read_frame(stream).await? {
-        (Encoding::MessagePack, payload) => decode(&payload),
-        (Encoding::Json, line) => Err(json::earlier_daemon(&line)),
-    }
+    let mut length = [0; LENGTH];
+    stream.read_exact(&mut length).await.map_err(incomplete)?;
+    decode(&read_payload(stream, length).await?)
 }
 
 /// The first frame of a connection, the client's request, with the
-/// encoding the client chose for the connection.
+/// encoding the client chose for the connection. It reads no byte past
+/// the frame, so the stream holds what follows it.
 pub async fn read_opening(stream: &mut (impl AsyncRead + Unpin)) -> Result<(Encoding, Vec<u8>)> {
-    read_frame(stream).await
-}
-
-/// The next frame's payload, in the encoding its first byte shows. It
-/// reads no byte past the frame, so the stream holds what follows it.
-async fn read_frame(stream: &mut (impl AsyncRead + Unpin)) -> Result<(Encoding, Vec<u8>)> {
     let mut length = [0; LENGTH];
     stream.read_exact(&mut length).await.map_err(incomplete)?;
-    if Encoding::of_first(length[0]) == Encoding::Json {
-        return Ok((Encoding::Json, json::rest_of_line(stream, &length).await?));
+    match Encoding::of_first(length[0]) {
+        Encoding::Json => Ok((Encoding::Json, json::rest_of_line(stream, &length).await?)),
+        Encoding::MessagePack => Ok((Encoding::MessagePack, read_payload(stream, length).await?)),
     }
+}
+
+/// The payload of the frame whose `length` bytes were read.
+async fn read_payload(
+    stream: &mut (impl AsyncRead + Unpin),
+    length: [u8; LENGTH],
+) -> Result<Vec<u8>> {
     let mut payload = vec![0; payload_length(length)?];
     stream.read_exact(&mut payload).await.map_err(incomplete)?;
-    Ok((Encoding::MessagePack, payload))
+    Ok(payload)
 }
 
 /// The payload length that a frame's `length` bytes state, within
@@ -114,15 +115,11 @@ impl FrameBuffer {
     }
 
     /// The payload of the first frame the buffer holds whole, taken out of
-    /// it; none while that frame is incomplete. A reply in JSON fails as
-    /// [`read`] says.
+    /// it; none while that frame is incomplete.
     pub fn take(&mut self) -> Result<Option<Vec<u8>>> {
         let Some(&length) = self.0.first_chunk::<LENGTH>() else {
             return Ok(None);
         };
-        if Encoding::of_first(length[0]) == Encoding::Json {
-            return json::take_line(&self.0).map_or(Ok(None), Err);
-        }
         let end = LENGTH + payload_length(length)?;
         if self.0.len() < end {
             return Ok(None);
