@@ -19,6 +19,10 @@ fn what_keeps_a_space_from_every_removal_keeps_it_from_both_rules() {
             Verdict::Keeps(CleanupReason::Permits)
         );
         assert_eq!(
+            verdict(&Claim::MergeRuns, rule, &state()),
+            Verdict::Keeps(CleanupReason::MergeRuns)
+        );
+        assert_eq!(
             verdict(&Claim::AgentRunning, rule, &state()),
             Verdict::Check(LiveCheck::AgentRuns)
         );
