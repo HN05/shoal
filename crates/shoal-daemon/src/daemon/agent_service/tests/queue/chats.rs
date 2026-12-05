@@ -9,7 +9,8 @@ use crate::{
     state::QueueState,
 };
 use shoal_ids::queue_entry_ids::QueueEntryId;
-use shoal_protocol::protocol::LaunchAnswer;
+use shoal_protocol::protocol::{LaunchAnswer, QueuedLaunches};
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
     launches::{Launch, LaunchSource, StartTarget},
     protocol::Started,
@@ -101,6 +102,50 @@ async fn a_launched_chat_started_now_runs_past_the_limits() {
     let entry = started.entry.unwrap();
     assert_eq!(entry.state, QueueState::Starting);
     assert!(started_launch(&entry.id));
+}
+
+/// `shoal stop --all` reaches a chat whose agent's launch starts, and the
+/// stop cancels the launch before its agent registers, as for a workspace.
+#[tokio::test]
+async fn a_stop_cancels_a_chats_starting_launch() {
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    full_machine(&manager, &repo).await;
+    let launch = heavy_chat(&repo, "urgent talk", true);
+    let started = (manager.spaces.launch(
+        &manager.daemon(),
+        launch,
+        LaunchSource::Manual,
+        Caller::root(),
+    ))
+    .await
+    .and_then(LaunchAnswer::launched)
+    .unwrap();
+    let entry = started.entry.unwrap();
+    assert_eq!(entry.state, QueueState::Starting);
+    let cancelling = QueuedLaunches::Cancel;
+    let targets = manager.agents.stop_targets(&*manager, cancelling).await;
+    let targets = targets.unwrap();
+    assert!(
+        targets.iter().any(|space| space.id == started.space.id),
+        "{targets:?}"
+    );
+
+    let chat = SpaceSelector::id(&started.space.id);
+    let stopped = (manager.agents)
+        .stop_space_manually(&*manager, &chat, false, cancelling)
+        .await
+        .unwrap();
+
+    let cancelled: Vec<_> = stopped
+        .cancelled
+        .into_iter()
+        .map(|entry| entry.id)
+        .collect();
+    assert_eq!(cancelled, std::slice::from_ref(&entry.id));
+    let refused = manager.agents.reserve_queue_entry(&entry.id).await;
+    let refusal = format!("{:#}", refused.unwrap_err());
+    assert!(refusal.contains("cancelled"), "{refusal}");
 }
 
 /// A recorded chat's agent queues through the same request as a

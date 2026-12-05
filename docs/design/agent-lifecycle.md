@@ -479,10 +479,11 @@ into a last session once the stop finishes. `shoal repo move` stops agents as
 `shoal stop` does but leaves them stopped work, since it starts that work
 again after the move.
 
-A launch that waits in the agent queue to start in the workspace has no session
-to save. A manual stop cancels it before it stops anything, and reports it. It
-cancels it under the queue gate, so admission cannot start it after. A launch
-already starting belongs to its agent.
+A launch that waits or starts in the agent queue for the workspace has no
+session to save. A manual stop cancels it before it stops anything, and reports
+it. It cancels it under the queue gate, so admission cannot start it after. An
+agent whose start the stop cancelled finds it gone when it registers, which
+also takes the gate.
 
 ## Last sessions
 

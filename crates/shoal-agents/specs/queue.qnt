@@ -53,6 +53,9 @@ module queue {
   var agent: str -> Agent
   // How many agents took the launch over.
   var takeovers: str -> int
+  // Whether `shoal stop` stopped the space since its launch was last
+  // queued.
+  var stopped: str -> bool
   // Whether the daemon holds admission back, as while it shuts down or the
   // machine sleeps (`holds_admission`).
   var suspended: bool
@@ -97,6 +100,7 @@ module queue {
     workers' = Set(),
     agent' = SPACES.mapBy(_ => NoAgent),
     takeovers' = SPACES.mapBy(_ => 0),
+    stopped' = SPACES.mapBy(_ => false),
     suspended' = false,
     startedBlocked' = false,
   }
@@ -108,7 +112,7 @@ module queue {
   }
 
   action keepAgents = all {
-    agent' = agent, takeovers' = takeovers,
+    agent' = agent, takeovers' = takeovers, stopped' = stopped,
   }
 
   action keepHistory = all {
@@ -121,8 +125,9 @@ module queue {
     launch.get(s) == Absent,
     launch' = launch.set(s, Queued),
     blocked' = blocked.set(s, waits),
+    stopped' = stopped.set(s, false),
     ids' = ids, forced' = forced, attempts' = attempts, unspawned' = unspawned,
-    workers' = workers, keepAgents, keepHistory,
+    workers' = workers, agent' = agent, takeovers' = takeovers, keepHistory,
   }
 
   action queue = {
@@ -249,7 +254,7 @@ module queue {
     takeovers' = takeovers.set(w.space, takeovers.get(w.space) + 1),
     updateWorker(w, { ...w, stage: Ended }),
     ids' = ids, blocked' = blocked, forced' = forced, attempts' = attempts,
-    unspawned' = unspawned, keepHistory,
+    unspawned' = unspawned, stopped' = stopped, keepHistory,
   }
 
   action register = {
@@ -315,8 +320,9 @@ module queue {
     launch.get(s) == Failed,
     launch' = launch.set(s, Queued),
     forced' = forced.set(s, false),
+    stopped' = stopped.set(s, false),
     ids' = ids, blocked' = blocked, attempts' = attempts, unspawned' = unspawned,
-    workers' = workers, keepAgents, keepHistory,
+    workers' = workers, agent' = agent, takeovers' = takeovers, keepHistory,
   }
 
   action retry = {
@@ -340,12 +346,12 @@ module queue {
   }
 
   // `stop_space_manually`: `shoal stop` stops the space's agent and cancels
-  // its waiting launch (`cancel_waiting_launches`); a starting one belongs
-  // to its agent.
+  // its launch, waiting or starting (`cancel_launches_in`).
   action stopAt(s: str): bool = all {
     gateFree,
-    launch' = if (launch.get(s) == Queued) launch.set(s, Cancelled) else launch,
+    launch' = if (present(launch.get(s))) launch.set(s, Cancelled) else launch,
     agent' = if (agent.get(s) == Runs) agent.set(s, Stopped) else agent,
+    stopped' = stopped.set(s, true),
     ids' = ids, blocked' = blocked, forced' = forced, attempts' = attempts,
     unspawned' = unspawned, workers' = workers, takeovers' = takeovers, keepHistory,
   }
@@ -359,7 +365,7 @@ module queue {
   action agentExitsAt(s: str): bool = all {
     agent.get(s) == Runs,
     agent' = agent.set(s, NoAgent),
-    takeovers' = takeovers,
+    takeovers' = takeovers, stopped' = stopped,
     keepEntries, workers' = workers, keepHistory,
   }
 
@@ -420,6 +426,10 @@ module queue {
   val cancelledNeverStarts =
     SPACES.forall(s => launch.get(s) == Cancelled implies takeovers.get(s) == 0)
 
+  // No agent runs in a space `shoal stop` stopped until `shoal resume`
+  // queues its launch again.
+  val stoppedStaysStopped = SPACES.forall(s => stopped.get(s) implies agent.get(s) != Runs)
+
   // No launch starts while what it waits for is not done.
   val neverStartsBlocked = not(startedBlocked)
 
@@ -427,6 +437,7 @@ module queue {
     withinLimit,
     oneAgentPerLaunch,
     cancelledNeverStarts,
+    stoppedStaysStopped,
     neverStartsBlocked,
   }
 
@@ -474,4 +485,17 @@ module queue {
       .then(spawnAt("b"))
       .then(all { assert(slots == 2), expireAt("a") })
       .expect(slots == LIMIT and launch.get("c") == Queued and invariants)
+
+  // `shoal stop` while the launch's worker opens its place cancels the
+  // launch, and the agent's registration finds its start cancelled.
+  run aStopWhileALaunchStartsCancelsItTest =
+    init
+      .then(queueAt("a", false))
+      .then(admitAt("a"))
+      .then(spawnAt("a"))
+      .then(holdAt(worker("a", 1)))
+      .then(stopAt("a"))
+      .then(placeRunsAt(worker("a", 1)))
+      .then(all { assert(not(starts(worker("a", 1)))), workerFailsAt(worker("a", 1)) })
+      .expect(launch.get("a") == Cancelled and agent.get("a") == NoAgent and invariants)
 }
