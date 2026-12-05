@@ -95,22 +95,26 @@ pub(crate) fn take_number_for_pool(
 pub(crate) struct Held {
     pub(crate) reserved: Vec<SpaceNumber>,
     pub(crate) kept: KeptRemoved,
+    /// The spaces it had as it read `kept`, in the same read.
+    pub(crate) present: Vec<SpaceId>,
 }
 
 impl Hub {
     /// Record the machine `member`'s `report` of its spaces, what it `held`
     /// without them, and its `repositories`, none when they did not change.
-    /// Alerts the user to each reported space ID another machine owns, tells
-    /// the spaces that came to work an issue a space of another machine
-    /// works, ends the import of each space a hand-over had it claim, and
-    /// deletes the packages of the spaces that ended there. Returns the
-    /// numbers the hub keeps for the machine.
+    /// Releases what the hub keeps for the spaces it claimed and no longer
+    /// has, as of the answer it `heard` before it wrote the report. Alerts
+    /// the user to each reported space ID another machine owns, tells the
+    /// spaces that came to work an issue a space of another machine works,
+    /// ends the import of each space a hand-over had it claim, and deletes
+    /// the packages of the spaces that ended there. Returns the numbers the
+    /// hub keeps for the machine.
     pub(super) async fn record_report(
         &self,
         daemon: &dyn Daemon,
-        member: &MemberId,
-        report: Report,
+        (member, report): (&MemberId, Report),
         (held, repositories): (Held, Option<Vec<RegisteredRepository>>),
+        heard: Option<UnixTime>,
     ) -> Result<Numbering> {
         let member = member.clone();
         let reported = reported_spaces(&report);
@@ -118,6 +122,9 @@ impl Hub {
             .write(move |tx| {
                 numbers::reserve_held(tx, &member, &held.reserved)?;
                 let conflicts = records::apply(tx, &member, report)?;
+                if let Some(heard) = heard {
+                    release_abandoned_claims(tx, &member, &held, heard)?;
+                }
                 let arrivals = claims::record_arrivals(tx, &member, &reported)?;
                 if let Some(repositories) = &repositories {
                     repositories::replace(tx, &member, repositories)?;
@@ -127,7 +134,9 @@ impl Hub {
                 records::keep(tx, &member, &held.kept)?;
                 let (listed, _) = records::read(tx)?;
                 let overlaps = overlaps::due_overlaps(tx, &listed, &reported, UnixTime::now())?;
-                let numbering = numbers::kept_for(tx, &member)?;
+                // Read in the transaction, so every claim it is later than
+                // committed before this answer.
+                let numbering = numbers::kept_for(tx, &member, UnixTime::now())?;
                 Ok((conflicts, overlaps, numbering, arrivals))
             })
             .await?;
@@ -299,6 +308,26 @@ impl Hub {
 /// lists it with, else its ID.
 pub(crate) fn shown(tx: &Connection, id: &SpaceId) -> Result<SpaceSelector> {
     Ok(SpaceSelector::shown(id, numbers::of_listed(tx, id)?))
+}
+
+/// Release the claims of `member`, whose report this transaction applied,
+/// that it no longer needs, as of the answer it `heard` before it wrote the
+/// report, with the spaces it `held` or kept the removal records of.
+fn release_abandoned_claims(
+    tx: &shoal_store::Write<'_>,
+    member: &MemberId,
+    held: &Held,
+    heard: UnixTime,
+) -> Result<()> {
+    let present = (held.present.iter()).chain(&held.kept.records);
+    let present = present.cloned().collect();
+    let granted = crate::pool::granted_spaces(tx, member)?;
+    let kept = space_claims::Kept {
+        heard,
+        present: &present,
+        granted: &granted,
+    };
+    space_claims::release_abandoned(tx, member, &kept)
 }
 
 /// The spaces `report` reports.

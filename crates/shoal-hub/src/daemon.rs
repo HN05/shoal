@@ -505,6 +505,9 @@ pub trait SpaceRecords: Send + Sync {
     /// machine keeps.
     fn kept_removed(&self, db: &Connection) -> Result<KeptRemoved>;
 
+    /// The spaces this machine has.
+    fn space_ids(&self, db: &Connection) -> Result<HashSet<SpaceId>>;
+
     /// The name and number of the space `id`, while this machine has it.
     fn space_number(
         &self,

@@ -108,10 +108,12 @@ impl Hub {
                 report,
                 reserved,
                 kept,
+                present,
                 capacity,
                 medians,
                 repositories,
                 sent_at,
+                heard,
             } => {
                 ensure_machine(member)?;
                 let report = report.on_hub_clock(arrived(sent_at));
@@ -124,10 +126,14 @@ impl Hub {
                         self.forget_packages_out_of_risk(&member.id).await;
                     }
                 }
-                let held = directory::Held { reserved, kept };
+                let held = directory::Held {
+                    reserved,
+                    kept,
+                    present,
+                };
                 let held = (held, repositories);
                 Reply::Reported(
-                    self.record_report(&**daemon, &member.id, report, held)
+                    self.record_report(&**daemon, (&member.id, report), held, heard)
                         .await?,
                 )
             }

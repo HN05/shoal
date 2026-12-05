@@ -15,7 +15,7 @@ use shoal_schedule::placement::speeds::Medians;
 use tokio::{sync::watch, time::Instant};
 
 use super::session::Calls;
-use crate::{Hub, daemon::Daemon, directory::Held, log};
+use crate::{Hub, daemon::Daemon, directory::Held, log, time::UnixTime};
 
 mod capacity;
 mod launches;
@@ -89,18 +89,18 @@ impl Hub {
         // keeps no space's summary from naming it.
         let (mut origins, mut registered_origins) = Default::default();
         let first = async {
-            let sent = comparable(self.space_summaries(daemon, &mut origins).await?)?;
             let held = self.held().await?;
+            let sent = comparable(self.space_summaries(daemon, &mut origins).await?)?;
             let registered = (self.registrations(daemon, &mut registered_origins)).await?;
             let whole = sent.values().map(|(summary, _)| summary.clone()).collect();
             let mut medians = None;
             let report = (Report::Whole(whole), unsent(&mut measured, &mut medians));
             let holds = (held.clone(), Some(registered.clone()));
-            self.report(daemon, sink, report, holds).await?;
+            let answered = self.report(daemon, sink, report, (holds, None)).await?;
             self.reported.0.send_replace(sent.keys().cloned().collect());
-            anyhow::Ok((sent, held, registered, medians))
+            anyhow::Ok((sent, held, registered, medians, answered))
         };
-        let (mut sent, mut held, mut registered, mut medians) =
+        let (mut sent, mut held, mut registered, mut medians, mut answered) =
             self.slow_record.pass("hub report", first).await?;
         // Counted from the last report, so changes that report nothing do
         // not put the next one off.
@@ -120,8 +120,8 @@ impl Hub {
             stored.borrow_and_update();
             agents.borrow_and_update();
             let reporting = async {
-                let current = comparable(self.space_summaries(daemon, &mut origins).await?)?;
                 let holds = self.held().await?;
+                let current = comparable(self.space_summaries(daemon, &mut origins).await?)?;
                 let registrations = (self.registrations(daemon, &mut registered_origins)).await?;
                 let changes = changes(&sent, &current);
                 let repositories = (registrations != registered).then(|| registrations.clone());
@@ -140,8 +140,8 @@ impl Hub {
                         removed: Vec::new(),
                     });
                     let report = (changes, unsent(&mut measured, &mut medians));
-                    self.report(daemon, sink, report, (holds.clone(), repositories))
-                        .await?;
+                    let holds = ((holds.clone(), repositories), Some(answered));
+                    answered = self.report(daemon, sink, report, holds).await?;
                     self.reported
                         .0
                         .send_replace(current.keys().cloned().collect());
@@ -230,6 +230,7 @@ impl Hub {
                 Ok(Held {
                     reserved: records.spaces().reserved_numbers(db)?,
                     kept: records.spaces().kept_removed(db)?,
+                    present: sorted(records.spaces().space_ids(db)?),
                 })
             })
             .await
@@ -237,16 +238,21 @@ impl Hub {
 
     /// Send `report` to `sink`, with what this machine `measured` of its
     /// capacity and runs, what it `held` of the spaces it does not
-    /// have, and its `repositories`, none when unchanged. Numbers this
-    /// machine's spaces from the hub's answer. While the machine has no
-    /// capacity to send, first tells `sink` why.
+    /// have, its `repositories`, none when unchanged, and when the hub gave
+    /// the last answer this machine `heard` on this link before it wrote the
+    /// report. Numbers this machine's spaces from the hub's answer, and
+    /// returns when the hub gave it. While the machine has no capacity to
+    /// send, first tells `sink` why.
     async fn report(
         &self,
         daemon: &dyn Daemon,
         sink: &Sink<'_>,
         (report, measured): (Report, Measured),
-        (held, repositories): (Held, Option<Vec<RegisteredRepository>>),
-    ) -> Result<()> {
+        ((held, repositories), heard): (
+            (Held, Option<Vec<RegisteredRepository>>),
+            Option<UnixTime>,
+        ),
+    ) -> Result<UnixTime> {
         let Measured {
             capacity,
             medians,
@@ -260,17 +266,19 @@ impl Hub {
                 self.capacities
                     .keep((own, None), &report, capacity, medians);
                 let held = (held, repositories);
-                self.record_report(daemon, own, report, held).await?
+                (self.record_report(daemon, (own, report), held, heard)).await?
             }
             Sink::Link(calls) => {
                 let call = Call::Report {
                     report,
                     reserved: held.reserved,
                     kept: held.kept,
+                    present: held.present,
                     capacity,
                     medians,
                     repositories,
-                    sent_at: crate::time::UnixTime::now(),
+                    sent_at: UnixTime::now(),
+                    heard,
                 };
                 match calls.call(call).await? {
                     Reply::Reported(numbering) => numbering,
@@ -278,7 +286,9 @@ impl Hub {
                 }
             }
         };
-        self.take_numbering(daemon, numbering).await
+        let answered = numbering.answered_at;
+        self.take_numbering(daemon, numbering).await?;
+        Ok(answered)
     }
 
     /// Tell `sink` that this machine could not give it its capacity, as
@@ -297,6 +307,13 @@ impl Hub {
             },
         }
     }
+}
+
+/// `ids` in order, so reports that hold the same spaces compare equal.
+fn sorted(ids: std::collections::HashSet<SpaceId>) -> Vec<SpaceId> {
+    let mut ids: Vec<_> = ids.into_iter().collect();
+    ids.sort();
+    ids
 }
 
 /// The latest of what `measured` holds, its medians only where they differ

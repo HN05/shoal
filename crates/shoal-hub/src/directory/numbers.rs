@@ -11,14 +11,19 @@ use shoal_store::Write;
 use shoal_store::records::Json;
 
 use super::stored::ListingRecord;
+use crate::time::UnixTime;
 use holders::Holders;
 
 /// How many spare numbers the hub keeps for each machine.
 const SPARES: usize = 3;
 
 /// The numbers the hub keeps for `member`, its spares topped up to
-/// [`SPARES`].
-pub(super) fn kept_for(tx: &Write<'_>, member: &MemberId) -> Result<Numbering> {
+/// [`SPARES`], in an answer the hub gives at `answered_at`.
+pub(super) fn kept_for(
+    tx: &Write<'_>,
+    member: &MemberId,
+    answered_at: UnixTime,
+) -> Result<Numbering> {
     let mut spares = spares(tx, member)?;
     while spares.len() < SPARES {
         let number = Holders::read(tx)?.smallest_free();
@@ -30,6 +35,7 @@ pub(super) fn kept_for(tx: &Write<'_>, member: &MemberId) -> Result<Numbering> {
         spares,
         renumbered: renumbered(tx, member)?,
         reserved: renumbered_reserved(tx, member)?,
+        answered_at,
     })
 }
 

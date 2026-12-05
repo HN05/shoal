@@ -16,6 +16,11 @@ module pool {
   pure val CALLER = "caller"
   // No machine.
   pure val NONE = ""
+  // The machine a move takes the space to, which claims it as it imports
+  // the space.
+  pure val DEST = "dest"
+  // No answer: a machine heard none on its link yet.
+  pure val UNHEARD = -1
 
   // The pool's row of the start (`hub_pool`).
   type Row = NoRow | Waiting | Granted(str)
@@ -27,6 +32,16 @@ module pool {
   // admitted, which starts its agent.
   type Launch = NoLaunch | Queued | Admitted
 
+  // What a machine's report says of the space, as the machine wrote it:
+  // whether its summaries list the space, whether it had the space or kept
+  // its removal record as one read found, and the hub's answer to its
+  // previous report on the link that it heard.
+  type Written = { has: bool, holds: bool, heard: int }
+
+  // A machine's report: being written, once it read what it holds, or on
+  // its way to the hub, which takes it later.
+  type Report = NoReport | HeldRead(Written) | Sent(Written)
+
   type State = {
     row: Row,
     // The machines the pool keeps a receipt of a send from.
@@ -34,6 +49,21 @@ module pool {
     // The machine the hub keeps the space's number for, once it confirmed
     // it recorded the space, until it lists it (`keep_number_for_claim`).
     keptFor: str,
+    // The machine whose claim of the space the hub keeps (`space_claims`),
+    // and when the hub took it, by its clock.
+    claimFor: str,
+    claimedAt: int,
+    // The hub's clock, in whole seconds.
+    clock: int,
+    // The machine that confirmed it recorded the space and has yet to list
+    // it, which the hub must keep the number for while it has the space.
+    owed: str,
+    // The answer each machine last heard on its link.
+    heard: str -> int,
+    // The report each machine wrote that the hub has yet to take.
+    report: str -> Report,
+    // Whether each machine keeps the removal record of the space.
+    removalRecord: str -> bool,
     // The machines whose latest report lists the space.
     listedOn: Set[str],
     step: str -> Step,
@@ -71,6 +101,13 @@ module pool {
       row: Waiting,
       receipts: Set(CALLER),
       keptFor: NONE,
+      claimFor: NONE,
+      claimedAt: 0,
+      clock: 0,
+      owed: NONE,
+      heard: MACHINES.mapBy(_ => UNHEARD),
+      report: MACHINES.mapBy(_ => NoReport),
+      removalRecord: MACHINES.mapBy(_ => false),
       listedOn: Set(),
       step: MACHINES.mapBy(_ => NoClaim),
       space: MACHINES.mapBy(_ => false),
@@ -100,15 +137,50 @@ module pool {
 
   // ---- The hub (`records.rs`)
 
-  // `confirm`: the row granted to `m` goes, and where `m` recorded the
-  // space the hub keeps its number for `m`.
+  // `confirm`: the row granted to `m` goes. Where `m` recorded the space,
+  // the hub keeps its number for `m` and counts `m`'s claim, while `m`
+  // still holds it, from now; where it did not, `m`'s claim goes.
   def confirmed(s: State, m: str, recorded: bool): State =
     if (s.row != Granted(m)) s
     else { ...s,
       row: NoRow,
       receipts: s.receipts.exclude(Set(m)),
       keptFor: if (recorded) m else s.keptFor,
+      owed: if (recorded) m else s.owed,
+      claimFor: if (not(recorded) and s.claimFor == m) NONE else s.claimFor,
+      claimedAt: if (recorded and s.claimFor == m) s.clock else s.claimedAt,
     }
+
+  // `records::apply`: the report `r` of `m` lists the space under `m`
+  // where its summaries list it, which spends `m`'s claim and ends the number the hub
+  // kept for it.
+  def listed(s: State, m: str, r: Written): State =
+    if (r.has) { ...s,
+      listedOn: s.listedOn.union(Set(m)),
+      claimFor: if (s.claimFor == m) NONE else s.claimFor,
+      keptFor: if (s.keptFor == m) NONE else s.keptFor,
+      owed: if (s.owed == m) NONE else s.owed,
+    }
+    else { ...s, listedOn: s.listedOn.exclude(Set(m)) }
+
+  // `space_claims::abandoned`: `m` no longer needs its claim, which the
+  // hub took before the answer `m` heard as it wrote `r`, when it neither
+  // listed the space nor had it or its removal record, and holds no grant
+  // of it.
+  def abandons(s: State, m: str, r: Written): bool = and {
+    s.claimFor == m,
+    not(r.has),
+    not(r.holds),
+    s.row != Granted(m),
+    r.heard != UNHEARD,
+    s.claimedAt < r.heard,
+  }
+
+  // `release_abandoned`: the claim goes with the number kept for it.
+  def released(s: State, m: str, r: Written): State =
+    if (abandons(s, m, r))
+      { ...s, claimFor: NONE, keptFor: if (s.keptFor == m) NONE else s.keptFor }
+    else s
 
   // `queue cancel` takes a waiting start out of the pool.
   action cancel = all {
@@ -123,16 +195,76 @@ module pool {
     st.row == Waiting,
     st.step.get(m) == NoClaim,
     not(st.paused.get(m)),
-    st' = { ...st, row: Granted(m) },
+    st' = { ...st, row: Granted(m), claimFor: m, claimedAt: st.clock },
   }
 
-  // A machine reports its spaces, which lists the space under it while it
-  // has it; a listing ends the number the hub kept for it.
-  action report(m: str): bool = all {
-    st' = { ...st,
-      listedOn: if (st.space.get(m)) st.listedOn.union(Set(m)) else st.listedOn.exclude(Set(m)),
-      keptFor: if (st.space.get(m) and st.keptFor == m) NONE else st.keptFor,
+  // The hub's clock moves on; the steps between ticks share a second.
+  action tick = all {
+    st' = { ...st, clock: st.clock + 1 },
+  }
+
+  // ---- A machine's reports (`reports.rs`)
+
+  // What the report `r` says so far.
+  def written(r: Report): Written = match r {
+    | HeldRead(w) => w
+    | Sent(w) => w
+    | NoReport => { has: false, holds: false, heard: UNHEARD }
+  }
+
+  def isHeldRead(r: Report): bool = match r { | HeldRead(_) => true | _ => false }
+  def isSent(r: Report): bool = match r { | Sent(_) => true | _ => false }
+
+  // A machine writes a report of its spaces once the hub answered its
+  // previous one on the link. One read finds the spaces it has with the
+  // removal records it keeps (`held`); the summaries are a read of their
+  // own, so the space may come or go in between.
+  action readHeld(m: str): bool = all {
+    st.report.get(m) == NoReport,
+    val w = { has: false, holds: st.space.get(m) or st.removalRecord.get(m), heard: st.heard.get(m) }
+    st' = { ...st, report: st.report.set(m, HeldRead(w)) },
+  }
+
+  action readSpaces(m: str): bool = all {
+    isHeldRead(st.report.get(m)),
+    val w = { ...written(st.report.get(m)), has: st.space.get(m) }
+    st' = { ...st, report: st.report.set(m, Sent(w)) },
+  }
+
+  // The hub takes the report (`record_report`) and answers it at its
+  // clock's time, which the machine hears unless the link drops first.
+  action takeReport(m: str, answered: bool): bool = all {
+    isSent(st.report.get(m)),
+    val r = written(st.report.get(m))
+    val taken = released(listed(st, m, r), m, r)
+    st' = { ...taken,
+      report: st.report.set(m, NoReport),
+      heard: st.heard.set(m, if (answered) st.clock else UNHEARD),
     },
+  }
+
+  // The link drops, with any report on it; the next link's first report
+  // heard no answer.
+  action dropLink(m: str): bool = all {
+    st' = { ...st, report: st.report.set(m, NoReport), heard: st.heard.set(m, UNHEARD) },
+  }
+
+  // `shoal restore` brings a removed space back from its record, without
+  // its launch.
+  action restore(m: str): bool = all {
+    st.removalRecord.get(m),
+    not(st.space.get(m)),
+    st.row == NoRow,
+    st' = { ...st,
+      space: st.space.set(m, true),
+      removalRecord: st.removalRecord.set(m, false),
+    },
+  }
+
+  // The machine's removal record of the space expires.
+  action forgetRemoval(m: str): bool = all {
+    st.removalRecord.get(m),
+    st' = { ...st, removalRecord: st.removalRecord.set(m, false) },
   }
 
   // The caller tells the hub it sends the start no more (`sent_task`).
@@ -231,6 +363,7 @@ module pool {
       launch: st.launch.set(m, NoLaunch),
       space: if (removes) st.space.set(m, false) else st.space,
       kept: if (removes) st.kept.set(m, false) else st.kept,
+      removalRecord: if (removes) st.removalRecord.set(m, true) else st.removalRecord,
       ended: true,
       endedUnrecorded: st.endedUnrecorded or (grantedTo(m) and st.step.get(m) != Recorded),
     },
@@ -244,7 +377,8 @@ module pool {
     st' = { ...assignedOn(st, m), launch: st.launch.set(m, Queued), ended: false },
   }
 
-  // `shoal move` takes the space, with its launch, to where it lives on.
+  // `shoal move` takes the space, with its launch, to where it lives on,
+  // whose import claims it.
   // Its record refuses a space whose claim a crash cut off at `Claimed`,
   // which a recording run again replaces (`claimed_space_unsettled`).
   action moveAway(m: str): bool = all {
@@ -254,6 +388,8 @@ module pool {
       space: st.space.set(m, false),
       launch: st.launch.set(m, NoLaunch),
       kept: st.kept.set(m, false),
+      claimFor: DEST,
+      claimedAt: st.clock,
       moved: true,
     },
   }
@@ -312,11 +448,17 @@ module pool {
   action step = any {
     cancel,
     callerSent,
+    tick,
     nondet m = MACHINES.oneOf()
     nondet answered = Set(true, false).oneOf()
     any {
       claim(m),
-      report(m),
+      readHeld(m),
+      readSpaces(m),
+      restore(m),
+      takeReport(m, answered),
+      dropLink(m),
+      forgetRemoval(m),
       recordClaim(m),
       runStart(m, answered),
       runAgain(m),
@@ -381,7 +523,18 @@ module pool {
   val keptStays = MACHINES.forall(m =>
     (st.kept.get(m) and st.step.get(m) == Claimed) implies st.space.get(m))
 
+  // The hub keeps the number of a space its machine confirmed and has yet
+  // to list while the machine has it or its removal record, whatever report
+  // reaches it late and whatever changes between the report's reads.
+  val numberKept = MACHINES.forall(m =>
+    ((st.space.get(m) or st.removalRecord.get(m)) and st.owed == m) implies st.keptFor == m)
+
+  // A confirmation leaves the claim of the machine the space moved to.
+  val moveKeepsClaim = st.moved implies st.claimFor == DEST
+
   val invariants = and {
+    numberKept,
+    moveKeepsClaim,
     keptStays,
     moveStands,
     oneAgent,
@@ -428,4 +581,70 @@ module pool {
       .then(keep("m1"))
       .then(keepCutOff("m1"))
       .expect(st.space.get("m1") and st.row == NoRow and st.step.get("m1") == NoClaim)
+
+  // A space removed before any report listed it gives up its claim and
+  // number once its removal record goes: the second report on a link has
+  // heard an answer later than the claim.
+  run aSpaceRemovedBeforeItsFirstListingReleasesItsNumberTest =
+    init
+      .then(claim("m1"))
+      .then(recordClaim("m1"))
+      .then(runStart("m1", true))
+      .then(recordRecorded("m1"))
+      .then(confirmRecorded("m1"))
+      .then(endHere("m1"))
+      .then(endHere("m1"))
+      .then(forgetRemoval("m1"))
+      .then(tick)
+      .then(readHeld("m1"))
+      .then(readSpaces("m1"))
+      .then(takeReport("m1", true))
+      .then(readHeld("m1"))
+      .then(readSpaces("m1"))
+      .then(takeReport("m1", true))
+      .expect(st.keptFor == NONE and st.claimFor == NONE)
+
+  // A report written before the machine recorded the space, which the hub
+  // takes after the confirmation of the same second, releases nothing.
+  run aReportWrittenBeforeTheConfirmationKeepsTheNumberTest =
+    init
+      .then(claim("m1"))
+      .then(recordClaim("m1"))
+      .then(tick)
+      .then(readHeld("m1"))
+      .then(readSpaces("m1"))
+      .then(takeReport("m1", true))
+      .then(readHeld("m1"))
+      .then(readSpaces("m1"))
+      .then(runStart("m1", true))
+      .then(recordRecorded("m1"))
+      .then(confirmRecorded("m1"))
+      .then(takeReport("m1", true))
+      .expect(st.keptFor == "m1" and st.claimFor == "m1")
+
+  // A space removed while a report reads its summaries, and restored
+  // before the hub takes it, keeps its claim and number: the report's one
+  // read of what it holds found the space.
+  run aSpaceRemovedAndRestoredWhileAReportIsWrittenKeepsItsNumberTest =
+    init
+      .then(claim("m1"))
+      .then(recordClaim("m1"))
+      .then(tick)
+      .then(readHeld("m1"))
+      .then(readSpaces("m1"))
+      .then(takeReport("m1", true))
+      .then(readHeld("m1"))
+      .then(readSpaces("m1"))
+      .then(runStart("m1", true))
+      .then(recordRecorded("m1"))
+      .then(confirmRecorded("m1"))
+      .then(endHere("m1"))
+      .then(tick)
+      .then(takeReport("m1", true))
+      .then(readHeld("m1"))
+      .then(endHere("m1"))
+      .then(readSpaces("m1"))
+      .then(restore("m1"))
+      .then(takeReport("m1", true))
+      .expect(st.keptFor == "m1" and st.claimFor == "m1")
 }

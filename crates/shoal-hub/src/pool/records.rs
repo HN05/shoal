@@ -186,6 +186,13 @@ pub(super) fn unrecorded(tx: &Connection) -> Result<Vec<PoolEntry>> {
     Ok(super::decide::unrecorded(entries(tx)?, &listed))
 }
 
+/// The spaces whose pooled starts are granted to `machine` and not yet
+/// confirmed.
+pub(crate) fn granted_spaces(tx: &Connection, machine: &MemberId) -> Result<HashSet<SpaceId>> {
+    let granted = granted(tx, machine)?;
+    Ok(granted.into_iter().map(|entry| entry.task.space).collect())
+}
+
 /// The tasks granted to `machine`, oldest in the pool first.
 pub(super) fn granted(tx: &Connection, machine: &MemberId) -> Result<Vec<PoolEntry>> {
     read_entries(tx, "WHERE granted_to=?1", [machine])

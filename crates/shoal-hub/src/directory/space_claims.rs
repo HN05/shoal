@@ -1,5 +1,7 @@
 //! The machines' claims of space IDs, which let a machine's report take an ID
-//! over.
+//! over, and their release once the machine no longer has the space.
+use std::collections::HashSet;
+
 use anyhow::Result;
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
@@ -7,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_store::{Write, records::Json};
 
-use super::records::ensure_admitted;
+use super::{numbers, records::ensure_admitted};
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
@@ -23,6 +25,25 @@ shoal_store::stored_record! {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(super) struct StoredClaim {
     pub(super) claimed_at: UnixTime,
+}
+
+/// A claim of `member`, with when the hub took it.
+pub(super) struct Claim {
+    pub(super) space: SpaceId,
+    pub(super) claimed_at: UnixTime,
+}
+
+/// What `member` has of the spaces it claimed, as a report tells it.
+pub(super) struct Kept<'a> {
+    /// The answer the machine heard before it wrote the report, by the
+    /// hub's clock.
+    pub(super) heard: UnixTime,
+    /// The spaces it had, or kept the removal records of, which a restore
+    /// lists again under their IDs, as it read them at once.
+    pub(super) present: &'a HashSet<SpaceId>,
+    /// The pooled spaces granted to it, which it confirms once it records
+    /// them.
+    pub(super) granted: &'a HashSet<SpaceId>,
 }
 
 /// Record that `member` claims the space `id` from `now`, unless the hub
@@ -79,3 +100,45 @@ pub(super) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute("DELETE FROM hub_space_claims WHERE member_id=?1", [member])?;
     Ok(())
 }
+
+/// Release each claim of `member` that its report, applied in this
+/// transaction, shows it no longer needs, with the number the hub keeps for
+/// that space, as [`abandoned`] decides.
+pub(super) fn release_abandoned(tx: &Write<'_>, member: &MemberId, kept: &Kept<'_>) -> Result<()> {
+    for space in abandoned(claims_of(tx, member)?, kept) {
+        take_claim(tx, &space, member)?;
+        numbers::release(tx, member, &space)?;
+    }
+    Ok(())
+}
+
+/// The spaces of `claims` the machine no longer needs, once its report
+/// listed every space it has: those the hub claimed for it before the
+/// answer it `heard`, which it neither had nor kept the removal record of,
+/// and has no grant of. A claim of the second the answer was given, or later, may be one the
+/// machine took after it wrote the report, so it waits for a later report.
+pub(super) fn abandoned(claims: Vec<Claim>, kept: &Kept<'_>) -> Vec<SpaceId> {
+    (claims.into_iter())
+        .filter(|claim| claim.claimed_at < kept.heard)
+        .filter(|claim| !kept.present.contains(&claim.space))
+        .filter(|claim| !kept.granted.contains(&claim.space))
+        .map(|claim| claim.space)
+        .collect()
+}
+
+/// The claims of `member`.
+fn claims_of(tx: &Connection, member: &MemberId) -> Result<Vec<Claim>> {
+    let mut statement =
+        tx.prepare("SELECT space_id, record FROM hub_space_claims WHERE member_id=?1")?;
+    let claims = statement.query_map([member], |row| {
+        let record = row.get::<_, Json<ClaimRecord>>(1)?.into_inner();
+        Ok(Claim {
+            space: row.get(0)?,
+            claimed_at: record.claimed_at,
+        })
+    })?;
+    Ok(claims.collect::<rusqlite::Result<_>>()?)
+}
+
+#[cfg(test)]
+mod tests;
