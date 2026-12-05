@@ -24,6 +24,12 @@ impl Surface {
         parts.extend(reason.map(|reason| note("reason", format!("Reason: {reason}"))));
         column(parts)
     }
+
+    /// The number of the choice `recommended` names among `choices`, by
+    /// its text or number, which [`Self::choices`] marks.
+    pub fn marked_choice(choices: &[String], recommended: &str) -> Option<usize> {
+        marked(choices, recommended)
+    }
 }
 
 /// The number of the choice `recommended` names, by its text or number.

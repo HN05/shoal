@@ -18,6 +18,7 @@ use crate::{
 };
 use shoal_protocol::launches::StartTarget;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::threads::ThreadNumber;
 
 #[derive(Default)]
 pub(super) struct Typed {
@@ -62,6 +63,11 @@ pub(super) struct Typed {
     pub(super) acting: Option<Acting>,
     /// The agent `--agent` names, whose tool's efforts complete.
     pub(super) agent: Option<String>,
+    /// The thread `send` posts in, its first word, whose surface
+    /// `--action` answers.
+    pub(super) thread: Option<ThreadNumber>,
+    /// The choices `send --choice` offers, which `--recommend` names.
+    pub(super) choices: Vec<String>,
     /// How many values of each argument that takes them in pairs, such as
     /// `config set`'s `KEY VALUE`, precede the word being completed.
     pub(super) paired_before: BTreeMap<&'static str, usize>,
@@ -149,6 +155,11 @@ impl Typed {
             typed.repository = named_repository(leaf);
             typed.agent = (leaf.try_get_one::<Agent>("agent").ok().flatten())
                 .map(|agent| agent.name().to_owned());
+            typed.thread = (leaf.try_get_many::<String>("args").ok().flatten())
+                .and_then(|mut words| words.next()?.parse().ok());
+            typed.choices = (leaf.try_get_many::<String>("choices").ok().flatten())
+                .map(|choices| choices.cloned().collect())
+                .unwrap_or_default();
             // The word being completed is the last value of its argument.
             for id in PAIRED {
                 let values = leaf.try_get_many::<String>(id).ok().flatten();

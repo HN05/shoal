@@ -79,6 +79,11 @@ impl Typed {
             }
             Target::ApprovalRequests => coordination::approval_requests(&paths).await,
             Target::Threads => coordination::threads(&paths).await,
+            Target::SurfaceActions => {
+                let thread = self.thread.context("no thread typed")?;
+                let chat = crate::env::own_chat(&self.env).map(SpaceSelector::Id);
+                coordination::surface_actions(&paths, thread, chat).await
+            }
             Target::Reviews => coordination::reviews(&paths).await,
             Target::RemovedSpaces => spaces::removed(&paths).await,
             Target::QueueEntries => agents::queue_entries(&paths).await,
