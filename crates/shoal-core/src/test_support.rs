@@ -244,32 +244,12 @@ pub fn isolated_test(root: &Path, name: &str) -> tokio::process::Command {
 /// session whose controlling terminal is a new one, so it starts as that
 /// terminal's foreground job.
 pub async fn in_new_terminal(root: &Path, name: &str) -> std::process::Output {
-    use std::os::fd::FromRawFd;
-
-    let (mut master, mut slave) = (-1, -1);
-    // SAFETY: openpty initializes both descriptors; File owns them below.
-    let opened = unsafe {
-        libc::openpty(
-            &mut master,
-            &mut slave,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-        )
-    };
-    assert_eq!(opened, 0);
-    // SAFETY: openpty returned the descriptors, which nothing else owns.
-    let (master, slave) = unsafe { (fs::File::from_raw_fd(master), fs::File::from_raw_fd(slave)) };
+    let Pty { master, slave, .. } = Pty::open();
     let mut helper = isolated_test(root, name);
     helper.stdin(slave);
-    // SAFETY: setsid and ioctl are async-signal-safe.
+    // SAFETY: the hook makes only direct system calls.
     unsafe {
-        helper.pre_exec(|| {
-            if libc::setsid() == -1 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) == -1 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
+        helper.pre_exec(control_terminal_on_stdin);
     }
     let output = tokio::time::timeout(std::time::Duration::from_secs(60), helper.output())
         .await
@@ -278,6 +258,47 @@ pub async fn in_new_terminal(root: &Path, name: &str) -> std::process::Output {
     // The terminal stays until the helper is done with it.
     drop(master);
     output
+}
+
+/// A new terminal, which stays while either of its ends is open.
+pub struct Pty {
+    /// The end a terminal emulator reads and writes.
+    pub master: fs::File,
+    /// The end the programs on the terminal read and write.
+    pub slave: fs::File,
+    /// The slave's device.
+    pub device: PathBuf,
+}
+
+impl Pty {
+    pub fn open() -> Self {
+        use rustix::{
+            fs::{Mode, OFlags},
+            pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt},
+        };
+        use std::os::unix::ffi::OsStringExt as _;
+
+        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+        grantpt(&master).unwrap();
+        unlockpt(&master).unwrap();
+        let device = ptsname(&master, Vec::new()).unwrap();
+        let flags = OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC;
+        let slave = rustix::fs::open(device.as_c_str(), flags, Mode::empty()).unwrap();
+        Self {
+            master: master.into(),
+            slave: slave.into(),
+            device: OsString::from_vec(device.into_bytes()).into(),
+        }
+    }
+}
+
+/// Make this process lead a new session whose controlling terminal is its
+/// standard input, as a terminal emulator starts its shell. A `pre_exec`
+/// hook may call it: it makes only direct system calls.
+pub fn control_terminal_on_stdin() -> std::io::Result<()> {
+    rustix::process::setsid()?;
+    rustix::process::ioctl_tiocsctty(rustix::stdio::stdin())?;
+    Ok(())
 }
 
 /// Install an executable fixture, including any parent directories it needs.

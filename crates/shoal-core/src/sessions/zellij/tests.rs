@@ -1,12 +1,12 @@
 use std::{
     io::Read as _,
-    os::{fd::FromRawFd as _, unix::process::CommandExt as _},
+    os::unix::process::CommandExt as _,
     process::Stdio,
     sync::{Arc, Mutex, PoisonError},
 };
 
 use super::*;
-use crate::test_support::printed;
+use crate::test_support::{Pty, control_terminal_on_stdin, printed};
 
 #[test]
 fn places_name_their_session_and_pane() {
@@ -544,41 +544,23 @@ impl Isolated {
     /// A client attached to `session` on a terminal of its own, whose
     /// output a thread drains into `screen`.
     fn client(dir: &Path, session: &str, screen: Arc<Mutex<Screen>>) -> std::process::Child {
-        let (mut master, mut slave) = (-1, -1);
-        let mut size = libc::winsize {
+        let Pty { master, slave, .. } = Pty::open();
+        let size = rustix::termios::Winsize {
             ws_row: 40,
             ws_col: 120,
             ws_xpixel: 0,
             ws_ypixel: 0,
         };
-        // SAFETY: openpty initializes both descriptors, which the files own.
-        let opened = unsafe {
-            libc::openpty(
-                &mut master,
-                &mut slave,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                // macOS takes the size mutably and Linux does not.
-                &raw mut size,
-            )
-        };
-        assert_eq!(opened, 0);
-        let master = unsafe { std::fs::File::from_raw_fd(master) };
-        let slave = unsafe { std::fs::File::from_raw_fd(slave) };
+        rustix::termios::tcsetwinsize(&master, size).unwrap();
         let mut attach = Self::zellij_in(dir);
         attach
             .args(["attach", session])
             .stdin(slave.try_clone().unwrap())
             .stdout(slave.try_clone().unwrap())
             .stderr(slave);
-        // SAFETY: setsid and the terminal ioctl are async-signal-safe.
+        // SAFETY: the hook makes only direct system calls.
         unsafe {
-            attach.pre_exec(|| {
-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
+            attach.pre_exec(control_terminal_on_stdin);
         }
         let client = attach.spawn().unwrap();
         let tab_bar = format!("({session})").into_bytes();
