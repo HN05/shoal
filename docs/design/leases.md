@@ -87,6 +87,21 @@ may still run.
 A runtime named explicitly stays pinned. An existing lease keeps its runtime
 when a newer one is installed.
 
+### The simulators spec
+
+`crates/shoal-leases/specs/simulators.qnt` models the devices and their clean
+requests through allocations, releases, expiry and a workspace's removal. A
+restart or a failed `simctl` call may come between any two steps. The gate
+runs one operation at a time, so the spec checks each operation's steps
+against a restart rather than operations against each other. Its invariants
+say these things:
+
+- Every device Shoal created keeps its record.
+- An allocation takes only an idle device.
+- A clean request erases only the device it claimed, and only while its audit
+  record says it is in progress.
+- A removed workspace keeps no device.
+
 ## Resource permits
 
 A permit takes pool and member capacity in one transaction.
