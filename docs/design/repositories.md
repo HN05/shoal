@@ -111,6 +111,10 @@ Repository pickers start Git only to tell apart repositories that share a
 name. They read those origins at once, under a short limit. A repository whose
 origin they cannot read shows its recorded source.
 
+`shoal repo ls` reads every checkout's origin, to match it with other
+machines' registrations, at once under the same short limit. A repository
+whose origin it cannot read is an entry of its own.
+
 ## Moving the root
 
 A repository directory moves only whole, into a new `root_dir`, while nothing
