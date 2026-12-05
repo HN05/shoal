@@ -80,7 +80,7 @@ async fn a_repository_registered_here_measures_the_capacity_again() {
     use shoal_core::config::Config;
     use shoal_protocol::model::Repository;
 
-    use crate::stand_in::{self, HANG, Registered, StandIn};
+    use crate::stand_in::{self, Registered, StandIn};
 
     let root = tempfile::tempdir().unwrap();
     let hub = stand_in::hub(&root, Config::default()).await;
@@ -90,17 +90,19 @@ async fn a_repository_registered_here_measures_the_capacity_again() {
     let daemon = std::sync::Arc::new(StandIn::reporting(watched, counted));
     let mut reported = hub.reported.0.subscribe();
     let (_measuring, measured) = watch::channel(Measured::default());
-    let reporting = tokio::spawn({
+    let mut reporting = tokio::spawn({
         let (hub, daemon) = (hub.clone(), daemon.clone());
         async move {
             let sink = Sink::Hub(own);
             hub.report_changes(&*daemon, &sink, measured).await
         }
     });
-    tokio::time::timeout(HANG, reported.changed())
+    while_reporting(&mut reporting, reported.changed())
         .await
-        .unwrap()
         .unwrap();
+    // Wait from before the change, so the wake counts however it notifies.
+    let mut remeasured = std::pin::pin!(hub.remeasure.notified());
+    remeasured.as_mut().enable();
     daemon.register(Registered {
         repository: Repository {
             id: "lone".into(),
@@ -117,8 +119,25 @@ async fn a_repository_registered_here_measures_the_capacity_again() {
     // Wake the report after registering, as the store write registering
     // makes does: a wake before it may read the registrations without it.
     agents.send_modify(|started| *started += 1);
-    tokio::time::timeout(HANG, hub.remeasure.notified())
-        .await
-        .unwrap();
+    while_reporting(&mut reporting, remeasured).await;
     reporting.abort();
+}
+
+/// What `wait` returns. Should `reporting` end first, as a failed report
+/// ends it, fail with its error instead of waiting out [`HANG`].
+///
+/// [`HANG`]: crate::stand_in::HANG
+async fn while_reporting<T>(
+    reporting: &mut tokio::task::JoinHandle<Result<()>>,
+    wait: impl Future<Output = T>,
+) -> T {
+    let waiting = async {
+        tokio::select! {
+            waited = wait => waited,
+            ended = reporting => panic!("the report ended: {ended:?}"),
+        }
+    };
+    tokio::time::timeout(crate::stand_in::HANG, waiting)
+        .await
+        .expect("the wait outlasted the hang guard")
 }
