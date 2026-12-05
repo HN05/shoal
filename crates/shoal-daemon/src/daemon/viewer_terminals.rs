@@ -6,7 +6,8 @@ mod pty;
 
 use std::{
     ffi::OsString,
-    os::fd::{AsRawFd as _, OwnedFd},
+    mem::ManuallyDrop,
+    os::fd::{AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd, RawFd},
     path::Path,
     process::{ExitStatus, Stdio},
     sync::Arc,
@@ -15,6 +16,7 @@ use std::{
 
 use anyhow::{Context as _, Result};
 use futures_util::{SinkExt as _, StreamExt as _};
+use rustix::io::FdFlags;
 use shoal_protocol::{
     attaching::{AttachCodec, AttachReport, FromSession, Terminal, ToSession},
     protocol::{self, Body, Response},
@@ -274,7 +276,7 @@ fn worker_command(
     argv: &[OsString],
     term: Option<&str>,
     terminal: OwnedFd,
-    reported: Option<i32>,
+    reported: Option<RawFd>,
 ) -> Result<tokio::process::Command> {
     let mut command = tokio::process::Command::new(&argv[0]);
     shoal_core::env::hand_down(command.as_std_mut());
@@ -295,7 +297,8 @@ fn worker_command(
             command.env_remove(variable);
         }
     }
-    // SAFETY: the hook makes only async-signal-safe calls.
+    // SAFETY: the hook makes only system calls, which are
+    // async-signal-safe, and allocates nothing.
     unsafe {
         command.pre_exec(move || controlling_terminal(reported));
     }
@@ -304,26 +307,25 @@ fn worker_command(
 
 /// Make the terminal on standard input this new process's controlling
 /// terminal, in a session of its own, and keep `report`, when given, open
-/// across exec. Runs between fork and exec.
-fn controlling_terminal(report: Option<i32>) -> std::io::Result<()> {
-    // SAFETY: setsid, ioctl and fcntl are async-signal-safe and act on this
-    // process and its own descriptors.
-    unsafe {
-        if libc::setsid() == -1 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) == -1 {
-            return Err(std::io::Error::last_os_error());
-        }
-        let Some(report) = report else {
-            return Ok(());
-        };
-        if libc::dup2(report, REPORT) == -1 {
-            return Err(std::io::Error::last_os_error());
-        }
-        // dup2 onto itself keeps close-on-exec, which nothing else sets.
-        if libc::fcntl(REPORT, libc::F_SETFD, 0) == -1 {
-            return Err(std::io::Error::last_os_error());
-        }
+/// across exec as [`REPORT`]. Runs between fork and exec.
+fn controlling_terminal(report: Option<RawFd>) -> std::io::Result<()> {
+    rustix::process::setsid()?;
+    rustix::process::ioctl_tiocsctty(rustix::stdio::stdin())?;
+    let Some(report) = report else {
+        return Ok(());
+    };
+    // SAFETY: the parent keeps `report` open until the worker started, so
+    // this process holds a copy of it.
+    let report = unsafe { BorrowedFd::borrow_raw(report) };
+    if report.as_raw_fd() == REPORT {
+        // dup2 onto itself would keep close-on-exec.
+        return Ok(rustix::io::fcntl_setfd(report, FdFlags::empty())?);
     }
-    Ok(())
+    // SAFETY: the number REPORT is this process's to replace, which dup2
+    // does, and `ManuallyDrop` never closes the copy it puts there.
+    let mut kept = ManuallyDrop::new(unsafe { OwnedFd::from_raw_fd(REPORT) });
+    // dup2's copy is not closed on exec.
+    Ok(rustix::io::dup2(report, &mut kept)?)
 }
 
 /// The viewer's keys and sizes: one task reads them as they come and ends
