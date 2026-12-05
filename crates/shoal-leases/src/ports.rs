@@ -3,6 +3,7 @@ pub use crate::model::PortRequest;
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::Connection;
 use rusqlite::params;
+use rustix::io::Errno;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_store::Write;
@@ -87,7 +88,7 @@ fn available(port: u16) -> Result<bool> {
                     && (matches!(
                         error.kind(),
                         io::ErrorKind::AddrNotAvailable | io::ErrorKind::Unsupported
-                    ) || error.raw_os_error() == Some(libc::EAFNOSUPPORT)) => {}
+                    ) || Errno::from_io_error(&error) == Some(Errno::AFNOSUPPORT)) => {}
             Err(error) => return Err(error).context("probe TCP port"),
         }
     }

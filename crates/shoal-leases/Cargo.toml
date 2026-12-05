@@ -22,8 +22,8 @@ hex.workspace = true
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
-libc.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
+rustix.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

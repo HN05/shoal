@@ -108,6 +108,7 @@
 "crates/shoal-daemon-base/src/frameworks.rs dlsym" = "rustix loads no dynamic libraries"
 "crates/shoal-daemon-base/src/frameworks.rs RTLD_LAZY" = "rustix loads no dynamic libraries"
 "crates/shoal-daemon-base/src/frameworks.rs RTLD_LOCAL" = "rustix loads no dynamic libraries"
+"crates/shoal-spaces/src/workspace/ownership/tests.rs mkfifo" = "rustix makes no FIFO on macOS"
 "crates/shoal-workers/src/execution/own_group.rs SIG_IGN" = "rustix sets no signal dispositions"
 "crates/shoal-workers/src/execution/own_group.rs signal" = "rustix sets no signal dispositions"
 "crates/shoal-workers/src/execution/own_group.rs SIGTTOU" = "the signal whose disposition it sets, which rustix's `Signal` cannot pass to `signal`"
@@ -198,19 +199,10 @@ shoal = [
     "tests/integration/workspaces/zellij.rs winsize",
 ]
 shoal-agents = [
-    "crates/shoal-agents/src/executions.rs kill",
-    "crates/shoal-agents/src/executions.rs pid_t",
-    "crates/shoal-agents/src/executions.rs SIGKILL",
     "crates/shoal-agents/src/oom_scores/tests.rs SIGKILL",
 ]
 shoal-cli = [
     "crates/shoal-cli/src/cli/commands/service/daemon.rs SIGTERM",
-    "crates/shoal-cli/src/cli/commands/viewer.rs cfmakeraw",
-    "crates/shoal-cli/src/cli/commands/viewer.rs STDIN_FILENO",
-    "crates/shoal-cli/src/cli/commands/viewer.rs tcgetattr",
-    "crates/shoal-cli/src/cli/commands/viewer.rs TCSANOW",
-    "crates/shoal-cli/src/cli/commands/viewer.rs tcsetattr",
-    "crates/shoal-cli/src/cli/commands/viewer.rs termios",
 ]
 shoal-core = [
     "crates/shoal-core/src/daemon_handoff.rs pid_t",
@@ -405,58 +397,8 @@ shoal-daemon = [
     "crates/shoal-daemon/src/daemon/work_memory.rs sysconf",
 ]
 shoal-daemon-base = [
-    "crates/shoal-daemon-base/src/log/tests.rs ENOSPC",
     "crates/shoal-daemon-base/src/operations/worker.rs SIGTERM",
-    "crates/shoal-daemon-base/src/ownership.rs O_DIRECTORY",
-    "crates/shoal-daemon-base/src/ownership.rs O_PATH",
 ]
 shoal-demos = [
     "crates/shoal-demos/src/test_support.rs SIGKILL",
-    "crates/shoal-demos/src/viewers.rs kill",
-    "crates/shoal-demos/src/viewers.rs SIGKILL",
-]
-shoal-leases = [
-    "crates/shoal-leases/src/ports.rs EAFNOSUPPORT",
-]
-shoal-power = [
-    "crates/shoal-power/src/presence/logind.rs getuid",
-]
-shoal-repositories = [
-    "crates/shoal-repositories/src/seed/builds/tests.rs kill",
-    "crates/shoal-repositories/src/seed/steps.rs id_t",
-    "crates/shoal-repositories/src/seed/steps.rs killpg",
-    "crates/shoal-repositories/src/seed/steps.rs P_PID",
-    "crates/shoal-repositories/src/seed/steps.rs siginfo_t",
-    "crates/shoal-repositories/src/seed/steps.rs SIGKILL",
-    "crates/shoal-repositories/src/seed/steps.rs waitid",
-    "crates/shoal-repositories/src/seed/steps.rs WEXITED",
-    "crates/shoal-repositories/src/seed/steps.rs WNOWAIT",
-]
-shoal-reviews = [
-    "crates/shoal-reviews/src/oneshot.rs id_t",
-    "crates/shoal-reviews/src/oneshot.rs killpg",
-    "crates/shoal-reviews/src/oneshot.rs P_PID",
-    "crates/shoal-reviews/src/oneshot.rs siginfo_t",
-    "crates/shoal-reviews/src/oneshot.rs SIGKILL",
-    "crates/shoal-reviews/src/oneshot.rs waitid",
-    "crates/shoal-reviews/src/oneshot.rs WEXITED",
-    "crates/shoal-reviews/src/oneshot.rs WNOHANG",
-    "crates/shoal-reviews/src/oneshot.rs WNOWAIT",
-    "crates/shoal-reviews/src/oneshot/tests.rs kill",
-    "crates/shoal-reviews/src/tests.rs geteuid",
-    "crates/shoal-reviews/src/tests.rs kill",
-]
-shoal-spaces = [
-    "crates/shoal-spaces/src/workspace/ownership/tests.rs ENXIO",
-    "crates/shoal-spaces/src/workspace/ownership/tests.rs mkfifo",
-    "crates/shoal-spaces/src/workspace/ownership/tests.rs O_NONBLOCK",
-    "crates/shoal-spaces/src/workspace_files/tests.rs geteuid",
-]
-shoal-subprocess = [
-    "crates/shoal-subprocess/src/tests.rs kill",
-]
-shoal-time = [
-    "crates/shoal-time/src/calendar.rs gmtime_r",
-    "crates/shoal-time/src/calendar.rs localtime_r",
-    "crates/shoal-time/src/calendar.rs tm",
 ]

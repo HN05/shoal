@@ -11,6 +11,10 @@ use std::{
 };
 
 use anyhow::{Context, Result};
+use rustix::{
+    io::Errno,
+    process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid},
+};
 use shoal_protocol::executions::Tier;
 use tokio::{process::Command, sync::watch};
 
@@ -205,8 +209,7 @@ async fn run_group(run: &Run<'_>, cancel: &mut watch::Receiver<bool>) -> Result<
         },
         _ = cancel.wait_for(|cancelled| *cancelled) => Ok(Some(Ended::Cancelled)),
     };
-    // SAFETY: killpg takes no pointers; a group without members is ESRCH.
-    unsafe { libc::killpg(group, libc::SIGKILL) };
+    kill_group(group);
     let status = child.wait().await;
     // Once reaped, the ID may name another group.
     guard.0 = None;
@@ -260,6 +263,7 @@ const EXIT_POLL: Duration = Duration::from_millis(100);
 /// names its process group until the caller reaps it. It polls rather than
 /// blocking a thread, so a paused clock can drive the timeout in tests.
 async fn exited_unreaped(pid: i32) -> std::io::Result<()> {
+    let pid = Pid::from_raw(pid).ok_or(Errno::INVAL)?;
     while !has_exited(pid)? {
         tokio::time::sleep(EXIT_POLL).await;
     }
@@ -267,18 +271,13 @@ async fn exited_unreaped(pid: i32) -> std::io::Result<()> {
 }
 
 /// Whether the child `pid` has exited, leaving it unreaped.
-fn has_exited(pid: i32) -> std::io::Result<bool> {
+fn has_exited(pid: Pid) -> std::io::Result<bool> {
+    let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
     loop {
-        // SAFETY: `info` is a valid, writable siginfo_t for waitid to fill.
-        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-        let flags = libc::WEXITED | libc::WNOWAIT | libc::WNOHANG;
-        if unsafe { libc::waitid(libc::P_PID, pid as libc::id_t, &mut info, flags) } == 0 {
-            // SAFETY: waitid filled `info`; without an exited child it zeroes the PID.
-            return Ok(unsafe { info.si_pid() } != 0);
-        }
-        let error = std::io::Error::last_os_error();
-        if error.kind() != std::io::ErrorKind::Interrupted {
-            return Err(error);
+        match waitid(WaitId::Pid(pid), options) {
+            Ok(exited) => return Ok(exited.is_some()),
+            Err(Errno::INTR) => {}
+            Err(error) => return Err(error.into()),
         }
     }
 }
@@ -350,9 +349,15 @@ struct GroupGuard(Option<i32>);
 impl Drop for GroupGuard {
     fn drop(&mut self) {
         if let Some(group) = self.0 {
-            // SAFETY: killpg takes no pointers.
-            unsafe { libc::killpg(group, libc::SIGKILL) };
+            kill_group(group);
         }
+    }
+}
+
+/// SIGKILL to each member of process `group`, which may have none left.
+fn kill_group(group: i32) {
+    if let Some(group) = Pid::from_raw(group) {
+        let _ = kill_process_group(group, Signal::KILL);
     }
 }
 

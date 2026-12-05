@@ -66,8 +66,7 @@ impl Logind {
             .build()
             .await?;
         let lid = has_lid(&std::fs::read_to_string(INPUT_DEVICES).unwrap_or_default());
-        // SAFETY: getuid has no preconditions and cannot fail.
-        let uid = unsafe { libc::getuid() };
+        let uid = rustix::process::getuid().as_raw();
         let path = manager.get_user(uid).await.context("find the user")?;
         let user = (UserProxy::builder(&connection))
             .path(path)

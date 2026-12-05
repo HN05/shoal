@@ -11,6 +11,10 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail};
+use rustix::{
+    stdio::stdin,
+    termios::{OptionalActions, Termios, tcgetattr, tcsetattr},
+};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     attaching::{Terminal, TerminalSize, ToSession, Viewer, ViewerApp},
@@ -401,29 +405,16 @@ async fn viewer_apps(env: &Environment) -> Vec<ViewerApp> {
 /// switching off the emulator's input modes too unless the host's client
 /// that turned them on left it.
 struct RawTerminal {
-    previous: libc::termios,
+    previous: Termios,
     left_by_client: bool,
 }
 
 impl RawTerminal {
     fn enter() -> Result<Self> {
-        let mut settings = std::mem::MaybeUninit::uninit();
-        // SAFETY: tcgetattr initializes settings on success.
-        if unsafe { libc::tcgetattr(libc::STDIN_FILENO, settings.as_mut_ptr()) } != 0 {
-            return Err(std::io::Error::last_os_error()).context("read the terminal's settings");
-        }
-        // SAFETY: tcgetattr succeeded.
-        let previous = unsafe { settings.assume_init() };
-        let mut raw = previous;
-        // SAFETY: cfmakeraw and tcsetattr change only the settings given
-        // and this terminal's.
-        let entered = unsafe {
-            libc::cfmakeraw(&mut raw);
-            libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &raw)
-        };
-        if entered != 0 {
-            return Err(std::io::Error::last_os_error()).context("enter raw mode");
-        }
+        let previous = tcgetattr(stdin()).context("read the terminal's settings")?;
+        let mut raw = previous.clone();
+        raw.make_raw();
+        tcsetattr(stdin(), OptionalActions::Now, &raw).context("enter raw mode")?;
         Ok(Self {
             previous,
             left_by_client: false,
@@ -442,8 +433,7 @@ impl Drop for RawTerminal {
         if !self.left_by_client {
             let _ = show_bytes(INPUT_MODES_RESET.as_bytes());
         }
-        // SAFETY: restores the settings read from this terminal.
-        unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &self.previous) };
+        let _ = tcsetattr(stdin(), OptionalActions::Now, &self.previous);
     }
 }
 

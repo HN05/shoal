@@ -1,5 +1,6 @@
 use std::{fs, path::PathBuf, time::Duration};
 
+use rustix::process::{Pid, test_kill_process};
 use shoal_core::{
     presets::Preset,
     test_support::{commit, git, install_test_script, native_cloning, repository},
@@ -345,6 +346,7 @@ async fn processes_a_build_leaves_behind_are_stopped() {
         .trim()
         .parse()
         .unwrap();
+    let process = Pid::from_raw(pid).expect("a process ID");
     // A killed orphan stays a zombie where nothing reaps it, as in a
     // container without an init process; that still counts as stopped.
     let running = || {
@@ -352,8 +354,7 @@ async fn processes_a_build_leaves_behind_are_stopped() {
             stat.rsplit_once(") ")
                 .is_some_and(|(_, rest)| rest.starts_with('Z'))
         });
-        // SAFETY: signal 0 only checks that the process exists.
-        let exists = unsafe { libc::kill(pid, 0) } == 0;
+        let exists = test_kill_process(process).is_ok();
         exists && !zombie
     };
     tokio::time::timeout(Duration::from_secs(60), async {

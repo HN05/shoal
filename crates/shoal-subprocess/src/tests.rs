@@ -1,3 +1,5 @@
+use rustix::process::{Pid, test_kill_process};
+
 use super::*;
 
 fn shell(script: &str) -> Command {
@@ -149,10 +151,10 @@ async fn deadline_kills_child_even_when_stdin_is_blocked() {
             .timeout(Duration::from_secs(60))
             .capture(),
     );
-    let pid: i32 = tokio::time::timeout(Duration::from_secs(60), async {
+    let pid = tokio::time::timeout(Duration::from_secs(60), async {
         loop {
             if let Ok(text) = std::fs::read_to_string(&pid_file)
-                && let Ok(pid) = text.trim().parse()
+                && let Some(pid) = text.trim().parse().ok().and_then(Pid::from_raw)
             {
                 break pid;
             }
@@ -176,7 +178,7 @@ async fn deadline_kills_child_even_when_stdin_is_blocked() {
     );
     assert!(message.contains("within 60 seconds"), "{message}");
     tokio::time::timeout(Duration::from_secs(60), async {
-        while unsafe { libc::kill(pid, 0) } == 0 {
+        while test_kill_process(pid).is_ok() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })

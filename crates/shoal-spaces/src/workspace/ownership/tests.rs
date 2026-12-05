@@ -4,6 +4,8 @@ use crate::stand_in::Fixture;
 use crate::workspace::ownership::*;
 use anyhow::Result;
 use anyhow::ensure;
+use rustix::fs::{Mode, OFlags, open};
+use rustix::io::Errno;
 use shoal_core::test_support::repository;
 use shoal_daemon_base::ownership::marked_owner;
 use shoal_protocol::space_names::SpaceSelector;
@@ -26,13 +28,9 @@ fn workspace() -> Workspace {
 
 /// Open the FIFO at `path` for writing, which ends a wait to open it for
 /// reading; fails with `ENXIO` instead of waiting when no reader waits.
-fn open_writer(path: &Path) -> std::io::Result<fs::File> {
-    use std::os::unix::fs::OpenOptionsExt;
-
-    fs::OpenOptions::new()
-        .write(true)
-        .custom_flags(libc::O_NONBLOCK)
-        .open(path)
+fn open_writer(path: &Path) -> rustix::io::Result<fs::File> {
+    let flags = OFlags::WRONLY | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    Ok(open(path, flags, Mode::empty())?.into())
 }
 
 /// A workspace on branch `name` of a new repository whose creation, as a
@@ -138,7 +136,7 @@ async fn a_marker_read_that_waits_in_open_leaves_the_runtime_thread_free() -> Re
         );
         match open_writer(&marker) {
             Ok(writer) => break writer,
-            Err(error) if error.raw_os_error() == Some(libc::ENXIO) => {
+            Err(Errno::NXIO) => {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
             Err(error) => return Err(error.into()),

@@ -42,6 +42,7 @@ tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "proce
 
 [dev-dependencies]
 libc.workspace = true
+rustix = { workspace = true, features = ["fs", "process"] }
 proptest.workspace = true
 shoal-coordination = { workspace = true, features = ["test-support"] }
 shoal-daemon-base = { workspace = true, features = ["test-support"] }

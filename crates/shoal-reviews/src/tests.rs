@@ -1,3 +1,4 @@
+use rustix::process::{Pid, test_kill_process};
 use shoal_daemon_base::callers::Access;
 use shoal_daemon_base::callers::Caller;
 use std::path::PathBuf;
@@ -1035,8 +1036,7 @@ async fn a_review_queued_while_a_cancelled_one_ends_waits_for_its_run() {
 async fn a_run_that_cannot_be_removed_fails_its_review_instead_of_starting_over() {
     use std::os::unix::fs::PermissionsExt;
     // Root deletes past permissions, as in CI's containers.
-    // SAFETY: geteuid has no arguments or memory-safety preconditions.
-    if unsafe { libc::geteuid() } == 0 {
+    if rustix::process::geteuid().is_root() {
         return;
     }
     let fixture = fixture(&[], "").await;
@@ -1110,13 +1110,12 @@ const SURVIVOR_OWNER: &str = "REVIEW_TEST_SURVIVOR_OWNER";
 fn sleep_as_a_survivor() {
     let Some(owner) = std::env::var(SURVIVOR_OWNER)
         .ok()
-        .and_then(|owner| owner.parse::<i32>().ok())
+        .and_then(|owner| Pid::from_raw(owner.parse().ok()?))
     else {
         return;
     };
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(600);
-    // SAFETY: signal 0 only checks that the process exists.
-    while std::time::Instant::now() < deadline && unsafe { libc::kill(owner, 0) } == 0 {
+    while std::time::Instant::now() < deadline && test_kill_process(owner).is_ok() {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
 }

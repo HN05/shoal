@@ -77,14 +77,12 @@ fn directory_metadata(path: &Path) -> Result<(fs::Metadata, Option<SystemTime>)>
 
 #[cfg(target_os = "linux")]
 fn directory_metadata(path: &Path) -> Result<(fs::Metadata, Option<SystemTime>)> {
-    use std::os::unix::fs::OpenOptionsExt;
+    use rustix::fs::{Mode, OFlags, open};
 
     // Rust's musl Metadata::created is unsupported even when the filesystem
     // exposes birth time. Pin the directory so stat and statx inspect one inode.
-    let directory = fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_PATH | libc::O_DIRECTORY)
-        .open(path)?;
+    let flags = OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC;
+    let directory = fs::File::from(open(path, flags, Mode::empty())?);
     let metadata = directory.metadata()?;
     let birth = linux_birth_time(&directory)?;
     Ok((metadata, birth))

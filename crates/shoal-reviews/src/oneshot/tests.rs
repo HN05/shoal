@@ -1,3 +1,5 @@
+use rustix::process::test_kill_process;
+
 use super::*;
 use crate::test_support::until_tests_end;
 
@@ -213,14 +215,13 @@ const ESCAPED: &str = "ONESHOT_TEST_ESCAPED";
 fn escape_the_group() {
     let Some(owner) = std::env::var(ESCAPE_OWNER)
         .ok()
-        .and_then(|owner| owner.parse::<i32>().ok())
+        .and_then(|owner| Pid::from_raw(owner.parse().ok()?))
     else {
         return;
     };
     if std::env::var_os(ESCAPED).is_some() {
         let deadline = std::time::Instant::now() + Duration::from_secs(600);
-        // SAFETY: signal 0 only checks that the process exists.
-        while std::time::Instant::now() < deadline && unsafe { libc::kill(owner, 0) } == 0 {
+        while std::time::Instant::now() < deadline && test_kill_process(owner).is_ok() {
             std::thread::sleep(Duration::from_millis(100));
         }
         return;

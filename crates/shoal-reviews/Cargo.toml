@@ -18,8 +18,8 @@ test-support = []
 [dependencies]
 anyhow.workspace = true
 futures-util.workspace = true
-libc.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
+rustix = { workspace = true, features = ["process"] }
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -100,8 +100,8 @@ impl UnixTime {
     }
 
     /// `YYYY-MM-DDTHH:MM:SSZ`, RFC 3339 in UTC, as protocols that read a
-    /// timestamp as text take it, or `None` where the platform cannot
-    /// convert it.
+    /// timestamp as text take it, or `None` past the years a calendar
+    /// holds.
     pub fn utc_rfc3339(self) -> Option<String> {
         let utc = Calendar::utc(self)?;
         Some(format!(

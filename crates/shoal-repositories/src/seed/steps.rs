@@ -9,6 +9,10 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
+use rustix::{
+    io::Errno,
+    process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid},
+};
 use shoal_core::{env::Environment, paths::Paths, process::usage::tree_memory};
 use shoal_daemon_base::log;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -323,8 +327,7 @@ impl<'a> Steps<'a> {
         };
         // The leader is not reaped yet, so its ID still names this group
         // alone: nothing else can have taken it.
-        // SAFETY: killpg takes no pointers; a group without members is ESRCH.
-        unsafe { libc::killpg(group, libc::SIGKILL) };
+        kill_group(group);
         // Before the leader is reaped, after which another group may take
         // its ID and the build's OOM score with it.
         self.memory.admission.runs_in(None);
@@ -387,9 +390,15 @@ struct GroupGuard(Option<i32>);
 impl Drop for GroupGuard {
     fn drop(&mut self) {
         if let Some(group) = self.0 {
-            // SAFETY: killpg takes no pointers.
-            unsafe { libc::killpg(group, libc::SIGKILL) };
+            kill_group(group);
         }
+    }
+}
+
+/// SIGKILL to each member of process `group`, which may have none left.
+fn kill_group(group: i32) {
+    if let Some(group) = Pid::from_raw(group) {
+        let _ = kill_process_group(group, Signal::KILL);
     }
 }
 
@@ -431,17 +440,16 @@ async fn group_gone(group: i32) {
 
 /// Wait for the process `pid` to exit without reaping it.
 async fn exited(pid: i32) -> Result<()> {
+    let pid = Pid::from_raw(pid).context("seed build process ID unavailable")?;
     tokio::task::spawn_blocking(move || {
         loop {
-            // SAFETY: `info` is a valid, writable siginfo_t for waitid to fill.
-            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-            let flags = libc::WEXITED | libc::WNOWAIT;
-            if unsafe { libc::waitid(libc::P_PID, pid as libc::id_t, &mut info, flags) } == 0 {
-                return Ok(());
-            }
-            let error = std::io::Error::last_os_error();
-            if error.kind() != std::io::ErrorKind::Interrupted {
-                return Err(error).context("wait for setup.seed.command");
+            match waitid(
+                WaitId::Pid(pid),
+                WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+            ) {
+                Ok(_) => return Ok(()),
+                Err(Errno::INTR) => {}
+                Err(error) => return Err(error).context("wait for setup.seed.command"),
             }
         }
     })

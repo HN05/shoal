@@ -15,8 +15,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 /// Root reads and deletes past permissions, as in CI's containers.
 fn permissions_bind() -> bool {
-    // SAFETY: geteuid has no arguments or memory-safety preconditions.
-    (unsafe { libc::geteuid() }) != 0
+    !rustix::process::geteuid().is_root()
 }
 
 async fn workspace(temp: &tempfile::TempDir, manager: &Fixture) -> Workspace {

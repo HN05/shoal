@@ -3,6 +3,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use rustix::io::Errno;
 use shoal_core::config::daemon_log::{DaemonLog, LogLevel};
 
 use super::{Levels, subscriber::subscriber};
@@ -36,7 +37,7 @@ struct Full;
 
 impl Write for Full {
     fn write(&mut self, _: &[u8]) -> io::Result<usize> {
-        Err(io::Error::from_raw_os_error(libc::ENOSPC))
+        Err(Errno::NOSPC.into())
     }
 
     fn flush(&mut self) -> io::Result<()> {

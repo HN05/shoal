@@ -342,6 +342,8 @@ impl Agents {
     /// space's log records for an agent.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn end_test_execution(&self, daemon: &dyn Daemon, id: ExecutionId) {
+        use rustix::process::{Pid, Signal, kill_process_group};
+
         let query = id.clone();
         let recorded = self
             .store
@@ -365,8 +367,8 @@ impl Agents {
                 .await;
         }
         if let Some(group) = recorded.and_then(|execution| execution.group_id) {
-            // SAFETY: kill only sends a signal.
-            unsafe { libc::kill(-(group as libc::pid_t), libc::SIGKILL) };
+            let leader = Pid::from_raw(group as i32).expect("a recorded group is a process ID");
+            let _ = kill_process_group(leader, Signal::KILL);
             while process::group_alive(group).await.unwrap() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }

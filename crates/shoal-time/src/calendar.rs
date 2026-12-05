@@ -1,6 +1,6 @@
-//! A time broken down into calendar fields, which libc computes on Unix.
-//! Other platforms, such as wasm32 in a browser, have no time zone database
-//! here, so their times show as Unix seconds.
+//! A time broken down into calendar fields.
+use jiff::{Timestamp, tz::TimeZone};
+
 use crate::UnixTime;
 
 /// A date and time of day, with months and days counted from 1.
@@ -14,15 +14,15 @@ pub(crate) struct Calendar {
 }
 
 impl Calendar {
-    /// The time in UTC, or `None` when the platform cannot convert it.
+    /// The time in UTC, or `None` past the years a calendar holds.
     pub(crate) fn utc(time: UnixTime) -> Option<Self> {
-        platform::utc(time)
+        in_zone(time, TimeZone::UTC)
     }
 
-    /// The time in the local time zone, or `None` when the platform cannot
-    /// convert it.
+    /// The time in the local time zone, or `None` where the system names
+    /// none, such as wasm32 in a browser, or past the years a calendar holds.
     pub(crate) fn local(time: UnixTime) -> Option<Self> {
-        platform::local(time)
+        in_zone(time, TimeZone::try_system().ok()?)
     }
 
     /// Days from 1970-01-01 to this date, so two dates subtract to the
@@ -39,54 +39,15 @@ impl Calendar {
     }
 }
 
-#[cfg(unix)]
-mod platform {
-    use super::Calendar;
-    use crate::UnixTime;
-
-    pub(super) fn utc(time: UnixTime) -> Option<Calendar> {
-        // Infer the ABI type from gmtime_r; libc deprecates its musl time_t alias.
-        let time = time.seconds() as _;
-        // SAFETY: gmtime_r writes only into the zeroed `tm` passed to it.
-        let tm = unsafe {
-            let mut tm: libc::tm = std::mem::zeroed();
-            (!libc::gmtime_r(&time, &mut tm).is_null()).then_some(tm)
-        }?;
-        Some(calendar(&tm))
-    }
-
-    pub(super) fn local(time: UnixTime) -> Option<Calendar> {
-        let time = time.seconds() as _;
-        // SAFETY: localtime_r writes only into the zeroed `tm` passed to it.
-        let tm = unsafe {
-            let mut tm: libc::tm = std::mem::zeroed();
-            (!libc::localtime_r(&time, &mut tm).is_null()).then_some(tm)
-        }?;
-        Some(calendar(&tm))
-    }
-
-    fn calendar(tm: &libc::tm) -> Calendar {
-        Calendar {
-            year: i64::from(tm.tm_year) + 1900,
-            month: i64::from(tm.tm_mon) + 1,
-            day: i64::from(tm.tm_mday),
-            hour: i64::from(tm.tm_hour),
-            minute: i64::from(tm.tm_min),
-            second: i64::from(tm.tm_sec),
-        }
-    }
-}
-
-#[cfg(not(unix))]
-mod platform {
-    use super::Calendar;
-    use crate::UnixTime;
-
-    pub(super) fn utc(_: UnixTime) -> Option<Calendar> {
-        None
-    }
-
-    pub(super) fn local(_: UnixTime) -> Option<Calendar> {
-        None
-    }
+/// The fields of `time` in `zone`, or `None` past the range a calendar holds.
+fn in_zone(time: UnixTime, zone: TimeZone) -> Option<Calendar> {
+    let date = zone.to_datetime(Timestamp::from_second(time.seconds()).ok()?);
+    Some(Calendar {
+        year: date.year().into(),
+        month: date.month().into(),
+        day: date.day().into(),
+        hour: date.hour().into(),
+        minute: date.minute().into(),
+        second: date.second().into(),
+    })
 }

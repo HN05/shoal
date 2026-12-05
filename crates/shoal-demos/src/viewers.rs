@@ -12,6 +12,7 @@ use std::{
 
 use anyhow::{Context as _, Result};
 use rusqlite::{Connection, OptionalExtension, params};
+use rustix::process::{Pid, Signal, kill_process_group};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_core::config::repo::ConflictPolicy;
@@ -410,10 +411,7 @@ async fn stop_recorded(
         return Ok(());
     }
     if runs(process) {
-        // SAFETY: the group the live, verified viewer leads.
-        unsafe {
-            libc::kill(-(process.pid as i32), libc::SIGKILL);
-        }
+        kill_group(process.pid);
     }
     let mut targets = group_members(inventories, execution, process.pid).await;
     targets.push(process.clone());
@@ -581,10 +579,7 @@ impl Starting {
             }
             // Until it is reaped, its ID still names the group it leads, so
             // what it started there goes with it.
-            // SAFETY: the group of the unreaped child this daemon started.
-            unsafe {
-                libc::kill(-(process.pid as i32), libc::SIGKILL);
-            }
+            kill_group(process.pid);
             let status = child.try_wait()?;
             let status = status.map_or_else(
                 || "exited".to_owned(),
@@ -639,13 +634,16 @@ fn abandon(mut child: Child) {
 /// reaps it, exited or not, its PID still names that group.
 async fn stop_unreaped(child: &mut Child) {
     if let Some(pid) = child.id() {
-        // SAFETY: the group of the child this daemon started and has not
-        // reaped.
-        unsafe {
-            libc::kill(-(pid as i32), libc::SIGKILL);
-        }
+        kill_group(pid);
     }
     let _ = child.wait().await;
+}
+
+/// SIGKILL to the process group `leader` leads, if it still runs.
+fn kill_group(leader: u32) {
+    if let Some(leader) = i32::try_from(leader).ok().and_then(Pid::from_raw) {
+        let _ = kill_process_group(leader, Signal::KILL);
+    }
 }
 
 /// The file at `log`, emptied, for a viewer to write its errors to.

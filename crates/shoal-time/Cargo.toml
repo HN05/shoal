@@ -15,12 +15,11 @@ workspace = true
 rusqlite = ["dep:rusqlite"]
 
 [dependencies]
+# The system's time zone, without a database bundled into wasm32 builds.
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 rusqlite = { workspace = true, optional = true }
 schemars.workspace = true
 serde.workspace = true
-
-[target.'cfg(unix)'.dependencies]
-libc.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true

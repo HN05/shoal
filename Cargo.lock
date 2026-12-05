@@ -3282,6 +3282,7 @@ dependencies = [
  "libc",
  "proptest",
  "rusqlite",
+ "rustix",
  "schemars",
  "serde",
  "serde_json",
@@ -3331,6 +3332,7 @@ dependencies = [
  "futures-util",
  "hex",
  "libc",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -3533,6 +3535,7 @@ dependencies = [
  "futures-util",
  "libc",
  "rusqlite",
+ "rustix",
  "schemars",
  "serde",
  "serde_json",
@@ -3675,9 +3678,9 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
- "libc",
  "proptest",
  "rusqlite",
+ "rustix",
  "schemars",
  "serde",
  "serde_json",
@@ -3728,7 +3731,7 @@ version = "0.26.1"
 dependencies = [
  "anyhow",
  "futures-util",
- "libc",
+ "rustix",
  "shoal-daemon-base",
  "tokio",
  "zbus",
@@ -3806,8 +3809,8 @@ version = "0.26.1"
 dependencies = [
  "anyhow",
  "futures-util",
- "libc",
  "rusqlite",
+ "rustix",
  "schemars",
  "serde",
  "serde_json",
@@ -3833,9 +3836,9 @@ version = "0.26.1"
 dependencies = [
  "anyhow",
  "futures-util",
- "libc",
  "proptest",
  "rusqlite",
+ "rustix",
  "schemars",
  "serde",
  "serde_json",
@@ -3927,6 +3930,7 @@ dependencies = [
  "libc",
  "proptest",
  "rusqlite",
+ "rustix",
  "schemars",
  "serde",
  "serde_json",
@@ -3990,7 +3994,7 @@ name = "shoal-subprocess"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "libc",
+ "rustix",
  "tempfile",
  "tokio",
 ]
@@ -4008,7 +4012,7 @@ name = "shoal-time"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "libc",
+ "jiff 1.0.0",
  "rusqlite",
  "schemars",
  "serde",
