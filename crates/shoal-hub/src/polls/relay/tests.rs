@@ -99,7 +99,7 @@ fn a_machine_that_starts_following_takes_the_latest_whole_reads_of_its_items() {
     );
 
     relay.report(machine("b"), follows(&[], &[]));
-    let first = relayfirst_news(&relay, "b");
+    let first = first_news(&relay, "b");
     assert!(matches!(first.as_slice(), [PollNews::Roster(roster)] if roster.len() == 2));
 
     let mut news = relay.follow(&machine("b")).news;
