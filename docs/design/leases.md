@@ -138,6 +138,18 @@ A project that is not stopped keeps its workspace from cleanup, since a failed
 `up` can leave some services running. Removal takes the project down in the
 [removal path](cleanup.md#the-removal-path).
 
+### The containers spec
+
+`crates/shoal-leases/specs/containers.qnt` models one workspace's project
+through acquisitions, releases, the stop of a failed start and the
+workspace's removal. A restart or a failed `compose` call may come between
+any two steps. Its invariants say these things:
+
+- The runtime holds only a project Shoal recorded.
+- Services that run keep their project active.
+- A removed workspace leaves no project.
+- A release for an agent's end leaves a project the user took over.
+
 ## Secrets
 
 `[secrets]` gives values to agents. The process that launches an agent reads
