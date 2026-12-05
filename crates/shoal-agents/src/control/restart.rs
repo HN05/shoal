@@ -12,7 +12,7 @@ use crate::follow_ups::FollowUps;
 use crate::log;
 use crate::model::Protection;
 use crate::model::RunningAgent;
-use crate::restarts::answers::{Receiver, Waiter};
+use crate::restarts::answers::{Adopted, Receiver, Waiter};
 use crate::restarts::decide::Event;
 use crate::restarts::record::{self, Recorded, Taken, UnderWay};
 use crate::restarts::steps::RestartState;
@@ -124,7 +124,8 @@ impl Agents {
             asked_by: None,
             begun: false,
         };
-        let answer = (self.request_restart(&recorded, None, (None, Waiter::Request))).await?;
+        let request = (None, Waiter::Request, Adopted::default());
+        let answer = (self.request_restart(&recorded, None, request)).await?;
         crate::restarts::answers::restarted(answer.answers()?).await
     }
 
@@ -140,19 +141,22 @@ impl Agents {
         &self,
         recorded: &Recorded,
         generation: Option<OperationId>,
-        (claim, waiter): (Option<ClaimId>, Waiter),
+        (claim, waiter, adopted): (Option<ClaimId>, Waiter, Adopted),
     ) -> Result<Requested> {
         let id = &recorded.execution;
         let stopped = self.agent_stop(id).await;
         let (request, answers) = (recorded.clone(), self.restarts.answers.clone());
         let (taken, follow_ups) = (self.store)
-            .write(move |tx| record::request(tx, &request, generation, claim, (&answers, waiter)))
+            .write(move |tx| {
+                let waiting = (&answers, waiter, adopted);
+                record::request(tx, &request, generation, claim, waiting)
+            })
             .await?;
         self.follow_up(follow_ups);
         let (generation, answer) = match taken {
             Taken::Begun(generation, answer) => (generation, answer),
             Taken::Joined(answer) => return Ok(Requested::Answers(answer)),
-            Taken::Settled => return Ok(Requested::Settled),
+            Taken::Settled(adopted) => return Ok(Requested::Settled(adopted)),
         };
         match self.stop_for_restart(id, stopped).await {
             Ok(()) => Ok(Requested::Answers(answer)),
@@ -485,8 +489,9 @@ pub enum Requested {
     /// reads.
     Answers(Receiver),
     /// The restart under way settled how it starts the agent already, which
-    /// runs again before another restart can begin.
-    Settled,
+    /// runs again before another restart can begin, with those the request
+    /// adopted, which wait for the restart the caller keeps.
+    Settled(Adopted),
 }
 
 impl Requested {
@@ -496,7 +501,7 @@ impl Requested {
     pub fn answers(self) -> Result<Receiver> {
         match self {
             Self::Answers(answer) => Ok(answer),
-            Self::Settled => anyhow::bail!("the restart under way started the agent already"),
+            Self::Settled(_) => anyhow::bail!("the restart under way started the agent already"),
         }
     }
 }

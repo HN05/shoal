@@ -8,7 +8,7 @@ use anyhow::Result;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 
-use super::answers::{Receiver, restarted};
+use super::answers::{self, Adopted, Receiver, restarted};
 use super::{Waiter, answer_all, record::Recorded};
 use crate::Agents;
 use crate::agent::Agent;
@@ -184,10 +184,14 @@ impl Agents {
                     execution,
                     ..recorded.clone()
                 };
-                let claim = (Some(acting.id()), super::answers::Waiter::Action);
+                let claim = (
+                    Some(acting.id()),
+                    answers::Waiter::Action,
+                    Adopted::default(),
+                );
                 match (self.request_restart(&request, Some(generation), claim)).await {
                     Ok(Requested::Answers(answer)) => Begun::Restarting(agent, answer),
-                    Ok(Requested::Settled) => return Ok(None),
+                    Ok(Requested::Settled(_)) => return Ok(None),
                     Err(error) => Begun::Ended(Err(error)),
                 }
             }

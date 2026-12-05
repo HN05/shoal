@@ -39,7 +39,11 @@ async fn request(
         asked_by: None,
         begun: false,
     };
-    let request = (None, crate::restarts::answers::Waiter::Request);
+    let request = (
+        None,
+        crate::restarts::answers::Waiter::Request,
+        Default::default(),
+    );
     (fixture.agents.request_restart(&recorded, None, request))
         .await
         .unwrap()
@@ -550,7 +554,7 @@ async fn a_newer_request_joins_the_restart_until_it_settles_merging_its_change()
     let settled = fixture.agents.settle_restart(&id).await.unwrap();
     assert_eq!(settled, (true, merged));
     let later = request(&fixture, &workspace, &id, false, None).await;
-    assert!(matches!(later, Requested::Settled));
+    assert!(matches!(later, Requested::Settled(_)));
 }
 
 /// Hand the restart of the agent `id` runs over to a new wrapper, as its
@@ -753,4 +757,35 @@ async fn a_resume_that_never_reached_the_wrapper_settles_the_restart_again() {
     assert!(resumed.await.unwrap());
     fixture.agents.agent_started(&id).await;
     crate::restarts::answers::restarted(answer).await.unwrap();
+}
+
+/// A restart whose wrapper finished for a new one, but whose end the daemon
+/// could not verify, stays for that wrapper's report or reconciliation.
+#[tokio::test]
+async fn a_hand_over_whose_end_is_unverified_keeps_the_restart() {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = workspace(&fixture).await;
+    let space = fixture.space(&workspace.id);
+    let execution = fixture
+        .agents
+        .begin_execution(
+            &*fixture.daemon,
+            workspace.id.as_str(),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    let id = execution.plan.id.clone();
+    track(&fixture, &workspace, &id, "claude", true).await;
+    let _answer = request(&fixture, &workspace, &id, false, None).await;
+    let (_, change) = fixture.agents.settle_restart(&id).await.unwrap();
+    fixture.agents.hand_over_restart(&id, change).await.unwrap();
+
+    (fixture
+        .agents
+        .restart_in_new_wrapper(&*fixture.daemon, &space, &id, false))
+    .await;
+    assert!(fixture.agents.restart_continues_elsewhere(&id).await);
 }

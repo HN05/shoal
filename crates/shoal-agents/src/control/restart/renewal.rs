@@ -24,6 +24,9 @@ impl Agents {
     /// the restart its wrapper `finished` with, through the agent queue,
     /// where the agent ran. A restart that cannot start it fails, leaving
     /// the record for `shoal resume`; one a stop cancelled starts nothing.
+    /// One whose wrapper's end is unverified stays: that wrapper reattaches
+    /// and reports its end again, or reconciliation forgets it, which ends
+    /// the restart.
     pub async fn restart_in_new_wrapper(
         &self,
         daemon: &dyn Daemon,
@@ -32,9 +35,6 @@ impl Agents {
         finished: bool,
     ) {
         if !finished {
-            let reason =
-                "the stopped agent's wrapper did not finish; its processes are not proven stopped";
-            self.fail_renewal(execution, reason.into()).await;
             return;
         }
         let entry = QueueEntryId::generate();

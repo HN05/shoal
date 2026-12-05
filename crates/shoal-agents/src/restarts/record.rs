@@ -18,7 +18,7 @@ use shoal_store::operations::{self, Operation, OperationId};
 use shoal_store::transitions::Transition;
 use std::collections::HashSet;
 
-use super::answers::{Answers, Receiver, Waiter};
+use super::answers::{Adopted, Answers, Receiver, Waiter};
 use super::decide::{Event, Next, decide};
 use super::steps::{RestartState, RestartSteps};
 use crate::agent::Agent;
@@ -396,28 +396,31 @@ pub enum Taken {
     /// The restart under way took the request, which waits for it.
     Joined(Receiver),
     /// The restart under way settled how it starts the agent already, so
-    /// the request waits for the agent to run first.
-    Settled,
+    /// the request waits for the agent to run first, and so do those it
+    /// adopted.
+    Settled(Adopted),
 }
 
 /// Take `recorded`, a request to restart the agent that runs as its
 /// execution, which `claim` carries out. The restart under way takes it
 /// until it settles, replacing the restart of `generation` that the daemon
 /// kept for it, if any. Otherwise the restart of `generation`, or else a new
-/// record, begins. `waiter`, which waits for it, is added to `answers` in the
+/// record, begins. `waiter`, which waits for it, and those that `adopted`
+/// from the restart it supersedes, are added to `answers` in the
 /// transaction.
 pub fn request(
     tx: &Write<'_>,
     recorded: &Recorded,
     generation: Option<OperationId>,
     claim: Option<ClaimId>,
-    (answers, waiter): (&Answers, Waiter),
+    (answers, waiter, adopted): (&Answers, Waiter, Adopted),
 ) -> Result<(Taken, FollowUps)> {
     if let Some(under_way) = under_way_of(tx, &recorded.execution)? {
         let joined = change(tx, &under_way, &Event::Join(&recorded.restart))?;
         if under_way.state != RestartState::Begun {
-            return Ok((Taken::Settled, joined));
+            return Ok((Taken::Settled(adopted), joined));
         }
+        answers.adopt(under_way.id, adopted);
         let taken = Taken::Joined(answers.wait(under_way.id, waiter));
         let replaced = match generation {
             Some(generation) => take_generation(tx, generation)?,
@@ -430,6 +433,7 @@ pub fn request(
         None => put(tx, recorded)?,
     };
     let begun = begin(tx, generation, claim)?;
+    answers.adopt(generation, adopted);
     let taken = Taken::Begun(generation, answers.wait(generation, waiter));
     Ok((taken, put.and(begun)))
 }

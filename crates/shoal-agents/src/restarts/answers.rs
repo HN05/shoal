@@ -59,6 +59,21 @@ type Sender = oneshot::Sender<Result<Option<Origin>>>;
 /// Who waits for each restart under way, by its generation.
 type Waiting = HashMap<OperationId, Vec<(Waiter, Sender)>>;
 
+/// Those that waited for a restart a newer one superseded, which go on
+/// waiting for the newer one.
+#[derive(Debug, Default)]
+pub struct Adopted(Vec<(Waiter, Sender)>);
+
+impl Adopted {
+    /// Tell each that no restart takes them over, for `reason`.
+    pub fn fail(self, reason: &str) {
+        for (_, sender) in self.0 {
+            // The request may have gone with its client.
+            let _ = sender.send(Err(anyhow!(reason.to_owned())));
+        }
+    }
+}
+
 /// The requests that wait for each restart under way.
 #[derive(Clone, Default)]
 pub struct Answers {
@@ -77,6 +92,24 @@ impl Answers {
             .or_default()
             .push((waiter, sender));
         receiver
+    }
+
+    /// Take those that wait for the restart of `generation`, which a newer
+    /// restart supersedes.
+    pub fn take(&self, generation: OperationId) -> Adopted {
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        Adopted(waiting.remove(&generation).unwrap_or_default())
+    }
+
+    /// Have `adopted` wait for the restart of `generation`, which
+    /// superseded the one they waited for. A transaction that records that
+    /// restart adopts them, so its answers reach them.
+    pub fn adopt(&self, generation: OperationId, adopted: Adopted) {
+        if adopted.0.is_empty() {
+            return;
+        }
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        waiting.entry(generation).or_default().extend(adopted.0);
     }
 
     /// Answer each that waits for the restart of `generation` and hears

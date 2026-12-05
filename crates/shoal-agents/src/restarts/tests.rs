@@ -786,7 +786,11 @@ fn begin_recorded(
         recorded,
         None,
         claim,
-        (&answers, super::answers::Waiter::Request),
+        (
+            &answers,
+            super::answers::Waiter::Request,
+            Default::default(),
+        ),
     )? {
         (record::Taken::Begun(generation, _), _) => Ok(generation),
         (taken, _) => anyhow::bail!("expected the restart begun, not {taken:?}"),
@@ -900,7 +904,11 @@ async fn a_begun_restart_takes_the_restart_kept_for_its_agent() {
                 &kept,
                 Some(generation),
                 None,
-                (&answers, super::answers::Waiter::Request),
+                (
+                    &answers,
+                    super::answers::Waiter::Request,
+                    Default::default(),
+                ),
             )?;
             Ok(matches!(taken, record::Taken::Joined(_)))
         })
@@ -1460,4 +1468,44 @@ async fn a_newer_request_answers_those_that_waited_for_an_undelivered_restart() 
     );
     let answered = earlier.await.unwrap().unwrap();
     assert_eq!(answered, outcome);
+}
+
+/// A request whose restart's stop never reached the agent goes on waiting
+/// for the restart; a newer request that supersedes it answers it with its
+/// own outcome.
+#[tokio::test]
+async fn a_newer_request_answers_a_request_whose_stop_never_arrived() {
+    let fixture = Arc::new(Fixture::new().await);
+    let (workspace, reattach, mut stop) = wrapped_agent(&fixture).await;
+    let space = SpaceSelector::id(&workspace.id);
+    let in_place = AgentRestart {
+        in_place: true,
+        ..Default::default()
+    };
+    let request = |restart: AgentRestart| {
+        let (fixture, space) = (fixture.clone(), space.clone());
+        tokio::spawn(async move {
+            (fixture.agents)
+                .restart_space(&*fixture.daemon, Caller::root(), &space, restart)
+                .await
+        })
+    };
+    let earlier = request(in_place.clone());
+    stop.wait_for(|stopping| *stopping).await.unwrap();
+    let running = crate::protocol::Reattach {
+        awaiting_restore: None,
+        ..reattach
+    };
+    let mut stop = take_over(&fixture, &running).await;
+    assert!(!recorded(&fixture).await[0].begun);
+
+    let newer = request(in_place);
+    stop.wait_for(|stopping| *stopping).await.unwrap();
+    run_again(&fixture, &running.execution).await;
+    let outcome = newer.await.unwrap().unwrap();
+    assert!(
+        matches!(outcome, RestartOutcome::Restarted { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(earlier.await.unwrap().unwrap(), outcome);
 }

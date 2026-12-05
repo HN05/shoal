@@ -110,6 +110,16 @@ struct BegunNow {
     waiting: Vec<Waiter>,
 }
 
+/// The restart kept for a space that a newer request supersedes: its record,
+/// the requests that wait for it once kept, which the newer one answers,
+/// and those that wait for it once begun, which the newer one adopts.
+#[derive(Default)]
+struct Superseded {
+    earlier: Option<Recorded>,
+    waiting: Vec<Waiter>,
+    adopted: answers::Adopted,
+}
+
 /// What a request's decision leaves it to do.
 enum Decision {
     Answered(RestartOutcome),
@@ -159,10 +169,19 @@ impl Agents {
         asked_by: Option<SpaceId>,
     ) -> Result<Decision> {
         let deciding = self.claim_restart_decision(&space.id).await?;
-        let (earlier, waiting) = self.supersede_kept_restart(&space.id).await?;
+        let Superseded {
+            earlier,
+            waiting,
+            adopted,
+        } = self.supersede_kept_restart(&space.id).await?;
         let (agent, execution) = match self.restartable_agent(space).await? {
             Ok(found) => found,
-            Err(skipped) => return Ok(answered(waiting, skipped)),
+            Err(skipped) => {
+                if let RestartOutcome::Skipped { reason, .. } = &skipped {
+                    adopted.fail(reason);
+                }
+                return Ok(answered(waiting, skipped));
+            }
         };
         let earlier = self.of_agent(earlier, &execution).await?;
         let recorded = Recorded {
@@ -175,22 +194,25 @@ impl Agents {
         // A restart under way stopped the agent, whose turn is over.
         if !self.restarting(&execution).await {
             if recorded.restart.wait && !self.agent_turn_ended(&space.id).await? {
-                self.record_restart(&recorded).await?;
+                let generation = self.record_restart(&recorded).await?;
+                self.restarts.answers.adopt(generation, adopted);
                 return Ok(answered(waiting, waits(agent, RestartWait::Turn)));
             }
             if recorded.restart.sequential {
-                self.line_up(recorded).await?;
+                let generation = self.line_up(recorded).await?;
+                self.restarts.answers.adopt(generation, adopted);
                 return Ok(answered(waiting, waits(agent, RestartWait::Line)));
             }
         }
-        match self.restart_now(&recorded, &deciding).await? {
+        match self.restart_now(&recorded, &deciding, adopted).await? {
             Requested::Answers(answer) => Ok(Decision::Restarting(BegunNow {
                 agent,
                 answer,
                 waiting,
             })),
-            Requested::Settled => {
+            Requested::Settled(adopted) => {
                 let generation = self.record_restart(&recorded).await?;
+                self.restarts.answers.adopt(generation, adopted);
                 Ok(match recorded.restart.wait {
                     true => answered(waiting, waits(agent, RestartWait::Turn)),
                     false => Decision::Recorded(
@@ -213,7 +235,12 @@ impl Agents {
         let space = daemon.spaces().space(space).await?;
         let _deciding = self.claim_restart_decision(&space.id).await?;
         let id = space.id.clone();
-        let (cancelled, waiting) = self.supersede_kept_restart(&id).await?;
+        let Superseded {
+            earlier: cancelled,
+            waiting,
+            adopted,
+        } = self.supersede_kept_restart(&id).await?;
+        adopted.fail("the restart was cancelled");
         let skipped = RestartOutcome::Skipped {
             agent: None,
             reason: "the restart was cancelled".into(),
@@ -251,29 +278,34 @@ impl Agents {
 
     /// Record `recorded`, the restart of the agent of its space, and put
     /// it in the line, since it waits for nothing else.
-    async fn line_up(&self, recorded: Recorded) -> Result<()> {
+    async fn line_up(&self, recorded: Recorded) -> Result<OperationId> {
         let id = recorded.space_id.clone();
         let restart = AgentRestart {
             wait: false,
             ..recorded.restart
         };
-        (self.record_restart(&Recorded {
+        let generation = (self.record_restart(&Recorded {
             restart,
             ..recorded
         }))
         .await?;
         self.restarts.line.join(&id);
-        Ok(())
+        Ok(generation)
     }
 
     /// Begin `recorded`, the restart of the agent of its space, under the
-    /// `deciding` claim, or have the restart under way take it. The user's
-    /// restart is their interaction with the agent.
-    async fn restart_now(&self, recorded: &Recorded, deciding: &Claim) -> Result<Requested> {
+    /// `deciding` claim, or have the restart under way take it, with
+    /// `adopted`. The user's restart is their interaction with the agent.
+    async fn restart_now(
+        &self,
+        recorded: &Recorded,
+        deciding: &Claim,
+        adopted: answers::Adopted,
+    ) -> Result<Requested> {
         if recorded.asked_by.is_none() {
             self.record_agent_interaction(&recorded.execution).await;
         }
-        let claim = (Some(deciding.id()), answers::Waiter::Request);
+        let claim = (Some(deciding.id()), answers::Waiter::Request, adopted);
         (self.request_restart(recorded, None, claim)).await
     }
 
@@ -298,19 +330,23 @@ impl Agents {
     }
 
     /// Forget the restart kept for the space `id`, if it has one, with the
-    /// requests that wait for it, which a newer request answers. Requires
-    /// the space's decision claim.
-    async fn supersede_kept_restart(
-        &self,
-        id: &SpaceId,
-    ) -> Result<(Option<Recorded>, Vec<Waiter>)> {
+    /// requests that wait for it, which a newer request answers or adopts.
+    /// Requires the space's decision claim.
+    async fn supersede_kept_restart(&self, id: &SpaceId) -> Result<Superseded> {
         let space = id.to_owned();
         let (taken, follow_ups) = self.store.write(move |tx| record::take(tx, &space)).await?;
-        self.follow_up(follow_ups);
         let Some((recorded, generation)) = taken else {
-            return Ok((None, Vec::new()));
+            self.follow_up(follow_ups);
+            return Ok(Superseded::default());
         };
-        Ok((Some(recorded), self.restarts.take_waiters(id, generation)))
+        // Before the follow-ups, which answer whoever still waits for it.
+        let adopted = self.restarts.answers.take(generation);
+        self.follow_up(follow_ups);
+        Ok(Superseded {
+            earlier: Some(recorded),
+            waiting: self.restarts.take_waiters(id, generation),
+            adopted,
+        })
     }
 
     /// Forget the restart of `generation` recorded for the space `id`,
