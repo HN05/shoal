@@ -1,0 +1,29 @@
+[
+  {
+    "app": "quay",
+    "bytes": [
+      123,
+      125
+    ],
+    "content_type": "application/json",
+    "key": "layout/main",
+    "revision": 7,
+    "scope": "shared",
+    "updated_at": 1795721037
+  },
+  {
+    "app": "quay",
+    "bytes": [
+      115,
+      105,
+      100,
+      101
+    ],
+    "content_type": "text/plain",
+    "device": "phone",
+    "key": "layout/side",
+    "revision": 8,
+    "scope": "device",
+    "updated_at": 1795721038
+  }
+]

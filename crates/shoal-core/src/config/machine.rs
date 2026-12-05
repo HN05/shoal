@@ -295,7 +295,7 @@ pub struct AppStore {
 
 impl AppStore {
     /// The largest entry the hub's link carries whole.
-    const MOST_ENTRY_MIB: u64 = 128;
+    pub const MOST_ENTRY_MIB: u64 = 128;
 
     pub fn max_entry_bytes(&self) -> u64 {
         self.max_entry_mib << 20

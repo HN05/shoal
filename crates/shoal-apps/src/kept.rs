@@ -17,9 +17,7 @@ impl Apps {
         app: AppName,
         key: EntryKey,
     ) -> Result<Option<Stored>> {
-        (self.store)
-            .read(move |tx| Entries::of(&holder, &app).read(tx, &key))
-            .await
+        Ok(Entries::of(&holder, &app).read(&self.store.state(), &key))
     }
 
     /// The entries of `app` that `holder` has whose keys start with
@@ -30,9 +28,7 @@ impl Apps {
         app: AppName,
         prefix: KeyPrefix,
     ) -> Result<Vec<Entry>> {
-        (self.store)
-            .read(move |tx| Entries::of(&holder, &app).list(tx, &prefix))
-            .await
+        Ok(Entries::of(&holder, &app).list(&self.store.state(), &prefix))
     }
 
     /// Refuse a write of `size` bytes as `write` before its bytes come, as
@@ -45,9 +41,7 @@ impl Apps {
         size: u64,
     ) -> Result<()> {
         let limits = self.config.current().machine.app_store;
-        (self.store)
-            .read(move |tx| Entries::of(&holder, &app).check_write(tx, &write, size, &limits))
-            .await
+        Entries::of(&holder, &app).check_write(&self.store.state(), &write, size, &limits)
     }
 
     /// Write `bytes` as `write` to the entries of `app` that `holder` has,
