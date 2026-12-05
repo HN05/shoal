@@ -69,7 +69,8 @@ impl Links {
     }
 
     /// Record `observations` from `polled`, returning the updates its
-    /// watch reports, and note that the space recorded their items.
+    /// watch reports, and note the items whose observations the space's
+    /// cursor took.
     pub(super) async fn record_poll(
         &self,
         daemon: &dyn Daemon,
@@ -78,7 +79,6 @@ impl Links {
         polled: Polled<'_>,
     ) -> Result<Vec<Update>> {
         let recorded_at = UnixTime::now();
-        let observed: Vec<String> = observations.iter().map(|(url, _)| url.clone()).collect();
         let _claim = self.claims.space_items([id]).await?;
         let merges = self.merge_target(daemon, id, &observations).await?;
         let urls = observations.iter().map(|(url, _)| url);
@@ -99,15 +99,16 @@ impl Links {
         };
         let (owned, records) = (id.to_owned(), self.records.clone());
         let agents = daemon.agents().own_agents().await?;
-        let (updates, follow_ups) = self
+        let (recorded, follow_ups) = self
             .store
             .write(move |tx| {
                 record_observations(&*records, tx, &owned, observations, &poll, &agents)
             })
             .await?;
-        (self.observed).note(id, Record::Cursor, observed.iter(), recorded_at);
+        let applied = recorded.applied.iter();
+        (self.observed).note(id, Record::Cursor, applied, recorded_at);
         self.follow_up(daemon, follow_ups).await;
-        Ok(updates)
+        Ok(recorded.updates)
     }
 
     pub async fn pending_activity(&self, id: &SpaceId, urls: &[String]) -> Result<Vec<Update>> {
@@ -206,10 +207,11 @@ fn record_observations(
     observations: Vec<(String, Snapshot)>,
     poll: &Poll,
     agents: &OwnAgents,
-) -> Result<(Vec<Update>, FollowUps)> {
+) -> Result<(Recorded, FollowUps)> {
     shoal_store::require_ready_space(tx, id)?;
     let followed = recorded_urls(records, tx, id, poll, agents)?;
     let mut updates = Vec::new();
+    let mut applied = Vec::new();
     for (url, snapshot) in observations {
         let unfollowed = (followed.as_ref()).is_some_and(|followed| !followed.contains(&url));
         if unfollowed || poll.stale.contains(&url) {
@@ -224,6 +226,10 @@ fn record_observations(
         // Updates still pending are observed again, not anew.
         let replayed = !record.pending.is_empty();
         record.observe(snapshot, &url, observed_at);
+        // A cursor with updates pending keeps its snapshot, not this one.
+        if !replayed {
+            applied.push(url.clone());
+        }
         if let Some(target) = poll.merges.as_ref().filter(|_| !replayed) {
             follow_reported_merge(tx, id, &url, &mut record, target, UnixTime::now())?;
         }
@@ -231,7 +237,17 @@ fn record_observations(
         save_cursor_record(tx, id, &url, &record)?;
     }
     let queued = poll.delivery == Delivery::Queued && !updates.is_empty();
-    Ok((updates, FollowUps::wake_if(queued, Wake::ItemUpdates)))
+    let follow_ups = FollowUps::wake_if(queued, Wake::ItemUpdates);
+    Ok((Recorded { updates, applied }, follow_ups))
+}
+
+/// What recording a poll's observations on a cursor did.
+struct Recorded {
+    /// The updates the cursor's watch reports.
+    updates: Vec<Update>,
+    /// The URLs of the observations the cursor took, which leaves out
+    /// those it dropped and those it held back behind pending updates.
+    applied: Vec<String>,
 }
 
 /// The URLs whose observations a watch of `poll`'s selection records on the
