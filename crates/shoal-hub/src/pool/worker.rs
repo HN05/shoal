@@ -4,7 +4,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use anyhow::Result;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
     hub::{
@@ -248,6 +248,7 @@ impl Hub {
                 message,
                 files: Vec::new(),
             },
+            delivery: DeliveryId::generate(),
         };
         self.send_told(daemon, told).await
     }

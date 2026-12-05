@@ -11,7 +11,7 @@ fn database() -> Connection {
 
 fn held(summary: &str) -> Held {
     let told = json!({
-        "above": "coordinator", "for_user": false,
+        "above": "coordinator", "for_user": false, "delivery": summary,
         "record": {"alert": {"kind": "approval_decided", "message": summary}},
     });
     Held {

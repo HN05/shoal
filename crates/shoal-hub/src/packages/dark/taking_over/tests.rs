@@ -201,7 +201,7 @@ async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
     let hub = crate::packages::tests::hub(&root, "", &["laptop"]).await;
     let own = hub.own_member().await.unwrap();
     let told = json!({
-        "above": "plan", "for_user": false,
+        "above": "plan", "for_user": false, "delivery": "approved",
         "record": {"alert": {"kind": "approval_decided", "message": "approved"}},
     });
     let call = Call::Tell {

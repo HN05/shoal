@@ -2,7 +2,7 @@
 use anyhow::{Context as _, Result};
 use rusqlite::Connection;
 use rusqlite::OptionalExtension as _;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
     files::SentFile,
@@ -94,6 +94,7 @@ impl Hub {
                 message,
                 files: Vec::new(),
             },
+            delivery: DeliveryId::generate(),
         };
         self.send_told(daemon, told).await
     }
@@ -196,7 +197,7 @@ impl Hub {
             About::space(&about.name, &about.space)
         });
         let files = self.files_here(daemon, told.record.files()).await?;
-        let alert = told_alert(kind, about, text, files);
+        let alert = told_alert(kind, about, text, files, told.delivery);
         let took = (daemon.messages().alert(&party, alert, told.for_user)).await?;
         anyhow::ensure!(
             took || told.about.is_some(),
@@ -215,7 +216,7 @@ impl Hub {
             About::space(&about.name, &about.space)
         });
         let files = self.files_here(daemon, told.record.files()).await?;
-        let alert = told_alert(kind, about, agent, files);
+        let alert = told_alert(kind, about, agent, files, told.delivery);
         (daemon.messages().alert(&told.above, alert, told.for_user))
             .await
             .map(drop)
@@ -272,15 +273,22 @@ impl Hub {
 }
 
 /// The alert of `kind` with `message` about the space `about`, with its
-/// `files`, that a told event becomes: that space's own message, which it
-/// may withdraw, or else Shoal's alert about it.
-fn told_alert(kind: AlertKind, about: About, message: String, files: Vec<SentFile>) -> NewAlert {
+/// `files`, that a told event of `delivery` becomes: that space's own
+/// message, which it may withdraw, or else Shoal's alert about it.
+fn told_alert(
+    kind: AlertKind,
+    about: About,
+    message: String,
+    files: Vec<SentFile>,
+    delivery: DeliveryId,
+) -> NewAlert {
     let sender = match kind {
         AlertKind::Message if about.id.is_some() => Sender::Space,
         _ => Sender::Shoal,
     };
     let alert = NewAlert {
         sender,
+        delivery: Some(delivery),
         ..NewAlert::shoal(kind, about, message)
     };
     alert.with_files(&files)
@@ -317,6 +325,7 @@ fn told_above(above: SpaceId, event: Event<'_>, machine: &str) -> Told {
                 files,
             },
         },
+        delivery: DeliveryId::generate(),
     }
 }
 

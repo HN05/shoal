@@ -9,7 +9,7 @@ use std::{
 
 use anyhow::Result;
 use rusqlite::params;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
     approvals::DecisionStatus,
@@ -134,6 +134,7 @@ impl Hub {
                         message: thread.notice(),
                         files: Vec::new(),
                     },
+                    delivery: DeliveryId::generate(),
                 };
                 self.send_told(daemon, told).await?;
             }
