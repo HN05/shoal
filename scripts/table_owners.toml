@@ -62,6 +62,7 @@ shoal-coordination = [
 ]
 shoal-daemon-base = [
     "alert_attachments",
+    "alert_deliveries",
     "alert_sequence",
     "alerts",
     "claim_states",
