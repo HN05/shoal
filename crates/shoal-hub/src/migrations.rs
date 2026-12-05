@@ -1,7 +1,7 @@
 //! The hub's schema: the tables the hub owns, with the migrations that bring
 //! an older database to this build's version. They live apart from the rest
 //! of the hub so that two changes that each add a migration conflict here.
-use shoal_store::schema::{Floor, Migration, Schema, Step};
+use shoal_store::schema::{FieldEdit, Floor, Migration, Schema, Step};
 
 mod known_tree;
 mod operations;
@@ -11,7 +11,7 @@ mod operations;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 24,
+    version: 25,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: REBUILDS,
@@ -124,6 +124,15 @@ const MIGRATIONS: &[Migration] = &[
         24,
         include_str!("migrations/0024_pool_single_record.sql"),
         None,
+    ),
+    (
+        25,
+        include_str!("migrations/0025_space_reads.sql"),
+        Some(Step::Fields(&[
+            FieldEdit::drop("hub_machine_operations", "record", &["within"]),
+            FieldEdit::drop("hub_machine_operations", "record", &["destination"]),
+            FieldEdit::drop("hub_directory_operations", "record", &["within"]),
+        ])),
     ),
 ];
 

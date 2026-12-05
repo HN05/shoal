@@ -475,13 +475,6 @@ impl<R: RepositoryPart> Space<R> {
         RepositoryPart::worktree(&self.repository)
     }
 
-    /// The workspace whose worktree a space without one runs in.
-    pub fn within(&self) -> Option<&SpaceId> {
-        (self.workdir.workspace())
-            .filter(|_| self.worktree().is_none())
-            .map(|workspace| &workspace.id)
-    }
-
     /// The reference other records give to it.
     pub fn space_ref(&self) -> SpaceRef {
         SpaceRef {

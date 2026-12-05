@@ -109,17 +109,7 @@ impl Hub {
                 );
             }
         };
-        // A chat in a workspace's worktree follows that workspace.
-        let (chats, others): (Vec<Space>, Vec<Space>) =
-            (spaces.into_iter()).partition(|space| space.within().is_some());
-        let none = HashSet::new();
-        let mut handed = (self.hand_over_all(daemon, &route, others, (deadline, &none))).await;
-        let left: HashSet<SpaceId> = (handed.iter())
-            .filter(|(_, handed)| handed.left())
-            .map(|(space, _)| space.id.clone())
-            .collect();
-        handed.extend((self.hand_over_all(daemon, &route, chats, (deadline, &left))).await);
-        Some(handed)
+        Some(self.hand_over_all(daemon, &route, spaces, deadline).await)
     }
 
     /// Record that this machine begins to hand `spaces` over, and where it
@@ -156,24 +146,16 @@ impl Hub {
     }
 
     /// Hand each of `spaces` over through the hub on `route` by `deadline`, all
-    /// at once, and return where each went. A chat in a workspace's worktree
-    /// goes only once this machine `left` that workspace to the hub.
+    /// at once, and return where each went.
     async fn hand_over_all(
         &self,
         daemon: &dyn Daemon,
         route: &Route,
         spaces: Vec<Space>,
-        (deadline, left): (Instant, &HashSet<SpaceId>),
+        deadline: Instant,
     ) -> Vec<(Space, Handed)> {
         let handing = spaces.into_iter().map(|space| async move {
-            let handed = match space.within() {
-                Some(workspace) if !left.contains(workspace) => {
-                    self.record_handing(&space.id, Event::Stays).await;
-                    let why = "the workspace whose worktree it runs in stays here";
-                    Handed::Stayed(why.into())
-                }
-                within => (self.hand_over_by(daemon, route, (&space, within), deadline)).await,
-            };
+            let handed = self.hand_over_by(daemon, route, &space, deadline).await;
             (space, handed)
         });
         join_all(handing).await
@@ -187,10 +169,10 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         route: &Route,
-        (space, within): (&Space, Option<&SpaceId>),
+        space: &Space,
         deadline: Instant,
     ) -> Handed {
-        let placed = self.placed_by(daemon, route, (space, within), deadline);
+        let placed = self.placed_by(daemon, route, space, deadline);
         let destination = match placed.await {
             Ok(destination) => destination,
             Err(why) => return self.stays(&space.id, why).await,

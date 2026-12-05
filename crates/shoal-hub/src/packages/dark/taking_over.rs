@@ -36,12 +36,11 @@ const WENT_DARK: Departure = Departure::WentDark;
 /// a new update.
 const LOOK_EVERY: Duration = Duration::from_secs(60);
 
-/// Spaces that go to one machine together: a space, then the chats in its
-/// worktree, placed by the first one's start.
+/// A space that goes to another machine, placed by its start.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Group {
+pub(super) struct Takeover {
     pub start: Request,
-    pub spaces: Vec<SpaceId>,
+    pub space: SpaceId,
 }
 
 /// A dark machine: since when, how long the hub waits for it to come
@@ -114,9 +113,9 @@ pub(super) fn due(
         .collect()
 }
 
-/// The groups of the machines dark their wait by `now`, their links down
+/// The spaces of the machines dark their wait by `now`, their links down
 /// as `connected` says, that go to other machines, each with its machine
-/// and the labels the user knows its spaces by, recorded as tried. One
+/// and the label the user knows it by, recorded as tried. One
 /// transaction reads what decides them, the directory's spaces included,
 /// and records the tries, so a machine that came back or a report that
 /// arrived meanwhile counts.
@@ -124,7 +123,7 @@ fn try_takeovers(
     tx: &Write<'_>,
     connected: &HashSet<MemberId>,
     now: UnixTime,
-) -> Result<Vec<(DarkMachine, Group, Vec<String>)>> {
+) -> Result<Vec<(DarkMachine, Takeover, String)>> {
     let directory = Directory {
         spaces: crate::directory::listed_spaces(tx)?,
         ..Directory::default()
@@ -133,13 +132,14 @@ fn try_takeovers(
     for machine in due(dark_machines(tx)?, connected, now) {
         let kept = kept_starts(tx, &machine.member)?;
         let held = drops::held(tx, &machine.member, machine.dark_at)?.spaces;
-        let groups = movable(&directory, &machine, &kept, &held);
-        record_tried(tx, &machine.member, &group_spaces(&groups))?;
-        for group in groups {
-            let labels = (group.spaces.iter())
-                .map(|id| label(&directory, id))
-                .collect();
-            taking.push((machine.clone(), group, labels));
+        let takeovers = movable(&directory, &machine, &kept, &held);
+        let ids: Vec<SpaceId> = (takeovers.iter())
+            .map(|takeover| takeover.space.clone())
+            .collect();
+        record_tried(tx, &machine.member, &ids)?;
+        for takeover in takeovers {
+            let label = label(&directory, &takeover.space);
+            taking.push((machine.clone(), takeover, label));
         }
     }
     Ok(taking)
@@ -211,69 +211,61 @@ impl Hub {
         let taking = (self.store)
             .write(move |tx| try_takeovers(tx, &connected, now))
             .await?;
-        for (machine, group, labels) in taking {
+        for (machine, takeover, label) in taking {
             let (hub, daemon) = (self.clone(), daemon.clone());
             tokio::spawn(async move {
                 let from = (&machine.member, machine.dark_at);
-                hub.take_over_group(&*daemon, from, (group, labels)).await
+                hub.take_over_space(&*daemon, from, (takeover, label)).await
             });
         }
         Ok(())
     }
 
-    /// Move `group`, spaces of the machine `from`, dark since
-    /// `dark_at`, that the user knows by `labels`, to the machine
-    /// placement chooses, one after another, telling the user where they
-    /// went; what does not go stays on `from`. A group no machine can take
-    /// waits for the next look.
-    async fn take_over_group(
+    /// Move the space `takeover` names, of the machine `from`, dark since
+    /// `dark_at`, that the user knows by `label`, to the machine placement
+    /// chooses, telling the user where it went; one that does not go stays
+    /// on `from`. A space no machine can take waits for the next look.
+    async fn take_over_space(
         &self,
         daemon: &dyn Daemon,
         (from, dark_at): (&MemberId, UnixTime),
-        (group, labels): (Group, Vec<String>),
+        (takeover, label): (Takeover, String),
     ) {
-        let decision = match self.place_elsewhere(daemon, from, group.start).await {
+        let id = &takeover.space;
+        let decision = match self.place_elsewhere(daemon, from, takeover.start).await {
             Ok(Some(decision)) => decision,
             // The placement's log line says why.
-            Ok(None) => return self.try_again(from, group.spaces).await,
-            Err(error) => {
-                return log!("hub: could not place space {}: {error:#}", group.spaces[0]);
-            }
+            Ok(None) => return self.try_again(from, vec![id.clone()]).await,
+            Err(error) => return log!("hub: could not place space {id}: {error:#}"),
         };
-        let mut went = Vec::new();
-        for (id, label) in group.spaces.iter().zip(&labels) {
-            let continuing = (WENT_DARK, false);
-            let continued = self.ask_to_continue(daemon, id, (from, &decision.machine), continuing);
-            if let Err(error) = continued.await {
-                log!("hub: space {id} of dark machine {from} did not continue: {error:#}");
-                let failed = (from, &decision.machine);
-                let message = (self.failed_message(daemon, id, failed, WENT_DARK, &error)).await;
-                (self.notify(
-                    daemon,
-                    About::named(None),
-                    AlertKind::HandoverFailed,
-                    message,
-                ))
-                .await;
-                break;
-            }
-            self.redirect_held(daemon, id, (from, &decision.machine))
-                .await;
-            went.push(label.as_str());
-        }
-        if !went.is_empty() {
-            let away = UnixTime::now().duration_since(dark_at);
-            let message = self
-                .taken_over_message(daemon, (from, away), &went, &decision.name)
-                .await;
+        let continuing = (WENT_DARK, false);
+        let continued = self.ask_to_continue(daemon, id, (from, &decision.machine), continuing);
+        if let Err(error) = continued.await {
+            log!("hub: space {id} of dark machine {from} did not continue: {error:#}");
+            let failed = (from, &decision.machine);
+            let message = (self.failed_message(daemon, id, failed, WENT_DARK, &error)).await;
             (self.notify(
                 daemon,
                 About::named(None),
-                AlertKind::SpacesTakenOver,
+                AlertKind::HandoverFailed,
                 message,
             ))
             .await;
+            return;
         }
+        self.redirect_held(daemon, id, (from, &decision.machine))
+            .await;
+        let away = UnixTime::now().duration_since(dark_at);
+        let message = self
+            .taken_over_message(daemon, (from, away), &[label.as_str()], &decision.name)
+            .await;
+        (self.notify(
+            daemon,
+            About::named(None),
+            AlertKind::SpacesTakenOver,
+            message,
+        ))
+        .await;
     }
 
     /// Have the next look try the spaces `ids` of `from` again, which no
@@ -338,58 +330,41 @@ fn label(directory: &Directory, id: &SpaceId) -> String {
         )
 }
 
-/// The groups of `machine`'s spaces in `directory` that go to another
-/// machine: those with something to do, by its last report, its notice or
-/// an update `held` for one, whose packages, as `kept`, are each current
-/// enough, whose first space has a start and none of whose spaces the hub
-/// tried to take over.
+/// The spaces of `machine` in `directory` that go to another machine:
+/// those with something to do, by its last report, its notice or an update
+/// `held` for one, whose packages, as `kept`, are current enough, which
+/// have a start and which the hub did not try to take over.
 pub(super) fn movable(
     directory: &Directory,
     machine: &DarkMachine,
     kept: &HashMap<SpaceId, Continuation>,
     held: &HashSet<SpaceId>,
-) -> Vec<Group> {
+) -> Vec<Takeover> {
     let listed: HashMap<&SpaceId, &Listed> = (directory.spaces.iter())
         .filter(|listed| listed.machine == machine.member)
         .map(|listed| (&listed.space.id, listed))
         .collect();
-    let mut within: HashMap<&SpaceId, Vec<&SpaceId>> = HashMap::new();
-    for (id, kept) in kept {
-        if let Some(workspace) = &kept.within
-            && listed.contains_key(id)
-        {
-            within.entry(workspace).or_default().push(id);
-        }
-    }
-    let mut groups = Vec::new();
-    for (id, kept_start) in kept {
-        if kept_start.within.is_some() || !listed.contains_key(id) {
+    let mut takeovers = Vec::new();
+    for (id, continuation) in kept {
+        let Some(listed) = listed.get(id) else {
             continue;
-        }
-        let mut spaces = vec![id.clone()];
-        let mut chats: Vec<SpaceId> = (within.get(id).into_iter().flatten())
-            .map(|chat| (*chat).clone())
-            .collect();
-        chats.sort();
-        spaces.extend(chats);
-        let busy = (spaces.iter())
-            .any(|space| machine.busy.contains(space) || drops::had_work(listed[space], held));
-        let current = (spaces.iter()).all(|space| current_enough(machine, space));
-        let untried = !spaces.iter().any(|space| machine.tried.contains(space));
-        if let (true, true, true, Some(start)) = (busy, current, untried, kept_start.start.clone())
-        {
-            groups.push(Group { start, spaces });
+        };
+        let busy = machine.busy.contains(id) || drops::had_work(listed, held);
+        let untried = !machine.tried.contains(id);
+        if let (true, true, true, Some(start)) = (
+            busy,
+            current_enough(machine, id),
+            untried,
+            continuation.start.clone(),
+        ) {
+            takeovers.push(Takeover {
+                start,
+                space: id.clone(),
+            });
         }
     }
-    groups.sort_by(|one, other| one.spaces.cmp(&other.spaces));
-    groups
-}
-
-/// The spaces of `groups`.
-fn group_spaces(groups: &[Group]) -> Vec<SpaceId> {
-    (groups.iter())
-        .flat_map(|group| group.spaces.iter().cloned())
-        .collect()
+    takeovers.sort_by(|one, other| one.space.cmp(&other.space));
+    takeovers
 }
 
 /// Whether the package of the space `id` of `machine` is current, or
@@ -402,7 +377,7 @@ fn current_enough(machine: &DarkMachine, id: &SpaceId) -> bool {
     }
 }
 
-/// The start and workspace the hub keeps with each package `member` sent.
+/// The start the hub keeps with each package `member` sent.
 fn kept_starts(tx: &Connection, member: &MemberId) -> Result<HashMap<SpaceId, Continuation>> {
     let mut kept = HashMap::new();
     for recorded in super::super::kept::of_member(tx, member)? {
@@ -416,8 +391,7 @@ fn kept_starts(tx: &Connection, member: &MemberId) -> Result<HashMap<SpaceId, Co
                 None
             }
         });
-        let within = package.within;
-        kept.insert(id, Continuation { start, within });
+        kept.insert(id, Continuation { start });
     }
     Ok(kept)
 }

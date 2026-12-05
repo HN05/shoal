@@ -3,12 +3,10 @@
 //! space.
 use std::sync::Arc;
 
-use crate::follow_ups::FollowUps;
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{packages::Destination, placement::Decision};
 use shoal_schedule::placement::snapshot::Request;
-use shoal_store::Write;
 
 use super::decide::Event;
 use super::records::{self, Handover};
@@ -37,20 +35,17 @@ impl Hub {
         let (hub, daemon) = (self.clone(), daemon.clone());
         tokio::spawn(async move {
             let (space, from) = (sent.space.clone(), sent.member.clone());
-            let Continuation { start, within } = sent.continuation.clone();
+            let Continuation { start } = sent.continuation.clone();
             let (kept, operation) = hub.take_package(sent, up).await;
             let placed = match kept {
-                Ok(()) => {
-                    let leaving = (within.as_ref(), start);
-                    hub.destination(&*daemon, &from, leaving).await
-                }
+                Ok(()) => hub.destination(&*daemon, &from, start).await,
                 Err(error) => Err(error),
             };
             // Placed before the machine reads it, which may release it at once.
             let placed = match placed {
                 Ok(Some(destination)) => {
                     let placing = (&from, &space);
-                    (hub.record_placed(placing, within.as_ref(), &destination))
+                    (hub.record_placed(placing, &destination))
                         .await
                         .map(|()| Some(destination))
                 }
@@ -65,38 +60,19 @@ impl Hub {
     }
 
     /// Where a space that leaves the machine `from` for `start` goes: where
-    /// the workspace `within` went, for a chat in its worktree, else where
     /// [`Self::place_elsewhere`] sends it, else the hub, which keeps it until
     /// a machine can take it. None for a space without a start, which stays.
     pub(in crate::packages) async fn destination(
         &self,
         daemon: &dyn Daemon,
         from: &MemberId,
-        (within, start): (Option<&SpaceId>, Option<Request>),
+        start: Option<Request>,
     ) -> Result<Option<Destination>> {
-        match (within, start) {
-            (Some(workspace), _) => Ok(Some(self.placed_workspace(workspace, from).await?)),
-            (None, Some(start)) => {
-                let decision = self.place_elsewhere(daemon, from, start).await?;
-                Ok(Some(Destination::of(decision)))
-            }
-            (None, None) => Ok(None),
-        }
-    }
-
-    /// Where the hub sends the workspace `id` that `from` handed over,
-    /// which a chat in its worktree follows.
-    async fn placed_workspace(&self, id: &SpaceId, from: &MemberId) -> Result<Destination> {
-        let (space, member) = (id.clone(), from.clone());
-        let recorded = (self.store)
-            .read(move |tx| records::of_space(tx, &member, &space))
-            .await?;
-        let destination = (recorded.map(|recorded| recorded.standing.handover.destination()))
-            .transpose()?
-            .flatten();
-        destination.ok_or_else(|| {
-            anyhow!("the hub placed no workspace {id} of this machine for the chat to follow")
-        })
+        let Some(start) = start else {
+            return Ok(None);
+        };
+        let decision = self.place_elsewhere(daemon, from, start).await?;
+        Ok(Some(Destination::of(decision)))
     }
 
     /// Where a space that leaves the machine `from` goes for `start`, among
@@ -111,15 +87,14 @@ impl Hub {
         (self.place_among(daemon, start, |member| &member.id != from)).await
     }
 
-    /// Record that the hub sends the space `space`, which `from` handed over
-    /// following the workspace `within`, where `destination` says.
+    /// Record that the hub sends the space `space`, which `from` handed
+    /// over, where `destination` says.
     pub(in crate::packages) async fn record_placed(
         &self,
         (from, space): (&MemberId, &SpaceId),
-        within: Option<&SpaceId>,
         destination: &Destination,
     ) -> Result<()> {
-        let handover = Handover::placed(space, within, destination)?;
+        let handover = Handover::placed(space, destination);
         let (from, space) = (from.clone(), space.clone());
         let placed = Event::Placed { handover };
         let (_, follow_ups) = (self.store)
@@ -130,31 +105,16 @@ impl Hub {
     }
 
     /// As the hub: take `member`'s word that it leaves the space `id` where
-    /// the hub placed it, for the hub to continue it there after the
-    /// workspace a chat follows; refused unless the hub placed it for
-    /// `member` and took the release of that workspace.
+    /// the hub placed it, for the hub to continue it there; refused unless
+    /// the hub placed it for `member`.
     pub(crate) async fn hear_release(&self, member: &MemberId, id: &SpaceId) -> Result<()> {
         let (member, id) = (member.clone(), id.clone());
         let follow_ups = (self.store)
-            .write(move |tx| record_release(tx, &member, &id))
+            .write(move |tx| Ok(records::change(tx, (&member, &id), Event::Released)?.1))
             .await?;
         self.follow_up(follow_ups);
         Ok(())
     }
-}
-
-/// Record that `from` releases the space `id`, after the workspace a chat
-/// follows, as the store records that workspace's hand-over.
-fn record_release(tx: &Write<'_>, from: &MemberId, id: &SpaceId) -> Result<FollowUps> {
-    let recorded = records::of_space(tx, from, id)?;
-    let within = recorded.and_then(|recorded| recorded.standing.handover.within);
-    let workspace = match within {
-        Some(workspace) => records::of_space(tx, from, &workspace)?,
-        None => None,
-    };
-    let workspace = workspace.map(|workspace| workspace.standing.state);
-    let (_, released) = records::change(tx, (from, id), Event::Released { workspace })?;
-    Ok(released.and(records::follow_workspace(tx, from, id)?))
 }
 
 /// Write on `out` where a space handed over goes, as `placed` says, and

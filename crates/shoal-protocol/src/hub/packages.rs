@@ -33,17 +33,14 @@ pub enum Leaving {
     Paused,
 }
 
-/// The spaces a machine hands over: those with something to do, with the
-/// chats in their worktrees, which follow them.
+/// The spaces a machine hands over: those with something to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Handing(pub HashSet<SpaceId>);
 
 impl Handing {
-    /// Whether the hand-over takes `space`: one it names, or a chat in the
-    /// worktree of a workspace it names.
+    /// Whether the hand-over takes `space`.
     pub fn takes(&self, space: &Space) -> bool {
-        let spaces = &self.0;
-        spaces.contains(&space.id) || space.within().is_some_and(|w| spaces.contains(w))
+        self.0.contains(&space.id)
     }
 }
 
@@ -98,6 +95,3 @@ states! {
         WentDark => "went_dark",
     }
 }
-
-#[cfg(test)]
-mod tests;

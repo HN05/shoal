@@ -22,10 +22,10 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         route: &Route,
-        (space, within): (&Space, Option<&SpaceId>),
+        space: &Space,
         deadline: Instant,
     ) -> std::result::Result<Destination, String> {
-        let handing = self.send_final_package(daemon, route, (space, within));
+        let handing = self.send_final_package(daemon, route, space);
         match tokio::time::timeout_at(deadline, handing).await {
             Ok(Ok(Some(destination))) => Ok(destination),
             Ok(Ok(None)) => Err("the hub has no start to place it by".to_owned()),
@@ -38,17 +38,16 @@ impl Hub {
     }
 
     /// Send the hub on `route` the final package of `space`, and return where
-    /// the hub sends it, none when no machine can take it. `within` names the
-    /// workspace a chat runs in.
+    /// the hub sends it, none when no machine can take it.
     pub(super) async fn send_final_package(
         &self,
         daemon: &dyn Daemon,
         route: &Route,
-        (space, within): (&Space, Option<&SpaceId>),
+        space: &Space,
     ) -> Result<Option<Destination>> {
         match route {
-            Route::Link(calls) => self.hand_over_space(daemon, calls, (space, within)).await,
-            Route::Own(own) => self.hand_over_own(daemon, own, (space, within)).await,
+            Route::Link(calls) => self.hand_over_space(daemon, calls, space).await,
+            Route::Own(own) => self.hand_over_own(daemon, own, space).await,
         }
     }
 
@@ -77,11 +76,11 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         calls: &Calls,
-        (space, within): (&Space, Option<&SpaceId>),
+        space: &Space,
     ) -> Result<Option<Destination>> {
         // Taken before the package, so a copy that changes after it differs.
         let state = daemon.packages().package_state(space).await?;
-        let delivered = self.deliver_final_package(daemon, calls, (space, within));
+        let delivered = self.deliver_final_package(daemon, calls, space);
         // A regular upload the walk-away's risk woke goes first, so the final
         // package arrives last. The hub keeps it whole, which a takeover goes
         // by.
@@ -94,7 +93,7 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         calls: &Calls,
-        (space, within): (&Space, Option<&SpaceId>),
+        space: &Space,
     ) -> Result<Option<Destination>> {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("package.shoal");
@@ -106,7 +105,6 @@ impl Hub {
             built_at,
             stream,
             start,
-            within: within.cloned(),
         };
         let (mut answer, mut package) = calls.duplex(hand_over).await?;
         package.write_file(&file).await?;

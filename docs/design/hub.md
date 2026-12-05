@@ -786,10 +786,9 @@ hub's answer ends that space's hand-over, so a word still on its way is
 refused once it arrives. A space that went elsewhere retires, as after any
 takeover.
 
-A chat in a workspace's worktree follows the workspace to the same machine,
-since it opens only in that worktree. It is released after the workspace, and
-continues once the workspace's hand-over is claimed. The machine that
-continues the chat first waits until the workspace is there and prepared.
+A space that leaves a machine ends what its readers there read, and a reader
+that leaves ends its own reading, as [Readers](spaces.md#readers) says. No
+space follows another to a machine.
 
 The chosen machine's claim stands though the machine the space came from may
 still be connected. That machine forgets the space's restores, so the space
@@ -938,8 +937,7 @@ spaces that
 the hub held for a space while the machine is dark takes the space over as it
 arrives. The hub moves only a space whose package is current, or lagged less
 than 15 minutes before it went dark. It moves it as a [hand-over](#hand-over)
-does, and holds what it held for the space for the machine it went to. A chat
-in a workspace's worktree goes only with that workspace.
+does, and holds what it held for the space for the machine it went to.
 
 The hub tries to take each space over once while its machine stays dark. Its
 store keeps the spaces it tried, so a restart of the hub tries none again.

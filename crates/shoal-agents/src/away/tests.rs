@@ -263,48 +263,6 @@ async fn coming_back_after_a_shutdown_stopped_work_keeps_its_hold() {
 }
 
 #[tokio::test]
-async fn a_working_chat_takes_the_workspace_whose_worktree_it_runs_in() {
-    let (fixture, working, idle) = handing_over().await;
-    let chat: Space = serde_json::from_value(serde_json::json!({
-        "id": "chat",
-        "name": "talk",
-        "repository_id": "repo",
-        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "workdir": {
-            "kind": "worktree",
-            "workspace": {"id": idle.id, "name": "idle", "branch": "idle"},
-            "path": "/work",
-        },
-        "started_at": 1,
-    }))
-    .unwrap();
-    fixture.recorded.spaces.lock().unwrap().push(chat);
-    (fixture.agents.store)
-        .write(|db| {
-            shoal_store::test_support::seeds::bare_space(db, &"chat".into())?;
-            crate::turn_state::store::put(
-                db,
-                &"chat".into(),
-                &crate::turn_state::store::Recorded {
-                    state: crate::state::AgentState::Working,
-                    execution: None,
-                    since: crate::time::UnixTime::from_seconds(1),
-                    prompt_cache_expires_at: None,
-                    interrupted: false,
-                },
-            )?;
-            Ok(())
-        })
-        .await
-        .unwrap();
-    let spaces = (fixture.agents.spaces_to_hand_over(&*fixture.daemon))
-        .await
-        .unwrap();
-    let chat: shoal_ids::space_ids::SpaceId = "chat".into();
-    assert_eq!(spaces, [chat, idle.id, working.id].into());
-}
-
-#[tokio::test]
 async fn a_space_whose_restore_waits_for_the_queue_has_something_to_do() {
     let (fixture, working, idle) = handing_over().await;
     let stopped = shoal_ids::execution_ids::ExecutionId::from("stopped");

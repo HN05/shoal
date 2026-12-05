@@ -2,16 +2,6 @@
   "$defs": {
     "Handover": {
       "properties": {
-        "destination": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Kept"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "space": {
           "$ref": "#/$defs/SpaceId"
         },
@@ -24,36 +14,10 @@
               "type": "null"
             }
           ]
-        },
-        "within": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SpaceId"
-            },
-            {
-              "type": "null"
-            }
-          ]
         }
       },
       "required": [
         "space"
-      ],
-      "type": "object"
-    },
-    "Kept": {
-      "additionalProperties": false,
-      "properties": {
-        "message": true,
-        "release": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "message"
       ],
       "type": "object"
     },

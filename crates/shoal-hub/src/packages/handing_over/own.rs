@@ -15,49 +15,47 @@ use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 
 impl Hub {
     /// As the paused hub's own machine `own`: keep the final package of
-    /// `space`, and return where [`Self::destination`] sends the space. A chat
-    /// in the workspace `within`'s worktree goes where that workspace went.
+    /// `space`, and return where [`Self::destination`] sends the space.
     pub(super) async fn hand_over_own(
         &self,
         daemon: &dyn Daemon,
         own: &MemberId,
-        (space, within): (&Space, Option<&SpaceId>),
+        space: &Space,
     ) -> Result<Option<Destination>> {
         self.ensure_package_room(daemon).await?;
         self.record_leaving(own, true).await?;
-        let start = self.keep_own_package(daemon, own, (space, within)).await?;
+        let start = self.keep_own_package(daemon, own, space).await?;
         self.record_handing(&space.id, super::decide::Event::Delivered)
             .await;
-        let destination = (self.destination(daemon, own, (within, Some(start)))).await?;
+        let destination = (self.destination(daemon, own, Some(start))).await?;
         if let Some(destination) = &destination {
-            (self.record_placed((own, &space.id), within, destination)).await?;
+            (self.record_placed((own, &space.id), destination)).await?;
         }
         Ok(destination)
     }
 
     /// Keep the package of `space`, which the hub's own machine `own` hands
-    /// over after the workspace `within`, as the hub keeps a package a machine
-    /// sends. Returns the start its agent would make.
+    /// over, as the hub keeps a package a machine sends. Returns the start its agent would make.
     async fn keep_own_package(
         &self,
         daemon: &dyn Daemon,
         own: &MemberId,
-        (space, within): (&Space, Option<&SpaceId>),
+        space: &Space,
     ) -> Result<shoal_schedule::placement::snapshot::Request> {
         // Taken before the package, so a copy that changes after it differs.
         let state = daemon.packages().package_state(space).await?;
-        let kept = self.build_own_package(daemon, own, (space, within));
+        let kept = self.build_own_package(daemon, own, space);
         self.upload(&space.id, &state, kept).await
     }
 
     /// Build the package of `space`, which the hub's own machine `own`
-    /// hands over after the workspace `within`, and keep it. Returns the
+    /// hands over, and keep it. Returns the
     /// start its agent would make.
     async fn build_own_package(
         &self,
         daemon: &dyn Daemon,
         own: &MemberId,
-        (space, within): (&Space, Option<&SpaceId>),
+        space: &Space,
     ) -> Result<shoal_schedule::placement::snapshot::Request> {
         let incoming = self.incoming_package_directory().await?;
         let file = incoming.path().join("package.shoal");
@@ -72,7 +70,6 @@ impl Hub {
             arrived_at: built_at,
             continuation: Continuation {
                 start: Some(start.clone()),
-                within: within.cloned(),
             },
             handed_over: true,
         };

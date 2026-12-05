@@ -302,7 +302,6 @@ impl Hub {
             built_at,
             stream,
             start: start.clone(),
-            within: space.within().cloned(),
         };
         let (mut kept, mut package) = calls.duplex(keep).await?;
         package.write_file(&file).await?;
