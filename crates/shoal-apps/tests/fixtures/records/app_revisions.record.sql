@@ -1,3 +1,4 @@
--- Rows as v0.21.0, the floor, wrote them: the revision in a column of the
--- row the schema holds.
-UPDATE app_revisions SET revision=41 WHERE id=1;
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+UPDATE app_revisions SET record='{"revision":41}' WHERE id=1;
+COMMIT;

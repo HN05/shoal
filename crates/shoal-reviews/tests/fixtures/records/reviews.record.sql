@@ -1,18 +1,11 @@
--- Rows as v0.21.0, the floor, wrote them: each value in a column of its
--- own.
-INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
+-- Rows as v0.26.1, the floor, wrote them.
 BEGIN;
-INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
-    VALUES ('work','/work','work','ready','abc','/admin');
-INSERT INTO spaces(id,kind,repository_id,name) VALUES ('work','workspace','repo','work');
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work','/work','work','ready','abc',NULL,'/admin',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work','repo',1,NULL,NULL,NULL,0,'{"name":"work","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work','00000000-0000-0000-0000-000000000000');
+INSERT INTO reviews(id,workspace_id,target,opener,opener_id,agent,model,state,failure,verdict,posted,record) VALUES (1,'work','{"kind":"workspace"}','shoal',NULL,'claude',NULL,'finished',NULL,NULL,NULL,'{"created_at":1}');
+INSERT INTO reviews(id,workspace_id,target,opener,opener_id,agent,model,state,failure,verdict,posted,record) VALUES (2,'work','{"kind":"workspace"}','shoal',NULL,'claude',NULL,'finished',NULL,NULL,NULL,'{"created_at":1,"reviewer":"claude","head":"a1b2c3d","base":"f0e1d2c","started_at":2,"ended_at":3,"summary":"Two findings","session":"session-1"}');
+INSERT INTO reviews(id,workspace_id,target,opener,opener_id,agent,model,state,failure,verdict,posted,record) VALUES (3,'work','{"kind":"workspace"}','shoal',NULL,'claude',NULL,'cancelled',NULL,NULL,NULL,'{"created_at":1,"ended_at":3,"cancelled_by":"work"}');
+INSERT INTO reviews(id,workspace_id,target,opener,opener_id,agent,model,state,failure,verdict,posted,record) VALUES (4,'work','{"kind":"workspace"}','shoal',NULL,'claude',NULL,'queued',NULL,NULL,NULL,'{"created_at":1,"waits_for_recovery":true}');
 COMMIT;
-INSERT INTO reviews(workspace_id,target,opener,agent,state,created_at)
-    VALUES ('work','{"kind":"workspace"}','shoal','claude','finished',1);
-INSERT INTO reviews(workspace_id,target,opener,agent,reviewer,state,head,base,created_at,
-        started_at,ended_at,summary,session)
-    VALUES ('work','{"kind":"workspace"}','shoal','claude','claude','finished','a1b2c3d',
-        'f0e1d2c',1,2,3,'Two findings','session-1');
-INSERT INTO reviews(workspace_id,target,opener,agent,state,created_at,ended_at,cancelled_by)
-    VALUES ('work','{"kind":"workspace"}','shoal','claude','cancelled',1,3,'work');
-INSERT INTO reviews(workspace_id,target,opener,agent,state,created_at,waits_for_recovery)
-    VALUES ('work','{"kind":"workspace"}','shoal','claude','queued',1,1);

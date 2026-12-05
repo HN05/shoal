@@ -1,6 +1,6 @@
--- Rows as v0.21.0, the floor, wrote them: the message alone.
--- Rows that record their release came with migration 356.
-INSERT INTO hub_members(id,kind,name,public_key,joined_at) VALUES ('laptop','machine','laptop','key-laptop',1);
-INSERT INTO hub_spaces(space_id,member_id,summary,reported_at) VALUES ('space-0','laptop','{"id":"space-0","number":3,"name":"repo","lifetime":"lasting","seq":1}',1);
--- At core migration 356, which records the release:
-INSERT INTO hub_spaces(space_id,member_id,number,summary,reported_at) VALUES ('space-1','laptop',4,'{"release":"0.22.1","message":{"tell":{"told":{}}}}',2);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('laptop','machine','key-laptop',1,NULL,'auto','{"name":"laptop","joined_at":1}');
+INSERT INTO hub_spaces(space_id,member_id,summary,record) VALUES ('space-0','laptop','{"message":{"lifetime":"lasting","name":"repo","seq":1}}','{"number":3,"reported_at":1}');
+INSERT INTO hub_spaces(space_id,member_id,summary,record) VALUES ('space-1','laptop','{"release":"0.22.1","message":{"tell":{"told":{}}}}','{"number":4,"reported_at":2}');
+COMMIT;

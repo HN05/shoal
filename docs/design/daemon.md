@@ -572,11 +572,6 @@ them. A new database takes each schema's generated schema in one step,
 since SQLite checks the whole schema on every `ALTER TABLE`. A test checks
 that each generated schema is what its migrations make from the floor.
 
-A schema that moves out of core starts at its own version 1, which holds
-what core's migrations made of its tables. Core's migrations keep making
-them until the floor rises past them, and core lists them as handed over,
-so its own checks leave them out.
-
 A migration rewrites in Rust what SQL cannot, in the same transaction as its
 SQL: before it, to check or change the rows the SQL reads, or after it, to
 fill the columns and tables the SQL adds.
@@ -623,8 +618,9 @@ One floor release records the version of each schema. The store refuses,
 unchanged, a database below a schema's floor, naming the release to start
 once first. It refuses a database a newer release wrote the same way, or one
 that records a schema this release lacks. Raising the floor deletes each
-schema's migrations at or below its floor, replaces the fixture the tests
-start from, and rewrites each migration sample in the floor's shape.
+schema's migrations at or below its floor, replaces the fixture of each
+schema that the tests start from, and rewrites each migration sample in the
+floor's shape.
 [After an update](../reference/install.md#after-an-update) names the floor's
 release.
 

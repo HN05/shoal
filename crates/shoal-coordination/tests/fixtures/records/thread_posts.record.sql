@@ -1,16 +1,11 @@
--- Rows as v0.21.0, the floor, wrote them: each value in a column of its own.
--- Rows that record the place of their alert came with migration 350.
-INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
+-- Rows as v0.26.1, the floor, wrote them.
 BEGIN;
-INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
-    VALUES ('work','/work','worker','ready','abc','/admin');
-INSERT INTO spaces(id,kind,repository_id,name,number) VALUES ('work','workspace','repo','worker',3);
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work','/work','worker','ready','abc',NULL,'/admin',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work','repo',3,NULL,NULL,NULL,0,'{"name":"worker","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work','00000000-0000-0000-0000-000000000000');
+INSERT INTO threads(id,space_number,number) VALUES (1,3,1);
+INSERT INTO thread_states(id,space_id,opener,opener_id,holder_id,held,severity,review_id,outcome,resolved_by,resolved_at,outcome_details,record) VALUES (1,'work','space',NULL,'00000000-0000-0000-0000-000000000000',0,NULL,NULL,NULL,NULL,NULL,NULL,'{"kind":"question","name":"Which database?","created_at":1}');
+INSERT INTO thread_posts(id,thread_id,side,sender,sender_id,in_chat,forwards,alert_id,ui,answer,record) VALUES (1,1,NULL,'shoal',NULL,0,0,NULL,NULL,NULL,'{"created_at":1795721037,"text":"Postgres?"}');
+INSERT INTO thread_posts(id,thread_id,side,sender,sender_id,in_chat,forwards,alert_id,ui,answer,record) VALUES (2,1,'opener','space','work',0,1,5,NULL,NULL,'{"created_at":1795721037,"text":"Postgres?","sender_name":"worker","sender_number":3,"forwarded_to":"lead","forwarded_name":"lead","forwarded_number":2,"alert_seq":7}');
 COMMIT;
-INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener)
-    VALUES (1,'work',3,1,'question','Which database?',1,'space');
-INSERT INTO thread_posts(thread_id,created_at,sender,text)
-    VALUES (1,1795721037,'shoal','Postgres?');
--- At core migration 350, which records the place of a post's alert:
-INSERT INTO thread_posts(thread_id,created_at,side,sender,sender_id,sender_name,sender_number,
-        text,forwards,forwarded_to,forwarded_name,forwarded_number,alert_id,alert_seq)
-    VALUES (1,1795721037,'opener','space','work','worker',3,'Postgres?',1,'lead','lead',2,5,7);

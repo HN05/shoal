@@ -1,2 +1,0 @@
--- A joined machine's kept tree of the hub's spaces names each machine with
--- its number. The preparation rewrites the tree; the schema stays.

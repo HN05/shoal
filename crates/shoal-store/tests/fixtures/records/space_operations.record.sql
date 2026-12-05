@@ -1,107 +1,69 @@
--- Rows as migration 391, which made the table, wrote them: each operation
--- of a conversion in the state its record allows, a prepared one still
--- saying so, which migration 392 drops.
-INSERT INTO spaces(id,name)
-    VALUES ('space-0','space-0'),
-        ('space-1','space-1'),
-        ('space-2','space-2'),
-        ('space-3','space-3'),
-        ('space-4','space-4'),
-        ('space-5','space-5'),
-        ('space-6','space-6'),
-        ('space-7','space-7'),
-        ('space-8','space-8'),
-        ('space-9','space-9'),
-        ('space-10','space-10'),
-        ('space-11','space-11'),
-        ('space-12','space-12'),
-        ('space-13','space-13'),
-        ('space-14','space-14'),
-        ('space-15','space-15'),
-        ('space-16','space-16'),
-        ('space-17','space-17'),
-        ('space-18','space-18'),
-        ('space-19','space-19'),
-        ('space-20','space-20'),
-        ('space-21','space-21'),
-        ('space-22','space-22');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-0','to_workspace','prepared','{"carrying":{"model":{"effort":"high","model":"opus"},"taking":{"agent":"codex","mode":"worker","model":{"model":"gpt"},"narrowing":{"api_writes":"propose","issue_open":"gate","issue_other_repositories":"propose","notifications":"direct","push":"propose"},"note":"Carry on"}},"chat":{"id":"c","mode":"chat","narrowing":{"admin":"direct","api_writes":"deny","ci_approve":"direct","daemon":"propose","decide":"direct","issue_open":"propose","issue_other_repositories":"deny","limits":"deny","merge":"direct","notifications":"deny","pr_open":"gate","pr_review":"propose","push":"deny","triggers":"deny","any_space":"propose","user_holds":"propose"},"root_dir":"/home/user","scope_token":"token","space_completion":{"cause":"manual","error":"cleanup failed","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":true,"results":[{"id":3,"name":"report.md"}],"summary":"found it"}},"within_id":"w"},"execution":"e1","hook_failure":"the hook failed","mode":"worker","preparation":"op-0","prepared":true}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-1','to_workspace','creating','{"chat":{"id":"c","mode":"chat"},"execution":"e2","mode":"worker"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-2','to_chat','waiting','{"carrying":{"model":{"effort":"low"}},"chat":{"agent":"claude","execution":"e3","mode":"chat","narrowing":{"api_writes":"direct","issue_open":"direct","issue_other_repositories":"gate","push":"gate"},"origin":{"data":{"bin_dir":"/usr/bin"},"group":"session:01a1","host":"rex","instance":"2","nested":{"host":"zmx","nested":{"host":"herdr"},"place":"chat-1"},"owned":true,"place":"block:1"}},"held":true}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-3','to_chat','waiting','{"carrying":{"taking":{"agent":"claude","mode":"chat","model":{},"narrowing":{"issue_other_repositories":"direct","pr_open":"deny","push":"direct"}}},"chat":{"agent":"claude","execution":"e4","mode":"chat","narrowing":{},"origin":null}}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-4','to_agent','waiting','{"execution":"e5","held":true,"taking":{"agent":"codex","mode":"worker","model":{"effort":"low","model":"gpt"},"narrowing":{}}}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-5','to_agent','waiting','{"execution":"e6","taking":{"agent":"codex","mode":"worker","model":{},"narrowing":{"merge":"propose"}}}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-6','to_chat','waiting','{"chat":{"agent":"claude","execution":"e7","mode":"chat","narrowing":{},"origin":{"host":"tmux"}}}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-7','to_chat','waiting','{"chat":{"agent":"claude","execution":"e7","mode":"chat","narrowing":{},"origin":{"host":"terminal"}}}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-8','to_chat','waiting','{"chat":{"agent":"claude","execution":"e7","mode":"chat","narrowing":{},"origin":{"host":"zellij"}}}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-9','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"idle","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-10','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"issue","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-11','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"pr","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-12','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"completion","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-13','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"missing_directory","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-14','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"disk_space","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-15','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"merged","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-16','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"removed","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-17','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"parent","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-18','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"repository","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-19','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"parent_completion","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-20','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"start_failed","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-21','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"blocker","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-22','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"absorbed","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
--- The moves, as migration 432 writes them, follow the conversions.
-INSERT INTO spaces(id,name)
-    VALUES ('space-23','space-23'),
-        ('space-24','space-24'),
-        ('space-25','space-25'),
-        ('space-26','space-26'),
-        ('space-27','space-27'),
-        ('space-28','space-28'),
-        ('space-29','space-29');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-23','move','packing','{"carrying":"subtree","checkpoints":{"work":3},"destination":{"host":"far","kind":"ssh","resume":true,"shoal":"/opt/shoal/bin/shoal"},"saved_before":{"work":["run-1"]},"ticket":"ticket-0","unsaved":{"confirmed":{"children":["child"],"detached_head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","files":true,"files_restorable":true}}}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-24','move','packing','{"carrying":{"selected":["child","grandchild"]},"destination":{"kind":"machine","machine":"laptop","member":"machine-1","resume":false},"ticket":"ticket-1","unsaved":{"confirmed":{"detached_head":null,"files":false,"files_restorable":false}}}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-25','move','packing','{"after_turn":true,"carrying":"subtree","destination":{"kind":"held"},"held_until":1800000000,"ticket":"ticket-2","unsaved":"all"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-26','move','packing','{"carrying":"subtree","destination":{"kind":"file","path":"/backups/space.shoal"},"ticket":"ticket-3","unsaved":"all"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-27','move','packing','{"carrying":"subtree","destination":{"kind":"directory","path":"/backups"},"ticket":"ticket-4","unsaved":"all"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-28','move','packing','{"carrying":"subtree","destination":{"kind":"client","path":"/tmp/space.shoal"},"ticket":"ticket-5","unsaved":"all"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-29','move','packing','{"carrying":"subtree","destination":{"host":"user@near","kind":"ssh","resume":false},"ticket":"ticket-6","unsaved":"all"}');
--- The moves that wait for their agent's turn follow.
-INSERT INTO spaces(id,name)
-    VALUES ('space-30','space-30'),
-        ('space-31','space-31'),
-        ('space-32','space-32');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-30','move','waiting','{"order":{"check_only":true,"checkpoint":3,"consent":"any","destination":{"kind":"machine","machine":"laptop","resume":true},"keep":true,"recursive":true,"spaces":["work"]},"worker":"operation-1"}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-31','move','waiting','{"order":{"consent":{"answered":"Move chat planner to machine desk"},"destination":{"kind":"machine","machine":"desk","resume":false},"recursive":false,"spaces":["work"]}}');
-INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-32','move','waiting','{"order":{"destination":{"kind":"machine","machine":"desk","resume":true},"recursive":false,"spaces":["planner"]}}');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,1,NULL,NULL,NULL,0,'{"name":"space-0","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-1',NULL,2,NULL,NULL,NULL,0,'{"name":"space-1","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-2',NULL,3,NULL,NULL,NULL,0,'{"name":"space-2","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-3',NULL,4,NULL,NULL,NULL,0,'{"name":"space-3","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-4',NULL,5,NULL,NULL,NULL,0,'{"name":"space-4","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-5',NULL,6,NULL,NULL,NULL,0,'{"name":"space-5","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-6',NULL,7,NULL,NULL,NULL,0,'{"name":"space-6","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-7',NULL,8,NULL,NULL,NULL,0,'{"name":"space-7","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-8',NULL,9,NULL,NULL,NULL,0,'{"name":"space-8","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-9',NULL,10,NULL,NULL,NULL,0,'{"name":"space-9","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-10',NULL,11,NULL,NULL,NULL,0,'{"name":"space-10","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-11',NULL,12,NULL,NULL,NULL,0,'{"name":"space-11","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-12',NULL,13,NULL,NULL,NULL,0,'{"name":"space-12","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-13',NULL,14,NULL,NULL,NULL,0,'{"name":"space-13","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-14',NULL,15,NULL,NULL,NULL,0,'{"name":"space-14","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-15',NULL,16,NULL,NULL,NULL,0,'{"name":"space-15","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-16',NULL,17,NULL,NULL,NULL,0,'{"name":"space-16","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-17',NULL,18,NULL,NULL,NULL,0,'{"name":"space-17","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-18',NULL,19,NULL,NULL,NULL,0,'{"name":"space-18","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-19',NULL,20,NULL,NULL,NULL,0,'{"name":"space-19","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-20',NULL,21,NULL,NULL,NULL,0,'{"name":"space-20","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-21',NULL,22,NULL,NULL,NULL,0,'{"name":"space-21","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-22',NULL,23,NULL,NULL,NULL,0,'{"name":"space-22","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-23',NULL,24,NULL,NULL,NULL,0,'{"name":"space-23","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-24',NULL,25,NULL,NULL,NULL,0,'{"name":"space-24","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-25',NULL,26,NULL,NULL,NULL,0,'{"name":"space-25","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-26',NULL,27,NULL,NULL,NULL,0,'{"name":"space-26","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-27',NULL,28,NULL,NULL,NULL,0,'{"name":"space-27","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-28',NULL,29,NULL,NULL,NULL,0,'{"name":"space-28","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-29',NULL,30,NULL,NULL,NULL,0,'{"name":"space-29","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-30',NULL,31,NULL,NULL,NULL,0,'{"name":"space-30","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-31',NULL,32,NULL,NULL,NULL,0,'{"name":"space-31","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-32',NULL,33,NULL,NULL,NULL,0,'{"name":"space-32","created_at":0}',NULL);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (1,'space-0','to_workspace','prepared',NULL,'{"carrying":{"model":{"effort":"high","model":"opus"},"taking":{"agent":"codex","mode":"worker","model":{"model":"gpt"},"narrowing":{"api_writes":"propose","issue_open":"gate","issue_other_repositories":"propose","notifications":"direct","push":"propose"},"note":"Carry on"}},"chat":{"id":"c","mode":"chat","narrowing":{"admin":"direct","api_writes":"deny","ci_approve":"direct","control_any_space":"propose","daemon":"propose","decide":"direct","issue_open":"propose","issue_other_repositories":"deny","limits":"deny","merge":"direct","notifications":"deny","pr_open":"gate","pr_review":"propose","push":"deny","triggers":"deny","user_holds":"propose"},"root_dir":"/home/user","scope_token":"token","space_completion":{"cause":"manual","error":"cleanup failed","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":true,"results":[{"id":3,"name":"report.md"}],"summary":"found it"}},"within_id":"w"},"execution":"e1","hook_failure":"the hook failed","mode":"worker","preparation":"op-0"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (2,'space-1','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat"},"execution":"e2","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (3,'space-2','to_chat','waiting',NULL,'{"carrying":{"model":{"effort":"low"}},"chat":{"agent":"claude","execution":"e3","mode":"chat","narrowing":{"api_writes":"direct","issue_open":"direct","issue_other_repositories":"gate","push":"gate"},"origin":{"data":{"bin_dir":"/usr/bin"},"group":"session:01a1","host":"rex","instance":"2","nested":{"host":"zmx","nested":{"host":"herdr"},"place":"chat-1"},"owned":true,"place":"block:1"}},"held":true}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (4,'space-3','to_chat','waiting',NULL,'{"carrying":{"taking":{"agent":"claude","mode":"chat","model":{},"narrowing":{"issue_other_repositories":"direct","pr_open":"deny","push":"direct"}}},"chat":{"agent":"claude","execution":"e4","mode":"chat","narrowing":{},"origin":null}}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (5,'space-4','to_agent','waiting',NULL,'{"execution":"e5","held":true,"taking":{"agent":"codex","mode":"worker","model":{"effort":"low","model":"gpt"},"narrowing":{}}}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (6,'space-5','to_agent','waiting',NULL,'{"execution":"e6","taking":{"agent":"codex","mode":"worker","model":{},"narrowing":{"merge":"propose"}}}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (7,'space-6','to_chat','waiting',NULL,'{"chat":{"agent":"claude","execution":"e7","mode":"chat","narrowing":{},"origin":{"host":"tmux"}}}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (8,'space-7','to_chat','waiting',NULL,'{"chat":{"agent":"claude","execution":"e7","mode":"chat","narrowing":{},"origin":{"host":"terminal"}}}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (9,'space-8','to_chat','waiting',NULL,'{"chat":{"agent":"claude","execution":"e7","mode":"chat","narrowing":{},"origin":{"host":"zellij"}}}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (10,'space-9','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"idle","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (11,'space-10','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"issue","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (12,'space-11','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"pr","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (13,'space-12','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"completion","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (14,'space-13','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"missing_directory","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (15,'space-14','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"disk_space","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (16,'space-15','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"merged","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (17,'space-16','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"removed","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (18,'space-17','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"parent","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (19,'space-18','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"repository","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (20,'space-19','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"parent_completion","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (21,'space-20','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"start_failed","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (22,'space-21','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"blocker","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (23,'space-22','to_workspace','creating',NULL,'{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"absorbed","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (24,'space-23','move','packing',NULL,'{"carrying":"subtree","checkpoints":{"work":3},"destination":{"host":"far","kind":"ssh","resume":true,"shoal":"/opt/shoal/bin/shoal"},"saved_before":{"work":["run-1"]},"ticket":"ticket-0","unsaved":{"confirmed":{"children":["child"],"detached_head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","files":true,"files_restorable":true}}}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (25,'space-24','move','packing',NULL,'{"carrying":{"selected":["child","grandchild"]},"destination":{"kind":"machine","machine":"laptop","member":"machine-1","resume":false},"ticket":"ticket-1","unsaved":{"confirmed":{"detached_head":null,"files":false,"files_restorable":false}}}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (26,'space-25','move','packing',NULL,'{"after_turn":true,"carrying":"subtree","destination":{"kind":"held"},"held_until":1800000000,"ticket":"ticket-2","unsaved":"all"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (27,'space-26','move','packing',NULL,'{"carrying":"subtree","destination":{"kind":"file","path":"/backups/space.shoal"},"ticket":"ticket-3","unsaved":"all"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (28,'space-27','move','packing',NULL,'{"carrying":"subtree","destination":{"kind":"directory","path":"/backups"},"ticket":"ticket-4","unsaved":"all"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (29,'space-28','move','packing',NULL,'{"carrying":"subtree","destination":{"kind":"client","path":"/tmp/space.shoal"},"ticket":"ticket-5","unsaved":"all"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (30,'space-29','move','packing',NULL,'{"carrying":"subtree","destination":{"host":"user@near","kind":"ssh","resume":false},"ticket":"ticket-6","unsaved":"all"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (31,'space-30','move','waiting',NULL,'{"order":{"check_only":true,"checkpoint":3,"consent":"any","destination":{"kind":"machine","machine":"laptop","resume":true},"keep":true,"recursive":true,"spaces":["work"]},"worker":"operation-1"}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (32,'space-31','move','waiting',NULL,'{"order":{"consent":{"answered":"Move chat planner to machine desk"},"destination":{"kind":"machine","machine":"desk","resume":false},"recursive":false,"spaces":["work"]}}',1796480485);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (33,'space-32','move','waiting',NULL,'{"order":{"destination":{"kind":"machine","machine":"desk","resume":true},"recursive":false,"spaces":["planner"]}}',1796480485);
+COMMIT;

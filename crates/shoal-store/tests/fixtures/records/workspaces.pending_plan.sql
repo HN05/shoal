@@ -1,32 +1,25 @@
--- Rows as v0.21.0, the floor, wrote them: each plan's source holds its kind and the
--- checkpoint it names, which columns held until they moved back.
-INSERT INTO repositories(id,path,source,last_used)
-    VALUES ('repo','/repo','/repo',1);
-INSERT INTO spaces(id,kind,repository_id,name,number)
-    VALUES ('work-0','workspace','repo','work-0',1);
-INSERT INTO workspaces(id,path,branch,state,pending_plan)
-    VALUES ('work-0','/work/0','topic-0','preparing','{"git_profile":"work","mode":"worker","source":{"kind":"new","base":"main","files":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}');
-INSERT INTO spaces(id,kind,repository_id,name,number)
-    VALUES ('work-1','workspace','repo','work-1',2);
-INSERT INTO workspaces(id,path,branch,state,pending_plan)
-    VALUES ('work-1','/work/1','topic-1','preparing','{"source":{"kind":"existing","base":"main","branch":{"name":"topic","remote":"origin"}}}');
-INSERT INTO spaces(id,kind,repository_id,name,number)
-    VALUES ('work-2','workspace','repo','work-2',3);
-INSERT INTO workspaces(id,path,branch,state,pending_plan)
-    VALUES ('work-2','/work/2','topic-2','preparing','{"source":{"kind":"existing","branch":{"name":"topic","remote":null}}}');
-INSERT INTO spaces(id,kind,repository_id,name,number)
-    VALUES ('work-3','workspace','repo','work-3',4);
-INSERT INTO workspaces(id,path,branch,state,pending_plan)
-    VALUES ('work-3','/work/3','topic-3','preparing','{"source":{"kind":"commit","head":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}');
-INSERT INTO spaces(id,kind,repository_id,name,number)
-    VALUES ('work-4','workspace','repo','work-4',5);
-INSERT INTO workspaces(id,path,branch,state,pending_plan)
-    VALUES ('work-4','/work/4','topic-4','preparing','{"git_profile":"work","source":{"kind":"copy","workspace":"source","checkpoint":3}}');
-INSERT INTO spaces(id,kind,repository_id,name,number)
-    VALUES ('work-5','workspace','repo','work-5',6);
-INSERT INTO workspaces(id,path,branch,state,pending_plan)
-    VALUES ('work-5','/work/5','topic-5','preparing','{"mode":"chat","source":{"kind":"restore","checkpoint":2}}');
-INSERT INTO spaces(id,kind,repository_id,name,number)
-    VALUES ('work-6','workspace','repo','work-6',7);
-INSERT INTO workspaces(id,path,branch,state,pending_plan)
-    VALUES ('work-6','/work/6','topic-6','preparing','{"source":{"kind":"outside","path":"/elsewhere/topic"}}');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-0','/work/0','topic-0','preparing',NULL,NULL,NULL,0,NULL,NULL,NULL,0,'{"git_profile":"work","mode":"worker","source":{"base":"main","files":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","kind":"new"}}',NULL,'{}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-1','/work/1','topic-1','preparing',NULL,NULL,NULL,0,NULL,NULL,NULL,0,'{"source":{"base":"main","branch":{"name":"topic","remote":"origin"},"kind":"existing"}}',NULL,'{}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-2','/work/2','topic-2','preparing',NULL,NULL,NULL,0,NULL,NULL,NULL,0,'{"source":{"branch":{"name":"topic","remote":null},"kind":"existing"}}',NULL,'{}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-3','/work/3','topic-3','preparing',NULL,NULL,NULL,0,NULL,NULL,NULL,0,'{"source":{"head":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","kind":"commit"}}',NULL,'{}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-4','/work/4','topic-4','preparing',NULL,NULL,NULL,0,NULL,NULL,NULL,0,'{"git_profile":"work","source":{"workspace":"source","kind":"copy","checkpoint":3}}',NULL,'{}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-5','/work/5','topic-5','preparing',NULL,NULL,NULL,0,NULL,NULL,NULL,0,'{"mode":"chat","source":{"kind":"restore","checkpoint":2}}',NULL,'{}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-6','/work/6','topic-6','preparing',NULL,NULL,NULL,0,NULL,NULL,NULL,0,'{"source":{"path":"/elsewhere/topic","kind":"outside"}}',NULL,'{}');
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-0','repo',1,NULL,NULL,NULL,0,'{"name":"work-0","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-1','repo',2,NULL,NULL,NULL,0,'{"name":"work-1","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-2','repo',3,NULL,NULL,NULL,0,'{"name":"work-2","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-3','repo',4,NULL,NULL,NULL,0,'{"name":"work-3","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-4','repo',5,NULL,NULL,NULL,0,'{"name":"work-4","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-5','repo',6,NULL,NULL,NULL,0,'{"name":"work-5","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-6','repo',7,NULL,NULL,NULL,0,'{"name":"work-6","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work-0','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work-1','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work-2','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work-3','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work-4','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work-5','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work-6','00000000-0000-0000-0000-000000000000');
+COMMIT;

@@ -11,8 +11,8 @@ pub(crate) mod versions;
 pub use fields::{EACH, FieldChange, FieldEdit, LOG};
 
 /// The release whose state the migrations of every schema start from: the
-/// version it recorded of each is that schema's [`Floor`].
-pub const FLOOR_RELEASE: &str = "v0.21.0";
+/// version it recorded of each is that schema's [`Schema::floor`].
+pub const FLOOR_RELEASE: &str = "v0.26.1";
 
 /// The schemas a store keeps beside [`CORE`](crate::CORE), in the order
 /// they migrate after it.
@@ -61,13 +61,16 @@ pub struct Schema {
     /// The name `schema_versions` records its version under.
     pub name: &'static str,
     /// The directory of the crate that declares it, from the repository
-    /// root. Its `src/migrations/schema.sql` holds [`Self::generated`], and
-    /// its `tests/fixtures/records` the pins of the records its tables hold.
+    /// root. Its `src/migrations/schema.sql` holds [`Self::generated`], its
+    /// `tests/fixtures/schema_<FLOOR_RELEASE>.sql` the schema at the floor,
+    /// and its `tests/fixtures/records` the pins of the records its tables
+    /// hold.
     pub package: &'static str,
     /// The version this build writes: its last migration's, or its floor's
     /// when it has none.
     pub version: i64,
-    pub floor: Floor,
+    /// The version [`FLOOR_RELEASE`] recorded.
+    pub floor: i64,
     /// Its migrations in version order, each after [`Self::floor`].
     pub migrations: &'static [Migration],
     /// The migrations that rebuild a table others reference, which run on
@@ -79,46 +82,6 @@ pub struct Schema {
     /// applying each migration in turn takes a good part of a second on a
     /// busy machine.
     pub generated: &'static str,
-    /// The tables and views that its migrations make but other schemas
-    /// own, which they keep making until the floor rises past the
-    /// migrations.
-    pub handed_over: &'static [HandedOver],
-}
-
-/// The tables and views one schema owns that another's migrations make.
-pub struct HandedOver {
-    /// The name of the schema that owns them.
-    pub to: &'static str,
-    pub tables: &'static [&'static str],
-}
-
-impl Schema {
-    /// The schema that owns `table`, which this schema's migrations make
-    /// for it, or none when it hands `table` over to none.
-    pub fn handed_over_to(&self, table: &str) -> Option<&'static str> {
-        (self.handed_over.iter())
-            .find(|handed| handed.tables.contains(&table))
-            .map(|handed| handed.to)
-    }
-}
-
-/// The version of a schema that [`FLOOR_RELEASE`] recorded.
-pub enum Floor {
-    /// The release recorded this version.
-    At(i64),
-    /// The release kept the schema's tables in core, whose migrations make
-    /// what the schema's version 1 holds.
-    InCore,
-}
-
-impl Floor {
-    /// The schema's version at the floor, or once core holds its tables.
-    pub const fn version(&self) -> i64 {
-        match self {
-            Self::At(version) => *version,
-            Self::InCore => 1,
-        }
-    }
 }
 
 /// The version of the state that a build keeping `schemas` writes: the sum

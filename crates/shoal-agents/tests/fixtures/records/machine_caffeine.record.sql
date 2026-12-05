@@ -1,4 +1,9 @@
--- Rows as core migration 351, which created the table, wrote them.
-INSERT INTO machine_caffeine(id,since,level) VALUES (1,1795721037,'on');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO machine_caffeine(id,level,record) VALUES (1,'on','{"since":1795721037}');
+COMMIT;
 -- In another database:
-INSERT INTO machine_caffeine(id,since,level,until) VALUES (1,1795721037,'finish',1795724637);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO machine_caffeine(id,level,record) VALUES (1,'finish','{"since":1795721037,"until":1795724637}');
+COMMIT;

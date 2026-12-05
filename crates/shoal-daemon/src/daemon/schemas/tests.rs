@@ -63,8 +63,7 @@ fn a_migration_writes_only_its_own_schema_s_tables() -> Result<()> {
     for written in writes::by_migration(&all())? {
         for table in &written.tables {
             let owner = owners.get(table).copied();
-            let handed = written.schema == CORE.name && CORE.handed_over_to(table).is_some();
-            if owner.is_some_and(|owner| owner != written.schema) && !handed {
+            if owner.is_some_and(|owner| owner != written.schema) {
                 foreign.push(format!(
                     "{} migration {} writes {table} of the {} schema",
                     written.schema,

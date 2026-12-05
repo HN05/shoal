@@ -1,9 +1,9 @@
--- Rows as v0.21.0, the floor, wrote them.
-INSERT INTO spaces(id,kind,name) VALUES ('chat-0','chat','chat-0'),('chat-1','chat','chat-1');
-INSERT INTO failed_launches(id,space_id,name,agent,issue_title,plan,env,created_at,mode,
-        scope_space_id,error,failed_at)
-    VALUES ('failed-0','chat-0','fix-login','claude','Fix the login','{"launch":{"issue":{"url":"https://forge.example/team/repo/issues/7","title":"Fix the login","labels":[]},"agent":"claude"}}','{}',1795721037,
-        'worker','coordinator','setup failed',1795721040);
-INSERT INTO failed_launches(id,space_id,name,agent,plan,env,created_at,error,failed_at)
-    VALUES ('failed-1','chat-1','fix-login','claude','{"launch":{"agent":"claude"}}','{}',
-        1795721037,'setup failed',1795721040);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('chat-0',NULL,1,NULL,NULL,NULL,0,'{"name":"chat-0","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('chat-1',NULL,2,NULL,NULL,NULL,0,'{"name":"chat-1","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('chat-0','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('chat-1','00000000-0000-0000-0000-000000000000');
+INSERT INTO failed_launches(id,space_id,repository_id,issue_labels,plan,env,narrowing,priority,source,record) VALUES ('failed-0','chat-0',NULL,'[]','{"launch":{"issue":"https://forge.example/team/repo/issues/7"}}','{}',NULL,NULL,NULL,'{"name":"fix-login","agent":"claude","created_at":1795721037,"mode":"worker","issue_title":"Fix the login","scope":"coordinator","error":"setup failed","failed_at":1795721040}');
+INSERT INTO failed_launches(id,space_id,repository_id,issue_labels,plan,env,narrowing,priority,source,record) VALUES ('failed-1','chat-1',NULL,NULL,'{"launch":{}}','{}',NULL,NULL,NULL,'{"name":"fix-login","agent":"claude","created_at":1795721037,"error":"setup failed","failed_at":1795721040}');
+COMMIT;

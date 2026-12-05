@@ -1,2 +1,0 @@
--- The any_space permission is control_any_space, which the migration's field
--- step renames in the records before this.

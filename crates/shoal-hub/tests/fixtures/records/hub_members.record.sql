@@ -1,8 +1,6 @@
--- Rows as v0.21.0, the floor, wrote them: the member's fields in columns.
-INSERT INTO hub_members(id,kind,name,public_key,joined_at) VALUES ('laptop','machine','laptop','key-laptop',1);
-INSERT INTO hub_members(id,kind,name,public_key,joined_at,version,last_seen,revoked_at,present_since,drop_alerted,asleep_at) VALUES ('desk','machine','desk','key-desk',2,'0.21.0',3,4,5,6,7);
--- At core migration 358, which keeps how long a machine waits for its takeover:
-UPDATE hub_members SET takeover_after_minutes=30 WHERE id='desk';
--- At hub migration 20, as this machine's daemon run registered its link
--- while it handed its spaces over:
-INSERT INTO hub_members(id,kind,public_key,record) VALUES ('server','machine','key-server','{"name":"server","joined_at":8,"link":{"token":8,"run":"run"},"leaving":true}');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('laptop','machine','key-laptop',1,NULL,'auto','{"name":"laptop","joined_at":1}');
+INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('desk','machine','key-desk',NULL,NULL,'auto','{"name":"desk","joined_at":2,"version":"0.21.0","last_seen":3,"revoked_at":4,"present_since":5,"drop_alerted":6,"dark_at":7,"takeover_after_minutes":30}');
+INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('server','machine','key-server',NULL,NULL,'auto','{"name":"server","joined_at":8,"link":{"token":8,"run":"run"},"leaving":true}');
+COMMIT;

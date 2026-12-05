@@ -1,8 +1,9 @@
--- Rows as v0.21.0, the floor, wrote them:
--- labels in the shape they have now.
-INSERT INTO spaces(id,kind,name) VALUES ('chat-0','chat','chat-0');
-INSERT INTO spaces(id,kind,name) VALUES ('chat-1','chat','chat-1');
-INSERT INTO failed_launches(id,space_id,name,agent,plan,env,created_at,error,failed_at,issue_labels)
-    VALUES ('failed-0','chat-0','failed-0','claude','{"launch":{"agent":"claude"}}','{}',0,'the agent did not start',0,'["bug","area/daemon"]');
-INSERT INTO failed_launches(id,space_id,name,agent,plan,env,created_at,error,failed_at,issue_labels)
-    VALUES ('failed-1','chat-1','failed-1','claude','{"launch":{"agent":"claude"}}','{}',1,'the agent did not start',1,'[]');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('chat-0',NULL,1,NULL,NULL,NULL,0,'{"name":"chat-0","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('chat-1',NULL,2,NULL,NULL,NULL,0,'{"name":"chat-1","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('chat-0','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('chat-1','00000000-0000-0000-0000-000000000000');
+INSERT INTO failed_launches(id,space_id,repository_id,issue_labels,plan,env,narrowing,priority,source,record) VALUES ('failed-0','chat-0',NULL,'["bug","area/daemon"]','{"launch":{}}','{}',NULL,NULL,NULL,'{"name":"failed-0","agent":"claude","created_at":0,"error":"the agent did not start","failed_at":0}');
+INSERT INTO failed_launches(id,space_id,repository_id,issue_labels,plan,env,narrowing,priority,source,record) VALUES ('failed-1','chat-1',NULL,'[]','{"launch":{}}','{}',NULL,NULL,NULL,'{"name":"failed-1","agent":"claude","created_at":1,"error":"the agent did not start","failed_at":1}');
+COMMIT;

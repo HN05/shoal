@@ -1,4 +1,4 @@
--- Rows as v0.21.0, the floor, wrote them: the content type, revision and
--- time in columns.
-INSERT INTO app_entries(app,scope,device,key,content_type,bytes,revision,updated_at)
-    VALUES ('quay','shared','','layout/main','application/json',X'7B7D',7,1795721037);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO app_entries(app,scope,device,key,bytes,record) VALUES ('quay','shared','','layout/main',X'7B7D','{"content_type":"application/json","revision":7,"updated_at":1795721037}');
+COMMIT;

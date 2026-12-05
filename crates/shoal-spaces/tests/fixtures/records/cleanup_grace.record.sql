@@ -1,4 +1,6 @@
--- Rows as v0.21.0, the floor, wrote them: the record's value in a column
--- of its own.
-INSERT INTO spaces(id,kind,name) VALUES ('space-0','chat','space-0');
-INSERT INTO cleanup_grace(space_id,cleanup_at,claimed) VALUES ('space-0',1,1);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,1,NULL,NULL,NULL,0,'{"name":"space-0","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-0','00000000-0000-0000-0000-000000000000');
+INSERT INTO cleanup_grace(space_id,claimed,record) VALUES ('space-0',1,'{"cleanup_at":1}');
+COMMIT;

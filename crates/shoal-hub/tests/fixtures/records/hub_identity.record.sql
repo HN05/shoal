@@ -1,3 +1,4 @@
--- Rows as v0.21.0, the floor, wrote them: the key pair's bytes in a
--- column.
-INSERT INTO hub_identity(id,private_key) VALUES (1,x'305102');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO hub_identity(id,record) VALUES (1,'{"key":"305102"}');
+COMMIT;

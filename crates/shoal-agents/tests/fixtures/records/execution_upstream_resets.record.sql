@@ -1,4 +1,7 @@
--- Rows as v0.21.0, the floor, wrote them.
-INSERT INTO spaces(id,kind,name) VALUES ('space-0','chat','space-0');
-INSERT INTO executions(id,space_id,state) VALUES ('agent','space-0','running');
-INSERT INTO execution_upstream_resets(execution_id,resets_at) VALUES ('agent',1795721037);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,1,NULL,NULL,NULL,0,'{"name":"space-0","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-0','00000000-0000-0000-0000-000000000000');
+INSERT INTO executions(id,space_id,state,record) VALUES ('agent','space-0','running','{}');
+INSERT INTO execution_upstream_resets(execution_id,record) VALUES ('agent','{"resets_at":1795721037}');
+COMMIT;

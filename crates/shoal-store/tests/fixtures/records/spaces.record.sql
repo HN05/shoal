@@ -1,4 +1,7 @@
--- Rows as v0.21.0, the floor, wrote them: the record's values in columns
--- of their own. Space 0 stands for the user, whose row the migrations make.
-INSERT INTO spaces(id,kind,name,mode,created_at) VALUES ('space-0','chat','Fix login','worker',1);
-INSERT INTO spaces(id,kind,name,created_at) VALUES ('space-1','chat','space-1',2);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,1,NULL,NULL,NULL,0,'{"name":"Fix login","mode":"worker","created_at":1}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-1',NULL,2,NULL,NULL,NULL,0,'{"name":"space-1","created_at":2}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-0','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-1','00000000-0000-0000-0000-000000000000');
+COMMIT;

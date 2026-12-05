@@ -1,3 +1,5 @@
--- Rows as v0.21.0, the floor, wrote them: the state's times in columns.
-INSERT INTO trigger_states(scope,name,paused,created_at,counted_from,last_fired_at) VALUES ('global','nightly',0,1700000000,1700000600,1700000300);
-INSERT INTO trigger_states(scope,name,paused,created_at,counted_from) VALUES ('global','weekly',1,1700000000,1700000000);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO trigger_states(scope,name,paused,record) VALUES ('global','nightly',0,'{"created_at":1700000000,"counted_from":1700000600,"last_fired_at":1700000300}');
+INSERT INTO trigger_states(scope,name,paused,record) VALUES ('global','weekly',1,'{"created_at":1700000000,"counted_from":1700000000,"last_fired_at":null}');
+COMMIT;

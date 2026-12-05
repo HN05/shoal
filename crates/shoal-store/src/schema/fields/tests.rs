@@ -3,7 +3,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::{EACH, FieldEdit};
-use crate::schema::{Floor, Schema, Step, migrate, versions};
+use crate::schema::{Schema, Step, migrate, versions};
 
 const EDITS: &[FieldEdit] = &[
     FieldEdit::rename("notes", "record", &["source", "url"], "link"),
@@ -17,7 +17,7 @@ static FIELDED: Schema = Schema {
     name: "fielded",
     package: "crates/shoal-store",
     version: 2,
-    floor: Floor::At(1),
+    floor: 1,
     migrations: &[(
         2,
         "-- The step edits the records.",
@@ -25,7 +25,6 @@ static FIELDED: Schema = Schema {
     )],
     rebuilds: &[],
     generated: "",
-    handed_over: &[],
 };
 
 /// A database at [`FIELDED`]'s first version that holds `records`, keyed by
@@ -33,7 +32,8 @@ static FIELDED: Schema = Schema {
 fn at_first_version(records: &[Value]) -> Result<Connection> {
     let db = Connection::open_in_memory()?;
     db.execute_batch(
-        "CREATE TABLE notes (
+        "CREATE TABLE schema_versions (name TEXT PRIMARY KEY, version INTEGER NOT NULL);
+        CREATE TABLE notes (
             id INTEGER PRIMARY KEY,
             record TEXT NOT NULL CHECK (json_valid(record))
         ) WITHOUT ROWID;

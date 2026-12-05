@@ -1,9 +1,8 @@
--- Rows as v0.21.0, the floor, wrote them: a link without a record, which
--- the migration that added the column gives an empty one.
-INSERT INTO spaces(id,kind,name) VALUES ('space-0','chat','space-0');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,1,NULL,NULL,NULL,0,'{"name":"space-0","created_at":0}',NULL);
 INSERT INTO space_parents(space_id,parent_id) VALUES ('space-0','parent');
--- Rows as migration 440, which added the column, wrote them: the shape
--- they keep.
+COMMIT;
 -- At core migration 440
 INSERT INTO spaces(id,record) VALUES ('space-1','{"name":"space-1","created_at":0}');
 INSERT INTO space_parents(space_id,parent_id,record)

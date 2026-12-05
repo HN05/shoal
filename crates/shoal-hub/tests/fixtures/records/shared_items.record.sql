@@ -1,3 +1,4 @@
--- Rows as v0.21.0, the floor, wrote them: the hub's key and the revision
--- in columns.
-INSERT INTO shared_items(kind,key,hub_key,value,revision) VALUES ('file','notes.md','AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA','"text"',4);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO shared_items(kind,key,value,record) VALUES ('file','notes.md','"text"','{"hub_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","revision":4}');
+COMMIT;

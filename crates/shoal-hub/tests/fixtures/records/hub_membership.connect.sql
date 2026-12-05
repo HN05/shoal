@@ -1,3 +1,4 @@
--- Rows as v0.21.0, the floor, wrote them:
--- commands in the shape they have now.
-INSERT INTO hub_membership(id,member_id,name,private_key,hub_key,connect,joined_at) VALUES (1,'desk','desk',x'00','hub-key','["ssh","hub","shoal","hub","relay"]',1);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO hub_membership(id,url,connect,revoked,record) VALUES (1,NULL,'["ssh","hub","shoal","hub","relay"]',0,'{"member":"desk","number":0,"name":"desk","joined_at":1,"key":"00","hub_key":"hub-key","name_link":null,"name_revision":0}');
+COMMIT;

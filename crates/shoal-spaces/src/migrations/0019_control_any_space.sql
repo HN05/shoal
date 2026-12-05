@@ -1,2 +1,0 @@
--- The any_space permission is control_any_space, which the migration's field
--- step renames in a waiting preparation's steps before this.

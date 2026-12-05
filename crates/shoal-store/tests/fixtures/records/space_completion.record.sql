@@ -1,46 +1,48 @@
--- Rows as v0.21.0, the floor, wrote them: each record also holds its
--- cleanup error, which a column held until it moved back.
-INSERT INTO spaces(id,kind,name) VALUES ('space-0','chat','space-0'),('space-1','chat','space-1');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-0','{"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","cleanup":true,"integrated":false,"results":[{"id":3,"name":"report.md"}],"summary":"found it","error":"cleanup failed"}','manual');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-1','{"head":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","cleanup":false,"integrated":true,"error":null}','pr');
-INSERT INTO spaces(id,kind,name) VALUES ('space-2','chat','space-2');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-2','{"head":"cccccccccccccccccccccccccccccccccccccccc","cleanup":false,"integrated":false}','idle');
-INSERT INTO spaces(id,kind,name) VALUES ('space-3','chat','space-3');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-3','{"head":"cccccccccccccccccccccccccccccccccccccccc","cleanup":false,"integrated":false}','issue');
-INSERT INTO spaces(id,kind,name) VALUES ('space-4','chat','space-4');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-4','{"head":"cccccccccccccccccccccccccccccccccccccccc","cleanup":false,"integrated":false}','completion');
-INSERT INTO spaces(id,kind,name) VALUES ('space-5','chat','space-5');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-5','{"head":"cccccccccccccccccccccccccccccccccccccccc","cleanup":false,"integrated":false}','missing_directory');
-INSERT INTO spaces(id,kind,name) VALUES ('space-6','chat','space-6');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-6','{"head":"cccccccccccccccccccccccccccccccccccccccc","cleanup":false,"integrated":false}','disk_space');
-INSERT INTO spaces(id,kind,name) VALUES ('space-7','chat','space-7');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-7','{"head":"cccccccccccccccccccccccccccccccccccccccc","cleanup":false,"integrated":false}','merged');
-INSERT INTO spaces(id,kind,name) VALUES ('space-8','chat','space-8');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-8','{"head":"cccccccccccccccccccccccccccccccccccccccc","cleanup":false,"integrated":false}','removed');
-INSERT INTO spaces(id,kind,name) VALUES ('space-9','chat','space-9');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-9','{"head":"cccccccccccccccccccccccccccccccccccccccc","cleanup":false,"integrated":false}','parent');
-INSERT INTO spaces(id,kind,name) VALUES ('space-10','chat','space-10');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-10','{"head":"cccccccccccccccccccccccccccccccccccccccc","cleanup":false,"integrated":false}','repository');
-INSERT INTO spaces(id,kind,name) VALUES ('space-11','chat','space-11');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-11','{"head":"cccccccccccccccccccccccccccccccccccccccc","cleanup":false,"integrated":false}','parent_completion');
-INSERT INTO spaces(id,kind,name) VALUES ('space-12','chat','space-12');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-12','{"head":"cccccccccccccccccccccccccccccccccccccccc","cleanup":false,"integrated":false}','start_failed');
-INSERT INTO spaces(id,kind,name) VALUES ('space-13','chat','space-13');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-13','{"head":"cccccccccccccccccccccccccccccccccccccccc","cleanup":false,"integrated":false}','blocker');
-INSERT INTO spaces(id,kind,name) VALUES ('space-14','chat','space-14');
-INSERT INTO space_completion(space_id,record,cause)
-    VALUES ('space-14','{"head":"cccccccccccccccccccccccccccccccccccccccc","cleanup":false,"integrated":false}','absorbed');
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,1,NULL,NULL,NULL,0,'{"name":"space-0","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-1',NULL,2,NULL,NULL,NULL,0,'{"name":"space-1","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-2',NULL,3,NULL,NULL,NULL,0,'{"name":"space-2","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-3',NULL,4,NULL,NULL,NULL,0,'{"name":"space-3","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-4',NULL,5,NULL,NULL,NULL,0,'{"name":"space-4","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-5',NULL,6,NULL,NULL,NULL,0,'{"name":"space-5","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-6',NULL,7,NULL,NULL,NULL,0,'{"name":"space-6","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-7',NULL,8,NULL,NULL,NULL,0,'{"name":"space-7","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-8',NULL,9,NULL,NULL,NULL,0,'{"name":"space-8","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-9',NULL,10,NULL,NULL,NULL,0,'{"name":"space-9","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-10',NULL,11,NULL,NULL,NULL,0,'{"name":"space-10","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-11',NULL,12,NULL,NULL,NULL,0,'{"name":"space-11","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-12',NULL,13,NULL,NULL,NULL,0,'{"name":"space-12","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-13',NULL,14,NULL,NULL,NULL,0,'{"name":"space-13","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-14',NULL,15,NULL,NULL,NULL,0,'{"name":"space-14","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-0','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-1','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-10','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-11','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-12','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-13','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-14','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-2','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-3','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-4','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-5','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-6','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-7','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-8','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-9','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_completion(space_id,record) VALUES ('space-0','{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false,"results":[{"id":3,"name":"report.md"}],"summary":"found it","cause":"manual","error":"cleanup failed"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-1','{"cleanup":false,"head":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","integrated":true,"cause":"pr"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-2','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"idle"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-3','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"issue"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-4','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"completion"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-5','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"missing_directory"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-6','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"disk_space"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-7','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"merged"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-8','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"removed"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-9','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"parent"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-10','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"repository"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-11','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"parent_completion"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-12','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"start_failed"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-13','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"blocker"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-14','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"absorbed"}');
+COMMIT;

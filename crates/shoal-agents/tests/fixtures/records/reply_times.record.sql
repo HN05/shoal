@@ -1,3 +1,6 @@
--- Rows as v0.21.0, the floor, wrote them.
-INSERT INTO spaces(id,kind,name) VALUES ('space-0','chat','space-0');
-INSERT INTO reply_times(space_id,seconds) VALUES ('space-0',90);
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,1,NULL,NULL,NULL,0,'{"name":"space-0","created_at":0}',NULL);
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-0','00000000-0000-0000-0000-000000000000');
+INSERT INTO reply_times(id,space_id,record) VALUES (1,'space-0','{"seconds":90}');
+COMMIT;

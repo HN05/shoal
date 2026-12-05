@@ -1,3 +1,0 @@
--- A protection stop and a restore Shoal queued on its own name the agent's
--- cause as a typed value, with whether it stopped between turns, instead
--- of the text of why and what wakes it. The preparation rewrites them.

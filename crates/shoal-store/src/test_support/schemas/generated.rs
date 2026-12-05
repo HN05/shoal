@@ -1,12 +1,10 @@
 //! The check that a schema's generated schema is what its migrations make,
 //! which also writes it anew.
-use std::collections::BTreeSet;
-
 use anyhow::{Context, Result, ensure};
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
-use super::{at_floor, checked, created, objects, package_dir};
+use super::{at_floor, checked, created, floor_of, objects, package_dir};
 use crate::CORE;
 use crate::schema::{Schema, migrate::migrate};
 
@@ -24,24 +22,20 @@ const VERSIONS: &str = "schema_versions";
 pub fn check(schema: &'static Schema) -> Result<()> {
     let last = schema.migrations.last().map(|(version, ..)| *version);
     ensure!(
-        schema.version == last.unwrap_or(schema.floor.version()),
+        schema.version == last.unwrap_or(schema.floor),
         "the {} schema's version is {}, not its last migration's",
         schema.name,
         schema.version
     );
     let schemas = checked(schema);
-    let mut migrated = at_floor()?;
+    let mut migrated = at_floor(schema)?;
     migrate(&mut migrated, &schemas)?;
     if std::env::var_os(WRITE_SCHEMA).is_some() {
         write(schema, &migrated)?;
     }
     let created = created(&schemas)?;
-    // Core's migrations still make the tables it handed over, which only
-    // the schema that owns them now compares.
-    let made = objects(&created)?;
-    let compared = |table: &str| made.contains(table) || CORE.handed_over_to(table).is_none();
     ensure!(
-        contents(&created, compared)? == contents(&migrated, compared)?,
+        contents(&created, |_| true)? == contents(&migrated, |_| true)?,
         "the generated {} schema is not what its migrations make; write it anew with {}",
         schema.name,
         command(schema)
@@ -50,16 +44,14 @@ pub fn check(schema: &'static Schema) -> Result<()> {
 }
 
 /// Check that a new database with `schemas`, which start with core, takes
-/// all that their migrations make from the floor, the tables core handed
-/// over included.
+/// all that their migrations make from the floor together.
 pub fn check_together(schemas: &[&'static Schema]) -> Result<()> {
-    let mut migrated = at_floor()?;
+    let mut migrated = floor_of(schemas)?;
     migrate(&mut migrated, schemas)?;
     let created = created(schemas)?;
     ensure!(
         contents(&created, |_| true)? == contents(&migrated, |_| true)?,
-        "a new database with every schema differs from one their migrations make: \
-         a table core handed over needs the schema that owns it"
+        "a new database with every schema differs from one their migrations make"
     );
     Ok(())
 }
@@ -73,23 +65,12 @@ fn command(schema: &Schema) -> String {
 /// Write the generated schema of `schema` from `migrated`, which took the
 /// migrations from the floor.
 fn write(schema: &'static Schema, migrated: &Connection) -> Result<()> {
-    let mut core_only = at_floor()?;
+    let mut core_only = at_floor(&CORE)?;
     migrate(&mut core_only, &[&CORE])?;
-    let core: BTreeSet<_> = (objects(&core_only)?.into_iter())
-        .filter(|table| CORE.handed_over_to(table).is_none())
-        .collect();
+    let core = objects(&core_only)?;
     let is_core = schema.name == CORE.name;
-    // Core's migrations make the tables of every schema it handed them to,
-    // and `schema` owns only its own.
-    let owns = |table: &str| match is_core {
-        true => core.contains(table),
-        false => {
-            !core.contains(table)
-                && CORE
-                    .handed_over_to(table)
-                    .is_none_or(|to| to == schema.name)
-        }
-    };
+    // `migrated` holds core's tables beside those of `schema`.
+    let owns = |table: &str| core.contains(table) == is_core;
     let path = package_dir(schema)?.join("src/migrations/schema.sql");
     std::fs::write(&path, schema_of(schema, migrated, owns)?)
         .with_context(|| format!("write {}", path.display()))
