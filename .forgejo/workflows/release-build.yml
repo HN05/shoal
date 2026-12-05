@@ -50,12 +50,17 @@ jobs:
     runs-on: macos
     steps:
       - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
         run: |
+          # Without a named remote and cleaned, should the host keep the
+          # directory from an earlier job.
           git init -q .
-          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
-          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:${{ github.token }}' | base64 | tr -d '\n')" \
-            fetch -q --depth 1 origin "${{ github.sha }}"
-          git checkout -q FETCH_HEAD
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          git -c http.extraheader="$auth" fetch -q --depth 1 \
+            "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q -f FETCH_HEAD
+          git clean -fdxq
 
       - name: Build (holding a target directory slot)
         shell: bash

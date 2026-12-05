@@ -21,6 +21,13 @@ these jobs:
   workflow, and the binary's tests when it touches the binary, the
   dependencies or the workflow.
 
+`ci.yml`'s `macos` job builds the workspace for macOS on the [Mac
+runner](#the-mac-runner) and runs the tests of the packages with macOS code,
+which `scripts/macos_packages.py` names. A PR runs those its change can
+affect, and skips the job's steps when it affects none. The release waits for
+the job's status on `main` too, so a macOS build or link failure shows before
+a release does.
+
 `ci.yml`'s `spec (quint)` job is not required. It checks the Quint specs, as
 [space states](design/states.md#the-spec) describes, on the Docker runner,
 whose image carries Bun and Quint. A PR checks the specs it changes and those

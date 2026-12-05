@@ -62,7 +62,8 @@ def bump(manifest, lock, requested, occupied):
 # The commit statuses of main's required checks, named as ci.yml's jobs post them.
 REQUIRED_CHECKS = ("ci / rust (fmt, clippy, test) (push)",
                    "ci / scripts (checks, script tests) (push)",
-                   "ci / crates (each crate alone on musl, musl tests) (push)")
+                   "ci / crates (each crate alone on musl, musl tests) (push)",
+                   "ci / macos (build, tests of macOS code) (push)")
 # Release version commits start with this subject, and ci.yml runs no checks on them.
 VERSION_COMMIT = "chore: prepare release v"
 CI_POLL_SECONDS = 30
