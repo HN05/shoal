@@ -50,6 +50,12 @@ fn unsent() -> Unsent {
     Unsent::new(PR.to_owned(), whole(), Instant::now())
 }
 
+fn failed() -> ReadOutcome {
+    ReadOutcome::Failed {
+        errors: BTreeMap::from([("pull request".to_owned(), "HTTP 502".to_owned())]),
+    }
+}
+
 const PR: &str = "https://forge.example/o/r/pulls/1";
 
 #[test]
@@ -94,7 +100,7 @@ fn a_whole_read_clears_the_failures_before_it_and_the_wait_for_it() {
         at(0),
     );
     shared.item(&follow(PR, 30), at(0));
-    let failed = read(PR, RELEASE, ReadOutcome::Failed);
+    let failed = read(PR, RELEASE, failed());
     shared.take(
         PollNews::Read {
             machine: machine("b"),
@@ -104,11 +110,22 @@ fn a_whole_read_clears_the_failures_before_it_and_the_wait_for_it() {
     );
     let item = shared.item(&follow(PR, 30), at(2)).unwrap();
     assert_eq!(item.reads.failed, BTreeSet::from([machine("b")]));
+    let failure = item.reads.failure.map(|failure| failure.errors);
+    assert_eq!(
+        failure,
+        Some(BTreeMap::from([(
+            "pull request".to_owned(),
+            "HTTP 502".to_owned()
+        )]))
+    );
     assert_eq!(item.wanted_since, at(0));
 
     shared.share(unsent(), at(3));
     let item = shared.item(&follow(PR, 30), at(4)).unwrap();
-    assert!(item.reads.failed.is_empty(), "{item:?}");
+    assert!(
+        item.reads.failed.is_empty() && item.reads.failure.is_none(),
+        "{item:?}"
+    );
     let latest = item.reads.latest.unwrap();
     assert_eq!((latest.machine, latest.received_at), (machine("a"), at(3)));
 }
@@ -146,7 +163,7 @@ fn a_read_that_began_before_the_latest_whole_read_is_ignored() {
     };
     shared.take(aged(0, whole()), at(10));
     shared.take(aged(3_000, whole()), at(11));
-    shared.take(aged(3_000, ReadOutcome::Failed), at(11));
+    shared.take(aged(3_000, failed()), at(11));
     let item = shared.item(&follow(PR, 30), at(11)).unwrap();
     assert!(item.reads.failed.is_empty(), "{item:?}");
     let latest = item.reads.latest.unwrap();

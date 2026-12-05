@@ -3,7 +3,7 @@
 //! [shared polls](../../../../docs/design/links.md#shared-polls) describes.
 use std::collections::BTreeSet;
 
-use shoal_daemon_base::shared_polls::{ItemShare, Latest};
+use shoal_daemon_base::shared_polls::{Failure, ItemShare, Latest};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::time::UnixTime;
 
@@ -14,7 +14,10 @@ pub enum Turn {
     Read,
     /// It takes the item's latest whole read, its own or another machine's.
     Take(Latest),
-    /// Another machine reads it, and no whole read came yet.
+    /// It takes the failure a read met since the latest whole read, which
+    /// it reports as its own lookup's while the next poller takes over.
+    TakeFailure(Failure),
+    /// Another machine reads it, and no read came yet.
     Wait,
 }
 
@@ -42,10 +45,13 @@ pub fn turn(item: &ItemShare, now: UnixTime) -> Turn {
     let rank = ranked.iter().position(|poller| **poller == item.own);
     let early = item.interval / 2;
     let due = rank.is_some_and(|rank| now + early >= base + item.interval * rank as u32);
-    match (&item.reads.latest, due) {
-        (_, true) => Turn::Read,
-        (Some(latest), false) => Turn::Take(latest.clone()),
-        (None, false) => Turn::Wait,
+    if due {
+        return Turn::Read;
+    }
+    match (&item.reads.failure, &item.reads.latest) {
+        (Some(failure), _) => Turn::TakeFailure(failure.clone()),
+        (None, Some(latest)) => Turn::Take(latest.clone()),
+        (None, None) => Turn::Wait,
     }
 }
 

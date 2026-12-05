@@ -54,9 +54,10 @@ impl Links {
     }
 
     /// What a background poll at `now` does about `lookups`: it reads those
-    /// whose turn is this machine's, and takes the latest whole read of the
-    /// others. It leaves out an item another machine reads that no read of
-    /// came yet.
+    /// whose turn is this machine's, and takes the latest read of the
+    /// others: the failure a read met since the latest whole read, or else
+    /// that whole read. It leaves out an item another machine reads that no
+    /// read of came yet.
     pub fn take_turns(&self, lookups: Vec<Lookup>, now: UnixTime) -> Turns {
         let mut turns = Turns::default();
         for lookup in lookups {
@@ -71,6 +72,12 @@ impl Links {
                     }
                     None => turns.read.push(lookup),
                 },
+                Some(Turn::TakeFailure(failure)) => {
+                    let url = lookup.item.to_string();
+                    let snapshot = Snapshot::failed_elsewhere(lookup.item.kind(), failure.errors);
+                    turns.began.insert(url.clone(), failure.read_at);
+                    turns.taken.push((url, snapshot));
+                }
                 Some(Turn::Wait) => {}
             }
         }
@@ -122,8 +129,8 @@ pub fn follow(item: &ItemRef) -> Follow {
     }
 }
 
-/// What a read that found `snapshot` shares: the whole item, or a failure
-/// when it read only part of it.
+/// What a read that found `snapshot` shares: the whole item, or the
+/// failures of the sources it could not read.
 fn shared_outcome(snapshot: &Snapshot) -> ReadOutcome {
     let whole = !snapshot.unread() && snapshot.errors().next().is_none();
     let encoded = whole.then(|| serde_json::to_value(snapshot).ok()).flatten();
@@ -132,7 +139,11 @@ fn shared_outcome(snapshot: &Snapshot) -> ReadOutcome {
             snapshot: snapshot_json,
             state: snapshot.state(),
         },
-        None => ReadOutcome::Failed,
+        None => ReadOutcome::Failed {
+            errors: (snapshot.errors())
+                .map(|(source, error)| (source.to_owned(), error.to_owned()))
+                .collect(),
+        },
     }
 }
 

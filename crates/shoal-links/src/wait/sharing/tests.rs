@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use shoal_forge_types::{items::link::LinkKind, updates::SnapshotState};
 use shoal_ids::member_ids::MemberId;
 
@@ -32,9 +34,21 @@ fn a_whole_read_shares_the_item_with_its_state() {
 #[test]
 fn a_read_that_missed_part_of_the_item_shares_its_failure() {
     let unread = Snapshot::unread_item(LinkKind::Pr, &anyhow::anyhow!("HTTP 502"));
-    assert_eq!(shared_outcome(&unread), ReadOutcome::Failed);
+    let ReadOutcome::Failed { errors } = shared_outcome(&unread) else {
+        panic!("an unread item shares its failure");
+    };
+    assert_eq!(errors.into_values().collect::<Vec<_>>(), ["HTTP 502"]);
     let mut partial = serde_json::to_value(Snapshot::default()).unwrap();
     partial["errors"] = serde_json::json!({"checks": "HTTP 502"});
     let partial: Snapshot = serde_json::from_value(partial).unwrap();
-    assert_eq!(shared_outcome(&partial), ReadOutcome::Failed);
+    let errors = BTreeMap::from([("checks".to_owned(), "HTTP 502".to_owned())]);
+    assert_eq!(shared_outcome(&partial), ReadOutcome::Failed { errors });
+}
+
+#[test]
+fn a_failure_read_elsewhere_keeps_the_previous_observation_beside_its_errors() {
+    let errors = BTreeMap::from([("checks".to_owned(), "HTTP 502".to_owned())]);
+    let taken = Snapshot::failed_elsewhere(LinkKind::Pr, errors);
+    assert!(taken.unread(), "{taken:?}");
+    assert_eq!(taken.errors().collect::<Vec<_>>(), [("checks", "HTTP 502")]);
 }

@@ -650,6 +650,17 @@ impl Snapshot {
         }
     }
 
+    /// A snapshot of the `kind` item whose read on another machine could
+    /// not read the sources `errors` names: the previous observation stands
+    /// beside those failures, as after a lookup of its own that failed.
+    pub fn failed_elsewhere(kind: LinkKind, errors: BTreeMap<String, String>) -> Self {
+        Self {
+            errors,
+            unread: true,
+            ..Self::of(kind.into(), None)
+        }
+    }
+
     /// A snapshot of the `kind` item whose lookup failed with `error`.
     pub fn unread_item(kind: LinkKind, error: &anyhow::Error) -> Self {
         Self {

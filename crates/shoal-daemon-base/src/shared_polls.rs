@@ -4,7 +4,7 @@
 //! other machines' polls and reads. The links poll reads it, and the hub's
 //! link carries it.
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::Mutex,
     time::Duration,
 };
@@ -107,9 +107,20 @@ pub struct ItemReads {
     pub latest: Option<Latest>,
     /// The machines whose reads failed since the latest whole read.
     pub failed: BTreeSet<MemberId>,
+    /// The latest of those failures, which a follower takes to report it.
+    pub failure: Option<Failure>,
     /// Whether a read from another release came since the latest whole
     /// read, which this machine cannot take.
     pub refused: bool,
+}
+
+/// A failed read of an item.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Failure {
+    /// When the read began, by this machine's clock.
+    pub read_at: UnixTime,
+    /// Each source it could not read, with its error.
+    pub errors: BTreeMap<String, String>,
 }
 
 /// A whole read of an item.
@@ -362,8 +373,13 @@ impl Joined {
                 note_newest(newest, &read.url, read_at);
                 self.wanted.remove(&read.url);
             }
-            ReadOutcome::Failed => {
+            ReadOutcome::Failed { errors } => {
                 reads.failed.insert(machine);
+                let later =
+                    (reads.failure.as_ref()).is_none_or(|failure| read_at >= failure.read_at);
+                if later {
+                    reads.failure = Some(Failure { read_at, errors });
+                }
             }
         }
     }

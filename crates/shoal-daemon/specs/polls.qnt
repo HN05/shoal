@@ -205,6 +205,8 @@ module polls {
     }
     val due = pollers.contains(m) and s.now + INTERVAL / 2 >= base + INTERVAL * rank
     if (pollers.size() == 0 or due) Read
+    // A failure since the latest whole read, which a follower reports.
+    else if (v.failed.size() > 0) Take
     else match v.latest {
       | NoLatest => Wait
       | Whole(_) => Take
@@ -298,8 +300,9 @@ module polls {
 
   // The background poll (`take_turns`, `poll_for_others`): the machine
   // notes when it first wanted the item read, then starts a read on its
-  // turn, or a follower records the latest whole read. A machine whose link
-  // is down reads its own items.
+  // turn, or a follower takes the latest read: a failure since the latest
+  // whole read, which it reports and records no snapshot of, or that whole
+  // read. A machine whose link is down reads its own items.
   action poll(m: str): bool = all {
     st.reading.get(m) == NEVER,
     val v = st.view.get(m)
@@ -310,7 +313,8 @@ module polls {
     val turn = if (v.joined) turnOf(s, m) else Read
     st' = if ((follower or (v.joined and forOthers(s, m))) and turn == Read)
       { ...s, reading: s.reading.set(m, s.now) }
-      else if (follower and turn == Take) recordedBy(s, m, latestBegan(v.latest))
+      else if (follower and turn == Take and v.failed.size() == 0)
+        recordedBy(s, m, latestBegan(v.latest))
       else s,
   }
 
@@ -428,6 +432,18 @@ module polls {
       .then(settle)
       .then(poll("a"))
       .expect(st.recorded.get("a") == 2 and st.hubLatest.began == 2 and invariants)
+
+  // A follower without a login hears of its poller's failure, which it
+  // reports, instead of waiting for a read that does not come.
+  run aFollowerTakesThePollersFailureTest =
+    initWith(Set("a"), Set("b"))
+      .then(connect("a"))
+      .then(connect("b"))
+      .then(settle)
+      .then(poll("b"))
+      .then(finishRead("b", false))
+      .then(settle)
+      .expect(turnOf(st, "a") == Take and st.recorded.get("a") == NEVER)
 
   // Each poller missed the other's failure, so each ranks the other first:
   // both still get their turn.

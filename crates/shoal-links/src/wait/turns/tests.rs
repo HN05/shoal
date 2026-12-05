@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use proptest::prelude::*;
-use shoal_daemon_base::shared_polls::{ItemReads, ItemShare, Latest};
+use shoal_daemon_base::shared_polls::{Failure, ItemReads, ItemShare, Latest};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::time::UnixTime;
 
@@ -59,6 +59,19 @@ fn a_machine_that_cannot_reach_the_forge_takes_the_latest_read_or_waits_for_one(
     assert_eq!(turn(&item, at(500)), Turn::Wait);
     item.reads.latest = Some(latest(10));
     assert_eq!(turn(&item, at(500)), Turn::Take(latest(10)));
+}
+
+#[test]
+fn a_machine_that_cannot_reach_the_forge_takes_a_failure_since_the_latest_read() {
+    let failure = Failure {
+        read_at: at(20),
+        errors: [("pull request".to_owned(), "HTTP 502".to_owned())].into(),
+    };
+    let mut item = share("a", &["b"], &["a"]);
+    item.reads.failure = Some(failure.clone());
+    assert_eq!(turn(&item, at(500)), Turn::TakeFailure(failure.clone()));
+    item.reads.latest = Some(latest(10));
+    assert_eq!(turn(&item, at(500)), Turn::TakeFailure(failure));
 }
 
 #[test]

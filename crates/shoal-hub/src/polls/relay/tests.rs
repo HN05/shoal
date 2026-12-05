@@ -88,7 +88,15 @@ fn a_machine_that_starts_following_takes_the_latest_whole_reads_of_its_items() {
     let relay = Relay::default();
     relay.report(machine("a"), follows(&[PR], &["forge.example"]));
     relay.share(machine("a"), read(PR, whole()));
-    relay.share(machine("a"), read(PR, ReadOutcome::Failed));
+    relay.share(
+        machine("a"),
+        read(
+            PR,
+            ReadOutcome::Failed {
+                errors: Default::default(),
+            },
+        ),
+    );
 
     relay.report(machine("b"), follows(&[], &[]));
     let first = relayfirst_news(&relay, "b");

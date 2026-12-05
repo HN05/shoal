@@ -2,7 +2,7 @@
 //! follows and polls, and the reads they share through the hub.
 //! [Shared polls](../../../../docs/design/links.md#shared-polls) says how the
 //! machines take turns reading.
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -103,8 +103,9 @@ pub enum ReadOutcome {
         state: Option<SnapshotState>,
     },
     /// The read failed, or read only part of the item, so the next poller
-    /// takes it over.
-    Failed,
+    /// takes it over. It names each source it could not read with its
+    /// error, which a follower reports as its own lookup's.
+    Failed { errors: BTreeMap<String, String> },
 }
 
 /// The polls a machine announced, as the hub tells the others.
