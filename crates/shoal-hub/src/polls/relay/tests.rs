@@ -224,3 +224,16 @@ fn an_announcement_that_comes_after_its_link_closed_is_dropped() {
         "{roster:?}"
     );
 }
+
+#[test]
+fn a_teardown_keeps_what_a_link_that_opened_meanwhile_announced() {
+    let relay = Relay::default();
+    relay.report(machine("a"), follows(&[PR], &[]));
+    relay.report(machine("b"), follows(&[], &["forge.example"]));
+    relay.leave_while(&machine("b"), || false);
+    let roster = first_news(&relay, "a");
+    assert!(
+        matches!(roster.as_slice(), [PollNews::Roster(roster)] if roster.len() == 2),
+        "{roster:?}"
+    );
+}

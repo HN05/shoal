@@ -116,10 +116,20 @@ impl Relay {
     /// Drop what `machine` announced, once its link ended: it leaves every
     /// item's ranking at once.
     pub(crate) fn leave(&self, machine: &MemberId) {
+        self.leave_while(machine, || true);
+    }
+
+    /// Drop what `machine` announced as [`Self::leave`] does while
+    /// `unlinked` says no link of it is open. It asks under the relay's
+    /// lock, where a new link's announcement asks [`Self::report_while`],
+    /// so a teardown cannot drop what a link that opened meanwhile
+    /// announced.
+    pub(crate) fn leave_while(&self, machine: &MemberId, unlinked: impl FnOnce() -> bool) {
         let mut state = self.lock();
-        if state.machines.remove(machine).is_none() {
+        if !state.machines.contains_key(machine) || !unlinked() {
             return;
         }
+        state.machines.remove(machine);
         state.forget_unfollowed();
         self.send(None, PollNews::Roster(state.roster()));
     }
