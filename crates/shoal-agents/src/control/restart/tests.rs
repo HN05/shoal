@@ -900,3 +900,56 @@ async fn a_second_start_of_a_new_wrapper_leaves_the_first() {
     assert_eq!(restores_of(&fixture, id.as_str()).await, 1);
     assert!(fixture.agents.restart_continues_elsewhere(&id).await);
 }
+
+/// A restart's new wrapper registers its agent only once no request
+/// decides on the space's restarts, so a decision never sees the new agent
+/// before its restart follows it.
+#[tokio::test]
+async fn a_new_wrapper_registers_between_restart_decisions() {
+    let fixture = Arc::new(Fixture::new().await);
+    let daemon = &*fixture.daemon;
+    let workspace = workspace(&fixture).await;
+    let space = fixture.space(&workspace.id);
+    let begin = || {
+        (fixture.agents).begin_execution(
+            daemon,
+            workspace.id.as_str(),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+        )
+    };
+    let first = begin().await.unwrap();
+    let _restarting = hand_over(&fixture, &workspace, &first).await;
+    (fixture
+        .agents
+        .restart_in_new_wrapper(daemon, &space, &first.plan.id, true))
+    .await;
+    let renewals = (fixture.agents.store)
+        .read(crate::restarts::record::renewals)
+        .await
+        .unwrap();
+    let entry = renewals[0].entry.clone().unwrap();
+    let second = begin().await.unwrap();
+    let id = second.plan.id.clone();
+    let deciding = (fixture.agents.claim_restart_decision(&workspace.id))
+        .await
+        .unwrap();
+
+    let agent = shoal_protocol::executions::TrackedAgent::named("claude");
+    let tracking =
+        (fixture.agents).track_renewed_agent(daemon, &space, (&id, &agent, true), &entry);
+    tokio::pin!(tracking);
+    tokio::select! {
+        () = &mut tracking => panic!("registered while a decision claimed the space"),
+        () = fixture.agents.claims.refused.notified() => {}
+    }
+    assert!(!fixture.agents.restarting(&id).await);
+    deciding.release().await.unwrap();
+    tracking.await;
+    let under_way = fixture.agents.restart_under_way(&id).await.unwrap();
+    assert_eq!(
+        under_way.state,
+        crate::restarts::steps::RestartState::Resumed
+    );
+}

@@ -155,20 +155,25 @@ pub async fn register(
     if kind == ExecutionKind::Command
         && let Some(agent) = &agent
     {
-        agents
-            .track_agent(
-                daemon,
-                &plan.id,
-                agent,
-                &space.id,
-                &space.name,
-                recover,
-                std::time::Duration::ZERO,
-            )
-            .await;
-        if let Some(entry) = takes_entry {
-            agents.continue_restart(entry, &plan.id).await;
-            source = agents.consume_queue_entry(entry, &space.id).await;
+        let tracked = (&plan.id, agent, recover);
+        match takes_entry {
+            Some(entry) => {
+                (agents.track_renewed_agent(daemon, &space, tracked, entry)).await;
+                source = agents.consume_queue_entry(entry, &space.id).await;
+            }
+            None => {
+                agents
+                    .track_agent(
+                        daemon,
+                        &plan.id,
+                        agent,
+                        &space.id,
+                        &space.name,
+                        recover,
+                        std::time::Duration::ZERO,
+                    )
+                    .await;
+            }
         }
     }
     // Released before the restart waits for the space's item claim, which
