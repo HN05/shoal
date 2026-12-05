@@ -1,7 +1,7 @@
 //! `shoal restart` requests: which agent of a space restarts, and the record of
 //! each restart, which outlives the request and the daemon until the agent
 //! runs again.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, anyhow};
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
@@ -40,41 +40,57 @@ pub use line::run as run_line;
 /// restart its [`ClaimKind::RestartAction`] one.
 #[derive(Default)]
 pub struct Restarts {
-    /// The requests that wait for the restart kept for each space, which
-    /// only the holder of the space's decision claim changes.
-    waiters: std::sync::Mutex<HashMap<SpaceId, Vec<Waiter>>>,
+    /// The requests that wait for each restart kept for a space, by the
+    /// space and the restart's generation, which only the holder of the
+    /// space's decision claim changes. They stay here until the restart's
+    /// outcome is known, so whatever carries it out, or supersedes it,
+    /// finds them.
+    waiters: std::sync::Mutex<HashMap<SpaceId, Vec<(OperationId, Waiter)>>>,
     /// The requests that wait for each restart under way.
     pub answers: answers::Answers,
     line: line::Line,
 }
 
 impl Restarts {
-    /// Take the requests that wait for the restart recorded for the space
-    /// `id`.
-    fn take_waiters(&self, id: &SpaceId) -> Vec<Waiter> {
+    /// Take the requests that wait for the restart of `generation` kept for
+    /// the space `id`.
+    fn take_waiters(&self, id: &SpaceId, generation: OperationId) -> Vec<Waiter> {
         let mut waiters = self.waiters.lock().unwrap_or_else(|e| e.into_inner());
-        waiters.remove(id).unwrap_or_default()
+        let Some(all) = waiters.remove(id) else {
+            return Vec::new();
+        };
+        let (taken, kept): (Vec<_>, Vec<_>) =
+            (all.into_iter()).partition(|(waits_for, _)| *waits_for == generation);
+        if !kept.is_empty() {
+            waiters.insert(id.clone(), kept);
+        }
+        taken.into_iter().map(|(_, waiter)| waiter).collect()
     }
 
-    /// Have the request wait for the restart recorded for the space `id`,
-    /// with `waiting`, those that waited for the one it superseded.
-    fn wait_for_recorded(&self, id: &SpaceId, waiting: Vec<Waiter>) -> RecordedAnswer {
+    /// Have the request wait for the restart of `generation` kept for the
+    /// space `id`, with `waiting`, those that waited for the one it
+    /// superseded.
+    fn wait_for_recorded(
+        &self,
+        id: &SpaceId,
+        generation: OperationId,
+        waiting: Vec<Waiter>,
+    ) -> RecordedAnswer {
         let (waiter, answer) = oneshot::channel();
-        self.keep_waiting(id, waiting.into_iter().chain([waiter]));
+        let mut waiters = self.waiters.lock().unwrap_or_else(|e| e.into_inner());
+        let waiting = waiting.into_iter().chain([waiter]);
+        let entries = waiters.entry(id.clone()).or_default();
+        entries.extend(waiting.map(|waiter| (generation, waiter)));
         answer
     }
 
-    /// Have `waiting` wait for the restart recorded for the space `id`
-    /// again.
-    fn keep_waiting(&self, id: &SpaceId, waiting: impl IntoIterator<Item = Waiter>) {
-        let mut waiters = self.waiters.lock().unwrap_or_else(|e| e.into_inner());
-        waiters.entry(id.clone()).or_default().extend(waiting);
-    }
-
-    /// The spaces whose restart requests wait.
-    fn waiting_spaces(&self) -> Vec<SpaceId> {
+    /// The spaces whose restart requests wait, with the generations they
+    /// wait for.
+    fn waiting(&self) -> HashMap<SpaceId, HashSet<OperationId>> {
         let waiters = self.waiters.lock().unwrap_or_else(|e| e.into_inner());
-        waiters.keys().cloned().collect()
+        (waiters.iter())
+            .map(|(id, waiting)| (id.clone(), waiting.iter().map(|(at, _)| *at).collect()))
+            .collect()
     }
 }
 
@@ -143,8 +159,7 @@ impl Agents {
         asked_by: Option<SpaceId>,
     ) -> Result<Decision> {
         let deciding = self.claim_restart_decision(&space.id).await?;
-        let waiting = self.restarts.take_waiters(&space.id);
-        let earlier = self.forget_restart(&space.id).await?;
+        let (earlier, waiting) = self.supersede_kept_restart(&space.id).await?;
         let (agent, execution) = match self.restartable_agent(space).await? {
             Ok(found) => found,
             Err(skipped) => return Ok(answered(waiting, skipped)),
@@ -175,12 +190,13 @@ impl Agents {
                 waiting,
             })),
             Requested::Settled => {
-                self.record_restart(&recorded).await?;
+                let generation = self.record_restart(&recorded).await?;
                 Ok(match recorded.restart.wait {
                     true => answered(waiting, waits(agent, RestartWait::Turn)),
-                    false => {
-                        Decision::Recorded(self.restarts.wait_for_recorded(&space.id, waiting))
-                    }
+                    false => Decision::Recorded(
+                        self.restarts
+                            .wait_for_recorded(&space.id, generation, waiting),
+                    ),
                 })
             }
         }
@@ -197,9 +213,7 @@ impl Agents {
         let space = daemon.spaces().space(space).await?;
         let _deciding = self.claim_restart_decision(&space.id).await?;
         let id = space.id.clone();
-        let (cancelled, follow_ups) = self.store.write(move |tx| record::take(tx, &id)).await?;
-        self.follow_up(follow_ups);
-        let waiting = self.restarts.take_waiters(&space.id);
+        let (cancelled, waiting) = self.supersede_kept_restart(&id).await?;
         let skipped = RestartOutcome::Skipped {
             agent: None,
             reason: "the restart was cancelled".into(),
@@ -273,21 +287,30 @@ impl Agents {
         outcome
     }
 
-    async fn record_restart(&self, recorded: &Recorded) -> Result<()> {
+    /// Keep `recorded` for later, returning the generation it takes.
+    async fn record_restart(&self, recorded: &Recorded) -> Result<OperationId> {
         let recorded = recorded.clone();
-        let follow_ups = (self.store)
+        let (generation, follow_ups) = (self.store)
             .write(move |tx| record::keep(tx, &recorded))
             .await?;
         self.follow_up(follow_ups);
-        Ok(())
+        Ok(generation)
     }
 
-    /// Forget the restart kept for the space `id`, if it has one.
-    async fn forget_restart(&self, id: &SpaceId) -> Result<Option<Recorded>> {
-        let id = id.to_owned();
-        let (taken, follow_ups) = self.store.write(move |tx| record::take(tx, &id)).await?;
+    /// Forget the restart kept for the space `id`, if it has one, with the
+    /// requests that wait for it, which a newer request answers. Requires
+    /// the space's decision claim.
+    async fn supersede_kept_restart(
+        &self,
+        id: &SpaceId,
+    ) -> Result<(Option<Recorded>, Vec<Waiter>)> {
+        let space = id.to_owned();
+        let (taken, follow_ups) = self.store.write(move |tx| record::take(tx, &space)).await?;
         self.follow_up(follow_ups);
-        Ok(taken)
+        let Some((recorded, generation)) = taken else {
+            return Ok((None, Vec::new()));
+        };
+        Ok((Some(recorded), self.restarts.take_waiters(id, generation)))
     }
 
     /// Forget the restart of `generation` recorded for the space `id`,

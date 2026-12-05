@@ -743,7 +743,7 @@ async fn a_request_whose_restart_went_with_its_space_is_answered() {
     // before it waits for it, so the test waits for the request itself: a
     // pass that ran in between would miss it.
     let second = request();
-    while fixture.agents.restarts.waiting_spaces().is_empty() {
+    while fixture.agents.restarts.waiting().is_empty() {
         tokio::task::yield_now().await;
     }
     // As the removal of the space deletes its record.
@@ -1398,4 +1398,66 @@ async fn a_request_whose_stop_never_arrived_is_answered_by_the_kept_restart() {
         matches!(outcome, RestartOutcome::Restarted { .. }),
         "{outcome:?}"
     );
+}
+
+/// A request that waits for a kept restart whose stop never reached the
+/// agent stays with it, so a newer request that supersedes the restart
+/// before the daemon begins it again answers it.
+#[tokio::test]
+async fn a_newer_request_answers_those_that_waited_for_an_undelivered_restart() {
+    let fixture = Arc::new(Fixture::new().await);
+    let daemon = &*fixture.daemon;
+    let (workspace, reattach, mut stop) = wrapped_agent(&fixture).await;
+    let space = SpaceSelector::id(&workspace.id);
+    (fixture
+        .agents
+        .restart_space(daemon, Caller::root(), &space, waiting()))
+    .await
+    .unwrap();
+    let id = workspace.id.clone();
+    let found = (fixture.agents.store)
+        .read(move |db| record::find_generation(db, &id))
+        .await
+        .unwrap();
+    let (_, generation) = found.unwrap();
+    let earlier =
+        (fixture.agents.restarts).wait_for_recorded(&workspace.id, generation, Vec::new());
+    (fixture
+        .agents
+        .set_agent_state(daemon, &space, AgentState::Idle, None, None))
+    .await
+    .unwrap();
+    let acting = tokio::spawn({
+        let (fixture, id) = (fixture.clone(), workspace.id.clone());
+        async move { fixture.agents.act_on_restart(&*fixture.daemon, &id).await }
+    });
+    stop.wait_for(|stopping| *stopping).await.unwrap();
+    let running = crate::protocol::Reattach {
+        awaiting_restore: None,
+        ..reattach
+    };
+    let mut stop = take_over(&fixture, &running).await;
+    assert!(!acting.await.unwrap());
+
+    let newer = tokio::spawn({
+        let (fixture, space) = (fixture.clone(), space.clone());
+        let in_place = AgentRestart {
+            in_place: true,
+            ..Default::default()
+        };
+        async move {
+            (fixture.agents)
+                .restart_space(&*fixture.daemon, Caller::root(), &space, in_place)
+                .await
+        }
+    });
+    stop.wait_for(|stopping| *stopping).await.unwrap();
+    run_again(&fixture, &running.execution).await;
+    let outcome = newer.await.unwrap().unwrap();
+    assert!(
+        matches!(outcome, RestartOutcome::Restarted { .. }),
+        "{outcome:?}"
+    );
+    let answered = earlier.await.unwrap().unwrap();
+    assert_eq!(answered, outcome);
 }

@@ -366,10 +366,11 @@ fn change_of_execution(
 }
 
 /// Keep `recorded` for later, not begun, replacing the restart the space
-/// kept. The watcher of turn ends acts on it.
-pub fn keep(db: &Write<'_>, recorded: &Recorded) -> Result<FollowUps> {
-    let (_, replaced) = put(db, recorded)?;
-    Ok(replaced.and(FollowUps::wake(Wake::Agents)))
+/// kept, returning the generation it takes. The watcher of turn ends acts
+/// on it.
+pub fn keep(db: &Write<'_>, recorded: &Recorded) -> Result<(OperationId, FollowUps)> {
+    let (generation, replaced) = put(db, recorded)?;
+    Ok((generation, replaced.and(FollowUps::wake(Wake::Agents))))
 }
 
 /// Record `recorded`, not begun, replacing the restart the space kept,
@@ -433,14 +434,19 @@ pub fn request(
     Ok((taken, put.and(begun)))
 }
 
-/// The restart the daemon kept for later for the space `id`, which it no
-/// longer keeps; one under way goes on.
-pub fn take(db: &Write<'_>, id: &SpaceId) -> Result<(Option<Recorded>, FollowUps)> {
+/// The restart the daemon kept for later for the space `id`, with its
+/// generation, which it no longer keeps; one under way goes on.
+pub fn take(db: &Write<'_>, id: &SpaceId) -> Result<(Option<(Recorded, OperationId)>, FollowUps)> {
     let Some(restart) = kept(db, id)? else {
         return Ok((None, FollowUps::default()));
     };
     let follow_ups = change(db, &restart, &Event::Ended)?;
-    Ok((Some(restart.recorded()), follow_ups))
+    Ok((Some((restart.recorded(), restart.id)), follow_ups))
+}
+
+/// The generations of the restarts recorded for the space `id`.
+pub fn generations(db: &Connection, id: &SpaceId) -> Result<HashSet<OperationId>> {
+    Ok(of_space(db, id)?.iter().map(|restart| restart.id).collect())
 }
 
 /// The restart recorded first for the space `id`, with its generation, if
