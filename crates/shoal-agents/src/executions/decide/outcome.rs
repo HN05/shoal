@@ -177,6 +177,16 @@ pub enum Step {
     Log(String),
 }
 
+impl Step {
+    /// Whether running the step sends the wrapper a control.
+    pub(super) fn sends_control(&self) -> bool {
+        matches!(
+            self,
+            Self::Send(_) | Self::Tell(_) | Self::Resume(_) | Self::AcknowledgeStart { .. }
+        )
+    }
+}
+
 /// A change of what holds back a daemon update, which a wrapper outlives
 /// only once its child runs or while it waits for its restore.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

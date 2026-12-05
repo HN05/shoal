@@ -9,6 +9,7 @@ use std::pin::Pin;
 use anyhow::Result;
 use shoal_core::ai::SkillDirectory;
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
 use tokio::sync::{OwnedRwLockReadGuard, mpsc, watch};
 
 use super::keepalive::keeping_alive;
@@ -83,7 +84,7 @@ pub(super) async fn relay(relay: Relay<'_>, execution: &mut Connected) -> Result
                 sources.next(listen).await?
             }
         };
-        let records = records_for(agents, controls, &id, &event).await;
+        let records = records_for(agents, controls, (&id, &space), &event).await;
         let connection = std::mem::replace(&mut execution.connection, Connection::registered());
         let Decision {
             connection,
@@ -93,6 +94,8 @@ pub(super) async fn relay(relay: Relay<'_>, execution: &mut Connected) -> Result
             end,
         } = decide::decide(&facts, connection, &records, event);
         execution.connection = connection;
+        let (numbering, steps) = execution.numbering.tell(records.space_number, steps);
+        execution.numbering = numbering;
         match next_task {
             Slot::Keep => {}
             Slot::Set(next) => task = Some(started_task(restore, next)),
@@ -193,30 +196,31 @@ fn started_task<'a>(
     }
 }
 
-/// The records of execution `id` as `event` arrives. A wrapper that
-/// reported its child waits for the start's acknowledgement under a time
-/// limit, so the read for that start sends it keepalives, as recording the
-/// start does.
+/// The records of execution `id` of the space `space` as `event` arrives.
+/// A wrapper that reported its child waits for the start's acknowledgement
+/// under a time limit, so the read for that start sends it keepalives, as
+/// recording the start does.
 async fn records_for(
     agents: &Agents,
     controls: &Controls,
-    id: &ExecutionId,
+    (id, space): (&ExecutionId, &SpaceId),
     event: &Event,
 ) -> Records {
-    let reading = read_records(agents, id);
+    let reading = read_records(agents, id, space);
     match event {
         Event::Started(_) => keeping_alive(reading, controls).await.0,
         _ => reading.await,
     }
 }
 
-/// What the store and the daemon hold of execution `id`, read in one
-/// transaction. One the store cannot read reads as nothing recorded.
-async fn read_records(agents: &Agents, id: &ExecutionId) -> Records {
+/// What the store and the daemon hold of execution `id` of the space
+/// `space`, read in one transaction. One the store cannot read reads as
+/// nothing recorded.
+async fn read_records(agents: &Agents, id: &ExecutionId, space: &SpaceId) -> Records {
     let tracked = (agents.executions)
         .with_agent(id, |agent| agent.unrecorded_stop.clone())
         .await;
-    let execution = id.clone();
+    let (execution, space) = (id.clone(), space.clone());
     let recorded = (agents.store)
         .read(move |db| {
             use crate::saved_agents::rows;
@@ -232,6 +236,7 @@ async fn read_records(agents: &Agents, id: &ExecutionId) -> Records {
                         crate::execution::recovery::SavedValue::Stopped(_)
                     )
                 }),
+                space_number: shoal_store::spaces::number(db, &space)?,
                 ..Records::default()
             })
         })

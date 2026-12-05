@@ -26,6 +26,7 @@ mod admitted_commands;
 mod agent_restart;
 mod idle_cleanup;
 mod idle_stop;
+mod renumbering;
 mod restart;
 
 /// The last sessions `workspace` keeps.

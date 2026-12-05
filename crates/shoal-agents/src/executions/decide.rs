@@ -7,6 +7,7 @@ mod connection;
 mod events;
 mod outcome;
 mod records;
+mod renumbering;
 mod stops;
 mod waiting;
 
@@ -17,6 +18,7 @@ pub use connection::{
 pub use events::{Event, Failure, PauseReport, Resumed, Settled, StartedChild};
 pub use outcome::{Decision, End, Exit, Hold, Slot, Step, Task};
 pub use records::Records;
+pub use renumbering::Numbering;
 pub use stops::{AskedStop, Cancel, ends_for_stop};
 
 /// What `event` does to the connected `execution`, which stands at
