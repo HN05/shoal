@@ -161,10 +161,17 @@ running, Shoal stops it as an [idle stop](sleep.md#idle-sleep) does. Shoal
 does not wait for you first. It keeps the agent's session and queues its
 restore.
 
-- The restore waits until nothing blocks the space. `shoal queue` lists it
-  with what blocks it.
-- Updates for the agent wait with the restore.
-- The restored agent's first message names what cleared.
+- The restore waits until nothing blocks the space, or until an alert that
+  wakes the agent arrives: a thread post, a message from you or its
+  coordinator, its `shoal sleep` timer, or a ready mark, completion or
+  blocked notice of a space below. `shoal queue` lists it with what blocks
+  it.
+- Activity on the agent's own issues and PRs waits with the restore, and
+  reaches it with the next one.
+- Once nothing blocks the space, the restored agent's first message names
+  what cleared.
+- Once a turn an alert started ends with the space still blocked, Shoal
+  stops the agent again.
 - The waiting restore keeps the space from cleanup, as other automatic
   restores do.
 
@@ -174,10 +181,11 @@ restores, and keeps the blockers. `shoal done` removes the space's blockers and
 cancels the restore.
 
 A chat's agent stops the same way. Shoal restores the chat in a background
-place once nothing blocks it, as `shoal restart` does. That needs a session
-that can be resumed, and no work the chat started still running outside its
-agent's process group. A restored chat with alerts waiting starts its first
-turn with the prompt that delivers them, as a workspace agent's wrapper does.
+place once nothing blocks it or an alert wakes it, as `shoal restart` does.
+That needs a session that can be resumed, and no work the chat started still
+running outside its agent's process group. A restored chat with alerts
+waiting starts its first turn with the prompt that delivers them, as a
+workspace agent's wrapper does.
 `shoal done` on a blocked chat records its completion and keeps it stopped for
 `shoal resume`.
 

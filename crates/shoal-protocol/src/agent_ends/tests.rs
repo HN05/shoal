@@ -163,7 +163,10 @@ fn each_cause_shows_its_text() {
 #[test]
 fn each_cause_names_what_wakes_its_agent() {
     for (cause, wakes) in [
-        (EndCause::Blocked, "nothing blocks its space"),
+        (
+            EndCause::Blocked,
+            "nothing blocks its space or an alert arrives for it",
+        ),
         (
             EndCause::RateLimited,
             "the limit resets and Shoal retries its turn",

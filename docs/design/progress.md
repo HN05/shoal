@@ -235,10 +235,28 @@ Becoming blocked is the one blocker event that notifies. It goes the way a
 
 ### A blocked agent
 
-A blocked agent has nothing to do. So once its turn ends, Shoal stops it as an
-[idle stop](agent-lifecycle.md#idle-sleep) does. Its restore waits until
-nothing blocks the space, instead of for an update. A chat comes back the same
-way, through its automatic restore.
+A blocker holds back the agent's own work, not its answers to the spaces below
+it, its coordinator or the user. So once its turn ends, Shoal stops it as an
+[idle stop](agent-lifecycle.md#idle-sleep) does, and its restore is due once
+nothing blocks the space or an alert that wakes the agent is unread. Such an
+alert is a thread post, a message from the user or the coordinator, the
+agent's own `shoal sleep` timer, or a ready mark, completion or blocked notice
+of a space below. A chat comes back the same way, through its automatic
+restore.
+
+Activity on the agent's own issues and PRs restores no blocked agent. Holding
+it back is what a blocker is for: a blocker on a broken default branch keeps
+every red CI run from waking the agents it blocks. That activity arrives with
+the next restore something else causes. The user releases a blocked agent
+through its blockers instead.
+
+An agent an alert restores stays blocked. Once its turn ends with the space
+still blocked, Shoal stops it again as a blocked stop, so a conversation with
+a space below takes one restore per turn.
+
+Whether a blocked stop's restore is due is a pure decision over whether the
+space is blocked and whether a waking alert is unread, which the queue reads
+for it.
 
 `shoal done` removes the blockers and cancels the restore.
 

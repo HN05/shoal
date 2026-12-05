@@ -359,7 +359,7 @@ A restore waits for what the agent's stop calls for:
 
 | Stop | The restore waits for |
 |---|---|
-| The space was blocked | nothing blocking the space |
+| The space was blocked | nothing blocking the space, or an alert that wakes the agent |
 | Idle | an update for the agent |
 | Load or disk space, mid-turn | the recovery interval's healthy readings |
 | The OOM killer | its backoff, then what its stop calls for and healthy readings |

@@ -158,7 +158,7 @@ states!(
 /// What wakes an agent Shoal put to sleep.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wake {
-    /// Nothing blocks its space.
+    /// Nothing blocks its space, or an alert arrives for it.
     Unblocked,
     /// The limit resets and Shoal retries its turn.
     LimitReset,
@@ -179,7 +179,7 @@ pub enum Wake {
 impl fmt::Display for Wake {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unblocked => f.write_str("nothing blocks its space"),
+            Self::Unblocked => f.write_str("nothing blocks its space or an alert arrives for it"),
             Self::LimitReset => f.write_str("the limit resets and Shoal retries its turn"),
             Self::TurnRetry => f.write_str("Shoal retries its turn"),
             Self::Update => f.write_str("an update arrives for it"),
