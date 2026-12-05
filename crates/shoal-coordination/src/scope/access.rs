@@ -116,8 +116,8 @@ impl Coordination {
 
     /// The other joined machines' repositories `caller` sees, with the
     /// hub's machines: every one, or as it sees only its own repository
-    /// here, those of its own repository's origin; none on a machine in no
-    /// hub.
+    /// here, those of its own repository's origin, none while that origin
+    /// cannot be read in time; none on a machine in no hub.
     pub async fn visible_repositories_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -131,7 +131,7 @@ impl Coordination {
         view.directory.pooled.clear();
         if let Some(own) = self.caller_repository(caller).await? {
             let own = daemon.repositories().repository(own.into()).await?;
-            let origin = shoal_core::repository::identity(&own.source).await?;
+            let origin = shoal_core::repository::identity_in_time(&own.source).await;
             (view.directory.repositories)
                 .retain(|listed| origin.is_some() && listed.repository.repository.origin == origin);
         }

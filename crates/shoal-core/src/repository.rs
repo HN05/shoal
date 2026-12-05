@@ -5,6 +5,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
+    time::Duration,
 };
 
 use crate::{
@@ -23,6 +24,24 @@ pub use shoal_protocol::repository::*;
 /// when their checkout is temporarily unavailable. No network access is needed.
 pub async fn identity(source: &str) -> Result<Option<String>> {
     Origins::default().identity(source).await
+}
+
+/// How long a request waits on a checkout's origin, as on a volume that
+/// stopped answering, before taking it as unknown.
+const ORIGIN_READ_LIMIT: Duration = Duration::from_secs(3);
+
+/// [`identity`], for a request that must answer while a checkout's volume
+/// stopped answering: none where the origin cannot be read within
+/// [`ORIGIN_READ_LIMIT`].
+pub async fn identity_in_time(source: &str) -> Option<String> {
+    identity_within(source, ORIGIN_READ_LIMIT).await
+}
+
+async fn identity_within(source: &str, limit: Duration) -> Option<String> {
+    match tokio::time::timeout(limit, identity(source)).await {
+        Ok(Ok(key)) => key,
+        _ => None,
+    }
 }
 
 /// Resolve a source that may be an existing checkout or a clone URL.
