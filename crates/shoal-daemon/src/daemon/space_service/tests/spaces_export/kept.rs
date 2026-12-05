@@ -103,6 +103,63 @@ async fn a_kept_package_carries_a_workspace_s_queued_review() {
     assert_eq!((queued.agent.name(), queued.model), ("fake", model));
 }
 
+/// A workspace's launch that waits in the queue goes with its package, and
+/// waits again, for the workspace's preparation, where the package is
+/// imported.
+#[tokio::test]
+async fn a_kept_package_carries_the_launch_waiting_to_start_a_workspace_s_agent() {
+    let (_source, exporting, repo, origin) = exporter().await;
+    let (_target, importing, _) = importer(&origin).await;
+    let agent = "[agents.fake]\ncommand = ['true']\n";
+    test_support::configure(&exporting, agent).await;
+    test_support::configure(&importing, agent).await;
+    // Held, as a hand-over holds it, so neither machine starts the agent.
+    exporting.agents.suspend_queue(true).await;
+    importing.agents.suspend_queue(true).await;
+    let fix = exporting
+        .create_workspace(repo.id.clone(), "fix".into(), None, None, None)
+        .await
+        .unwrap();
+    let launch = crate::protocol::operations::QueuedLaunch {
+        prompt: Some("Fix the login".into()),
+        ..crate::protocol::operations::QueuedLaunch::new("fake".into())
+    };
+    let space = space(&exporting, &fix.id).await;
+    (exporting.agents)
+        .queue_start_agent(&*exporting, (&space, false), launch, (None, Vec::new()))
+        .await
+        .unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("fix.shoal");
+    (exporting
+        .spaces
+        .write_kept_package(&*exporting, &space, file.clone()))
+    .await
+    .unwrap();
+    let import = PackageImport {
+        package: PackageSource::File(file.clone()),
+        repository: None,
+        sessions: None,
+        claim: crate::transfer::Claim::Plain,
+    };
+    (importing.spaces.import_package(
+        &*importing,
+        &import,
+        PackageInput::File(file),
+        Caller::root(),
+    ))
+    .await
+    .unwrap();
+    let queued = importing.agents.carried_launch(&fix.id).await.unwrap();
+    let prompt = queued.and_then(|start| start.launch.prompt);
+    assert_eq!(prompt.as_deref(), Some("Fix the login"));
+    let entries = importing.agents.queue_entries(&*importing).await.unwrap();
+    let entry = (entries.iter())
+        .find(|entry| entry.space_id.as_ref() == Some(&fix.id))
+        .unwrap();
+    assert_eq!(entry.blockers, ["its setup"], "{entry:?}");
+}
+
 #[tokio::test]
 async fn a_retired_chat_keeps_its_agent_s_session_in_its_removal_record() {
     let (_source, manager, repo, _) = exporter().await;

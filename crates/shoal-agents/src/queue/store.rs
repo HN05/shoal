@@ -413,6 +413,50 @@ pub fn launch_waits_to_open(db: &rusqlite::Connection, workspace: &SpaceId) -> R
     )
 }
 
+/// The waiting launches that wait for no more than admission and their
+/// space's preparation, with the space each starts its agent in.
+const WAITING_LAUNCHES: &str = "SELECT q.space_id, e.record FROM agent_queue q
+    JOIN queue_entries e ON e.entry_id=q.id
+    WHERE q.space_id IS NOT NULL AND q.kind=?1 AND q.state=?2
+    AND NOT EXISTS (SELECT 1 FROM agent_queue_blockers b WHERE b.entry_id=q.id AND b.kind!=?3)";
+
+/// The start each waiting launch another machine could queue plans, by the
+/// space it starts its agent in: one that waits for no more than admission
+/// and its space's preparation, and that [`carries_elsewhere`].
+pub fn carried_launches(db: &rusqlite::Connection) -> Result<HashMap<SpaceId, QueuedStart>> {
+    let mut statement = db.prepare(WAITING_LAUNCHES)?;
+    let rows = statement.query_map(
+        params![QueueKind::Launch, QueueState::Queued, BlockerKind::Setup],
+        |row| Ok((row.get::<_, SpaceId>("space_id")?, queued_start(row)?)),
+    )?;
+    let mut launches = HashMap::new();
+    for row in rows {
+        let (space, start) = row?;
+        if carries_elsewhere(&start) {
+            launches.insert(space, start);
+        }
+    }
+    Ok(launches)
+}
+
+/// The spaces whose agent's launch the queue starts now.
+pub fn starting_launches(db: &rusqlite::Connection) -> Result<HashSet<SpaceId>> {
+    Ok(db
+        .prepare(
+            "SELECT space_id FROM agent_queue WHERE space_id IS NOT NULL AND kind=?1 AND state=?2",
+        )?
+        .query_map(params![QueueKind::Launch, QueueState::Starting], |row| {
+            row.get(0)
+        })?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Whether another machine can queue `start` as it is: the daemon starts
+/// it, not a caller's terminal here, and from no session of this machine's.
+pub fn carries_elsewhere(start: &QueuedStart) -> bool {
+    !start.launch.here && start.launch.fork.is_none()
+}
+
 /// The first start of the agent of each space `among` covers that waits in
 /// the queue or starts, or else its failed launch.
 pub fn pending_starts(

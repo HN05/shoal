@@ -840,7 +840,9 @@ no hub keeps its spaces. So does the hub's own machine, unless it is paused.
 
 The stop saves the agents first. The machine then sends the hub the final
 package of each chat it hands over, and of each such workspace whose worktree
-is ready except one a CI job runs in, all at once.
+is ready except one a CI job runs in, all at once. A package carries the
+launch that waits in the queue to start the space's agent, which the machine
+that continues the space queues again once the space is prepared there.
 
 For each package that arrives whole, the hub chooses a machine among the other
 connected machines, by its
@@ -936,7 +938,8 @@ something to do when:
 The hub takes over only a space whose package is current, or lacks only
 changes from less than 15 minutes before it went dark. It places each space as
 a [hand-over](#hand-over) does. The machine it chose
-continues the space under its ID and queues its agents' restores. A chat in a
+continues the space under its ID and queues its agents' restores, and the
+launch of an agent that had yet to start. A chat in a
 workspace's worktree goes with that workspace, and only together.
 
 A `spaces_taken_over` alert names where the spaces went. The events the hub
