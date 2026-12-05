@@ -127,6 +127,16 @@ proposals, pushes, conversions and merge runs are left out.
 machines, as [moves](moves.md#the-spec) says, and the spaces spec imports its
 states and decisions.
 
+`crates/shoal-spaces/specs/conversions.qnt` models a space's
+[conversion](spaces.md#conversion) on one machine: the steps of each kind,
+the agent's hand-over, the undo of a worktree that failed, and the stops,
+setups, removals, moves and daemon restarts that arrive between them. It
+reads the workspace's lifecycle as presence, and the space's
+`OperationStep` claim, which a conversion's step and a move's worker take in
+turn. Its invariants keep the space one kind or the other, its agent running
+where the space now is, and a workspace without its worktree waiting for
+repair.
+
 `crates/shoal-daemon/specs/machines.qnt` composes the operations that carry a
 space between machines: moves, packages on the hub, hand-overs and takeovers.
 It models one space on two machines and the hub, through link drops, daemon
