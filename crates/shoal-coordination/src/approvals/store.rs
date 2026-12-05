@@ -442,6 +442,12 @@ impl Coordination {
         Ok(())
     }
 
+    /// Forget the pushes an earlier daemon ran for pending requests, before
+    /// the gate or anyone decides them: see [`proposals::forget_pushes`].
+    pub async fn forget_earlier_pushes(&self) -> Result<()> {
+        self.store.write(proposals::forget_pushes).await
+    }
+
     /// [`check`] in its own transaction, for allocations that claim nothing else.
     pub async fn request_approval(
         &self,

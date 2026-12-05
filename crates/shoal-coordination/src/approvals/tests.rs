@@ -875,6 +875,28 @@ fn the_gate_never_denies_a_request_the_user_approved_meanwhile() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn a_restart_gives_the_gate_back_a_request_whose_push_it_forgot() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let db = shoal_store::test_support::write(&mut db)?;
+    owners(&db)?;
+    let request = pending_port(&db, "web")?;
+    assert!(gated::give_gate(&db, &request.key)?);
+    // The user approved it meanwhile, which started a push.
+    let pushing = ApprovalRequest {
+        operation: Some("push".into()),
+        ..by_key(&db, &request.key)?.unwrap()
+    };
+    save(&db, &pushing)?;
+    assert!(gated::deciding(&db)?.is_empty());
+
+    proposals::forget_pushes(&db)?;
+    let deciding = gated::deciding(&db)?;
+    let keys: Vec<_> = deciding.iter().map(|request| &request.key).collect();
+    assert_eq!(keys, [&request.key]);
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_pr_proposal_whose_record_does_not_decode_keeps_no_space() -> Result<()> {
     use shoal_protocol::approvals::PullSpecification;

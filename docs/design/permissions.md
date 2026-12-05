@@ -439,6 +439,11 @@ the gate included, decides, withdraws or replaces a request while its push
 runs, since the push lands regardless. Pushes Shoal authorized itself run
 without the rewrites.
 
+A daemon that starts runs none of the pushes an earlier one started, so it
+forgets the push each pending request names. The request then waits for
+whoever decides it again, the gate included. A push whose worker outlived a
+crash may still land, and its end no longer decides the request.
+
 ### Merges and reverts
 
 A scoped `merge` is an approval request bound to the branch and its HEAD,

@@ -481,15 +481,21 @@ module approvals {
 
   // ---- The daemon
 
-  // A crash forgets what the daemon keeps in memory, workers go on, and the
-  // daemon that starts carries out the allows the gate made whose approval
-  // never started a push (`carry_out_stranded_allows`).
+  // A crash forgets what the daemon keeps in memory, and workers go on. The
+  // daemon that starts forgets the pushes pending requests name, since it
+  // runs none of them (`forget_pushes`), then carries out the allows the
+  // gate made whose approval started no push (`carry_out_stranded_allows`).
   action daemonRestarts = all {
-    val stranded = st.requests.keys().filter(k => {
+    val forgotten = st.requests.keys().mapBy(k => {
       val r = st.requests.get(k)
-      r.status == Pending and r.gate == Allowed and r.operation == -1
+      if (r.status == Pending) { ...r, operation: -1 } else r
     })
-    st' = { ...st, announcing: Set(), carrying: stranded, pushing: Set(), recording: Set() },
+    val stranded = forgotten.keys().filter(k => {
+      val r = forgotten.get(k)
+      r.status == Pending and r.gate == Allowed
+    })
+    st' = { ...st, requests: forgotten, announcing: Set(), carrying: stranded,
+      pushing: Set(), recording: Set() },
   }
 
   action step = any {
@@ -557,9 +563,8 @@ module approvals {
     (r.status == Pending and r.routed and r.decider == ParentDecides) implies st.parentAgent)
 
   // While this daemon knows a push runs, nothing decides its request. A push
-  // a crash made the daemon forget can still land after its request was
-  // withdrawn, denied or replaced, which permissions.md's promise that
-  // nothing decides a request while its push runs leaves out.
+  // whose worker outlived a crash can still land after its request was
+  // decided, as permissions.md says.
   val aRunningPushKeepsItsRequest = st.pushing.forall(w => pending(st, st.workers.get(w).request))
 
   val invariants = and {
@@ -621,6 +626,27 @@ module approvals {
       .then(pushStarts(0))
       .then(pushLands(0))
       .then(pushReports(0))
+      .expect(st.requests.get(0).status == Approved and st.remote == 0 and invariants)
+
+  // The user approves a push the gate is deciding, and the daemon crashes
+  // while it runs. The daemon that starts forgets the push, so the gate
+  // decides the request again rather than leave it to nobody.
+  run aRestartGivesTheGateBackARequestWhosePushItForgotTest =
+    initWith(Push, true, false, false)
+      .then(agentAsks)
+      .then(announce(0))
+      .then(userDecides(0, true))
+      .then(operationRecorded(0))
+      .then(pushStarts(0))
+      .expect(not(withGate(st, 0)))
+      .then(daemonRestarts)
+      .expect(withGate(st, 0))
+      .then(gateAllows(0))
+      .then(gateCarriesOut(0))
+      .then(operationRecorded(1))
+      .then(pushStarts(1))
+      .then(pushLands(1))
+      .then(pushReports(1))
       .expect(st.requests.get(0).status == Approved and st.remote == 0 and invariants)
 
   // A crash loses a running push, whose request the user approves again.

@@ -163,6 +163,27 @@ pub fn save(tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
     row::write(tx, request)
 }
 
+/// Forget the pushes that pending requests name, which an earlier daemon
+/// ran: this daemon runs none of them. Each request then waits for whoever
+/// decides it again, and a lost push's end no longer decides it.
+pub fn forget_pushes(tx: &Write<'_>) -> Result<()> {
+    let pending = row::decode_each(
+        tx.prepare(&format!("{COLUMNS} WHERE status=?1"))?
+            .query_map(params![DecisionStatus::Pending], row::read)?,
+    )?;
+    for request in pending
+        .into_iter()
+        .filter(|request| request.operation.is_some())
+    {
+        let forgotten = ApprovalRequest {
+            operation: None,
+            ..request
+        };
+        row::write(tx, &forgotten)?;
+    }
+    Ok(())
+}
+
 /// Forget a decided proposal; the agent's message carries the outcome.
 pub fn remove(tx: &Write<'_>, key: &str) -> Result<()> {
     tx.execute("DELETE FROM access_requests WHERE id=?1", [key])?;
