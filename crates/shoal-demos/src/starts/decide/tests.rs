@@ -113,6 +113,33 @@ fn a_start_that_ran_or_failed_stays_as_it_is() {
 }
 
 #[test]
+fn a_stop_fails_a_start_that_claims_its_name_until_its_demo_is_recorded() {
+    let placing = start(State::Placing, UnixTime::now());
+    let reach = Reach {
+        workspace: Some(SpaceId::from("first")),
+        name: Some("app".into()),
+    };
+    assert!(stops_start(&placing, &[], &reach));
+    assert!(stops_start(&placing, &[], &Reach::default()));
+    // Its demo's stop ends it once recorded.
+    let recorded = [recorded("new", LAUNCH, false)];
+    assert!(!stops_start(&placing, &recorded, &reach));
+    // A stop of another demo or another workspace leaves it.
+    let other = Reach {
+        name: Some("web".into()),
+        ..reach.clone()
+    };
+    assert!(!stops_start(&placing, &[], &other));
+    let elsewhere = Reach {
+        workspace: Some(SpaceId::from("second")),
+        ..reach.clone()
+    };
+    assert!(!stops_start(&placing, &[], &elsewhere));
+    let ended = start(State::Failed("no host".into()), UnixTime::now());
+    assert!(!stops_start(&ended, &[], &reach));
+}
+
+#[test]
 fn a_demo_that_did_not_start_shows_its_last_lines() {
     let lines: Vec<_> = (1..=25).map(|n| format!("line {n}")).collect();
     let screen = format!("{}\n\n", lines.join("\n"));

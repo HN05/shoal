@@ -386,13 +386,18 @@ module starts {
     unchangedGhosts,
   }
 
-  // `Demos::stop`, which `shoal demo stop`, `shoal done` and a removal
-  // run: every recorded demo of the name is asked to stop. A removal also
-  // deletes the workspace, which refuses what registers there after.
+  // `Demos::stop`, which `shoal demo stop` and `shoal done` run, and a
+  // removal: `fail_stopped_starts` fails a start that claims the name while
+  // its demo is not recorded, then every recorded demo of the name is asked
+  // to stop. A removal also deletes the workspace with its starts, which
+  // refuses what registers there after.
   action stopDemos(removes: bool): bool = all {
     not(removed),
     LAUNCHES.exists(m => launch(m).recorded or launch(m).start == Placing),
-    launches' = LAUNCHES.mapBy(m => if (launch(m).recorded) askedToStop(launch(m)) else launch(m)),
+    launches' = LAUNCHES.mapBy(m =>
+      if (launch(m).recorded) askedToStop(launch(m))
+      else if (launch(m).start == Placing) { ...launch(m), start: Failed }
+      else launch(m)),
     lease' = LAUNCHES.fold(lease, (holder, m) =>
       if (launch(m).recorded and not(launch(m).connected)) released(holder, m) else holder),
     removed' = (removed or removes),
@@ -451,7 +456,10 @@ module starts {
   // At most one start claims the name (`demo_start_claims`).
   val oneClaim = LAUNCHES.filter(l => launch(l).start == Placing).size() <= 1
 
-  val invariants = oneDemo and oneClaim
+  // A stopped demo never runs again.
+  val stoppedStaysStopped = not(ranAfterStop)
+
+  val invariants = oneDemo and oneClaim and stoppedStaysStopped
 
   // A request records its start, and its worker places the demo.
   action placed(l: str): bool = ask(l)
@@ -508,4 +516,19 @@ module starts {
       .then(daemonRestarts)
       .then(ask("a"))
       .expect(launch("a").request == Waiting and launch("a").start == Placing and invariants)
+
+  // A stop while a start still places its demo fails the start, so its
+  // wrapper, placed after, never runs the demo.
+  run aStopWhileAStartPlacesItsDemoFailsItTest =
+    init
+      .then(ask("a"))
+      .then(replaced("a"))
+      .then(reserve("a"))
+      .then(begin("a"))
+      .then(place("a"))
+      .then(stopDemos(false))
+      .then(workerPlaces("a"))
+      .then(register("a"))
+      .then(answer("a"))
+      .expect(launch("a").wrapper == Refused and launch("a").answer == AnsweredFailed and invariants)
 }

@@ -32,6 +32,7 @@ use crate::{
 use changes::Changes;
 pub use changes::Client;
 use choice::Chosen;
+pub(crate) use decide::Reach;
 use decide::{Effect, Failure, Replacement};
 use provide::Provider;
 pub(crate) use records::Step;
@@ -319,6 +320,25 @@ impl Demos {
         daemon
             .alerts()
             .send_up(&Caller::of_space(tells.clone()), message)
+            .await
+    }
+
+    /// Fail the starts a stop that reaches `reach` fails, before it asks the
+    /// recorded demos to stop: a wrapper whose start ended is refused, and
+    /// one recorded before is among those demos.
+    pub(crate) async fn fail_stopped_starts(&self, reach: Reach) -> Result<()> {
+        (self.store)
+            .write(move |tx| {
+                let demos = crate::records::list(tx, reach.workspace.as_ref())?;
+                let now = UnixTime::now();
+                for start in records::claiming(tx)? {
+                    if decide::stops_start(&start, &demos, &reach) {
+                        let error = Failure::Stopped.message(&start.name, "");
+                        records::fail(tx, &start.launch, Step::Placing, error, now)?;
+                    }
+                }
+                Ok(())
+            })
             .await
     }
 

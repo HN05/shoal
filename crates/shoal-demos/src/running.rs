@@ -13,6 +13,7 @@ use crate::{
     daemon::{Daemon, Proof},
     model::Execution,
     records,
+    starts::Reach,
 };
 
 impl Demos {
@@ -54,10 +55,11 @@ impl Demos {
         Ok(demos)
     }
 
-    /// Ask the space's demo `name`, or every demo there, to stop. Their
-    /// records go once their wrappers finish; a demo whose wrapper has not
-    /// reconnected since a daemon restart has its verified processes stopped
-    /// as `shoal stop` stops them.
+    /// Ask the space's demo `name`, or every demo there, to stop, failing
+    /// the starts of those not recorded yet. Their records go once their
+    /// wrappers finish; a demo whose wrapper has not reconnected since a
+    /// daemon restart has its verified processes stopped as `shoal stop`
+    /// stops them.
     pub async fn stop(
         &self,
         daemon: &dyn Daemon,
@@ -68,6 +70,11 @@ impl Demos {
             validate_name(name)?;
         }
         let space = daemon.spaces().space(selector).await?.id;
+        let reach = Reach {
+            workspace: Some(space.clone()),
+            name: name.clone(),
+        };
+        self.fail_stopped_starts(reach).await?;
         let executions: Vec<ExecutionId> = self
             .list(daemon, Some(&SpaceSelector::id(&space)))
             .await?
@@ -81,6 +88,7 @@ impl Demos {
     /// Ask every demo of this machine to stop for `cause`, as
     /// [`Self::stop`] stops a space's.
     pub async fn stop_all(&self, daemon: &dyn Daemon, cause: EndCause) -> Result<()> {
+        self.fail_stopped_starts(Reach::default()).await?;
         let demos = self.list(daemon, None).await?;
         let executions = demos.into_iter().map(|demo| demo.execution_id).collect();
         self.stop_executions(daemon, executions, cause).await

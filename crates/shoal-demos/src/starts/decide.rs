@@ -5,6 +5,7 @@
 use std::time::Duration;
 
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::{Launch, last_lines};
 
 use super::records::{Start, State};
@@ -114,6 +115,29 @@ pub(crate) fn deadline(start: &Start) -> Option<UnixTime> {
     (start.state == State::Placing).then(|| start.changed_at + LIMIT)
 }
 
+/// What a stop reaches: the demo `name`, or every demo, of `workspace`, or
+/// of every workspace.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Reach {
+    pub workspace: Option<SpaceId>,
+    pub name: Option<String>,
+}
+
+/// Whether a stop that reaches `reach` fails `start`: one that claims its
+/// demo's name while its wrapper has not recorded the demo among `demos`,
+/// which would otherwise run after the stop. A recorded demo's start ends
+/// with the demo, which the stop asks to stop.
+pub(crate) fn stops_start(start: &Start, demos: &[Recorded], reach: &Reach) -> bool {
+    let reached = reach
+        .workspace
+        .as_ref()
+        .is_none_or(|id| start.workspace == *id)
+        && reach.name.as_ref().is_none_or(|name| start.name == *name);
+    reached
+        && start.state == State::Placing
+        && !demos.iter().any(|demo| demo.launch.id == start.launch)
+}
+
 /// Why a start failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Failure {
@@ -123,6 +147,8 @@ pub(crate) enum Failure {
     Superseded,
     /// Its wrapper ended before its command ran, or it did not run in time.
     NotStarted,
+    /// A stop reached it before its wrapper recorded its demo.
+    Stopped,
 }
 
 impl Failure {
@@ -134,6 +160,7 @@ impl Failure {
                 "demo {name} is still stopping; start it again once `shoal demo ls` no longer lists it"
             ),
             Self::Superseded => format!("another start of demo {name} took its place"),
+            Self::Stopped => format!("demo {name} was stopped before it ran"),
             Self::NotStarted => format!(
                 "demo {name} did not start{}",
                 last_lines(screen, SHOWN_LINES)

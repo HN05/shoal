@@ -132,7 +132,8 @@ start doubles the wait before the next run, from 1 second up to 30 seconds.
 
 ## When a demo ends
 
-`shoal demo stop [NAME]` stops one demo, or every demo of the workspace.
+`shoal demo stop [NAME]` stops one demo, or every demo of the workspace. A
+demo that is still starting stops too, and its start fails.
 `shoal stop`, [`shoal done`](completion.md) without `--keep-demos` and the
 workspace's removal also end its demos. A demo's session ends with it.
 

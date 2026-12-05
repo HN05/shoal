@@ -298,6 +298,20 @@ async fn a_later_start_of_the_name_takes_the_place_of_one_still_placing() {
     );
 }
 
+#[tokio::test]
+async fn a_stop_fails_a_start_still_placing_and_refuses_its_wrapper() {
+    let (fixture, workspace) = configured().await;
+    let mut answer = spawn(&fixture, &workspace, root(), start("launch"));
+    let placement = placed(&fixture, &mut answer).await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let stopped = (fixture.demos).stop(&*fixture.daemon, &selector, Some("site".into()));
+    stopped.await.unwrap();
+    let error = failed(answer.await.unwrap());
+    assert!(error.contains("stopped before it ran"), "{error}");
+    let registered = record_launch(&fixture, &workspace, placement.demo).await;
+    assert!(registered.is_err());
+}
+
 /// Register `demo` as the wrapper of a new execution does.
 async fn record_launch(fixture: &Fixture, workspace: &Workspace, demo: Unplaced) -> Result<()> {
     let origin =

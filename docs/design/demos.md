@@ -81,7 +81,9 @@ A start in `placing` claims its demo's name. A later start of
 that name takes over, failing the earlier one, as starting a demo replaces
 the one that runs. A wrapper records its demo only while its own start
 places it and no other start claims the name, so a worker whose start ended
-never runs while that start is kept.
+never runs while that start is kept. A stop of the demo, or of every demo,
+therefore fails a start whose wrapper has not recorded its demo yet, which
+would otherwise run after the stop.
 
 A start holds the daemon's operation guard while it stops, reserves, or
 records a transition and starts its effect, so an update never quiesces
@@ -97,7 +99,8 @@ asking.
 one workspace: each start's request, its worker and its demo's wrapper,
 through stops, a removal, the end of the agent that leased the simulator, and
 daemon restarts. Its invariants say that at most one demo of a name is
-recorded and runs its command, and that at most one start claims the name.
+recorded and runs its command, that at most one start claims the name, and
+that a stopped demo never runs again.
 It assumes that a worker places its wrapper within the hour that a start
 which ran or failed stays.
 
