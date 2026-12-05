@@ -2,7 +2,7 @@ use std::sync::atomic::Ordering;
 
 use shoal_daemon_base::approval_requests::ApprovalRequestExt;
 use shoal_daemon_base::callers::Access;
-use shoal_protocol::approvals::{PushSpecification, Specification, Target};
+use shoal_protocol::approvals::{DecisionStatus, PushSpecification, Specification, Target};
 use shoal_protocol::config::repo::Lifetime;
 
 use super::*;

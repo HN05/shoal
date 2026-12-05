@@ -462,6 +462,15 @@ impl ApprovalRequest {
             && !matches!(self.gate, Some(GateStep::Deciding | GateStep::Allowed))
     }
 
+    /// Whether the gate decides it now: it is pending with the gate, and no
+    /// push that another party's approval started runs for it, whose end
+    /// decides it instead.
+    pub fn gate_decides(&self) -> bool {
+        self.status == DecisionStatus::Pending
+            && self.gate == Some(GateStep::Deciding)
+            && self.operation.is_none()
+    }
+
     /// The permissions whose value made the space ask instead of act; none
     /// for a request a grant governs. A coordinator needs each as `direct`
     /// to approve the request, and the narrowest one sends it to the gate

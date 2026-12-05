@@ -306,3 +306,30 @@ fn a_grant_takes_its_key_but_never_control_any_space() {
     assert!(!grant(PermissionKey::Merge).takes(PermissionKey::Admin));
     assert!(!grant(PermissionKey::ControlAnySpace).takes(PermissionKey::ControlAnySpace));
 }
+
+#[test]
+fn the_gate_decides_only_a_pending_request_it_has_without_a_push() {
+    let deciding = ApprovalRequest {
+        gate: Some(GateStep::Deciding),
+        ..request(Target::Push, Specification::Push(push()))
+    };
+    assert!(deciding.gate_decides());
+    let pushing = ApprovalRequest {
+        operation: Some("push".into()),
+        ..deciding.clone()
+    };
+    assert!(!pushing.gate_decides());
+    let approved = ApprovalRequest {
+        status: DecisionStatus::Approved,
+        ..deciding.clone()
+    };
+    assert!(!approved.gate_decides());
+    let escalated = ApprovalRequest {
+        gate: Some(GateStep::Escalated {
+            reason: "release".into(),
+            rule: "releases".into(),
+        }),
+        ..deciding
+    };
+    assert!(!escalated.gate_decides());
+}

@@ -9,7 +9,7 @@ use anyhow::{Result, bail};
 use shoal_daemon_base::notifications::About;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::AlertKind;
-use shoal_protocol::approvals::{ApprovalRequest, DecisionStatus, GateStep};
+use shoal_protocol::approvals::{ApprovalRequest, GateStep};
 use tokio::task::{Id, JoinError, JoinSet};
 
 use crate::{Reviews, daemon::Daemon, log};
@@ -284,15 +284,13 @@ impl Reviews {
         }
     }
 
-    /// Whether `request` is still pending with the gate, neither decided
-    /// nor withdrawn while its session's earlier requests ran.
+    /// Whether `request` is still pending with the gate, neither decided,
+    /// withdrawn nor pushing for another party's approval while its
+    /// session's earlier requests ran.
     async fn gate_still_decides(&self, request: &ApprovalRequest) -> bool {
         let (key, requests) = (request.key.clone(), self.requests.clone());
         match self.store.read(move |db| requests.request(db, &key)).await {
-            Ok(Some(current)) => {
-                current.status == DecisionStatus::Pending
-                    && current.gate == Some(GateStep::Deciding)
-            }
+            Ok(Some(current)) => current.gate_decides(),
             Ok(None) => false,
             Err(error) => {
                 log!("approval {}: {error:#}", request.number);
