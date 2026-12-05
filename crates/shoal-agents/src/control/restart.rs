@@ -3,6 +3,7 @@
 use crate::control::ProtectionExt;
 use anyhow::{Context, Result, anyhow, ensure};
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use std::collections::HashSet;
 
@@ -146,11 +147,12 @@ impl Agents {
         let id = &recorded.execution;
         let stopped = self.agent_stop(id).await;
         // Before the restart is recorded, so a wrapper that reconnects after
-        // it has another connection, which the stop does not reach.
+        // it has another connection, which the stop does not reach. An agent
+        // between its wrappers has none, and the restart under way takes the
+        // request.
         let connection = (self.executions)
             .with_agent(id, |agent| agent.stop.clone())
-            .await
-            .with_context(|| format!("no connected agent runs execution {id}"))?;
+            .await;
         let (request, answers) = (recorded.clone(), self.restarts.answers.clone());
         let (taken, follow_ups) = (self.store)
             .write(move |tx| {
@@ -164,11 +166,11 @@ impl Agents {
             Taken::Joined(answer) => return Ok(Requested::Answers(answer)),
             Taken::Settled(adopted) => return Ok(Requested::Settled(adopted)),
         };
-        match self.stop_for_restart(id, stopped, &connection).await {
+        match (self.stop_for_restart(id, stopped, connection.as_ref())).await {
             Ok(Delivery::Sent) => Ok(Requested::Answers(answer)),
             // The restart waits to begin again, and the request with it.
             Ok(Delivery::Reconnected) => {
-                self.restart_undelivered(id).await;
+                self.reset_undelivered(id).await;
                 Ok(Requested::Answers(answer))
             }
             Err(error) => {
@@ -192,13 +194,13 @@ impl Agents {
         &self,
         id: &ExecutionId,
         stopped: Option<AgentStop>,
-        connection: &tokio::sync::watch::Sender<bool>,
+        connection: Option<&tokio::sync::watch::Sender<bool>>,
     ) -> Result<Delivery> {
         let turn = self.reported_turn(id).await;
         let handoff = (self.save_restart_handoff(id, stopped.as_ref(), turn)).await?;
         let sent = (self.executions)
             .with_agent(id, |agent| {
-                if !agent.stop.same_channel(connection) {
+                if connection.is_none_or(|connection| !agent.stop.same_channel(connection)) {
                     return Ok(Delivery::Reconnected);
                 }
                 ensure!(
@@ -325,9 +327,20 @@ impl Agents {
     }
 
     /// Let the restart the daemon recorded and began for the agent of `id`
-    /// begin again, as its wrapper reattached still running the agent,
-    /// without the stop the previous daemon sent.
-    pub async fn restart_undelivered(&self, id: &ExecutionId) {
+    /// in the space `space` begin again, as its wrapper reattached still
+    /// running the agent, without the stop the previous daemon sent. Under
+    /// the space's decision claim, so no request decides on the space's
+    /// restarts meanwhile.
+    pub async fn restart_undelivered(&self, space: &SpaceId, id: &ExecutionId) {
+        match self.claim_restart_decision(space).await {
+            Ok(_deciding) => self.reset_undelivered(id).await,
+            Err(error) => log!("undelivered restart of execution {id} not reset: {error:#}"),
+        }
+    }
+
+    /// [`Self::restart_undelivered`] for a caller that holds the space's
+    /// decision claim.
+    async fn reset_undelivered(&self, id: &ExecutionId) {
         let execution = id.to_owned();
         let reset = (self.store)
             .write(move |tx| record::undelivered(tx, &execution))

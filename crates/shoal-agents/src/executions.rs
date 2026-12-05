@@ -1040,7 +1040,7 @@ impl Agents {
                     let protection = Protection::awaited(waiting);
                     (self.await_agent_restore(&request.execution, protection)).await
                 }
-                None => self.restart_undelivered(&request.execution).await,
+                None => (self.restart_undelivered(&space.id, &request.execution)).await,
             }
         }
         // The previous daemon asked it to stop, which its wrapper may not

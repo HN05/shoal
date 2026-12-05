@@ -1354,7 +1354,9 @@ async fn a_deferred_restart_whose_stop_never_arrived_waits_to_begin_again() {
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
 
-    fixture.agents.restart_undelivered(&execution.plan.id).await;
+    (fixture.agents)
+        .restart_undelivered(&workspace.id, &execution.plan.id)
+        .await;
     assert!(!acting.await.unwrap());
     assert!(!recorded(&fixture).await[0].begun);
     let agents = fixture.agents.running_agents().await.unwrap();
@@ -1582,13 +1584,35 @@ async fn a_restart_stop_never_reaches_a_wrapper_that_reconnected() {
 
     let delivery = fixture
         .agents
-        .stop_for_restart(&id, None, &connection)
+        .stop_for_restart(&id, None, Some(&connection))
         .await;
     assert_eq!(
         delivery.unwrap(),
         crate::control::restart::Delivery::Reconnected
     );
     assert!(!*stop.borrow());
-    fixture.agents.restart_undelivered(&id).await;
+    fixture.agents.restart_undelivered(&workspace.id, &id).await;
     assert!(!recorded(&fixture).await[0].begun);
+}
+
+/// A wrapper that reattaches still running the agent resets its restart
+/// only once no request decides on the space's restarts, so the reset never
+/// falls between a request's look at the kept restart and its record.
+#[tokio::test]
+async fn an_undelivered_reset_waits_for_the_decision_on_the_space() {
+    let fixture = Arc::new(Fixture::new().await);
+    let (workspace, execution) = working(&fixture).await;
+    let deciding = (fixture.agents.claim_restart_decision(&workspace.id))
+        .await
+        .unwrap();
+    let resetting = fixture
+        .agents
+        .restart_undelivered(&workspace.id, &execution.plan.id);
+    tokio::pin!(resetting);
+    tokio::select! {
+        () = &mut resetting => panic!("reset while a decision claimed the space"),
+        () = fixture.agents.claims.refused.notified() => {}
+    }
+    deciding.release().await.unwrap();
+    resetting.await;
 }

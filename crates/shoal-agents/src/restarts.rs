@@ -252,7 +252,7 @@ impl Agents {
     /// Claim the decisions on the restart of the space `id`, which a
     /// request or the daemon makes across the agent's stop and the
     /// records it reads.
-    async fn claim_restart_decision(&self, id: &SpaceId) -> Result<Claim> {
+    pub(crate) async fn claim_restart_decision(&self, id: &SpaceId) -> Result<Claim> {
         let deciding = Wanted::exclusive(ClaimKind::RestartDecision, [id]);
         self.claims.take(deciding).await
     }

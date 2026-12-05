@@ -789,3 +789,41 @@ async fn a_hand_over_whose_end_is_unverified_keeps_the_restart() {
     .await;
     assert!(fixture.agents.restart_continues_elsewhere(&id).await);
 }
+
+/// A request for an agent between its wrappers is kept for later: the
+/// restart under way, which a new wrapper carries on, settled already.
+#[tokio::test]
+async fn a_request_between_wrappers_is_kept_for_the_agent_the_new_one_runs() {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = workspace(&fixture).await;
+    let first = fixture
+        .agents
+        .begin_execution(
+            &*fixture.daemon,
+            workspace.id.as_str(),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    let _restarting = hand_over(&fixture, &workspace, &first).await;
+
+    let newer = tokio::spawn({
+        let (fixture, space) = (fixture.clone(), SpaceSelector::id(&workspace.id));
+        async move {
+            (fixture.agents)
+                .restart_space(&*fixture.daemon, Caller::root(), &space, Default::default())
+                .await
+        }
+    });
+    let kept = || {
+        let id = workspace.id.clone();
+        (fixture.agents.store).read(move |db| crate::restarts::record::current(db, &id))
+    };
+    while kept().await.unwrap().is_none() {
+        assert!(!newer.is_finished(), "{:?}", newer.await);
+        tokio::task::yield_now().await;
+    }
+    newer.abort();
+}
