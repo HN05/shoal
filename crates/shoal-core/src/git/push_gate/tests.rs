@@ -1,5 +1,5 @@
 use std::{
-    ffi::{OsStr, OsString},
+    ffi::OsString,
     path::{Path, PathBuf},
 };
 
@@ -74,37 +74,9 @@ fn a_push_url_that_starts_a_fetch_url_cannot_be_held() {
 }
 
 #[test]
-fn rewrites_are_recognized_whatever_the_case_of_their_names() {
-    assert!(is_rewrite(OsStr::new(
-        "url.shoal::git@forge:o/r.git.pushInsteadOf"
-    )));
-    assert!(is_rewrite(OsStr::new(
-        "URL.shoal::https://forge/o/r.INSTEADOF"
-    )));
-    assert!(!is_rewrite(OsStr::new("url.https://mirror/.insteadOf")));
-    assert!(!is_rewrite(OsStr::new("user.name")));
-}
-
-#[test]
-fn strip_drops_the_gate_and_renumbers_the_other_settings() {
+fn strip_restores_the_system_config_the_gate_recorded() {
     let mut command = tokio::process::Command::new("git");
-    for (index, (key, value)) in [
-        ("user.name", "Agent"),
-        (
-            "url.shoal::git@forge:o/r.git.pushInsteadOf",
-            "git@forge:o/r.git",
-        ),
-        ("commit.gpgsign", "true"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        command
-            .env(format!("GIT_CONFIG_KEY_{index}"), key)
-            .env(format!("GIT_CONFIG_VALUE_{index}"), value);
-    }
     command
-        .env("GIT_CONFIG_COUNT", "3")
         .env("GIT_CONFIG_SYSTEM", "/gate/gitconfig")
         .env(UNGATED_GIT_CONFIG_SYSTEM, "=/etc/gitconfig")
         .env(UNGATED_GIT_CONFIG_NOSYSTEM, "-");
@@ -118,11 +90,6 @@ fn strip_drops_the_gate_and_renumbers_the_other_settings() {
             .find(|(set, _)| *set == name)
             .and_then(|(_, value)| value.map(|value| value.to_string_lossy().into_owned()))
     };
-    assert_eq!(get("GIT_CONFIG_COUNT").as_deref(), Some("2"));
-    assert_eq!(get("GIT_CONFIG_KEY_0").as_deref(), Some("user.name"));
-    assert_eq!(get("GIT_CONFIG_KEY_1").as_deref(), Some("commit.gpgsign"));
-    assert_eq!(get("GIT_CONFIG_VALUE_1").as_deref(), Some("true"));
-    assert_eq!(get("GIT_CONFIG_KEY_2"), None);
     assert_eq!(get("GIT_CONFIG_SYSTEM").as_deref(), Some("/etc/gitconfig"));
     assert_eq!(get(UNGATED_GIT_CONFIG_SYSTEM), None);
 }
