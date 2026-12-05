@@ -9,6 +9,7 @@ use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::executions::Restorer;
 use shoal_store::Write;
 use shoal_store::records::Json;
+use shoal_store::transitions::Transition;
 
 use super::claims::refuse_claimed;
 use super::saving::{Restore, applied};
@@ -107,6 +108,17 @@ fn set_restorer(
     let record = Json::<SavedWorkRecord>::new(SavedDetails::Agent(agent));
     update(tx, execution, restorer, &record)?;
     Ok((true, FollowUps::wake(Wake::Agents)))
+}
+
+/// Move the record of `execution`, saved before its stop was delivered, to
+/// `stopped`, as its wrapper reattached holding the agent paused for that
+/// stop, a pause the daemon that sent it never heard. Whether it moved: a
+/// record at another stage stays.
+pub fn paused_unheard(tx: &Write<'_>, execution: &ExecutionId) -> Result<(bool, FollowUps)> {
+    let from = [SavedStage::Stopping];
+    let transition = SavedLifecycle::transition(tx, execution, &from, SavedStage::Stopped)?;
+    let moved = matches!(transition, Transition::Moved);
+    Ok((moved, FollowUps::wake_if(moved, Wake::Agents)))
 }
 
 /// Keep the stopped agent of `execution` as a last session, which holds no

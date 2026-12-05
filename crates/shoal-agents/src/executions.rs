@@ -1050,10 +1050,12 @@ impl Agents {
         } = self.authorize_reattachment(request).await?;
         let space = daemon.spaces().space_by_id(&workspace_id).await?;
         // Before protection can know the agent again and save a new stop.
-        // A wrapper awaiting a restore has received its stop.
-        if request.awaiting_restore.is_none() {
-            self.discard_undelivered_stop(&space, &request.execution)
-                .await;
+        // A wrapper awaiting a restore has received its stop and paused.
+        match request.awaiting_restore {
+            None => {
+                (self.discard_undelivered_stop(&space, &request.execution)).await;
+            }
+            Some(_) => self.record_unheard_pause(&request.execution).await,
         }
         // A stopped agent stays stopped until its restore.
         let stop = connections
@@ -1178,6 +1180,18 @@ impl Agents {
             Err(error) => {
                 log!("undelivered stop for execution {execution} not discarded: {error:#}")
             }
+        }
+    }
+
+    /// A reattaching wrapper holds its agent paused, though the previous
+    /// daemon may have gone before it heard the pause: the record the stop
+    /// saved then shows the agent stopped, so no update waits for it.
+    async fn record_unheard_pause(&self, execution: &ExecutionId) {
+        let id = execution.clone();
+        let recorded =
+            self.write_saved(move |tx| crate::saved_agents::rows::paused_unheard(tx, &id));
+        if let Err(error) = recorded.await {
+            log!("pause of reattached execution {execution} not recorded: {error:#}");
         }
     }
 
