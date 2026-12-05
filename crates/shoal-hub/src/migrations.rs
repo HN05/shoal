@@ -11,7 +11,7 @@ mod operations;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 25,
+    version: 26,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: REBUILDS,
@@ -133,6 +133,11 @@ const MIGRATIONS: &[Migration] = &[
             FieldEdit::drop("hub_machine_operations", "record", &["destination"]),
             FieldEdit::drop("hub_directory_operations", "record", &["within"]),
         ])),
+    ),
+    (
+        26,
+        include_str!("migrations/0026_overlap_found_at.sql"),
+        None,
     ),
 ];
 

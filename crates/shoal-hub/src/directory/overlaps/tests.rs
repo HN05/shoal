@@ -1,13 +1,13 @@
 use std::collections::HashSet;
 
 use serde_json::json;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_protocol::hub::directory::Listed;
 use shoal_store::test_support::migrated_with;
 
 use super::{
-    Overlap, RECIPIENTS, RETRY_AFTER, claim, delivered, deliveries, due_overlaps, record_delivered,
-    record_told,
+    Overlap, RECIPIENTS, RETRY_AFTER, Telling, claim, delivered, deliveries, due_overlaps,
+    record_delivered, record_told,
 };
 use crate::time::UnixTime;
 
@@ -260,4 +260,56 @@ fn of_two_attempts_on_a_pair_only_one_claims_it() {
     assert!(claim(&tx, &retry, late).unwrap());
     assert!(!claim(&tx, &first, late).unwrap());
     assert!(!claim(&tx, &retry, late).unwrap());
+}
+
+/// The IDs of the deliveries of `overlap`'s alerts that the hub routes.
+fn delivery_ids(overlap: &Overlap) -> Vec<DeliveryId> {
+    (deliveries(overlap, &[]).into_iter())
+        .filter_map(|delivery| match delivery.told {
+            Telling::Routed(told) => Some(told.delivery),
+            Telling::User { .. } => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_retry_delivers_under_the_first_attempt_s_ids() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let spaces = [
+        listed("laptop", "a", None, &[ISSUE]),
+        listed("desktop", "b", None, &[ISSUE]),
+    ];
+    let start = UnixTime::now();
+    let first = due(&mut db, &spaces, &["a"], start).remove(0);
+
+    let late = start + RETRY_AFTER + std::time::Duration::from_secs(1);
+    let retry = due(&mut db, &spaces, &[], late).remove(0);
+
+    let ids = delivery_ids(&first);
+    assert_eq!(delivery_ids(&retry), ids);
+    assert_ne!(ids[0], ids[1]);
+}
+
+#[test]
+fn a_pair_found_again_once_the_hub_forgot_it_delivers_under_new_ids() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let spaces = [
+        listed("laptop", "a", None, &[ISSUE]),
+        listed("desktop", "b", None, &[ISSUE]),
+    ];
+    let start = UnixTime::now();
+    let first = due(&mut db, &spaces, &["a"], start).remove(0);
+    // Space b works the issue no more, so the retry forgets the pair.
+    let late = start + RETRY_AFTER + std::time::Duration::from_secs(1);
+    let apart = [spaces[0].clone(), listed("desktop", "b", None, &[])];
+    assert!(due(&mut db, &apart, &[], late).is_empty());
+
+    let again = due(&mut db, &spaces, &["b"], late).remove(0);
+
+    assert!(
+        (delivery_ids(&again).iter()).all(|id| !delivery_ids(&first).contains(id)),
+        "{:?} reuses an ID of {:?}",
+        delivery_ids(&again),
+        delivery_ids(&first)
+    );
 }

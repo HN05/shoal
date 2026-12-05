@@ -14,7 +14,8 @@ use super::Overlap;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A pending pair's delivery: which attempt it is and when it began.
+    /// A pair's delivery: which attempt it is, when it began and when the
+    /// hub found the pair.
     AttemptRecord(Attempt) in hub_issue_overlaps.record;
     schema = crate::SCHEMA;
     samples = tests::attempts();
@@ -24,6 +25,9 @@ shoal_store::stored_record! {
 struct Attempt {
     attempt: i64,
     attempted_at: UnixTime,
+    /// When the hub found the pair, which tells its deliveries apart from
+    /// those of the pair it finds again once it forgot this one.
+    found_at: UnixTime,
 }
 
 impl Attempt {
@@ -32,6 +36,7 @@ impl Attempt {
         Self {
             attempt: self.attempt + 1,
             attempted_at: at,
+            ..self
         }
     }
 
@@ -43,13 +48,14 @@ impl Attempt {
     }
 }
 
-/// Reserve the pair of `overlap` for its delivery beginning `now`,
-/// returning whether the hub had not known it.
-pub(super) fn reserve_new(tx: &Write<'_>, overlap: &Overlap, now: UnixTime) -> Result<bool> {
+/// Reserve the pair of `overlap`, found at its `found_at`, for its first
+/// delivery, returning whether the hub had not known it.
+pub(super) fn reserve_new(tx: &Write<'_>, overlap: &Overlap) -> Result<bool> {
     let (first, second) = pair(overlap);
     let first_attempt = Attempt {
         attempt: 0,
-        attempted_at: now,
+        attempted_at: overlap.found_at,
+        found_at: overlap.found_at,
     };
     let added = tx.execute(
         "INSERT OR IGNORE INTO hub_issue_overlaps(url,first_id,second_id,record)
@@ -118,11 +124,11 @@ fn pending(tx: &Connection, overlap: &Overlap) -> Result<Option<Attempt>> {
 }
 
 /// Reserve `overlap`'s pending pair `now` for another attempt, returning
-/// the attempt it is.
-pub(super) fn retry(tx: &Write<'_>, overlap: &Overlap, now: UnixTime) -> Result<i64> {
+/// the attempt it is and when the hub found the pair.
+pub(super) fn retry(tx: &Write<'_>, overlap: &Overlap, now: UnixTime) -> Result<(i64, UnixTime)> {
     let next = attempt(tx, overlap)?.next(now);
     record_attempt(tx, overlap, next)?;
-    Ok(next.attempt)
+    Ok((next.attempt, next.found_at))
 }
 
 /// The attempt of `overlap`'s pair, told or not.
