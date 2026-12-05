@@ -73,6 +73,14 @@ fn running() -> Connection {
     at(Phase::Running { prior: None })
 }
 
+/// A connection whose daemon resumed its agent, from the record it claimed
+/// when `restored_record`, before the restored child started.
+fn resumed(restored_record: bool) -> Connection {
+    let mut connection = at(Phase::Starting);
+    connection.ending.resuming = Some(Resuming { restored_record });
+    connection
+}
+
 /// What `event` does to `connection` of an [`agent`] with `records`.
 fn on(connection: Connection, records: &Records, event: Event) -> Decision {
     decide(&agent(), connection, records, event)
@@ -142,10 +150,7 @@ fn a_registered_wrapper_holds_updates_until_its_child_runs() {
 
 #[test]
 fn a_failed_resume_is_one_whose_restored_child_never_started() {
-    let resuming = Some(Resuming {
-        restored_record: false,
-    });
-    assert!(at(Phase::Starting { resuming }).resuming());
+    assert!(resumed(false).resuming());
     assert!(!Connection::registered().resuming());
 }
 

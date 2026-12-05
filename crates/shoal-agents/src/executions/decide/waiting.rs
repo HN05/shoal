@@ -312,10 +312,10 @@ fn resume(
     };
     let mut resuming = waiting.cleared();
     let restored_record = resumed.saved.is_some();
-    resuming.connection.phase = Phase::Starting {
-        resuming: Some(Resuming { restored_record }),
-    };
-    resuming.connection.ending.handoff_claimed = false;
+    resuming.connection.phase = Phase::Starting;
+    let ending = &mut resuming.connection.ending;
+    ending.resuming = Some(Resuming { restored_record });
+    ending.handoff_claimed = false;
     resuming.then(Step::Resume(resumed))
 }
 

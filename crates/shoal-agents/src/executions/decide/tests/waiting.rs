@@ -138,10 +138,11 @@ fn a_resume_starts_the_restored_agent_and_ends_the_wait() {
     let mut connection = recovering(RecoveryStep::Resuming);
     connection.ending.handoff_claimed = true;
     let decision = on(connection, &protected(), Event::Resumed(Ok(Some(saved))));
+    assert_eq!(decision.connection.phase, Phase::Starting);
     let resuming = Some(Resuming {
         restored_record: true,
     });
-    assert_eq!(decision.connection.phase, Phase::Starting { resuming });
+    assert_eq!(decision.connection.ending.resuming, resuming);
     assert!(!decision.connection.ending.handoff_claimed);
     assert_eq!(
         (decision.task.clone(), decision.wake.clone()),

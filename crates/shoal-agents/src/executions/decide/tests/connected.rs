@@ -267,9 +267,6 @@ fn an_exit_keeps_the_memory_its_pause_reported_unless_it_reports_its_own() {
 
 #[test]
 fn a_started_child_runs_and_takes_what_its_resume_claimed() {
-    let resuming = Some(Resuming {
-        restored_record: true,
-    });
     let child = StartedChild {
         child: None,
         group_id: 7,
@@ -277,12 +274,9 @@ fn a_started_child_runs_and_takes_what_its_resume_claimed() {
         restored_from: Vec::new(),
         reports_status: true,
     };
-    let decision = on(
-        at(Phase::Starting { resuming }),
-        &records(),
-        Event::Started(child),
-    );
+    let decision = on(resumed(true), &records(), Event::Started(child));
     assert_eq!(decision.connection.phase, Phase::Running { prior: None });
+    assert!(!decision.connection.resuming());
     assert!(decision.connection.ending.started);
     assert!(
         matches!(
@@ -351,6 +345,15 @@ fn a_refused_request_stops_the_command_for_its_refusal() {
     // Its exit is then the refusal's.
     let decision = on(decision.connection, &records(), exit(1));
     assert!(stopped(&decision), "{decision:?}");
+}
+
+#[test]
+fn a_refusal_before_the_resumed_child_starts_leaves_its_restore_failed() {
+    let refused = Event::Reregistered(Err("the space went".into()));
+    let decision = on(resumed(true), &records(), refused);
+    assert!(decision.connection.resuming(), "{decision:?}");
+    let decision = on(decision.connection, &records(), exit(1));
+    assert!(decision.connection.resuming(), "{decision:?}");
 }
 
 #[test]

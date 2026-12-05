@@ -115,8 +115,7 @@ fn phases() -> impl Strategy<Value = Phase> {
         })
     });
     prop_oneof![
-        option::of(any::<bool>().prop_map(|restored_record| Resuming { restored_record }))
-            .prop_map(|resuming| Phase::Starting { resuming }),
+        Just(Phase::Starting),
         option::of(asked()).prop_map(|prior| Phase::Running { prior }),
         stop,
         Just(Phase::Saving),
@@ -127,7 +126,7 @@ fn phases() -> impl Strategy<Value = Phase> {
 
 /// The events these rules cover, by number, since an event holds what no
 /// strategy clones.
-const EVENTS: u8 = 22;
+const EVENTS: u8 = 23;
 
 fn event(number: u8) -> Event {
     let failed = || Failure {
@@ -159,6 +158,7 @@ fn event(number: u8) -> Event {
         18 => Event::HandedOver(Ok(())),
         19 => Event::Resumed(Ok(None)),
         20 => Event::Resumed(Err(failed())),
+        21 => Event::Reregistered(Err("refused".into())),
         _ => Event::WaitEnded {
             environment: Default::default(),
         },
@@ -266,10 +266,27 @@ proptest::proptest! {
         if !matches!(phase, Phase::Waiting(_)) && decision.end.is_none() {
             prop_assert_eq!(&decision.task, &Slot::Clear);
             prop_assert_eq!(&decision.wake, &Slot::Clear);
-            let told = matches!(phase, Phase::Starting { .. })
+            let told = matches!(phase, Phase::Starting)
                 || matches!(sent(&decision).last(), Some(Control::Stop { .. }));
             prop_assert!(told, "{decision:?}");
         }
+    }
+
+    /// Only the restored child's start ends a resume of the agent here, so
+    /// a wrapper that ends before it fails the restore, whatever came
+    /// between.
+    #[test]
+    fn a_resume_lasts_until_its_child_starts(
+        execution in executions(),
+        phase in phases(),
+        records in records_of(),
+        restored_record in any::<bool>(),
+        number in 0..EVENTS,
+    ) {
+        let mut connection = at(phase);
+        connection.ending.resuming = Some(Resuming { restored_record });
+        let decision = decide(&execution, connection, &records, event(number));
+        prop_assert!(decision.connection.resuming(), "{decision:?}");
     }
 
     /// A wait's step changes only for a result of that step, or for what

@@ -133,9 +133,10 @@ fn started(connection: Connection, child: StartedChild) -> Decision {
     let Connection { phase, mut ending } = connection;
     ending.started = true;
     ending.memory.started();
-    let (phase, resuming) = match phase {
-        Phase::Starting { resuming } => (Phase::Running { prior: None }, resuming),
-        phase => (phase, None),
+    let resuming = ending.resuming.take();
+    let phase = match phase {
+        Phase::Starting => Phase::Running { prior: None },
+        phase => phase,
     };
     let reports = child.reports_status;
     let starting = Decision::stay(Connection { phase, ending });
@@ -233,7 +234,7 @@ fn refuse(connection: Connection, error: String) -> Decision {
 fn ends_for_a_stop(phase: &Phase, records: &Records) -> bool {
     let (asked, prior, saved_here) = match phase {
         Phase::Saving | Phase::Paused | Phase::Waiting(_) => (AskedStop::None, false, true),
-        Phase::Starting { .. } => (AskedStop::None, false, false),
+        Phase::Starting => (AskedStop::None, false, false),
         Phase::Running { prior } => (prior.unwrap_or(AskedStop::None), prior.is_some(), false),
         Phase::Stopping(stop) => (stop.asked, stop.prior, false),
     };

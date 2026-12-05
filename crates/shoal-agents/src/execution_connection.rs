@@ -427,7 +427,6 @@ async fn finish(
     _operation: OwnedRwLockReadGuard<()>,
 ) -> Result<()> {
     let Outcome { result, stopped } = outcome;
-    let resuming = execution.connection.resuming();
     let Connected {
         id: execution_id,
         kind,
@@ -440,9 +439,11 @@ async fn finish(
         started,
         handoff_claimed,
         stop_cause,
+        resuming,
         restore_cancelled,
         memory,
     } = connection.ending;
+    let resuming = resuming.is_some();
     let code = result.as_ref().ok().map(|exit| exit.code);
     let memory = memory.last();
     if let Some(memory) = memory {

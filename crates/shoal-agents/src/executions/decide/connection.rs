@@ -35,7 +35,7 @@ impl Connection {
     /// A wrapper that registered, whose child has not started.
     pub fn registered() -> Self {
         Self {
-            phase: Phase::Starting { resuming: None },
+            phase: Phase::Starting,
             ending: Ending::default(),
         }
     }
@@ -66,7 +66,7 @@ impl Connection {
     /// restore its agent.
     pub fn holds_updates(&self) -> bool {
         match &self.phase {
-            Phase::Starting { .. } => true,
+            Phase::Starting => true,
             Phase::Stopping(stop) => stop.recovering,
             _ => false,
         }
@@ -75,7 +75,7 @@ impl Connection {
     /// Whether the daemon resumed the agent here and its restored child
     /// has not started, so the wrapper's end failed that restore.
     pub fn resuming(&self) -> bool {
-        matches!(self.phase, Phase::Starting { resuming: Some(_) })
+        self.ending.resuming.is_some()
     }
 }
 
@@ -89,6 +89,10 @@ pub struct Ending {
     pub handoff_claimed: bool,
     /// What the stop the daemon sent last names as its cause.
     pub stop_cause: Option<EndCause>,
+    /// The daemon resumed the stopped agent here, and only the restored
+    /// child's start ends that resume: a stop or refusal before it leaves
+    /// the restore failed.
+    pub resuming: Option<Resuming>,
     /// Why Shoal cancelled on its own the automatic restore the wrapper
     /// waited for, which the agent's exit alert reports.
     pub restore_cancelled: Option<EndCause>,
@@ -130,7 +134,7 @@ impl ReportedMemory {
 pub enum Phase {
     /// Until the wrapper reports its child: after it registered, or once
     /// the daemon resumed its stopped agent here.
-    Starting { resuming: Option<Resuming> },
+    Starting,
     /// Its child runs, with the stop the previous daemon asked of a
     /// reattached wrapper, which this connection has not asked again.
     Running { prior: Option<AskedStop> },
@@ -159,9 +163,7 @@ impl Phase {
                 recovery_policy: wait.follows_recovery_policy(),
                 ..Listen::WRAPPER
             },
-            Self::Starting { .. } | Self::Stopping(_) | Self::Saving | Self::Paused => {
-                Listen::WRAPPER
-            }
+            Self::Starting | Self::Stopping(_) | Self::Saving | Self::Paused => Listen::WRAPPER,
         }
     }
 }
