@@ -944,7 +944,8 @@ queue for no more than admission and the space's preparation. Its package
 carries the launch. The machine where the space continues keeps it as the
 space's failed launch, in the restore that opens the space, and the resume
 of the space's agents queues it once the space is prepared there, so the
-agent starts where the space goes. A launch the daemon does not start itself, such as one a
+agent starts where the space goes. As any new agent does, it takes the place
+of the older sessions the space kept. A launch the daemon does not start itself, such as one a
 caller's terminal runs, or one forked from a session of this machine's,
 or one another blocker holds, leaves its space here. So does a workspace
 still preparing its worktree, since its package carries the worktree's

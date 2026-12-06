@@ -149,14 +149,33 @@ async fn prepare_reopened(
     }))
 }
 
-/// Queue the restores of the agents the removal of `reopened` stopped and
-/// of the last sessions it kept, and the launch its record carried from
-/// another machine, warning when that fails, since `shoal resume` still
-/// resumes them.
+/// Queue what [`resumed`] says of `reopened`: the restores of the agents
+/// its removal stopped and of the last sessions it kept, or the launch its
+/// record carried from another machine, warning when that fails, since
+/// `shoal resume` still resumes them.
 pub async fn queue_agents(caller: Caller<'_>, reopening: &impl Reopening, reopened: &mut Reopened) {
-    queue_restores(caller, reopening, reopened).await;
-    if reopened.removed.launch.is_some() {
-        queue_carried_launch(caller, reopening, reopened).await;
+    match resumed(&reopened.removed) {
+        Resumed::SavedAgents => queue_restores(caller, reopening, reopened).await,
+        Resumed::CarriedLaunch => queue_carried_launch(caller, reopening, reopened).await,
+    }
+}
+
+/// What the resume of a reopened space queues.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Resumed {
+    /// The restores of its stopped agents and last sessions.
+    SavedAgents,
+    /// The launch another machine carried, a new agent, which takes the
+    /// place of the space's older sessions.
+    CarriedLaunch,
+}
+
+/// What the resume of the space `removed` reopens queues: the launch it
+/// carried, when it carried one, else its saved agents.
+fn resumed(removed: &RemovedSpace) -> Resumed {
+    match removed.launch {
+        Some(_) => Resumed::CarriedLaunch,
+        None => Resumed::SavedAgents,
     }
 }
 
@@ -273,3 +292,6 @@ async fn open_one(
     reopening.carried(&reopened);
     post_setup.context("it opened, but its hooks.post_setup failed")
 }
+
+#[cfg(test)]
+mod tests;
