@@ -28,8 +28,10 @@ impl Agents {
             .map(|candidate| (candidate.execution.clone(), candidate.turn))
             .collect();
         let order = self.stop_order(daemon, &turns).await;
-        // A paused command gives what stays in RAM by a stop.
+        // A paused command gives what stays in RAM by a stop, once its
+        // reclaim has shown what it freed.
         let commands: HashMap<_, _> = (self.agent_queue.running_measured().into_iter())
+            .filter(|run| !run.reclaiming)
             .map(|run| {
                 let cost = match run.paused {
                     true => run.using,

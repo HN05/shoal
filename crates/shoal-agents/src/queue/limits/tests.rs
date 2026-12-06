@@ -826,6 +826,21 @@ fn a_job_under_a_fixed_limit_takes_no_memory_from_the_target() {
 }
 
 #[test]
+fn the_first_command_starts_where_reservations_leave_no_budget() {
+    let limits = Limits {
+        measured: Some(capacity::Room::Idle),
+        budget: Some(capacity::Budget {
+            free: 0,
+            deficit: 2 * GIB,
+            agent: 2 * GIB,
+        }),
+        ..one_gib_left()
+    };
+    let pass = super::admit(&[], &[command("build", GIB)], &limits, false);
+    assert_eq!(pass.admitted, ["build"]);
+}
+
+#[test]
 fn a_seed_build_takes_memory_from_every_band() {
     let urgent = band(Priority::URGENT, Tier::Checking);
     let limits = one_gib_beside(vec![command_giver("build", urgent, 4 * GIB)]);

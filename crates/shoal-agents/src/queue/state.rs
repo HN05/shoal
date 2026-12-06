@@ -189,6 +189,8 @@ pub struct RunningMeasured {
     pub expected: u64,
     /// Whether higher-ranked work paused it.
     pub paused: bool,
+    /// Whether it paused and no report has shown its memory in swap yet.
+    pub reclaiming: bool,
 }
 
 /// An admitted one-shot run, as measured memory counts it.
@@ -548,6 +550,7 @@ impl AgentQueue {
                     using: run.using,
                     expected: measured.expected,
                     paused: run.paused,
+                    reclaiming: run.paused && run.paused_cost.is_some(),
                 })
             })
             .collect()

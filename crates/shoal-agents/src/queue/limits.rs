@@ -411,8 +411,8 @@ impl Target {
         }
         let left = claimed.err()?;
         if first {
-            let all = budget.claim_all(entry.band);
-            return all.err().map(|left| HeldBy::Memory { needed, left });
+            budget.claim_all(entry.band);
+            return None;
         }
         Some(HeldBy::Memory { needed, left })
     }

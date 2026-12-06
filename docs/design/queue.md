@@ -158,7 +158,8 @@ The budget holds whatever lets a start through an idle machine or the stagger,
 so idle agents give memory back while no command runs too. Reservations that
 pass what is free count against what the givers hold. The first command
 where none runs, or the first job on an idle machine, takes all that is left
-when it does not fit, as it starts whatever its estimate.
+when it does not fit, and starts even where reservations leave nothing, as it
+starts whatever its estimate.
 
 Displacement waits for memory to read healthy, as starts do. Past a warning,
 higher-ranked work could not start in the memory it took.
@@ -218,8 +219,8 @@ foreground job takes no interrupt the terminal sends.
 
 Until a report shows its memory in swap, a paused command resumes only for all
 it held and had yet to use, so no pass resumes it before its reclaim has freed
-anything. What stays in RAM it gives back by a stop, should higher-ranked work
-still need it.
+anything. Once that report comes, it gives what stays in RAM back by a stop,
+should higher-ranked work still need it.
 
 A paused command waits from its pause, not from its first request. The rise of
 waiting would otherwise rank it above the running command it gave way to,

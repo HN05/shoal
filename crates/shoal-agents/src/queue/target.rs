@@ -73,16 +73,11 @@ impl Budget {
     }
 
     /// Take all that is left for a waiting entry of `band`, as the first
-    /// start that does not fit does, failing where nothing is left.
-    pub fn claim_all(&mut self, band: Band) -> Result<(), u64> {
+    /// start that does not fit does, which starts even where nothing is
+    /// left.
+    pub fn claim_all(&mut self, band: Band) {
         self.place_givers(|giver| giver.band >= band);
-        match self.left > 0 {
-            true => {
-                self.left = 0;
-                Ok(())
-            }
-            false => Err(0),
-        }
+        self.left = self.left.min(0);
     }
 
     /// The givers that fall out of the target set, which give their memory
