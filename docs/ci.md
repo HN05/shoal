@@ -186,8 +186,10 @@ cannot strip one.
 ## The Mac runner
 
 The release's macOS jobs run with `runs-on: macos` on the Mac's Forgejo
-runner, which other repositories share. It runs jobs on its host, as its user, with that
-user's Xcode. A job that needs it waits while the Mac is offline.
+runner, which other repositories share. It runs jobs on its host, as its user,
+with that user's Xcode. A job that needs it waits while the Mac is offline.
+While the Mac's Shoal has `runner.enabled` for this repository, its Shoal
+runner, which registers `macos`, also takes these jobs.
 
 `.forgejo/scripts/macos-toolchain.sh` installs the Rust toolchain at
 `rust-version`, cargo-nextest and rcodesign in `~/ci/shoal`, apart from any
