@@ -48,38 +48,44 @@ The CPU is overloaded once its use stays above `cpu.used_percent` for
 
 ### Stop order
 
-The stop order lists the running work in the order a stop of it loses least,
-first first:
+The stop order lists the running work in the reverse of the
+[agent queue's order](queue.md#queue-order), first first. It holds
+[`shoal run` commands](run.md#waiting-for-memory),
+[seed builds](setup.md#seed-builds), [demos](demos.md) and agents, a
+workspace's or a chat's, then the CI jobs this machine runs, newest first.
 
-1. CI jobs this machine runs, newest first. A rerun loses nothing.
-2. [`shoal run` commands](run.md#waiting-for-memory) and
-   [seed builds](setup.md#seed-builds), newest first. Each runs again once it
-   fits, and its build tool keeps what it finished.
-3. [Demos](demos.md). Shoal runs their commands again.
-4. Agents, a workspace's or a chat's. An agent comes only after every running
-   agent below its space, so a coordinator never stops while its children
-   work.
+A command, demo or agent ranks as its space's agent does in the queue, and a
+seed build above every space. Work of a lower priority goes first, then, at
+one priority, work of a lower [tier](queue.md#tiers). Within one priority and
+tier, these go first to last:
 
-Among the agents free to go, these rules decide, each only where the ones
-before it tie:
+1. [idle](#idle-agents) agents,
+2. commands and seed builds, newest first, which run again once they fit,
+   their build tool keeping what it finished,
+3. demos, newest first, whose commands Shoal runs again,
+4. working agents.
+
+An agent comes only after every running agent below its space, so a
+coordinator never stops while its children work. Among the agents of one
+priority, tier and turn state free to go, these rules decide, each only where
+the ones before it tie:
 
 - An agent of a mode that is not
   [light](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
   goes before a light one.
-- Then the [agent queue's order](queue.md#queue-order) reversed decides: the
-  agent you [interacted](sleep.md#interaction) with longest ago, or never,
-  goes first, then an [idle](#idle-agents) agent before a working one, then
-  the agent whose space ranks last, lowest priority first.
+- The agent you [interacted](sleep.md#interaction) with longest ago, or never,
+  goes first.
+- The agent whose space the queue would start last goes first.
 - Within a space, the agent idle longest goes first, otherwise the newest.
 
 ### What a stop must free
 
 Protection stops the first entry whose stop frees what the pressure presses:
 
-- A CI job's stop always does, so agents stop only once no job runs.
+- A CI job's stop always does. Jobs come last, so protection stops one only
+  once no other work holding memory is left.
 - A command's or seed build's stop does under CPU pressure. Under memory
-  pressure it does only where it holds at least 64 MiB, so agents stop only
-  once no command holding memory runs either.
+  pressure it does only where it holds at least 64 MiB.
 - A demo's or a heavy agent's stop does under CPU pressure. Under memory
   pressure it does only where its space's processes used at least 64 MiB at
   the latest usage sample, or have no sample.
@@ -94,10 +100,11 @@ order, the newest first.
 ### Leases of asleep agents
 
 Under memory pressure, protection stops a simulator or containers that an
-asleep agent [keeps](resources.md#leases-while-asleep) before it stops an agent.
-It stops one lease at a time, that of the asleep agent ranking lowest in the
-agent queue first. It stops an agent only once no asleep agent holds such a
-lease. It also stops one when nothing in the order is left to stop.
+asleep agent [keeps](resources.md#leases-while-asleep) before it stops an agent
+or a CI job. It stops one lease at a time, that of the asleep agent ranking
+lowest in the agent queue first. It stops an agent or a CI job only once no
+asleep agent holds such a lease. It also stops one when nothing in the order is
+left to stop.
 
 ### Protection stops
 

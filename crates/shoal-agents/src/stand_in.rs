@@ -143,6 +143,8 @@ pub(crate) struct State {
     pub(crate) pending_requests: Mutex<HashSet<SpaceId>>,
     /// The workspaces a CI job runs in.
     pub(crate) job_workspaces: Mutex<HashSet<SpaceId>>,
+    /// The CI jobs protection may stop, each until it stops.
+    pub(crate) running_jobs: Mutex<Vec<shoal_schedule::stopping::RunningJob>>,
     /// The scope tokens of the chats.
     chat_tokens: Mutex<HashMap<SpaceId, ScopeToken>>,
 }

@@ -1,4 +1,5 @@
-//! The CI jobs, none of which runs on the fixture's machine.
+//! The CI jobs, which run on the fixture's machine only where a test runs
+//! one.
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
@@ -13,7 +14,14 @@ use crate::daemon::Jobs;
 
 impl Jobs for Recorded {
     fn running_jobs(&self) -> BoxFuture<'_, Result<Vec<RunningJob>>> {
-        Box::pin(async { Ok(Vec::new()) })
+        let jobs = self.running_jobs.lock().unwrap();
+        let jobs = (jobs.iter())
+            .map(|job| RunningJob {
+                space: job.space.clone(),
+                started: job.started,
+            })
+            .collect();
+        Box::pin(async { Ok(jobs) })
     }
 
     fn runs_job<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, bool> {

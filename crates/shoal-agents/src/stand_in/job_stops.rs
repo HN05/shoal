@@ -1,7 +1,7 @@
 //! The stops of CI jobs, which the fixture records for its tests to read.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::{Absent, jobs::JobStop};
+use shoal_daemon_base::jobs::JobStop;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -27,11 +27,19 @@ impl JobStops for Recorded {
         Box::pin(async { Ok(None) })
     }
 
+    /// Stops the job a test runs in `id`, recording what for.
     fn stop_job_for_overload<'a>(
         &'a self,
         id: &'a SpaceId,
         load: shoal_protocol::agent_ends::Load,
     ) -> BoxFuture<'a, Result<bool>> {
-        Absent.stop_job_for_overload(id, load)
+        let mut jobs = self.running_jobs.lock().unwrap();
+        let before = jobs.len();
+        jobs.retain(|job| job.space != *id);
+        let stopped = jobs.len() < before;
+        if stopped {
+            (self.job_stops.lock().unwrap()).push(format!("{load:?} in {id}"));
+        }
+        Box::pin(async move { Ok(stopped) })
     }
 }

@@ -92,41 +92,54 @@ at a limited rate. The daemon log then traces how an incident built up.
 
 ## Stop order
 
-Protection stops work in one stop order, by what each stop loses.
-`shoal-schedule` computes it beside the queue order from the same snapshot, so
-one policy defines both.
+Protection stops work in one stop order, the reverse of the queue's rank. The
+work the queue would start last thus gives way first, and one rank decides both
+what starts and what stops. `shoal-schedule` computes the order beside the
+queue order from the same snapshot.
 
 The order holds four kinds of work:
 
-1. CI jobs, newest first. A rerun loses nothing, and the newest job has done
-   the least.
-2. `shoal run` commands and seed builds, newest first. Each waits for
-   admission again and runs again, so a stopped build redoes only what its
-   build tool had not finished, and its caller sees a slow command rather than
-   a failure. A command gives up after its third stop.
-3. Demos, which Shoal restarts.
-4. Connected tracked agents. A stop goes through the agent's execution wrapper
-   and keeps its work and leases.
+- `shoal run` commands and seed builds. Each waits for admission again and
+  runs again, so a stopped build redoes only what its build tool had not
+  finished, and its caller sees a slow command rather than a failure. A
+  command gives up after its third stop.
+- Demos, which Shoal restarts.
+- Connected tracked agents. A stop goes through the agent's execution wrapper
+  and keeps its work and leases.
+- CI jobs, which come last, newest first. A job runs only while the work that
+  waits on it does, so it is the work closest to its end, and a stopped job
+  starts over. Protection stops one only once no other work that holds memory
+  is left, which means the job overran its estimate.
 
 The daemon, places and workers are never in the order. A one-shot run, such as
 a review, stops before anything in it, as [Reviews](reviews.md) says.
+
+### Rank
+
+A command, demo or agent takes the rank the queue gives its space's agent. A
+seed build ranks above every space, as it does in the queue. Only a higher
+priority or tier ranks work above other work, so the rest of the queue's order
+decides only within one priority and tier.
+
+Within one priority and tier, the cheapest stop goes first:
+
+1. an idle agent, which loses no turn,
+2. a command, newest first,
+3. a demo, newest first,
+4. a working agent.
 
 ### Agents
 
 An agent comes only after every running agent below it in the space tree,
 light ones included. A coordinator thus never stops while its children work.
 
-Among the agents free to go, each rule decides only where the ones before it
-tie:
+Among the agents of one priority, tier and loss free to go, each rule decides
+only where the ones before it tie:
 
 - A heavy agent goes before a light one.
-- The queue's rank decides in reverse, so the work the queue would start last
-  gives way first:
-  - The agent the user interacted with longest ago, or never, goes first. The
-    user is likely working with the agent they touched last.
-  - An idle agent goes before a working one, since an idle agent loses no
-    turn.
-  - The agent of the lowest priority and rank goes first.
+- The agent the user interacted with longest ago, or never, goes first. The
+  user is likely working with the agent they touched last.
+- The agent whose space the queue would start last goes first.
 - Within a space, the agent idle longest goes first, or else the newest
   working one.
 
@@ -151,8 +164,8 @@ Each consumer of the order takes the first entry that frees what it needs:
 
 - Load protection takes the first entry that holds memory worth freeing. It
   never stops a light agent for its own sake, nor a command or a space whose
-  processes use negligible memory. Agents thus stop only once no job or
-  command holding memory is left.
+  processes use negligible memory. Under memory pressure it stops an asleep
+  agent's running lease before any agent or CI job.
 - Disk protection takes every agent.
 - [Making room](agent-lifecycle.md#making-room) takes an idle agent with a
   slot and no running agent below it. Putting an idle agent to sleep must

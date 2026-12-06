@@ -22,21 +22,32 @@ impl Agents {
         }
         let turns = self.protection_turns().await;
         let order = self.stop_order(daemon, &turns).await;
+        // An asleep agent's running lease goes before any agent or CI job.
+        let mut leases_tried = false;
+        // The agent stop picks the first agent that frees anything, so once
+        // it finds none the later agents are passed over too.
+        let mut agents_tried = false;
         // A job or demo whose stop fails gives way to the next entry.
         for stop in (order.stops().iter()).filter(|stop| self.frees(daemon, stop, pressure)) {
+            let lease_first = matches!(stop.work, Work::Job | Work::Agent { .. })
+                && !std::mem::replace(&mut leases_tried, true);
+            if lease_first && self.stop_asleep_lease_for(daemon, pressure).await {
+                self.overload_recovery.reset();
+                return true;
+            }
             let stopped = match &stop.work {
                 Work::Job => self.stop_job_for(daemon, stop, pressure).await,
                 Work::Run(id) => self.stop_run_for(id, pressure),
                 Work::Demo(execution) => self.restart_demo_for(daemon, execution, pressure).await,
-                // An asleep agent's running lease goes before any agent,
-                // which it picks among itself, and whose stop starts a new
-                // recovery epoch.
+                Work::Agent { .. } if agents_tried => false,
+                // The agent stop starts a new recovery epoch itself.
                 Work::Agent { .. } => {
-                    if self.stop_asleep_lease_for(daemon, pressure).await {
-                        true
-                    } else {
-                        return self.stop_agent_for_overload(daemon, pressure, turns).await;
+                    agents_tried = true;
+                    let stopped = self.stop_agent_for_overload(daemon, pressure, turns.clone());
+                    if stopped.await {
+                        return true;
                     }
+                    continue;
                 }
             };
             if stopped {
@@ -44,8 +55,9 @@ impl Agents {
                 return true;
             }
         }
-        // With no agent to stop, an asleep agent's lease may still free some.
-        let stopped = self.stop_asleep_lease_for(daemon, pressure).await;
+        // With nothing else to stop, an asleep agent's lease may still free
+        // some.
+        let stopped = !leases_tried && self.stop_asleep_lease_for(daemon, pressure).await;
         if stopped {
             self.overload_recovery.reset();
         }

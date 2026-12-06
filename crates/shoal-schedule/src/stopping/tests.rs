@@ -16,9 +16,44 @@ fn agent(execution: &str, space: &str) -> RunningAgent {
     }
 }
 
+/// `running` in stop order, its spaces ranked by `ranked`, first to start
+/// first, all at the default priority and tier.
 fn order(running: &Running, ranked: &[&str]) -> Vec<String> {
-    let ranked: Vec<SpaceId> = ranked.iter().map(|&space| space.into()).collect();
+    let ranked: Vec<RankedSpace> = (ranked.iter())
+        .map(|&space| ranked_space(space, Priority::default(), Tier::New))
+        .collect();
     names(StopOrder::new(running, &ranked).stops().iter())
+}
+
+fn ranked_space(space: &str, priority: Priority, tier: Tier) -> RankedSpace {
+    RankedSpace {
+        space: space.into(),
+        priority,
+        tier,
+    }
+}
+
+fn run(id: &str, space: Option<&str>, seconds: u64) -> RunningRun {
+    RunningRun {
+        id: id.into(),
+        space: space.map(Into::into),
+        running_for: Duration::from_secs(seconds),
+    }
+}
+
+fn job(space: &str, started: i64) -> RunningJob {
+    RunningJob {
+        space: space.into(),
+        started: at(started),
+    }
+}
+
+fn demo(execution: &str, space: &str) -> RunningDemo {
+    RunningDemo {
+        execution: execution.into(),
+        space: space.into(),
+        started: at(5),
+    }
 }
 
 fn names<'a>(stops: impl Iterator<Item = &'a Stop>) -> Vec<String> {
@@ -33,67 +68,66 @@ fn names<'a>(stops: impl Iterator<Item = &'a Stop>) -> Vec<String> {
 }
 
 #[test]
-fn commands_and_seed_builds_go_newest_first_between_jobs_and_demos() {
-    let run = |id: &str, space: Option<&str>, seconds| RunningRun {
-        id: id.into(),
-        space: space.map(Into::into),
-        running_for: Duration::from_secs(seconds),
-    };
+fn work_of_one_rank_goes_idle_agents_then_commands_then_demos_then_working_agents() {
+    let mut idle = agent("idle", "w");
+    idle.idle_since = Some(at(3));
     let running = Running {
-        jobs: vec![RunningJob {
-            space: "ci".into(),
-            started: at(10),
-        }],
-        runs: vec![
-            run("test", Some("w"), 300),
-            run("seed", None, 20),
-            run("build", Some("w"), 60),
-        ],
-        demos: vec![RunningDemo {
-            execution: "web".into(),
-            space: "w".into(),
-            started: at(5),
-        }],
-        agents: vec![agent("a", "w")],
+        runs: vec![run("test", Some("w"), 300), run("build", Some("w"), 60)],
+        demos: vec![demo("web", "w")],
+        agents: vec![agent("working", "v"), idle],
         ..Running::default()
     };
     assert_eq!(
-        order(&running, &[]),
-        [
-            "job ci",
-            "run seed",
-            "run build",
-            "run test",
-            "demo web",
-            "a"
-        ]
+        order(&running, &["w", "v"]),
+        ["idle", "run build", "run test", "demo web", "working"]
     );
 }
 
 #[test]
-fn jobs_go_newest_first_then_demos_then_agents() {
+fn the_lowest_rank_goes_first_whatever_its_kind() {
     let running = Running {
-        jobs: vec![
-            RunningJob {
-                space: "old".into(),
-                started: at(10),
-            },
-            RunningJob {
-                space: "new".into(),
-                started: at(20),
-            },
-        ],
-        demos: vec![RunningDemo {
-            execution: "web".into(),
-            space: "w".into(),
-            started: at(5),
-        }],
+        runs: vec![run("urgent build", Some("urgent"), 60)],
+        demos: vec![demo("finishing web", "finishing")],
+        agents: vec![agent("low", "low"), agent("normal", "normal")],
+        ..Running::default()
+    };
+    let ranked = [
+        ranked_space("urgent", Priority::URGENT, Tier::New),
+        ranked_space("finishing", Priority::NORMAL, Tier::Finishing),
+        ranked_space("normal", Priority::NORMAL, Tier::New),
+        ranked_space("low", Priority::LOW, Tier::Finishing),
+    ];
+    assert_eq!(
+        names(StopOrder::new(&running, &ranked).stops().iter()),
+        ["low", "normal", "demo finishing web", "run urgent build"]
+    );
+}
+
+#[test]
+fn seed_builds_go_after_the_rest_but_before_jobs() {
+    let running = Running {
+        jobs: vec![job("ci", 10)],
+        runs: vec![run("seed", None, 20), run("build", Some("w"), 60)],
+        agents: vec![agent("a", "w")],
+        ..Running::default()
+    };
+    assert_eq!(
+        order(&running, &["w"]),
+        ["run build", "a", "run seed", "job ci"]
+    );
+}
+
+#[test]
+fn ci_jobs_go_last_newest_first() {
+    let running = Running {
+        jobs: vec![job("old", 10), job("new", 20)],
+        demos: vec![demo("web", "w")],
         agents: vec![agent("a", "w")],
         ..Running::default()
     };
     assert_eq!(
         order(&running, &[]),
-        ["job new", "job old", "demo web", "a"]
+        ["demo web", "a", "job new", "job old"]
     );
 }
 
@@ -122,7 +156,7 @@ fn an_agent_goes_after_every_agent_below_it_light_ones_included() {
 }
 
 #[test]
-fn among_leaves_heavy_goes_before_light_then_the_queues_keys() {
+fn among_agents_of_one_rank_idle_goes_first_then_heavy_then_the_queues_keys() {
     let mut light = agent("light", "l");
     light.light = true;
     let mut interacted = agent("interacted", "i");
@@ -136,7 +170,7 @@ fn among_leaves_heavy_goes_before_light_then_the_queues_keys() {
         ..Running::default()
     };
     assert_eq!(
-        order(&running, &["first", "last"]),
+        order(&running, &["first", "last", "l", "i", "d"]),
         ["idle", "ranked last", "ranked first", "interacted", "light"]
     );
 }
@@ -165,10 +199,7 @@ fn within_a_space_the_one_idle_longest_goes_first_else_the_newest() {
 #[test]
 fn stopping_an_agent_stops_the_agents_below_it_first() {
     let running = Running {
-        jobs: vec![RunningJob {
-            space: "job".into(),
-            started: at(1),
-        }],
+        jobs: vec![job("job", 1)],
         agents: vec![
             agent("coordinator", "top"),
             agent("child", "middle"),
@@ -191,7 +222,7 @@ fn stopping_an_agent_stops_the_agents_below_it_first() {
         names(order.with_agents_below(coordinator).into_iter()),
         ["grandchild", "child", "coordinator"]
     );
-    let job = &order.stops()[0];
+    let job = order.stops().last().unwrap();
     assert_eq!(names(order.with_agents_below(job).into_iter()), ["job job"]);
 }
 

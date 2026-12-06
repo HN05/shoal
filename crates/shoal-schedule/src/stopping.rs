@@ -8,6 +8,8 @@ use std::{
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_time::UnixTime;
 
+use crate::{priority::Priority, rank::Tier};
+
 /// The running work a stop may free resources from.
 #[derive(Debug, Default)]
 pub struct Running {
@@ -96,37 +98,29 @@ pub struct StopOrder {
     parents: HashMap<SpaceId, SpaceId>,
 }
 
+/// A space of running work with the rank the queue gives its agent.
+#[derive(Debug, Clone)]
+pub struct RankedSpace {
+    pub space: SpaceId,
+    pub priority: Priority,
+    pub tier: Tier,
+}
+
 impl StopOrder {
-    /// `running` in stop order. `ranked` orders the agents' spaces, first to
-    /// start first; a space it leaves out ranks last.
-    pub fn new(running: &Running, ranked: &[SpaceId]) -> Self {
+    /// `running` in stop order. `ranked` orders the spaces of its commands,
+    /// demos and agents, first to start first; a space it leaves out ranks
+    /// last.
+    pub fn new(running: &Running, ranked: &[RankedSpace]) -> Self {
         let mut jobs: Vec<&RunningJob> = running.jobs.iter().collect();
         jobs.sort_by_key(|job| std::cmp::Reverse(job.started));
-        let mut runs: Vec<&RunningRun> = running.runs.iter().collect();
-        runs.sort_by_key(|run| run.running_for);
-        let mut demos: Vec<&RunningDemo> = running.demos.iter().collect();
-        demos.sort_by_key(|demo| std::cmp::Reverse(demo.started));
         let jobs = jobs.into_iter().map(|job| Stop {
             space: Some(job.space.clone()),
             work: Work::Job,
         });
-        let runs = runs.into_iter().map(|run| Stop {
-            space: run.space.clone(),
-            work: Work::Run(run.id.clone()),
-        });
-        let demos = demos.into_iter().map(|demo| Stop {
-            space: Some(demo.space.clone()),
-            work: Work::Demo(demo.execution.clone()),
-        });
-        let agents = leaves_first(running, ranked).into_iter().map(|agent| Stop {
-            space: Some(agent.space.clone()),
-            work: Work::Agent {
-                execution: agent.execution.clone(),
-                light: agent.light,
-            },
-        });
+        let ranks = Ranks::new(ranked);
+        let held = lowest_rank_first(running, &ranks).into_iter();
         Self {
-            stops: jobs.chain(runs).chain(demos).chain(agents).collect(),
+            stops: held.map(|work| work.stop()).chain(jobs).collect(),
             parents: running.parents.clone(),
         }
     }
@@ -169,57 +163,193 @@ fn ancestors<'a>(
         .take_while(move |above| seen.insert(*above))
 }
 
-/// The running agents, each after every agent below its space, leaving
-/// out those above an unreachable space.
-fn leaves_first<'a>(running: &'a Running, ranked: &[SpaceId]) -> Vec<&'a RunningAgent> {
-    let places: HashMap<&SpaceId, usize> = (ranked.iter().enumerate())
-        .map(|(place, space)| (space, place))
-        .collect();
+/// Each ranked space's rank and its place in the start order.
+struct Ranks<'a>(HashMap<&'a SpaceId, (Rank, usize)>);
+
+impl<'a> Ranks<'a> {
+    fn new(ranked: &'a [RankedSpace]) -> Self {
+        Self(
+            (ranked.iter().enumerate())
+                .map(|(place, ranked)| {
+                    let rank = Rank::Ranked {
+                        priority: ranked.priority,
+                        tier: ranked.tier,
+                    };
+                    (&ranked.space, (rank, place))
+                })
+                .collect(),
+        )
+    }
+
+    /// The rank and place of `space`; one left out ranks and places last.
+    fn of(&self, space: &SpaceId) -> (Rank, usize) {
+        (self.0.get(space).copied()).unwrap_or((Rank::Unranked, usize::MAX))
+    }
+}
+
+/// The part of the queue's rank that groups running work, lowest first.
+/// Only a higher priority or tier ranks work above other work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Rank {
+    Unranked,
+    Ranked {
+        priority: Priority,
+        tier: Tier,
+    },
+    /// A seed build, which goes ahead of every priority.
+    First,
+}
+
+/// What a stop of running work loses, least first, among work of one rank.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Loss {
+    /// An idle agent loses no turn.
+    IdleAgent,
+    /// A command runs again once it fits.
+    Command,
+    /// A demo's command runs again at once.
+    Demo,
+    WorkingAgent,
+}
+
+/// Running work that ranks with the queue, which every kind but a CI job
+/// does.
+#[derive(Clone, Copy)]
+enum Held<'a> {
+    Run(&'a RunningRun),
+    Demo(&'a RunningDemo),
+    Agent(&'a RunningAgent),
+}
+
+impl Held<'_> {
+    fn stop(self) -> Stop {
+        match self {
+            Self::Run(run) => Stop {
+                space: run.space.clone(),
+                work: Work::Run(run.id.clone()),
+            },
+            Self::Demo(demo) => Stop {
+                space: Some(demo.space.clone()),
+                work: Work::Demo(demo.execution.clone()),
+            },
+            Self::Agent(agent) => Stop {
+                space: Some(agent.space.clone()),
+                work: Work::Agent {
+                    execution: agent.execution.clone(),
+                    light: agent.light,
+                },
+            },
+        }
+    }
+
+    /// What its stop costs, least first: the lowest rank first, then the
+    /// least loss, then the tie-breaks of its kind.
+    fn cost(self, ranks: &Ranks) -> impl Ord + use<> {
+        let (rank, place) = self.rank(ranks);
+        let agent = match self {
+            Self::Agent(agent) => Some(agent),
+            Self::Run(_) | Self::Demo(_) => None,
+        };
+        (
+            rank,
+            self.loss(),
+            agent.is_some_and(|agent| agent.light),
+            agent.and_then(|agent| agent.interacted_at),
+            std::cmp::Reverse(place),
+            agent.and_then(|agent| agent.idle_since),
+            self.age(),
+        )
+    }
+
+    /// Its rank and place in the start order: a seed build's goes ahead of
+    /// every space's, and the rest take their space's.
+    fn rank(self, ranks: &Ranks) -> (Rank, usize) {
+        match self {
+            Self::Run(RunningRun { space: None, .. }) => (Rank::First, usize::MAX),
+            Self::Run(RunningRun {
+                space: Some(space), ..
+            }) => ranks.of(space),
+            Self::Demo(demo) => ranks.of(&demo.space),
+            Self::Agent(agent) => ranks.of(&agent.space),
+        }
+    }
+
+    fn loss(self) -> Loss {
+        match self {
+            Self::Run(_) => Loss::Command,
+            Self::Demo(_) => Loss::Demo,
+            Self::Agent(agent) if agent.idle_since.is_some() => Loss::IdleAgent,
+            Self::Agent(_) => Loss::WorkingAgent,
+        }
+    }
+
+    fn age(self) -> Age {
+        match self {
+            Self::Run(run) => Age::For(run.running_for),
+            Self::Demo(demo) => Age::Since(std::cmp::Reverse(demo.started)),
+            Self::Agent(agent) => Age::For(agent.running_for),
+        }
+    }
+}
+
+/// How long work has run, the newest least. One kind of work always gives
+/// the same variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Age {
+    /// A duration rather than a start time, so that of work started in one
+    /// second the newest still goes first.
+    For(Duration),
+    Since(std::cmp::Reverse<UnixTime>),
+}
+
+/// The running commands, demos and agents, lowest rank first, each agent
+/// after every agent below its space, leaving out the agents above an
+/// unreachable space.
+fn lowest_rank_first<'a>(running: &'a Running, ranks: &Ranks) -> Vec<Held<'a>> {
     let held: HashSet<&SpaceId> = (running.unreachable.iter())
         .flat_map(|space| ancestors(&running.parents, space))
         .collect();
-    let mut left: Vec<&RunningAgent> = (running.agents.iter())
+    let agents = (running.agents.iter())
         .filter(|agent| !held.contains(&agent.space))
+        .map(Held::Agent);
+    let mut left: Vec<Held> = (running.runs.iter().map(Held::Run))
+        .chain(running.demos.iter().map(Held::Demo))
+        .chain(agents)
         .collect();
     // How many agents not yet placed run below each space.
     let mut below: HashMap<&SpaceId, usize> = HashMap::new();
-    for agent in &left {
-        for above in ancestors(&running.parents, &agent.space) {
-            *below.entry(above).or_default() += 1;
+    for work in &left {
+        if let Held::Agent(agent) = work {
+            for above in ancestors(&running.parents, &agent.space) {
+                *below.entry(above).or_default() += 1;
+            }
         }
     }
+    let free = |work: &Held, below: &HashMap<&SpaceId, usize>| match work {
+        Held::Agent(agent) => below.get(&agent.space).is_none_or(|count| *count == 0),
+        Held::Run(_) | Held::Demo(_) => true,
+    };
     let mut order = Vec::with_capacity(left.len());
     while !left.is_empty() {
-        let free = (0..left.len())
-            .filter(|&at| below.get(&left[at].space).is_none_or(|count| *count == 0))
-            .min_by_key(|&at| cost(left[at], &places));
+        let next = (0..left.len())
+            .filter(|&at| free(&left[at], &below))
+            .min_by_key(|&at| left[at].cost(ranks));
         // The tree has no cycle, so some agent always has none below it.
-        let Some(at) = free else {
+        let Some(at) = next else {
             order.append(&mut left);
             break;
         };
-        let agent = left.swap_remove(at);
-        for above in ancestors(&running.parents, &agent.space) {
-            if let Some(count) = below.get_mut(above) {
-                *count -= 1;
+        let work = left.swap_remove(at);
+        if let Held::Agent(agent) = work {
+            for above in ancestors(&running.parents, &agent.space) {
+                if let Some(count) = below.get_mut(above) {
+                    *count -= 1;
+                }
             }
         }
-        order.push(agent);
+        order.push(work);
     }
     order
-}
-
-/// What a stop of `agent` costs, least first.
-fn cost(agent: &RunningAgent, places: &HashMap<&SpaceId, usize>) -> impl Ord + use<> {
-    let place = places.get(&agent.space).copied().unwrap_or(usize::MAX);
-    (
-        agent.light,
-        agent.interacted_at,
-        agent.idle_since.is_none(),
-        std::cmp::Reverse(place),
-        agent.idle_since,
-        agent.running_for,
-    )
 }
 
 #[cfg(test)]

@@ -73,8 +73,9 @@ The [design](../design/queue.md#expected-memory-of-a-command) says why. Each
 run adds a `Command ran` entry to the space's [log](log.md) with its peak
 memory, how long it ran and the estimate it waited for.
 
-Under memory pressure, [protection](load.md) stops the newest commands holding
-memory before it stops any agent. A stopped command prints
+Under memory pressure, [protection](load.md) stops work in the reverse of the
+queue's rank. At one priority and tier, it stops the newest commands holding
+memory after idle agents and before working ones. A stopped command prints
 `stopped for critical memory pressure at <time>; runs again once it fits`, waits
 for healthy readings and its memory, and runs again, so its caller sees a slow
 command rather than a failure. Build tools such as Cargo keep what they

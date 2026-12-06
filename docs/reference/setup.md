@@ -325,8 +325,8 @@ A build then waits in the [agent queue](queue.md#commands-and-seed-builds),
 ahead of every other entry, until the memory its earlier builds used fits, as
 a `shoal run` command does. Once admitted, it builds the branch's tip as it is
 then, or gives up its turn when the seed already holds that commit.
-Protection stops it, newest first, before any agent. A stopped build is no
-failure, and runs again at the next check once readings are healthy.
+Protection stops it after every other command, demo and agent, and before any
+CI job. A stopped build is no failure, and runs again at the next check once readings are healthy.
 
 The seed's command runs as `setup.command` does. Preset commands run in the
 worktree's root. The build gets the repository's `[env]`, with placeholders

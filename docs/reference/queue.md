@@ -143,10 +143,11 @@ use of that.
   CI jobs and new workspaces start from the seed. Seed builds go in the order
   they arrived.
 
-Protection stops them after CI jobs and before demos and agents. Each then
-waits again, for healthy readings too, before it runs again. Agents count at
-their own memory, without their space's commands, so no agent reserves memory
-for builds it may run later.
+Protection stops them in the [stop order](load.md#stop-order), the reverse of
+the queue's: below their space's working agent and above its idle one. Each
+then waits again, for healthy readings too, before it runs again. Agents count
+at their own memory, without their space's commands, so no agent reserves
+memory for builds it may run later.
 
 ## Launch a new workspace
 

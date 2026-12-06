@@ -16,7 +16,7 @@ use shoal_time::UnixTime;
 use super::{
     scheduler::{Ranked, Scheduler},
     snapshot::{Carries, Edge, Entry, Node, Snapshot, Space, Steps, Work},
-    stopping::StopOrder,
+    stopping::{RankedSpace, StopOrder},
 };
 
 /// How long an entry waits to rise one tier.
@@ -69,34 +69,47 @@ impl<L: Lead> Scheduler for Ranking<L> {
 
     /// Ranks each space as its agent's entry would rank, without the lead.
     fn spaces_in_order(&self, snapshot: &Snapshot, ids: &[SpaceId]) -> Vec<(SpaceId, Priority)> {
-        let standing = standing(snapshot);
-        let mut ranked: Vec<(SpaceId, QueueRank)> = (ids.iter())
-            .map(|id| {
-                let held = standing.get(&Node::Space(id.clone())).cloned();
-                (
-                    id.clone(),
-                    held.unwrap_or_else(|| own(Priority::default(), Tier::New)),
-                )
-            })
-            .collect();
-        let space = |id: &SpaceId| snapshot.spaces.get(id);
-        ranked.sort_by(|a, b| first_space((&a.1, space(&a.0)), (&b.1, space(&b.0))));
-        (ranked.into_iter())
+        (ranked_spaces(snapshot, ids).into_iter())
             .map(|(id, rank)| (id, rank.priority))
             .collect()
     }
 
     fn stop_order(&self, snapshot: &Snapshot) -> StopOrder {
-        let mut spaces: Vec<SpaceId> = (snapshot.running.agents.iter())
-            .map(|agent| agent.space.clone())
+        let running = &snapshot.running;
+        let mut spaces: Vec<SpaceId> = (running.agents.iter().map(|agent| &agent.space))
+            .chain(running.runs.iter().filter_map(|run| run.space.as_ref()))
+            .chain(running.demos.iter().map(|demo| &demo.space))
+            .cloned()
             .collect();
         spaces.sort();
         spaces.dedup();
-        let ranked: Vec<SpaceId> = (self.spaces_in_order(snapshot, &spaces).into_iter())
-            .map(|(id, _)| id)
+        let ranked: Vec<RankedSpace> = (ranked_spaces(snapshot, &spaces).into_iter())
+            .map(|(space, rank)| RankedSpace {
+                space,
+                priority: rank.priority,
+                tier: rank.tier,
+            })
             .collect();
-        StopOrder::new(&snapshot.running, &ranked)
+        StopOrder::new(running, &ranked)
     }
+}
+
+/// `ids` ranked as their agents' entries would rank, without the lead,
+/// first first.
+fn ranked_spaces(snapshot: &Snapshot, ids: &[SpaceId]) -> Vec<(SpaceId, QueueRank)> {
+    let standing = standing(snapshot);
+    let mut ranked: Vec<(SpaceId, QueueRank)> = (ids.iter())
+        .map(|id| {
+            let held = standing.get(&Node::Space(id.clone())).cloned();
+            (
+                id.clone(),
+                held.unwrap_or_else(|| own(Priority::default(), Tier::New)),
+            )
+        })
+        .collect();
+    let space = |id: &SpaceId| snapshot.spaces.get(id);
+    ranked.sort_by(|a, b| first_space((&a.1, space(&a.0)), (&b.1, space(&b.0))));
+    ranked
 }
 
 /// Each node's rank, with the work it inherited each part from.

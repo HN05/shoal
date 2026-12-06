@@ -1270,8 +1270,9 @@ shoal run --now test            # At once, whatever memory is free
 so the builds on the machine take turns: a configured command's runs share one
 estimate under its name, and `shoal run -- …` goes by its exact arguments.
 While it waits, it prints what it waits for and `shoal queue` lists it. Under
-memory pressure Shoal stops the newest commands before any agent; a stopped
-command runs again once it fits, and gives up after its third stop. Run builds
+memory pressure Shoal stops the lowest-ranked work first, and a space's
+commands before its working agent; a stopped command runs again once it fits,
+and gives up after its third stop. Run builds
 and tests this way, a long one in the background, since one may wait longer
 than your tool's timeout. `--now` follows the space's `limits`
 [permission](#permitted-actions). `shoal log` shows each run's peak memory.

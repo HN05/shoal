@@ -8,8 +8,8 @@ use crate::time::UnixTime;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::{executions::TrackedAgent, space_names::SpaceSelector};
-use shoal_schedule::stopping::Stop;
 use shoal_schedule::stopping::Work;
+use shoal_schedule::stopping::{RunningJob, Stop};
 use std::{sync::Arc, time::Duration};
 
 /// A demo fixture for load waits for healthy readings before load picks
@@ -289,4 +289,26 @@ async fn load_stops_a_command_holding_memory_before_an_agent() {
     assert!(stop(Pressure::Memory).await);
     assert!(stopped.try_recv().is_err());
     assert!(*execution.stop.borrow());
+}
+
+/// A running CI job goes last: load stops a heavy agent first, and the job
+/// only once no agent holding memory is left.
+#[tokio::test]
+async fn load_stops_a_ci_job_only_after_the_agents() {
+    let fixture = Fixture::new().await;
+    let daemon = &*fixture.daemon;
+    let workspace = fixture.workspace("worker").await;
+    let worker = agent_in(&fixture, &workspace, "worker", AgentState::Working).await;
+    let job = fixture.workspace("job").await;
+    (fixture.recorded.running_jobs.lock().unwrap()).push(RunningJob {
+        space: job.id.clone(),
+        started: UnixTime::now(),
+    });
+    let stop = || fixture.agents.stop_for_overload(daemon, Pressure::Memory);
+
+    assert!(stop().await);
+    assert!(*worker.stop.borrow());
+    assert!(fixture.recorded.job_stops.lock().unwrap().is_empty());
+    assert!(stop().await);
+    assert_eq!(fixture.recorded.job_stops.lock().unwrap().len(), 1);
 }
