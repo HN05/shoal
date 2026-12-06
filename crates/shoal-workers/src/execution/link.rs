@@ -103,6 +103,15 @@ impl Link {
         self.renumbered.unwrap_or(launched)
     }
 
+    /// Name the space by `number` from now on, here and to the daemon it
+    /// reattaches to.
+    fn renumber(&mut self, number: SpaceNumber) {
+        self.renumbered = Some(number);
+        if let Some(reattach) = &mut self.reattach {
+            reattach.request.space_number = Some(number);
+        }
+    }
+
     /// What writes the space's status to the terminal.
     pub(super) fn status(&self) -> &Reporter {
         &self.status
@@ -211,9 +220,7 @@ impl Link {
     pub(super) async fn recv(&mut self) -> Result<Received> {
         loop {
             match self.receive().await? {
-                Received::Control(Control::Renumbered { number }) => {
-                    self.renumbered = Some(number);
-                }
+                Received::Control(Control::Renumbered { number }) => self.renumber(number),
                 received => return Ok(received),
             }
         }

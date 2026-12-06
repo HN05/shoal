@@ -180,6 +180,7 @@ fn connected(paths: &Paths, plan: &ExecutionPlan) -> (Link, BufReader<UnixStream
             awaiting_restore: None,
             between_runs: false,
             reports_status: false,
+            space_number: None,
         },
     );
     (link, BufReader::new(server))

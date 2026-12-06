@@ -742,6 +742,7 @@ fn allow_reattach(
             awaiting_restore: None,
             between_runs: false,
             reports_status: false,
+            space_number: Some(plan.space.number),
         },
     );
 }

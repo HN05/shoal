@@ -15,9 +15,6 @@ pub const RESTORE_WAITS: u32 = 174;
 /// narrowing a [`Control::Resume`] gives.
 pub const RESUME_NARROWING: u32 = 241;
 
-/// The first protocol whose wrappers read [`Control::Renumbered`].
-pub const RENUMBERING: u32 = 287;
-
 /// A wrapper's request to restore its execution connection after the daemon
 /// went away. Daemons accept it at every protocol version, so that wrappers
 /// of older releases reattach after an upgrade. Add fields only with
@@ -60,6 +57,11 @@ pub struct Reattach {
     /// The wrapper's terminal reads [`Control::ProgramStatus`] reports.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reports_status: bool,
+    /// The number the wrapper names its space by, which
+    /// [`Control::Renumbered`] changes. Wrappers that read no
+    /// `Renumbered` leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space_number: Option<shoal_ids::space_ids::SpaceNumber>,
 }
 
 /// Wrapper → daemon messages after an
@@ -268,8 +270,8 @@ pub enum Control {
     /// The hub renumbered the execution's space, which the wrapper names by
     /// `number` from now on. The daemon sends it before the next control
     /// that follows the change, so a line the wrapper prints after that
-    /// control names the number. Only wrappers of [`RENUMBERING`] and later
-    /// read it.
+    /// control names the number. Only wrappers that reattach with a
+    /// [`Reattach::space_number`] read it.
     Renumbered {
         number: shoal_ids::space_ids::SpaceNumber,
     },

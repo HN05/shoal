@@ -231,10 +231,9 @@ pub async fn reattach(
         hears_restore_waits: envelope.protocol >= protocol::RESTORE_WAITS,
         takes_narrowing: envelope.protocol >= protocol::RESUME_NARROWING,
         reports_status: request.reports_status,
-        numbering: match envelope.protocol >= protocol::RENUMBERING {
-            true => Numbering::Known(None),
-            false => Numbering::Unheard,
-        },
+        numbering: request
+            .space_number
+            .map_or(Numbering::Unheard, Numbering::Known),
         // Its start was recorded before the daemon restarted.
         restores_unclaimed: false,
         connection,

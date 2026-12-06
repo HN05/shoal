@@ -14,9 +14,9 @@ fn answer() -> Vec<Step> {
 
 #[test]
 fn a_renumbered_space_goes_out_before_the_next_control() {
-    let known = Numbering::Known(Some(number(3)));
+    let known = Numbering::Known(number(3));
     let (after, steps) = known.tell(Some(number(5)), answer());
-    assert_eq!(after, Numbering::Known(Some(number(5))));
+    assert_eq!(after, Numbering::Known(number(5)));
     assert!(
         matches!(
             &steps[..],
@@ -47,8 +47,8 @@ fn steps_of(sends: &[bool]) -> Vec<Step> {
         .collect()
 }
 
-fn numbers() -> impl Strategy<Value = Option<SpaceNumber>> {
-    proptest::option::of((1..4u32).prop_map(SpaceNumber::new))
+fn numbers() -> impl Strategy<Value = SpaceNumber> {
+    (1..4u32).prop_map(SpaceNumber::new)
 }
 
 proptest::proptest! {
@@ -59,7 +59,7 @@ proptest::proptest! {
     #[test]
     fn every_control_follows_the_current_number(
         known in numbers(),
-        current in numbers(),
+        current in proptest::option::of(numbers()),
         sends in proptest::collection::vec(any::<bool>(), 0..5),
     ) {
         let given = steps_of(&sends);
@@ -68,7 +68,7 @@ proptest::proptest! {
             .filter(|(_, step)| matches!(step, Step::Send(Control::Renumbered { .. })))
             .map(|(at, _)| at)
             .collect();
-        let told = sends.contains(&true) && current.is_some() && current != known;
+        let told = sends.contains(&true) && current.is_some_and(|current| current != known);
         prop_assert_eq!(renumbered.len(), usize::from(told));
         let first = steps.iter().position(|step| {
             step.sends_control() && !matches!(step, Step::Send(Control::Renumbered { .. }))
@@ -76,9 +76,9 @@ proptest::proptest! {
         if let Some(at) = renumbered.first() {
             prop_assert_eq!(Some(at + 1), first);
         }
-        let expected = match told {
-            true => current,
-            false => known,
+        let expected = match (told, current) {
+            (true, Some(current)) => current,
+            _ => known,
         };
         prop_assert_eq!(after, Numbering::Known(expected));
         let kept: Vec<String> = (steps.iter())

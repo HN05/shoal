@@ -125,6 +125,7 @@ async fn reattached(
             awaiting_restore: None,
             between_runs: false,
             reports_status: false,
+            space_number: None,
         },
         manager.gates.owned_operation().await,
     ));

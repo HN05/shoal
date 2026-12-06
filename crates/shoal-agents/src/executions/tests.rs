@@ -36,6 +36,7 @@ fn reattach(started: &StartedExecution, wrapper: &process::Identity) -> Reattach
         awaiting_restore: None,
         between_runs: false,
         reports_status: false,
+        space_number: None,
     }
 }
 

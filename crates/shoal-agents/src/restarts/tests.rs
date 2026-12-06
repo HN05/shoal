@@ -1082,6 +1082,7 @@ async fn wrapped_agent(
         awaiting_restore: Some(crate::model::Protection::restart()),
         between_runs: false,
         reports_status: false,
+        space_number: None,
     };
     (workspace, request, started.stop)
 }

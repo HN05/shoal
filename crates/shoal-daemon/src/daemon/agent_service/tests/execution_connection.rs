@@ -142,6 +142,7 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
             awaiting_restore: None,
             between_runs: false,
             reports_status: false,
+            space_number: None,
         },
         manager.gates.owned_operation().await,
     ));

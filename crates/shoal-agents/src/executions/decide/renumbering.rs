@@ -12,9 +12,8 @@ pub enum Numbering {
     /// The wrapper reads no [`Control::Renumbered`], as one of an older
     /// release does.
     Unheard,
-    /// The wrapper names the space by this number; none for a wrapper that
-    /// reattached, whose number an earlier daemon gave.
-    Known(Option<SpaceNumber>),
+    /// The wrapper names the space by this number.
+    Known(SpaceNumber),
 }
 
 impl Numbering {
@@ -27,12 +26,12 @@ impl Numbering {
         let Self::Known(known) = self else {
             return (self, steps);
         };
-        let changed = current.filter(|current| known != Some(*current));
+        let changed = current.filter(|current| *current != known);
         let first = steps.iter().position(Step::sends_control);
         let (Some(number), Some(first)) = (changed, first) else {
             return (self, steps);
         };
         steps.insert(first, Step::Send(Control::Renumbered { number }));
-        (Self::Known(Some(number)), steps)
+        (Self::Known(number), steps)
     }
 }

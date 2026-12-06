@@ -32,6 +32,8 @@ so the wrapper never looks the number up. When the hub renumbers the space,
 the daemon sends the new number over the execution's connection, just before
 the next control it sends there. A line the wrapper prints after a control
 then names the space's number as it stood when the daemon sent that control.
+A wrapper that reattaches says which number it knows, so the next daemon
+sends a new one only when the space's differs.
 
 A wrapper that fails on its own, before or after its command runs, reports
 exit code 1 with its error, whose middle it cuts to a bound. Its stderr may be

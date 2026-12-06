@@ -581,6 +581,7 @@ async fn reattachment_requires_the_recorded_identities_and_scope_token() {
         awaiting_restore: None,
         between_runs: false,
         reports_status: false,
+        space_number: None,
     };
     let stranger = Identity {
         pid: wrapper.pid,
@@ -685,6 +686,7 @@ async fn a_wrapper_awaiting_a_restore_reattaches_after_its_child_was_forgotten()
         awaiting_restore: None,
         between_runs: false,
         reports_status: false,
+        space_number: None,
     };
     drop(started);
     // The record names no child, as after a proven pause, and a restart

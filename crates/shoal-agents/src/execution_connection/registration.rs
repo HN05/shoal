@@ -198,7 +198,7 @@ pub async fn register(
         takes_narrowing: true,
         // Its child's start says whether it does.
         reports_status: false,
-        numbering: crate::executions::decide::Numbering::Known(Some(plan.space.number)),
+        numbering: crate::executions::decide::Numbering::Known(plan.space.number),
         restores_unclaimed,
         connection: crate::executions::decide::Connection::registered(),
         continues_wait: false,

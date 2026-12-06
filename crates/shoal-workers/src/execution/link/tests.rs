@@ -20,6 +20,7 @@ async fn a_renumbering_names_the_space_from_the_next_control_on() {
     let (reader, writer) = wrapper.into_split();
     let mut link = Link::new(BufReader::new(reader), writer);
     let launched = SpaceNumber::new(3);
+    link.allow_reattach(&Paths::for_test("/nonexistent"), reattach(launched));
     let renumbered = Control::Renumbered {
         number: SpaceNumber::new(9),
     };
@@ -34,4 +35,29 @@ async fn a_renumbering_names_the_space_from_the_next_control_on() {
         "{received:?}"
     );
     assert_eq!(link.space_number(launched), SpaceNumber::new(9));
+    let reattach = link.reattach.as_ref().expect("the link reattaches");
+    assert_eq!(reattach.request.space_number, Some(SpaceNumber::new(9)));
+}
+
+/// A wrapper's request to reattach, naming its space `number`.
+fn reattach(number: SpaceNumber) -> Reattach {
+    Reattach {
+        execution: shoal_ids::execution_ids::ExecutionId::generate(),
+        wrapper: crate::process::identity::capture(std::process::id())
+            .unwrap()
+            .unwrap(),
+        child: None,
+        group_id: 0,
+        scope_token: shoal_protocol::scope_tokens::ScopeToken::from("token"),
+        agent: None,
+        model: Default::default(),
+        mode: None,
+        narrowing: Default::default(),
+        recover: false,
+        running_ms: 0,
+        awaiting_restore: None,
+        between_runs: false,
+        reports_status: false,
+        space_number: Some(number),
+    }
 }
