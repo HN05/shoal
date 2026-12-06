@@ -509,8 +509,8 @@ async fn start(
     {
         log!("{error:#}");
     }
-    // Before the gate, which decides a request only while no push runs for
-    // it, and before requests.
+    // Before the gate, which carries out again an allow whose request names
+    // no push.
     let pushes = manager.coordination.forget_earlier_pushes();
     if let Err(error) = (startup)
         .step("forgetting earlier runs' pushes", pushes)

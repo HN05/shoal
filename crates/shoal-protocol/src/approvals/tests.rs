@@ -308,17 +308,12 @@ fn a_grant_takes_its_key_but_never_control_any_space() {
 }
 
 #[test]
-fn the_gate_decides_only_a_pending_request_it_has_without_a_push() {
+fn the_gate_decides_only_a_pending_request_it_has() {
     let deciding = ApprovalRequest {
         gate: Some(GateStep::Deciding),
         ..request(Target::Push, Specification::Push(push()))
     };
     assert!(deciding.gate_decides());
-    let pushing = ApprovalRequest {
-        operation: Some("push".into()),
-        ..deciding.clone()
-    };
-    assert!(!pushing.gate_decides());
     let approved = ApprovalRequest {
         status: DecisionStatus::Approved,
         ..deciding.clone()
@@ -332,4 +327,23 @@ fn the_gate_decides_only_a_pending_request_it_has_without_a_push() {
         ..deciding
     };
     assert!(!escalated.gate_decides());
+}
+
+#[test]
+fn a_push_another_party_started_takes_its_request_off_the_gate() {
+    let mut pushing = ApprovalRequest {
+        gate: Some(GateStep::Deciding),
+        ..request(Target::Push, Specification::Push(push()))
+    };
+    pushing.start_push("push".into());
+    assert_eq!(pushing.operation.as_deref(), Some("push"));
+    assert!(!pushing.gate_decides());
+    assert!(pushing.waits_for_user());
+
+    let mut allowed = ApprovalRequest {
+        gate: Some(GateStep::Allowed),
+        ..request(Target::Push, Specification::Push(push()))
+    };
+    allowed.start_push("push".into());
+    assert_eq!(allowed.gate, Some(GateStep::Allowed));
 }

@@ -29,7 +29,7 @@ module approvals {
   type Approver = Nobody | TheGate | TheParent | TheUser
 
   // The gate's step, `GateStep`, or none for a request the gate never had.
-  type Gate = NoGate | Deciding | Allowed | Unapplied | Escalated
+  type Gate = NoGate | Deciding | Allowed | Unapplied | Unjudged | Escalated
 
   type Request = {
     // The commit it binds. An action's is the head it was asked at, which
@@ -374,7 +374,6 @@ module approvals {
   pure def withGate(s: State, k: int): bool = and {
     pending(s, k),
     s.requests.get(k).gate == Deciding,
-    s.requests.get(k).operation == -1,
     s.kind == Push implies claimFree(s),
   }
 
@@ -416,10 +415,14 @@ module approvals {
   // ---- The push an approval starts
 
   // `start_approved_push` records the operation and lets go of the claim.
+  // A push another party's approval started takes its request off the gate
+  // (`start_push`).
   action operationRecorded(w: int): bool = all {
     st.recording.contains(w),
     val k = st.workers.get(w).request
-    st' = { ...change(st, k, { ...st.requests.get(k), operation: w }),
+    val r = st.requests.get(k)
+    val gate = if (r.gate == Deciding) Unjudged else r.gate
+    st' = { ...change(st, k, { ...r, operation: w, gate: gate }),
       recording: st.recording.exclude(Set(w)) },
   }
 
@@ -567,6 +570,11 @@ module approvals {
   // decided, as permissions.md says.
   val aRunningPushKeepsItsRequest = st.pushing.forall(w => pending(st, st.workers.get(w).request))
 
+  // The gate decides no request whose push runs or may still end, which
+  // would decide it or leave it to the user.
+  val aPushLeavesTheGate = every(st, r =>
+    (r.status == Pending and r.gate == Deciding) implies r.operation == -1)
+
   val invariants = and {
     approvalUsedOnce,
     usedAtItsCommit,
@@ -577,6 +585,7 @@ module approvals {
     gateDecidesFirst,
     routedToAnAgent,
     aRunningPushKeepsItsRequest,
+    aPushLeavesTheGate,
   }
 
   // ---- Scenarios
@@ -622,32 +631,25 @@ module approvals {
       .then(userDecides(0, true))
       .expect(not(withGate(st, 0)))
       .then(operationRecorded(0))
-      .expect(not(withGate(st, 0)))
+      .expect(st.requests.get(0).gate == Unjudged and not(withGate(st, 0)))
       .then(pushStarts(0))
       .then(pushLands(0))
       .then(pushReports(0))
       .expect(st.requests.get(0).status == Approved and st.remote == 0 and invariants)
 
-  // The user approves a push the gate is deciding, and the daemon crashes
-  // while it runs. The daemon that starts forgets the push, so the gate
-  // decides the request again rather than leave it to nobody.
-  run aRestartGivesTheGateBackARequestWhosePushItForgotTest =
+  // The user approves a push the gate is deciding, which takes it off the
+  // gate. The push fails, so the request waits for the user again.
+  run aFailedPushTheUserStartedWaitsForTheUserTest =
     initWith(Push, true, false, false)
       .then(agentAsks)
       .then(announce(0))
       .then(userDecides(0, true))
       .then(operationRecorded(0))
       .then(pushStarts(0))
-      .expect(not(withGate(st, 0)))
-      .then(daemonRestarts)
-      .expect(withGate(st, 0))
-      .then(gateAllows(0))
-      .then(gateCarriesOut(0))
-      .then(operationRecorded(1))
-      .then(pushStarts(1))
-      .then(pushLands(1))
-      .then(pushReports(1))
-      .expect(st.requests.get(0).status == Approved and st.remote == 0 and invariants)
+      .then(pushFails(0))
+      .then(pushReports(0))
+      .expect(pending(st, 0) and st.requests.get(0).gate == Unjudged)
+      .expect(not(withGate(st, 0)) and mayDecide(st, 0) and invariants)
 
   // The user approves a push before its announcement, which then leaves the
   // request whose push runs off the gate.
@@ -658,6 +660,25 @@ module approvals {
       .then(operationRecorded(0))
       .then(announce(0))
       .expect(st.requests.get(0).gate == NoGate and not(withGate(st, 0)) and invariants)
+
+  // The gate allows a push, and the daemon crashes while it runs. The
+  // daemon that starts forgets the push and carries out the allow again.
+  run aRestartCarriesOutAnAllowWhosePushItForgotTest =
+    initWith(Push, true, false, false)
+      .then(agentAsks)
+      .then(announce(0))
+      .then(gateAllows(0))
+      .then(gateCarriesOut(0))
+      .then(operationRecorded(0))
+      .then(pushStarts(0))
+      .then(daemonRestarts)
+      .expect(st.carrying == Set(0) and st.requests.get(0).operation == -1)
+      .then(gateCarriesOut(0))
+      .then(operationRecorded(1))
+      .then(pushStarts(1))
+      .then(pushLands(1))
+      .then(pushReports(1))
+      .expect(st.requests.get(0).status == Approved and st.remote == 0 and invariants)
 
   // A crash loses a running push, whose request the user approves again.
   // The lost push's failure then leaves the new push alone, which still

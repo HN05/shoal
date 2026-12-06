@@ -912,23 +912,24 @@ fn the_gate_never_takes_a_request_whose_push_started() -> Result<()> {
 }
 
 #[test]
-fn a_restart_gives_the_gate_back_a_request_whose_push_it_forgot() -> Result<()> {
+fn a_restart_strands_an_allow_whose_push_it_forgot() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = shoal_store::test_support::write(&mut db)?;
     owners(&db)?;
     let request = pending_port(&db, "web")?;
     assert!(gated::give_gate(&db, &request.key)?);
-    // The user approved it meanwhile, which started a push.
+    gated::allow(&db, &request.key)?;
+    // Carrying out the allow started a push.
     let pushing = ApprovalRequest {
         operation: Some("push".into()),
         ..by_key(&db, &request.key)?.unwrap()
     };
     save(&db, &pushing)?;
-    assert!(gated::deciding(&db)?.is_empty());
+    assert!(gated::stranded(&db)?.is_empty());
 
     proposals::forget_pushes(&db)?;
-    let deciding = gated::deciding(&db)?;
-    let keys: Vec<_> = deciding.iter().map(|request| &request.key).collect();
+    let stranded = gated::stranded(&db)?;
+    let keys: Vec<_> = stranded.iter().map(|request| &request.key).collect();
     assert_eq!(keys, [&request.key]);
     Ok(())
 }

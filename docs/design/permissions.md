@@ -439,10 +439,13 @@ the gate included, decides, withdraws or replaces a request while its push
 runs, since the push lands regardless. Pushes Shoal authorized itself run
 without the rewrites.
 
+A push that another party's approval starts takes its request off the gate,
+which no longer decides it, so a failed push leaves the request to the user.
 A daemon that starts runs none of the pushes an earlier one started, so it
 forgets the push each pending request names. The request then waits for
-whoever decides it again, the gate included. A push whose worker outlived a
-crash may still land, and its end no longer decides the request.
+whoever decides it again, and an allow of the gate is carried out again. A
+push whose worker outlived a crash may still land, and its end no longer
+decides the request.
 
 ### Merges and reverts
 

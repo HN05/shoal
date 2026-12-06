@@ -285,8 +285,8 @@ impl Reviews {
     }
 
     /// Whether `request` is still pending with the gate, neither decided,
-    /// withdrawn nor pushing for another party's approval while its
-    /// session's earlier requests ran.
+    /// withdrawn nor taken off the gate by a push another party's approval
+    /// started while its session's earlier requests ran.
     async fn gate_still_decides(&self, request: &ApprovalRequest) -> bool {
         let (key, requests) = (request.key.clone(), self.requests.clone());
         match self.store.read(move |db| requests.request(db, &key)).await {

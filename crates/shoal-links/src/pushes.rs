@@ -225,7 +225,7 @@ impl Links {
             push,
         };
         let operation = (self.operations).spawn(workspace.id.clone(), spec, env, Caller::root());
-        request.operation = Some(operation.await?);
+        request.start_push(operation.await?);
         self.save_proposal(request.clone()).await?;
         Ok(request)
     }

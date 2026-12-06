@@ -462,13 +462,20 @@ impl ApprovalRequest {
             && !matches!(self.gate, Some(GateStep::Deciding | GateStep::Allowed))
     }
 
-    /// Whether the gate decides it now: it is pending with the gate, and no
-    /// push that another party's approval started runs for it, whose end
-    /// decides it instead.
+    /// Whether the gate decides it now: it is pending with the gate.
     pub fn gate_decides(&self) -> bool {
-        self.status == DecisionStatus::Pending
-            && self.gate == Some(GateStep::Deciding)
-            && self.operation.is_none()
+        self.status == DecisionStatus::Pending && self.gate == Some(GateStep::Deciding)
+    }
+
+    /// Name `operation`, the push its approval started, whose end decides
+    /// it. A request the gate was still deciding leaves the gate, as another
+    /// party approved it: should the push fail, it waits for the user.
+    pub fn start_push(&mut self, operation: String) {
+        self.operation = Some(operation);
+        if self.gate == Some(GateStep::Deciding) {
+            let reason = "approved before the gate judged it".to_owned();
+            self.gate = Some(GateStep::Unjudged { reason });
+        }
     }
 
     /// The permissions whose value made the space ask instead of act; none
