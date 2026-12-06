@@ -77,7 +77,7 @@ impl ReportedJobs {
 impl Runner {
     /// Report `poll`, with `fresh`, the listed jobs it read for the first
     /// time, to the hub's pool, and drop the jobs this machine queued
-    /// itself that the pool took over. Returns where `fresh` goes.
+    /// itself that another machine claims. Returns where `fresh` goes.
     pub(super) async fn report_poll(
         &self,
         daemon: &dyn Daemon,
@@ -102,10 +102,16 @@ impl Runner {
         };
         self.jobs.reported.keep(&repository.id, fresh);
         for space in dropped {
-            if let Err(error) = self.drop_claimed_job(&space).await {
-                log!(
-                    "runner: could not drop the job of space {space}, which the pool took: {error:#}"
-                );
+            // One admission started meanwhile runs here too; the forge
+            // gives the job to one runner.
+            match self.drop_claimed_job(&space).await {
+                Ok(true) => {}
+                Ok(false) => log!(
+                    "runner: the job of space {space}, which another machine claims, started here"
+                ),
+                Err(error) => log!(
+                    "runner: could not drop the job of space {space}, which another machine claims: {error:#}"
+                ),
             }
         }
         Reported::Pooled

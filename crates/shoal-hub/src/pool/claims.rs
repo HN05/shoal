@@ -59,6 +59,17 @@ pub(super) fn claim(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
     Ok(())
 }
 
+/// Record that this machine claims the CI job it queued itself in `space`,
+/// which the pool granted it, unless it records a claim of `space` already.
+pub(super) fn keep_queued(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
+    tx.execute(
+        "INSERT INTO hub_pool_claims(space_id, step) VALUES (?1,?2)
+         ON CONFLICT(space_id) DO NOTHING",
+        params![space, Step::Queued.as_str()],
+    )?;
+    Ok(())
+}
+
 /// Record that the claim of `space` is at `step`.
 pub(super) fn set(tx: &Write<'_>, space: &SpaceId, step: Step) -> Result<()> {
     tx.execute(

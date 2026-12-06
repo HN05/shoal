@@ -28,9 +28,31 @@ use records::PooledJob;
 impl Hub {
     /// Report `report`, one poll of a repository's waiting jobs, to the
     /// hub's pool. Returns the spaces of the jobs this machine queued
-    /// itself that it drops, as the pool took them over; none on a machine
-    /// in no hub. Fails while the hub cannot be asked.
+    /// itself that it drops, as another machine claims each; none on a
+    /// machine in no hub. Every other job it queued and has yet to admit
+    /// stays its claim, which it gives back as any job it claimed. Fails
+    /// while the hub cannot be asked.
     pub async fn report_jobs(
+        &self,
+        daemon: &dyn Daemon,
+        report: JobReport,
+    ) -> Result<Option<Vec<SpaceId>>> {
+        let waiting: Vec<SpaceId> = (report.jobs.iter())
+            .filter_map(|reported| reported.local.as_ref())
+            .filter(|local| !local.admitted)
+            .map(|local| local.space.clone())
+            .collect();
+        let Some(dropped) = self.send_job_report(daemon, report).await? else {
+            return Ok(None);
+        };
+        let kept = waiting.into_iter().filter(|space| !dropped.contains(space));
+        self.keep_queued_claims(kept.collect()).await?;
+        Ok(Some(dropped))
+    }
+
+    /// Send `report` to the hub, or merge it here on the hub. Returns the
+    /// spaces of this machine's own jobs it drops; none in no hub.
+    async fn send_job_report(
         &self,
         daemon: &dyn Daemon,
         report: JobReport,
@@ -49,6 +71,19 @@ impl Hub {
             Reply::JobsMerged(dropped) => Ok(Some(dropped)),
             reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
         }
+    }
+
+    /// Record this machine's claims of the jobs of `spaces`, which it
+    /// queued itself and the pool granted it.
+    async fn keep_queued_claims(&self, spaces: Vec<SpaceId>) -> Result<()> {
+        (self.store)
+            .write(move |tx| {
+                for space in &spaces {
+                    super::claims::keep_queued(tx, space)?;
+                }
+                Ok(())
+            })
+            .await
     }
 
     /// Give back to the hub's pool the CI job of `space`, which this
@@ -149,6 +184,9 @@ fn merge_report(
     for space in &merge.removed {
         records::remove(tx, space, now)?;
     }
+    for space in &merge.replaced {
+        records::replace(tx, space)?;
+    }
     for row in rows.iter().filter(|row| merge.seen.contains(&row.space)) {
         let seen = PooledJob {
             last_seen: report.polled_at,
@@ -167,7 +205,8 @@ fn merge_report(
 
 /// Add `reported`, which `sender`'s `report` lists, to the pool at `now`,
 /// in the space `sender` queued it in, if any, else in a new one. A job
-/// `sender` admitted already stays its claim.
+/// `sender` queued itself stays its claim, so no other machine claims it
+/// while it waits there.
 fn add(
     tx: &Write<'_>,
     sender: &MemberId,
@@ -201,13 +240,13 @@ fn add(
         origin,
         handle: job.job.handle.clone(),
     };
-    let admitted = reported.local.as_ref().is_some_and(|local| local.admitted);
+    let own = reported.local.is_some();
     let pooled = PooledJob {
         last_seen: report.polled_at,
-        recorded: admitted,
+        recorded: own,
     };
     records::add(tx, &task.space, &key, pooled)?;
-    if admitted {
+    if own {
         super::records::claim(tx, &task.space, sender, now)?;
     }
     Ok(())

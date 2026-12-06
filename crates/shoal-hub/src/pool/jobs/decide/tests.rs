@@ -126,11 +126,11 @@ fn the_pool_remembers_a_removed_job_for_a_while() {
 }
 
 #[test]
-fn the_pool_takes_over_a_job_its_machine_queued_while_it_waits_there() {
+fn the_pool_adds_a_job_its_machine_queued_there_as_its_claim() {
     let report = queued_here(report(10, &["shoal"], &["new"]), "new", "here", false);
     let merge = merge(&report, &[], &HashSet::new());
     assert_eq!(merge.added, ["new"]);
-    assert_eq!(merge.dropped, [SpaceId::from("here")]);
+    assert!(merge.dropped.is_empty(), "{merge:?}");
 }
 
 #[test]
@@ -160,9 +160,36 @@ fn a_machine_keeps_a_job_it_admitted_or_claimed_in_the_same_space() {
 }
 
 #[test]
-fn a_machine_drops_its_copy_of_a_job_the_pool_holds_in_another_space() {
+fn a_machines_own_copy_replaces_a_pooled_job_no_machine_claims() {
     let report = queued_here(report(10, &["shoal"], &["pooled"]), "pooled", "here", false);
     let merge = merge(&report, &[kept("pooled", 5)], &HashSet::new());
-    assert_eq!(merge.dropped, [SpaceId::from("here")]);
-    assert!(merge.added.is_empty(), "{merge:?}");
+    assert_eq!(merge.replaced, spaces(&["pooled"]));
+    assert_eq!(merge.added, ["pooled"]);
+    assert!(merge.dropped.is_empty(), "{merge:?}");
+}
+
+#[test]
+fn a_machine_drops_its_copy_of_a_job_another_claims_or_the_pool_removed() {
+    let mut claimed = kept("claimed", 5);
+    claimed.claimer = Some("laptop".to_owned().into());
+    let claims = queued_here(
+        report(10, &["shoal"], &["claimed"]),
+        "claimed",
+        "here",
+        false,
+    );
+    let taken = merge(&claims, &[claimed], &HashSet::new());
+    assert_eq!(taken.dropped, [SpaceId::from("here")]);
+    assert!(taken.replaced.is_empty(), "{taken:?}");
+
+    let gone = HashSet::from(["removed".to_owned()]);
+    let lists = queued_here(
+        report(10, &["shoal"], &["removed"]),
+        "removed",
+        "here",
+        false,
+    );
+    let removed = merge(&lists, &[], &gone);
+    assert_eq!(removed.dropped, [SpaceId::from("here")]);
+    assert!(removed.added.is_empty(), "{removed:?}");
 }

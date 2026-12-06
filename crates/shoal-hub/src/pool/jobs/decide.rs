@@ -30,9 +30,13 @@ pub(crate) struct Kept {
 /// What a report changes in the pool.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Merge {
-    /// The handles of the jobs it lists that the pool neither keeps nor
-    /// removed lately, which it adds.
+    /// The handles of the jobs it knows that the pool neither keeps nor
+    /// removed lately, which it adds, and of those it replaces.
     pub(crate) added: Vec<String>,
+    /// The kept jobs no machine claims that the reporting machine queued
+    /// itself: the pool drops each such row and adds the job again in that
+    /// machine's space, as its claim.
+    pub(crate) replaced: Vec<SpaceId>,
     /// The kept jobs it lists, which it saw at its poll.
     pub(crate) seen: Vec<SpaceId>,
     /// The kept jobs it would list but leaves out, though it polled after a
@@ -40,9 +44,9 @@ pub(crate) struct Merge {
     /// cancelled.
     pub(crate) removed: Vec<SpaceId>,
     /// The spaces of the jobs the reporting machine queued itself that it
-    /// drops: the pool takes each over, in that space if it lacked the job,
-    /// or holds it in another. One that machine admitted stays its own, and
-    /// so does one the pool grants it in that space, as its claim.
+    /// drops, as another machine claims each, or the pool removed it
+    /// lately. Every other job it queued itself stays its claim, in its
+    /// space, so no other machine claims one that waits in its queue.
     pub(crate) dropped: Vec<SpaceId>,
 }
 
@@ -74,17 +78,59 @@ pub(crate) fn merge(
         .filter(|handle| !kept_handles.contains(handle) && !gone.contains(*handle))
         .map(str::to_owned)
         .collect();
+    merge_own_copies(&mut merge, (sender, report), kept, gone);
     merge.added.sort();
-    merge.dropped = (report.jobs.iter())
-        .filter_map(|reported| reported.local.as_ref())
-        .filter(|local| !local.admitted)
-        .filter(|local| {
-            !(kept.iter())
-                .any(|job| job.space == local.space && job.claimer.as_ref() == Some(sender))
-        })
-        .map(|local| local.space.clone())
-        .collect();
     merge
+}
+
+/// Add to `merge` what becomes of each job `sender`'s `report` says it
+/// queued itself and has yet to admit.
+fn merge_own_copies(
+    merge: &mut Merge,
+    (sender, report): (&MemberId, &JobReport),
+    kept: &[Kept],
+    gone: &HashSet<String>,
+) {
+    for reported in &report.jobs {
+        let Some(local) = reported.local.as_ref().filter(|local| !local.admitted) else {
+            continue;
+        };
+        let handle = &reported.job.job.handle;
+        let pooled = kept.iter().find(|job| &job.handle == handle);
+        match own_copy(sender, &local.space, pooled, gone.contains(handle)) {
+            OwnCopy::Stays => {}
+            OwnCopy::Replaces(space) => {
+                merge.replaced.push(space);
+                merge.added.push(handle.clone());
+            }
+            OwnCopy::Dropped => merge.dropped.push(local.space.clone()),
+        }
+    }
+}
+
+/// What becomes of a job `sender` queued itself in `space`, which the pool
+/// keeps as `kept` or, if `gone`, removed lately.
+#[derive(Debug, PartialEq, Eq)]
+enum OwnCopy {
+    /// It stays `sender`'s claim: the pool adds the job, or grants it to
+    /// `sender` there already.
+    Stays,
+    /// It replaces the pool's row of the job in this space, which no machine
+    /// claims.
+    Replaces(SpaceId),
+    /// `sender` drops it, as another machine claims the job or another
+    /// runner took it.
+    Dropped,
+}
+
+fn own_copy(sender: &MemberId, space: &SpaceId, kept: Option<&Kept>, gone: bool) -> OwnCopy {
+    match kept.map(|kept| (kept, &kept.claimer)) {
+        None if gone => OwnCopy::Dropped,
+        None => OwnCopy::Stays,
+        Some((kept, None)) => OwnCopy::Replaces(kept.space.clone()),
+        Some((kept, Some(claimer))) if claimer == sender && &kept.space == space => OwnCopy::Stays,
+        Some(_) => OwnCopy::Dropped,
+    }
 }
 
 /// Whether a poll that asked for `polled` lists a waiting job that runs on

@@ -222,9 +222,11 @@ number. Once admission starts it, the job stays on that machine.
 CI stays pull-based, so a slow or absent hub never holds a job up. A machine
 in no hub, or whose hub does not answer a report within a few seconds, queues
 the jobs it found itself, each in a space numbered from its spares. Its next
-report that the hub answers names those jobs with their spaces. The pool takes
-over each that still waits there, with its space and number, and the machine
-drops its own copy. One its admission started stays the machine's claim.
+report that the hub answers names those jobs with their spaces. The pool keeps
+each as that machine's claim, with its space and number, so no other machine
+claims a job that waits in its queue. The machine gives such a job back as it
+gives back any job it claimed. It drops its own copy only of a job that another
+machine claimed meanwhile.
 
 `crates/shoal-hub/specs/pool_jobs.qnt` models one job's row in the pool and
 its entry and claim on two machines, through reports, claims, give-backs, the

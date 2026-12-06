@@ -129,6 +129,13 @@ pub(crate) fn remove(tx: &Write<'_>, space: &SpaceId, now: UnixTime) -> Result<O
     Ok(Some(row.key))
 }
 
+/// Take the job of `space` out of the pool with its pool row, as a
+/// machine's own copy of the job replaces it, so the pool keeps it still.
+pub(crate) fn replace(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
+    tx.execute("DELETE FROM hub_pool WHERE space_id=?1", [space])?;
+    Ok(())
+}
+
 /// The handles of the jobs of the repository of `origin` that the pool
 /// removed lately, as of `now`, forgetting those it no longer remembers.
 pub(crate) fn gone(tx: &Write<'_>, origin: &str, now: UnixTime) -> Result<HashSet<String>> {

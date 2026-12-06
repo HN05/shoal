@@ -79,21 +79,24 @@ module pool_jobs {
   // ---- The hub
 
   // A report of `m`'s poll that lists the job (`merge_report`): the pool
-  // adds it, in the space `m` queued it in if it did, and `m` drops its own
-  // waiting copy of a job the pool holds. One `m` admitted stays its claim.
+  // adds it, in the space `m` queued it in if it did. A copy `m` queued
+  // itself stays its claim, in its space, where the pool lacks the job or
+  // no machine claims it; `m` drops its copy of a job another machine
+  // claims. One `m` admitted stays its claim.
   action reportListed(m: str): bool = all {
     st.hubUp,
     st.forge == Listed,
     val own = ownJob(m)
     val admitted = st.entry.get(m) == Admitted
     val added = st.row == NoRow
-    val number = if (not(added)) st.number
-      else if (own) st.space.get(m)
-      else st.nextNumber
-    val row = if (not(added)) st.row
-      else if (own and admitted) Recorded(m)
-      else Waiting
-    val drops = own and not(admitted)
+    val keeps = own and not(admitted) and (added or st.row == Waiting)
+    val drops = own and not(admitted) and not(keeps)
+    val number = if (keeps or (added and own)) st.space.get(m)
+      else if (added) st.nextNumber
+      else st.number
+    val row = if (keeps or (added and own)) Recorded(m)
+      else if (added) Waiting
+      else st.row
     st' = { ...(if (drops) setEntry(st, m, NoEntry, 0) else st),
       row: row,
       number: number,
@@ -150,6 +153,15 @@ module pool_jobs {
     st.forge != Listed,
     st.entry.get(m) == InQueue,
     st' = setEntry(st, m, NoEntry, 0),
+  }
+
+  // Once the hub answers its report, `m` records its claim of the copy it
+  // queued itself, which the pool keeps as its claim (`keep_queued_claims`).
+  action keepClaim(m: str): bool = all {
+    ownJob(m),
+    st.entry.get(m) == InQueue,
+    st.row == Recorded(m),
+    st' = { ...st, step: st.step.set(m, Queued) },
   }
 
   // `m` claims the waiting job, which its runner takes (`claim_next`).
@@ -233,6 +245,7 @@ module pool_jobs {
       queueHere(m),
       forgetUnlisted(m),
       claim(m),
+      keepClaim(m),
       queueClaimed(m),
       confirm(m),
       admit(m),
@@ -315,12 +328,17 @@ module pool_jobs {
       .expect(st.row == NoRow and st.number == 0)
 
   // A job a machine queued while the hub was away goes to the pool with its
-  // space and number once the hub answers.
+  // space and number once the hub answers, as that machine's claim, which
+  // it gives back to the pool as any job it claimed.
   run aJobQueuedWithoutTheHubGoesToThePoolTest =
     init
       .then(hubGoes)
       .then(queueHere("m1"))
       .then(hubComes)
       .then(reportListed("m1"))
-      .expect(st.row == Waiting and st.number == 1 and st.entry.get("m1") == NoEntry)
+      .expect(st.row == Recorded("m1") and st.number == 1 and st.entry.get("m1") == InQueue)
+      .then(keepClaim("m1"))
+      .then(dropClaimed("m1"))
+      .then(release("m1"))
+      .expect(st.row == Waiting and st.number == 1 and invariants)
 }

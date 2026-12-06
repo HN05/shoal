@@ -339,8 +339,8 @@ pub trait Hub: Send + Sync {
 
     /// Report `report`, one poll of a repository's waiting jobs, to the
     /// hub's pool. Returns the spaces of the jobs this machine queued itself
-    /// that it drops, as the pool took them over; none in no hub. It fails
-    /// while the hub cannot be asked.
+    /// that it drops, as another machine claims each; the rest stay its
+    /// claims. None in no hub. It fails while the hub cannot be asked.
     fn report_jobs(&self, report: JobReport) -> BoxFuture<'_, Result<Option<Vec<SpaceId>>>>;
 }
 

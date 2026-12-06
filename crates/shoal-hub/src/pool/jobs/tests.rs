@@ -161,27 +161,58 @@ fn only_its_claimer_gives_a_job_back() {
     assert_eq!(entries[0].grant.as_ref().unwrap().machine, member("laptop"));
 }
 
-#[test]
-fn the_pool_takes_over_a_job_a_machine_queued_with_its_space_and_number() {
-    let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
-    let local = SpaceId::from("queued-here");
-    let mut queued = job("h1");
+/// The job of `handle`, which the reporting machine queued itself in the
+/// space `space` numbered 42 and has yet to admit.
+fn queued_here(handle: &str, space: &str) -> ReportedJob {
+    let mut queued = job(handle);
     queued.local = Some(LocalJob {
-        space: local.clone(),
+        space: space.into(),
         number: 42.into(),
         admitted: false,
     });
-    let dropped = merge_report(&tx, &member("desk"), &report(10, vec![queued]), at(11)).unwrap();
-    assert_eq!(
-        dropped,
-        std::slice::from_ref(&local),
-        "the machine drops its own copy"
-    );
-    assert_eq!(space_of(&tx, "h1"), local);
+    queued
+}
+
+#[test]
+fn the_pool_keeps_a_job_a_machine_queued_as_its_claim_with_its_space_and_number() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let report = report(10, vec![queued_here("h1", "queued-here")]);
+    let dropped = merge_report(&tx, &member("desk"), &report, at(11)).unwrap();
+    assert!(dropped.is_empty(), "{dropped:?}");
+    assert_eq!(space_of(&tx, "h1"), SpaceId::from("queued-here"));
     assert_eq!(pooled(&tx), [("h1".to_owned(), 42.into())]);
     let entries = pool::entries(&tx).unwrap();
-    assert!(entries[0].grant.is_none(), "it waits for a claim");
+    let grant = entries[0]
+        .grant
+        .as_ref()
+        .expect("no other machine claims it");
+    assert_eq!(grant.machine, member("desk"));
+}
+
+#[test]
+fn a_machines_own_copy_takes_over_a_pooled_job_no_machine_claims() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    merge_report(&tx, &member("laptop"), &report(10, vec![job("h1")]), at(11)).unwrap();
+    let report = report(12, vec![queued_here("h1", "queued-here")]);
+    merge_report(&tx, &member("desk"), &report, at(13)).unwrap();
+    assert_eq!(pooled(&tx), [("h1".to_owned(), 42.into())]);
+    let entries = pool::entries(&tx).unwrap();
+    assert_eq!(entries[0].grant.as_ref().unwrap().machine, member("desk"));
+}
+
+#[test]
+fn a_machine_drops_its_copy_of_a_job_another_machine_claimed() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    merge_report(&tx, &member("laptop"), &report(10, vec![job("h1")]), at(11)).unwrap();
+    pool::claim(&tx, &space_of(&tx, "h1"), &member("laptop"), at(12)).unwrap();
+    let report = report(13, vec![queued_here("h1", "queued-here")]);
+    let dropped = merge_report(&tx, &member("desk"), &report, at(14)).unwrap();
+    assert_eq!(dropped, [SpaceId::from("queued-here")]);
+    let entries = pool::entries(&tx).unwrap();
+    assert_eq!(entries[0].grant.as_ref().unwrap().machine, member("laptop"));
 }
 
 #[test]
