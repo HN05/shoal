@@ -231,6 +231,7 @@ fn a_repository_extends_each_built_in_mode_through_a_rule_of_its_name() {
         repo: None,
         home: ChatHome::Root(std::path::Path::new("/home/me/shoal")),
         delivery: Delivery::Pushed,
+        reads: &[],
     };
     for (name, mode) in modes::built_in_modes() {
         let place = match (mode.worktree, mode.repository) {
