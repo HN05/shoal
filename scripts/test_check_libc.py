@@ -61,8 +61,8 @@ class CheckLibcTests(unittest.TestCase):
                    "use libc::{self as raw, kill};\n"
                    "use ::libc::{getpid, *};\n"
                    "use libc::{self};\n")
-        listing = {"pending": {"core": ["crates/core/src/hidden.rs getpid",
-                                        "crates/core/src/hidden.rs kill"]}}
+        listing = {"kept": {"crates/core/src/hidden.rs getpid": "a reason",
+                            "crates/core/src/hidden.rs kill": "a reason"}}
         self.assertEqual(self.found(listing), [
             ("crates/core/src/hidden.rs", line, check.HIDES) for line in range(1, 6)])
 
@@ -76,34 +76,27 @@ class CheckLibcTests(unittest.TestCase):
         self.write(".cargo/registry/src/lib.rs", "fn f() { libc::abort() }\n")
         self.assertEqual(self.found(), [])
 
-    def test_a_kept_or_pending_use_passes(self):
+    def test_a_kept_use_passes(self):
         self.write("crates/core/src/spawn.rs",
-                   "unsafe { libc::posix_spawn(pid, path, actions, attributes, argv, envp) };\n"
-                   "unsafe { libc::setsid() };\n")
+                   "unsafe { libc::posix_spawn(pid, path, actions, attributes, argv, envp) };\n")
         listing = {
             "kept": {"crates/core/src/spawn.rs posix_spawn": "rustix has no `posix_spawn`"},
-            "pending": {"core": ["crates/core/src/spawn.rs setsid"]},
         }
         self.assertEqual(self.found(listing), [])
 
     def test_an_entry_another_file_or_item_holds_does_not_pass(self):
-        self.write("crates/core/src/spawn.rs", "unsafe { libc::setsid() };\n")
-        self.write("crates/core/src/other.rs", "unsafe { libc::setsid() };\n")
-        listing = {"pending": {"core": ["crates/core/src/spawn.rs setsid"]}}
+        self.write("crates/core/src/spawn.rs", "unsafe { libc::posix_spawn() };\n")
+        self.write("crates/core/src/other.rs", "unsafe { libc::posix_spawn() };\n")
+        listing = {"kept": {"crates/core/src/spawn.rs posix_spawn": "rustix has no `posix_spawn`"}}
         self.assertEqual(self.found(listing), [
-            ("crates/core/src/other.rs", 1, "uses `libc::setsid`"),
+            ("crates/core/src/other.rs", 1, "uses `libc::posix_spawn`"),
         ])
 
     def test_an_entry_that_matches_nothing_fails(self):
-        listing = {
-            "kept": {"crates/core/src/gone.rs dlopen": "rustix loads no libraries"},
-            "pending": {"core": ["crates/core/src/gone.rs kill"]},
-        }
+        listing = {"kept": {"crates/core/src/gone.rs dlopen": "rustix loads no libraries"}}
         self.assertEqual(self.found(listing), [
             (LISTING, 0, "`crates/core/src/gone.rs dlopen` is listed under [kept], but the "
              "file uses no such item: remove its entry"),
-            (LISTING, 0, "`crates/core/src/gone.rs kill` is listed under [pending.core], but "
-             "the file uses no such item: remove its entry"),
         ])
 
     def test_a_kept_use_without_a_reason_fails(self):
@@ -114,14 +107,13 @@ class CheckLibcTests(unittest.TestCase):
              "lacks"),
         ])
 
-    def test_a_use_listed_twice_fails(self):
-        self.write("crates/core/src/load.rs", "unsafe { libc::dlopen(path, flags) };\n")
-        listing = {
-            "kept": {"crates/core/src/load.rs dlopen": "rustix loads no libraries"},
-            "pending": {"core": ["crates/core/src/load.rs dlopen"]},
-        }
+    def test_a_table_other_than_kept_fails(self):
+        self.write("crates/core/src/spawn.rs", "unsafe { libc::setsid() };\n")
+        listing = {"pending": {"core": ["crates/core/src/spawn.rs setsid"]}}
         self.assertEqual(self.found(listing), [
-            (LISTING, 0, "`crates/core/src/load.rs dlopen` is listed twice: keep one entry"),
+            ("crates/core/src/spawn.rs", 1, "uses `libc::setsid`"),
+            (LISTING, 0, "[pending] is no table of the listing: list each use under [kept] "
+             "with what `rustix` lacks"),
         ])
 
 

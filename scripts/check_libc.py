@@ -87,39 +87,32 @@ def rust_files(root):
 
 
 def listed(listing):
-    """{key: where it is listed} of each use the *listing* accepts, and the
-    problems of its shape: a kept use without a reason, a pending list that
-    is no list, or a use listed twice."""
+    """The key of each use the *listing* keeps, and the problems of its
+    shape: a table other than [kept], or a kept use without a reason."""
     kept = listing.get("kept", {})
-    pending = listing.get("pending", {})
-    found = [Problem(LISTING, 0, f"`{key}` gives no reason: say what `rustix` lacks")
-             for key, reason in sorted(kept.items()) if not reason.strip()]
-    found += [Problem(LISTING, 0, f"`pending.{package}` is no list of uses")
-              for package, keys in sorted(pending.items()) if not isinstance(keys, list)]
-    entries = [(key, "kept") for key in kept] + [
-        (key, f"pending.{package}") for package, keys in pending.items()
-        if isinstance(keys, list) for key in keys]
-    keys = [key for key, _ in entries]
-    found += [Problem(LISTING, 0, f"`{key}` is listed twice: keep one entry")
-              for key in sorted(set(keys)) if keys.count(key) > 1]
-    return dict(entries), found
+    found = [Problem(LISTING, 0, f"[{table}] is no table of the listing: list each use "
+                     "under [kept] with what `rustix` lacks")
+             for table in sorted(set(listing) - {"kept"})]
+    found += [Problem(LISTING, 0, f"`{key}` gives no reason: say what `rustix` lacks")
+              for key, reason in sorted(kept.items()) if not reason.strip()]
+    return set(kept), found
 
 
 def problems(root, listing):
     """Every `libc` use under *root* that the *listing* does not accept,
     every import that hides such uses, and every stale or malformed entry of
     the *listing*, sorted."""
-    entries, found = listed(listing)
+    kept, found = listed(listing)
     sources = {path: code(text) for path, text in rust_files(root).items()}
     uses = [use for path, stripped in sources.items() for use in file_uses(path, stripped)]
     found += [problem for path, stripped in sources.items()
               for problem in file_hiding(path, stripped)]
     found += [Problem(use.path, use.line, f"uses `libc::{use.item}`") for use in uses
-              if use.key not in entries]
+              if use.key not in kept]
     keys = {use.key for use in uses}
-    found += [Problem(LISTING, 0, f"`{key}` is listed under [{where}], but the file uses no "
+    found += [Problem(LISTING, 0, f"`{key}` is listed under [kept], but the file uses no "
                       "such item: remove its entry")
-              for key, where in sorted(entries.items()) if key not in keys]
+              for key in sorted(kept) if key not in keys]
     return sorted(set(found))
 
 
