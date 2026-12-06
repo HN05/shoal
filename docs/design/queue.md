@@ -216,6 +216,11 @@ only a scope freezes, one whose reclaim frees less than half of what it held,
 which thaws first, and one in a terminal's foreground, since a frozen
 foreground job takes no interrupt the terminal sends.
 
+Until a report shows its memory in swap, a paused command resumes only for all
+it held and had yet to use, so no pass resumes it before its reclaim has freed
+anything. What stays in RAM it gives back by a stop, should higher-ranked work
+still need it.
+
 A paused command waits from its pause, not from its first request. The rise of
 waiting would otherwise rank it above the running command it gave way to,
 which it would displace in turn.

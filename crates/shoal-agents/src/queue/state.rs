@@ -91,6 +91,9 @@ struct OneShot {
     paused: bool,
     /// When it last paused, from which it waits to resume.
     paused_at: Option<UnixTime>,
+    /// What it held and had yet to use as it paused, which it needs to
+    /// resume until a report shows its memory in swap.
+    paused_cost: Option<u64>,
     /// What it holds in swap while paused, which `using` leaves out.
     swapped: u64,
 }
@@ -105,11 +108,14 @@ impl OneShot {
 
     /// What admission weighs it at: a paused command at what it has yet to
     /// use beyond what it holds in RAM, and at least what it holds in swap,
-    /// which its resume brings back.
+    /// which its resume brings back; before a report shows its memory in
+    /// swap, at all it held and had yet to use as it paused.
     fn weighed_work(&self) -> OneShotWork {
         match &self.work {
             OneShotWork::Measured(measured) if self.paused => OneShotWork::Measured(Measured {
-                expected: (measured.expected.saturating_sub(self.using)).max(self.swapped),
+                expected: self.paused_cost.unwrap_or_else(|| {
+                    (measured.expected.saturating_sub(self.using)).max(self.swapped)
+                }),
                 ..measured.clone()
             }),
             work => work.clone(),
@@ -436,6 +442,7 @@ impl AgentQueue {
                 pause: None,
                 paused: false,
                 paused_at: None,
+                paused_cost: None,
                 swapped: 0,
             },
         );
@@ -664,8 +671,13 @@ impl AgentQueue {
             return false;
         };
         pause(Pausing::Pause(reason.to_owned()));
+        let expected = match &run.work {
+            OneShotWork::Measured(measured) => measured.expected,
+            OneShotWork::Review => 0,
+        };
         run.paused = true;
         run.paused_at = Some(UnixTime::now());
+        run.paused_cost = Some(expected.max(run.using));
         true
     }
 
@@ -793,6 +805,9 @@ impl OneShotAdmission<'_> {
         if let Some(run) = oneshots.runs.get_mut(&self.number) {
             run.using = memory;
             run.swapped = swapped;
+            if swapped > 0 {
+                run.paused_cost = None;
+            }
         }
     }
 

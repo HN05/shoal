@@ -813,6 +813,19 @@ fn a_job_that_cannot_start_leaves_the_exception_to_the_first_command() {
 }
 
 #[test]
+fn a_job_under_a_fixed_limit_takes_no_memory_from_the_target() {
+    let limits = Limits {
+        jobs: JobLimits {
+            fixed: Some(1),
+            ..JobLimits::default()
+        },
+        ..one_gib_beside(Vec::new())
+    };
+    let pass = super::admit(&[], &[job("ci", 2 * GIB)], &limits, false);
+    assert_eq!(pass.admitted, ["ci"]);
+}
+
+#[test]
 fn a_seed_build_takes_memory_from_every_band() {
     let urgent = band(Priority::URGENT, Tier::Checking);
     let limits = one_gib_beside(vec![command_giver("build", urgent, 4 * GIB)]);

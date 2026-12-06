@@ -28,10 +28,15 @@ impl Agents {
             .map(|candidate| (candidate.execution.clone(), candidate.turn))
             .collect();
         let order = self.stop_order(daemon, &turns).await;
-        // A paused command gave its memory back already.
+        // A paused command gives what stays in RAM by a stop.
         let commands: HashMap<_, _> = (self.agent_queue.running_measured().into_iter())
-            .filter(|run| !run.paused)
-            .map(|run| (run.id, run.expected.max(run.using)))
+            .map(|run| {
+                let cost = match run.paused {
+                    true => run.using,
+                    false => run.expected.max(run.using),
+                };
+                (run.id, cost)
+            })
             .collect();
         let mut givers = Vec::new();
         for stop in order.stops() {

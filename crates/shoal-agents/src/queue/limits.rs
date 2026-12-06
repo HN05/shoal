@@ -275,7 +275,9 @@ pub fn admit(
                 admission.hold(entry, Some(held));
                 continue;
             }
-            if let Some(held) = target.claim(entry, cost.memory) {
+            // A fixed `machine.max_jobs` admits jobs without measuring memory.
+            let claimed = (limits.jobs.room.is_some()).then(|| target.claim(entry, cost.memory));
+            if let Some(held) = claimed.flatten() {
                 admission.hold(entry, Some(held));
                 continue;
             }
