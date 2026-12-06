@@ -22,8 +22,10 @@ Shoal ships these modes:
 | `orchestrate` | chat without a repository | `work`, `chat`, [`orchestrate`](../../crates/shoal-core/src/config/rules/orchestrate.md) | none | `true` | unset |
 
 Each built-in mode lists a rule of its own name last. A repository's
-`.shoal/rules/<mode>.md` thus adds to that mode alone, such as
-`.shoal/rules/plan.md` to `plan`, without redefining the mode.
+`.shoal/rules/<mode>.md` thus adds to that mode without redefining it, such as
+`.shoal/rules/plan.md` to `plan`. A rule that other modes list too adds to
+each of them: `rules/chat.md` reaches `plan`, `coordinate` and `orchestrate`
+as well as `chat`.
 
 Shoal also ships these rules:
 
