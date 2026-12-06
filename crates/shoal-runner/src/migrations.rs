@@ -9,7 +9,7 @@ use shoal_store::schema::{FieldEdit, Floor, Migration, Schema, Step};
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
-    version: 6,
+    version: 7,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -45,6 +45,11 @@ const MIGRATIONS: &[Migration] = &[
             "launch",
             &["launch", "pooled"],
         )])),
+    ),
+    (
+        7,
+        include_str!("migrations/0007_trigger_subjects.sql"),
+        None,
     ),
 ];
 

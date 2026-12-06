@@ -62,7 +62,7 @@ impl Runner {
             .write(move |tx| state::fired(tx, &scope, &name, at))
             .await?;
         let ran = match self.prepared_launch(trigger, &firing).await? {
-            Ok(waiting) => self.run_launch(daemon, trigger, &firing, waiting).await?,
+            Ok(waiting) => self.run_prepared(daemon, trigger, &firing, waiting).await?,
             Err(run) => run.into(),
         };
         self.record_trigger_run(trigger, &ran).await?;
@@ -99,6 +99,26 @@ impl Runner {
                 Err(error) => Err(failed(error)),
             },
         )
+    }
+
+    /// Send the task of `waiting` to the agent of the live space the
+    /// continuing trigger started for its subject, else launch it.
+    async fn run_prepared(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        trigger: &Configured,
+        firing: &Firing,
+        waiting: Waiting,
+    ) -> Result<Ran> {
+        let continued = (self.continued_space(&**daemon, trigger, &waiting.launch)).await?;
+        match continued {
+            Some(continued) => {
+                let run =
+                    (self.continue_space(&**daemon, trigger, firing, waiting, continued)).await?;
+                Ok(run.into())
+            }
+            None => self.run_launch(daemon, trigger, firing, waiting).await,
+        }
     }
 
     /// Launch what `firing` asks for, unless the trigger's last space
@@ -209,7 +229,8 @@ impl Runner {
     }
 
     /// Launch what `waiting` names for the trigger as the user, keeping its
-    /// key for the trigger's key window once it started.
+    /// key for the trigger's key window, and the space it opened for its
+    /// subject, once it started.
     pub(super) async fn launch_trigger(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -221,21 +242,35 @@ impl Runner {
         let source = LaunchSource::Trigger {
             name: trigger.name.clone(),
         };
-        let launched = match daemon.clone().launches().launch(launch, source).await {
+        let launches = daemon.clone().launches();
+        let launched = match launches.launch(launch.clone(), source).await {
             Ok(launched) => launched,
             Err(error) => return Ok(run(firing, RunOutcome::Failed, Some(format!("{error:#}")))),
         };
-        if let Some(key) = key {
-            let (scope, name) = (trigger.scope(), trigger.name.clone());
-            let expires = firing.at + trigger.trigger.key_window.duration();
-            self.store
-                .write(move |tx| state::keep_key(tx, &scope, &name, &key, expires))
-                .await?;
-        }
+        self.keep_trigger_key(trigger, firing, key).await?;
+        (self.keep_started_subject(trigger, &launch, &launched)).await?;
         Ok(TriggerRun {
             space_id: Some(launched),
             ..run(firing, RunOutcome::Started, None)
         })
+    }
+
+    /// Keep `key`, of a run that started or continued a space, for the
+    /// trigger's key window.
+    pub(super) async fn keep_trigger_key(
+        &self,
+        trigger: &Configured,
+        firing: &Firing,
+        key: Option<String>,
+    ) -> Result<()> {
+        let Some(key) = key else {
+            return Ok(());
+        };
+        let (scope, name) = (trigger.scope(), trigger.name.clone());
+        let expires = firing.at + trigger.trigger.key_window.duration();
+        self.store
+            .write(move |tx| state::keep_key(tx, &scope, &name, &key, expires))
+            .await
     }
 
     /// Whether a run of the trigger started within its key window had
@@ -285,7 +320,7 @@ fn queued(firing: &Firing, waiting: Waiting, busy: Started) -> Ran {
     }
 }
 
-fn run(firing: &Firing, outcome: RunOutcome, reason: Option<String>) -> TriggerRun {
+pub(super) fn run(firing: &Firing, outcome: RunOutcome, reason: Option<String>) -> TriggerRun {
     TriggerRun {
         at: firing.at,
         origin: firing.origin,

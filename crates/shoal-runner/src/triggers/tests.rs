@@ -53,7 +53,7 @@ pub(super) async fn runs(fixture: &Fixture, name: &str) -> Vec<TriggerRun> {
 
 /// Fire the repository's trigger `name` now, as `shoal trigger run` does:
 /// the run it made, none when its filter dropped it.
-async fn fire(fixture: &Fixture, name: &str) -> Option<TriggerRun> {
+pub(super) async fn fire(fixture: &Fixture, name: &str) -> Option<TriggerRun> {
     let daemon = fixture.daemon();
     let triggers = fixture.runner.configured_triggers(&*daemon).await;
     let trigger = (triggers.into_iter())

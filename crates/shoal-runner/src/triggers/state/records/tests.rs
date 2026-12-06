@@ -57,3 +57,9 @@ pub(super) fn keys() -> Vec<StoredKey> {
         expires_at: UnixTime::from_seconds(1_700_003_600),
     }]
 }
+
+pub(super) fn subjects() -> Vec<StoredSubject> {
+    vec![StoredSubject {
+        space_id: SpaceId::from("space-1"),
+    }]
+}

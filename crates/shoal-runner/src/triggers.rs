@@ -11,6 +11,7 @@ use crate::{Runner, time::UnixTime};
 
 mod commands;
 mod configured;
+mod continuation;
 mod firing;
 mod state;
 mod timer;

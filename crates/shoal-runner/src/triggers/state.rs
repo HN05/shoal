@@ -230,6 +230,40 @@ pub fn keep_key(
     records::keep_key(db, scope, name, key, expires_at)
 }
 
+/// The spaces the trigger last started for each subject, by the subject's
+/// key.
+pub fn subjects(db: &Connection, scope: &str, name: &str) -> Result<Vec<(String, SpaceId)>> {
+    records::subjects(db, scope, name)
+}
+
+/// Keep `space` as the one the trigger started for the subject `subject`,
+/// in place of an earlier one.
+pub fn keep_subject(
+    db: &Write<'_>,
+    scope: &str,
+    name: &str,
+    subject: &str,
+    space: &SpaceId,
+) -> Result<()> {
+    records::keep_subject(db, scope, name, subject, space)
+}
+
+/// Forget each of `ended`, a subject with the space the trigger started
+/// for it, which ended, while the trigger still keeps that space for it.
+pub fn forget_subjects(
+    db: &Write<'_>,
+    scope: &str,
+    name: &str,
+    ended: &[(String, SpaceId)],
+) -> Result<()> {
+    for kept in records::subjects(db, scope, name)? {
+        if ended.contains(&kept) {
+            records::forget_subject(db, scope, name, &kept.0)?;
+        }
+    }
+    Ok(())
+}
+
 /// Forget the runtime state of the triggers of the repository `id`, which
 /// goes.
 pub fn forget_repository(db: &Write<'_>, id: &RepositoryId) -> Result<()> {
@@ -237,6 +271,7 @@ pub fn forget_repository(db: &Write<'_>, id: &RepositoryId) -> Result<()> {
     db.execute("DELETE FROM trigger_runs WHERE scope=?1", [id])?;
     db.execute("DELETE FROM trigger_keys WHERE scope=?1", [id])?;
     db.execute("DELETE FROM trigger_issues WHERE scope=?1", [id])?;
+    db.execute("DELETE FROM trigger_subjects WHERE scope=?1", [id])?;
     Ok(())
 }
 

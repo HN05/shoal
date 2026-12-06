@@ -38,6 +38,7 @@
     "RunOutcome": {
       "enum": [
         "started",
+        "continued",
         "queued",
         "skipped",
         "duplicate",

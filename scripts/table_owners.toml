@@ -166,6 +166,7 @@ shoal-runner = [
     "trigger_keys",
     "trigger_runs",
     "trigger_states",
+    "trigger_subjects",
 ]
 shoal-spaces = [
     "blocker_dependency_removals",

@@ -34,6 +34,9 @@ states!(
     RunOutcome: Variants {
         /// It launched, starting the space it names.
         Started => "started",
+        /// It sent its task to the agent of the space it names, which the
+        /// trigger started for the same subject.
+        Continued => "continued",
         /// It waits for the agent of the trigger's last space to stop.
         Queued => "queued",
         /// It did not launch: its overlap skipped it, or it came too late
@@ -80,7 +83,8 @@ pub struct TriggerRun {
     /// Why it skipped or failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// The space it started, or the one it waits for while queued.
+    /// The space it started or continued, or the one it waits for while
+    /// queued.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space_id: Option<SpaceId>,
     /// The agent queue entry of a new space's launch that waited there

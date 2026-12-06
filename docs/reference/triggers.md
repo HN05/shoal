@@ -56,6 +56,21 @@ is one its flag refuses, or when the launch fails. A run whose
 repeats a recent run's is a duplicate. The trigger's `overlap` decides a run
 that would start a space while an earlier one is busy.
 
+## Continuing a subject's agent
+
+A trigger with `continue = true` keeps one space for each subject: the PR or
+issue its launch starts on. Its first firing for a subject starts a space as
+any run does. A later firing for that subject, while the space is live, sends
+the run's task to the space's agent as a message from you, as
+[`shoal send`](alerts.md) does. The message wakes an idle or asleep agent,
+which keeps its session, and waits for a stopped one. The run is `continued`,
+and names the space.
+
+A space is live while this machine has it and it is neither done nor being
+removed. Once the space is gone, the next firing for the subject starts
+another. A `continue` trigger's runs default to `overlap = "parallel"`, since
+each subject has its own space.
+
 ## Timers
 
 The `timer` source fires at the times its
@@ -139,9 +154,10 @@ request with `500`.
 
 The daemon keeps each trigger's state by its name and its repository, or the
 global config. The state outlives reloads, restarts and config edits. It holds
-whether the trigger is paused, its last firing, its live keys, its newest runs
-and the issues it waits to fire for.
+whether the trigger is paused, its last firing, its live keys, its newest runs,
+the issues it waits to fire for and the space it started for each subject.
 
 Each run records its time, whether the source or `shoal trigger run` fired it,
-the space it started and the issue it fired for. Its outcome is `started`, `queued`, `skipped`,
-`duplicate` or `failed`, with the reason.
+the space it started or continued and the issue it fired for. Its outcome is
+`started`, `continued`, `queued`, `skipped`, `duplicate` or `failed`, with the
+reason.

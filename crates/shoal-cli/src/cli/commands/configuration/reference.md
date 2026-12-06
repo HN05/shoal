@@ -934,6 +934,12 @@ filter = [
   { path = "payload.issue.labels[].name", equals = "agent" },
 ]
 
+[triggers.review]
+on = "webhook"
+pr = "{{ payload.pull_request.html_url }}"
+task = "Review the PR's new commits."
+continue = true                   # Wake the agent this trigger started for the PR
+
 [triggers.fix-main]
 on = "unowned_issue"
 label = "main-broken"             # Or blocking = true, or both
@@ -1049,7 +1055,12 @@ space and never meets `overlap`:
 - `queue` records the run as queued and launches it once that agent stops. It
   skips every further firing while one run waits.
 - `parallel` launches at once. An `unowned_issue` trigger's runs, one for
-  each issue, default to it.
+  each issue, default to it, as do a `continue` trigger's.
+
+`continue = true` keeps one space for each subject, the PR or issue that `pr`
+or `issue` names, and sends a later firing's task to that space's agent. See
+[continuing a subject's agent](../../../../../../docs/reference/triggers.md#continuing-a-subjects-agent).
+It needs `pr` or `issue`, and refuses `in`.
 
 `filter` lists conditions on the input. Each is a `path` with one of `equals`,
 `not_equals`, `in`, `starts_with` or `exists`. `[]` after a key, as in

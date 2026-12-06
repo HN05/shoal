@@ -33,6 +33,25 @@ Each firing, and each pass of the triggers' loop, claims the triggers'
 firings, one [claim](daemon.md#claims) for all of them. A trigger thus never
 fires twice for one time.
 
+### A trigger can continue its agent
+
+A reviewer that a trigger started for a PR should take the PR's next review
+request in its own session, which holds what it already read. So a
+`continue` trigger sends a firing to the live space it started for the
+firing's subject, the PR or issue its launch starts on, rather than starting
+another. The option is generic: any source and any mode can use it.
+
+The trigger keeps the space it last started for each subject. A firing reads
+those, and this machine's spaces, and a pure decision picks the live space of
+its subject and the subjects whose spaces ended, which the trigger forgets.
+So the record stays as small as the trigger's live spaces, and the history's
+pruning never drops a live one.
+
+The task reaches the agent as `shoal send` from the user does, since the
+trigger acts as the user. That wakes an asleep agent with its session, where
+`shoal start --in` would refuse while the space has an agent. A continued
+firing starts no space, so `overlap` never meets it.
+
 ### An issue nobody works on is a source
 
 When `main` breaks, agents block on its issue, and nothing makes anyone fix

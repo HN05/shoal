@@ -1,5 +1,5 @@
-//! The rows of the triggers' runtime state: each trigger's state, its runs
-//! and the keys of the runs it started.
+//! The rows of the triggers' runtime state: each trigger's state, its runs,
+//! the keys of the runs it started and the spaces it started for subjects.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
@@ -42,6 +42,13 @@ shoal_store::stored_record! {
     samples = tests::keys();
 }
 
+shoal_store::stored_record! {
+    /// The space a continuing trigger last started for a subject.
+    SubjectRecord(StoredSubject) in trigger_subjects.record;
+    schema = crate::SCHEMA;
+    samples = tests::subjects();
+}
+
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct StoredState {
     created_at: UnixTime,
@@ -73,6 +80,11 @@ impl StoredRun {
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct StoredKey {
     expires_at: UnixTime,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredSubject {
+    space_id: SpaceId,
 }
 
 /// The key of a run a trigger started, kept until `expires_at`.
@@ -275,3 +287,41 @@ pub fn forget_key(db: &Write<'_>, kept: &KeptKey) -> Result<()> {
 
 #[cfg(test)]
 mod tests;
+
+/// The space the trigger last started for each subject, by the subject's
+/// key.
+pub fn subjects(db: &Connection, scope: &str, name: &str) -> Result<Vec<(String, SpaceId)>> {
+    Ok(db
+        .prepare("SELECT subject,record FROM trigger_subjects WHERE scope=?1 AND name=?2")?
+        .query_map(params![scope, name], |row| {
+            let stored = row.get::<_, Json<SubjectRecord>>(1)?.into_inner();
+            Ok((row.get(0)?, stored.space_id))
+        })?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+pub fn keep_subject(
+    db: &Write<'_>,
+    scope: &str,
+    name: &str,
+    subject: &str,
+    space: &SpaceId,
+) -> Result<()> {
+    let record = Json::<SubjectRecord>::new(StoredSubject {
+        space_id: space.clone(),
+    });
+    db.execute(
+        "INSERT INTO trigger_subjects(scope,name,subject,record) VALUES (?1,?2,?3,?4)
+            ON CONFLICT(scope,name,subject) DO UPDATE SET record=excluded.record",
+        params![scope, name, subject, record],
+    )?;
+    Ok(())
+}
+
+pub fn forget_subject(db: &Write<'_>, scope: &str, name: &str, subject: &str) -> Result<()> {
+    db.execute(
+        "DELETE FROM trigger_subjects WHERE scope=?1 AND name=?2 AND subject=?3",
+        params![scope, name, subject],
+    )?;
+    Ok(())
+}
