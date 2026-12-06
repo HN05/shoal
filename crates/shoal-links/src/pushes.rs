@@ -297,7 +297,7 @@ impl Links {
             None => self.decide_pushed(daemon, request.clone()).await,
         };
         if let Err(error) = &finished {
-            self.release_push_operation(key).await?;
+            self.release_push_operation(daemon, key).await?;
             let message = format!(
                 "approval {}: {}: {error:#}; approve it again to retry",
                 request.number,
@@ -320,15 +320,20 @@ impl Links {
     }
 
     /// Forget the ended push of request `key`, which waits for another
-    /// approval while still pending.
-    async fn release_push_operation(self: &Arc<Self>, key: &str) -> Result<()> {
+    /// approval while still pending, the gate's where it has the request.
+    async fn release_push_operation(
+        self: &Arc<Self>,
+        daemon: &dyn Daemon,
+        key: &str,
+    ) -> Result<()> {
         let pending = self
             .approval_by_key(key)
             .await?
             .filter(|request| request.status == DecisionStatus::Pending);
         if let Some(mut request) = pending {
             request.operation = None;
-            self.save_proposal(request).await?;
+            self.save_proposal(request.clone()).await?;
+            daemon.gate().resume(&request);
         }
         Ok(())
     }

@@ -171,6 +171,14 @@ impl Reviews {
         Ok(given)
     }
 
+    /// Decide `request` again when the gate has it, as once the push that
+    /// kept it from the gate ended: the gate's pass skipped it meanwhile.
+    pub fn resume_gate(&self, request: &ApprovalRequest) {
+        if request.gate_decides() {
+            self.gate.queued.notify_one();
+        }
+    }
+
     /// Carry out the requests the gate allowed whose approval a stopped
     /// daemon never started.
     pub async fn carry_out_stranded_allows(&self, daemon: &dyn Daemon) {

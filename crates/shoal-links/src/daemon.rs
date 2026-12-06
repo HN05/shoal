@@ -371,6 +371,10 @@ pub trait Gate: Send + Sync {
     /// Refuse `request` where its governing permission is `gate` and the
     /// gate agent cannot hear it.
     fn ensure_gate_hears<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>>;
+
+    /// Decide `request` again where the gate has it, now that the push that
+    /// kept it from the gate has ended.
+    fn resume(&self, request: &ApprovalRequest);
 }
 
 /// The local reviews a new PR and a PR merge wait for, as `[review]

@@ -444,3 +444,53 @@ async fn a_gate_run_in_the_repository_directory_holds_back_its_repository() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn a_request_whose_push_ended_wakes_the_gate_only_while_it_decides_it() {
+    use futures_util::FutureExt;
+    // No gate runs, so a wake-up waits for the next pass.
+    let fixture = Fixture::new(tempfile::tempdir().unwrap(), "").await;
+    let push = PushSpecification {
+        remote: "origin".into(),
+        url: None,
+        destination: "refs/heads/fix-login".into(),
+        commit: Some("abc".into()),
+        replaces: None,
+        source: None,
+        agent: None,
+    };
+    let deciding = ApprovalRequest {
+        gate: Some(GateStep::Deciding),
+        ..ApprovalRequest::new(
+            &fixture.workspace.id,
+            Target::Push,
+            &push.request_name(),
+            Specification::Push(push),
+            Lifetime::Lease,
+            None,
+        )
+    };
+    let woken = || {
+        fixture
+            .reviews
+            .gate
+            .queued
+            .notified()
+            .now_or_never()
+            .is_some()
+    };
+    let pushing = ApprovalRequest {
+        operation: Some("push".into()),
+        ..deciding.clone()
+    };
+    fixture.reviews.resume_gate(&pushing);
+    assert!(!woken());
+    let approved = ApprovalRequest {
+        status: DecisionStatus::Approved,
+        ..deciding.clone()
+    };
+    fixture.reviews.resume_gate(&approved);
+    assert!(!woken());
+    fixture.reviews.resume_gate(&deciding);
+    assert!(woken());
+}
