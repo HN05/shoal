@@ -114,3 +114,14 @@ fn a_running_command_pushes_only_what_stays_in_ram_to_swap() {
     admission.reclaimed(GIB, 7 * GIB);
     assert_eq!(queue.measured_resident(&admission.id()), Some(GIB));
 }
+
+#[test]
+fn a_command_paused_past_the_limit_stops() {
+    let queue = AgentQueue::default();
+    let (admission, _) = admitted_command(&queue, 8 * GIB, 6 * GIB);
+    let id = admission.id();
+    assert!(queue.pause_measured(&id, "higher-ranked work"));
+    let limit = Duration::from_secs(600);
+    assert!(queue.stop_long_paused(limit, "too long").is_empty());
+    assert_eq!(queue.stop_long_paused(Duration::ZERO, "too long"), [id]);
+}

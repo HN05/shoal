@@ -231,6 +231,14 @@ resumes nor gives more back, so no pass undoes or stops a pause before it has
 freed anything. Once the reclaim ends, it gives what stays in RAM back by a
 stop, should higher-ranked work still need it.
 
+A pause lasts at most ten minutes, a fixed value. A paused command may hold
+what the work it gave way to waits for, such as a file lock, and only its stop
+frees that. It then stops, and runs again once it fits.
+
+Under a fixed agent limit commands start without measuring memory, so a
+command that gave its memory back would take it again at once. There commands
+give none back, and idle agents alone make room.
+
 A paused command does not rise with waiting. Its resume then ranks with what
 it still holds in RAM, so it never displaces that, nor the running command it
 gave way to.

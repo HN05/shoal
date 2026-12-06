@@ -97,6 +97,8 @@ fits again. Elsewhere, such as on macOS, on a machine with zram swap, or for a
 command that runs in no scope of its own, Shoal stops it instead, and it prints
 `stopped for higher-ranked work at <time>; runs again once it fits`.
 
+A command paused for ten minutes stops instead, and runs again once it fits,
+since it may hold what the work it gave way to waits for, such as a file lock.
 A paused command waits in [`shoal queue`](queue.md) for its resume, and
 `shoal queue cancel` cancels it: it thaws, stops and runs no more. A stop of
 any kind thaws a paused command first, so it ends as a running one does. A

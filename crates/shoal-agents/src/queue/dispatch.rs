@@ -34,6 +34,12 @@ use shoal_schedule::rank::Band;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
 
+/// How long a command stays paused before it stops instead.
+const PAUSE_LIMIT: Duration = Duration::from_secs(10 * 60);
+
+/// Why a command that stayed paused that long stopped.
+const PAUSED_TOO_LONG: &str = "a pause that outlasted its limit";
+
 /// Why a command that higher-ranked work took the memory of stopped.
 const DISPLACED: &str = "higher-ranked work";
 
@@ -209,6 +215,7 @@ impl Agents {
         self.fail_unadmittable(daemon, &admission.unadmittable)
             .await?;
         self.record_held_back(&admission);
+        self.end_long_pauses();
         self.give_memory_back(&admission.displaced);
         if admission.admitted.is_empty() {
             return Ok(false);
@@ -264,6 +271,18 @@ impl Agents {
     /// Record what held back the entries `admission` passed over.
     fn record_held_back(&self, admission: &Admission) {
         self.agent_queue.record_held_back(admission.held.clone());
+    }
+
+    /// Stop each command paused for longer than [`PAUSE_LIMIT`], which may
+    /// hold what the work it gave way to waits for, so neither waits for
+    /// good. It runs again once it fits.
+    fn end_long_pauses(&self) {
+        for id in self
+            .agent_queue
+            .stop_long_paused(PAUSE_LIMIT, PAUSED_TOO_LONG)
+        {
+            crate::log!("{PAUSED_TOO_LONG}: stopped {id}");
+        }
     }
 
     /// Have the running work that fell out of the target set give its
@@ -335,7 +354,14 @@ impl Agents {
         let mut limits = limits;
         if let Some(budget) = limits.budget {
             let now = UnixTime::now();
-            limits.givers = self.memory_givers(daemon, now, budget.agent).await?;
+            let mut givers = self.memory_givers(daemon, now, budget.agent).await?;
+            // Under a fixed agent limit commands start without measuring
+            // memory, so one that gave its memory back would take it again
+            // at once.
+            if limits.measured.is_none() {
+                givers.retain(|giver| !matches!(giver.work, Giving::Run(_)));
+            }
+            limits.givers = givers;
         }
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         Ok(admit(&occupied, &work.admissible(), &limits, recovered))

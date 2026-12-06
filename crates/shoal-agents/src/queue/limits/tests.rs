@@ -842,20 +842,24 @@ fn the_first_command_starts_where_reservations_leave_no_budget() {
 }
 
 #[test]
-fn a_job_takes_a_commands_memory_under_a_fixed_agent_limit() {
-    let new = band(Priority::NORMAL, Tier::New);
+fn a_job_takes_an_idle_agents_memory_under_a_fixed_agent_limit() {
+    let idle = Giver {
+        work: Giving::Agent("idle".into()),
+        band: band(Priority::NORMAL, Tier::New),
+        cost: 4 * GIB,
+    };
     let limits = Limits {
         global: Some(4),
         room: None,
         measured: None,
-        ..one_gib_beside(vec![command_giver("build", new, 4 * GIB)])
+        ..one_gib_beside(vec![idle])
     };
     let queue = [
         ranked(job("pr-job", 4 * GIB), Priority::NORMAL, Tier::Checking),
         ranked(command("test", 4 * GIB), Priority::NORMAL, Tier::Checking),
     ];
     let pass = super::admit(&[], &queue, &limits, false);
-    assert_eq!(displaced(&pass), [Giving::Run("build".into())]);
+    assert_eq!(displaced(&pass), [Giving::Agent("idle".into())]);
     // The fixed limit admits the command without measuring memory.
     assert_eq!(pass.admitted, ["test"]);
 }

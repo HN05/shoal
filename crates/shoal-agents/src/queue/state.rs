@@ -89,6 +89,8 @@ struct OneShot {
     pause: Option<PauseRun>,
     /// Whether it is paused, admitted but waiting to resume.
     paused: bool,
+    /// When it paused, while it is.
+    paused_since: Option<Instant>,
     /// What it held and had yet to use as it paused, until its wrapper
     /// reports that the pause's reclaim ended: it neither resumes nor gives
     /// more back meanwhile.
@@ -440,6 +442,7 @@ impl AgentQueue {
                 stop: Some(Box::new(stop)),
                 pause: None,
                 paused: false,
+                paused_since: None,
                 paused_cost: None,
                 swapped: 0,
             },
@@ -689,8 +692,32 @@ impl AgentQueue {
             OneShotWork::Review => 0,
         };
         run.paused = true;
+        run.paused_since = Some(Instant::now());
         run.paused_cost = Some(expected.max(run.using));
         true
+    }
+
+    /// Stop, for `reason`, each command paused for longer than `limit`,
+    /// returning their IDs. A paused command may hold what the work it gave
+    /// way to waits for, such as a file lock, which only its stop frees.
+    pub fn stop_long_paused(&self, limit: Duration, reason: &str) -> Vec<QueueEntryId> {
+        let stops: Vec<(QueueEntryId, StopRun)> = {
+            let mut oneshots = self.oneshots.lock().unwrap();
+            (oneshots.runs.iter_mut())
+                .filter(|(_, run)| run.paused)
+                .filter(|(_, run)| {
+                    run.paused_since
+                        .is_some_and(|since| since.elapsed() >= limit)
+                })
+                .filter_map(|(number, run)| Some((oneshot_id(*number), run.stop.take()?)))
+                .collect()
+        };
+        (stops.into_iter())
+            .map(|(id, stop)| {
+                stop(reason);
+                id
+            })
+            .collect()
     }
 
     /// The swap on disk that paused commands hold, which waits for their
