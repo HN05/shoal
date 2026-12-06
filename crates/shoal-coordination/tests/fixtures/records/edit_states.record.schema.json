@@ -1,0 +1,85 @@
+{
+  "$defs": {
+    "CodeAt": {
+      "properties": {
+        "blob": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lines": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lines"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "CodeState": {
+      "enum": [
+        "unchanged",
+        "changed",
+        "outdated"
+      ],
+      "type": "string"
+    },
+    "EditAuthor": {
+      "enum": [
+        "agent",
+        "mixed",
+        "others"
+      ],
+      "type": "string"
+    },
+    "Lines": {
+      "properties": {
+        "end": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "author": {
+      "$ref": "#/$defs/EditAuthor"
+    },
+    "latest": {
+      "$ref": "#/$defs/CodeAt"
+    },
+    "state": {
+      "$ref": "#/$defs/CodeState"
+    }
+  },
+  "required": [
+    "author",
+    "latest",
+    "state"
+  ],
+  "title": "StoredState",
+  "type": "object"
+}

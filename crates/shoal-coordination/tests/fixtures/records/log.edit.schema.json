@@ -1,0 +1,186 @@
+{
+  "$defs": {
+    "CommitId": {
+      "type": "string"
+    },
+    "EditAuthor": {
+      "enum": [
+        "agent",
+        "mixed",
+        "others"
+      ],
+      "type": "string"
+    },
+    "EditKind": {
+      "enum": [
+        "text",
+        "generated",
+        "binary",
+        "large"
+      ],
+      "type": "string"
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "Hunk": {
+      "properties": {
+        "added": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "before": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lines": {
+          "$ref": "#/$defs/Lines"
+        },
+        "removed": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "before",
+        "lines"
+      ],
+      "type": "object"
+    },
+    "Lines": {
+      "properties": {
+        "end": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "type": "object"
+    },
+    "StoredEdit": {
+      "properties": {
+        "author": {
+          "$ref": "#/$defs/EditAuthor"
+        },
+        "hunk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hunk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "number": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "thread": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "number",
+        "author"
+      ],
+      "type": "object"
+    },
+    "StoredFile": {
+      "properties": {
+        "blob": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "edits": {
+          "items": {
+            "$ref": "#/$defs/StoredEdit"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/EditKind"
+        },
+        "path": {
+          "type": "string"
+        },
+        "size": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "edits"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "commit": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CommitId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "execution": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "files": {
+      "items": {
+        "$ref": "#/$defs/StoredFile"
+      },
+      "type": "array"
+    },
+    "turn": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "files"
+  ],
+  "title": "StoredEntry",
+  "type": "object"
+}

@@ -25,7 +25,7 @@ impl Coordination {
         filter: EditFilter,
     ) -> Result<Vec<Edit>> {
         let source = self.edit_source(daemon, caller, filter).await?;
-        let read = (self.store).read(move |tx| source.read(tx, records::edit));
+        let read = (self.store).read_log(move |db| source.read(db, records::edit));
         let mut edits = read.await?;
         let followed = edits.iter_mut().map(|edit| edit as &mut dyn Followed);
         self.follow(daemon, followed.collect()).await;
@@ -41,7 +41,7 @@ impl Coordination {
         filter: EditFilter,
     ) -> Result<Vec<EditDiff>> {
         let source = self.edit_source(daemon, caller, filter).await?;
-        let read = (self.store).read(move |tx| source.read(tx, records::diff));
+        let read = (self.store).read_log(move |db| source.read(db, records::diff));
         let mut diffs: Vec<EditDiff> = (read.await?.into_iter())
             .map(EditDiff::cut_to_page)
             .collect();
@@ -90,7 +90,7 @@ impl Source {
     fn read<T>(
         &self,
         db: &Connection,
-        map: fn(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+        map: fn(&records::Recorded, &mut records::Names<'_>) -> Result<T>,
     ) -> Result<Vec<T>> {
         match self {
             Self::Space(space) => records::latest(db, space, map),

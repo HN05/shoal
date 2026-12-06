@@ -11,7 +11,7 @@ use shoal_protocol::{
 use shoal_store::Write;
 
 use super::attribution;
-use crate::{scope::Caller, stand_in};
+use crate::{scope::Caller, stand_in, time::UnixTime};
 
 /// A workspace in a Git worktree whose agent's edits Shoal records.
 struct Fixture {
@@ -240,10 +240,9 @@ impl Fixture {
         let space = self.workspace.id.clone();
         let forgotten = self.inner.coordination.store.write(move |tx| {
             super::records::forget_space(tx, &space)?;
-            let numbers = tx
-                .prepare("SELECT number FROM space_changes WHERE space_id=?1 ORDER BY number")?
-                .query_map([&space], |row| row.get(0))?
-                .collect::<rusqlite::Result<_>>()?;
+            let numbers = (super::records::every(tx)?.into_iter())
+                .map(|edit| edit.number)
+                .collect();
             let numbered = "SELECT 1 FROM space_change_numbers WHERE space_id=?1";
             Ok((numbers, shoal_store::exists(tx, numbered, [&space])?))
         });
@@ -289,4 +288,131 @@ async fn a_thread_that_leaves_the_switched_space_ends_its_switch() {
         Ok((kept, super::records::current_thread(tx, &space)?))
     });
     assert_eq!(switched.await.unwrap(), (Some(id), None));
+}
+
+impl Fixture {
+    /// The range of edit numbers each entry of the workspace holds, in
+    /// order.
+    async fn entries(&self) -> Vec<(u32, u32)> {
+        let space = self.workspace.id.clone();
+        let read = self.inner.coordination.store.read(move |db| {
+            let mut statement =
+                db.prepare("SELECT first,last FROM edit_entries WHERE space_id=?1 ORDER BY first")?;
+            let rows = statement.query_map([&space], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
+        });
+        read.await.unwrap()
+    }
+
+    /// Record one entry of an edit tool's hunk to `path`, made at `at`, for
+    /// `thread`.
+    async fn record_at(&self, path: &str, at: UnixTime, thread: Option<&Thread>) {
+        let made = super::records::Made {
+            space_id: self.workspace.id.clone(),
+            repository_id: self.workspace.repository_id().clone(),
+            commit: None,
+            at,
+        };
+        let edit = super::records::NewEdit {
+            author: EditAuthor::Agent,
+            kind: shoal_protocol::edits::EditKind::Text,
+            path: path.into(),
+            hunk: Some(shoal_protocol::edits::Hunk::created("line\n")),
+            blob: None,
+            size: None,
+        };
+        let thread = thread.map(|thread| thread.id);
+        let recorded = self
+            .inner
+            .coordination
+            .store
+            .write(move |tx| super::records::record(tx, &made, (None, None), thread, &[edit]));
+        recorded.await.unwrap();
+    }
+
+    /// The numbers of every edit the store keeps.
+    async fn kept(&self) -> Vec<u32> {
+        let every = self.inner.coordination.store.read(super::records::every);
+        (every.await.unwrap().iter())
+            .map(|edit| edit.number)
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn a_tool_call_s_edits_are_one_entry() {
+    let fixture = fixture().await;
+    fixture.write("lib.rs", "a\n");
+    fixture.report(ToolEdit::Starts { call: "1".into() }).await;
+    fixture.write("lib.rs", "z\na\nb\n");
+    fixture.write("main.rs", "fn main() {}\n");
+    fixture.report(ToolEdit::Ends { call: "1".into() }).await;
+    fixture.command("2", "lib.rs", "z\na\nb\nc\n").await;
+    assert_eq!(fixture.entries().await, [(1, 3), (4, 4)]);
+}
+
+#[tokio::test]
+async fn an_edit_followed_keeps_where_it_went_beside_where_it_was_made() {
+    let fixture = fixture().await;
+    fixture.write("lib.rs", "a\n");
+    fixture.command("1", "lib.rs", "a\nb\n").await;
+    fixture.write("lib.rs", "z\na\nb\n");
+    let edits = fixture.inner.coordination.edits(
+        &*fixture.inner.daemon,
+        &fixture.agent,
+        EditFilter::default(),
+    );
+    let edits = edits.await.unwrap();
+    let placed: Vec<String> = (edits.iter())
+        .map(|edit| format!("{} {}", edit.original, edit.latest))
+        .collect();
+    assert_eq!(placed, ["lib.rs:2 lib.rs:3"]);
+    // The next read finds it where the state record left it.
+    let filter = EditFilter::default();
+    let edits = (fixture.inner.coordination).edits(&*fixture.inner.daemon, &fixture.agent, filter);
+    assert_eq!(edits.await.unwrap()[0].latest.to_string(), "lib.rs:3");
+}
+
+#[tokio::test]
+async fn expiry_inside_a_block_keeps_the_entries_a_thread_or_a_post_keeps() {
+    let fixture = fixture().await;
+    let thread = fixture.thread("Parse it").await;
+    let long_ago = UnixTime::now() - std::time::Duration::from_secs(3 * 24 * 60 * 60);
+    fixture.record_at("a.rs", long_ago, Some(&thread)).await;
+    fixture.record_at("b.rs", long_ago, None).await;
+    fixture.record_at("c.rs", long_ago, None).await;
+    let coordination = &fixture.inner.coordination;
+    let posted = coordination.post_to_thread(
+        &*fixture.inner.daemon,
+        &fixture.agent,
+        ThreadNumber::Full(thread.number),
+        crate::threads::tests::post("See edit 2."),
+        Vec::new(),
+        Vec::new(),
+        own(&[2]),
+    );
+    posted.await.unwrap();
+    let store = &coordination.store;
+    shoal_store::log::pack(store, UnixTime::now())
+        .await
+        .unwrap();
+    let packed = store.read(|db| {
+        use shoal_store::log::{EntryClass, Query, Sequence};
+        let edits = Query {
+            class: Some(EntryClass::Edit),
+            ..Query::after(Sequence::START, 10)
+        };
+        let headers = shoal_store::log::headers(db, &edits)?;
+        Ok(headers.iter().all(|header| header.block.is_some()))
+    });
+    assert!(packed.await.unwrap(), "the entries are packed");
+
+    let repository = fixture.workspace.repository_id().clone();
+    let expired = store.write(move |tx| super::records::expire(tx, &repository, UnixTime::now()));
+    assert!(
+        !expired.await.unwrap(),
+        "one batch takes every expired entry"
+    );
+    assert_eq!(fixture.kept().await, [1, 2]);
+    assert_eq!(fixture.of_thread(&thread).await, [1]);
 }

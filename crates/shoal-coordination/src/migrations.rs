@@ -3,14 +3,16 @@
 //! older database to this build's version. They live apart from the rest of
 //! the subsystem so that two changes that each add a migration conflict
 //! here.
-use shoal_store::schema::{Floor, Migration, Schema};
+use shoal_store::schema::{Floor, Migration, Schema, Step};
+
+mod edits_in_log;
 
 /// The coordination schema, whose version 1 holds what core's migrations
 /// made of its tables.
 pub static SCHEMA: Schema = Schema {
     name: "coordination",
     package: "crates/shoal-coordination",
-    version: 8,
+    version: 10,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[4, 7],
@@ -38,6 +40,16 @@ const MIGRATIONS: &[Migration] = &[
     (
         8,
         include_str!("migrations/0008_switch_ends_owner.sql"),
+        None,
+    ),
+    (
+        9,
+        include_str!("migrations/0009_edits_in_log.sql"),
+        Some(Step::After(edits_in_log::move_edits)),
+    ),
+    (
+        10,
+        include_str!("migrations/0010_drop_space_changes.sql"),
         None,
     ),
 ];

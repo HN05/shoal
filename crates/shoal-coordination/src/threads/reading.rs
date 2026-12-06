@@ -69,7 +69,7 @@ impl Coordination {
         };
         let threads = self
             .store
-            .read(move |db| records::of_space(db, space.as_ref(), kept))
+            .read_log(move |db| records::of_space(db, space.as_ref(), kept))
             .await?;
         let mut listed = Vec::new();
         for thread in threads {
@@ -120,7 +120,7 @@ impl Coordination {
 
     /// The thread whose record's ID is `id`, while it exists.
     pub async fn thread_by_id(&self, id: i64) -> Result<Option<Thread>> {
-        self.store.read(move |tx| records::by_id(tx, id)).await
+        self.store.read_log(move |db| records::by_id(db, id)).await
     }
 
     /// Every open thread with a post, oldest first, which subscription
@@ -183,7 +183,7 @@ impl Coordination {
             let id = space.id.clone();
             let thread = self
                 .store
-                .read(move |db| records::by_item(db, &id, item))
+                .read_log(move |db| records::by_item(db, &id, item))
                 .await?
                 .with_context(|| format!("{} has no thread {}.{item}", space.name, space.number))?;
             if !checked {

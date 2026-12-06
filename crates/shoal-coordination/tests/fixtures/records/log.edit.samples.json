@@ -1,0 +1,108 @@
+[
+  {
+    "commit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    "execution": "6d9b3c1e-8f2a-4b7e-9c1d-2a3b4c5d6e7f",
+    "files": [
+      {
+        "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+        "edits": [
+          {
+            "author": "agent",
+            "hunk": {
+              "added": [
+                "fn new() {}",
+                ""
+              ],
+              "before": 4,
+              "lines": {
+                "end": 7,
+                "start": 5
+              },
+              "removed": [
+                "fn old() {}"
+              ]
+            },
+            "number": 1,
+            "thread": 1
+          },
+          {
+            "author": "mixed",
+            "hunk": {
+              "before": 9,
+              "lines": {
+                "end": 10,
+                "start": 10
+              },
+              "removed": [
+                "// gone"
+              ]
+            },
+            "number": 2,
+            "thread": 1
+          }
+        ],
+        "kind": "text",
+        "path": "src/lib.rs"
+      },
+      {
+        "edits": [
+          {
+            "author": "others",
+            "number": 3
+          }
+        ],
+        "kind": "binary",
+        "path": "logo.png",
+        "size": 2048
+      }
+    ],
+    "turn": 3
+  },
+  {
+    "files": [
+      {
+        "blob": "5716ca5987cbf97d6bb54920bea6adde242d87e6",
+        "edits": [
+          {
+            "author": "agent",
+            "hunk": {
+              "added": [
+                "//! A library."
+              ],
+              "before": 0,
+              "lines": {
+                "end": 1,
+                "start": 0
+              }
+            },
+            "number": 4
+          }
+        ],
+        "kind": "text",
+        "path": "src/lib.rs"
+      },
+      {
+        "edits": [
+          {
+            "author": "agent",
+            "number": 5
+          }
+        ],
+        "kind": "generated",
+        "path": "Cargo.lock",
+        "size": 1024
+      },
+      {
+        "edits": [
+          {
+            "author": "agent",
+            "number": 6
+          }
+        ],
+        "kind": "large",
+        "path": "model.bin",
+        "size": 50000000
+      }
+    ]
+  }
+]

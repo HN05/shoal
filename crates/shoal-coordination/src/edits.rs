@@ -81,7 +81,6 @@ impl Coordination {
             .map(|(commit, _)| commit);
         Ok(Made {
             space_id: workspace.id.clone(),
-            space_name: workspace.name.clone(),
             repository_id: workspace.repository_id().clone(),
             commit,
             at: UnixTime::now(),

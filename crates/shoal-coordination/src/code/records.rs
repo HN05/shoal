@@ -186,13 +186,12 @@ fn versions(references: Vec<StoredCode>, edits: Vec<String>) -> Vec<String> {
 /// The spaces whose references or edits keep file versions in the
 /// repository `repository`.
 pub(super) fn spaces_in(db: &Connection, repository: &RepositoryId) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare(
-            "SELECT space_id FROM thread_code WHERE repository_id=?1
-            UNION SELECT space_id FROM space_changes WHERE repository_id=?1",
-        )?
+    let mut spaces: std::collections::BTreeSet<SpaceId> = db
+        .prepare("SELECT space_id FROM thread_code WHERE repository_id=?1")?
         .query_map([repository], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+        .collect::<rusqlite::Result<_>>()?;
+    spaces.extend(crate::edits::records::spaces_in(db, repository)?);
+    Ok(spaces.into_iter().collect())
 }
 
 /// Whether code last followed to `path` at `blob` is still where `from`

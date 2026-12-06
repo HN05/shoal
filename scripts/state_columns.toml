@@ -7,7 +7,6 @@
 observations = [
     "pr_activity.state",
     "space_agent_state.state",
-    "space_changes.state",
     "space_item_activity.state",
     "thread_code.state",
 ]

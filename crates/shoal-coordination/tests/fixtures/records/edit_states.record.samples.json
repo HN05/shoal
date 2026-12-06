@@ -1,0 +1,33 @@
+[
+  {
+    "author": "agent",
+    "latest": {
+      "blob": "5716ca5987cbf97d6bb54920bea6adde242d87e6",
+      "lines": {
+        "end": 9,
+        "start": 7
+      },
+      "path": "src/main.rs"
+    },
+    "state": "changed"
+  },
+  {
+    "author": "mixed",
+    "latest": {
+      "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "lines": {
+        "end": 10,
+        "start": 10
+      },
+      "path": "src/lib.rs"
+    },
+    "state": "unchanged"
+  },
+  {
+    "author": "others",
+    "latest": {
+      "path": "logo.png"
+    },
+    "state": "outdated"
+  }
+]

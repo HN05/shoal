@@ -495,13 +495,20 @@ impl Spaces {
             .restore
             .retention();
         let _refs = self.gates.lock_checkpoints().await;
+        let before = UnixTime::now() - retention;
+        loop {
+            let repository_id = repo.id.clone();
+            let expired = (self.store)
+                .write(move |db| crate::edits::records::expire(db, &repository_id, before));
+            if !expired.await? {
+                break;
+            }
+        }
         let repository_id = repo.id.clone();
         let kept = self
             .store
             .write(move |db| {
                 delete_expired(db, &repository_id)?;
-                let before = UnixTime::now() - retention;
-                crate::edits::records::expire(db, &repository_id, before)?;
                 kept_commits(db, &repository_id)
             })
             .await?;

@@ -512,9 +512,33 @@ A thread's history shows an entry per turn and agent between its posts. A
 post's alert sums up the edits since the sender's last post. A post may point
 at edits as it points at code, which moves nothing between threads.
 
+### Where edits are kept
+
+Each tool call's edits are one edit entry of the store's
+[change log](daemon.md#change-log). The entry holds the call's turn,
+execution and commit once, then each file with its kind, size and version,
+and each hunk with its number, its lines and the author and thread it was
+recorded with. It copies no space's name: the space's record gives it, or
+the space's removal while the journal keeps it.
+
+An entry never changes, so a block keeps it as written. What changes about
+an edit later is its state record, keyed by its space and number: its
+author after a claim, its thread after a move, and where following took its
+lines. A read merges an edit with its state record, which most edits never
+have.
+
+An index of the entries by space and range of numbers finds an edit by its
+number without reading the log. It also finds a thread's edits, by the
+thread each entry was recorded for and the thread each state record names.
+A post points at an edit by its entry and number.
+
 ### Expiry
 
-Edits in a thread go with the thread. The others expire as checkpoints do.
+An entry stays while the thread it was recorded for lasts, while a state
+record puts one of its edits in a thread, and while a post points at one of
+its edits. Otherwise it expires as checkpoints do, and when this machine
+forgets its space. Expiry removes a whole entry, from its row or its block,
+with its edits' state records.
 
 ## Posting from the chat
 

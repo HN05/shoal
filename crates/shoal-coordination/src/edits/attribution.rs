@@ -49,14 +49,7 @@ impl Coordination {
         numbers: &[EditNumber],
     ) -> Result<Vec<Edit>> {
         let named = self.named_edits(daemon, caller, space, numbers).await?;
-        (self.store)
-            .write(move |tx| {
-                let ids = ids(records::named(tx, &named)?);
-                records::set_author(tx, &ids, EditAuthor::Others)?;
-                records::set_thread(tx, &ids, None)?;
-                records::of_ids(tx, &ids)
-            })
-            .await
+        (self.store).write(move |tx| unclaim(tx, &named)).await
     }
 
     /// Put the edits `numbers` names into the thread `number`, out of
@@ -91,16 +84,7 @@ impl Coordination {
         let thread = self.readable_thread(daemon, caller, number).await?;
         let (id, label) = (thread.id, thread.number);
         (self.store)
-            .write(move |tx| {
-                let found = records::named(tx, &named)?;
-                ensure!(
-                    found.iter().all(|(_, thread)| *thread == Some(id)),
-                    "an edit named is not in thread {label}"
-                );
-                let ids = ids(found);
-                records::set_thread(tx, &ids, None)?;
-                records::of_ids(tx, &ids)
-            })
+            .write(move |tx| remove(tx, &named, id, &label.to_string()))
             .await
     }
 
@@ -207,21 +191,50 @@ pub(super) fn claim(
     if let Some(thread) = thread {
         rechecks::ensure_receiving(tx, thread, spaces(named))?;
     }
-    let ids = ids(records::named(tx, named)?);
-    records::set_author(tx, &ids, EditAuthor::Agent)?;
-    if thread.is_some() {
-        records::set_thread(tx, &ids, thread)?;
-    }
-    records::of_ids(tx, &ids)
+    restate(tx, records::named(tx, named)?, |edit| {
+        edit.author = EditAuthor::Agent;
+        edit.thread = thread.or(edit.thread);
+    })
+}
+
+/// Make the edits `named` someone else's, for no thread.
+fn unclaim(tx: &Write<'_>, named: &[(SpaceId, u32)]) -> Result<Vec<Edit>> {
+    restate(tx, records::named(tx, named)?, |edit| {
+        edit.author = EditAuthor::Others;
+        edit.thread = None;
+    })
 }
 
 /// Put the edits `named` into `thread`, which must still take them, out
 /// of any other.
 pub(super) fn add(tx: &Write<'_>, named: &[(SpaceId, u32)], thread: i64) -> Result<Vec<Edit>> {
     rechecks::ensure_receiving(tx, thread, spaces(named))?;
-    let ids = ids(records::named(tx, named)?);
-    records::set_thread(tx, &ids, Some(thread))?;
-    records::of_ids(tx, &ids)
+    restate(tx, records::named(tx, named)?, |edit| {
+        edit.thread = Some(thread);
+    })
+}
+
+/// Take the edits `named`, which each must be in the thread `thread`,
+/// labelled `label`, out of it.
+fn remove(tx: &Write<'_>, named: &[(SpaceId, u32)], thread: i64, label: &str) -> Result<Vec<Edit>> {
+    let found = records::named(tx, named)?;
+    ensure!(
+        found.iter().all(|edit| edit.thread == Some(thread)),
+        "an edit named is not in thread {label}"
+    );
+    restate(tx, found, |edit| edit.thread = None)
+}
+
+/// Change each of `edits` as `change` does, and record what changed; the
+/// edits as they are then.
+fn restate(
+    tx: &Write<'_>,
+    mut edits: Vec<records::Recorded>,
+    change: impl FnMut(&mut records::Recorded),
+) -> Result<Vec<Edit>> {
+    edits.iter_mut().for_each(change);
+    records::restate(tx, &edits)?;
+    records::protocol(tx, &edits)
 }
 
 /// The edits of the space `space`'s agent are for `thread` from now on,
@@ -236,9 +249,4 @@ pub(super) fn switch(tx: &Write<'_>, space: &SpaceId, thread: Option<i64>) -> Re
 /// The spaces of the edits `named`.
 fn spaces(named: &[(SpaceId, u32)]) -> impl Iterator<Item = &SpaceId> {
     named.iter().map(|(space, _)| space)
-}
-
-/// The IDs of `found` edits, with the threads they were for.
-fn ids(found: Vec<(i64, Option<i64>)>) -> Vec<i64> {
-    found.into_iter().map(|(id, _)| id).collect()
 }

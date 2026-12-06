@@ -19,12 +19,6 @@ CREATE TABLE space_current_thread (
     thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE
 );
 
-CREATE TABLE thread_post_changes (
-    post_id INTEGER NOT NULL REFERENCES thread_posts(id) ON DELETE CASCADE,
-    change_id INTEGER NOT NULL REFERENCES space_changes(id) ON DELETE CASCADE,
-    PRIMARY KEY(post_id, change_id)
-);
-
 CREATE TABLE thread_post_files (
     post_id INTEGER NOT NULL REFERENCES thread_posts(id) ON DELETE CASCADE,
     position INTEGER NOT NULL,
@@ -60,28 +54,6 @@ CREATE TABLE "space_edit_reports" (
     path TEXT NOT NULL,
     record TEXT NOT NULL CHECK (json_valid(record)),
     PRIMARY KEY(space_id, path)
-);
-
-CREATE TABLE "space_changes" (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    space_id TEXT NOT NULL,
-    number INTEGER NOT NULL,
-    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    author TEXT NOT NULL CHECK(author IN ('agent','mixed','others')),
-    kind TEXT NOT NULL CHECK(kind IN ('text','generated','binary','large')),
-    thread_id INTEGER REFERENCES threads(id) ON DELETE CASCADE,
-    start INTEGER,
-    end INTEGER,
-    latest_start INTEGER,
-    latest_end INTEGER,
-    state TEXT NOT NULL CHECK(state IN ('unchanged','changed','outdated')),
-    removed TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(removed)),
-    added TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(added)),
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    UNIQUE(space_id, number),
-    CHECK((start IS NULL) = (end IS NULL)
-        AND (latest_start IS NULL) = (latest_end IS NULL)
-        AND (start IS NULL) = (latest_start IS NULL))
 );
 
 CREATE TABLE "thread_code" (
@@ -132,17 +104,37 @@ CREATE TABLE "thread_posts" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE INDEX space_current_thread_thread ON space_current_thread(thread_id);
+CREATE TABLE edit_entries (
+    sequence INTEGER PRIMARY KEY,
+    space_id TEXT NOT NULL,
+    repository_id TEXT NOT NULL,
+    first INTEGER NOT NULL,
+    last INTEGER NOT NULL,
+    thread_id INTEGER REFERENCES threads(id) ON DELETE SET NULL,
+    made_at INTEGER NOT NULL,
+    CHECK(first <= last)
+);
 
-CREATE INDEX thread_post_changes_change ON thread_post_changes(change_id);
+CREATE TABLE edit_states (
+    space_id TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    thread_id INTEGER REFERENCES threads(id) ON DELETE SET NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(space_id, number)
+);
+
+CREATE TABLE thread_post_edits (
+    post_id INTEGER NOT NULL REFERENCES thread_posts(id) ON DELETE CASCADE,
+    sequence INTEGER NOT NULL REFERENCES edit_entries(sequence),
+    number INTEGER NOT NULL,
+    PRIMARY KEY(post_id, sequence, number)
+);
+
+CREATE INDEX space_current_thread_thread ON space_current_thread(thread_id);
 
 CREATE INDEX thread_post_files_file ON thread_post_files(file_id);
 
 CREATE INDEX space_scopes_space ON space_scopes(space_id);
-
-CREATE INDEX space_changes_thread ON space_changes(thread_id);
-
-CREATE INDEX space_changes_repository ON space_changes(repository_id);
 
 CREATE INDEX thread_code_post ON thread_code(post_id);
 
@@ -163,3 +155,13 @@ CREATE INDEX thread_posts_thread ON thread_posts(thread_id, id);
 CREATE INDEX thread_posts_sender ON thread_posts(sender_id) WHERE sender_id IS NOT NULL;
 
 CREATE INDEX thread_posts_alert ON thread_posts(alert_id) WHERE alert_id IS NOT NULL;
+
+CREATE UNIQUE INDEX edit_entries_numbers ON edit_entries(space_id, first);
+
+CREATE INDEX edit_entries_thread ON edit_entries(thread_id) WHERE thread_id IS NOT NULL;
+
+CREATE INDEX edit_entries_age ON edit_entries(repository_id, made_at);
+
+CREATE INDEX edit_states_thread ON edit_states(thread_id) WHERE thread_id IS NOT NULL;
+
+CREATE INDEX thread_post_edits_entry ON thread_post_edits(sequence);

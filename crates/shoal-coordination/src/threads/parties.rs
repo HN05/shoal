@@ -45,7 +45,7 @@ impl Coordination {
         let number = self.thread_number(daemon, caller, number).await?;
         let thread = self
             .store
-            .read(move |db| records::known(db, number))
+            .read_log(move |db| records::known(db, number))
             .await?;
         ensure!(
             self.reads(daemon, caller, &thread).await?,
