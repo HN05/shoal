@@ -191,6 +191,27 @@ pub(super) fn query(
     Ok(threads)
 }
 
+/// The threads `filter` keeps, with the parameters `params`, oldest first,
+/// each with its posts but none of the files, code or edits they point at,
+/// nor its own edits: what a decision over whose turn it is reads, which
+/// so reads no edit history.
+pub(super) fn turns(
+    db: &Connection,
+    filter: &str,
+    params: impl rusqlite::Params,
+) -> Result<Vec<Thread>> {
+    let mut threads = thread_rows(db, filter, params)?;
+    let ids: Vec<i64> = threads.iter().map(|thread| thread.id).collect();
+    let mut posts: HashMap<i64, Vec<Post>> = HashMap::new();
+    for (thread, post) in post_rows(db, &ids)? {
+        posts.entry(thread).or_default().push(post);
+    }
+    for thread in &mut threads {
+        thread.posts = posts.remove(&thread.id).unwrap_or_default();
+    }
+    Ok(threads)
+}
+
 /// The rows of the threads `filter` keeps, with the parameters `params`,
 /// oldest first, without their posts and edits.
 fn thread_rows(

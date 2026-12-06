@@ -212,7 +212,7 @@ impl Coordination {
 
 /// How many threads the space `id` opened wait for their holder.
 pub fn waiting_count(db: &rusqlite::Connection, id: &SpaceId) -> Result<usize> {
-    let opened = records::query(
+    let opened = records::turns(
         db,
         &format!("WHERE t.opener_id=?1 AND {}", records::OPEN),
         [id],
@@ -228,7 +228,7 @@ pub fn waiting_openers(db: &rusqlite::Connection, among: &Among) -> Result<HashS
         Among::condition("t.opener_id"),
         records::OPEN
     );
-    let opened = records::query(db, &filter, [among])?.into_iter();
+    let opened = records::turns(db, &filter, [among])?.into_iter();
     Ok(opened
         .filter(Thread::is_waiting)
         .filter_map(|thread| thread.opener_id().cloned())
@@ -238,7 +238,7 @@ pub fn waiting_openers(db: &rusqlite::Connection, among: &Among) -> Result<HashS
 /// The newest open thread numbered in the space `id` whose turn is the
 /// user's.
 pub fn newest_waiting_for_user(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<Thread>> {
-    let threads = records::query(
+    let threads = records::turns(
         db,
         &format!("WHERE t.space_id=?1 AND {}", records::OPEN),
         [id],
@@ -249,7 +249,7 @@ pub fn newest_waiting_for_user(db: &rusqlite::Connection, id: &SpaceId) -> Resul
 /// Each space with a thread it opened that waits for a space that holds it,
 /// with that holder.
 pub fn waiting_on_spaces(db: &rusqlite::Connection) -> Result<Vec<(SpaceId, SpaceId)>> {
-    let opened = records::query(
+    let opened = records::turns(
         db,
         &format!(
             "WHERE t.opener='space' AND t.holder_id<>?1 AND {}",
