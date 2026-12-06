@@ -13,6 +13,7 @@ use super::{
     Grant,
     slots::Slot,
     state::{AdmittedOneShot, OneShotWork},
+    target::{Budget, Giver, Giving},
 };
 use crate::Agents;
 use crate::capacity;
@@ -24,10 +25,7 @@ use crate::config::overload::Overload;
 use crate::daemon::Daemon;
 use crate::model::HeldBy;
 use shoal_ids::queue_entry_ids::QueueEntryId;
-use shoal_schedule::{
-    priority::Priority,
-    rank::{First, Tier},
-};
+use shoal_schedule::rank::Band;
 
 /// The machine's agent limits and each repository's.
 #[derive(Debug, Default)]
@@ -47,6 +45,9 @@ pub struct Limits {
     /// limit.
     pub oneshots: usize,
     pub jobs: JobLimits,
+    /// The running work that gives its memory back to higher-ranked work,
+    /// in stop order, under dynamic admission.
+    pub givers: Vec<Giver>,
 }
 
 /// The machine's limits on CI jobs, which agents' limits do not count.
@@ -155,73 +156,8 @@ pub struct Waiting {
     pub work: Work,
     /// Whether it starts a light agent, which needs neither a slot nor room.
     pub light: bool,
-    /// How long admission has held it back for its memory, pass after pass.
-    pub waited_for_memory: Duration,
-    /// Where it ranks; none for an entry that arrived since the rank was
-    /// read.
-    pub place: Option<Place>,
-}
-
-/// Where a waiting entry ranks, as admission compares it with the entries
-/// ranked above it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Place {
-    /// What `shoal queue` calls the entry.
-    pub name: String,
-    pub priority: Priority,
-    pub tier: Tier,
-    /// The kind of work that puts the entry ahead of every priority.
-    pub first: Option<First>,
-}
-
-impl Place {
-    /// Whether memory kept for this place holds back the start of `other`
-    /// before this place has waited its limit: one of another priority or
-    /// tier. Work that its kind puts first outranks every band alike, so it
-    /// holds back each as its own band.
-    fn holds_band_of(&self, other: Option<&Place>) -> bool {
-        let band = |place: &Place| (place.priority, place.tier);
-        self.first.is_none() && Some(band(self)) != other.map(band)
-    }
-}
-
-/// How long work that fits in memory may start ahead of a higher-ranked entry
-/// of its priority and tier that does not. From then on nothing that entry
-/// outranks starts until it fits.
-pub const BACKFILL_FOR: Duration = Duration::from_secs(15 * 60);
-
-/// The entries a pass held back for their memory, which keep it from the
-/// starts they outrank: every start of another priority or tier, and those
-/// of their own once they have waited `BACKFILL_FOR`.
-#[derive(Default)]
-struct MemoryKept {
-    /// Each such entry's place, and whether it has waited its limit.
-    keepers: Vec<(Place, bool)>,
-}
-
-impl MemoryKept {
-    /// Keep memory for `entry`, which did not fit for `held`. One that
-    /// arrived since the rank was read keeps none, since nothing names its
-    /// place.
-    fn keep(&mut self, entry: &Waiting, held: &Unfit) {
-        let Some(place) = entry.place.clone() else {
-            return;
-        };
-        if let Some(HeldBy::Memory { .. }) = held {
-            self.keepers
-                .push((place, entry.waited_for_memory >= BACKFILL_FOR));
-        }
-    }
-
-    /// The hold that memory kept for a higher-ranked entry puts on `entry`'s
-    /// start, naming the first such entry.
-    fn hold(&self, entry: &Waiting) -> Option<HeldBy> {
-        let (keeper, _) = (self.keepers.iter())
-            .find(|(keeper, overdue)| *overdue || keeper.holds_band_of(entry.place.as_ref()))?;
-        Some(HeldBy::MemoryKept {
-            behind: keeper.name.clone(),
-        })
-    }
+    /// The band it ranks in.
+    pub band: Band,
 }
 
 /// Why the machine's limits never admit a waiting launch, whatever frees.
@@ -249,6 +185,9 @@ impl Unadmittable {
 pub struct Admission {
     /// The waiting entries that fit, in queue order.
     pub admitted: Vec<QueueEntryId>,
+    /// The running work that falls out of the target set, which gives its
+    /// memory back.
+    pub displaced: Vec<Giving>,
     /// What held back each other entry the pass could have started.
     pub held: HashMap<QueueEntryId, HeldBy>,
     /// The launches the limits never admit, which fail rather than wait.
@@ -288,7 +227,7 @@ pub fn admit(
     }
     let mut jobs = limits.jobs.running;
     let mut measured = limits.measured.clone();
-    let mut kept = MemoryKept::default();
+    let mut target = Target::new(limits);
     let mut admission = Admission::default();
     for entry in waiting {
         if let Work::Measured {
@@ -299,14 +238,14 @@ pub fn admit(
             if after_stop && !recovered {
                 continue;
             }
-            if let Some(held) = kept.hold(entry).filter(|_| measured.is_some()) {
-                admission.hold(entry, Some(held));
-                continue;
-            }
             // A fixed limit keeps dynamic admission's disk rule, under which
             // low disk holds back every command.
             if measured.is_none() && limits.disk.is_some() {
                 admission.hold(entry, Some(HeldBy::Disk));
+                continue;
+            }
+            if let Some(held) = target.claim(entry, Some(expected)) {
+                admission.hold(entry, Some(held));
                 continue;
             }
             if measured.is_some() && unmeasured {
@@ -315,7 +254,6 @@ pub fn admit(
             if let Some(room) = &measured
                 && let Err(held) = room.fits_measured(expected)
             {
-                kept.keep(entry, &held);
                 admission.hold(entry, held);
                 continue;
             }
@@ -330,18 +268,17 @@ pub fn admit(
                 admission.hold(entry, Some(held));
                 continue;
             }
-            if let Some(held) = kept.hold(entry).filter(|_| limits.jobs.room.is_some()) {
+            if let Some(Err(held)) = limits.jobs.cpu.map(|cpu| cpu.fits_job(jobs)) {
+                admission.hold(entry, Some(held));
+                continue;
+            }
+            if let Some(held) = target.claim(entry, cost.memory) {
                 admission.hold(entry, Some(held));
                 continue;
             }
             let room = limits.jobs.room.as_ref();
             if let Err(held) = measured_fit(room, started, |room| room.fits_job(cost)) {
-                kept.keep(entry, &held);
                 admission.hold(entry, held);
-                continue;
-            }
-            if let Some(Err(held)) = limits.jobs.cpu.map(|cpu| cpu.fits_job(jobs)) {
-                admission.hold(entry, Some(held));
                 continue;
             }
             (started, unmeasured) = (true, true);
@@ -379,10 +316,6 @@ pub fn admit(
             admission.unadmittable.push((entry.id.clone(), never));
             continue;
         }
-        if let Some(held) = kept.hold(entry).filter(|_| limits.room.is_some()) {
-            admission.hold(entry, Some(held));
-            continue;
-        }
         let repository = entry.repository.as_ref();
         let in_repository = repository.map_or(0, |id| used.get(id.as_str()).copied().unwrap_or(0));
         // A one-shot run, such as a review, holds no heavy slot, so of the
@@ -391,12 +324,12 @@ pub fn admit(
             Work::OneShot { .. } => full_disk(limits, writing),
             _ => full_limit(limits, repository, [total, writing, in_repository], own),
         };
+        // An entry a fixed limit holds takes no memory from other work.
+        if let Some(held) = full.is_none().then(|| target.claim(entry, None)).flatten() {
+            admission.hold(entry, Some(held));
+            continue;
+        }
         if let Err(held) = measured_fit(limits.room.as_ref(), started, capacity::Room::fits_agent) {
-            // An entry a fixed limit holds anyway gains nothing from memory
-            // kept for it.
-            if full.is_none() {
-                kept.keep(entry, &held);
-            }
             admission.hold(entry, held);
             continue;
         }
@@ -416,7 +349,45 @@ pub fn admit(
         recovered &= !entry.work.waits_for_recovery();
         admission.admitted.push(entry.id.clone());
     }
+    admission.displaced = target.displaced();
     admission
+}
+
+/// The target set's budget as one admission pass fills it, under dynamic
+/// admission while measured memory leaves a number of bytes free.
+struct Target {
+    budget: Option<Budget>,
+    /// What an agent's start is expected to use.
+    agent: u64,
+}
+
+impl Target {
+    fn new(limits: &Limits) -> Self {
+        match &limits.measured {
+            Some(capacity::Room::Free { memory, agent }) => Self {
+                budget: Some(Budget::new(*memory, limits.givers.clone())),
+                agent: *agent,
+            },
+            _ => Self {
+                budget: None,
+                agent: 0,
+            },
+        }
+    }
+
+    /// Take what `entry` is expected to use, `memory` or else an agent's
+    /// start, returning what holds it back when it falls outside the
+    /// target set.
+    fn claim(&mut self, entry: &Waiting, memory: Option<u64>) -> Option<HeldBy> {
+        let needed = memory.unwrap_or(self.agent);
+        let budget = self.budget.as_mut()?;
+        let left = budget.claim(entry.band, needed).err()?;
+        Some(HeldBy::Memory { needed, left })
+    }
+
+    fn displaced(self) -> Vec<Giving> {
+        self.budget.map(Budget::displaced).unwrap_or_default()
+    }
 }
 
 /// Why `limits` never admit a heavy agent's start of `work`. Only a launch
@@ -503,8 +474,7 @@ pub fn room_for_a_job(occupied: &[Option<RepositoryId>], limits: &Limits) -> boo
             cost: capacity::JobCost { memory: Some(0) },
         },
         light: false,
-        waited_for_memory: Duration::ZERO,
-        place: None,
+        band: Band::Unranked,
     }];
     !admit(occupied, &probe, limits, false).admitted.is_empty()
 }
@@ -576,6 +546,7 @@ impl Agents {
                 room: measured.filter(|_| max_jobs == MachineLimit::Dynamic),
                 cpu: (max_jobs == MachineLimit::Dynamic).then(|| self.job_cpu(overload)),
             },
+            givers: Vec::new(),
         };
         for id in repositories {
             if limits.repositories.contains_key(&id) {

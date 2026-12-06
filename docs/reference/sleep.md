@@ -122,16 +122,21 @@ turn takes your average over every space.
 
 ## Making room
 
-While an entry in the agent queue waits for a heavy slot or memory, Shoal
-makes room for it. It takes the waiting entries in queue order. For each, it
-puts to sleep the first idle agent in the [stop order](load.md#stop-order) that:
+Shoal puts an idle agent to sleep to make room for queued work:
+
+- for memory, when work of a higher priority or tier takes its memory, as
+  [Memory and rank](queue.md#memory-and-rank) says, and
+- for a heavy slot.
+
+While an entry waits for a heavy slot, Shoal takes the waiting entries in
+queue order. For each, it puts to sleep the first idle agent in the
+[stop order](load.md#stop-order) that:
 
 - has no running agent below it,
 - has a priority no higher than the entry's,
 - belongs to the entry's repository, when that repository's
   `agent.max_heavy_running` holds the entry back,
-- holds a heavy slot, when the entry waits for one. A done space's agent holds
-  none.
+- holds a heavy slot. A done space's agent holds none.
 
 This reaches an agent still waiting for you, once it has idled those first
 seconds, and one that `[sleep]` keeps running. An agent you are engaged with

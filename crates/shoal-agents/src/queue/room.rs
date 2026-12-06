@@ -1,6 +1,6 @@
 //! What this machine's queue has room for now, which it reports to the hub for
 //! placement.
-use std::{collections::HashSet, time::Duration};
+use std::collections::HashSet;
 
 use crate::state::QueueKind;
 use anyhow::Result;
@@ -162,8 +162,7 @@ fn probe(index: u32, light: bool) -> Waiting {
         repository: None,
         work: Work::Launch { at_once: false },
         light,
-        waited_for_memory: Duration::ZERO,
-        place: None,
+        band: shoal_schedule::rank::Band::Unranked,
     }
 }
 

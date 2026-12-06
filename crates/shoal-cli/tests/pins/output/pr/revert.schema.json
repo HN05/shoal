@@ -1708,22 +1708,6 @@
         },
         {
           "properties": {
-            "behind": {
-              "type": "string"
-            },
-            "reason": {
-              "const": "memory_kept",
-              "type": "string"
-            }
-          },
-          "required": [
-            "reason",
-            "behind"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
             "reason": {
               "const": "disk",
               "type": "string"

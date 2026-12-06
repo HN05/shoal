@@ -42,9 +42,9 @@ pub struct AgentQueue {
     /// Restores whose last start failed because this machine did not reach
     /// the hub, which wait until it does.
     hub_waits: StdMutex<HashSet<QueueEntryId>>,
-    /// Since when each entry has been held back for its own memory, pass
-    /// after pass.
-    memory_since: StdMutex<HashMap<QueueEntryId, Instant>>,
+    /// The idle agents the last admission pass found outside the target
+    /// set, which the idle sweep puts to sleep.
+    displaced_agents: StdMutex<HashSet<ExecutionId>>,
     wake: Notify,
     /// Admission waits while the system shuts down.
     suspended: AtomicBool,
@@ -144,6 +144,8 @@ pub struct RunningMeasured {
     pub running_for: Duration,
     /// The memory, in bytes, it holds now.
     pub using: u64,
+    /// The memory, in bytes, it is expected to use.
+    pub expected: u64,
 }
 
 /// An admitted one-shot run, as measured memory counts it.
@@ -254,35 +256,20 @@ impl AgentQueue {
         self.attach_keeps.lock().unwrap().remove(id);
     }
 
-    /// Replace what held back waiting entries with the pass's `held` at `now`.
-    /// An entry held for its memory keeps since when. One held for anything
-    /// else, or no longer among the `unstarted` ones, waits anew. One the pass
-    /// did not measure, since it started another, keeps its wait.
-    pub fn record_held_back(
-        &self,
-        held: HashMap<QueueEntryId, HeldBy>,
-        unstarted: &HashSet<QueueEntryId>,
-        now: Instant,
-    ) {
-        let mut since = self.memory_since.lock().unwrap();
-        since.retain(|id, _| match held.get(id) {
-            Some(held) => matches!(held, HeldBy::Memory { .. }),
-            None => unstarted.contains(id),
-        });
-        for (id, held) in &held {
-            if let HeldBy::Memory { .. } = held {
-                since.entry(id.clone()).or_insert(now);
-            }
-        }
+    /// Replace what held back waiting entries with the pass's `held`.
+    pub fn record_held_back(&self, held: HashMap<QueueEntryId, HeldBy>) {
         *self.held_back.lock().unwrap() = held;
     }
 
-    /// How long, at `now`, the entry `id` has been held back for its memory.
-    pub fn waited_for_memory(&self, id: &QueueEntryId, now: Instant) -> Duration {
-        let since = self.memory_since.lock().unwrap();
-        since
-            .get(id)
-            .map_or(Duration::ZERO, |since| now.duration_since(*since))
+    /// Replace the idle agents the last admission pass displaced.
+    pub fn set_displaced_agents(&self, agents: HashSet<ExecutionId>) {
+        *self.displaced_agents.lock().unwrap() = agents;
+    }
+
+    /// Whether the last admission pass displaced the idle agent of
+    /// `execution`, which then sleeps to give its memory back.
+    pub fn displaced_agent(&self, execution: &ExecutionId) -> bool {
+        self.displaced_agents.lock().unwrap().contains(execution)
     }
 
     /// What held back the entry `id` at the last admission pass.
@@ -492,14 +479,18 @@ impl AgentQueue {
     pub fn running_measured(&self) -> Vec<RunningMeasured> {
         let oneshots = self.oneshots.lock().unwrap();
         (oneshots.runs.iter())
-            .filter(|(_, run)| matches!(run.work, OneShotWork::Measured(_)) && run.stop.is_some())
+            .filter(|(_, run)| run.stop.is_some())
             .filter_map(|(number, run)| {
+                let OneShotWork::Measured(measured) = &run.work else {
+                    return None;
+                };
                 Some(RunningMeasured {
                     id: oneshot_id(*number),
                     repository: run.repository.clone(),
                     space: run.serving.as_ref().map(|serving| serving.space.clone()),
                     running_for: run.admitted.borrow().as_ref()?.elapsed(),
                     using: run.using,
+                    expected: measured.expected,
                 })
             })
             .collect()

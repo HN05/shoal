@@ -133,28 +133,61 @@ A light agent starts past a warning too: its memory is small, and the user
 usually starts one to decide something. Critical readings hold it as they
 hold every start.
 
-## Memory kept for higher-ranked work
+## The target set
 
-Admission follows the rank. While an entry waits for memory, nothing of
-another priority or tier that it outranks starts if it would take memory. Work
-close to finished, such as the CI job of an open PR, is thus not passed over by
-new work, which would then hold the memory for hours.
+The rank decides what holds the machine's memory, not only what starts next.
+Running work keeps its memory until it ends, so a rule that only orders starts
+trades starvation for idling. Memory frees in small pieces. Handing each piece
+to whatever fits starves a job that needs most of the machine, and keeping the
+pieces for that job leaves the machine idle until lower-ranked work ends.
 
-This holds machine-wide, since memory is the machine's. It holds for every
+Each admission pass therefore walks running and waiting work together, in rank
+order, and fills a budget: the memory left free below the warning threshold,
+plus what the running work that can give memory back holds. Running work
+counts what it holds and has yet to use. Waiting work counts its estimate. The
+work that fits is the target set. Waiting work in it starts once it fits the
+memory actually free. Running work outside it gives its memory back.
+
+Only a higher priority or tier takes memory from running work. Running work
+of a band goes before waiting work of the same band, so work of equal rank
+never takes memory from each other, and displacement cannot repeat back and
+forth. A seed build, which goes ahead of every priority, takes memory from
+every band.
+
+Waiting work that does not fit the budget takes none of it, so lower-ranked
+work fills memory that higher-ranked work cannot use yet. It gives that memory
+back on the first pass where the higher-ranked work fits. Nothing keeps the
+machine idle for work that waits. An entry that a fixed limit, the CPU or a
+reading holds claims no memory either.
+
+The rule holds machine-wide, since memory is the machine's, and for every
 entry, launches a coordinator queues included, since it decides who takes the
-machine's resources, not what work would conflict.
+machine's resources, not what work would conflict. It applies under dynamic
+admission, which measures memory. Slots and permits keep the rank without it:
+a later start that would take one finds none free either.
 
-Slots and permits keep the rank without help. A later start that would take
-one finds none free either.
+### Work that gives memory back
 
-Within one priority and tier, work that fits starts ahead of work that does
-not, so the machine stays busy. Once the waiting entry has waited 15 minutes,
-nothing it outranks starts until it fits. A large start is thus not passed over
-for good. The wait is a fixed value.
+| Running work | How it gives memory back |
+|---|---|
+| Idle agent | Sleeps, as [making room](agent-lifecycle.md#making-room) puts it to sleep |
+| Working agent | Keeps running; its commands give the memory back |
+| `shoal run` command | Stops, and runs again once it fits |
+| Seed build | Never; nothing ranks above it |
+| CI job | Never. Once started, it runs to the end |
 
-A seed build, which goes ahead of every priority, keeps memory from every
-band as from its own: only once it has waited 15 minutes. Holding everything
-back at once would leave the machine idle for each build.
+An agent the user is engaged with never gives memory back, since nothing
+overrides an engaged user. Neither does a light agent, which frees too little,
+nor an agent with a running agent below it. A demo and a review keep their
+memory too.
+
+A working agent's memory is its base, outside its commands, which it needs to
+work. Its builds and tests are commands, which give their memory back. A CI
+job is the work closest to its end, and the forge gives up on a job that stops
+reporting.
+
+Of the work of one band that gives memory back, the work whose stop loses
+least goes first, as the [stop order](protection.md#rank) orders it.
 
 ## Upstream limits
 
@@ -305,13 +338,11 @@ It goes first by its kind, not by a priority value. A priority would tie with
 builds, of different repositories, go in arrival order. Its entry names its
 [task space](spaces.md#task-spaces), whose priority it never takes.
 
-Its wait stays bounded. Work that fits starts ahead of a seed build waiting
-for memory, as within one priority and tier, until the build has waited 15
-minutes, as [Memory kept for higher-ranked
-work](#memory-kept-for-higher-ranked-work) says. Then nothing starts that it
-outranks, and once no job, command or seed build runs, it starts whatever its
-estimate. It thus starts within about one job's duration. On a small machine
-its estimate fills memory, so agents' commands wait while it builds.
+Its wait stays bounded. It takes memory from every command and idle agent, as
+[The target set](#the-target-set) says, and once no job, command or seed build
+runs, it starts whatever its estimate. It thus starts within about one job's
+duration. On a small machine its estimate fills memory, so agents' commands
+wait while it builds.
 
 The wrapper holds the admission over a connection of its own, separate from
 its execution's, so a long wait holds back no daemon update. After a daemon

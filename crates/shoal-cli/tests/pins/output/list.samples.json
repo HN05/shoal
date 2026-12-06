@@ -3845,8 +3845,9 @@
           "load": "cpu"
         },
         "held_by": {
-          "behind": "behind 1",
-          "reason": "memory_kept"
+          "left": 1,
+          "needed": 2,
+          "reason": "memory"
         },
         "readings": true
       },

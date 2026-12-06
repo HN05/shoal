@@ -302,10 +302,11 @@ decide the waits after it.
 
 ### Making room
 
-Queued work that needs a heavy slot or memory may put an idle agent to sleep
-before its wait ends. It may do so too where `[sleep]` keeps idle agents
-running. It takes the lowest rank and priority first, never above the entry's
-priority.
+Queued work may put an idle agent to sleep before its wait ends. It may do so
+too where `[sleep]` keeps idle agents running. Work of a higher rank puts one
+to sleep for its memory, as [the target set](queue.md#the-target-set) decides.
+Work that needs a heavy slot takes the lowest rank and priority first, never
+above the entry's priority.
 
 It never takes an agent the user is engaged with, since nothing overrides an
 engaged user. Nor does it take a light one, which frees too little.

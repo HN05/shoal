@@ -1053,38 +1053,6 @@ async fn a_launch_waiting_for_setup_takes_a_permission_change() {
     assert_eq!(entries[0].narrowing, change.set);
 }
 
-#[tokio::test]
-async fn an_entrys_wait_for_memory_lasts_while_passes_hold_it_for_memory() {
-    let fixture = Fixture::new().await;
-    let queue = &fixture.agents.agent_queue();
-    let id = QueueEntryId::from("waiting");
-    let memory = HeldBy::Memory { needed: 2, left: 1 };
-    let start = std::time::Instant::now();
-    let at = |seconds| start + Duration::from_secs(seconds);
-    let unstarted = [id.clone()].into();
-    let hold = |held, seconds| {
-        queue.record_held_back([(id.clone(), held)].into(), &unstarted, at(seconds));
-    };
-    hold(memory.clone(), 0);
-    hold(memory.clone(), 60);
-    // A pass that started another entry first did not measure it.
-    queue.record_held_back(Default::default(), &unstarted, at(70));
-    assert_eq!(
-        queue.waited_for_memory(&id, at(90)),
-        Duration::from_secs(90)
-    );
-    // Held for anything else, or started, it waits for memory anew.
-    hold(HeldBy::MaxHeavyAgents, 120);
-    assert_eq!(queue.waited_for_memory(&id, at(120)), Duration::ZERO);
-    hold(memory, 180);
-    assert_eq!(
-        queue.waited_for_memory(&id, at(200)),
-        Duration::from_secs(20)
-    );
-    queue.record_held_back(Default::default(), &Default::default(), at(240));
-    assert_eq!(queue.waited_for_memory(&id, at(240)), Duration::ZERO);
-}
-
 /// Save a stopped agent of `mode` in the space `id` for its restore, and
 /// queue the restore as `shoal resume` does.
 pub(crate) async fn queue_saved_restore(fixture: &Fixture, id: &SpaceId, mode: &str) -> QueueEntry {

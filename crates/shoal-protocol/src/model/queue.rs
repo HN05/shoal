@@ -83,13 +83,10 @@ pub struct QueueEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum HeldBy {
-    /// Memory below the warning threshold has `left` bytes, no more than the
-    /// `needed` bytes the entry is expected to use.
+    /// What memory below the warning threshold leaves the entry, once the
+    /// work that outranks it has taken its share, is `left` bytes, no more
+    /// than the `needed` bytes the entry is expected to use.
     Memory { needed: u64, left: u64 },
-    /// Memory is kept for `behind`, the name of a higher-ranked entry that
-    /// waits for it: of another priority or tier, or of the same one once it
-    /// has waited as long as work may start ahead of it.
-    MemoryKept { behind: String },
     /// Free disk space is below the warning threshold.
     Disk,
     /// `machine.max_heavy_agents` is reached.

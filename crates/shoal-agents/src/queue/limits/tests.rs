@@ -1,9 +1,6 @@
 use super::*;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_schedule::{
-    priority::Priority,
-    rank::{First, Tier},
-};
+use shoal_schedule::{priority::Priority, rank::Tier};
 
 const GIB: u64 = 1 << 30;
 
@@ -36,20 +33,12 @@ fn job(id: &str, memory: u64) -> Waiting {
             },
         },
         light: false,
-        waited_for_memory: Duration::ZERO,
-        place: place(id),
+        band: band(Priority::default(), Tier::New),
     }
 }
 
-/// The place of an entry called `name` at the default priority, in the
-/// `New` tier.
-fn place(name: &str) -> Option<Place> {
-    Some(Place {
-        name: name.into(),
-        priority: Priority::default(),
-        tier: Tier::New,
-        first: None,
-    })
+fn band(priority: Priority, tier: Tier) -> Band {
+    Band::Ranked { priority, tier }
 }
 
 /// The entries a pass admits beside the slots of `occupied` repositories.
@@ -87,6 +76,7 @@ fn limits(global: Option<u32>, repositories: &[(&str, Option<u32>)]) -> Limits {
         disk: None,
         oneshots: 0,
         jobs: JobLimits::default(),
+        givers: Vec::new(),
     }
 }
 
@@ -105,8 +95,7 @@ fn waiting(entries: &[(&str, &str)]) -> Vec<Waiting> {
                 Work::Launch { at_once: false }
             },
             light: id.starts_with('l'),
-            waited_for_memory: Duration::ZERO,
-            place: place(id),
+            band: band(Priority::default(), Tier::New),
         })
         .collect()
 }
@@ -583,8 +572,7 @@ fn a_oneshot_run_holds_no_slot_but_waits_for_memory_room_and_low_disk() {
         repository: Some("a".into()),
         work: Work::OneShot { after_stop: false },
         light: false,
-        waited_for_memory: Duration::ZERO,
-        place: place("review"),
+        band: band(Priority::default(), Tier::New),
     }];
     let admitted = |limits: &Limits| !admit(&["a".into()], &review, limits, false).is_empty();
     // The machine's and the repository's one slot is taken.
@@ -629,157 +617,97 @@ fn one_gib_left() -> Limits {
     }
 }
 
-#[test]
-fn work_that_fits_starts_ahead_of_its_band_until_the_entry_waiting_for_memory_waited_its_limit() {
-    // An agent needs 2 GiB where 1 GiB is left, and a small job of its
-    // priority and tier fits.
-    let limits = one_gib_left();
-    let queue = |waited| {
-        let mut queue = waiting(&[("agent", "a")]);
-        queue[0].waited_for_memory = waited;
-        queue.push(job("job", GIB / 2));
-        queue
-    };
-    let backfilled = admit(
-        &[],
-        &queue(BACKFILL_FOR - Duration::from_secs(1)),
-        &limits,
-        false,
-    );
-    assert_eq!(backfilled, ["job"]);
-    assert_eq!(
-        held(&[], &queue(BACKFILL_FOR), &limits),
-        [
-            (
-                "agent".into(),
-                HeldBy::Memory {
-                    needed: 2 * GIB,
-                    left: GIB
-                }
-            ),
-            (
-                "job".into(),
-                HeldBy::MemoryKept {
-                    behind: "agent".into()
-                }
-            ),
-        ]
-    );
-    // Jobs under a fixed limit do not measure memory, so none is kept from them.
-    let fixed_jobs = Limits {
-        jobs: JobLimits {
-            fixed: Some(1),
-            ..JobLimits::default()
-        },
-        ..one_gib_left()
-    };
-    assert_eq!(
-        admit(&[], &queue(BACKFILL_FOR), &fixed_jobs, false),
-        ["job"]
-    );
-    // An agent its repository's full limit holds anyway keeps nothing back.
-    let full_repository = Limits {
-        repositories: [("a".into(), Some(1))].into(),
-        ..one_gib_left()
-    };
-    let occupied = ["a".into()];
-    assert_eq!(
-        admit(&occupied, &queue(BACKFILL_FOR), &full_repository, false),
-        ["job"]
-    );
-}
-
-#[test]
-fn nothing_starts_ahead_of_a_higher_ranked_band_waiting_for_memory() {
-    let limits = one_gib_left();
-    let ranked = |mut entry: Waiting, priority, tier| {
-        entry.place = Some(Place {
-            priority,
-            tier,
-            ..entry.place.unwrap()
-        });
-        entry
-    };
-    let agent = || waiting(&[("agent", "a")]).remove(0);
-    let memory = |needed| HeldBy::Memory { needed, left: GIB };
-    let behind = |name: &str| HeldBy::MemoryKept {
-        behind: name.into(),
-    };
-    // A PR's job needs 4 GiB, which a small new job would take.
-    let queue = [
-        ranked(job("pr-job", 4 * GIB), Priority::NORMAL, Tier::Finishing),
-        ranked(agent(), Priority::NORMAL, Tier::New),
-        ranked(job("new-job", GIB / 2), Priority::NORMAL, Tier::New),
-    ];
-    assert_eq!(
-        held(&[], &queue, &limits),
-        [
-            ("agent".into(), behind("pr-job")),
-            ("new-job".into(), behind("pr-job")),
-            ("pr-job".into(), memory(4 * GIB)),
-        ]
-    );
-    // An urgent launch waiting for memory holds back finishing work of a
-    // lower priority.
-    let queue = [
-        ranked(agent(), Priority::URGENT, Tier::New),
-        ranked(job("pr-job", GIB / 2), Priority::NORMAL, Tier::Finishing),
-    ];
-    assert_eq!(
-        held(&[], &queue, &limits),
-        [
-            ("agent".into(), memory(2 * GIB)),
-            ("pr-job".into(), behind("agent")),
-        ]
-    );
-}
-
-#[test]
-fn a_seed_build_waiting_for_memory_holds_back_every_band_only_once_it_waited_its_limit() {
-    let limits = Limits {
+/// Limits where measured memory leaves 1 GiB for agents, jobs and commands
+/// alike, beside `givers`.
+fn one_gib_beside(givers: Vec<Giver>) -> Limits {
+    Limits {
         measured: free(GIB),
+        givers,
         ..one_gib_left()
+    }
+}
+
+fn ranked(mut entry: Waiting, priority: Priority, tier: Tier) -> Waiting {
+    entry.band = band(priority, tier);
+    entry
+}
+
+fn command_giver(id: &str, band: Band, cost: u64) -> Giver {
+    Giver {
+        work: Giving::Run(id.into()),
+        band,
+        cost,
+    }
+}
+
+#[test]
+fn lower_ranked_work_takes_memory_higher_ranked_work_cannot_use() {
+    // A PR's job needs 4 GiB where 1 GiB is left and nothing gives memory
+    // back, so a small new job starts rather than leave the machine idle.
+    let queue = [
+        ranked(job("pr-job", 4 * GIB), Priority::NORMAL, Tier::Checking),
+        job("new-job", GIB / 2),
+    ];
+    let pass = super::admit(&[], &queue, &one_gib_beside(Vec::new()), false);
+    assert_eq!(pass.admitted, ["new-job"]);
+    assert!(pass.displaced.is_empty());
+}
+
+#[test]
+fn higher_ranked_work_takes_the_memory_of_lower_ranked_running_work() {
+    let finishing = band(Priority::NORMAL, Tier::Finishing);
+    let limits = one_gib_beside(vec![command_giver("build", finishing, 4 * GIB)]);
+    let queue = [
+        ranked(job("pr-job", 4 * GIB), Priority::NORMAL, Tier::Checking),
+        ranked(command("test", GIB / 2), Priority::NORMAL, Tier::Finishing),
+    ];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+    assert_eq!(pass.displaced, [Giving::Run("build".into())]);
+    // The job waits for the memory the command gives back, which the
+    // lower-ranked command may not take meanwhile.
+    let memory = |needed| HeldBy::Memory { needed, left: GIB };
+    assert_eq!(pass.held.get("pr-job"), Some(&memory(4 * GIB)));
+    assert_eq!(pass.held.get("test"), Some(&memory(GIB / 2)));
+}
+
+#[test]
+fn work_of_one_band_never_takes_memory_from_running_work() {
+    let checking = band(Priority::NORMAL, Tier::Checking);
+    let limits = one_gib_beside(vec![command_giver("build", checking, 4 * GIB)]);
+    let queue = [ranked(
+        job("pr-job", 4 * GIB),
+        Priority::NORMAL,
+        Tier::Checking,
+    )];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert!(pass.displaced.is_empty());
+}
+
+#[test]
+fn an_entry_a_fixed_limit_holds_takes_no_memory_from_running_work() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = Limits {
+        repositories: [("a".into(), Some(1))].into(),
+        ..one_gib_beside(vec![command_giver("build", new, 4 * GIB)])
     };
-    let queue = |waited| {
-        let mut seed = command("seed", 4 * GIB);
-        seed.place = Some(Place {
-            first: Some(First::SeedBuild),
-            ..seed.place.unwrap()
-        });
-        seed.waited_for_memory = waited;
-        let mut urgent = job("pr-job", GIB / 2);
-        urgent.place = Some(Place {
-            priority: Priority::URGENT,
-            tier: Tier::Finishing,
-            ..urgent.place.unwrap()
-        });
-        [seed, urgent]
-    };
-    let backfilled = admit(
-        &[],
-        &queue(BACKFILL_FOR - Duration::from_secs(1)),
-        &limits,
-        false,
-    );
-    assert_eq!(backfilled, ["pr-job"]);
-    assert_eq!(
-        held(&[], &queue(BACKFILL_FOR), &limits),
-        [
-            (
-                "pr-job".into(),
-                HeldBy::MemoryKept {
-                    behind: "seed".into()
-                }
-            ),
-            (
-                "seed".into(),
-                HeldBy::Memory {
-                    needed: 4 * GIB,
-                    left: GIB
-                }
-            ),
-        ]
-    );
+    let queue = [ranked(
+        waiting(&[("agent", "a")]).remove(0),
+        Priority::URGENT,
+        Tier::New,
+    )];
+    let pass = super::admit(&[Some("a".into())], &queue, &limits, false);
+    assert!(pass.displaced.is_empty());
+}
+
+#[test]
+fn a_seed_build_takes_memory_from_every_band() {
+    let urgent = band(Priority::URGENT, Tier::Checking);
+    let limits = one_gib_beside(vec![command_giver("build", urgent, 4 * GIB)]);
+    let mut seed = command("seed", 4 * GIB);
+    seed.band = Band::First;
+    let pass = super::admit(&[], &[seed], &limits, false);
+    assert_eq!(pass.displaced, [Giving::Run("build".into())]);
 }
 
 #[test]
@@ -789,8 +717,7 @@ fn a_chat_without_a_repository_meets_the_machines_limits_alone() {
         repository: None,
         work: Work::Launch { at_once: false },
         light,
-        waited_for_memory: Duration::ZERO,
-        place: place("chat"),
+        band: band(Priority::default(), Tier::New),
     };
     // Repository a's one slot is taken, and the machine has another.
     let limits = limits(Some(2), &[("a", Some(1))]);

@@ -25,31 +25,24 @@ fn sleeper(candidate: &Candidate, holds_slot: bool) -> Sleeper<'_> {
     }
 }
 
-fn waiting(needs: Room) -> Waiting {
+fn waiting(repository: Option<&str>) -> Waiting {
     Waiting {
         priority: Priority::NORMAL,
-        needs,
+        repository: repository.map(Into::into),
     }
 }
 
 #[test]
-fn an_agent_of_a_done_space_sleeps_for_memory_but_frees_no_slot() {
+fn an_agent_of_a_done_space_frees_no_slot() {
     let candidate = candidate();
     let (holding, done) = (sleeper(&candidate, true), sleeper(&candidate, false));
-    let machine = || waiting(Room::Slot { repository: None });
-    let repository = |id: &str| {
-        waiting(Room::Slot {
-            repository: Some(id.into()),
-        })
-    };
-    assert!(holding.serves(&machine()));
-    assert!(holding.serves(&repository("repo")));
-    assert!(!holding.serves(&repository("other")));
-    assert!(!done.serves(&machine()));
-    assert!(done.serves(&waiting(Room::Memory)));
+    assert!(holding.serves(&waiting(None)));
+    assert!(holding.serves(&waiting(Some("repo"))));
+    assert!(!holding.serves(&waiting(Some("other"))));
+    assert!(!done.serves(&waiting(None)));
     let urgent = Waiting {
         priority: Priority::LOW,
-        needs: Room::Memory,
+        repository: None,
     };
     assert!(!holding.serves(&urgent), "a higher priority keeps it");
 }

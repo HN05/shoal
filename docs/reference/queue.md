@@ -253,17 +253,34 @@ memory. Each start records a `queue_started` alert.
 Before an agent starts in an existing workspace, its branch may move, as
 [when a refresh runs](branches.md#when-a-refresh-runs) says.
 
-### Memory kept for higher-ranked work
+### Memory and rank
 
-While an entry waits for memory, nothing of another priority or tier that it
-outranks starts if it needs measured memory. For example, a new agent waits
-for the CI job of an open PR, and an `urgent` launch goes ahead of finishing
-work of a lower priority.
+Under dynamic admission, each pass gives the machine's memory to the
+highest-ranked work that fits, running and waiting alike. It counts the memory
+free below the warning threshold, plus what idle agents and `shoal run`
+commands hold, since those give it back. It takes running work and waiting
+entries in [rank order](#queue-order), running work first within one priority
+and tier:
 
-Work of the same priority and tier that fits starts ahead of the waiting entry
-until that entry has waited 15 minutes. A waiting seed build treats work of
-every priority and tier so. Each entry it holds back waits with
-`memory_kept`, which names it.
+- A waiting entry that fits what is left takes its expected memory and starts
+  once that much is free. One that does not fit takes none, and lower-ranked
+  work may start in its place.
+- Running work that no longer fits gives its memory back. An idle agent goes
+  to [sleep](sleep.md#making-room). A `shoal run` command stops, prints
+  `stopped for higher-ranked work`, and runs again once it fits, as after a
+  [protection stop](run.md#waiting-for-memory).
+
+Only work of a higher priority or tier takes memory from running work, and a
+[seed build](#commands-and-seed-builds) takes it from every priority and tier.
+For example, a CI job of an open PR stops the build of a new workspace's agent
+to take its memory.
+
+These never give memory back: a working agent itself, an agent you are engaged
+with, a light agent, an agent with a running agent below it, a demo, a review,
+a seed build and a CI job. A waiting entry that a fixed limit, the CPU or a
+reading holds back takes no memory from running work. An entry outside the
+target waits with `memory`, whose `left` is what the work ranked above it
+leaves.
 
 ### Upstream limits
 
@@ -550,8 +567,8 @@ Each `entry` gives:
   opens;
 - `waits_for_update` for a restore of an idle agent;
 - `held_by`, with its `reason`:
-  - `memory`, with `needed` and `left` bytes,
-  - `memory_kept`, with the higher-ranked entry's name in `behind`,
+  - `memory`, with `needed` bytes and the `left` bytes that the work ranked
+    above it leaves,
   - `disk`, `max_heavy_agents`, `max_jobs`, `repository_limit`, `permits` or
     `reading`,
   - `ranked_behind`, with the number of machines ranked `ahead` for a job,

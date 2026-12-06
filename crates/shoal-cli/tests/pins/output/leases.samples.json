@@ -4585,8 +4585,9 @@
               "kind": "job_run_finished"
             },
             "held_by": {
-              "behind": "behind 8",
-              "reason": "memory_kept"
+              "left": 1,
+              "needed": 2,
+              "reason": "memory"
             }
           },
           "base_workspace": null,

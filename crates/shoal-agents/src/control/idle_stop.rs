@@ -81,7 +81,7 @@ impl Agents {
     }
 
     /// The running agents with a restore command that `turns` shows idle.
-    async fn idle_candidates(
+    pub(crate) async fn idle_candidates(
         &self,
         daemon: &dyn Daemon,
         turns: &HashMap<ExecutionId, Turn>,

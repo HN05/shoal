@@ -1731,8 +1731,9 @@
           "kind": "moving"
         },
         "held_by": {
-          "behind": "behind 11",
-          "reason": "memory_kept"
+          "left": 1,
+          "needed": 2,
+          "reason": "memory"
         },
         "oom_kills": {
           "kills": 1

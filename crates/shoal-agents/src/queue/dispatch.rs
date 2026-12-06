@@ -10,11 +10,12 @@ use std::{
 use anyhow::{Context, Result};
 
 use super::store::QueueLifecycle;
+use super::target::Giving;
 use super::{
     Grant, blockers,
     carrier::Carrier,
     expiry,
-    limits::{Admission, Place, Waiting, Wake, Work, admit},
+    limits::{Admission, Waiting, Wake, Work, admit},
     state::OneShotWork,
     store::{QueuedRow, queued_rows},
     wake::StillBlocked,
@@ -29,8 +30,12 @@ use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
+use shoal_schedule::rank::Band;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
+
+/// Why a command that higher-ranked work took the memory of stopped.
+const DISPLACED: &str = "higher-ranked work";
 
 /// How long a starting entry keeps its slot without a holder: long enough for
 /// a launch to hand over to the place a host opens or reconnect after a
@@ -101,14 +106,6 @@ impl WaitingWork {
                 self.upstream_limited.get(&entry.id)?.clone(),
             ))
         })
-    }
-
-    /// The entries that still wait once `admitted` start.
-    fn unstarted(&self, admitted: &[QueueEntryId]) -> HashSet<QueueEntryId> {
-        (self.entries.iter())
-            .map(|entry| entry.id.clone())
-            .filter(|id| !admitted.contains(id))
-            .collect()
     }
 
     /// Whether `admitted` holds an entry whose work is of `kind`.
@@ -211,7 +208,8 @@ impl Agents {
             .await?;
         self.fail_unadmittable(daemon, &admission.unadmittable)
             .await?;
-        self.record_held_back(&work, &admission);
+        self.record_held_back(&admission);
+        self.give_memory_back(&admission.displaced);
         if admission.admitted.is_empty() {
             return Ok(false);
         }
@@ -263,12 +261,29 @@ impl Agents {
         }
     }
 
-    /// Record what held back the entries of `work` that `admission` passed
-    /// over, now.
-    fn record_held_back(&self, work: &WaitingWork, admission: &Admission) {
-        let unstarted = work.unstarted(&admission.admitted);
-        let held = admission.held.clone();
-        (self.agent_queue).record_held_back(held, &unstarted, std::time::Instant::now());
+    /// Record what held back the entries `admission` passed over.
+    fn record_held_back(&self, admission: &Admission) {
+        self.agent_queue.record_held_back(admission.held.clone());
+    }
+
+    /// Have the running work that fell out of the target set give its
+    /// memory back: stop each command until it fits again, and leave each
+    /// idle agent for the idle sweep to put to sleep.
+    fn give_memory_back(&self, displaced: &[Giving]) {
+        let mut agents = HashSet::new();
+        for giving in displaced {
+            match giving {
+                Giving::Run(id) => {
+                    if self.agent_queue.stop_measured(id, DISPLACED) {
+                        crate::log!("{DISPLACED}: stopped {id}");
+                    }
+                }
+                Giving::Agent(execution) => {
+                    agents.insert(execution.clone());
+                }
+            }
+        }
+        self.agent_queue.set_displaced_agents(agents);
     }
 
     /// The entries of `work` that fit beside the slots in use, and what holds
@@ -306,6 +321,10 @@ impl Agents {
         let limits = self
             .agent_limits(daemon, repositories, &slots, &jobs)
             .await?;
+        let mut limits = limits;
+        if let Some(crate::capacity::Room::Free { .. }) = limits.measured {
+            limits.givers = self.memory_givers(daemon, UnixTime::now()).await?;
+        }
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         Ok(admit(&occupied, &work.admissible(), &limits, recovered))
     }
@@ -358,7 +377,6 @@ impl Agents {
         daemon: &dyn Daemon,
         caller: Option<&QueueEntryId>,
     ) -> Result<WaitingWork> {
-        let now = std::time::Instant::now();
         let held = self.agent_queue.held();
         let mut queued = self.store.read(queued_rows).await?;
         queued.retain(|row| !held.contains(&row.id) || Some(&row.id) == caller);
@@ -430,21 +448,19 @@ impl Agents {
                 _ => Work::Launch { at_once },
             };
             waiting.push(Waiting {
-                waited_for_memory: self.agent_queue.waited_for_memory(&id, now),
                 id,
                 repository,
                 work,
                 light: is_light,
-                place: None,
+                band: Band::Unranked,
             });
         }
         let oneshots = oneshots.into_iter().map(|oneshot| Waiting {
-            waited_for_memory: self.agent_queue.waited_for_memory(&oneshot.id, now),
             id: oneshot.id,
             repository: Some(oneshot.repository),
             work: oneshot_work(oneshot.work, oneshot.after_stop),
             light: false,
-            place: None,
+            band: Band::Unranked,
         });
         waiting.extend(oneshots);
         self.in_rank_order(daemon, &mut waiting).await?;
@@ -477,25 +493,17 @@ impl Agents {
             .collect())
     }
 
-    /// Sort `waiting` in rank order, each entry with its place; an entry
-    /// that arrived since the rank was read goes last, without one.
+    /// Sort `waiting` in rank order, each entry with its band; an entry
+    /// that arrived since the rank was read goes last, unranked.
     async fn in_rank_order(&self, daemon: &dyn Daemon, waiting: &mut [Waiting]) -> Result<()> {
-        let order: HashMap<QueueEntryId, (usize, Place)> =
+        let order: HashMap<QueueEntryId, (usize, Band)> =
             (self.ranked_queue(daemon).await?.into_iter())
                 .enumerate()
-                .map(|(index, ranked)| {
-                    let place = Place {
-                        name: ranked.name,
-                        priority: ranked.rank.priority,
-                        tier: ranked.rank.tier,
-                        first: ranked.rank.first,
-                    };
-                    (ranked.id, (index, place))
-                })
+                .map(|(index, ranked)| (ranked.id, (index, ranked.rank.band())))
                 .collect();
         let ranked = |entry: &Waiting| order.get(&entry.id);
         for entry in waiting.iter_mut() {
-            entry.place = ranked(entry).map(|(_, place)| place.clone());
+            entry.band = ranked(entry).map_or(Band::Unranked, |(_, band)| *band);
         }
         waiting.sort_by_key(|entry| ranked(entry).map_or(usize::MAX, |(index, _)| *index));
         Ok(())

@@ -1,5 +1,6 @@
 use super::*;
 use crate::capacity::Activity;
+use std::time::Duration;
 
 /// A queued entry of `kind`.
 fn entry(id: &str, kind: QueueKind) -> QueuedRow {
