@@ -66,6 +66,9 @@ struct Shared {
     paused: watch::Sender<Option<String>>,
     /// Higher-ranked work paused the command at some point of its run.
     was_paused: AtomicBool,
+    /// The command exited on its own, rather than the wrapper or the
+    /// daemon ending it.
+    exited: AtomicBool,
     /// Takes the run's end to the daemon.
     ended: Mutex<Option<oneshot::Sender<RunReport>>>,
     /// Holds the admission until the run's end reached the daemon.
@@ -130,6 +133,7 @@ impl Admission {
             stopped,
             paused: watch::channel(None).0,
             was_paused: AtomicBool::new(false),
+            exited: AtomicBool::new(false),
             ended: Mutex::new(Some(ended)),
             holder: Mutex::new(None),
             execution: watch::channel(None).0,
@@ -173,17 +177,28 @@ impl Admission {
     }
 
     /// What the run's scope reads to pause and resume the command.
+    /// A pause that came before is applied at once.
     pub(super) fn pausing(&self) -> Pausing {
+        let mut paused = self.0.paused.subscribe();
+        if paused.borrow().is_some() {
+            paused.mark_changed();
+        }
         Pausing {
-            paused: self.0.paused.subscribe(),
+            paused,
             swapped: self.0.swapped.clone(),
             stopped: self.0.stopped.clone(),
         }
     }
 
-    /// Whether higher-ranked work paused the command during its run.
-    pub(super) fn was_paused(&self) -> bool {
-        self.0.was_paused.load(Ordering::Relaxed)
+    /// Whether higher-ranked work paused the command during its run, and
+    /// it then exited on its own, as a failure after the pause would.
+    pub(super) fn exited_after_pause(&self) -> bool {
+        self.0.was_paused.load(Ordering::Relaxed) && self.0.exited.load(Ordering::Relaxed)
+    }
+
+    /// The command exited on its own, not interrupted or stopped.
+    pub(super) fn exited(&self) {
+        self.0.exited.store(true, Ordering::Relaxed);
     }
 
     /// The daemon answered the run's end: it verified that no process of
@@ -212,10 +227,15 @@ impl Admission {
 }
 
 /// Why a run that ended with `code` counts as stopped, if it does:
-/// protection `stopped` it, or it failed after it `was_paused`, as a command
-/// whose clocks ran on while it was frozen may.
-pub(super) fn stop_reason(stopped: Option<String>, was_paused: bool, code: i32) -> Option<String> {
-    let failed_after_pause = code != 0 && was_paused;
+/// protection `stopped` it, or it failed as it `exited_after_pause` on its
+/// own, as a command whose clocks ran on while it was frozen may. An
+/// interrupt or a stop of the user's is no such failure.
+pub(super) fn stop_reason(
+    stopped: Option<String>,
+    exited_after_pause: bool,
+    code: i32,
+) -> Option<String> {
+    let failed_after_pause = code != 0 && exited_after_pause;
     stopped.or_else(|| failed_after_pause.then(|| "a failure after a pause".into()))
 }
 

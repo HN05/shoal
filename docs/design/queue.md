@@ -154,6 +154,11 @@ never takes memory from each other, and displacement cannot repeat back and
 forth. A seed build, which goes ahead of every priority, takes memory from
 every band.
 
+The budget holds whatever lets a start through an idle machine or the stagger,
+so idle agents give memory back while no command runs too. The first command
+or job on a machine where none runs takes all that is left when it does not
+fit, as it starts whatever its estimate.
+
 Waiting work that does not fit the budget takes none of it, so lower-ranked
 work fills memory that higher-ranked work cannot use yet. It gives that memory
 back on the first pass where the higher-ranked work fits. Nothing keeps the
@@ -209,7 +214,8 @@ A daemon restart forgets which commands it paused. Each wrapper that
 reconnects thaws its command, which admission pauses again should
 higher-ranked work still need the memory.
 
-A paused command counts only what stays in RAM. The swap it holds counts as
+A paused command counts only what stays in RAM, and as no running command, so
+the first command, its own resume among them, may start beside it. The swap it holds counts as
 available memory for admission and protection alike, and leaves the work
 slice's working set, since those pages wait for its resume.
 

@@ -332,7 +332,7 @@ impl Agents {
             .agent_limits(daemon, repositories, &slots, &jobs)
             .await?;
         let mut limits = limits;
-        if let Some(crate::capacity::Room::Free { .. }) = limits.measured {
+        if limits.budget.is_some() {
             limits.givers = self.memory_givers(daemon, UnixTime::now()).await?;
         }
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();

@@ -93,6 +93,34 @@ pub enum Activity {
     /// holds `using` now. Its reservation counts its whole expected memory
     /// from its start, so it staggers no start.
     Measured { expected: u64, using: u64 },
+    /// A command higher-ranked work paused, whose memory in RAM the reading
+    /// holds. It reserves nothing and counts as no running command, so the
+    /// first command, its resume among them, may start beside it.
+    Paused,
+}
+
+/// The memory the target set fills: what is left free below the warning
+/// threshold once the running work uses what it is expected to, and what
+/// an agent's start is expected to use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Budget {
+    pub free: u64,
+    pub agent: u64,
+}
+
+/// The target set's budget beside `agents`, whatever an idle machine or
+/// the stagger lets start: none where readings or disk hold every start.
+pub fn budget(sample: HostSample, agents: Agents, settings: &Overload) -> Option<Budget> {
+    if blocked(sample, settings) {
+        return None;
+    }
+    match free_room(sample, agents, settings) {
+        Room::Free { memory, agent } => Some(Budget {
+            free: memory,
+            agent,
+        }),
+        Room::Staggered | Room::Held(_) | Room::Idle => None,
+    }
 }
 
 /// What measured memory and disk leave for one more start.
@@ -207,6 +235,9 @@ impl Agents {
 
     /// Count one used slot, or a command or seed build, which holds none.
     fn add(&mut self, activity: Activity) {
+        if activity == Activity::Paused {
+            return;
+        }
         if let Activity::Measured { expected, using } = activity {
             self.commands += 1;
             let left = expected.saturating_sub(using);
@@ -235,7 +266,7 @@ impl Agents {
                 self.jobs += 1;
                 age
             }
-            Activity::Measured { .. } | Activity::Stopped => return,
+            Activity::Measured { .. } | Activity::Paused | Activity::Stopped => return,
         };
         self.newest = Some(self.newest.map_or(age, |newest| newest.min(age)));
     }

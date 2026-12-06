@@ -78,6 +78,7 @@ fn limits(global: Option<u32>, repositories: &[(&str, Option<u32>)]) -> Limits {
         oneshots: 0,
         jobs: JobLimits::default(),
         givers: Vec::new(),
+        budget: None,
     }
 }
 
@@ -624,6 +625,10 @@ fn one_gib_beside(givers: Vec<Giver>) -> Limits {
     Limits {
         measured: free(GIB),
         givers,
+        budget: Some(capacity::Budget {
+            free: GIB,
+            agent: 2 * GIB,
+        }),
         ..one_gib_left()
     }
 }
@@ -707,6 +712,38 @@ fn an_entry_a_fixed_limit_holds_takes_no_memory_from_running_work() {
     )];
     let pass = super::admit(&[Some("a".into())], &queue, &limits, false);
     assert!(pass.displaced.is_empty());
+}
+
+#[test]
+fn idle_agents_give_memory_back_while_no_command_or_job_runs() {
+    let idle = Giver {
+        work: Giving::Agent("idle".into()),
+        band: band(Priority::NORMAL, Tier::New),
+        cost: 4 * GIB,
+    };
+    let limits = Limits {
+        measured: Some(capacity::Room::Idle),
+        ..one_gib_beside(vec![idle])
+    };
+    let queue = [ranked(
+        command("build", 4 * GIB),
+        Priority::NORMAL,
+        Tier::Finishing,
+    )];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["build"]);
+    assert_eq!(displaced(&pass), [Giving::Agent("idle".into())]);
+}
+
+#[test]
+fn the_first_command_starts_whatever_its_estimate_and_takes_all_that_is_left() {
+    let limits = Limits {
+        measured: Some(capacity::Room::Idle),
+        ..one_gib_beside(Vec::new())
+    };
+    let queue = [command("huge", 100 * GIB), command("tiny", 1)];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["huge"]);
 }
 
 #[test]

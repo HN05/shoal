@@ -44,15 +44,8 @@ fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
         panic!("a command waits as one");
     };
     assert_eq!(measured.expected, 7 * GIB);
-    // While paused it reserves nothing beyond what stays in RAM.
     let [admitted] = queue.admitted_oneshots().try_into().ok().unwrap();
-    assert_eq!(
-        admitted.work,
-        OneShotWork::Measured(Measured {
-            expected: GIB,
-            ..measured
-        })
-    );
+    assert!(admitted.paused);
     assert_eq!(queue.paused_swap(), 5 * GIB);
 
     // One that holds more in swap than its estimate leaves resumes for that.

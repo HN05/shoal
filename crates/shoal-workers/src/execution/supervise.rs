@@ -178,6 +178,9 @@ pub(super) async fn supervise(
     register_child(link, plan, mode, &group, saving.restored_from).await?;
     let report = SignalReport { paths, plan };
     let outcome = wait_for_child(link, &mut child, &group, signals, report).await?;
+    if let (Outcome::Exited(_), Some(admission)) = (&outcome, mode.admission()) {
+        admission.exited();
+    }
     if let Outcome::Exited(code) | Outcome::Interrupted(code) = outcome {
         link.status().agent_exited(code).await;
     }

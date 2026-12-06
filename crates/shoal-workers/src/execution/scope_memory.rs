@@ -144,18 +144,32 @@ struct Reclaim {
 
 impl Reclaim {
     /// Push the memory to swap, off the runtime since it takes as long as
-    /// the writes. A reclaim that fails frees nothing, so the scope thaws
-    /// and its command stops instead, as `pausing` stops it.
+    /// the writes. A reclaim that fails, or frees less than half of what
+    /// the scope held, as locked pages or full swap leave it, frees too
+    /// little, so the scope thaws and its command stops instead, as
+    /// `pausing` stops it.
     async fn run(self, reading: &Mutex<Read>, pausing: &Pausing) {
         let (scope, bytes) = (self.scope, self.bytes);
-        let reclaimed =
-            tokio::task::spawn_blocking(move || control_group::reclaim(&scope, bytes)).await;
-        if !matches!(reclaimed, Ok(Ok(true))) {
+        let reclaimed = tokio::task::spawn_blocking(move || {
+            control_group::reclaim(&scope, bytes)?;
+            control_group::resident(&scope)
+        });
+        let freed = match reclaimed.await {
+            Ok(Ok(Some(resident))) => freed_enough(bytes, resident),
+            _ => false,
+        };
+        if !freed {
             let mut read = reading.lock().expect("scope reads do not panic");
             read.pause(None, pausing);
             pausing.stop_instead(self.reason);
         }
     }
+}
+
+/// Whether a reclaim of a scope that held `held` bytes, which leaves
+/// `resident` in RAM, freed at least half of it.
+fn freed_enough(held: u64, resident: u64) -> bool {
+    resident <= held / 2
 }
 
 /// Resolves once `pausing` asks the command to pause, with the reason, or

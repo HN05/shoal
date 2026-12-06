@@ -68,6 +68,8 @@ async fn a_run_s_end_the_daemon_did_not_acknowledge_is_sent_again() -> Result<()
 fn a_run_that_fails_after_a_pause_counts_as_stopped() {
     assert_eq!(stop_reason(None, false, 1), None);
     assert_eq!(stop_reason(None, true, 0), None, "it succeeded");
+    // An interrupt after a pause did not exit on its own.
+    assert_eq!(stop_reason(None, false, 130), None);
     let failed = stop_reason(None, true, 1).unwrap();
     assert!(failed.contains("pause"), "{failed}");
     assert_eq!(

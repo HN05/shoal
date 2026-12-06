@@ -113,18 +113,6 @@ impl OneShot {
             work => work.clone(),
         }
     }
-
-    /// What it does to measured memory while admitted: a paused command
-    /// counts only what stays in RAM, and reserves nothing more.
-    fn admitted_work(&self) -> OneShotWork {
-        match &self.work {
-            OneShotWork::Measured(measured) if self.paused => OneShotWork::Measured(Measured {
-                expected: self.using,
-                ..measured.clone()
-            }),
-            work => work.clone(),
-        }
-    }
 }
 
 /// What pauses a command for higher-ranked work, or resumes it.
@@ -200,6 +188,8 @@ pub struct AdmittedOneShot {
     /// How long it has run.
     pub running_for: Duration,
     pub using: u64,
+    /// Whether higher-ranked work paused it.
+    pub paused: bool,
 }
 
 /// What stops a one-shot run, given why.
@@ -515,7 +505,8 @@ impl AgentQueue {
             .filter_map(|run| {
                 Some(AdmittedOneShot {
                     repository: run.repository.clone(),
-                    work: run.admitted_work(),
+                    work: run.work.clone(),
+                    paused: run.paused,
                     running_for: run.admitted.borrow().as_ref()?.elapsed(),
                     using: run.using,
                 })

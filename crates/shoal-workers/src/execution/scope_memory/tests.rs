@@ -80,3 +80,10 @@ fn a_command_killed_before_its_scope_is_found_records_the_kill() {
         })
     );
 }
+
+#[test]
+fn a_pause_needs_its_reclaim_to_free_at_least_half_of_the_scope() {
+    assert!(freed_enough(8 << 30, 1 << 30));
+    assert!(freed_enough(8 << 30, 4 << 30));
+    assert!(!freed_enough(8 << 30, 5 << 30), "locked pages or full swap");
+}

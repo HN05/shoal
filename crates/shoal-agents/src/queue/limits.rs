@@ -48,6 +48,9 @@ pub struct Limits {
     /// The running work that gives its memory back to higher-ranked work,
     /// in stop order, under dynamic admission.
     pub givers: Vec<Giver>,
+    /// The memory the target set fills, under dynamic admission where
+    /// readings leave a number of bytes free.
+    pub budget: Option<capacity::Budget>,
 }
 
 /// The machine's limits on CI jobs, which agents' limits do not count.
@@ -359,19 +362,23 @@ struct Target {
     budget: Option<Budget>,
     /// What an agent's start is expected to use.
     agent: u64,
+    /// Whether no job or command runs, so the first command or job that
+    /// does not fit takes all that is left, as it starts whatever its
+    /// estimate.
+    first: bool,
 }
 
 impl Target {
     fn new(limits: &Limits) -> Self {
-        match &limits.measured {
-            Some(capacity::Room::Free { memory, agent }) => Self {
-                budget: Some(Budget::new(*memory, limits.givers.clone())),
-                agent: *agent,
-            },
-            _ => Self {
-                budget: None,
-                agent: 0,
-            },
+        let first = limits.measured == Some(capacity::Room::Idle);
+        let budget = limits.budget.map(|budget| {
+            let givers = limits.givers.clone();
+            (Budget::new(budget.free, givers), budget.agent)
+        });
+        Self {
+            agent: budget.as_ref().map_or(0, |(_, agent)| *agent),
+            budget: budget.map(|(budget, _)| budget),
+            first,
         }
     }
 
@@ -382,6 +389,11 @@ impl Target {
         let needed = memory.unwrap_or(self.agent);
         let budget = self.budget.as_mut()?;
         let left = budget.claim(entry.band, needed).err()?;
+        let measured = matches!(entry.work, Work::Measured { .. } | Work::Job { .. });
+        if measured && std::mem::take(&mut self.first) {
+            let all = budget.claim(entry.band, left);
+            return all.err().map(|left| HeldBy::Memory { needed, left });
+        }
         Some(HeldBy::Memory { needed, left })
     }
 
@@ -483,6 +495,9 @@ pub fn room_for_a_job(occupied: &[Option<RepositoryId>], limits: &Limits) -> boo
 /// review's agent counts as an agent's start, a command or seed build at
 /// what it has yet to use of its expected memory.
 fn oneshot_activity(oneshot: AdmittedOneShot) -> Activity {
+    if oneshot.paused {
+        return Activity::Paused;
+    }
     match oneshot.work {
         OneShotWork::Review => Activity::Running {
             age: oneshot.running_for,
@@ -525,12 +540,11 @@ impl Agents {
             true => Some(self.measure(daemon, overload, &activities).await?),
             false => None,
         };
-        let commands = (readings.as_ref())
-            .filter(|_| global == MachineLimit::Dynamic)
-            .map(|(sample, _)| {
-                let agents = capacity::Agents::count(activities.iter().copied());
-                capacity::measured_room(*sample, agents, overload)
-            });
+        let counted = || capacity::Agents::count(activities.iter().copied());
+        let dynamic = (readings.as_ref()).filter(|_| global == MachineLimit::Dynamic);
+        let commands =
+            dynamic.map(|(sample, _)| capacity::measured_room(*sample, counted(), overload));
+        let budget = dynamic.and_then(|(sample, _)| capacity::budget(*sample, counted(), overload));
         let measured = readings.map(|(_, room)| room);
         let mut limits = Limits {
             global: global.fixed(),
@@ -547,6 +561,7 @@ impl Agents {
                 cpu: (max_jobs == MachineLimit::Dynamic).then(|| self.job_cpu(overload)),
             },
             givers: Vec::new(),
+            budget,
         };
         for id in repositories {
             if limits.repositories.contains_key(&id) {
