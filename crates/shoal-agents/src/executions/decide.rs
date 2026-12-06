@@ -5,6 +5,7 @@
 mod connected;
 mod connection;
 mod events;
+pub mod exit;
 mod outcome;
 mod records;
 mod stops;

@@ -6,6 +6,7 @@ use crate::restarts::steps::RestartState;
 use shoal_protocol::agent_ends::{EndCause, Load};
 
 mod connected;
+mod exit;
 mod properties;
 mod waiting;
 

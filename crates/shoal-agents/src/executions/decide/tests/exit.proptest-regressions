@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 52de78c603b714a1b85a3a6a4ce27a4ce47dfeb5996cba9afb6742fa2b78d6d2 # shrinks to ending = Ending { started: false, handoff_claimed: false, stop_cause: Some(UserStop), resuming: Some(Resuming { restored_record: false }), restore_cancelled: None, memory: ReportedMemory(None) }, records = ExitRecords { records: Records { stop: None, protection: None, restart: Some(Renewing), saved_stopped: true, tracked: None, shutting_down: false, recovery_enabled: false }, space_done: false, takes_restore: true }, reported = Some(false), complete = true

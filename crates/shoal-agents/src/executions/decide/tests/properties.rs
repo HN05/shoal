@@ -40,7 +40,7 @@ fn protections() -> impl Strategy<Value = Protection> {
     ])
 }
 
-fn records_of() -> impl Strategy<Value = Records> {
+pub(super) fn records_of() -> impl Strategy<Value = Records> {
     let restart = option::of(select(vec![
         RestartState::Waiting,
         RestartState::Begun,
