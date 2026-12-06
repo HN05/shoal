@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use anyhow::{Context as _, Result};
 use shoal_core::transfer::CarriedRecord;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
+use shoal_protocol::model::AgentResume;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transfer::StoppedExecutions;
 
@@ -149,9 +150,39 @@ async fn prepare_reopened(
 }
 
 /// Queue the restores of the agents the removal of `reopened` stopped and
-/// of the last sessions it kept, warning when that fails, since `shoal
-/// resume` still resumes them.
+/// of the last sessions it kept, and the launch its record carried from
+/// another machine, warning when that fails, since `shoal resume` still
+/// resumes them.
 pub async fn queue_agents(caller: Caller<'_>, reopening: &impl Reopening, reopened: &mut Reopened) {
+    queue_restores(caller, reopening, reopened).await;
+    if reopened.removed.launch.is_some() {
+        queue_carried_launch(caller, reopening, reopened).await;
+    }
+}
+
+/// Queue the launch `reopened` carried from another machine, which the
+/// daemon kept as its failed launch until now, when its space is prepared.
+/// A failure is told as `reopening` tells one, and `shoal resume` still
+/// queues it.
+async fn queue_carried_launch(
+    caller: Caller<'_>,
+    reopening: &impl Reopening,
+    reopened: &mut Reopened,
+) {
+    let resume = AgentResume {
+        env: crate::terminal::start_environment(caller.env),
+        ..AgentResume::default()
+    };
+    let mut report = reopened.queued.take().unwrap_or_default();
+    let resuming = reopening.resuming();
+    let space = &reopened.space;
+    crate::resume::stopped::resume_one(caller.paths, space, resume, &resuming, &mut report).await;
+    reopened.queued = Some(report);
+}
+
+/// Queue the restores of the agents the removal of `reopened` stopped and
+/// of the last sessions it kept, warning when that fails.
+async fn queue_restores(caller: Caller<'_>, reopening: &impl Reopening, reopened: &mut Reopened) {
     let executions = saved_executions(&reopened.removed);
     if executions.is_empty() {
         return;

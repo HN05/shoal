@@ -231,7 +231,9 @@ space. It restores alone: the spaces removed with it keep
 their records.
 
 The restore resumes the space's saved agents and last sessions as
-`shoal resume` resumes a stopped space's, in the same run. They are queued
+`shoal resume` resumes a stopped space's, in the same run, and the launch of
+an agent that had yet to start, which another machine handed over with the
+space. They are queued
 unless `--now` or `--focus` is given, and run under `--permission`. An agent it
 cannot resume is reported and stays saved, and the space stays open.
 `--no-resume` keeps them saved for a later `shoal resume`, keeping a workspace

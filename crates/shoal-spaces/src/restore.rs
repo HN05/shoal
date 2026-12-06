@@ -94,8 +94,8 @@ impl Spaces {
                 removed.name
             ));
         }
-        // Queued before the record goes, so a crash between keeps the launch.
-        (self.queue_carried_launch(daemon, &removed, &mut warnings)).await;
+        // Kept before the record goes, so a crash between keeps the launch.
+        (self.keep_carried_launch(daemon, &removed, &mut warnings)).await;
         self.adopt_removal(&removed).await?;
         let restored = Restored {
             removed,
@@ -105,11 +105,11 @@ impl Spaces {
         self.restored(place, restored).await
     }
 
-    /// Queue the launch of its agent that `removed` carried from the machine
-    /// its package came from, which waits for the space's preparation, as
-    /// it waited there. One that does not queue leaves a warning, and the
-    /// space opens without its agent.
-    async fn queue_carried_launch(
+    /// Keep the launch of its agent that `removed` carried from the machine
+    /// its package came from as the space's failed launch, which the resume
+    /// of its agents queues once the space is prepared, or `shoal resume`
+    /// does. One not kept leaves a warning, and the space opens without it.
+    async fn keep_carried_launch(
         &self,
         daemon: &dyn Daemon,
         removed: &RemovedSpace,
@@ -118,17 +118,10 @@ impl Spaces {
         let Some(start) = removed.launch.clone() else {
             return;
         };
-        let queued = async {
-            let space = (self.find_space(&removed.space_id).await?)
-                .context("the space was removed meanwhile")?;
-            let follows = (start.pr, Vec::new());
-            (daemon.queue())
-                .queue_start_agent((&space, true), start.launch, follows)
-                .await
-        };
-        if let Err(error) = queued.await {
+        let kept = daemon.queue().keep_carried_launch(&removed.space_id, start);
+        if let Err(error) = kept.await {
             warnings.push(format!(
-                "the launch of its agent did not queue, so shoal start --in {} starts it: {error:#}",
+                "the launch of its agent is lost, so shoal start --in {} starts it again: {error:#}",
                 removed.space_id
             ));
         }

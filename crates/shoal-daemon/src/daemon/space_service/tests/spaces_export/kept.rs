@@ -104,8 +104,8 @@ async fn a_kept_package_carries_a_workspace_s_queued_review() {
 }
 
 /// A workspace's launch that waits in the queue goes with its package, and
-/// waits again, for the workspace's preparation, where the package is
-/// imported.
+/// waits where the package is imported as the workspace's failed launch,
+/// which the resume of its agents queues once it is prepared.
 #[tokio::test]
 async fn a_kept_package_carries_the_launch_waiting_to_start_a_workspace_s_agent() {
     let (_source, exporting, repo, origin) = exporter().await;
@@ -150,14 +150,15 @@ async fn a_kept_package_carries_the_launch_waiting_to_start_a_workspace_s_agent(
     ))
     .await
     .unwrap();
-    let queued = importing.agents.carried_launch(&fix.id).await.unwrap();
-    let prompt = queued.and_then(|start| start.launch.prompt);
-    assert_eq!(prompt.as_deref(), Some("Fix the login"));
+    let kept = importing.agents.failed_launch_of(&fix.id).await.unwrap();
+    let kept = kept.expect("the carried launch waits for its resume");
+    assert_eq!(kept.agent.name(), "fake");
+    // Nothing starts it before the resume of the space's agents.
     let entries = importing.agents.queue_entries(&*importing).await.unwrap();
-    let entry = (entries.iter())
-        .find(|entry| entry.space_id.as_ref() == Some(&fix.id))
-        .unwrap();
-    assert_eq!(entry.blockers, ["its setup"], "{entry:?}");
+    let waiting = (entries.iter())
+        .filter(|entry| entry.space_id.as_ref() == Some(&fix.id))
+        .filter(|entry| entry.state != shoal_protocol::state::QueueState::Failed);
+    assert_eq!(waiting.count(), 0, "{entries:?}");
 }
 
 #[tokio::test]

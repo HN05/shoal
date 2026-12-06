@@ -25,6 +25,7 @@ use crate::daemon::Daemon;
 use crate::daemon::{Records, Removals};
 use crate::follow_ups::FollowUps;
 use crate::model::QueueEntry;
+use crate::model::QueuedStart;
 use crate::state::QueueKind;
 use crate::state::QueueState;
 use crate::time::UnixTime;
@@ -114,23 +115,83 @@ fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, error: &str) -> Resu
         [id],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
-    let (env, priority) = (launch.env.clone(), launch.priority);
-    let (name, created_at) = (launch.entry.name.clone(), launch.entry.created_at);
+    let failure = Failure {
+        id,
+        space,
+        repository,
+        scope,
+        name: launch.entry.name.clone(),
+        created_at: launch.entry.created_at,
+        env: launch.env.clone(),
+        priority: launch.priority,
+        error,
+    };
+    insert(tx, failure, launch.planned())
+}
+
+/// Keep `start`, the launch of the agent of `space` that another machine
+/// carried with the space, as the space's failed launch until a resume
+/// queues it, as the resume of a restored space's agents does: once the
+/// space is prepared here, or as `shoal resume` asks. The daemon starts it
+/// in `env`.
+pub fn keep_carried(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    start: &QueuedStart,
+    env: std::collections::BTreeMap<String, String>,
+) -> Result<()> {
+    let facts = shoal_store::spaces::facts(tx, space)?
+        .with_context(|| format!("space {space} was removed"))?;
+    replace(tx, space)?;
+    let failure = Failure {
+        id: &QueueEntryId::generate(),
+        space,
+        repository: facts.repository,
+        scope: None,
+        name: facts.name.into(),
+        created_at: UnixTime::now(),
+        env,
+        priority: None,
+        error: CARRIED,
+    };
+    insert(tx, failure, Planned::of(start))?;
+    Ok(())
+}
+
+/// Why a launch another machine carried waits as its space's failed launch.
+const CARRIED: &str = "it came with its space from another machine and waits for its resume";
+
+/// What a failed launch keeps beside the start it plans.
+struct Failure<'a> {
+    id: &'a QueueEntryId,
+    space: &'a SpaceId,
+    repository: Option<RepositoryId>,
+    scope: Option<SpaceId>,
+    name: SpaceName,
+    created_at: UnixTime,
+    env: std::collections::BTreeMap<String, String>,
+    priority: Option<shoal_schedule::priority::Priority>,
+    error: &'a str,
+}
+
+/// Record `failure`, whose launch plans `planned`, replacing the failed
+/// launch of the same ID, returning whether it took.
+fn insert(tx: &Write<'_>, failure: Failure<'_>, planned: Planned) -> Result<bool> {
     let Planned {
         fields,
         plan,
         narrowing,
         issue_labels,
         source,
-    } = launch.planned();
-    let failure = StoredFailure {
-        name,
+    } = planned;
+    let record = StoredFailure {
+        name: failure.name,
         agent: fields.agent,
-        created_at,
+        created_at: failure.created_at,
         mode: fields.mode,
         issue_title: fields.issue_title,
-        scope,
-        error: error.to_owned(),
+        scope: failure.scope,
+        error: failure.error.to_owned(),
         failed_at: UnixTime::now(),
     };
     let kept = tx.execute(
@@ -138,16 +199,16 @@ fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, error: &str) -> Resu
             narrowing,priority,source,record)
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
         params![
-            id,
-            space,
-            repository,
+            failure.id,
+            failure.space,
+            failure.repository,
             Json::<FailedIssueLabels>::new(issue_labels),
             Json::<FailedPlan>::new(plan),
-            Json::<FailedEnv>::new(env),
+            Json::<FailedEnv>::new(failure.env),
             (!narrowing.is_empty()).then(|| Json::<FailedNarrowing>::new(narrowing)),
-            priority,
+            failure.priority,
             source.map(Json::<FailedSource>::new),
-            Json::<FailureRecord>::new(failure)
+            Json::<FailureRecord>::new(record)
         ],
     )?;
     Ok(kept == 1)
@@ -440,6 +501,16 @@ impl Agents {
         let space = space.clone();
         let set_aside = move |tx: &Write<'_>| Ok(((), set_waiting_aside(tx, &space)?));
         self.write_saved(set_aside).await
+    }
+
+    /// Keep `start`, the launch another machine carried with `space`, as
+    /// [`keep_carried`] says, for the daemon to start detached.
+    pub async fn keep_carried_launch(&self, space: &SpaceId, start: QueuedStart) -> Result<()> {
+        let env = crate::terminal::detached_start_environment(None, self.config.inherited());
+        let space = space.clone();
+        (self.store)
+            .write(move |tx| keep_carried(tx, &space, &start, env))
+            .await
     }
 
     /// The failed launch of the space `space`, if it has one.

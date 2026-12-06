@@ -761,9 +761,10 @@ its place.
 
 A space whose agent has yet to start goes too, while its launch waits in the
 queue for no more than admission and the space's preparation. Its package
-carries the launch, and the machine where the space continues queues it
-again behind the space's preparation there, so the agent starts where the
-space goes. A launch the daemon does not start itself, such as one a
+carries the launch. The machine where the space continues keeps it as the
+space's failed launch, in the restore that opens the space, and the resume
+of the space's agents queues it once the space is prepared there, so the
+agent starts where the space goes. A launch the daemon does not start itself, such as one a
 caller's terminal runs, or one forked from a session of this machine's,
 or one another blocker holds, leaves its space here, with the chats in its
 worktree. So does a workspace still preparing its worktree,
