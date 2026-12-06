@@ -21,6 +21,7 @@ async fn a_restarted_demo_waits_for_recovery_before_load_picks_it_again() {
     let demo = Stop {
         space: Some("space".into()),
         work: Work::Demo(execution.clone()),
+        band: None,
     };
     assert!(fixture.agents.frees(&*fixture.daemon, &demo, Pressure::Cpu));
     fixture

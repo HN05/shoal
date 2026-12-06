@@ -8,7 +8,10 @@ use std::{
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_time::UnixTime;
 
-use crate::{priority::Priority, rank::Tier};
+use crate::{
+    priority::Priority,
+    rank::{Band, Tier},
+};
 
 /// The running work a stop may free resources from.
 #[derive(Debug, Default)]
@@ -67,6 +70,9 @@ pub struct Stop {
     /// The space whose work it stops; none for a seed build.
     pub space: Option<SpaceId>,
     pub work: Work,
+    /// The band its work ranks in; none for a CI job, which stops last
+    /// whatever its band.
+    pub band: Option<Band>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -116,11 +122,12 @@ impl StopOrder {
         let jobs = jobs.into_iter().map(|job| Stop {
             space: Some(job.space.clone()),
             work: Work::Job,
+            band: None,
         });
         let ranks = Ranks::new(ranked);
         let held = lowest_rank_first(running, &ranks).into_iter();
         Self {
-            stops: held.map(|work| work.stop()).chain(jobs).collect(),
+            stops: held.map(|work| work.stop(&ranks)).chain(jobs).collect(),
             parents: running.parents.clone(),
         }
     }
@@ -164,40 +171,27 @@ fn ancestors<'a>(
 }
 
 /// Each ranked space's rank and its place in the start order.
-struct Ranks<'a>(HashMap<&'a SpaceId, (Rank, usize)>);
+struct Ranks<'a>(HashMap<&'a SpaceId, (Band, usize)>);
 
 impl<'a> Ranks<'a> {
     fn new(ranked: &'a [RankedSpace]) -> Self {
         Self(
             (ranked.iter().enumerate())
                 .map(|(place, ranked)| {
-                    let rank = Rank::Ranked {
+                    let band = Band::Ranked {
                         priority: ranked.priority,
                         tier: ranked.tier,
                     };
-                    (&ranked.space, (rank, place))
+                    (&ranked.space, (band, place))
                 })
                 .collect(),
         )
     }
 
-    /// The rank and place of `space`; one left out ranks and places last.
-    fn of(&self, space: &SpaceId) -> (Rank, usize) {
-        (self.0.get(space).copied()).unwrap_or((Rank::Unranked, usize::MAX))
+    /// The band and place of `space`; one left out ranks and places last.
+    fn of(&self, space: &SpaceId) -> (Band, usize) {
+        (self.0.get(space).copied()).unwrap_or((Band::Unranked, usize::MAX))
     }
-}
-
-/// The part of the queue's rank that groups running work, lowest first.
-/// Only a higher priority or tier ranks work above other work.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Rank {
-    Unranked,
-    Ranked {
-        priority: Priority,
-        tier: Tier,
-    },
-    /// A seed build, which goes ahead of every priority.
-    First,
 }
 
 /// What a stop of running work loses, least first, among work of one rank.
@@ -222,23 +216,23 @@ enum Held<'a> {
 }
 
 impl Held<'_> {
-    fn stop(self) -> Stop {
-        match self {
-            Self::Run(run) => Stop {
-                space: run.space.clone(),
-                work: Work::Run(run.id.clone()),
-            },
-            Self::Demo(demo) => Stop {
-                space: Some(demo.space.clone()),
-                work: Work::Demo(demo.execution.clone()),
-            },
-            Self::Agent(agent) => Stop {
-                space: Some(agent.space.clone()),
-                work: Work::Agent {
+    fn stop(self, ranks: &Ranks) -> Stop {
+        let (space, work) = match self {
+            Self::Run(run) => (run.space.clone(), Work::Run(run.id.clone())),
+            Self::Demo(demo) => (Some(demo.space.clone()), Work::Demo(demo.execution.clone())),
+            Self::Agent(agent) => (
+                Some(agent.space.clone()),
+                Work::Agent {
                     execution: agent.execution.clone(),
                     light: agent.light,
                 },
-            },
+            ),
+        };
+        let (band, _) = self.rank(ranks);
+        Stop {
+            space,
+            work,
+            band: Some(band),
         }
     }
 
@@ -265,9 +259,9 @@ impl Held<'_> {
 
     /// Its rank and place in the start order: a seed build's goes ahead of
     /// every space's, and the rest take their space's.
-    fn rank(self, ranks: &Ranks) -> (Rank, usize) {
+    fn rank(self, ranks: &Ranks) -> (Band, usize) {
         match self {
-            Self::Run(RunningRun { space: None, .. }) => (Rank::First, usize::MAX),
+            Self::Run(RunningRun { space: None, .. }) => (Band::First, usize::MAX),
             Self::Run(RunningRun {
                 space: Some(space), ..
             }) => ranks.of(space),

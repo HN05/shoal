@@ -47,7 +47,7 @@ pub struct SharedArea {
 /// rebased, which neither waiting nor the work it serves raises. Only a CI
 /// job's own tier is `Checking`, which waiting raises no other work to.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum Tier {
@@ -56,6 +56,35 @@ pub enum Tier {
     Started,
     Finishing,
     Checking,
+}
+
+/// The part of the queue's rank that decides whether work takes memory from
+/// other work, lowest first: only a higher priority or tier does, and a
+/// kind that goes first goes above every priority. Work of one band never
+/// takes memory from other work of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Band {
+    /// Work whose rank is unknown, such as an entry that arrived since the
+    /// rank was read.
+    Unranked,
+    Ranked {
+        priority: Priority,
+        tier: Tier,
+    },
+    /// A kind of work that goes ahead of every priority.
+    First,
+}
+
+impl QueueRank {
+    pub fn band(&self) -> Band {
+        match self.first {
+            Some(_) => Band::First,
+            None => Band::Ranked {
+                priority: self.priority,
+                tier: self.tier,
+            },
+        }
+    }
 }
 
 /// The work an entry took part of its rank from. `from` is its space's
