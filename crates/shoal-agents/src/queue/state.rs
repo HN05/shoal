@@ -91,8 +91,9 @@ struct OneShot {
     paused: bool,
     /// When it last paused, from which it waits to resume.
     paused_at: Option<UnixTime>,
-    /// What it held and had yet to use as it paused, which it needs to
-    /// resume until a report shows its memory in swap.
+    /// What it held and had yet to use as it paused, until its wrapper
+    /// reports that the pause's reclaim ended: it neither resumes nor gives
+    /// more back meanwhile.
     paused_cost: Option<u64>,
     /// What it holds in swap while paused, which `using` leaves out.
     swapped: u64,
@@ -108,14 +109,11 @@ impl OneShot {
 
     /// What admission weighs it at: a paused command at what it has yet to
     /// use beyond what it holds in RAM, and at least what it holds in swap,
-    /// which its resume brings back; before a report shows its memory in
-    /// swap, at all it held and had yet to use as it paused.
+    /// which its resume brings back.
     fn weighed_work(&self) -> OneShotWork {
         match &self.work {
             OneShotWork::Measured(measured) if self.paused => OneShotWork::Measured(Measured {
-                expected: self.paused_cost.unwrap_or_else(|| {
-                    (measured.expected.saturating_sub(self.using)).max(self.swapped)
-                }),
+                expected: (measured.expected.saturating_sub(self.using)).max(self.swapped),
                 ..measured.clone()
             }),
             work => work.clone(),
@@ -189,7 +187,7 @@ pub struct RunningMeasured {
     pub expected: u64,
     /// Whether higher-ranked work paused it.
     pub paused: bool,
-    /// Whether it paused and no report has shown its memory in swap yet.
+    /// Whether it paused and its wrapper has yet to report the reclaim.
     pub reclaiming: bool,
 }
 
@@ -474,7 +472,8 @@ impl AgentQueue {
             .unwrap()
             .runs
             .iter()
-            .filter(|(_, run)| run.waits() || run.paused)
+            // A paused command resumes only once its reclaim reported.
+            .filter(|(_, run)| run.waits() || (run.paused && run.paused_cost.is_none()))
             .map(|(number, run)| WaitingOneShot {
                 id: oneshot_id(*number),
                 repository: run.repository.clone(),
@@ -808,9 +807,15 @@ impl OneShotAdmission<'_> {
         if let Some(run) = oneshots.runs.get_mut(&self.number) {
             run.using = memory;
             run.swapped = swapped;
-            if swapped > 0 {
-                run.paused_cost = None;
-            }
+        }
+    }
+
+    /// Record that the paused run's memory went to swap, so its pause
+    /// freed what it could.
+    pub fn reclaimed(&self) {
+        let mut oneshots = self.queue.oneshots.lock().unwrap();
+        if let Some(run) = oneshots.runs.get_mut(&self.number).filter(|run| run.paused) {
+            run.paused_cost = None;
         }
     }
 

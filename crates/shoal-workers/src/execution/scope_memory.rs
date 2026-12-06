@@ -162,7 +162,9 @@ impl Reclaim {
             let mut read = reading.lock().expect("scope reads do not panic");
             read.pause(None, pausing);
             pausing.stop_instead(self.reason);
+            return;
         }
+        pausing.reclaimed();
     }
 }
 

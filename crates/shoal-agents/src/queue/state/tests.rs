@@ -37,14 +37,12 @@ fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
 
     assert!(queue.pause_measured(&id, "higher-ranked work"));
     assert!(!queue.pause_measured(&id, "higher-ranked work"), "once");
-    // Until a report shows its memory in swap, it resumes only for all it
-    // gave up.
-    let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
-    let OneShotWork::Measured(measured) = waiting.work else {
-        panic!("a command waits as one");
-    };
-    assert_eq!(measured.expected, 8 * GIB);
+    // Until its wrapper reports the reclaim, it waits for no resume, even
+    // where swap it held before shows.
     admission.using(GIB, 5 * GIB);
+    assert!(queue.waiting_oneshots().is_empty());
+    assert!(queue.running_measured()[0].reclaiming);
+    admission.reclaimed();
     let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
     assert_eq!(waiting.id, id);
     let OneShotWork::Measured(measured) = waiting.work else {

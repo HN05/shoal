@@ -60,6 +60,8 @@ struct Shared {
     using: watch::Sender<u64>,
     /// What the paused command holds in swap, which `using` leaves out.
     swapped: watch::Sender<u64>,
+    /// How many of the command's pauses pushed its memory to swap.
+    reclaims: watch::Sender<u64>,
     /// Why protection stopped the command, once it did.
     stopped: watch::Sender<Option<String>>,
     /// Why higher-ranked work paused the command, while it is paused.
@@ -127,11 +129,13 @@ impl Admission {
         }
         let (using, using_now) = watch::channel(0);
         let (swapped, swapped_now) = watch::channel(0);
+        let (reclaims, reclaimed) = watch::channel(0);
         let (stopped, _) = watch::channel(None);
         let (ended, end) = oneshot::channel();
         let shared = Arc::new(Shared {
             using,
             swapped,
+            reclaims,
             stopped,
             paused: watch::channel(None).0,
             was_paused: AtomicBool::new(false),
@@ -152,6 +156,7 @@ impl Admission {
         let reads = Reads {
             using: using_now,
             swapped: swapped_now,
+            reclaimed,
             registered,
         };
         let holder = tokio::spawn(holding.hold(link, reads, end));
@@ -189,6 +194,7 @@ impl Admission {
         Pausing {
             paused,
             swapped: self.0.swapped.clone(),
+            reclaims: self.0.reclaims.clone(),
             stopped: self.0.stopped.clone(),
             stops: false,
         }
@@ -253,6 +259,7 @@ pub(super) fn stop_reason(
 pub(super) struct Pausing {
     paused: watch::Receiver<Option<String>>,
     swapped: watch::Sender<u64>,
+    reclaims: watch::Sender<u64>,
     stopped: watch::Sender<Option<String>>,
     /// Whether every pause stops the command instead.
     stops: bool,
@@ -289,13 +296,20 @@ impl Pausing {
     pub(super) fn swapped(&self, bytes: u64) {
         self.swapped.send_replace(bytes);
     }
+
+    /// Report that a pause pushed the command's memory to swap.
+    pub(super) fn reclaimed(&self) {
+        self.reclaims.send_modify(|reclaims| *reclaims += 1);
+    }
 }
 
 /// What a run's holder reports to the daemon as it changes: what the run
-/// holds and swapped out, and the execution it registered.
+/// holds and swapped out, each reclaim of a pause, and the execution it
+/// registered.
 struct Reads {
     using: watch::Receiver<u64>,
     swapped: watch::Receiver<u64>,
+    reclaimed: watch::Receiver<u64>,
     registered: watch::Receiver<Option<ExecutionId>>,
 }
 
@@ -437,6 +451,10 @@ impl Holding {
                         let swapped = *reads.swapped.borrow_and_update();
                         let _ = link.report(RunReport::Using { memory, swapped }).await;
                     }
+                }
+                Ok(()) = reads.reclaimed.changed() => {
+                    reads.reclaimed.borrow_and_update();
+                    let _ = link.report(RunReport::Reclaimed).await;
                 }
                 Ok(()) = reads.registered.changed() => {
                     let execution = reads.registered.borrow_and_update().clone();
