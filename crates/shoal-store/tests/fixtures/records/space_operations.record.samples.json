@@ -64,7 +64,14 @@
     "execution": "e1",
     "hook_failure": "the hook failed",
     "mode": "worker",
-    "preparation": "op-0"
+    "preparation": "op-0",
+    "restart": {
+      "execution": "e1",
+      "origin": {
+        "host": "tmux",
+        "place": "%1"
+      }
+    }
   },
   {
     "chat": {
@@ -117,7 +124,16 @@
         "place": "block:1"
       }
     },
-    "held": true
+    "held": true,
+    "leaving": {
+      "agent": "claude",
+      "execution": "e3",
+      "origin": {
+        "host": "tmux",
+        "place": "%1"
+      },
+      "session": "s1"
+    }
   },
   {
     "carrying": {
@@ -138,6 +154,10 @@
       "mode": "chat",
       "narrowing": {},
       "origin": null
+    },
+    "leaving": {
+      "agent": "codex",
+      "execution": "e4"
     }
   },
   {
@@ -162,6 +182,18 @@
       "narrowing": {
         "merge": "propose"
       }
+    }
+  },
+  {
+    "execution": "e6",
+    "restart": {
+      "execution": "e9"
+    },
+    "taking": {
+      "agent": "codex",
+      "mode": "worker",
+      "model": {},
+      "narrowing": {}
     }
   },
   {

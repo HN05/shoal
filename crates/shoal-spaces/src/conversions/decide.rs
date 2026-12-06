@@ -1,8 +1,9 @@
 //! The decisions of a conversion: pure functions of where it stands, its
 //! record and an event, which return its next state, its record's change
 //! and the step that follows.
-use super::pending::{Pending, ToAgent, ToChat, ToWorkspace};
+use super::pending::{Pending, Restart, ToAgent, ToChat, ToWorkspace};
 use super::steps::{HandoffState, Step, ToWorkspaceState};
+use crate::spaces::sessions::Leaving;
 
 /// What happens to a conversion: a step's result, or a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +31,12 @@ pub enum Event<'a> {
     /// The workspace went back to preparing, as a retried creation or
     /// setup takes it.
     PreparationRetried,
+    /// The hand-off into a chat read the agent whose work carries on there.
+    Leaving(Option<&'a Leaving>),
+    /// The agent was handed over to the new place, and restarts there as
+    /// `0` says, or else stays as the stop that handed it over left it. A
+    /// conversion into a chat restarts as its record says.
+    HandedOver(Option<&'a Restart>),
 }
 
 /// What a decision changes, and the step the shell carries out after the
@@ -59,6 +66,9 @@ pub enum Effect {
     /// Remove the new workspace's worktree and give the chat back, once
     /// its preparation is over.
     GiveChatBack,
+    /// Restart the agent in the new place as [`follows`] decides, then
+    /// forget the conversion.
+    Restart,
 }
 
 impl Decision {
@@ -84,6 +94,13 @@ impl Decision {
             ..Self::stay()
         }
     }
+
+    fn finish() -> Self {
+        Self {
+            next: Next::Finish,
+            ..Self::stay()
+        }
+    }
 }
 
 /// How `event` changes the conversion that stands at `step` and carries
@@ -103,7 +120,9 @@ pub fn decide(step: &Step, pending: &Pending, event: &Event<'_>) -> Decision {
 /// exists, a cancel lets the conversion go on, and the workspace waits for
 /// its setup, or for the repair of a setup a cancel cut off.
 fn to_workspace(state: ToWorkspaceState, to: &ToWorkspace, event: &Event<'_>) -> Decision {
-    use ToWorkspaceState::{Creating, HandingOver, Prepared, Preparing, Repairing, Undoing};
+    use ToWorkspaceState::{
+        Creating, HandingOver, Prepared, Preparing, Repairing, Restarting, Undoing,
+    };
     let moved = |state| Step::ToWorkspace(state);
     match (state, event) {
         (Creating, Event::PreparationStarted(operation)) => Decision {
@@ -149,6 +168,15 @@ fn to_workspace(state: ToWorkspaceState, to: &ToWorkspace, event: &Event<'_>) ->
         (Creating | Preparing | Prepared | HandingOver | Repairing, Event::Proceed) => {
             Decision::to(moved(HandingOver), Some(Effect::HandOver))
         }
+        (HandingOver, Event::HandedOver(Some(restart))) => Decision {
+            record: Some(Pending::Workspace(ToWorkspace {
+                restart: Some(Box::new((*restart).clone())),
+                ..to.clone()
+            })),
+            ..Decision::to(moved(Restarting), Some(Effect::Restart))
+        },
+        (HandingOver, Event::HandedOver(None)) => Decision::finish(),
+        (Restarting, Event::Proceed) => Decision::to(moved(Restarting), Some(Effect::Restart)),
         (_, Event::Held) => Decision::recording(Pending::Workspace(ToWorkspace {
             held: true,
             ..to.clone()
@@ -183,26 +211,60 @@ pub fn give_back(step: Option<Step>, others: Vec<String>) -> GiveBack {
 }
 
 /// Its point of no return is the hand-off: until then, nothing has
-/// changed, and a cancel only forgets it.
+/// changed, and a cancel only forgets it. The chat restarts its agent even
+/// when a stop held it, since its restart keeps the session that carries
+/// on, which the removal's commit could not.
 fn to_chat(state: HandoffState, to: &ToChat, event: &Event<'_>) -> Decision {
-    let held = || {
-        Pending::Chat(ToChat {
-            held: true,
-            ..to.clone()
-        })
-    };
-    after_turn(state, event, held, Step::ToChat)
+    let moved = Step::ToChat;
+    match (state, event) {
+        (HandoffState::HandingOff, Event::Leaving(leaving)) => {
+            Decision::recording(Pending::Chat(ToChat {
+                leaving: leaving.cloned().map(Box::new),
+                ..to.clone()
+            }))
+        }
+        (HandoffState::HandingOff, Event::HandedOver(_)) => {
+            Decision::to(moved(HandoffState::Restarting), Some(Effect::Restart))
+        }
+        _ => {
+            let held = || {
+                Pending::Chat(ToChat {
+                    held: true,
+                    ..to.clone()
+                })
+            };
+            after_turn(state, event, held, moved)
+        }
+    }
 }
 
-/// As [`to_chat`].
+/// As [`to_chat`]. The switch of a stopped agent hands its work over
+/// from where it waits.
 fn to_agent(state: HandoffState, to: &ToAgent, event: &Event<'_>) -> Decision {
-    let held = || {
-        Pending::Agent(ToAgent {
-            held: true,
-            ..to.clone()
-        })
-    };
-    after_turn(state, event, held, Step::ToAgent)
+    let moved = Step::ToAgent;
+    match (state, event) {
+        (HandoffState::Waiting | HandoffState::HandingOff, Event::HandedOver(Some(restart))) => {
+            Decision {
+                record: Some(Pending::Agent(ToAgent {
+                    restart: Some(Box::new((*restart).clone())),
+                    ..to.clone()
+                })),
+                ..Decision::to(moved(HandoffState::Restarting), Some(Effect::Restart))
+            }
+        }
+        (HandoffState::Waiting | HandoffState::HandingOff, Event::HandedOver(None)) => {
+            Decision::finish()
+        }
+        _ => {
+            let held = || {
+                Pending::Agent(ToAgent {
+                    held: true,
+                    ..to.clone()
+                })
+            };
+            after_turn(state, event, held, moved)
+        }
+    }
 }
 
 /// A conversion that acts once the agent's turn ends: `held` gives its
@@ -215,14 +277,49 @@ fn after_turn(
 ) -> Decision {
     match (state, event) {
         (_, Event::Held) => Decision::recording(held()),
+        (HandoffState::Restarting, Event::Proceed) => {
+            Decision::to(moved(HandoffState::Restarting), Some(Effect::Restart))
+        }
         (_, Event::Proceed) => {
             Decision::to(moved(HandoffState::HandingOff), Some(Effect::HandOver))
         }
-        (HandoffState::Waiting, Event::Cancel) => Decision {
-            next: Next::Finish,
-            ..Decision::stay()
-        },
+        (HandoffState::Waiting, Event::Cancel) => Decision::finish(),
         _ => Decision::stay(),
+    }
+}
+
+/// What the restart of a handed-over agent does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Follows {
+    /// Restart it in the new place, a chat saving first the session that
+    /// carries on.
+    Restart,
+    /// A chat saves the session that carries on, which stays stopped for
+    /// `shoal resume`, as the stop that held it asked.
+    KeepStopped,
+    /// The new workspace's post-setup hook failed: tell the user, who
+    /// resumes the agent once it is repaired.
+    TellHookFailure,
+    /// A restore of the space's agent waits in the queue or runs, as a
+    /// restart that a crash cut off before its end left it.
+    Restarted,
+}
+
+/// What the restart of the agent `pending` hands over does, while the
+/// space's agent is `present`: queued to start, or running.
+pub fn follows(pending: &Pending, present: bool) -> Follows {
+    if present {
+        return Follows::Restarted;
+    }
+    match pending {
+        Pending::Workspace(ToWorkspace {
+            hook_failure: Some(_),
+            ..
+        }) => Follows::TellHookFailure,
+        Pending::Workspace(ToWorkspace { held: true, .. })
+        | Pending::Chat(ToChat { held: true, .. })
+        | Pending::Agent(ToAgent { held: true, .. }) => Follows::KeepStopped,
+        _ => Follows::Restart,
     }
 }
 

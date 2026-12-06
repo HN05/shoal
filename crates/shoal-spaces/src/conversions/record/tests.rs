@@ -109,7 +109,7 @@ async fn ending_a_conversion_into_the_chat_wakes_the_waits_for_its_agent() {
             let root = std::path::Path::new("/root");
             let chat = shoal_protocol::test_support::chat("c", None, "chat", root);
             seeds::chat(tx, &chat)?;
-            super::relocated_chat(tx, &"c".into(), None)
+            super::relocated_chat(tx, &"c".into(), None, None)
         })
         .await
         .unwrap();

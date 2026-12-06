@@ -269,12 +269,16 @@ async fn idle_cleanup_keeps_a_child_while_its_chat_becomes_a_workspace() {
         kept(&manager, &child).await,
         Some(CleanupReason::ParentAgentRunning)
     );
-    // The hand-over stops it before the workspace's own agent starts.
+    // The hand-over stops it before the workspace's own agent starts, and
+    // the end of its restart there forgets the conversion.
     manager.agents.end_executions(&*manager, &chat.id).await;
     let id = chat.id.clone();
     (manager.store)
         .write(move |tx| {
-            crate::daemon::conversions::record::relocated_chat(tx, &id, None).map(drop)
+            drop(crate::daemon::conversions::record::relocated_chat(
+                tx, &id, None, None,
+            )?);
+            crate::daemon::conversions::pending::forget(tx, &id)
         })
         .await
         .unwrap();

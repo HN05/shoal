@@ -517,6 +517,7 @@ async fn no_agent_starts_in_a_workspace_that_becomes_a_chat() {
             chat: Box::new(chat),
             held: true,
             carrying: Default::default(),
+            leaving: None,
         });
     let id = workspace.id.clone();
     (manager.store)

@@ -20,7 +20,7 @@ use shoal_protocol::transcripts::{ReportedSession, SpaceSessions};
 
 /// Its tool, the session it reported last, the execution it ran as and
 /// where it ran.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Leaving {
     pub agent: Agent,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -425,6 +425,7 @@ async fn record_chat_conversion(
             chat: Box::new(chat),
             held: false,
             carrying: Default::default(),
+            leaving: None,
         }),
     );
     (manager.store)

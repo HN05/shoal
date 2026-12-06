@@ -21,6 +21,7 @@ use crate::{
     agent::Agent,
     config::{modes::ModeName, permissions::PermissionsConfig},
     sessions::Origin,
+    spaces::sessions::Leaving,
     state::SpaceOperationKind,
 };
 use shoal_daemon_base::signals::Wake;
@@ -58,6 +59,9 @@ pub struct ToWorkspace {
     pub held: bool,
     #[serde(default, skip_serializing_if = "Carrying::is_default")]
     pub carrying: Carrying,
+    /// Recorded by the hand-over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<Box<Restart>>,
 }
 
 /// The agent's details outlive its execution, as when the agent exits
@@ -71,6 +75,11 @@ pub struct ToChat {
     pub held: bool,
     #[serde(default, skip_serializing_if = "Carrying::is_default")]
     pub carrying: Carrying,
+    /// The agent whose work carries on in the chat, which the hand-off
+    /// records before the removal forgets the executions that report its
+    /// session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leaving: Option<Box<Leaving>>,
 }
 
 /// Runs once the turn of the agent `execution` runs ends. A stop that keeps
@@ -82,6 +91,19 @@ pub struct ToAgent {
     pub taking: Box<Taking>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
+    /// Recorded by the hand-off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<Box<Restart>>,
+}
+
+/// How the agent restarts once it was handed over: as the execution the
+/// session it continues, or the agent tool that takes over, is saved
+/// under, where it ran.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Restart {
+    pub execution: ExecutionId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 
 impl Pending {
@@ -335,7 +357,19 @@ pub fn hold(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     change(tx, id, &Event::Held).map(drop)
 }
 
-/// Runs once its agent started in the new place, or it failed for good.
+/// The agent was handed over to the new place: `restart` says how it
+/// restarts there, and none that it stays as the stop that handed it over
+/// left it. A conversion into a chat restarts as its record says.
+pub fn handed_over(tx: &Write<'_>, id: &SpaceId, restart: Option<&Restart>) -> Result<()> {
+    change(tx, id, &Event::HandedOver(restart)).map(drop)
+}
+
+/// The agent whose work carries on in the chat a workspace becomes.
+pub fn record_leaving(tx: &Write<'_>, id: &SpaceId, leaving: Option<&Leaving>) -> Result<()> {
+    change(tx, id, &Event::Leaving(leaving)).map(drop)
+}
+
+/// Runs once its agent restarted in the new place, or it failed for good.
 pub fn forget(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     if let Some(conversion) = conversion(db, id)? {
         operations::finish::<SpaceOperations>(db, conversion.id)?;
@@ -364,6 +398,7 @@ pub fn record_chat_conversion(
         chat: Box::new(chat),
         held: false,
         carrying,
+        leaving: None,
     });
     record(tx, id, &pending)?;
     Ok(waits_for_turn())
@@ -383,6 +418,7 @@ pub fn record_agent_switch(
         execution,
         taking: Box::new(taking),
         held: false,
+        restart: None,
     });
     record(tx, id, &pending)?;
     Ok(waits_for_turn())
@@ -399,6 +435,7 @@ pub fn record_stopped_switch(
         execution,
         taking: Box::new(taking),
         held: false,
+        restart: None,
     });
     record(tx, id, &pending).map(drop)
 }

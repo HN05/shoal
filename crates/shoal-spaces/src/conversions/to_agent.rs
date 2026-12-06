@@ -160,7 +160,11 @@ impl Spaces {
         // An attach follows the agent across the switch until its restore
         // runs.
         let _moving = self.relocating.mark(&id);
-        let switched = (self.switch_after_turn(daemon, &id, &execution, taking, false)).await;
+        let switched = async {
+            (self.switch_after_turn(daemon, &id, &execution, taking)).await?;
+            self.restart_handed_over(daemon, &id).await
+        }
+        .await;
         if switched.is_err() {
             let space = id.clone();
             (self.store)

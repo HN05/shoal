@@ -25,6 +25,9 @@ shoal_states::states! {
         /// the workspace over, and the agent moves once the workspace is
         /// repaired. The conversion no longer turns back.
         Repairing => "repairing",
+        /// The agent was handed over, and restarts in the workspace unless
+        /// its post-setup hook failed, which the user then hears of.
+        Restarting => "restarting",
     }
 }
 
@@ -37,6 +40,9 @@ shoal_states::states! {
         /// The space's work goes to the new place or agent tool, from which
         /// the conversion no longer turns back.
         HandingOff => "handing_off",
+        /// The work went over, and the agent restarts in the new place or
+        /// agent tool unless a stop held it.
+        Restarting => "restarting",
     }
 }
 
@@ -50,6 +56,7 @@ shoal_store::lifecycle! {
         Prepared => HandingOver;
         Undoing => Repairing;
         Repairing => HandingOver;
+        HandingOver => Restarting;
     }
 }
 
@@ -58,14 +65,17 @@ shoal_store::lifecycle! {
     pub ToChatSteps(HandoffState) in space_operations.state by id: OperationId
     where kind = SpaceOperationKind::ToChat {
         Waiting => HandingOff;
+        HandingOff => Restarting;
     }
 }
 
 shoal_store::lifecycle! {
-    /// A switch of a space's work to another agent tool.
+    /// A switch of a space's work to another agent tool. The switch of a
+    /// stopped agent hands the work over from its first step.
     pub ToAgentSteps(HandoffState) in space_operations.state by id: OperationId
     where kind = SpaceOperationKind::ToAgent {
-        Waiting => HandingOff;
+        Waiting => HandingOff, Restarting;
+        HandingOff => Restarting;
     }
 }
 
@@ -85,6 +95,16 @@ impl Step {
             Pending::Chat(_) => Self::ToChat(HandoffState::Waiting),
             Pending::Agent(_) => Self::ToAgent(HandoffState::Waiting),
         }
+    }
+
+    /// Whether the agent was handed over, and only its restart remains.
+    pub fn restarts(self) -> bool {
+        matches!(
+            self,
+            Self::ToWorkspace(ToWorkspaceState::Restarting)
+                | Self::ToChat(HandoffState::Restarting)
+                | Self::ToAgent(HandoffState::Restarting)
+        )
     }
 }
 

@@ -405,6 +405,7 @@ async fn nothing_builds_on_a_workspace_that_becomes_a_chat() {
             chat: Box::new(chat),
             held: false,
             carrying: Default::default(),
+            leaving: None,
         }),
     );
     (manager.store)
@@ -492,6 +493,7 @@ async fn only_a_conversion_that_restarts_its_agent_moves_it() {
         chat: Box::new(chat),
         held: false,
         carrying: Default::default(),
+        leaving: None,
     });
     let space = id.clone();
     (manager.store)
@@ -544,4 +546,38 @@ async fn converting_a_chat_refuses_it_as_no_workspace() {
         Some(crate::refusal::Reason::NotFound),
         "{refused:#}"
     );
+}
+
+#[tokio::test]
+async fn the_agent_a_conversion_restarts_is_admitted_before_the_conversion_ends() {
+    use crate::conversions::pending;
+    let manager = Fixture::new().await;
+    let repo = registered(manager.root.path(), &manager).await;
+    let workspace = manager
+        .create_workspace(&repo.id, "fix-login".into(), None, None, None)
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+    let (id, switch) = (workspace.id.clone(), pending::tests::to_agent());
+    (manager.store)
+        .write(move |tx| pending::record(tx, &id, &pending::Pending::Agent(switch)).map(drop))
+        .await
+        .unwrap();
+    let waiting = (manager.spaces.ensure_takes_agents(&selector).await).unwrap_err();
+    assert!(
+        format!("{waiting:#}").contains("goes over to"),
+        "{waiting:#}"
+    );
+
+    let id = workspace.id.clone();
+    let restart = pending::Restart {
+        execution: ExecutionId::generate(),
+        origin: None,
+    };
+    (manager.store)
+        .write(move |tx| pending::handed_over(tx, &id, Some(&restart)))
+        .await
+        .unwrap();
+
+    manager.spaces.ensure_takes_agents(&selector).await.unwrap();
 }

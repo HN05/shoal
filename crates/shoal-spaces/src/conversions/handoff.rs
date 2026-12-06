@@ -19,6 +19,8 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transcripts::HandedOverSession;
 
+use super::pending::Restart;
+
 mod brief;
 mod copies;
 
@@ -40,16 +42,16 @@ pub struct Taking {
 
 impl Spaces {
     /// The recorded conversion keeps any agent from starting there
-    /// meanwhile. Copies the agents' sessions into the attached files, saves
-    /// `taking` in place of `leaving`, if any, and forgets the conversion,
-    /// then starts `taking` unless `held` keeps it for `shoal resume`.
+    /// meanwhile. Copies the agents' sessions into the attached files and
+    /// saves `taking` in place of `leaving`, if any. The conversion then
+    /// records how `taking` restarts, or ends when a stop held it for
+    /// `shoal resume`.
     pub async fn hand_off(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         leaving: Option<Leaving>,
         taking: Taking,
-        held: bool,
     ) -> Result<()> {
         let selector = SpaceSelector::id(id);
         let listed = self
@@ -57,20 +59,11 @@ impl Spaces {
             .await?;
         let origin = leaving.as_ref().and_then(|leaving| leaving.origin.clone());
         let execution = (self.save_taking(daemon, id, leaving, taking, &listed)).await?;
+        let restart = Restart { execution, origin };
         let space = id.to_owned();
         (self.store)
-            .write(move |tx| super::pending::forget(tx, &space))
-            .await?;
-        if held {
-            return Ok(());
-        }
-        let env =
-            crate::terminal::detached_start_environment(origin.as_ref(), self.config.inherited());
-        (daemon
-            .queue()
-            .start_stopped_restore(&selector, &execution, env)
-            .await)
-            .map(drop)
+            .write(move |tx| super::pending::handed_over(tx, &space, Some(&restart)))
+            .await
     }
 
     /// `taking` is told what the space is and where the sessions `listed`

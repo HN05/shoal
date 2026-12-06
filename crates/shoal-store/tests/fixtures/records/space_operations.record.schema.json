@@ -11,6 +11,9 @@
     "Agent": {
       "type": "string"
     },
+    "AgentSessionId": {
+      "type": "string"
+    },
     "Allowed": {
       "enum": [
         "deny",
@@ -233,6 +236,41 @@
       "required": [
         "record",
         "cause"
+      ],
+      "type": "object"
+    },
+    "Leaving": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "execution": {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentSessionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "agent",
+        "execution"
       ],
       "type": "object"
     },
@@ -679,6 +717,27 @@
       ],
       "type": "string"
     },
+    "Restart": {
+      "properties": {
+        "execution": {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "execution"
+      ],
+      "type": "object"
+    },
     "ScopeToken": {
       "type": "string"
     },
@@ -828,6 +887,16 @@
         "held": {
           "type": "boolean"
         },
+        "restart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Restart"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "taking": {
           "$ref": "#/$defs/Taking"
         }
@@ -848,6 +917,16 @@
         },
         "held": {
           "type": "boolean"
+        },
+        "leaving": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Leaving"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -882,6 +961,16 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "restart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Restart"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       },

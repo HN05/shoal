@@ -1025,6 +1025,18 @@ agent restarts in the terminal place it ran in, as [An agent that continues in
 its place](terminals.md#an-agent-that-continues-in-its-place) says, so a user
 attached there stays attached.
 
+The restart is a step of its own. The transaction that hands the agent over
+records it, with how the agent restarts, so a daemon restart before the
+agent's restore is queued leaves the step for the next relocation pass. Only
+the restart's end forgets the conversion. A workspace becoming a chat records
+the leaving agent before its removal forgets the executions that report its
+session, and its restart saves the fork from that record. The restart starts
+nothing while a restore of the space's agent waits in the queue or runs, so a
+repeated step starts no second agent. The agent queue admits the restarted
+agent before the conversion ends. A restart that a stop held, or whose
+workspace's post-setup hook failed, leaves the agent stopped, and the user
+hears of the failed hook.
+
 ### Handing work to another tool
 
 `shoal convert` also hands a space's work to another agent tool, so work goes

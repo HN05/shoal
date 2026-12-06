@@ -1,8 +1,11 @@
 use super::*;
 use crate::conversions::pending::tests::{to_agent, to_chat, to_workspace};
+use shoal_ids::execution_ids::ExecutionId;
 
 use HandoffState::{HandingOff, Waiting};
-use ToWorkspaceState::{Creating, HandingOver, Prepared, Preparing, Repairing, Undoing};
+use ToWorkspaceState::{
+    Creating, HandingOver, Prepared, Preparing, Repairing, Restarting, Undoing,
+};
 
 fn workspace(preparation: Option<&str>) -> Pending {
     Pending::Workspace(ToWorkspace {
@@ -219,9 +222,188 @@ fn a_stop_holds_a_workspace_s_conversion_in_any_step() {
         HandingOver,
         Undoing,
         Repairing,
+        Restarting,
     ] {
         let decision = decide(&Step::ToWorkspace(state), &workspace(None), &Event::Held);
         assert_eq!(decision.next, Next::Stay);
         assert!(changed_workspace(&decision).held, "{state:?}");
     }
+}
+
+fn restart() -> Restart {
+    Restart {
+        execution: ExecutionId::generate(),
+        origin: None,
+    }
+}
+
+fn held_workspace(hook_failure: Option<&str>) -> Pending {
+    Pending::Workspace(ToWorkspace {
+        held: true,
+        hook_failure: hook_failure.map(str::to_owned),
+        ..to_workspace()
+    })
+}
+
+#[test]
+fn a_hand_over_records_the_restart_that_follows() {
+    let restart = restart();
+    let handed_over = Event::HandedOver(Some(&restart));
+    let decision = decide(
+        &Step::ToWorkspace(HandingOver),
+        &workspace(None),
+        &handed_over,
+    );
+    assert_eq!(decision.next, Next::Move(Step::ToWorkspace(Restarting)));
+    assert_eq!(decision.effect, Some(Effect::Restart));
+    assert_eq!(
+        changed_workspace(&decision).restart,
+        Some(Box::new(restart))
+    );
+}
+
+#[test]
+fn a_hand_over_a_stop_keeps_stopped_ends_the_conversion() {
+    let restart = restart();
+    let kept = decide(
+        &Step::ToWorkspace(HandingOver),
+        &workspace(None),
+        &Event::HandedOver(None),
+    );
+    assert_eq!(kept.next, Next::Finish);
+    let held = decide(
+        &Step::ToWorkspace(HandingOver),
+        &held_workspace(None),
+        &Event::HandedOver(Some(&restart)),
+    );
+    assert_eq!(held.next, Next::Finish);
+}
+
+#[test]
+fn a_held_hand_over_whose_hook_failed_goes_on_to_tell_the_user() {
+    let restart = restart();
+    let decision = decide(
+        &Step::ToWorkspace(HandingOver),
+        &held_workspace(Some("hook exited 1")),
+        &Event::HandedOver(Some(&restart)),
+    );
+    assert_eq!(decision.next, Next::Move(Step::ToWorkspace(Restarting)));
+}
+
+#[test]
+fn a_chat_restarts_after_its_hand_off_even_when_a_stop_held_it() {
+    let held = Pending::Chat(ToChat {
+        held: true,
+        ..to_chat()
+    });
+    for pending in [Pending::Chat(to_chat()), held] {
+        let decision = decide(
+            &Step::ToChat(HandingOff),
+            &pending,
+            &Event::HandedOver(None),
+        );
+        assert_eq!(
+            decision.next,
+            Next::Move(Step::ToChat(HandoffState::Restarting))
+        );
+        assert_eq!(decision.effect, Some(Effect::Restart));
+    }
+}
+
+#[test]
+fn a_hand_off_into_a_chat_records_the_agent_that_carries_on() {
+    let leaving = crate::spaces::sessions::Leaving {
+        agent: "claude".into(),
+        session: None,
+        execution: ExecutionId::generate(),
+        origin: None,
+    };
+    let decision = decide(
+        &Step::ToChat(HandingOff),
+        &Pending::Chat(to_chat()),
+        &Event::Leaving(Some(&leaving)),
+    );
+    assert_eq!(decision.next, Next::Stay);
+    match decision.record {
+        Some(Pending::Chat(to)) => assert_eq!(to.leaving, Some(Box::new(leaving))),
+        other => panic!("expected a changed chat record: {other:?}"),
+    }
+}
+
+#[test]
+fn a_switch_records_the_new_tool_s_restart_unless_a_stop_held_it() {
+    let restart = restart();
+    let handed_over = Event::HandedOver(Some(&restart));
+    for state in [Waiting, HandingOff] {
+        let decision = decide(
+            &Step::ToAgent(state),
+            &Pending::Agent(to_agent()),
+            &handed_over,
+        );
+        assert_eq!(
+            decision.next,
+            Next::Move(Step::ToAgent(HandoffState::Restarting))
+        );
+        match decision.record {
+            Some(Pending::Agent(to)) => assert_eq!(to.restart, Some(Box::new(restart.clone()))),
+            other => panic!("expected a changed switch record: {other:?}"),
+        }
+    }
+    let held = Pending::Agent(ToAgent {
+        held: true,
+        ..to_agent()
+    });
+    let decision = decide(&Step::ToAgent(HandingOff), &held, &handed_over);
+    assert_eq!(decision.next, Next::Finish);
+}
+
+#[test]
+fn a_due_restart_repeats_itself_and_never_hands_over_again() {
+    let conversions = [
+        (Step::ToWorkspace(Restarting), workspace(None)),
+        (
+            Step::ToChat(HandoffState::Restarting),
+            Pending::Chat(to_chat()),
+        ),
+        (
+            Step::ToAgent(HandoffState::Restarting),
+            Pending::Agent(to_agent()),
+        ),
+    ];
+    for (step, pending) in conversions {
+        let decision = decide(&step, &pending, &Event::Proceed);
+        assert_eq!(decision.next, Next::Move(step), "{step:?}");
+        assert_eq!(decision.effect, Some(Effect::Restart), "{step:?}");
+        let cancel = decide(&step, &pending, &Event::Cancel);
+        assert_eq!(cancel.next, Next::Stay, "{step:?}");
+    }
+}
+
+#[test]
+fn a_restore_that_waits_or_runs_already_starts_nothing_more() {
+    for pending in [
+        workspace(None),
+        held_workspace(Some("hook exited 1")),
+        Pending::Chat(to_chat()),
+        Pending::Agent(to_agent()),
+    ] {
+        assert_eq!(follows(&pending, true), Follows::Restarted, "{pending:?}");
+    }
+}
+
+#[test]
+fn a_restart_tells_of_a_failed_hook_or_keeps_a_held_agent_stopped() {
+    assert_eq!(follows(&workspace(None), false), Follows::Restart);
+    let failed = held_workspace(Some("hook exited 1"));
+    assert_eq!(follows(&failed, false), Follows::TellHookFailure);
+    assert_eq!(follows(&held_workspace(None), false), Follows::KeepStopped);
+    let held_chat = Pending::Chat(ToChat {
+        held: true,
+        ..to_chat()
+    });
+    assert_eq!(follows(&held_chat, false), Follows::KeepStopped);
+    assert_eq!(
+        follows(&Pending::Agent(to_agent()), false),
+        Follows::Restart
+    );
 }

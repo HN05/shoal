@@ -110,12 +110,18 @@ impl Spaces {
     /// Refuses while the space converts: a workspace that becomes a chat,
     /// whose agent carries on there; a chat that became it, whose agent's
     /// turn end, which another agent's reports would hide, moves it there;
-    /// or a space whose work goes over to another agent tool. The caller
-    /// claims the space's agent admission.
+    /// or a space whose work goes over to another agent tool. Takes the
+    /// agent a conversion restarts once it was handed over, whose restore
+    /// may start before the conversion ends. The caller claims the space's
+    /// agent admission.
     pub async fn ensure_takes_agents(&self, selector: &SpaceSelector) -> Result<()> {
         let space = self.space(selector).await?;
         let id = space.id.clone();
-        let pending = self.store.read(move |db| super::pending(db, &id)).await?;
+        let conversion = (self.store)
+            .read(move |db| super::pending::conversion(db, &id))
+            .await?;
+        let pending = (conversion.filter(|conversion| !conversion.step.restarts()))
+            .map(|conversion| conversion.pending);
         let name = &space.name;
         match pending {
             Some(super::Pending::Chat(_)) => bail!(

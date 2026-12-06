@@ -15,7 +15,7 @@ use crate::follow_ups::{FollowUp, FollowUps};
 use crate::model::EventCause;
 use crate::spaces::done::rows::StoredCompletion;
 
-use super::pending::{ConvertedChat, forget};
+use super::pending::{ConvertedChat, Restart, forget, handed_over};
 use crate::{
     config::{modes::ModeName, permissions::PermissionsConfig},
     {
@@ -95,20 +95,22 @@ pub fn replace_chat(
     Ok((row, execution))
 }
 
-/// The agent restarted under a scope of its own, so the chat's `token`
+/// The agent restarts under a scope of its own, so the chat's `token`
 /// goes. So do the tokens the chat issued, as a workspace's exported
 /// environments go with its worktree when it becomes a chat. The
-/// conversion's end changes the space's agent.
+/// conversion moves on to the agent's restart as `restart` says, which
+/// changes the space's agent.
 pub fn relocated_chat(
     tx: &Write<'_>,
     id: &SpaceId,
     token: Option<&ScopeToken>,
+    restart: Option<&Restart>,
 ) -> Result<FollowUps> {
     if let Some(token) = token {
         tokens::revoke_agent(tx, id, token)?;
     }
     tokens::revoke_issued(tx, id)?;
-    forget(tx, id)?;
+    handed_over(tx, id, restart)?;
     Ok(FollowUps::wake(Wake::Agents))
 }
 
@@ -134,10 +136,11 @@ pub fn restore_chat(
     Ok(FollowUps::wake(Wake::Agents).and(reads_ended))
 }
 
-/// The chat restores in its repository's checkout. The workspace's threads,
-/// unread messages and action requests become the chat's, and what only a
-/// workspace has goes with its row. The requests the workspace decided
-/// pass on to new deciders, since a stopped chat decides none.
+/// The chat's agent restarts in its repository's checkout, as the
+/// conversion's next step. The workspace's threads, unread messages and
+/// action requests become the chat's, and what only a workspace has goes
+/// with its row. The requests the workspace decided pass on to new
+/// deciders, since a stopped chat decides none.
 pub fn replace_workspace(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -156,7 +159,7 @@ pub fn replace_workspace(
     forget_completion(tx, id)?;
     let reads_ended = forget_worktree(tx, id)?;
     spaces::convert(tx, id, None, &chat.mode, &chat.narrowing)?;
-    forget(tx, id)?;
+    handed_over(tx, id, None)?;
     Ok(FollowUps::call(FollowUp::PassOnReleased(released)).and(reads_ended))
 }
 

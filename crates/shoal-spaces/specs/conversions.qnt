@@ -9,11 +9,20 @@
 // (`conversions::steps`, `conversions::decide`).
 module conversionSteps {
   // Where a chat's conversion into a workspace stands (`ToWorkspaceState`).
-  type WorkspaceStep = Creating | Preparing | Prepared | HandingOver | Undoing | Repairing
+  // `RestartingThere` is its `Restarting`, named apart from the
+  // `HandoffStep` of that name.
+  type WorkspaceStep =
+    | Creating
+    | Preparing
+    | Prepared
+    | HandingOver
+    | Undoing
+    | Repairing
+    | RestartingThere
 
   // Where a conversion that waits for the agent's turn stands
   // (`HandoffState`).
-  type HandoffStep = Waiting | HandingOff
+  type HandoffStep = Waiting | HandingOff | Restarting
 
   // The space's conversion, by its kind; `NoConversion` stands for none.
   type Step =
@@ -21,6 +30,11 @@ module conversionSteps {
     | ToWorkspace(WorkspaceStep)
     | ToChat(HandoffStep)
     | ToAgent(HandoffStep)
+
+  // Whether the agent was handed over and only its restart remains
+  // (`Step::restarts`).
+  pure def restarting(s: Step): bool =
+    s == ToWorkspace(RestartingThere) or s == ToChat(Restarting) or s == ToAgent(Restarting)
 
   // What the conversion's record holds that its decisions read
   // (`Pending`): the preparation its agent waits for, 0 for none, whether
@@ -43,21 +57,28 @@ module conversionSteps {
     | Cancel
     | UndoFailed
     | PreparationRetried
+    // The agent was handed over; true when its restart follows, false when
+    // the stop that handed it over keeps it as it is.
+    | HandedOver(bool)
 
   // Where the decision takes the conversion (`Next`): `MoveTo` records a
   // step, even the one it stands at, and `Finish` ends the conversion.
   type Next = Stay | MoveTo(Step) | Finish
 
   // The step that follows the decision (`Effect`).
-  type Effect = NoEffect | HandOver | GiveChatBack
+  type Effect = NoEffect | HandOver | GiveChatBack | Restart
 
   type Decision = { next: Next, pending: Pending, effect: Effect }
 
   pure def stays(p: Pending): Decision = { next: Stay, pending: p, effect: NoEffect }
 
+  pure def finishes(p: Pending): Decision = { next: Finish, pending: p, effect: NoEffect }
+
   // A chat's conversion into a workspace (`to_workspace`): a worktree that
   // failed gives the chat back, and from then on a failed undo or a retry
   // makes it wait for the workspace's repair. A stop holds it in any step.
+  // Once the agent was handed over, its restart follows, which tells the
+  // user of a failed hook, unless a stop held it.
   pure def toWorkspace(w: WorkspaceStep, p: Pending, e: Event): Decision = {
     pure def moved(target: WorkspaceStep, effect: Effect): Decision =
       { next: MoveTo(ToWorkspace(target)), pending: p, effect: effect }
@@ -76,7 +97,14 @@ module conversionSteps {
           }
         else stays(p)
       | WorktreeFailed => if (w == Creating) moved(Undoing, GiveChatBack) else stays(p)
-      | Proceed => if (w == Undoing) moved(Undoing, GiveChatBack) else moved(HandingOver, HandOver)
+      | Proceed =>
+        if (w == Undoing) moved(Undoing, GiveChatBack)
+        else if (w == RestartingThere) moved(RestartingThere, Restart)
+        else moved(HandingOver, HandOver)
+      | HandedOver(restarts) =>
+        if (w != HandingOver) stays(p)
+        else if (restarts and (not(p.held) or p.hookFailed)) moved(RestartingThere, Restart)
+        else finishes(p)
       | UndoFailed => if (w == Undoing) moved(Repairing, NoEffect) else stays(p)
       | PreparationRetried => if (w == Undoing) moved(Repairing, NoEffect) else stays(p)
       | Held => { next: Stay, pending: { ...p, held: true }, effect: NoEffect }
@@ -85,12 +113,24 @@ module conversionSteps {
   }
 
   // A conversion that acts once the agent's turn ends (`after_turn`):
-  // `moved` gives its step at `h`.
-  pure def afterTurn(h: HandoffStep, p: Pending, e: Event, moved: HandoffStep => Step): Decision =
+  // `moved` gives its step at `h`. Once the work went over, the agent's
+  // restart follows unless a stop held it; `keeps` says whether the restart
+  // follows anyway, as a chat's does, which saves the session that carries
+  // on (`to_chat`, `to_agent`).
+  pure def afterTurn(
+    h: HandoffStep, p: Pending, e: Event, moved: HandoffStep => Step, keeps: bool
+  ): Decision =
     match e {
       | Held => { next: Stay, pending: { ...p, held: true }, effect: NoEffect }
-      | Proceed => { next: MoveTo(moved(HandingOff)), pending: p, effect: HandOver }
-      | Cancel => if (h == Waiting) { next: Finish, pending: p, effect: NoEffect } else stays(p)
+      | Proceed =>
+        if (h == Restarting) { next: MoveTo(moved(Restarting)), pending: p, effect: Restart }
+        else { next: MoveTo(moved(HandingOff)), pending: p, effect: HandOver }
+      | Cancel => if (h == Waiting) finishes(p) else stays(p)
+      | HandedOver(restarts) =>
+        if (h == Restarting) stays(p)
+        else if (keeps or (restarts and not(p.held)))
+          { next: MoveTo(moved(Restarting)), pending: p, effect: Restart }
+        else finishes(p)
       | _ => stays(p)
     }
 
@@ -98,8 +138,8 @@ module conversionSteps {
   pure def decide(s: Step, p: Pending, e: Event): Decision = match s {
     | NoConversion => stays(p)
     | ToWorkspace(w) => toWorkspace(w, p, e)
-    | ToChat(h) => afterTurn(h, p, e, x => ToChat(x))
-    | ToAgent(h) => afterTurn(h, p, e, x => ToAgent(x))
+    | ToChat(h) => afterTurn(h, p, e, x => ToChat(x), true)
+    | ToAgent(h) => afterTurn(h, p, e, x => ToAgent(x), false)
   }
 
   // The step a decision leaves the conversion at (`pending::apply`).
@@ -154,10 +194,10 @@ module conversions {
   // conversion's step or a move's worker, which exclude each other.
   type Holder = Free | ConversionStep | MoveWorker
 
-  // What a hand-over to the workspace does once the conversion is
-  // forgotten: restart the agent there (`restore_workspace`), tell the user
-  // of the failed hook (`stop_after_failed_hook`), or leave the agent as
-  // the stop that handed it over, or held it, keeps it (`keep_held_agent`).
+  // What follows a hand-over to the workspace: restart the agent there
+  // (`restart_in_workspace`), tell the user of the failed hook
+  // (`tell_failed_hook`), or leave the agent as the stop that handed it
+  // over, or held it, keeps it (`Follows`).
   type After = RestartAgent | TellHook | KeepStopped
 
   // What runs under the conversions' hand-overs, which one task holds at a
@@ -172,6 +212,8 @@ module conversions {
     | HandOverTask(After)
     | HandOffTask(bool)
     | SwitchTask(bool)
+    // The agent's restart ran, and the conversion is forgotten next.
+    | Forgetting
 
   pure def handsOver(t: Task): bool = match t { | HandOverTask(_) => true | _ => false }
   pure def handsOff(t: Task): bool = match t { | HandOffTask(_) => true | _ => false }
@@ -402,10 +444,10 @@ module conversions {
     s.preparing != s.pending.preparation and s.ending.operation != s.pending.preparation,
   }
 
-  // The step that is due, if any (`step_due`, `hand_over_due`): giving the
-  // chat back at once, or a hand-over once the agent's turn ended and a new
-  // workspace is ready.
-  def due: Effect = match s.step {
+  // The step that is due, if any (`step_due`, `hand_over_due`): the
+  // agent's restart or giving the chat back at once, or a hand-over once
+  // the agent's turn ended and a new workspace is ready.
+  def due: Effect = if (restarting(s.step)) Restart else match s.step {
     | NoConversion => NoEffect
     | ToWorkspace(w) =>
       if (w == Undoing) GiveChatBack
@@ -442,8 +484,7 @@ module conversions {
   }
 
   // A step that fails before the conversion is forgotten is logged and
-  // tried again by a later pass (`relocate_to_workspace`,
-  // `stop_after_failed_hook`).
+  // tried again by a later pass (`relocate_to_workspace`).
   action handOverFailsBeforeItsEnd = all {
     s.task != NoTask,
     s.task != Creation and s.task != Undo,
@@ -471,27 +512,41 @@ module conversions {
     },
   }
 
-  // The conversion is forgotten with the scope the agent carried there
-  // (`relocated_chat`).
-  action handOverForgets = all {
+  // The conversion records the agent's restart once it was handed over,
+  // or else ends there with its step, the agent staying as the stop that
+  // held it keeps it (`pending::handed_over`).
+  def recordsRestart(restarts: bool): State = {
+    val recorded = decided(HandedOver(restarts))
+    if (recorded.step != NoConversion) recorded
+    else { ...recorded,
+      task: NoTask, claim: Free,
+      userStopped: s.userStopped or s.agent == Stopped,
+      why: if (s.agent == Stopped) UserStop else s.why,
+    }
+  }
+
+  // The scope the agent carried there goes, and the conversion records the
+  // agent's restart, unless a stop keeps it as it is (`hand_over`,
+  // `relocated_chat`).
+  action handOverRecordsRestart = all {
     s.claim == ConversionStep,
     s.step == ToWorkspace(HandingOver),
     handsOver(s.task),
     handedOver,
-    s' = { ...s, step: NoConversion, pending: NO_PENDING },
+    s' = recordsRestart(afterOf(s.task) != KeepStopped),
   }
 
-  // The agent restarts in the worktree, or the user hears why it does not
-  // (`restore_workspace`, `stop_after_failed_hook`,
-  // `report_failed_relocation`).
+  // The agent restarts in the worktree, unless a restore of it waits or
+  // runs already, or the user hears why it does not
+  // (`restart_handed_over`, `report_failed_relocation`).
   action handOverEnds(restartFails: bool): bool = all {
     s.claim == ConversionStep,
-    s.step == NoConversion,
+    s.step == ToWorkspace(RestartingThere),
     handsOver(s.task),
     val after = afterOf(s.task)
     s' = { ...s,
-      task: NoTask, claim: Free,
-      userStopped: s.userStopped or after == KeepStopped,
+      task: Forgetting,
+      userStopped: s.userStopped or (after == KeepStopped and s.agent == Stopped),
       agent: if (after == RestartAgent and not(restartFails) and s.agent == Stopped) Queued else s.agent,
       why: if (s.agent != Stopped) s.why
         else if (after == TellHook) HookFailed
@@ -534,28 +589,27 @@ module conversions {
     },
   }
 
-  // The chat replaces the workspace's record, which forgets the
-  // conversion (`commit_conversion`, `replace_workspace`). The agent's
-  // restore runs in the checkout from then on.
+  // The chat replaces the workspace's record, which records the agent's
+  // restart (`commit_conversion`, `replace_workspace`). The agent's restore
+  // runs in the checkout from then on.
   action handOffCommits = all {
     s.claim == ConversionStep,
     s.step == ToChat(HandingOff),
     handsOff(s.task),
     P::isRemoving(s.presence),
-    s' = { ...s,
-      kind: Chat, presence: P::Ready, step: NoConversion, pending: NO_PENDING, place: Checkout,
-    },
+    s' = { ...decided(HandedOver(true)), kind: Chat, presence: P::Ready, place: Checkout },
   }
 
   // The agent's session is kept for the checkout, and the agent restarts
-  // there unless a stop held it (`relocate_to_chat`).
+  // there unless a stop held it or a restore of it waits or runs already
+  // (`restart_in_chat`).
   action handOffEnds = all {
     s.claim == ConversionStep,
-    s.step == NoConversion,
+    s.step == ToChat(Restarting),
     handsOff(s.task),
     val restarts = not(heldBy(s.task)) and s.agent == Stopped
     s' = { ...s,
-      task: NoTask, claim: Free, forked: true, place: Checkout,
+      task: Forgetting, forked: true, place: Checkout,
       agent: if (restarts) Queued else s.agent,
       why: if (restarts) NotStopped else s.why,
     },
@@ -603,27 +657,37 @@ module conversions {
     },
   }
 
-  // The conversion is forgotten (`hand_off`).
-  action switchForgets = all {
+  // The conversion records the new tool's start, or ends when a stop held
+  // it (`hand_off`).
+  action switchRecordsRestart = all {
     s.claim == ConversionStep,
     s.step == ToAgent(HandingOff),
     switches(s.task),
     s.forked,
     not(agentRuns),
-    s' = { ...s, step: NoConversion, pending: NO_PENDING },
+    s' = recordsRestart(true),
   }
 
-  // The new tool starts unless a stop held it (`hand_off`).
+  // The new tool starts unless a stop held it or a restore of it waits or
+  // runs already (`restart_handed_over`).
   action switchEnds = all {
     s.claim == ConversionStep,
-    s.step == NoConversion,
+    s.step == ToAgent(Restarting),
     switches(s.task),
     val restarts = not(heldBy(s.task)) and s.agent == Stopped
     s' = { ...s,
-      task: NoTask, claim: Free,
+      task: Forgetting,
       agent: if (restarts) Queued else s.agent,
       why: if (restarts) NotStopped else s.why,
     },
+  }
+
+  // Once the agent's restart ran, the conversion is forgotten
+  // (`restart_handed_over`).
+  action restartForgets = all {
+    s.claim == ConversionStep,
+    s.task == Forgetting,
+    s' = { ...s, step: NoConversion, pending: NO_PENDING, task: NoTask, claim: Free },
   }
 
   // ---- What arrives between the steps
@@ -663,11 +727,12 @@ module conversions {
     s' = { ...s, agent: Queued, why: NotStopped, userStopped: false },
   }
 
-  // The agent queue admits an agent only while its space converts nothing
-  // and can run it (`admit_agent`, `ensure_takes_agents`).
+  // The agent queue admits an agent only while its space converts nothing,
+  // or only the agent's restart remains, and the space can run it
+  // (`admit_agent`, `ensure_takes_agents`).
   action agentAdmitted = all {
     s.agent == Queued,
-    s.step == NoConversion,
+    s.step == NoConversion or restarting(s.step),
     not(s.moving),
     s.kind == Chat or s.presence == P::Ready,
     s' = { ...s, agent: Working, forked: false },
@@ -777,7 +842,7 @@ module conversions {
       relocationBegins,
       handOverFailsBeforeItsEnd,
       handOverStopsAgent,
-      handOverForgets,
+      handOverRecordsRestart,
       handOverEnds(a),
       convertsToChat,
       handOffRemovesWorktree,
@@ -786,8 +851,9 @@ module conversions {
       handOffFails,
       convertsToAgent,
       switchSavesTool,
-      switchForgets,
+      switchRecordsRestart,
       switchEnds,
+      restartForgets,
       userStops,
       userResumes,
       agentAdmitted,
@@ -811,7 +877,7 @@ module conversions {
 
   val aConversionMatchesTheKind = match s.step {
     | ToWorkspace(_) => s.kind == Workspace
-    | ToChat(_) => s.kind == Workspace
+    | ToChat(h) => if (h == Restarting) s.kind == Chat else s.kind == Workspace
     | _ => true
   }
 
@@ -821,16 +887,15 @@ module conversions {
     s.kind == Workspace and not(s.worktree) and P::isLive(s.presence) and not(s.creating)
       implies (s.presence == P::Failed or P::isPreparing(s.presence) or P::isRemoving(s.presence))
 
-  // Once its conversion is over, the space's one agent runs where the
+  // Once its agent was handed over, the space's one agent runs where the
   // space now is.
   val theAgentRunsWhereTheSpaceIs =
-    agentRuns and s.step == NoConversion implies ((s.place == Worktree) == (s.kind == Workspace))
+    agentRuns and (s.step == NoConversion or restarting(s.step))
+      implies ((s.place == Worktree) == (s.kind == Workspace))
 
   // A conversion leaves no agent stopped on its own: once it is over, an
   // agent it stopped has restarted or is queued to, unless a stop held it
-  // or the user heard why it did not. It waits for #4833 to join the
-  // invariants: each hand-over forgets the conversion before it queues the
-  // restart, which a daemon restart between them never queues.
+  // or the user heard why it did not.
   val aConversionStrandsNoAgent =
     s.step == NoConversion and s.task == NoTask and s.agent == Stopped
       implies s.why != ConversionStop
@@ -843,10 +908,11 @@ module conversions {
     aConversionMatchesTheKind,
     aWorkspaceWithoutWorktreeWaitsForRepair,
     theAgentRunsWhereTheSpaceIs,
+    aConversionStrandsNoAgent,
     aUserStopStands,
   }
 
-  // ---- Scenarios: each race docs/design/spaces.md names, and #4833
+  // ---- Scenarios: each race docs/design/spaces.md names
 
   // The way to a chat's conversion that made its worktree.
   action prepared = init
@@ -863,8 +929,9 @@ module conversions {
       .expect(s.step == ToWorkspace(Prepared))
       .then(relocationBegins)
       .then(handOverStopsAgent)
-      .then(handOverForgets)
+      .then(handOverRecordsRestart)
       .then(handOverEnds(false))
+      .then(restartForgets)
       .then(agentAdmitted)
       .expect(s.kind == Workspace and s.agent == Working and s.place == Worktree and s.forked == false)
 
@@ -938,8 +1005,9 @@ module conversions {
       .then(preparationEndKept)
       .then(relocationBegins)
       .then(handOverStopsAgent)
-      .then(handOverForgets)
+      .then(handOverRecordsRestart)
       .then(handOverEnds(false))
+      .then(restartForgets)
       .expect(s.agent == Stopped and s.why == HookFailed and s.place == Worktree)
 
   // A stop hands the agent over in whatever step it finds, even before
@@ -950,8 +1018,7 @@ module conversions {
       .then(creationMakesWorktree)
       .then(userStops)
       .then(handOverStopsAgent)
-      .then(handOverForgets)
-      .then(handOverEnds(false))
+      .then(handOverRecordsRestart)
       .expect(s.step == NoConversion and s.agent == Stopped and s.place == Worktree
         and s.why == UserStop and s.forked)
 
@@ -965,6 +1032,7 @@ module conversions {
       .then(handOffRemovesWorktree)
       .then(handOffCommits)
       .then(handOffEnds)
+      .then(restartForgets)
       .then(agentAdmitted)
       .expect(s.kind == Chat and not(s.worktree) and s.agent == Working and s.place == Checkout)
 
@@ -980,6 +1048,7 @@ module conversions {
       .then(handOffRemovesWorktree)
       .then(handOffCommits)
       .then(handOffEnds)
+      .then(restartForgets)
       .expect(s.kind == Chat and s.agent == Stopped and s.why == UserStop)
 
   // A workspace whose agent's turn ended, which becomes a chat while a
@@ -1019,21 +1088,40 @@ module conversions {
       .then(relocationBegins)
       .expect(s.task == HandOverTask(KeepStopped))
       .then(handOverStopsAgent)
-      .then(handOverForgets)
-      .then(handOverEnds(false))
+      .then(handOverRecordsRestart)
       .expect(s.step == NoConversion and s.agent == Stopped and s.userStopped and s.place == Worktree)
 
-  // #4833: a daemon restart once the switch forgot the conversion, before
-  // it queued the new tool's start, leaves the agent stopped, and nobody
-  // hears of it.
-  run aRestartAfterTheHandOffStrandsTheAgentTest =
-    init
-      .then(convertsToAgent)
-      .then(turnEnds)
-      .then(relocationBegins)
-      .then(switchSavesTool)
-      .then(switchForgets)
+  // The way to a switch that saved the new tool and recorded its start.
+  action switchRecorded = init
+    .then(convertsToAgent)
+    .then(turnEnds)
+    .then(relocationBegins)
+    .then(switchSavesTool)
+    .then(switchRecordsRestart)
+
+  // A daemon restart once the switch recorded the new tool's start, before
+  // it queued it, leaves the conversion at its restart, and the relocation
+  // pass starts the new tool.
+  run aRestartRepeatsTheAgentsRestartTest =
+    switchRecorded
       .then(daemonRestarts)
-      .expect(s.step == NoConversion and s.agent == Stopped and s.why == ConversionStop
-        and not(aConversionStrandsNoAgent))
+      .expect(s.step == ToAgent(Restarting) and s.agent == Stopped and s.why == ConversionStop)
+      .then(relocationBegins)
+      .then(switchEnds)
+      .then(restartForgets)
+      .expect(s.step == NoConversion and s.agent == Queued and s.why == NotStopped)
+
+  // A daemon restart once the switch queued the new tool's start, before it
+  // forgot the conversion, starts no second agent: the relocation pass only
+  // forgets it.
+  run aRepeatedRestartStartsNoSecondAgentTest =
+    switchRecorded
+      .then(switchEnds)
+      .then(daemonRestarts)
+      .then(agentAdmitted)
+      .expect(s.step == ToAgent(Restarting) and s.agent == Working)
+      .then(relocationBegins)
+      .then(switchEnds)
+      .then(restartForgets)
+      .expect(s.step == NoConversion and s.agent == Working)
 }

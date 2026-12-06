@@ -45,6 +45,7 @@ pub(crate) fn samples() -> Vec<Pending> {
                     "integrated": true, "results": [{"id": 3, "name": "report.md"}],
                     "summary": "found it"}, "error": "cleanup failed", "cause": "manual"}},
             "execution": "e1", "preparation": "op-0", "hook_failure": "the hook failed",
+            "restart": {"execution": "e1", "origin": {"host": "tmux", "place": "%1"}},
             "carrying": {"model": {"model": "opus", "effort": "high"},
                 "taking": {"agent": "codex", "mode": "worker", "model": {"model": "gpt"},
                     "narrowing": some, "note": "Carry on"}},
@@ -59,14 +60,19 @@ pub(crate) fn samples() -> Vec<Pending> {
                     "nested": {"host": "zmx", "place": "chat-1", "nested": {"host": "herdr"}}},
                 "mode": "chat", "narrowing": more},
             "held": true, "carrying": {"model": {"effort": "low"}},
+            "leaving": {"agent": "claude", "session": "s1", "execution": "e3",
+                "origin": {"host": "tmux", "place": "%1"}},
         }),
         json!({"chat": {"agent": "claude", "execution": "e4", "origin": null, "mode": "chat",
             "narrowing": {}}, "carrying": {"taking": {"agent": "claude", "mode": "chat",
-                "model": {}, "narrowing": rest}}}),
+                "model": {}, "narrowing": rest}},
+            "leaving": {"agent": "codex", "execution": "e4"}}),
         json!({"execution": "e5", "taking": {"agent": "codex", "mode": "worker",
             "model": {"model": "gpt", "effort": "low"}, "narrowing": {}}, "held": true}),
         json!({"execution": "e6", "taking": {"agent": "codex", "mode": "worker",
             "model": {}, "narrowing": {"merge": "propose"}}}),
+        json!({"execution": "e6", "taking": {"agent": "codex", "mode": "worker",
+            "model": {}, "narrowing": {}}, "restart": {"execution": "e9"}}),
     ];
     let hosts = ["tmux", "terminal", "zellij"];
     samples.extend(hosts.iter().map(|host| {
@@ -106,6 +112,7 @@ pub(crate) fn to_workspace() -> ToWorkspace {
         hook_failure: None,
         held: false,
         carrying: Carrying::default(),
+        restart: None,
     }
 }
 
@@ -120,6 +127,7 @@ pub(crate) fn to_chat() -> ToChat {
         }),
         held: false,
         carrying: Carrying::default(),
+        leaving: None,
     }
 }
 
@@ -134,6 +142,7 @@ pub(crate) fn to_agent() -> ToAgent {
             note: Some("carry on".into()),
         }),
         held: false,
+        restart: None,
     }
 }
 
@@ -351,4 +360,85 @@ async fn a_switch_of_a_running_agent_wakes_the_relocation() {
         .await
         .unwrap();
     assert_eq!(follow_ups, FollowUps::wake(Wake::Agents));
+}
+
+fn restart() -> Restart {
+    Restart {
+        execution: ExecutionId::generate(),
+        origin: None,
+    }
+}
+
+#[tokio::test]
+async fn a_hand_over_records_the_agent_s_restart_until_its_end_forgets_it() {
+    let manager = Fixture::new().await;
+    let restart = restart();
+    let recorded = restart.clone();
+    let read = stored_in(
+        &manager.store,
+        "w",
+        Pending::Workspace(to_workspace()),
+        move |tx, id| {
+            change(tx, id, &Event::Proceed)?;
+            handed_over(tx, id, Some(&recorded))
+        },
+    )
+    .await;
+    assert_eq!(read.step, Step::ToWorkspace(ToWorkspaceState::Restarting));
+    let Pending::Workspace(to) = read.pending else {
+        panic!("expected the workspace's conversion: {:?}", read.pending);
+    };
+    assert_eq!(to.restart, Some(Box::new(restart)));
+    let left = (manager.store)
+        .write(|tx| {
+            let id = SpaceId::from("w");
+            forget(tx, &id)?;
+            conversion(tx, &id)
+        })
+        .await
+        .unwrap();
+    assert!(left.is_none(), "{left:?}");
+}
+
+#[tokio::test]
+async fn a_stopped_switch_records_the_new_tool_s_restart_from_where_it_waits() {
+    let restart = restart();
+    let recorded = restart.clone();
+    let read = stored(Pending::Agent(to_agent()), move |tx, id| {
+        handed_over(tx, id, Some(&recorded))
+    })
+    .await;
+    assert_eq!(
+        read.step,
+        Step::ToAgent(super::super::steps::HandoffState::Restarting)
+    );
+    let Pending::Agent(to) = read.pending else {
+        panic!("expected the switch: {:?}", read.pending);
+    };
+    assert_eq!(to.restart, Some(Box::new(restart)));
+}
+
+#[tokio::test]
+async fn a_hand_off_into_a_chat_keeps_the_leaving_agent_for_its_restart() {
+    let leaving = crate::spaces::sessions::Leaving {
+        agent: "claude".into(),
+        session: Some("session-1".into()),
+        execution: ExecutionId::generate(),
+        origin: None,
+    };
+    let recorded = leaving.clone();
+    let read = stored(Pending::Chat(to_chat()), move |tx, id| {
+        change(tx, id, &Event::Proceed)?;
+        record_leaving(tx, id, Some(&recorded))?;
+        handed_over(tx, id, None)
+    })
+    .await;
+    assert_eq!(
+        read.step,
+        Step::ToChat(super::super::steps::HandoffState::Restarting)
+    );
+    let Pending::Chat(to) = read.pending else {
+        panic!("expected the chat's conversion: {:?}", read.pending);
+    };
+    assert_eq!(to.leaving, Some(Box::new(leaving)));
 }
