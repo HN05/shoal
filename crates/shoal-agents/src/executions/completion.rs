@@ -38,6 +38,9 @@ impl Agents {
         }
     }
 
+    /// Record the end of execution `id` of `kind`, which exited with
+    /// `exit_code`, verified unless `issue` names what keeps its processes
+    /// from being proven stopped.
     pub async fn record_execution_completion(
         &self,
         id: &ExecutionId,
@@ -45,34 +48,29 @@ impl Agents {
         exit_code: Option<i32>,
         issue: Option<String>,
     ) -> Result<(Completed, FollowUps)> {
-        let complete = issue.is_none();
-        let record_id = id.to_owned();
-        let hosts: Vec<_> = self.session_hosts.iter().map(|host| host.name()).collect();
+        let end = self.execution_end(id, kind, exit_code, issue);
         let records = self.records.clone();
-        let (completed, follow_ups) = self
-            .store
-            .write(move |tx| {
-                if kind == ExecutionKind::Setup {
-                    record_setup_result(tx, &*records, &record_id, exit_code, issue.as_deref())?;
-                }
-                let (demo, released, agent_space) = if complete {
-                    let demo =
-                        crate::sessions::pending::record_demo(tx, &*records, &record_id, &hosts)?;
-                    let released = release_attended_decisions(tx, &*records, &record_id)?;
-                    (demo, released, record_agent_end(tx, &*records, &record_id)?)
-                } else {
-                    (None, None, None)
-                };
-                let follow_ups = record_execution_end(tx, &record_id, complete)?;
-                let completed = Completed {
-                    demo,
-                    released,
-                    agent_space,
-                };
-                Ok((completed, follow_ups))
-            })
-            .await?;
-        Ok((completed, follow_ups))
+        self.store
+            .write(move |tx| record_completion(tx, &*records, &end))
+            .await
+    }
+
+    /// The end of execution `id` of `kind`, which exited with `exit_code`,
+    /// for [`record_completion`] to record.
+    pub fn execution_end(
+        &self,
+        id: &ExecutionId,
+        kind: ExecutionKind,
+        exit_code: Option<i32>,
+        issue: Option<String>,
+    ) -> ExecutionEnd {
+        ExecutionEnd {
+            id: id.to_owned(),
+            kind,
+            exit_code,
+            issue,
+            hosts: self.session_hosts.iter().map(|host| host.name()).collect(),
+        }
     }
 
     /// Forget execution `id` of `kind`, whose wrapper never received its
@@ -122,6 +120,54 @@ impl Agents {
         daemon.viewers().end_viewer(id);
         Ok(demo)
     }
+}
+
+/// The end of an execution, as its completion records it.
+pub struct ExecutionEnd {
+    id: ExecutionId,
+    kind: ExecutionKind,
+    exit_code: Option<i32>,
+    /// What keeps its processes from being proven stopped, if anything does.
+    issue: Option<String>,
+    /// The session hosts whose demo sessions its demo may have opened.
+    hosts: Vec<shoal_core::sessions::HostName>,
+}
+
+/// Record `end`: a verified end forgets the execution, with the demo it ran
+/// and the requests its chat's user decided, and an unverified one keeps it
+/// as unknown. The turn its agent reported last goes into the recovery
+/// record its stop saved first.
+pub fn record_completion(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    end: &ExecutionEnd,
+) -> Result<(Completed, FollowUps)> {
+    let ExecutionEnd {
+        id,
+        kind,
+        exit_code,
+        issue,
+        hosts,
+    } = end;
+    let complete = issue.is_none();
+    let kept = crate::turn_state::keep_reported_turn(tx, id)?;
+    if *kind == ExecutionKind::Setup {
+        record_setup_result(tx, records, id, *exit_code, issue.as_deref())?;
+    }
+    let (demo, released, agent_space) = if complete {
+        let demo = crate::sessions::pending::record_demo(tx, records, id, hosts)?;
+        let released = release_attended_decisions(tx, records, id)?;
+        (demo, released, record_agent_end(tx, records, id)?)
+    } else {
+        (None, None, None)
+    };
+    let follow_ups = record_execution_end(tx, id, complete)?;
+    let completed = Completed {
+        demo,
+        released,
+        agent_space,
+    };
+    Ok((completed, kept.and(follow_ups)))
 }
 
 /// Persist setup readiness and its diagnostic only for the preparing workspace

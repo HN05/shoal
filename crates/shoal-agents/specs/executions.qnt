@@ -2,8 +2,9 @@
 // docs/design/agent-lifecycle.md (Execution phases) describes them. Each
 // action names the code it models in `crates/shoal-agents/src`: the
 // decisions of `executions/lifecycle/decide.rs`, which
-// `executions/lifecycle.rs` applies, and those of `executions/decide.rs`,
-// which the connection of `execution_connection.rs` applies.
+// `executions/lifecycle.rs` applies, and those of `executions/decide.rs` and
+// `executions/decide/exit.rs`, which the connection of
+// `execution_connection.rs` applies.
 module executions {
   // The execution's recorded phase (`ExecutionState`); gone once its record
   // is forgotten.
@@ -95,7 +96,8 @@ module executions {
     connectionStop' = connectionStop, stopReached' = stopReached,
   }
 
-  // `finish` stops the command's survivors, then scans for them.
+  // `exit::preparation`: the connection stops the command's survivors,
+  // then scans for them, recording each step before it starts.
   action stopSurvivors = all {
     phase == Finished,
     phase' = StoppingSurvivors,
@@ -110,9 +112,10 @@ module executions {
     connectionStop' = connectionStop, stopReached' = stopReached,
   }
 
-  // A verified end forgets the execution with its stop request and
-  // acknowledges the wrapper. The end is a stop when the connection knows
-  // of one (`finish`).
+  // `exit::exit`: a verified end forgets the execution with its stop
+  // request, in the transaction that records the agent's end, and the
+  // wrapper is acknowledged once it commits. The end is a stop when the
+  // connection knows of one.
   action complete = all {
     connected,
     phase == Verifying,
@@ -210,6 +213,36 @@ module executions {
       .then(verify)
       .then(complete)
       .expect(ended == Stopped and invariants)
+
+  // A restart in each completion step before the end is recorded: the
+  // reattached wrapper reports its exit again, and the new daemon takes the
+  // steps again.
+  run aRestartWhileFinishedRecordsTheEndAgainTest =
+    init
+      .then(requestStop)
+      .then(deliverStop)
+      .then(commandExits)
+      .then(reportExit)
+      .then(daemonRestarts)
+      .then(reattach)
+      .then(reportExit)
+      .then(stopSurvivors)
+      .then(verify)
+      .then(complete)
+      .expect(ended == Stopped and invariants)
+
+  run aRestartWhileStoppingSurvivorsRecordsTheEndAgainTest =
+    init
+      .then(commandExits)
+      .then(reportExit)
+      .then(stopSurvivors)
+      .then(daemonRestarts)
+      .then(reattach)
+      .then(reportExit)
+      .then(stopSurvivors)
+      .then(verify)
+      .then(complete)
+      .expect(ended == Exited and invariants)
 
   // A stop recorded before a restart that never reached the wrapper, whose
   // command exited on its own: the exit stays its own.

@@ -218,23 +218,7 @@ async fn read_records(agents: &Agents, id: &ExecutionId) -> Records {
         .await;
     let execution = id.clone();
     let recorded = (agents.store)
-        .read(move |db| {
-            use crate::saved_agents::rows;
-            let saved = rows::of_execution(db, &execution)?;
-            Ok(Records {
-                stop: crate::executions::stop_requests::get(db, &execution)?,
-                protection: crate::control::stops::get(db, &execution)?,
-                restart: (crate::restarts::record::under_way(db, &execution)?)
-                    .map(|under_way| under_way.state),
-                saved_stopped: saved.is_some_and(|(_, entry)| {
-                    matches!(
-                        entry.value,
-                        crate::execution::recovery::SavedValue::Stopped(_)
-                    )
-                }),
-                ..Records::default()
-            })
-        })
+        .read(move |db| super::records::recorded(db, &execution))
         .await;
     let recorded = recorded.unwrap_or_else(|error| {
         crate::log!("records of execution {id} unreadable: {error:#}");

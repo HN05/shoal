@@ -37,6 +37,11 @@ impl SpaceRecords for Recorded {
         Ok(())
     }
 
+    /// No space records a completion, as [`super::completions`] says.
+    fn space_done(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
+        Ok(false)
+    }
+
     fn record_space_mode(
         &self,
         _: &Write<'_>,

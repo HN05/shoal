@@ -436,44 +436,50 @@ pub fn record_gate(
 /// stop's cause in the daemon's; a failure is logged, never returned, as it
 /// must not fail the agent's lifecycle.
 pub async fn record_agent(store: &Store, id: &SpaceId, kind: EventKind, agent: AgentEvent) {
-    if kind == EventKind::AgentStopped {
-        let cause =
-            (agent.cause.as_ref()).map_or_else(|| "unknown".to_owned(), ToString::to_string);
-        log!("agent {} of {id} stopped: {cause}", agent.name);
-    }
     let space = id.clone();
     let recorded = store
-        .write(move |db| insert_agent(db, &space, kind, agent))
+        .write(move |db| append_agent(db, &space, kind, agent))
         .await;
     if let Err(error) = recorded {
         log!("agent event of {id} not recorded: {error:#}");
     }
 }
 
+/// Record an agent's start, stop or exit in the space `id`'s log, in the
+/// transaction that records what ended it, and a stop's cause in the
+/// daemon's.
+pub fn append_agent(
+    db: &Write<'_>,
+    id: &SpaceId,
+    kind: EventKind,
+    agent: AgentEvent,
+) -> Result<()> {
+    if kind == EventKind::AgentStopped {
+        let cause =
+            (agent.cause.as_ref()).map_or_else(|| "unknown".to_owned(), ToString::to_string);
+        log!("agent {} of {id} stopped: {cause}", agent.name);
+    }
+    insert_agent(db, id, kind, agent)
+}
+
 /// Record in the space `id`'s log that the restore of `agent` failed, with
-/// the wrapper's `error` when it reported one; a failure is logged, never
-/// returned, as it must not hold up the restore's retry.
-pub async fn record_restore_failed(
-    store: &Store,
+/// the wrapper's `error` when it reported one, in the transaction that
+/// records the restore's end.
+pub fn append_restore_failed(
+    db: &Write<'_>,
     id: &SpaceId,
     agent: AgentEvent,
-    error: Option<String>,
-) {
+    error: Option<&str>,
+) -> Result<()> {
     log!(
         "restore of agent {} of {id} failed: {}",
         agent.name,
-        error.as_deref().unwrap_or("no error reported")
+        error.unwrap_or("no error reported")
     );
-    let space = id.clone();
     let event = SpaceEvent::RestoreFailed {
         agent: Box::new(agent),
     };
-    let recorded = store
-        .write(move |db| journal::append_caused(db, &space, event, None, error.as_deref()))
-        .await;
-    if let Err(error) = recorded {
-        log!("restore failure of {id} not recorded: {error:#}");
-    }
+    journal::append_caused(db, id, event, None, error)
 }
 
 /// Record `details`, an event of Shoal itself, in Shoal's log; a failure

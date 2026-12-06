@@ -208,66 +208,44 @@ impl Agent {
     }
 }
 
-/// The end of an agent's execution `execution`, which protection stopped
-/// for `cause`, with why Shoal cancelled its automatic restore on its own,
-/// if it did.
-pub struct OverloadEnd<'a> {
-    pub execution: &'a ExecutionId,
-    pub cause: &'a EndCause,
-    pub restore_cancelled: Option<&'a EndCause>,
+/// Forget the reported session of `agent`, which ran as `execution` in the
+/// space `space`, first keeping it, with the `turn` it ended in, as one of
+/// the space's last sessions, for `shoal resume` to continue, as `session`
+/// says.
+pub fn end_agent_session(
+    tx: &shoal_store::Write<'_>,
+    (space, execution): (&SpaceId, &ExecutionId),
+    agent: &TrackedAgent,
+    session: crate::executions::decide::exit::Session,
+    turn: Option<AgentState>,
+) -> anyhow::Result<FollowUps> {
+    use crate::executions::decide::exit::Session;
+    use crate::saved_agents::{rows, sessions};
+    let mut follow_ups = FollowUps::default();
+    if session == Session::KeepLast {
+        let carried = sessions::continued(tx, execution)?;
+        let last = crate::execution::recovery::LastSession {
+            execution: execution.clone(),
+            agent: agent.name.normalized(),
+            session: carried.session,
+            moved: carried.moved,
+            copied: carried.copied,
+            converted: carried.converted,
+            handoff: carried.handoff,
+            origin: None,
+            stop: None,
+            turn,
+            model: agent.model.clone(),
+            mode: agent.mode.clone(),
+            narrowing: agent.narrowing,
+        };
+        follow_ups = rows::save_last_session(tx, space, last, crate::time::UnixTime::now())?;
+    }
+    sessions::forget(tx, execution)?;
+    Ok(follow_ups)
 }
 
 impl Agents {
-    /// Forget a finished agent's reported session, first keeping it, with
-    /// the `turn` it ended in, as one of the last sessions of the space
-    /// `space_id` when the agent `exited` on its own before the assignment
-    /// finished, for `shoal resume` to continue.
-    pub async fn end_agent_session(
-        &self,
-        daemon: &dyn Daemon,
-        space_id: &SpaceId,
-        agent: &TrackedAgent,
-        execution: &ExecutionId,
-        exited: bool,
-        turn: Option<AgentState>,
-    ) {
-        let kept = async {
-            // Its last session goes only with an unfinished assignment.
-            let keeps = exited && daemon.completions().completion(space_id).await?.is_none();
-            let (space, agent, execution) = (space_id.clone(), agent.clone(), execution.clone());
-            self.write_saved(move |tx| {
-                use crate::saved_agents::{rows, sessions};
-                let mut follow_ups = crate::follow_ups::FollowUps::default();
-                if keeps {
-                    let carried = sessions::continued(tx, &execution)?;
-                    let last = crate::execution::recovery::LastSession {
-                        execution: execution.clone(),
-                        agent: agent.name.normalized(),
-                        session: carried.session,
-                        moved: carried.moved,
-                        copied: carried.copied,
-                        converted: carried.converted,
-                        handoff: carried.handoff,
-                        origin: None,
-                        stop: None,
-                        turn,
-                        model: agent.model,
-                        mode: agent.mode,
-                        narrowing: agent.narrowing,
-                    };
-                    let at = crate::time::UnixTime::now();
-                    follow_ups = rows::save_last_session(tx, &space, last, at)?;
-                }
-                sessions::forget(tx, &execution)?;
-                Ok(((), follow_ups))
-            })
-            .await
-        };
-        if let Err(error) = kept.await {
-            log!("agent session of {execution} not kept: {error:#}");
-        }
-    }
-
     /// A new agent or a finished assignment replaces the last sessions.
     pub async fn forget_last_sessions(&self, workspace_id: &SpaceId) {
         let space = workspace_id.clone();

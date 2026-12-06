@@ -22,17 +22,15 @@ use tokio::{
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::execution_recovery;
 use crate::executions::ExecutionKind;
 use crate::executions::ReattachedExecution;
-use crate::executions::decide::{AskedStop, Connection, Ending};
+use crate::executions::decide::{AskedStop, Connection};
 use crate::model::{ExecutionPlan, Space};
 use crate::places::ExecutionPlace;
 use crate::process::identity::Identity;
 use crate::program_status::Reports;
 use crate::protocol;
 use crate::protocol::Body;
-use crate::protocol::Control;
 use crate::protocol::Encoding;
 use crate::protocol::Envelope;
 use crate::protocol::ErrorCode;
@@ -316,12 +314,6 @@ async fn serve(
         }
         Err(error) => (Err(error), false),
     };
-    // A restore ends when its wrapper finishes. One that lost its connection
-    // keeps its place: its wrapper reattaches, or once its execution ends
-    // the daemon starts its agent elsewhere.
-    if execution.agent.is_some() && result.is_ok() {
-        agents.remove_restore(&execution.id).await;
-    }
     let operation = match unattachable {
         Some(operation) => operation,
         None => match agents.gates.try_owned_operation() {
@@ -335,8 +327,8 @@ async fn serve(
             None => agents.gates.owned_operation().await,
         },
     };
-    let outcome = Outcome { result, stopped };
-    finish(agents, daemon, execution, controls, outcome, operation).await
+    let outcome = finish::Outcome { result, stopped };
+    finish::finish(agents, daemon, execution, controls, outcome, operation).await
 }
 
 /// What the relay reads and changes besides the execution.
@@ -407,171 +399,6 @@ async fn register_again(
     }
 }
 
-/// How a connection ended: the reported end or the connection's failure,
-/// and whether the end is a stop's.
-struct Outcome {
-    result: Result<Exit>,
-    stopped: bool,
-}
-
-/// Record completion, tell the user about agent exits, and acknowledge the
-/// wrapper.
-/// An agent whose restart continues in a new wrapper did not exit: that
-/// wrapper starts once this one is acknowledged.
-async fn finish(
-    agents: &Agents,
-    daemon: &dyn Daemon,
-    execution: Connected,
-    controls: Controls,
-    outcome: Outcome,
-    _operation: OwnedRwLockReadGuard<()>,
-) -> Result<()> {
-    let Outcome { result, stopped } = outcome;
-    let Connected {
-        id: execution_id,
-        kind,
-        space,
-        agent,
-        connection,
-        ..
-    } = execution;
-    let Ending {
-        started,
-        handoff_claimed,
-        stop_cause,
-        resuming,
-        restore_cancelled,
-        memory,
-    } = connection.ending;
-    let resuming = resuming.is_some();
-    let code = result.as_ref().ok().map(|exit| exit.code);
-    let memory = memory.last();
-    if let Some(memory) = memory {
-        daemon
-            .memory()
-            .record_scope_memory(&execution_id, memory)
-            .await;
-    }
-    let oom_kills = memory.map_or(0, |memory| memory.oom_kills);
-    let mut overload_cause = if agent.is_some() {
-        agents
-            .agent_overload(&execution_id)
-            .await
-            .map(|protection| protection.cause)
-    } else {
-        None
-    };
-    // A restart whose stop the agent never took saved a handoff for nothing.
-    let restarting = agent.is_some() && agents.restart_requested(&execution_id).await;
-    let renewed = agent.is_some() && agents.restart_continues_elsewhere(&execution_id).await;
-    // Its last session keeps the turn it ended in, which goes with its record.
-    let turn = match agent {
-        Some(_) => agents.reported_turn(&execution_id).await,
-        None => None,
-    };
-    // A demo's viewer that spawns from here on would outlive the final
-    // inventory, so its spawn waits, then finds the execution completing.
-    let spawning = daemon.viewers().viewer_spawn_lock(&execution_id);
-    let spawning = spawning.lock().await;
-    let reported = daemon.demos().reported_end(&execution_id, code).await;
-    // Setup instead fails on what it leaves running, and merge runs Git.
-    let cleared = if kind == ExecutionKind::Command && result.is_ok() {
-        let step = ExecutionState::StoppingSurvivors;
-        agents.record_completion_step(&execution_id, step).await;
-        agents.stop_exited_processes(daemon, &execution_id).await
-    } else {
-        None
-    };
-    // The record goes with the execution, so a start waiting on it learns
-    // from the daemon that its command never ran.
-    daemon.demos().demo_execution_ending(&execution_id).await;
-    (agents.record_completion_step(&execution_id, ExecutionState::Verifying)).await;
-    let complete = agents
-        .finish_execution_scanned(daemon, execution_id.clone(), kind, reported, cleared)
-        .await?;
-    drop(spawning);
-    daemon.viewers().end_viewer(&execution_id);
-    // A wrapper that finished before the agent it resumed started failed to
-    // restore it, so its record stays the agent's.
-    let failed_restore = result.as_ref().ok().filter(|_| resuming);
-    // Before the agent's session ends, since discarding the handoff forgets
-    // every row of the execution, the last session an exit saves too.
-    if (overload_cause.is_some() || restarting) && !handoff_claimed && complete {
-        execution_recovery::discard_handoff(agents, &execution_id).await;
-        overload_cause = None;
-    }
-    if let Some(agent) = &agent
-        && result.is_ok()
-    {
-        let exited = started && !stopped && failed_restore.is_none();
-        agents
-            .end_agent_session(daemon, &space.id, agent, &execution_id, exited, turn)
-            .await;
-    }
-    // A restore of the agent here that never started leaves its record
-    // claimed for it.
-    if failed_restore.is_some() {
-        execution_recovery::release_restore(agents, &execution_id).await;
-    }
-    let requeued = if let Some(agent) = &agent
-        && let Some(exit) = failed_restore
-    {
-        restore_failed(agents, daemon, &space, agent, &execution_id, exit).await
-    } else {
-        false
-    };
-    if let Some(agent) = agent.as_ref().filter(|_| !requeued && !renewed) {
-        // A stop's event records no exit code; its alert still reads the
-        // reported one.
-        let (kind, event_code) = match stopped {
-            true => (EventKind::AgentStopped, None),
-            false => (EventKind::AgentExited, code),
-        };
-        let ended = AgentEvent {
-            oom_kills,
-            cause: stop_cause.filter(|_| stopped),
-            ..agent_event(agent, &execution_id, event_code)
-        };
-        shoal_daemon_base::events::record_agent(&agents.store, &space.id, kind, ended).await;
-        agents
-            .notify_agent_exit(
-                daemon,
-                &space,
-                &agent.name,
-                code,
-                complete,
-                overload_cause
-                    .as_ref()
-                    .map(|cause| crate::control::OverloadEnd {
-                        execution: &execution_id,
-                        cause,
-                        restore_cancelled: restore_cancelled.as_ref(),
-                    }),
-                oom_kills,
-            )
-            .await;
-    }
-    let acknowledged = if result.is_ok() {
-        controls.send(&Control::Finished { complete }).await
-    } else {
-        Ok(())
-    };
-    if renewed {
-        let finished = result.is_ok() && complete;
-        agents
-            .restart_in_new_wrapper(daemon, &space, &execution_id, finished)
-            .await;
-    }
-    // A bounded hook can outlast the wrapper's acknowledgement deadline.
-    if let Some(agent) = agent.filter(|_| !renewed) {
-        agents
-            .post_agent_exit(daemon, &space, &agent.name, code, complete)
-            .await;
-    }
-    acknowledged?;
-    result.map(|_| ())
-}
-
 /// What a wrapper's pause reported, with the cause of the stop the daemon
 /// sent it, if any.
 struct RecordedPause {
@@ -616,26 +443,6 @@ fn agent_event(agent: &TrackedAgent, id: &ExecutionId, exit_code: Option<i32>) -
     }
 }
 
-/// Record that the restore of `agent`, stopped as `execution` in `space`,
-/// failed with `exit` before the agent started, and queue it again. Returns
-/// whether it is queued.
-async fn restore_failed(
-    agents: &Agents,
-    daemon: &dyn Daemon,
-    space: &Space,
-    agent: &TrackedAgent,
-    execution: &ExecutionId,
-    exit: &Exit,
-) -> bool {
-    let failed = agent_event(agent, execution, Some(exit.code));
-    let error = exit.error.clone();
-    shoal_daemon_base::events::record_restore_failed(&agents.store, &space.id, failed, error).await;
-    let error = exit.error.as_deref();
-    agents
-        .queue_failed_restore(daemon, space, &agent.name, execution, exit.code, error)
-        .await
-}
-
 /// Keep frame reads alive across control changes so stop/recovery cannot discard
 /// a partially received execution event.
 async fn read_execution_events(
@@ -654,7 +461,9 @@ async fn read_execution_events(
 }
 
 pub mod controls;
+mod finish;
 mod keepalive;
+mod records;
 pub mod registration;
 mod relay;
 mod start;

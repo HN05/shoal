@@ -838,6 +838,9 @@ pub trait SpaceRecords: Send + Sync {
     /// has.
     fn ensure_takes_alerts(&self, db: &Connection, id: &SpaceId) -> Result<()>;
 
+    /// Whether `shoal done` recorded the work of the space `id` complete.
+    fn space_done(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+
     /// Record `mode` and `narrowing` as the space `id`'s agent's.
     fn record_space_mode(
         &self,

@@ -1,50 +1,48 @@
 //! Alerting the coordinator of a space, or the user without one, of its
 //! agent's stops and exits, as [`decide`] decides from what this module
 //! reads first.
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
 
 pub mod decide;
 
-use super::{OverloadEnd, ProtectionExt as _, StoppedAgent};
+use super::{ProtectionExt as _, StoppedAgent};
 use crate::Agents;
 use crate::daemon::Daemon;
+use crate::executions::decide::exit::AgentEnd;
 use crate::log;
 use decide::{End, Exit, Restore, SpaceState, Stop, StopEnd, Stopped};
 
 impl Agents {
-    /// Tell the coordinator, or the user, that the agent of `space` exited
-    /// with `exit_code` or stopped for `overload`, when [`decide::alert`]
-    /// says so. `complete` says its processes are proven stopped, and
-    /// `oom_kills` counts what the kernel's OOM killer killed in its scope.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "what the exit reports, beside the daemon"
-    )]
+    /// Tell the coordinator, or the user, of `end`, how `agent`, which ran
+    /// as `execution` in `space`, stopped or exited, when [`decide::alert`]
+    /// says so. `done` says the space's work is done.
     pub async fn notify_agent_exit(
         &self,
         daemon: &dyn Daemon,
-        space: &crate::model::Space,
+        (space, execution): (&crate::model::Space, &ExecutionId),
         agent: &crate::agent::Agent,
-        exit_code: Option<i32>,
-        complete: bool,
-        overload: Option<OverloadEnd<'_>>,
-        oom_kills: u64,
+        end: &AgentEnd,
+        done: bool,
     ) {
-        let stop = match overload {
-            Some(end) => Some(self.stop_end(end).await),
-            None => None,
-        };
+        let stop = end.stop.as_ref().map(|stop| StopEnd {
+            execution,
+            cause: &stop.cause,
+            restore_cancelled: stop.restore_cancelled.as_ref(),
+            recovery_record: stop.recovery_record,
+        });
         let exit = Exit {
             agent,
             space: space.number,
             worktree: space.worktree().is_some(),
-            exit_code,
-            complete,
-            oom_kills,
+            exit_code: end.code,
+            complete: end.complete,
+            oom_kills: end.oom_kills,
             stop,
         };
-        let state = self.ended_in(daemon, &space.id, false).await;
+        // An exit's alert reads nothing the space waits on.
+        let state = SpaceState { done, waits: false };
         self.send_end_alert(daemon, &space.name, &space.id, &End::Exit(exit), state)
             .await;
     }
@@ -70,19 +68,6 @@ impl Agents {
         let (name, id) = (&agent.workspace, &agent.workspace_id);
         self.send_end_alert(daemon, name, id, &End::Stop(stop), state)
             .await;
-    }
-
-    /// The protection stop `end` that an execution ended after, with
-    /// whether its agent is saved as stopped.
-    async fn stop_end<'a>(&self, end: OverloadEnd<'a>) -> StopEnd<'a> {
-        let saved = self.saved_of(end.execution).await;
-        let kind = saved.ok().flatten().map(|(_, entry)| entry.kind());
-        StopEnd {
-            execution: end.execution,
-            cause: end.cause,
-            restore_cancelled: end.restore_cancelled,
-            recovery_record: kind == Some(crate::execution::recovery::SavedKind::Stopped),
-        }
     }
 
     /// How the stopped `agent` comes back, under the config in effect.

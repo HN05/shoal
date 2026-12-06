@@ -589,61 +589,24 @@ impl Agents {
         Ok(start)
     }
 
-    /// Queue the restore of `agent`, stopped as `execution` in `workspace`,
-    /// whose wrapper exited after its restore was admitted but before the agent
-    /// started, as one whose binary an upgrade removed may, telling the space
-    /// its exit `code` and the wrapper's `error`. Returns whether it is
-    /// queued; otherwise its record stays for `shoal resume`.
-    pub async fn queue_failed_restore(
+    /// Queue again, as [`requeue_failed_restore`] does, the restore of
+    /// `agent`, stopped as `execution` in `space`, for tests that need an
+    /// automatic restore in the queue.
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn requeue_failed_restore_for_test(
         &self,
-        daemon: &dyn Daemon,
         space: &Space,
         agent: &crate::agent::Agent,
         execution: &ExecutionId,
-        code: i32,
-        error: Option<&str>,
-    ) -> bool {
-        let query = execution.clone();
-        let record = self.store.read(move |db| saved_record(db, &query)).await;
-        let Some(record) = record.ok().flatten() else {
-            return false;
-        };
-        let env = crate::terminal::detached_start_environment(
-            record.origin.as_ref(),
-            self.config.inherited(),
-        );
-        let queued = async {
-            let restore = Restore::new(
-                Target::of(space),
-                execution,
-                agent,
-                &env,
-                Some(asleep(&record)),
-            )?;
-            let _gate = self.claim_admission().await?;
-            let execution = execution.clone();
-            (self.write_saved(move |tx| {
-                // Healthy readings admitted the restore that failed.
-                let follow_ups = crate::saved_agents::rows::clear_load_mark(tx, &execution)?;
-                insert(tx, &restore)?;
-                Ok(((), follow_ups))
-            }))
-            .await
-        };
-        if let Err(error) = queued.await {
-            crate::log!("agent queue: cannot queue failed restore of {execution}: {error:#}");
-            return false;
-        }
-        daemon
-            .alerts()
-            .notify_space(
-                &space.name,
-                &space.id,
-                shoal_daemon_base::alerts::AlertKind::AgentExited,
-                failed_restore_message(agent, code, error),
-            )
-            .await;
-        true
+    ) -> Result<()> {
+        let _gate = self.claim_admission().await?;
+        let (space, agent, execution) = (space.clone(), agent.clone(), execution.clone());
+        let inherited = self.config.inherited().clone();
+        (self.write_saved(move |tx| {
+            let follow_ups = requeue_failed_restore(tx, &space, &agent, &execution, &inherited)?;
+            Ok(((), follow_ups))
+        }))
+        .await
     }
 
     /// Queue the restores that stopped agents request once their execution
@@ -898,7 +861,36 @@ impl Agents {
 /// The alert for the restore of `agent` whose wrapper exited with `code`
 /// before the agent started, naming the wrapper's `error` when it reported
 /// one.
-fn failed_restore_message(agent: &crate::agent::Agent, code: i32, error: Option<&str>) -> String {
+/// Queue again the restore of `agent`, stopped as `execution` in `space`,
+/// whose wrapper exited after its restore was admitted but before the agent
+/// started, as one whose binary an upgrade removed may, in the transaction
+/// that records that end. Its saved record gives the environment it starts
+/// with under `inherited`. Requires the queue gate.
+pub fn requeue_failed_restore(
+    tx: &Write<'_>,
+    space: &Space,
+    agent: &crate::agent::Agent,
+    execution: &ExecutionId,
+    inherited: &Environment,
+) -> Result<crate::follow_ups::FollowUps> {
+    let record = saved_record(tx, execution)?
+        .with_context(|| format!("execution {execution} saved no agent to restore"))?;
+    let env = crate::terminal::detached_start_environment(record.origin.as_ref(), inherited);
+    let asleep = Some(asleep(&record));
+    let restore = Restore::new(Target::of(space), execution, agent, &env, asleep)?;
+    // Healthy readings admitted the restore that failed.
+    let follow_ups = crate::saved_agents::rows::clear_load_mark(tx, execution)?;
+    insert(tx, &restore)?;
+    Ok(follow_ups)
+}
+
+/// What the space hears of the restore of `agent` that failed with exit
+/// `code` and the wrapper's `error`, which waits in the agent queue again.
+pub fn failed_restore_message(
+    agent: &crate::agent::Agent,
+    code: i32,
+    error: Option<&str>,
+) -> String {
     let error = error.map(|error| format!(": {error}")).unwrap_or_default();
     format!(
         "Restore of {agent} failed with exit code {code}{error}; its restore waits in the agent queue"

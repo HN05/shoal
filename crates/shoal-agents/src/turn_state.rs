@@ -193,6 +193,16 @@ impl StoppedTurn {
     }
 }
 
+/// Keep the state execution `id` last reported in the recovery record it
+/// saved, before the state goes with the execution's record, unjudged by a
+/// scan of its processes.
+pub fn keep_reported_turn(tx: &Write<'_>, id: &ExecutionId) -> Result<FollowUps> {
+    let Some(turn) = reported_by(tx, id)? else {
+        return Ok(FollowUps::default());
+    };
+    crate::saved_agents::rows::keep_turn(tx, id, turn.kept(None))
+}
+
 fn reported_by(db: &Connection, id: &ExecutionId) -> Result<Option<StoppedTurn>> {
     let Some((_, recorded)) = store::reported_by(db, id)? else {
         return Ok(None);

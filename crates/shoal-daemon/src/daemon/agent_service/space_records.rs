@@ -37,6 +37,10 @@ impl SpaceRecords for AgentRecords {
         Ok(())
     }
 
+    fn space_done(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
+        Ok(spaces::done::recorded(db, id)?.is_some())
+    }
+
     fn record_space_mode(
         &self,
         db: &Write<'_>,

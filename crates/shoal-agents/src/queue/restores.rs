@@ -84,19 +84,22 @@ impl Agents {
     /// again or the restore ended without it.
     pub async fn remove_restore(&self, execution: &ExecutionId) {
         let execution = execution.to_owned();
-        let removed = self
-            .store
-            .write(move |db| {
-                super::store::delete_entries(
-                    db,
-                    "DELETE FROM agent_queue WHERE execution_id=?1 RETURNING execution_id",
-                    [execution],
-                )?;
-                Ok(())
-            })
+        let removed = (self.store)
+            .write(move |tx| end_restore(tx, &execution))
             .await;
         if let Err(error) = removed {
             crate::log!("agent queue: {error:#}");
         }
     }
+}
+
+/// Take `execution`'s restore out of the queue, in the transaction that
+/// records its agent's registration or the restore's end.
+pub fn end_restore(tx: &shoal_store::Write<'_>, execution: &ExecutionId) -> Result<()> {
+    super::store::delete_entries(
+        tx,
+        "DELETE FROM agent_queue WHERE execution_id=?1 RETURNING execution_id",
+        [execution],
+    )?;
+    Ok(())
 }

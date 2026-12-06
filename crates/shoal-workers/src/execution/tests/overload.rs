@@ -1914,19 +1914,11 @@ async fn an_automatic_restore_in_a_new_wrapper_keeps_the_completion() {
     );
     bounded(launched).await.unwrap().unwrap();
     fs::remove_file(workspace.path.join("started")).unwrap();
-    assert!(
-        manager
-            .agents
-            .queue_failed_restore(
-                &*manager,
-                &Space::from(workspace.clone()),
-                &"fixture".into(),
-                &execution,
-                1,
-                None
-            )
-            .await
-    );
+    let space = Space::from(workspace.clone());
+    (manager.agents)
+        .requeue_failed_restore_for_test(&space, &"fixture".into(), &execution)
+        .await
+        .unwrap();
     let restore = starting_restore(&manager, execution.as_str()).await;
     let mut command = child_command(
         &manager,

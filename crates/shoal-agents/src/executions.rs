@@ -877,29 +877,31 @@ impl Agents {
         kind: ExecutionKind,
         exit_code: Option<i32>,
     ) -> Result<bool> {
-        self.finish_execution_scanned(daemon, id, kind, exit_code, None)
+        let issue = self
+            .verify_execution_end(daemon, &id, exit_code, None)
+            .await?;
+        self.complete_execution(daemon, &id, kind, exit_code, issue)
             .await
     }
 
-    /// [`Self::finish_execution`], deciding completion from `cleared`, where
-    /// given: a scan taken since the command reported its exit that found
-    /// nothing of it left, and stopped nothing.
-    pub async fn finish_execution_scanned(
+    /// What keeps the processes of execution `id`, which reported
+    /// `exit_code`, from being proven stopped, if anything does, decided
+    /// from `cleared`, where given: a scan taken since the command reported
+    /// its exit that found nothing of it left, and stopped nothing.
+    pub async fn verify_execution_end(
         &self,
         daemon: &dyn Daemon,
-        id: ExecutionId,
-        kind: ExecutionKind,
+        id: &ExecutionId,
         exit_code: Option<i32>,
         cleared: Option<process::Scan>,
-    ) -> Result<bool> {
-        self.forget_proxy_reports(&id, exit_code.is_some()).await;
+    ) -> Result<Option<String>> {
+        self.forget_proxy_reports(id, exit_code.is_some()).await;
         let scan = match (exit_code, cleared) {
             (None, _) => None,
             (Some(_), Some(cleared)) => Some(Ok(cleared)),
-            (Some(_), None) => Some(self.completion_scan(&id).await?),
+            (Some(_), None) => Some(self.completion_scan(id).await?),
         };
-        self.finish_execution_after_scan(daemon, id, kind, exit_code, scan)
-            .await
+        self.execution_completion_issue(daemon, id, scan).await
     }
 
     /// Scan for the processes of the execution `id`, which reported its exit.
@@ -939,16 +941,49 @@ impl Agents {
         scan: Option<Result<process::Scan>>,
     ) -> Result<bool> {
         let issue = self.execution_completion_issue(daemon, &id, scan).await?;
+        self.complete_execution(daemon, &id, kind, exit_code, issue)
+            .await
+    }
+
+    /// Record the end of execution `id`, verified unless `issue` names what
+    /// keeps its processes from being proven stopped, and follow it up.
+    /// Returns whether it was verified.
+    async fn complete_execution(
+        &self,
+        daemon: &dyn Daemon,
+        id: &ExecutionId,
+        kind: ExecutionKind,
+        exit_code: Option<i32>,
+        issue: Option<String>,
+    ) -> Result<bool> {
         let complete = issue.is_none();
-        self.keep_stopped_turn(&id, None).await;
-        // Before its record goes, so a demo that replaces it waits for them.
-        if complete {
-            daemon.leases().release_execution_leases(&id).await;
-        }
+        self.prepare_completion(daemon, id, complete).await;
         let connections = self.executions.connections().await;
-        let (completed, follow_ups) = self
-            .record_execution_completion(&id, kind, exit_code, issue)
-            .await?;
+        let recorded = (self.record_execution_completion(id, kind, exit_code, issue)).await?;
+        (self.follow_completion(daemon, id, connections, recorded, complete)).await;
+        Ok(complete)
+    }
+
+    /// Before the end of execution `id` is recorded, release its leases
+    /// once its processes are proven stopped, so a demo that replaces it
+    /// waits for them.
+    pub async fn prepare_completion(&self, daemon: &dyn Daemon, id: &ExecutionId, complete: bool) {
+        if complete {
+            daemon.leases().release_execution_leases(id).await;
+        }
+    }
+
+    /// What follows the end of execution `id` that `recorded` recorded,
+    /// verified when `complete`, once it committed under `connections`.
+    pub async fn follow_completion(
+        &self,
+        daemon: &dyn Daemon,
+        id: &ExecutionId,
+        connections: Connections<'_>,
+        recorded: (completion::Completed, FollowUps),
+        complete: bool,
+    ) {
+        let (completed, follow_ups) = recorded;
         if let Some(released) = &completed.released {
             daemon.approvals().pass_on_released(released).await;
         }
@@ -959,14 +994,12 @@ impl Agents {
                 log!("leases of the agent of {space} not released: {error:#}");
             }
         }
-        let demo = completed.demo;
-        if connections.disconnect(&id).await {
+        if connections.disconnect(id).await {
             self.follow_up(FollowUps::wake_queue());
         }
         self.follow_up(follow_ups);
-        self.close_demo_session(daemon, demo).await;
-        daemon.job_stops().wake_runner_for_ended_job(&id).await;
-        Ok(complete)
+        self.close_demo_session(daemon, completed.demo).await;
+        daemon.job_stops().wake_runner_for_ended_job(id).await;
     }
 
     /// Restore the connection of a wrapper that kept its command running while

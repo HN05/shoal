@@ -168,14 +168,6 @@ pub async fn stop_survivors(restore: Restore<'_>) {
     }
 }
 
-/// A completed execution no longer needs the restore record its protection
-/// stop left; removal is best effort.
-pub async fn discard_handoff(agents: &Agents, execution_id: &ExecutionId) {
-    if let Err(error) = agents.forget_tracked(execution_id).await {
-        log!("unused overload recovery handoff not removed: {error:#}");
-    }
-}
-
 /// Release the claim a resume of the agent of `execution_id` in its wrapper
 /// took on its record, once that restore did not start.
 pub async fn release_restore(agents: &Agents, execution_id: &ExecutionId) {

@@ -402,6 +402,30 @@ says whether it waits for its restore, and the record keeps the stop the
 previous daemon asked, so the next daemon's connection starts where the
 previous one stood.
 
+### The exit
+
+The end of a connected execution is one more decision, in
+`crates/shoal-agents/src/executions/decide/exit.rs`. Before it, the
+connection stops what the command left running, then scans for survivors,
+recording `stopping_survivors` and `verifying` before each starts. The
+scan's result and what one transaction reads decide the end: the
+execution's records, the space's completion and whether the space takes a
+queued restore. The decision says whether the agent stopped, exited or
+failed its restore, and which event, last session, requeue or new wrapper
+follows.
+
+That transaction records the decision with the execution's completion.
+Once it commits, the connection sends the alert, acknowledges the wrapper,
+starts a restart's new wrapper and runs the exit hook. A restart that goes
+on in a new wrapper restores the agent itself, so its failed restore is not
+queued again.
+
+A daemon that stops in a completion step leaves the end unrecorded. The
+next daemon marks the execution unknown. Its wrapper, which no daemon
+acknowledged, reattaches and reports its exit again, and the new daemon
+takes the steps again, each safe to repeat. An alert that a stop cuts off
+after the commit is not sent.
+
 ## Unknown executions
 
 A record an earlier daemon left authorizes no signal. A reattaching wrapper
