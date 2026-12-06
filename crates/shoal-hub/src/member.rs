@@ -45,7 +45,9 @@ const MAX_BACKOFF: Duration = Duration::from_secs(5 * 60);
 /// This machine's link to the hub, while it is a member of one.
 #[derive(Default)]
 pub(super) struct Link {
-    state: Mutex<State>,
+    /// What the link is doing, which a reader that needs the hub's answer
+    /// watches while an attempt to open it is under way.
+    state: tokio::sync::watch::Sender<State>,
     /// Wakes the link to read its membership and route again.
     wake: Notify,
     /// When the user last heard of a refusal that came unsealed.
@@ -96,6 +98,17 @@ struct State {
     open: Option<Open>,
     /// Why the link is down.
     problem: Option<String>,
+    /// Whether an attempt to open the link is under way.
+    attempting: bool,
+}
+
+impl State {
+    /// Whether the link is still to open for the first time since the
+    /// daemon started or it last stopped on its own: an attempt is under
+    /// way, and nothing says yet why the link is down.
+    fn opening(&self) -> bool {
+        self.attempting && self.open.is_none() && self.problem.is_none()
+    }
 }
 
 /// An open link: its calls to the hub, its number and the member it opened
@@ -133,20 +146,20 @@ impl Link {
     }
 
     pub(super) fn calls(&self) -> Option<Arc<Calls>> {
-        let state = self.state.lock().unwrap();
+        let state = self.state.borrow();
         state.open.as_ref().map(|open| open.calls.clone())
     }
 
     /// The calls of the open link, while it is open as `member`.
     fn calls_as(&self, member: &MemberId) -> Option<Arc<Calls>> {
-        let state = self.state.lock().unwrap();
+        let state = self.state.borrow();
         let open = state.open.as_ref().filter(|open| &open.member == member)?;
         Some(open.calls.clone())
     }
 
     /// The number of the link whose calls `calls` are, while it is open.
     pub(super) fn link_of(&self, calls: &Arc<Calls>) -> Option<LinkNumber> {
-        let state = self.state.lock().unwrap();
+        let state = self.state.borrow();
         let open = state.open.as_ref()?;
         Arc::ptr_eq(&open.calls, calls).then_some(open.link)
     }
@@ -184,20 +197,36 @@ impl Link {
             link,
             member,
         };
-        *self.state.lock().unwrap() = State {
+        self.state.send_replace(State {
             open: Some(open),
             problem: None,
-        };
+            attempting: false,
+        });
     }
 
     /// Keep that the link is down, with its `problem`, which may quote what
     /// the other side sent, as [`shown`] bounds it.
     pub(super) fn down(&self, problem: Option<String>) {
         let problem = problem.as_deref().map(shown);
-        *self.state.lock().unwrap() = State {
+        self.state.send_replace(State {
             open: None,
             problem,
-        };
+            attempting: false,
+        });
+    }
+
+    /// Keep that the link reads what to do and may open, keeping why it was
+    /// down until the attempt ends.
+    fn attempt(&self) {
+        self.state.send_modify(|state| state.attempting = true);
+    }
+
+    /// Wait until the link is no longer opening for the first time, as
+    /// [`State::opening`] says.
+    pub(super) async fn opened_or_failed(&self) {
+        let mut state = self.state.subscribe();
+        // The sender lives as long as the link, which the waiter borrows.
+        let _ = state.wait_for(|state| !state.opening()).await;
     }
 }
 
@@ -215,6 +244,7 @@ pub(super) async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>) {
     let mut reloaded = hub.config.watch();
     let mut backoff = FIRST_BACKOFF;
     loop {
+        hub.member.attempt();
         let attempt = hub.link_attempt(&*daemon).await;
         let retry = match attempt {
             Ok(Attempt::Idle(problem)) => {
@@ -562,7 +592,7 @@ impl Hub {
             return Ok(calls);
         }
         let joined = self.store.read(membership::load).await?;
-        let problem = self.member.state.lock().unwrap().problem.clone();
+        let problem = self.member.state.borrow().problem.clone();
         Err(unlinked(joined.is_some(), problem).into())
     }
 
@@ -574,7 +604,7 @@ impl Hub {
         let connect = self.config.current().machine.hub.connect.clone();
         let route = route(connect, &joined.membership);
         let availability = *self.member.availability.lock().unwrap();
-        let state = self.member.state.lock().unwrap();
+        let state = self.member.state.borrow();
         Ok(Some(HubRole::Member {
             membership: joined.membership,
             route,

@@ -95,6 +95,19 @@ impl Hub {
         }))
     }
 
+    /// [`Self::hub_directory`], once a member's link is no longer opening
+    /// for the first time, for a reader that refuses without the hub's
+    /// answer.
+    pub(super) async fn opened_hub_directory(
+        &self,
+        daemon: &dyn Daemon,
+    ) -> Result<Option<(MemberId, Directory)>> {
+        if !self.is_hub(daemon) {
+            self.member.opened_or_failed().await;
+        }
+        self.hub_directory(daemon).await
+    }
+
     /// This machine's ID at the hub and the hub's directory, none on a
     /// machine that is not the hub and joined none.
     pub(super) async fn hub_directory(

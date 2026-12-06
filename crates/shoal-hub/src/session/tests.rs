@@ -5,7 +5,8 @@ use shoal_protocol::hub::routing::{Forwarded, Vouched, VouchedSpace};
 use shoal_schedule::priority::Priority;
 use std::sync::Arc;
 
-use super::{Answering, Calls, End, Side, open, serve};
+use super::{Answering, Calls, End, Side, open, serve, unreachable_if_cut};
+use crate::refusal::Reason;
 use crate::{frames::Message, streams::split};
 
 #[tokio::test]
@@ -33,9 +34,21 @@ async fn a_call_fails_once_its_session_ends_without_waiting_for_its_timeout() {
         },
     );
     let () = end;
-    let error = call.unwrap_err().to_string();
-    assert!(error.contains("closed"), "{error}");
-    assert!(calls.call(Call::Members).await.is_err());
+    let error = call.unwrap_err();
+    let shown = error.to_string();
+    assert!(shown.contains("closed"), "{shown}");
+    // Cut off, the call refuses as an unreachable machine, which callers
+    // wait out; so does one that can no longer be sent.
+    let unreachable = Some(Reason::MachineUnreachable);
+    assert_eq!(Reason::of(&unreachable_if_cut(error)), unreachable);
+    let unsent = calls.call(Call::Members).await.unwrap_err();
+    assert_eq!(Reason::of(&unreachable_if_cut(unsent)), unreachable);
+}
+
+#[test]
+fn a_call_that_failed_otherwise_keeps_its_error() {
+    let refused = anyhow::anyhow!("the hub has no permissions of space 7");
+    assert_eq!(Reason::of(&unreachable_if_cut(refused)), None);
 }
 
 /// Both sides of a link over memory that carries `bytes` at a time, each

@@ -160,6 +160,17 @@ impl std::fmt::Display for Unanswered {
 
 impl std::error::Error for Unanswered {}
 
+/// `error`, a call's failure, as the refusal of an unreachable machine when
+/// the link broke off before the call was answered, which a caller waits out
+/// as it waits out a link that is down.
+pub(crate) fn unreachable_if_cut(error: anyhow::Error) -> anyhow::Error {
+    if !error.is::<Unsent>() && !error.is::<Unanswered>() {
+        return error;
+    }
+    let reason = crate::refusal::Reason::MachineUnreachable;
+    crate::refusal::Refusal::new(reason, format!("{error:#}")).into()
+}
+
 /// A call the other side made, with its stream.
 struct Received {
     call: Call,

@@ -760,6 +760,13 @@ background poll sends while the hub lists an agent above. Each message fits a
 share of the coordinator's unread messages. The activity stays on the space's
 cursor until the hub takes it.
 
+A space's permissions are no wider than those of the first space above it
+that runs elsewhere, as the hub reports that space's. While the hub cannot be
+asked, its last report stands. A machine that has read no report since its
+daemon started refuses instead, rather than leave the space wider than its
+parent allows. It first waits for its link's first attempt to end, so a
+restore at boot finds the hub once the link opens.
+
 What reaches a space on another machine, an alert, a thread's post or a
 request's message, carries the text its agent would read here. The sending
 machine builds that text. A thread names such a space by the number and name

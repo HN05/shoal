@@ -3,7 +3,7 @@
 use shoal_daemon_base::callers::Caller;
 use std::collections::HashMap;
 
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Result, bail, ensure};
 use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     config::permissions::Permissions,
@@ -354,9 +354,11 @@ impl Hub {
     /// waits in the hub's pool caps nothing of its own yet, so its nearest
     /// space above that a machine runs reports for it. While the hub
     /// cannot be asked, what it last reported stands; a machine that never
-    /// read it refuses, rather than leave a space wider than it allows.
+    /// read it refuses, rather than leave a space wider than it allows. A
+    /// link the daemon still opens is waited for, so that a restore at its
+    /// start finds the hub.
     async fn reported_of(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Option<Reported>> {
-        let reported = match self.hub_directory(daemon).await {
+        let reported = match self.opened_hub_directory(daemon).await {
             Ok(directory) => {
                 let directory = directory.map(|(_, directory)| directory);
                 let listed = (directory.as_ref()).and_then(|directory| capping(directory, id));
@@ -369,8 +371,12 @@ impl Hub {
             }
             Err(error) => {
                 let last = self.reported_permissions.lock().unwrap().get(id).cloned();
-                last.with_context(|| {
-                    format!("the permissions of space {id}, on another machine, cannot be read: {error:#}")
+                // The refusal's reason stays in the chain: a caller retries
+                // once the hub is reachable again.
+                last.ok_or_else(|| {
+                    (crate::session::unreachable_if_cut(error)).context(format!(
+                        "the permissions of space {id}, on another machine, cannot be read"
+                    ))
                 })?
             }
         };

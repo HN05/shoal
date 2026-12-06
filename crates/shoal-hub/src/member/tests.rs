@@ -11,7 +11,7 @@ fn a_link_keeps_its_problem_bounded_whatever_the_other_side_sent() {
         "x".repeat(1 << 20)
     );
     link.down(Some(welcome));
-    let problem = link.state.lock().unwrap().problem.clone().unwrap();
+    let problem = link.state.borrow().problem.clone().unwrap();
     assert!(problem.len() <= SHOWN_TEXT, "{}", problem.len());
 }
 
@@ -46,4 +46,36 @@ async fn a_call_as_a_member_goes_only_over_a_link_open_as_that_member() {
     assert!(link.calls_as(&laptop).is_some());
     // A member a leave forgot, whose link the loop has yet to end.
     assert!(link.calls_as(&MemberId::from("desk".to_owned())).is_none());
+}
+
+#[tokio::test]
+async fn a_reader_waits_for_the_first_attempt_to_open_the_link_to_end() {
+    let link = std::sync::Arc::new(Link::default());
+    link.attempt();
+    let reader = link.clone();
+    let waiting = tokio::spawn(async move { reader.opened_or_failed().await });
+    tokio::task::yield_now().await;
+    assert!(
+        !waiting.is_finished(),
+        "the reader went on while the link opened"
+    );
+    link.down(Some("connection refused".into()));
+    waiting.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_reader_does_not_wait_out_a_retry_of_a_link_that_failed() {
+    let link = Link::default();
+    link.down(Some("connection refused".into()));
+    link.attempt();
+    link.opened_or_failed().await;
+}
+
+#[tokio::test]
+async fn a_reader_does_not_wait_for_a_link_that_never_opens() {
+    let link = Link::default();
+    link.opened_or_failed().await;
+    link.attempt();
+    link.down(None);
+    link.opened_or_failed().await;
 }
