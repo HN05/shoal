@@ -96,7 +96,9 @@ async fn a_claimed_job_admission_starts_waits_until_its_runner_launches() {
         .await
         .unwrap();
 
-    let started = manager.agents.queue_start(&**manager, entry.as_str(), false);
+    let started = manager
+        .agents
+        .queue_start(&**manager, entry.as_str(), false);
     assert_eq!(started.await.unwrap().state, QueueState::Starting);
     let claimed = manager.runner.claimed_job(&task.space).await.unwrap();
     assert_eq!(claimed, ClaimedHere::Waiting);
