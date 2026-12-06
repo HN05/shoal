@@ -258,6 +258,12 @@ toward its three stops. A stop already assumes that every `shoal run` command
 runs again safely, and a pause never loses more than a stop. A frozen run may
 wake with its wall-clock guards expired, which is such a failure.
 
+`crates/shoal-agents/specs/pauses.qnt` models one command's pause across the
+daemon and its wrapper: the reclaim, resume, cancel, stop and a daemon
+restart. Its invariants say that the daemon offers a command for resume only
+once its reclaim reported, that a frozen command is one whose pause stands,
+and that a cancelled command runs no more.
+
 CI jobs never pause: the forge gives up on a job that stops reporting.
 
 ## Upstream limits
