@@ -258,6 +258,7 @@ pub(super) fn stop_reason(
 
 /// What a run's scope reads to pause its command for higher-ranked work and
 /// resume it.
+#[derive(Clone)]
 pub(super) struct Pausing {
     paused: watch::Receiver<Option<String>>,
     using: watch::Sender<u64>,

@@ -213,6 +213,8 @@ impl Agents {
         caller: Option<&QueueEntryId>,
     ) -> Result<bool> {
         if self.agent_queue.holds_admission() {
+            // Nothing starts, so nothing needs the memory of an idle agent.
+            self.agent_queue.set_displaced_agents(Default::default());
             return Ok(false);
         }
         let mut work = self.waiting_work(daemon, caller).await?;

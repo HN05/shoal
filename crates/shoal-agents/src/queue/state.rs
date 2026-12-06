@@ -742,6 +742,13 @@ impl AgentQueue {
             .collect()
     }
 
+    /// Whether the last admission pass displaced an idle agent, which the
+    /// next pass confirms or clears, as the work it made room for may be
+    /// gone.
+    pub fn any_displaced(&self) -> bool {
+        !self.displaced_agents.lock().unwrap().is_empty()
+    }
+
     /// Whether a command is paused, which the dispatcher's passes end once
     /// its pause lasts too long.
     pub fn any_paused(&self) -> bool {

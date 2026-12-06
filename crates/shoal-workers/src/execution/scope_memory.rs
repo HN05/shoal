@@ -71,6 +71,9 @@ struct Read {
     swapped: u64,
     /// Whether the scope is frozen for higher-ranked work.
     paused: bool,
+    /// How many pauses and thaws the scope has taken, which tells a
+    /// reclaim whether its pause still stands.
+    pause: u64,
     /// The slice's count of kills at the latest read.
     slice_kills: Option<u64>,
 }
@@ -117,8 +120,10 @@ impl Watch {
                     }
                     reclaim
                 };
+                // The reclaim runs apart, so a thaw that comes meanwhile, as
+                // after a daemon restart, still takes effect.
                 if let (Some(reclaim), Some(pausing)) = (reclaim, &pausing) {
-                    reclaim.run(&reading, pausing).await;
+                    tokio::spawn(reclaim.run(reading.clone(), pausing.clone()));
                 }
             }
         });
@@ -139,6 +144,8 @@ impl Watch {
 struct Reclaim {
     scope: PathBuf,
     bytes: u64,
+    /// The pause it serves, which a later pause or thaw outdates.
+    pause: u64,
     /// Why the scope froze, which its stop names should the reclaim fail.
     reason: String,
 }
@@ -149,7 +156,9 @@ impl Reclaim {
     /// the scope held, as locked pages or full swap leave it, frees too
     /// little, so the scope thaws and its command stops instead, as
     /// `pausing` stops it.
-    async fn run(self, reading: &Mutex<Read>, pausing: &Pausing) {
+    /// A reclaim whose pause a thaw or a later pause outdated changes
+    /// nothing.
+    async fn run(self, reading: Arc<Mutex<Read>>, pausing: Pausing) {
         let (scope, bytes) = (self.scope, self.bytes);
         let reclaimed = tokio::task::spawn_blocking(move || {
             control_group::reclaim(&scope, bytes)?;
@@ -163,9 +172,12 @@ impl Reclaim {
             }
             _ => None,
         };
+        let mut read = reading.lock().expect("scope reads do not panic");
+        if !(read.paused && read.pause == self.pause) {
+            return;
+        }
         let Some((resident, swapped)) = left else {
-            let mut read = reading.lock().expect("scope reads do not panic");
-            read.pause(None, pausing);
+            read.pause(None, &pausing);
             pausing.stop_instead(self.reason);
             return;
         };
@@ -225,6 +237,7 @@ impl Read {
     /// reason. A command without a scope of its own, one that only stops,
     /// or one whose scope does not freeze, stops instead.
     fn pause(&mut self, reason: Option<String>, pausing: &Pausing) -> Option<Reclaim> {
+        self.pause += 1;
         let Some(reason) = reason else {
             if let Some(scope) = self.scope.as_ref().filter(|_| self.paused) {
                 let _ = control_group::freeze(scope, false);
@@ -243,6 +256,7 @@ impl Read {
         Some(Reclaim {
             scope,
             bytes: self.held,
+            pause: self.pause,
             reason,
         })
     }

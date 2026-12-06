@@ -12,8 +12,10 @@ impl Agents {
     /// wrapper starts from the queue. What adds work after this read wakes
     /// the queue again: a write to the store, or the queue's own wake.
     pub(crate) async fn dispatch_pending(&self) -> Result<bool> {
-        // A pause, its reclaim's included, ends once it lasts too long.
-        if !self.agent_queue.waiting_oneshots().is_empty() || self.agent_queue.any_paused() {
+        // A pause, its reclaim's included, ends once it lasts too long, and
+        // a displacement holds only while its waiting work does.
+        let queue = &self.agent_queue;
+        if !queue.waiting_oneshots().is_empty() || queue.any_paused() || queue.any_displaced() {
             return Ok(true);
         }
         self.store.read(stored_work).await
