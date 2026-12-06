@@ -781,8 +781,8 @@ async fn scoped_merge_waits_for_approval_of_its_commit() {
         .unwrap();
     drop(started);
 
-    // A later commit needs a new request, which replaces the earlier one;
-    // the earlier one stays outdated, keeping its number.
+    // A later commit needs a new request; the earlier one, which the merge
+    // used, stays approved, keeping its number.
     fs::write(workspace.path.join("feature"), "more\n").unwrap();
     commit(&workspace.path, "feature");
     let next = undecided_merge(&f, &workspace).await;
@@ -803,7 +803,7 @@ async fn scoped_merge_waits_for_approval_of_its_commit() {
                 .unwrap()
         ),
         [
-            (pending.number, DecisionStatus::Outdated),
+            (pending.number, DecisionStatus::Approved),
             (next.number, DecisionStatus::Pending)
         ]
     );
@@ -832,7 +832,7 @@ async fn scoped_merge_waits_for_approval_of_its_commit() {
                 .unwrap()
         ),
         [
-            (pending.number, DecisionStatus::Outdated),
+            (pending.number, DecisionStatus::Approved),
             (next.number, DecisionStatus::Outdated)
         ]
     );
