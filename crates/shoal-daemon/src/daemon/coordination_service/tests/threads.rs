@@ -656,16 +656,20 @@ async fn a_thread_without_a_kind_to_a_chat_on_an_offline_machine_is_a_question()
     assert_eq!(opened.kind, ThreadKind::Question);
 }
 
-/// Start `writer`'s pending review of `workspace`.
+/// Start `writer`'s pending review of `workspace`, as its first comment
+/// with a severity does.
 async fn start_review(
     manager: &Manager,
     workspace: &Workspace,
     writer: shoal_reviews::written::Writer,
 ) -> shoal_protocol::reviews::Review {
-    let selector = SpaceSelector::id(&workspace.id);
-    (manager.reviews.start_written(manager, &selector, writer))
+    let id = workspace.id.clone();
+    let started = (manager.store)
+        .write(move |tx| shoal_reviews::written::store::joined(tx, &id, &writer, true))
         .await
         .unwrap()
+        .unwrap();
+    manager.reviews.review(manager, started).await.unwrap()
 }
 
 /// Open a thread named `name` of `kind`, or of none, from `from` towards
@@ -713,20 +717,21 @@ async fn a_comments_severity_and_body_make_one_post_of_its_severity() {
     );
 }
 
-/// A severity marks only a comment of a review: a thread that would be a
-/// question is refused, and none is left.
+/// A severity marks only a comment of a review, which only a space above
+/// writes: a thread towards a space above would be a question, so it is
+/// refused, and none is left.
 #[tokio::test]
 async fn a_severity_outside_a_review_is_refused() {
     let tree = tree().await;
-    let (manager, parent) = (&tree.manager, caller(&tree.parent));
+    let (manager, child) = (&tree.manager, caller(&tree.child));
     let opening = ThreadOpening {
         severity: Some(Severity::Nit),
         ..ThreadOpening::named("Unclear name")
     };
-    let to = SpaceSelector::id(&tree.child.id);
+    let to = SpaceSelector::id(&tree.parent.id);
     let opened = manager
         .coordination
-        .open_thread(&**manager, &parent, opening, None, Some(&to));
+        .open_thread(&**manager, &child, opening, None, Some(&to));
     assert!(opened.await.is_err());
     let open = manager.coordination.open_threads().await.unwrap();
     assert!(open.is_empty(), "{open:?}");
@@ -879,4 +884,36 @@ async fn a_pending_reviews_comments_show_in_the_review_to_its_writers_side_only(
     assert_eq!(seen(caller(&tree.child)).await, 0);
     assert_eq!(seen(parent.clone()).await, 1);
     assert_eq!(seen(Caller::root().clone()).await, 1);
+}
+
+/// A comment with a severity towards a workspace below starts its writer's
+/// review of it; towards the writer's coordinator it starts none.
+#[tokio::test]
+async fn a_comment_with_a_severity_starts_its_writers_review_of_a_workspace_below() {
+    let tree = tree().await;
+    let (manager, parent) = (&tree.manager, caller(&tree.parent));
+    let opening = ThreadOpening {
+        severity: Some(Severity::Nit),
+        ..ThreadOpening::named("Rename it")
+    };
+    let to = SpaceSelector::id(&tree.child.id);
+    let opened =
+        manager
+            .coordination
+            .open_thread(&**manager, &parent, opening.clone(), None, Some(&to));
+    let comment = opened.await.unwrap();
+    assert_eq!((comment.kind, comment.held), (ThreadKind::Review, true));
+    let review = comment.finding.and_then(|finding| finding.review).unwrap();
+    let started = manager.reviews.review(&**manager, review).await.unwrap();
+    assert_eq!(started.workspace_id, tree.child.id);
+    let child = caller(&tree.child);
+    let refused = manager
+        .coordination
+        .open_thread(&**manager, &child, opening, None, None)
+        .await
+        .unwrap_err();
+    assert!(
+        format!("{refused:#}").contains("--severity marks"),
+        "{refused:#}"
+    );
 }

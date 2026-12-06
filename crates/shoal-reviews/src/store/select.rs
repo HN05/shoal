@@ -1,52 +1,75 @@
 //! Which of a workspace's reviews a query names, decided over their rows.
-use shoal_ids::agent_session_ids::AgentSessionId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
 
 use super::records::StoredReview;
 use crate::{
     agent::Agent,
     forge::items::reference::ItemRef,
-    reviews::{ReviewId, ReviewTarget},
+    reviews::{ReviewId, ReviewState, ReviewTarget},
 };
 
-/// A review of a workspace as a query reads it: its ID, target and record.
-pub(super) struct Row {
+/// A reviewer's review as the choice of a reviewer to wake reads it: the
+/// reviewer's space and agent, what the review is of and how it stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ReviewerRow {
     pub id: ReviewId,
+    pub reviewer: SpaceId,
+    pub agent: Agent,
     pub target: ReviewTarget,
-    pub record: StoredReview,
+    pub state: ReviewState,
+    pub head: Option<CommitId>,
 }
 
-/// Which reviews of a subject [`latest_session`] looks at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Reviews {
-    /// Those before the review it asks for.
-    Earlier,
-    /// Every one, the review it asks for included.
-    All,
+/// The pending review among `rows`, refused when several reviewers write
+/// one.
+pub(crate) fn pending(rows: &[ReviewerRow]) -> anyhow::Result<Option<ReviewId>> {
+    let pending: Vec<ReviewId> = (rows.iter())
+        .filter(|row| row.state == ReviewState::Pending)
+        .map(|row| row.id)
+        .collect();
+    match pending.as_slice() {
+        [] => Ok(None),
+        [id] => Ok(Some(*id)),
+        _ => anyhow::bail!("several reviewers are writing a review of it; name the one to cancel"),
+    }
 }
 
-/// The session that the latest of `rows`, a workspace's reviews, among
-/// `which` of review `id`'s and of the same subject recorded: the review
-/// that holds it, and the agent that reported it. The subject is the PR a
-/// review targets, or the workspace alone.
-pub(super) fn latest_session(
-    rows: Vec<Row>,
-    id: ReviewId,
-    which: Reviews,
-) -> Option<(ReviewId, Agent, AgentSessionId)> {
-    let subject = pr(&rows.iter().find(|row| row.id == id)?.target).cloned();
-    (rows.into_iter())
-        .filter(|row| match which {
-            Reviews::Earlier => row.id < id,
-            Reviews::All => true,
-        })
-        .filter(|row| pr(&row.target) == subject.as_ref())
-        .filter_map(|row| Some((row.id, row.record.reviewer?, row.record.session?)))
-        .max_by_key(|(id, _, _)| *id)
+/// The newest of `rows`, newest first, that `agent` wrote, and for a PR
+/// reviewed without a workspace, `pull`: its reviewer is the one a request
+/// wakes. The reviewers of a workspace review its work whatever names it.
+pub(crate) fn reviewer_of<'a>(
+    rows: &'a [ReviewerRow],
+    agent: &Agent,
+    pull: Option<&ItemRef>,
+) -> Option<&'a ReviewerRow> {
+    (rows.iter())
+        .filter(|row| row.agent == *agent)
+        .find(|row| pull.is_none_or(|pull| target_pull(&row.target) == Some(pull)))
+}
+
+/// The newest of `rows`, newest first, of the PR `pull`, whichever agent
+/// wrote it.
+pub(crate) fn of_pull<'a>(rows: &'a [ReviewerRow], pull: &ItemRef) -> Option<&'a ReviewerRow> {
+    (rows.iter()).find(|row| target_pull(&row.target) == Some(pull))
+}
+
+/// The spaces of the reviewers among `rows` of the PR `pull`, each once.
+pub(crate) fn reviewers_of_pull(rows: &[ReviewerRow], pull: &ItemRef) -> Vec<SpaceId> {
+    let mut spaces: Vec<SpaceId> = Vec::new();
+    for row in rows
+        .iter()
+        .filter(|row| target_pull(&row.target) == Some(pull))
+    {
+        if !spaces.contains(&row.reviewer) {
+            spaces.push(row.reviewer.clone());
+        }
+    }
+    spaces
 }
 
 /// The PR `target` names, none for the workspace.
-fn pr(target: &ReviewTarget) -> Option<&ItemRef> {
+fn target_pull(target: &ReviewTarget) -> Option<&ItemRef> {
     match target {
         ReviewTarget::Pr { url, .. } => Some(url),
         ReviewTarget::Workspace => None,

@@ -1,14 +1,13 @@
 //! Reviews the user or a space writes.
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
+use shoal_protocol::{alerts::AlertKind, space_names::SpaceSelector, time::UnixTime};
 use shoal_store::Write;
-use shoal_store::transitions::Transition;
 
 use crate::{
     Reviews,
     daemon::{Daemon, Records},
-    model::Workspace,
+    log,
     reviews::{Review, ReviewId},
     validate,
 };
@@ -47,23 +46,6 @@ impl Writer {
 }
 
 impl Reviews {
-    /// Start `writer`'s pending review of the workspace `selector` names,
-    /// or return the one it has.
-    pub async fn start_written(
-        &self,
-        daemon: &dyn Daemon,
-        selector: &SpaceSelector,
-        writer: Writer,
-    ) -> Result<Review> {
-        let workspace = daemon.spaces().workspace(selector).await?;
-        ensure_below(&workspace, &writer)?;
-        let (id, now) = (workspace.id.clone(), UnixTime::now());
-        let review = (self.store)
-            .write(move |tx| store::start(tx, &id, &writer, now))
-            .await?;
-        self.review(daemon, review).await
-    }
-
     /// `writer`'s pending reviews, oldest first.
     pub async fn pending_reviews(
         &self,
@@ -99,10 +81,15 @@ impl Reviews {
         if let Some(summary) = &summary {
             validate_summary(summary)?;
         }
-        let pending = self.pending_of(daemon, selector, &writer).await?;
-        let id = pending.with_context(|| {
-            format!("no pending review of {selector} is yours; start one with shoal review start")
-        })?;
+        let id = match self.pending_of(daemon, selector, &writer).await? {
+            Some(id) => id,
+            // An approval needs no comment to start the review it submits.
+            None if approve => self.start_approval(daemon, selector, &writer).await?,
+            None => bail!(
+                "no pending review of {selector} is yours; open its first comment with shoal \
+                 thread open --space <space> --severity, or approve it with --approve"
+            ),
+        };
         let review = self.stored(id).await?;
         let workspace = daemon
             .spaces()
@@ -111,23 +98,68 @@ impl Reviews {
         let head = daemon.worktrees().head(&workspace).await?;
         let base = daemon.worktrees().diff_base(&workspace.id).await?;
         let (records, now) = (self.records.clone(), UnixTime::now());
+        let workspace_id = workspace.id.clone();
         (self.store)
             .write(move |tx| {
-                let comments = records.threads().review_threads(tx, id)?.len();
-                let submitted = store::Submitted {
-                    head: &head,
-                    base: &base,
+                let submitted = crate::store::Submitted {
+                    commits: Some(crate::store::Commits {
+                        head: &head,
+                        base: &base,
+                    }),
                     summary: summary.as_deref(),
-                    verdict: crate::store::verdict(approve, comments),
+                    approve,
                 };
-                let moved = store::submit(tx, id, &submitted, now)?;
-                crate::store::ensure_moved(id, moved)?;
-                records.threads().release_review_threads(tx, id)
+                let moved =
+                    crate::store::submit(tx, &*records, id, &workspace_id, &submitted, now)?;
+                crate::store::ensure_moved(id, moved)
             })
             .await?;
         daemon.threads().review_threads_changed(&workspace).await;
         self.deliver(daemon, id).await;
         self.review(daemon, id).await
+    }
+
+    /// Start `writer`'s review of the workspace `selector` names, which an
+    /// approval submits without comments; a space never reviews its own.
+    async fn start_approval(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        writer: &Writer,
+    ) -> Result<ReviewId> {
+        let workspace = daemon.spaces().workspace(selector).await?;
+        ensure!(
+            *writer != Writer::Space(workspace.id.clone()),
+            "a space does not review its own work; ask its coordinator, or shoal review request"
+        );
+        let (id, writer) = (workspace.id.clone(), writer.clone());
+        let started = (self.store)
+            .write(move |tx| store::joined(tx, &id, &writer, true))
+            .await?;
+        started.with_context(|| format!("{selector} is no workspace to review"))
+    }
+
+    /// Cancel review `id`, else `writer`'s pending review of the workspace
+    /// `selector` names, with its threads; `by` is the space that asks,
+    /// none for the user.
+    pub async fn cancel(
+        &self,
+        daemon: &dyn Daemon,
+        selector: Option<&SpaceSelector>,
+        id: Option<ReviewId>,
+        by: Option<SpaceId>,
+    ) -> Result<Review> {
+        let writer = Writer::of(by.as_ref());
+        let id = match (id, selector) {
+            (Some(id), _) => id,
+            (None, Some(selector)) => match self.pending_of(daemon, selector, &writer).await? {
+                Some(id) => id,
+                None => (self.pending_of_reviewers(daemon, selector).await?)
+                    .with_context(|| format!("no review of {selector} is yours to cancel"))?,
+            },
+            (None, None) => bail!("name a review or a workspace"),
+        };
+        self.cancel_written(daemon, id, &writer).await
     }
 
     /// `writer`'s pending review of the workspace `selector` names.
@@ -144,13 +176,22 @@ impl Reviews {
             .await
     }
 
-    /// Who writes review `id`, unless Shoal's reviewer does.
-    pub(crate) async fn writer_of(&self, id: ReviewId) -> Result<Option<Writer>> {
-        self.store.read(move |db| store::writer(db, id)).await
+    /// The pending review a reviewer writes of the workspace `selector`
+    /// names, refused when several do.
+    pub(crate) async fn pending_of_reviewers(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+    ) -> Result<Option<ReviewId>> {
+        let workspace = daemon.spaces().workspace(selector).await?;
+        let rows = (self.store)
+            .read(move |db| crate::store::by_reviewers(db, &workspace.id))
+            .await?;
+        crate::store::select::pending(&rows)
     }
 
     /// Cancel the pending review `id` that `writer` wrote, or any for the
-    /// user, with its threads.
+    /// user, or one a reviewer writes, with its threads.
     pub(crate) async fn cancel_written(
         &self,
         daemon: &dyn Daemon,
@@ -159,11 +200,15 @@ impl Reviews {
     ) -> Result<Review> {
         let review = self.stored(id).await?;
         ensure_writes(&review, writer)?;
+        let by = match writer {
+            Writer::Space(space) => Some(space.clone()),
+            Writer::User => None,
+        };
         let (records, now) = (self.records.clone(), UnixTime::now());
         self.store
             .write(move |tx| {
-                crate::store::ensure_moved(id, store::cancel(tx, id, now)?)?;
-                records.threads().drop_review_threads(tx, id)
+                let cancelled = crate::store::cancel(tx, &*records, id, by.as_ref(), now)?;
+                crate::store::ensure_moved(id, cancelled)
             })
             .await?;
         let workspace = daemon
@@ -171,7 +216,25 @@ impl Reviews {
             .workspace_by_id(&review.workspace_id)
             .await?;
         daemon.threads().review_threads_changed(&workspace).await;
+        if let Some(reviewer) = review.reviewer() {
+            // Those waiting on a reviewer's review hear it ended, as of a
+            // submit, and the reviewer stops writing it.
+            self.deliver(daemon, id).await;
+            tell_reviewer_cancelled(daemon, id, &reviewer.id).await;
+        }
         self.review(daemon, id).await
+    }
+}
+
+/// Tell the reviewer in `reviewer` that review `id`, which it writes, was
+/// cancelled.
+async fn tell_reviewer_cancelled(daemon: &dyn Daemon, id: ReviewId, reviewer: &SpaceId) {
+    let stop = format!("Review {id} was cancelled; stop writing it and run shoal sleep.");
+    let told = daemon
+        .messages()
+        .message(reviewer, AlertKind::Message, stop);
+    if let Err(error) = told.await {
+        log!("telling the reviewer of review {id}: {error:#}");
     }
 }
 
@@ -187,34 +250,22 @@ pub(crate) fn validate_summary(summary: &str) -> Result<()> {
     Ok(())
 }
 
-/// Cancel the pending reviews the space `space` writes, and those of it,
-/// with their threads, as its removal does in its transaction: their
-/// comments reached nobody, and a restore could never submit them.
+/// Cancel the pending reviews the space `space` writes, as a reviewer or
+/// otherwise, and those of it, with their threads, as its removal does in
+/// its transaction: their comments reached nobody, and a restore could
+/// never submit them.
 pub fn drop_pending_of_removed(
     tx: &Write<'_>,
     records: &dyn Records,
     space: &SpaceId,
 ) -> Result<()> {
     let mut pending = store::pending_by(tx, &Writer::Space(space.clone()))?;
+    pending.extend(crate::store::reviewing(tx, space)?);
     pending.extend(store::pending_of_workspace(tx, space)?);
     let now = UnixTime::now();
     for id in pending {
         // One that ended keeps what its end left of its threads.
-        if store::cancel(tx, id, now)? == Transition::Moved {
-            records.threads().drop_review_threads(tx, id)?;
-        }
-    }
-    Ok(())
-}
-
-/// Refuse `writer` reviewing `workspace` when it is that workspace: a
-/// space reviews the work of the spaces below it, which its scope reaches.
-fn ensure_below(workspace: &Workspace, writer: &Writer) -> Result<()> {
-    if *writer == Writer::Space(workspace.id.clone()) {
-        bail!(
-            "a space reviews the work of the spaces below it; ask for a review of your own with \
-             shoal review run"
-        );
+        let _ended = crate::store::cancel(tx, records, id, None, now)?;
     }
     Ok(())
 }
@@ -224,12 +275,15 @@ fn writes(review: &Review, writer: &Writer) -> bool {
     match (&review.author, writer) {
         (_, Writer::User) => true,
         (crate::reviews::Author::Space { space }, Writer::Space(id)) => space.id == *id,
-        _ => false,
+        // The request's scope reached the reviewed workspace, whose
+        // reviewer's review is the workspace's to cancel.
+        (crate::reviews::Author::Reviewer { .. }, Writer::Space(_)) => true,
+        (crate::reviews::Author::User, Writer::Space(_)) => false,
     }
 }
 
-/// Refuse `writer` acting on `review` unless it wrote it; the user acts on
-/// any.
+/// Refuse `writer` acting on `review` unless it wrote it or a reviewer
+/// writes it; the user acts on any.
 fn ensure_writes(review: &Review, writer: &Writer) -> Result<()> {
     ensure!(
         writes(review, writer),

@@ -3026,6 +3026,9 @@
             }
           ]
         },
+        "reviewer": {
+          "type": "boolean"
+        },
         "severity": {
           "anyOf": [
             {
@@ -6690,11 +6693,8 @@
     },
     "ReviewState": {
       "enum": [
-        "queued",
-        "running",
         "pending",
         "finished",
-        "failed",
         "cancelled"
       ],
       "type": "string"
@@ -6712,6 +6712,16 @@
       "properties": {
         "id": {
           "$ref": "#/$defs/ReviewId"
+        },
+        "reviewer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThreadSpace"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "state": {
           "$ref": "#/$defs/ReviewState"

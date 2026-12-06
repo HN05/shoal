@@ -3,15 +3,14 @@
     {
       "author": {
         "agent": "agent 0",
-        "by": "shoal",
-        "model": {
-          "effort": "effort 0"
+        "by": "reviewer",
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
         }
       },
       "base": "base 0",
       "created_at": 1795900000,
       "ended_at": 1795900000,
-      "failure": "usage-limit",
       "head": "4083579493ce993013b9bfcee66789b25d020efb",
       "id": 3,
       "posted": {
@@ -74,6 +73,7 @@
           ],
           "finding": {
             "review": 3,
+            "reviewer": true,
             "severity": "blocker"
           },
           "holder": {
@@ -313,6 +313,7 @@
         {
           "created_at": 1795900180,
           "finding": {
+            "reviewer": true,
             "severity": "should-fix"
           },
           "holder": {
@@ -428,9 +429,7 @@
           "space_number": 10
         }
       ],
-      "reviewer": "reviewer 0",
-      "started_at": 1795900000,
-      "state": "queued",
+      "state": "pending",
       "target": {
         "kind": "workspace"
       },
@@ -531,7 +530,7 @@
       "created_at": 1795900060,
       "id": 4,
       "outdated": true,
-      "state": "running",
+      "state": "pending",
       "summary": "summary 1",
       "target": {
         "base": "base 1",
@@ -551,7 +550,6 @@
         }
       },
       "created_at": 1795900120,
-      "failure": "quota-exhausted",
       "id": 5,
       "posted": {
         "error": "error 2",
@@ -568,10 +566,12 @@
     {
       "author": {
         "agent": "agent 3",
-        "by": "shoal"
+        "by": "reviewer",
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
+        }
       },
       "created_at": 1795900180,
-      "failure": "rate-limit",
       "id": 6,
       "state": "finished",
       "target": {
@@ -588,15 +588,14 @@
     {
       "author": {
         "agent": "agent 4",
-        "by": "shoal",
-        "model": {
-          "model": "model 4"
+        "by": "reviewer",
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
         }
       },
       "created_at": 1795900240,
-      "failure": "authentication-failed",
       "id": 7,
-      "state": "failed",
+      "state": "cancelled",
       "target": {
         "kind": "workspace"
       },
@@ -611,7 +610,6 @@
         }
       },
       "created_at": 1795900300,
-      "failure": "execution-failed",
       "id": 8,
       "state": "cancelled",
       "target": {
@@ -627,12 +625,14 @@
     {
       "author": {
         "agent": "agent 6",
-        "by": "shoal"
+        "by": "reviewer",
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
+        }
       },
       "created_at": 1795900360,
-      "failure": "invalid-output",
       "id": 9,
-      "state": "queued",
+      "state": "pending",
       "target": {
         "kind": "workspace"
       },
@@ -644,9 +644,8 @@
         "by": "user"
       },
       "created_at": 1795900420,
-      "failure": "not-submitted",
       "id": 10,
-      "state": "running",
+      "state": "pending",
       "target": {
         "base": "base 7",
         "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
@@ -664,9 +663,8 @@
         "by": "user"
       },
       "created_at": 1795900060,
-      "failure": "timed-out",
       "id": 4,
-      "state": "running",
+      "state": "pending",
       "target": {
         "base": "base 1",
         "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
@@ -685,7 +683,6 @@
         }
       },
       "created_at": 1795900120,
-      "failure": "execution-failed",
       "id": 5,
       "state": "pending",
       "target": {

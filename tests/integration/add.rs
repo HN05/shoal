@@ -43,7 +43,7 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
         (
             vec![
                 "review",
-                "run",
+                "request",
                 "http://other.example:3000/team/repo/pulls/7",
             ],
             vec!["list_repositories"],

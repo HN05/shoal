@@ -131,7 +131,12 @@
     },
     "latest_review": {
       "id": 3,
-      "state": "queued",
+      "reviewer": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+        "name": "Review of fix-login",
+        "number": 7
+      },
+      "state": "pending",
       "status": "status 0",
       "unresolved": 3
     },
@@ -548,7 +553,10 @@
     },
     "latest_review": {
       "id": 3,
-      "state": "queued",
+      "reviewer": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb1"
+      },
+      "state": "pending",
       "status": "status 0",
       "unresolved": 3
     },
@@ -870,7 +878,7 @@
     },
     "latest_review": {
       "id": 5,
-      "state": "running",
+      "state": "pending",
       "status": "status 2",
       "unresolved": 5
     },
@@ -991,6 +999,11 @@
     },
     "latest_review": {
       "id": 6,
+      "reviewer": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+        "name": "Review of fix-login",
+        "number": 7
+      },
       "state": "pending",
       "status": "status 3",
       "unresolved": 6
@@ -1076,6 +1089,9 @@
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
     "latest_review": {
       "id": 7,
+      "reviewer": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb1"
+      },
       "state": "finished",
       "status": "status 4",
       "unresolved": 7
@@ -1166,7 +1182,7 @@
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
     "latest_review": {
       "id": 8,
-      "state": "failed",
+      "state": "cancelled",
       "status": "status 5",
       "unresolved": 8
     },
@@ -1229,6 +1245,11 @@
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
     "latest_review": {
       "id": 9,
+      "reviewer": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+        "name": "Review of fix-login",
+        "number": 7
+      },
       "state": "cancelled",
       "status": "status 6",
       "unresolved": 9

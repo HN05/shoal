@@ -41,7 +41,7 @@ async fn follow(manager: &Arc<Manager>, mut events: impl PowerEvents) {
 }
 
 /// Hold the agent queue, and any lock the keep-awake loop would start,
-/// queue running reviews again, under `keep_awake = "handover"` hand the
+/// under `keep_awake = "handover"` hand the
 /// spaces with something to do over within [`HANDOVER_SHARE`] of the time
 /// left, and by `deadline` end the running CI jobs to rerun, handing the hub
 /// those cut off, and tell the hub that the machine sleeps, then close its
@@ -49,7 +49,6 @@ async fn follow(manager: &Arc<Manager>, mut events: impl PowerEvents) {
 async fn prepare_for_sleep(manager: &Arc<Manager>, deadline: Instant) {
     log!("sleep lock: the machine goes to sleep");
     manager.agents.machine_asleep(true);
-    manager.reviews.stop_to_run_later().await;
     let jobs = end_jobs(manager, deadline);
     let announced = async {
         (manager.agents)

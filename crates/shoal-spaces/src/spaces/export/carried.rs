@@ -42,19 +42,15 @@ impl Spaces {
         settings
     }
 
-    /// A workspace is recorded at a new checkpoint with its pending review,
-    /// for a move that ends it only once another machine imported it.
+    /// A workspace is recorded at a new checkpoint, for a move that ends it
+    /// only once another machine imported it.
     pub(super) async fn moving_record(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
     ) -> Result<RemovedSpace> {
         let checkpoint = self.move_checkpoint(daemon, space).await?;
-        let mut record =
-            (self.present_removal_record(daemon, &space.id, checkpoint, EventCause::Manual))
-                .await?;
-        carry_review(daemon, &mut record).await?;
-        Ok(record)
+        (self.present_removal_record(daemon, &space.id, checkpoint, EventCause::Manual)).await
     }
 
     /// Leaves out the session files.
@@ -117,14 +113,4 @@ pub(super) fn taken_by_removal(
         .filter_map(|id| taken.iter().find(|record| &record.space_id == id))
         .map(|record| (*record).clone())
         .collect()
-}
-
-/// Keeps a workspace's queued or running review in the record of a space
-/// that goes on elsewhere. Its import queues the review again.
-pub(super) async fn carry_review(daemon: &dyn Daemon, record: &mut RemovedSpace) -> Result<()> {
-    let review = daemon.reviews().pending_review(&record.space_id).await?;
-    if let Ok(kept) = record.kept_workspace_mut() {
-        kept.pending_review = review;
-    }
-    Ok(())
 }

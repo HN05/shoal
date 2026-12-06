@@ -125,7 +125,7 @@ impl Spaces {
         let head = current_head(workspace).await?;
         daemon
             .reviews()
-            .require_review(workspace, ReviewGate::Ready, &head, caller)
+            .check_review(workspace, ReviewGate::Ready, &head, caller)
             .await?;
         Ok(Some(head))
     }

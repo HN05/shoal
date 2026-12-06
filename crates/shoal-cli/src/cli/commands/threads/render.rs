@@ -54,7 +54,10 @@ pub(super) fn row(thread: &Thread, palette: Palette) -> String {
 }
 
 fn kind(thread: &Thread) -> String {
-    let Some(Finding { severity, review }) = thread.finding else {
+    let Some(Finding {
+        severity, review, ..
+    }) = thread.finding
+    else {
         return thread.kind.to_string();
     };
     let review = review.map(|review| match thread.held {

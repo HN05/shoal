@@ -8,8 +8,8 @@ use futures_util::future::BoxFuture;
 use rusqlite::Connection;
 use shoal_coordination::daemon::{
     Agents, AlertRecords, Attaching, Callers, Daemon, Files, Gate, Holds, Hub, Links, Merges,
-    Messages, PassedUp, Queue, Records, Relay, Repositories, ReviewRecords, Reviews, Settings,
-    SpaceRecords, Spaces, TurnRecords,
+    Messages, PassedUp, Queue, Records, Relay, Repositories, ReviewRecords, Settings, SpaceRecords,
+    Spaces, TurnRecords,
 };
 use shoal_daemon_base::notifications::{Coordinators, Recorded, Source};
 use shoal_ids::execution_ids::ExecutionId;
@@ -87,10 +87,6 @@ impl Daemon for Manager {
     }
 
     fn settings(&self) -> &dyn Settings {
-        self
-    }
-
-    fn reviews(&self) -> &dyn Reviews {
         self
     }
 
@@ -460,12 +456,6 @@ impl Settings for Manager {
     }
 }
 
-impl Reviews for Manager {
-    fn answer_posts(&self) {
-        self.reviews.answer_posts();
-    }
-}
-
 impl Gate for Manager {
     fn give_gate<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.reviews.give_gate(self, request))
@@ -532,12 +522,13 @@ impl SpaceRecords for CoordinationRecords {
 impl ReviewRecords for CoordinationRecords {
     fn joined_review(
         &self,
-        db: &Connection,
+        tx: &Write<'_>,
         workspace: &SpaceId,
         writer: Option<&SpaceId>,
+        starts: bool,
     ) -> Result<Option<shoal_protocol::reviews::ReviewId>> {
         let writer = shoal_reviews::written::Writer::of(writer);
-        shoal_reviews::written::store::pending_of(db, workspace, &writer)
+        shoal_reviews::written::store::joined(tx, workspace, &writer, starts)
     }
 }
 

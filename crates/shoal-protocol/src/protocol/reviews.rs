@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Lifetime, Target};
-use crate::reviews::{ReviewId, ReviewTarget, ReviewerSettings};
+use crate::reviews::ReviewId;
 use crate::space_names::SpaceSelector;
 
 /// Requests about local reviews, whose findings are threads. Reviews come
@@ -10,19 +10,11 @@ use crate::space_names::SpaceSelector;
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReviewMethod {
-    /// Queue a review of the workspace, or return the one already queued.
-    RunReview {
-        workspace: SpaceSelector,
-        target: ReviewTarget,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        agent: Option<crate::agent::Agent>,
-        /// The model and effort asked for the agent.
-        #[serde(default, skip_serializing_if = "crate::agent::ModelChoice::is_empty")]
-        model: crate::agent::ModelChoice,
+    /// Wake the target's reviewer for a review of its work at its current
+    /// head, or start one, answering with the review it is asked for.
+    RequestReview {
+        request: crate::reviews::ReviewRequest,
     },
-    /// Start the caller's pending review of the workspace, or return the one
-    /// it has. The threads it opens towards that workspace join it.
-    StartReview { workspace: SpaceSelector },
     /// The caller's pending reviews, oldest first, of every machine that
     /// runs a space it sees; forwarded from another machine, those this
     /// machine keeps.
@@ -77,28 +69,19 @@ pub enum ReviewMethod {
     /// Refuse `shoal pr open` of a new PR before it pushes when the
     /// workspace's review gate would hold the caller.
     CheckPrGate { workspace: SpaceSelector },
-    /// The reviewer a review run asks for under the settings of `settings`,
-    /// refused where it could not review. Answers with
-    /// [`super::Body::SettledReviewer`].
-    SettleReviewer {
-        settings: crate::reviews::ReviewerSettings,
-        request: crate::reviews::ReviewerRequest,
-    },
 }
 
 impl ReviewMethod {
     pub fn lifetime(&self) -> Lifetime {
         match self {
             Self::AwaitReview { .. } => Lifetime::Resumed,
-            Self::RunReview { .. }
-            | Self::StartReview { .. }
+            Self::RequestReview { .. }
             | Self::PendingReviews
             | Self::SubmitReview { .. }
             | Self::CancelReview { .. }
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
-            | Self::CheckPrGate { .. }
-            | Self::SettleReviewer { .. } => Lifetime::Reply,
+            | Self::CheckPrGate { .. } => Lifetime::Reply,
         }
     }
 }
@@ -111,9 +94,8 @@ pub struct ReviewPiece(pub String);
 impl ReviewMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::PendingReviews | Self::SettleReviewer { .. } => true,
-            Self::RunReview { .. }
-            | Self::StartReview { .. }
+            Self::PendingReviews => true,
+            Self::RequestReview { .. }
             | Self::SubmitReview { .. }
             | Self::CancelReview { .. }
             | Self::ListReviews { .. }
@@ -129,12 +111,10 @@ impl ReviewMethod {
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
             | Self::AwaitReview { .. }
-            | Self::CheckPrGate { .. }
-            | Self::SettleReviewer { .. } => true,
-            Self::RunReview { .. }
-            | Self::StartReview { .. }
-            | Self::SubmitReview { .. }
-            | Self::CancelReview { .. } => false,
+            | Self::CheckPrGate { .. } => true,
+            Self::RequestReview { .. } | Self::SubmitReview { .. } | Self::CancelReview { .. } => {
+                false
+            }
         }
     }
 }
@@ -144,14 +124,12 @@ impl ReviewMethod {
     /// and a wait's answer comes as that machine writes it.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::RunReview { .. }
-            | Self::StartReview { .. }
+            Self::RequestReview { .. }
             | Self::SubmitReview { .. }
             | Self::CancelReview { .. }
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
-            | Self::CheckPrGate { .. }
-            | Self::SettleReviewer { .. } => Forwarding::Online,
+            | Self::CheckPrGate { .. } => Forwarding::Online,
             Self::AwaitReview { .. } => Forwarding::Streamed,
             // Without a target, it goes only where the caller's machine
             // asks each machine for those it keeps.
@@ -161,17 +139,21 @@ impl ReviewMethod {
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::RunReview { workspace, .. }
-            | Self::StartReview { workspace }
-            | Self::CheckPrGate { workspace }
-            | Self::SettleReviewer {
-                settings: ReviewerSettings::Workspace(workspace),
-                ..
+            Self::CheckPrGate { workspace }
+            | Self::RequestReview {
+                request:
+                    crate::reviews::ReviewRequest {
+                        target: crate::reviews::RequestTarget::Space { space: workspace },
+                        ..
+                    },
             } => Some(Target::Space(workspace)),
             Self::PendingReviews
-            | Self::SettleReviewer {
-                settings: ReviewerSettings::Repository(_),
-                ..
+            | Self::RequestReview {
+                request:
+                    crate::reviews::ReviewRequest {
+                        target: crate::reviews::RequestTarget::Pr { .. },
+                        ..
+                    },
             } => None,
             Self::CancelReview { workspace, .. }
             | Self::SubmitReview { workspace, .. }

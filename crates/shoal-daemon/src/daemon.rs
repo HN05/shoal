@@ -369,9 +369,6 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "agent assignees", |manager| {
         shoal_links::issue::agent_settles::run(manager.links.clone(), manager)
     });
-    spawn_supervised(&mut background, &manager, "reviews", |manager| {
-        shoal_reviews::run(manager.reviews.clone(), manager)
-    });
     spawn_supervised(&mut background, &manager, "gate", |manager| {
         shoal_reviews::gate::run(manager.reviews.clone(), manager)
     });
@@ -554,13 +551,6 @@ async fn start(
     let removals = manager.spaces.restore_interrupted_removals();
     if let Err(error) = startup
         .step("restoring files of interrupted removals", removals)
-        .await
-    {
-        log!("{error:#}");
-    }
-    let reviews = manager.reviews.recover(&*manager);
-    if let Err(error) = startup
-        .step("removing interrupted reviews' checkouts", reviews)
         .await
     {
         log!("{error:#}");

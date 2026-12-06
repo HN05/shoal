@@ -12,9 +12,9 @@ fn enabled_turns_an_agent_off_and_happys_agents_on() {
     assert!(agent_off(&off, &"codex".into()).is_none());
     let listed = names(&off);
     assert!(!listed.contains(&"claude".into()), "{listed:?}");
-    // A turned-off agent does not review either.
-    assert!(off.check_reviewer(&"claude".into()).is_err());
-    assert!(off.check_reviewer(&"codex".into()).is_ok());
+    // A turned-off agent is no gate either.
+    assert!(off.check_gate_agent(&"claude".into()).is_err());
+    assert!(off.check_gate_agent(&"codex".into()).is_ok());
     assert!(agent_off(&off, &"happy-codex".into()).is_some());
     let on = settings("[agents.happy]\nenabled = true\n");
     assert!(agent_off(&on, &"happy-codex".into()).is_none());

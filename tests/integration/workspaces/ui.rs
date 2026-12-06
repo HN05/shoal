@@ -258,7 +258,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     );
     let completions = complete(&["rev"], cwd);
     assert!(completions.contains(&"review".into()), "{completions:?}");
-    let completions = complete(&["review", "run", ""], cwd);
+    let completions = complete(&["review", "ls", ""], cwd);
     assert!(completions.contains(&"1".into()), "{completions:?}");
     let completions = complete(&["acquire", "port", "w"], cwd);
     assert!(completions.contains(&"web".into()), "{completions:?}");

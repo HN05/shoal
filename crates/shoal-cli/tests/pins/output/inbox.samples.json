@@ -57,6 +57,7 @@
         ],
         "finding": {
           "review": 3,
+          "reviewer": true,
           "severity": "blocker"
         },
         "holder": {
@@ -435,7 +436,12 @@
         },
         "latest_review": {
           "id": 5,
-          "state": "queued",
+          "reviewer": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+            "name": "Review of fix-login",
+            "number": 7
+          },
+          "state": "pending",
           "status": "status 2",
           "unresolved": 5
         },
@@ -922,7 +928,10 @@
         },
         "latest_review": {
           "id": 8,
-          "state": "running",
+          "reviewer": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb1"
+          },
+          "state": "pending",
           "status": "status 5",
           "unresolved": 8
         },
@@ -1149,6 +1158,11 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
         "latest_review": {
           "id": 10,
+          "reviewer": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+            "name": "Review of fix-login",
+            "number": 7
+          },
           "state": "finished",
           "status": "status 7",
           "unresolved": 10
@@ -1607,7 +1621,10 @@
         },
         "latest_review": {
           "id": 5,
-          "state": "queued",
+          "reviewer": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb1"
+          },
+          "state": "pending",
           "status": "status 2",
           "unresolved": 5
         },
@@ -1997,7 +2014,7 @@
         },
         "latest_review": {
           "id": 8,
-          "state": "running",
+          "state": "pending",
           "status": "status 5",
           "unresolved": 8
         },
@@ -2091,6 +2108,11 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
         "latest_review": {
           "id": 9,
+          "reviewer": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+            "name": "Review of fix-login",
+            "number": 7
+          },
           "state": "pending",
           "status": "status 6",
           "unresolved": 9
@@ -2220,6 +2242,9 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
         "latest_review": {
           "id": 10,
+          "reviewer": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb1"
+          },
           "state": "finished",
           "status": "status 7",
           "unresolved": 10
@@ -3069,7 +3094,8 @@
           {
             "created_at": 1795900540,
             "finding": {
-              "review": 12
+              "review": 12,
+              "reviewer": true
             },
             "holder": {
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
@@ -3117,6 +3143,7 @@
           {
             "created_at": 1795900660,
             "finding": {
+              "reviewer": true,
               "severity": "nit"
             },
             "holder": {
@@ -3323,7 +3350,7 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
         "latest_review": {
           "id": 8,
-          "state": "failed",
+          "state": "cancelled",
           "status": "status 5",
           "unresolved": 8
         },
@@ -3399,6 +3426,11 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
         "latest_review": {
           "id": 9,
+          "reviewer": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+            "name": "Review of fix-login",
+            "number": 7
+          },
           "state": "cancelled",
           "status": "status 6",
           "unresolved": 9
@@ -5298,7 +5330,10 @@
         },
         "latest_review": {
           "id": 5,
-          "state": "queued",
+          "reviewer": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb1"
+          },
+          "state": "pending",
           "status": "status 2",
           "unresolved": 5
         },
@@ -6233,6 +6268,7 @@
           {
             "created_at": 1795900600,
             "finding": {
+              "reviewer": true,
               "severity": "should-fix"
             },
             "holder": {
@@ -6636,7 +6672,7 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
         "latest_review": {
           "id": 8,
-          "state": "failed",
+          "state": "cancelled",
           "status": "status 5",
           "unresolved": 8
         },
@@ -6712,6 +6748,11 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
         "latest_review": {
           "id": 9,
+          "reviewer": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+            "name": "Review of fix-login",
+            "number": 7
+          },
           "state": "cancelled",
           "status": "status 6",
           "unresolved": 9

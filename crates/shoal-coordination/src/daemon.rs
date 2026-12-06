@@ -51,7 +51,6 @@ pub trait Daemon: Send + Sync {
     fn relay(&self) -> &dyn Relay;
     fn repositories(&self) -> &dyn Repositories;
     fn settings(&self) -> &dyn Settings;
-    fn reviews(&self) -> &dyn Reviews;
     fn gate(&self) -> &dyn Gate;
     fn links(&self) -> &dyn Links;
     fn coordinators(&self) -> &dyn Coordinators;
@@ -377,13 +376,6 @@ pub trait Settings: Send + Sync {
     ) -> BoxFuture<'a, Result<Effective>>;
 }
 
-/// The local reviews, whose findings are threads.
-#[interface]
-pub trait Reviews: Send + Sync {
-    /// Wake the reviewer's answers to posts in findings' threads.
-    fn answer_posts(&self);
-}
-
 /// The gate agent, which decides requests where a permission sends them.
 #[interface]
 pub trait Gate: Send + Sync {
@@ -437,14 +429,16 @@ pub trait SpaceRecords: Send + Sync {
 /// The local reviews' records.
 #[interface]
 pub trait ReviewRecords: Send + Sync {
-    /// The pending review of the workspace `workspace` that the space
-    /// `writer`, or the user without one, writes, which the threads it
-    /// opens towards that workspace join.
+    /// The pending review of the space `workspace` that the space `writer`,
+    /// or the user without one, writes, which the threads it opens towards
+    /// that space join; where it has none and `starts`, a new one when the
+    /// space is a workspace.
     fn joined_review(
         &self,
-        db: &Connection,
+        tx: &Write<'_>,
         workspace: &SpaceId,
         writer: Option<&SpaceId>,
+        starts: bool,
     ) -> Result<Option<ReviewId>>;
 }
 

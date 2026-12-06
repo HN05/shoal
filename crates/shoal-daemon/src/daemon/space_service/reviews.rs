@@ -1,13 +1,12 @@
-//! The reviews the spaces' gates require, and those the spaces queue, carry
-//! and stop.
-use anyhow::Result;
+//! The reviews the spaces' gates require.
+use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::model::Workspace;
-use shoal_protocol::reviews::CarriedReview;
+use shoal_protocol::reviews::{ReviewId, ReviewRequest};
 use shoal_refs::CommitId;
-use shoal_spaces::daemon::ReviewGate;
+use shoal_spaces::daemon::{ReviewGate, ReviewerToStart};
 
 use crate::daemon::{Manager, scope::Caller};
 
@@ -33,49 +32,40 @@ impl shoal_spaces::daemon::Reviews for Manager {
         )
     }
 
-    fn require_review<'a>(
+    fn request_reviewer<'a>(
         &'a self,
-        workspace: &'a Workspace,
-        gate: ReviewGate,
-        head: &'a CommitId,
+        request: ReviewRequest,
         caller: &'a Caller,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(
-            self.reviews
-                .require(self, workspace, review_gate(gate), head, caller),
-        )
+    ) -> BoxFuture<'a, Result<ReviewerToStart>> {
+        Box::pin(self.request_new_reviewer(request, caller))
     }
 
-    fn queue_unreviewed(&self, error: anyhow::Error) -> BoxFuture<'_, anyhow::Error> {
-        Box::pin(async move {
-            let queued = self
-                .reviews
-                .queue_unreviewed(self, Err::<(), _>(error))
-                .await;
-            queued.map_or_else(
-                |error| error,
-                |()| anyhow::anyhow!("a refusal took no review"),
-            )
+    fn drop_reviewer_request(&self, review: ReviewId) -> BoxFuture<'_, Result<()>> {
+        Box::pin(self.reviews.drop_request(review))
+    }
+
+    fn ensure_no_review_written<'a>(&'a self, spaces: &'a [SpaceId]) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.reviews.ensure_no_review_written(spaces))
+    }
+}
+
+impl Manager {
+    /// Request `request` of a new reviewer for `caller`: the workspace it
+    /// made, with the agent to start there.
+    async fn request_new_reviewer(
+        &self,
+        request: ReviewRequest,
+        caller: &Caller,
+    ) -> Result<ReviewerToStart> {
+        let requested = self.reviews.request(self, caller, request).await?;
+        let start = (requested.start).context("a request for a new reviewer made none")?;
+        Ok(ReviewerToStart {
+            review: requested.review.id,
+            space: start.space,
+            agent: start.agent,
+            model: start.model,
+            task: start.task,
         })
-    }
-
-    fn pending_review<'a>(
-        &'a self,
-        id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Option<CarriedReview>>> {
-        Box::pin(self.reviews.pending(id))
-    }
-
-    fn queue_carried_review<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        review: CarriedReview,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.reviews.queue_carried(self, id, review))
-    }
-
-    fn stop_reviews<'a>(&'a self, workspace_id: &'a SpaceId) -> BoxFuture<'a, ()> {
-        Box::pin(self.reviews.stop_in_workspace(self, workspace_id))
     }
 }
 

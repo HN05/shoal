@@ -21,6 +21,7 @@
         "place",
         "agent_admission",
         "queue_admission",
+        "review_request",
         "restart_decision",
         "restart_action",
         "membership",

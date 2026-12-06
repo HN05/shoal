@@ -69,16 +69,16 @@ impl Links {
         }
         let account = self.target_account(&target, Access::Read, caller);
         let pull = forge.pull_request(&account, &url).await?;
-        let owner = pull_owner(daemon, repository.as_ref(), &pull).await?;
+        let owner = match pull_owner(daemon, repository.as_ref(), &pull).await? {
+            Some(owner) => Some(owner),
+            None => daemon.reviews().pull_reviewer(&url).await?,
+        };
         let owner = owner.with_context(|| unreviewable(&pull, repository.is_some()))?;
         let head = match head {
             Some(head) => head,
             None => (pull.head_commit.clone()).context("the forge names no PR head")?,
         };
-        (daemon
-            .reviews()
-            .require_merge_review(&owner, &head, &url, caller))
-        .await?;
+        (daemon.reviews().require_merge_review(&owner, &head)).await?;
         Ok(Some(head))
     }
 }
@@ -104,7 +104,7 @@ async fn target_repository(
 }
 
 /// The workspace of the registered `repository` whose reviews are `pull`'s,
-/// the one `shoal review run` reviews it in: the one that owns its head
+/// the one `shoal review request` reviews it in: the one that owns its head
 /// branch, or for a fork's, which is in no repository here, the one at a
 /// commit made for or linked to it.
 async fn pull_owner(
@@ -144,7 +144,7 @@ fn unreviewable(pull: &PullRequest, registered: bool) -> String {
         (true, false) => format!("no workspace owns {}", pull.head),
     };
     format!(
-        "merging {url} needs a review of its head, and {missing}; shoal review run {url} reviews the PR"
+        "merging {url} needs a review of its head, and {missing}; shoal review request {url} reviews the PR"
     )
 }
 

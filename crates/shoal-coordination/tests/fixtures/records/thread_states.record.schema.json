@@ -84,6 +84,9 @@
           "type": "null"
         }
       ]
+    },
+    "reviewer": {
+      "type": "boolean"
     }
   },
   "required": [

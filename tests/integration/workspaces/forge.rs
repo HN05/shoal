@@ -100,185 +100,6 @@ fn github_check_runs(runs: Value) -> (String, Value) {
     )
 }
 
-#[test]
-fn review_runs_the_configured_command_or_queues_an_agent_review() {
-    let fixture = Fixture::with_config(Some(
-        "agent.default = 'reviewer'\n[commands]\nreview = ['printf', 'manual %s', '{branch}']\n[agents.reviewer]\ncommand = ['printf', '%s|', '{prompt}', '{args}']\n[agents.absent]\ncommand = ['no-such-reviewer']\nreview = ['{prompt}']\n",
-    ));
-    fixture.add("changes");
-    assert!(
-        !fixture
-            .run(&["review", "run", &fixture.id("changes")])
-            .status
-            .success()
-    );
-    assert_eq!(
-        fixture
-            .run(&["review", "run", &fixture.id("changes"), "--manual"])
-            .stdout,
-        b"manual changes"
-    );
-    for args in [
-        &[
-            "review",
-            "run",
-            &fixture.id("changes"),
-            "--agent",
-            "reviewer",
-            "--",
-            "extra",
-        ][..],
-        &[
-            "review",
-            "run",
-            &fixture.id("changes"),
-            "--agent",
-            "reviewer",
-        ],
-        &["review", "run", &fixture.id("changes"), "--agent", "absent"],
-    ] {
-        let output = fixture.run(args);
-        assert!(!output.status.success(), "{}", printed(&output));
-    }
-    // Nothing was queued.
-    assert_eq!(
-        fixture.ok(&["review", "ls", &fixture.id("changes")]),
-        serde_json::json!([])
-    );
-    // Without a configured review command, the agent reviews in the daemon,
-    // writing its review with Shoal's commands.
-    let fixture = Fixture::with_config(Some(REVIEWER_CONFIG));
-    install_reviewer(&fixture, WRITES_A_NIT);
-    fixture.add("agent-only");
-    // The daemon may start it before replying, so its state is not checked.
-    let queued = fixture.ok(&["review", "run", &fixture.id("agent-only")]);
-    let id = queued["id"].to_string();
-    let review = fixture.ok(&["watch", "review", &id]);
-    assert_eq!(review["state"], "finished", "{review}");
-    assert_eq!(review["reviewer"], "reviewer");
-    // The finding is a thread the workspace holds, which resolves it.
-    let thread = &review["threads"][0];
-    assert_eq!(thread["kind"], "review", "{review}");
-    assert_eq!(thread["finding"]["severity"], "nit", "{review}");
-    let number = thread["number"].as_str().unwrap();
-    let resolved = fixture.ok(&[
-        "thread",
-        "resolve",
-        number,
-        "false-positive",
-        "--reason",
-        "The name says it",
-    ]);
-    assert_eq!(
-        resolved["resolution"]["outcome"], "false-positive",
-        "{resolved}"
-    );
-    let listed = fixture.ok(&["review", "ls", &fixture.id("agent-only")]);
-    assert_eq!(listed[0]["id"].to_string(), id);
-    assert_eq!(fixture.ok(&["view", "review", &id])["summary"], "One nit.");
-    let workspaces = fixture.ok(&["list"]);
-    assert_eq!(workspaces[0]["latest_review"]["status"], "finished: 1 nit");
-    // Plain view shows it in a repository without a forge, with nothing linked.
-    let viewed = fixture.ok(&["view", "--space", &fixture.id("agent-only")]);
-    assert_eq!(viewed, serde_json::json!([viewed[0]]), "{viewed}");
-    assert_eq!(viewed[0]["kind"], "review", "{viewed}");
-    assert_eq!(viewed[0]["id"].to_string(), id);
-}
-
-/// The config of a reviewer agent, `reviewer-agent` on the fixture's path,
-/// which [`install_reviewer`] installs.
-const REVIEWER_CONFIG: &str = "agent.default = 'reviewer'\n[agents.reviewer]\n\
-    command = ['reviewer-agent']\nreview = ['{prompt}']\n";
-
-/// A reviewer that writes a review of one nit with the real `shoal`.
-const WRITES_A_NIT: &str = r#"#!/bin/sh
-'{shoal}' thread open 'Name it' --code tracked:1-1 --severity nit --body 'Say what it holds.' > /dev/null || exit 1
-'{shoal}' review submit --body 'One nit.' > /dev/null
-"#;
-
-/// Install `script` as the reviewer of [`REVIEWER_CONFIG`], with `{shoal}`
-/// naming the `shoal` binary and `{dir}` the fixture's root.
-fn install_reviewer(fixture: &Fixture, script: &str) {
-    let script = (script.replace("{shoal}", support::shoal_binary()))
-        .replace("{dir}", fixture.root.path().to_str().unwrap());
-    install_test_script(fixture.root.path().join("bin/reviewer-agent"), script);
-}
-
-/// A reviewer whose run exits without submitting leaves no findings and
-/// fails its review, and its scope refuses what is not its review.
-#[test]
-fn a_reviewer_that_does_not_submit_fails_and_leaves_no_findings() {
-    let fixture = Fixture::with_config(Some(REVIEWER_CONFIG));
-    install_reviewer(
-        &fixture,
-        r#"#!/bin/sh
-'{shoal}' thread open 'Name it' --code tracked:1-1 --severity nit > /dev/null || exit 1
-'{shoal}' thread open 'Which name?' --kind question > /dev/null 2> '{dir}/question.err'
-echo $? > '{dir}/question.code'
-"#,
-    );
-    fixture.add("unsubmitted");
-    let id = fixture.ok(&["review", "run", &fixture.id("unsubmitted")])["id"].to_string();
-    let review = fixture.ok(&["watch", "review", &id]);
-    assert_eq!(review["state"], "failed", "{review}");
-    assert_eq!(review["failure"], "not-submitted", "{review}");
-    // It opened one, which went with its run.
-    assert!(review.get("threads").is_none(), "{review}");
-    let threads = fixture.ok(&[
-        "thread",
-        "list",
-        "--space",
-        &fixture.id("unsubmitted"),
-        "--state",
-        "all",
-    ]);
-    assert!(
-        threads["threads"].as_array().is_none_or(Vec::is_empty),
-        "{threads}"
-    );
-    let code = fs::read_to_string(fixture.root.path().join("question.code")).unwrap();
-    assert_ne!(code.trim(), "0");
-    let refused = fs::read_to_string(fixture.root.path().join("question.err")).unwrap();
-    assert!(refused.contains("a review run only reads"), "{refused}");
-}
-
-#[test]
-fn a_review_watch_outlasts_a_daemon_restart() {
-    // The reviewer waits for the gate, for at most a minute, then approves.
-    let mut fixture = Fixture::with_config(Some(REVIEWER_CONFIG));
-    install_reviewer(
-        &fixture,
-        r#"#!/bin/sh
-i=0; while [ ! -e '{dir}/gate' ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done
-'{shoal}' review submit --approve --body 'No issues found.' > /dev/null
-"#,
-    );
-    let gate = fixture.root.path().join("gate");
-    fixture.add("watched");
-    let id = fixture.ok(&["review", "run", &fixture.id("watched")])["id"].to_string();
-    wait_until("the review to run", || {
-        fixture.ok(&["view", "review", &id])["state"] == "running"
-    });
-    let mut watch = fixture
-        .command()
-        .args(["--json", "watch", "review", &id])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    // The restart stops the reviewer; the review starts over and the watch
-    // waits on.
-    fixture.restart();
-    fs::write(&gate, "").unwrap();
-    if try_wait_for(|| watch.try_wait().unwrap()).is_none() {
-        let _ = watch.kill();
-    }
-    let output = watch.wait_with_output().unwrap();
-    assert!(output.status.success(), "{}", printed(&output));
-    let review: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(review["state"], "finished", "{review}");
-}
-
 /// An upstream remote served at ssh://git@forge.example/team/project.git;
 /// returns the author's clone.
 pub(crate) fn forge_origin(fixture: &Fixture) -> PathBuf {
@@ -306,232 +127,6 @@ pub(crate) fn forge_origin(fixture: &Fixture) -> PathBuf {
         ],
     );
     author
-}
-
-#[test]
-fn review_refers_issues_to_plan_mode() {
-    let fixture = Fixture::with_config(Some(
-        "agent.default = 'reviewer'\n[agents.reviewer]\ncommand = ['printf', '%s', '{prompt}']\n",
-    ));
-    forge_origin(&fixture);
-    let output = fixture
-        .command()
-        .args([
-            "review",
-            "run",
-            "https://forge.example/team/project/issues/12",
-        ])
-        .current_dir(&fixture.repo)
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    let output = fixture
-        .command()
-        .args(["review", "run", "--issue", "12"])
-        .current_dir(&fixture.repo)
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    assert_eq!(fixture.ok(&["list"]), serde_json::json!([]));
-}
-
-#[test]
-fn a_chat_reviews_its_linked_pr_and_lists_and_cancels_that_review() {
-    let fixture = Fixture::with_config(Some(
-        "agent.default = 'reviewer'\n[agents.reviewer]\ncommand = ['sh']\nreview = ['-c', 'exit 1', '{prompt}']\n",
-    ));
-    let author = forge_origin(&fixture);
-    git(&author, &["switch", "-c", "fix"]);
-    fs::write(author.join("fix"), "change\n").unwrap();
-    git(&author, &["add", "fix"]);
-    git_with_identity(&author, &["commit", "-m", "fix"]);
-    git(&author, &["push", "origin", "fix"]);
-    let bin = fixture.root.path().join("bin");
-    let mut pull = forgejo_pull(7, "open", "fix", &"7".repeat(40));
-    pull["head"]["repo"]["full_name"] = "team/project".into();
-    script_api(fixture.root.path(), "repos/team/project/pulls/7", &pull);
-    let path = format!(
-        "{}:{}",
-        bin.display(),
-        support::runner_path().to_string_lossy()
-    );
-    let (mut agent, _) = start_test_chat(&fixture, "planning");
-    let run = |args: &[&str]| {
-        fixture
-            .command()
-            .arg("--json")
-            .args(args)
-            .current_dir(&fixture.repo)
-            .env("PATH", &path)
-            .output()
-            .unwrap()
-    };
-    // Nothing linked: nothing to review.
-    let output = run(&[
-        "review",
-        "run",
-        &fixture.id("planning"),
-        "--agent",
-        "reviewer",
-    ]);
-    assert!(!output.status.success(), "{}", printed(&output));
-    let output = run(&[
-        "link",
-        "pr",
-        "7",
-        "assigned",
-        "--space",
-        &fixture.id("planning"),
-    ]);
-    assert!(output.status.success(), "{}", printed(&output));
-    // The linked PR is reviewed in the workspace that owns its head, and
-    // posting applies to it.
-    let output = run(&["review", "run", &fixture.id("planning"), "--no-post"]);
-    assert!(output.status.success(), "{}", printed(&output));
-    let ended = fixture.ok(&["watch", "review", "1"]);
-    let url = "https://forge.example/team/project/pulls/7";
-    assert_eq!(ended["target"]["url"], url, "{ended}");
-    assert_eq!(ended["target"]["post"], false, "{ended}");
-    let listed = fixture.ok(&["review", "ls", &fixture.id("planning")]);
-    assert_eq!(listed[0]["id"], 1, "{listed}");
-    let output = run(&["review", "cancel", "--space", &fixture.id("planning")]);
-    assert!(!output.status.success(), "{}", printed(&output));
-    agent.kill().unwrap();
-    agent.wait().unwrap();
-}
-
-#[test]
-fn review_opens_a_pr_head_against_its_base_and_reuses_the_owner() {
-    let fixture = Fixture::with_config(Some(
-        "agent.default = 'reviewer'\n[agents.reviewer]\ncommand = ['sh']\nreview = ['-c', 'exit 1', '{prompt}']\n",
-    ));
-    let author = forge_origin(&fixture);
-    let commit = |message: &str| {
-        fs::write(author.join(message), "change\n").unwrap();
-        git(&author, &["add", message]);
-        git_with_identity(&author, &["commit", "-m", message]);
-    };
-    git(&author, &["switch", "-c", "stack/base"]);
-    commit("base");
-    git(&author, &["switch", "-c", "stack/top"]);
-    commit("top");
-    git(&author, &["push", "origin", "stack/base", "stack/top"]);
-
-    // The daemon also queries the PR when linking it, through the fixture's bin.
-    let bin = fixture.root.path().join("bin");
-    let mut pull = forgejo_pull(7, "open", "stack/top", &"7".repeat(40));
-    pull["title"] = "Top change".into();
-    pull["base"]["ref"] = "stack/base".into();
-    pull["head"]["repo"]["full_name"] = "team/project".into();
-    script_api(fixture.root.path(), "repos/team/project/pulls/7", &pull);
-    let path = format!(
-        "{}:{}",
-        bin.display(),
-        support::runner_path().to_string_lossy()
-    );
-    let review = |target: &[&str]| {
-        fixture
-            .command()
-            .args(["review", "run"])
-            .args(target)
-            .args(["--agent", "reviewer"])
-            .current_dir(&fixture.repo)
-            .env("PATH", &path)
-            .output()
-            .unwrap()
-    };
-    let output = review(&["--pr", "7"]);
-    assert!(output.status.success(), "{}", printed(&output));
-    // The review covers the PR's head against its base, both from origin.
-    let ended = fixture.ok(&["watch", "review", "1"]);
-    assert_eq!(ended["target"]["head"], "stack/top", "{ended}");
-    assert_eq!(ended["target"]["base"], "stack/base", "{ended}");
-    assert_eq!(
-        ended["head"],
-        git(&author, &["rev-parse", "stack/top"]).trim()
-    );
-    assert_eq!(ended["failure"], "execution-failed");
-    let urls = requested_urls(fixture.root.path());
-    assert!(
-        urls.contains("https://forge.example/api/v1/repos/team/project/pulls/7\n"),
-        "{urls}"
-    );
-    let url = "https://forge.example/team/project/pulls/7";
-    let linked_prs =
-        || fixture.ok(&["status", &fixture.id("Top change")])["workspace"]["links"]["prs"].clone();
-    let pr = serde_json::json!({"kind": "pr", "url": url, "title": "Top change"});
-    assert_eq!(linked_prs(), serde_json::json!([pr]));
-    // Opening the PR again relinks it to its owner.
-    fixture.ok(&[
-        "unlink",
-        "pr",
-        url,
-        "assigned",
-        "--space",
-        &fixture.id("Top change"),
-    ]);
-    assert_eq!(linked_prs(), serde_json::json!([]));
-    let added = fixture
-        .command()
-        .args([
-            "--json",
-            "create",
-            "https://forge.example/team/project/pulls/7",
-        ])
-        .env("PATH", &path)
-        .output()
-        .unwrap();
-    assert!(added.status.success(), "{}", printed(&added));
-    assert_eq!(linked_prs(), serde_json::json!([pr]));
-    let added: Value = serde_json::from_slice(&added.stdout).unwrap();
-    assert_eq!(added["branch"], "stack/top");
-    assert_eq!(added["links"]["prs"], serde_json::json!([pr]));
-    let branch = fixture.ok(&[
-        "create",
-        "https://forge.example/team/project/src/branch/stack%2Ftop",
-    ]);
-    assert_eq!(branch["id"], added["id"]);
-    let workspace = &fixture.ok(&["status", &fixture.id("Top change")])["workspace"];
-    assert_eq!(
-        workspace["checkout"]["base"]["reference"],
-        "refs/remotes/origin/stack/base"
-    );
-    let path_in = Path::new(workspace["path"].as_str().unwrap());
-    assert_eq!(
-        git(
-            path_in,
-            &["merge-base", "--fork-point", "origin/stack/base", "HEAD"]
-        ),
-        git(&author, &["rev-parse", "stack/base"])
-    );
-
-    // Reviewing in the owner links the PR as well.
-    fixture.ok(&[
-        "unlink",
-        "pr",
-        url,
-        "assigned",
-        "--space",
-        &fixture.id("Top change"),
-    ]);
-    commit("more");
-    git(&author, &["push", "origin", "stack/top"]);
-    let output = review(&["https://forge.example/team/project/pulls/7", "--no-post"]);
-    assert!(output.status.success(), "{}", printed(&output));
-    assert_eq!(linked_prs(), serde_json::json!([pr]));
-    assert_eq!(
-        fixture.ok(&["watch", "review", "2"])["target"]["post"],
-        false
-    );
-    assert!(path_in.join("more").exists());
-    // A diverged workspace is left for the reviewer to reconcile.
-    git(path_in, &["reset", "--hard", "HEAD~1"]);
-    fs::write(path_in.join("local"), "change\n").unwrap();
-    git(path_in, &["add", "local"]);
-    git_with_identity(path_in, &["commit", "-m", "local"]);
-    assert!(!review(&["--pr", "7"]).status.success());
-    let output = review(&["https://forge.example/other/project/pulls/7"]);
-    assert!(!output.status.success());
 }
 
 #[test]
@@ -2365,18 +1960,8 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
 
 #[test]
 fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
-    // The number of the review `review run` queued, as its output names it.
-    let review_number = |output: &Output| {
-        let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-        stdout
-            .split_whitespace()
-            .skip_while(|word| *word != "Review")
-            .nth(1)
-            .unwrap_or_else(|| panic!("{stdout}"))
-            .to_owned()
-    };
     let fixture = Fixture::with_config(Some(
-        "agent.default = 'reviewer'\n[agents.reviewer]\ncommand = ['sh']\nreview = ['-c', 'exit 1', '{prompt}']\n[agents.worker]\ncommand = ['sh', '-c', 'git rev-parse HEAD > \"$HOME/agent-head\"', 'worker']\n[commands]\nreview = ['printf', '%s\\n', '{diff_base}']\n",
+        "[agents.worker]\ncommand = ['sh', '-c', 'git rev-parse HEAD > \"$HOME/agent-head\"', 'worker']\n",
     ));
     let author = forge_origin(&fixture);
     let remote = fixture.root.path().join("origin.git");
@@ -2414,10 +1999,8 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     };
     let first = push_fork_head("first");
     script(&first);
-    let output = run(&["review", "run", "--pr", "8", "--agent", "reviewer"]);
+    let output = run(&["--json", "create", url]);
     assert!(output.status.success(), "{}", printed(&output));
-    let ended = fixture.ok(&["watch", "review", "1"]);
-    assert_eq!(ended["head"], first, "{ended}");
     // Named after the PR's title, in a directory named after its number.
     let workspace = &fixture.ok(&["status", &fixture.id("PR 8")])["workspace"];
     assert!(
@@ -2426,8 +2009,8 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     );
     assert_eq!(workspace["branch"], Value::Null);
     assert_eq!(workspace["at"]["made_for"], serde_json::json!({"pr": 8}));
-    assert_eq!(workspace["setup_skipped"], true);
-    // Its diff, and a manual review's {diff_base}, compare with the PR's base.
+    assert_eq!(workspace["at"]["commit"], first);
+    // Its diff compares with the PR's base.
     assert_eq!(
         workspace["checkout"]["base"]["reference"],
         "refs/remotes/origin/main"
@@ -2435,8 +2018,8 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     let pr = serde_json::json!({"kind": "pr", "url": url, "title": "PR 8"});
     assert_eq!(workspace["links"]["prs"], serde_json::json!([pr]));
 
-    // Adding the PR reuses its workspace, where an agent of its own starts
-    // at the PR's head.
+    // Adding the PR again reuses its workspace, where an agent of its own
+    // starts at the PR's head.
     let output = run(&["--json", "create", url]);
     assert!(output.status.success(), "{}", printed(&output));
     let added: Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -2470,34 +2053,14 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     // A moved head moves the workspace with it.
     let second = push_fork_head("second");
     script(&second);
-    let output = run(&["review", "run", url, "--agent", "reviewer", "--no-post"]);
+    let output = run(&["create", url]);
     assert!(output.status.success(), "{}", printed(&output));
-    fixture.ok(&["watch", "review", &review_number(&output)]);
     let moved = &fixture.ok(&["status", &fixture.id("PR 8")])["workspace"];
     assert_eq!(moved["id"], workspace["id"]);
     assert_eq!(moved["at"]["commit"], second);
     assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 1);
-    // A manual review compares the PR's head with its base.
-    let output = run(&["review", "run", url, "--manual"]);
-    assert!(output.status.success(), "{}", printed(&output));
-    let main = git(&remote, &["rev-parse", "main"]);
-    assert_eq!(String::from_utf8_lossy(&output.stdout), main);
 
-    // A review reads the PR's head, not what was committed on top of it.
-    let moved_path = PathBuf::from(moved["path"].as_str().unwrap());
-    fs::write(moved_path.join("local"), "local\n").unwrap();
-    git(&moved_path, &["add", "local"]);
-    git_with_identity(&moved_path, &["commit", "-qm", "local"]);
-    let output = run(&["review", "run", url, "--agent", "reviewer", "--no-post"]);
-    assert!(output.status.success(), "{}", printed(&output));
-    let ended = fixture.ok(&["watch", "review", &review_number(&output)]);
-    assert_eq!(ended["head"], second, "{ended}");
-    // A manual review reads the checkout, so it refuses one past the PR's head.
-    let output = run(&["review", "run", url, "--manual"]);
-    assert!(!output.status.success());
-
-    // Adding the PR runs its setup hooks once; reviewing it reopens the
-    // workspace without running them again.
+    // Adding the PR anew runs its setup hooks once.
     fixture.ok(&["rm", "--wait", &fixture.id("PR 8"), "--yes"]);
     let local = fixture.root.path().join("local.toml");
     let hook = fixture.root.path().join("post-setup.sh");
@@ -2506,7 +2069,7 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     fixture.save_local_config(fixture.repo.to_str().unwrap(), &local);
     let output = run(&["create", url]);
     assert!(output.status.success(), "{}", printed(&output));
-    let output = run(&["review", "run", url, "--agent", "reviewer", "--no-post"]);
+    let output = run(&["create", url]);
     assert!(output.status.success(), "{}", printed(&output));
     let ran = fs::read_to_string(fixture.root.path().join("post-setup-ran")).unwrap();
     assert_eq!(ran, "ran\n");
@@ -2543,4 +2106,63 @@ fn an_apps_workspace_linking_a_pr_takes_its_title_without_a_name() {
         started.workspace.branch().map(|b| b.as_str()),
         Some("app-pr")
     );
+}
+
+#[test]
+fn a_chat_requests_the_review_of_its_linked_pr() {
+    let fixture = Fixture::with_config(Some(
+        "[review]\nagent = 'reviewer'\n[agents.reviewer]\ncommand = ['sleep', '600']\n",
+    ));
+    let author = forge_origin(&fixture);
+    git(&author, &["switch", "-c", "fix"]);
+    fs::write(author.join("fix"), "change\n").unwrap();
+    git(&author, &["add", "fix"]);
+    git_with_identity(&author, &["commit", "-m", "fix"]);
+    git(&author, &["push", "origin", "fix"]);
+    let head = git(&author, &["rev-parse", "HEAD"]);
+    let bin = fixture.root.path().join("bin");
+    let mut pull = forgejo_pull(7, "open", "fix", head.trim());
+    pull["head"]["repo"]["full_name"] = "team/project".into();
+    script_api(fixture.root.path(), "repos/team/project/pulls/7", &pull);
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        support::runner_path().to_string_lossy()
+    );
+    let (mut agent, _) = start_test_chat(&fixture, "planning");
+    let run = |args: &[&str]| {
+        fixture
+            .command()
+            .arg("--json")
+            .args(args)
+            .current_dir(&fixture.repo)
+            .env("PATH", &path)
+            .output()
+            .unwrap()
+    };
+    // Nothing linked: nothing to review.
+    let output = run(&["review", "request", &fixture.id("planning")]);
+    assert!(!output.status.success(), "{}", printed(&output));
+    let link = [
+        "link",
+        "pr",
+        "7",
+        "assigned",
+        "--space",
+        &fixture.id("planning"),
+    ];
+    let output = run(&link);
+    assert!(output.status.success(), "{}", printed(&output));
+    // The linked PR is what it reviews.
+    let output = run(&["review", "request", &fixture.id("planning")]);
+    assert!(output.status.success(), "{}", printed(&output));
+    let review: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let url = "https://forge.example/team/project/pulls/7";
+    assert_eq!(review["target"]["url"], url, "{review}");
+    assert_eq!(review["state"], "pending", "{review}");
+    let id = review["id"].to_string();
+    let output = run(&["review", "cancel", &id]);
+    assert!(output.status.success(), "{}", printed(&output));
+    agent.kill().unwrap();
+    agent.wait().unwrap();
 }

@@ -34,13 +34,13 @@ use crate::{
     Reviews,
     config::{Config, Effective, repo::ConfigLayers},
     daemon::{
-        Alerts, Approvals, AwaitedPost, Daemon, Environments, FindingCode, FindingThread, Forge,
-        Links, Machines, Messages, Notices, Permissions, Proposals, Queue, Records, Repositories,
-        Requests, Settings, SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
+        Alerts, Approvals, Daemon, Environments, FindingCode, FindingThread, Forge, Links,
+        Machines, Messages, Notices, Permissions, Proposals, Pulls, Queue, Records, Repositories,
+        Requests, ReviewerSpaces, Scope, Settings, SpaceRecords, Spaces, ThreadRecords, Threads,
+        Worktrees,
     },
     model::{Repository, Workspace},
-    shoal_dirs::{self, Contents, ShoalDir},
-    test_support,
+    shoal_dirs, test_support,
 };
 
 mod alerts;
@@ -73,8 +73,6 @@ pub(crate) struct Fixture {
     pub(crate) requests: Arc<StandInRequests>,
     pub(crate) workspace: Workspace,
     pub(crate) repository: Repository,
-    /// The repository's directory of review runs.
-    pub(crate) runs: ShoalDir,
 }
 
 impl Drop for Fixture {
@@ -156,9 +154,6 @@ impl Fixture {
             held: Mutex::default(),
             messages: Mutex::default(),
             notices: Mutex::default(),
-            records: records.clone(),
-            answered: watch::channel(Vec::new()).0,
-            answer_fails: AtomicBool::new(false),
             threads_changed: Default::default(),
         }));
         Self {
@@ -169,26 +164,14 @@ impl Fixture {
             recorded,
             requests,
             workspace,
-            runs: ShoalDir::of(&repository, Contents::ReviewRuns),
             repository,
         }
-    }
-
-    /// Run queued reviews in the background.
-    pub(crate) fn run_reviews(&self) {
-        let daemon: Arc<dyn crate::daemon::Daemon> = self.daemon.clone();
-        tokio::spawn(crate::run(self.reviews.clone(), daemon));
     }
 
     /// Run the gate on the requests it decides in the background.
     pub(crate) fn run_gate(&self) {
         let daemon: Arc<dyn crate::daemon::Daemon> = self.daemon.clone();
         tokio::spawn(crate::gate::run(self.reviews.clone(), daemon));
-    }
-
-    /// Make `config` the global config later operations read.
-    pub(crate) fn configure(&self, config: &str) {
-        *self.recorded.config.lock().unwrap() = test_support::global_config(config);
     }
 
     pub(crate) fn selector(&self) -> SpaceSelector {
@@ -285,12 +268,6 @@ pub(crate) struct State {
     pub(crate) messages: Mutex<Vec<String>>,
     /// What its coordinator was told.
     pub(crate) notices: Mutex<Vec<String>>,
-    /// The records Shoal's posts go into.
-    records: Arc<StandInRecords>,
-    /// What Shoal posted for the reviewer's answers, by thread record.
-    pub(crate) answered: watch::Sender<Vec<(i64, String)>>,
-    /// Whether such a post fails, as in a thread too long for it.
-    pub(crate) answer_fails: AtomicBool,
     /// How many times reviews told what waits for threads that theirs
     /// changed.
     pub(crate) threads_changed: std::sync::atomic::AtomicUsize,
@@ -334,6 +311,9 @@ pub(crate) struct Supplied {
     notices: Box<dyn Notices>,
     approvals: Box<dyn Approvals>,
     proposals: Box<dyn Proposals>,
+    reviewer_spaces: Box<dyn ReviewerSpaces>,
+    pulls: Box<dyn Pulls>,
+    scope: Box<dyn Scope>,
 }
 
 impl Supplied {
@@ -357,6 +337,9 @@ impl Supplied {
             notices: Box::new(recorded.clone()),
             approvals: Box::new(recorded.clone()),
             proposals: Box::new(recorded.clone()),
+            reviewer_spaces: Box::new(Absent),
+            pulls: Box::new(Absent),
+            scope: Box::new(Absent),
         }
     }
 }
@@ -364,6 +347,18 @@ impl Supplied {
 impl Daemon for Supplied {
     fn spaces(&self) -> &dyn Spaces {
         &*self.spaces
+    }
+
+    fn reviewer_spaces(&self) -> &dyn ReviewerSpaces {
+        &*self.reviewer_spaces
+    }
+
+    fn pulls(&self) -> &dyn Pulls {
+        &*self.pulls
+    }
+
+    fn scope(&self) -> &dyn Scope {
+        &*self.scope
     }
 
     fn worktrees(&self) -> &dyn Worktrees {
@@ -451,30 +446,6 @@ impl StandInRecords {
         });
     }
 
-    /// Post `text` in the thread `number` from its holder's side, as its
-    /// workspace's agent does.
-    pub(crate) fn post_as_holder(&self, number: ItemNumber, text: &str) {
-        let mut threads = self.threads.lock().unwrap();
-        let thread = (threads.iter_mut())
-            .find(|thread| thread.number == number)
-            .unwrap();
-        let id = thread.id * 100 + i64::try_from(thread.posts.len()).unwrap();
-        let mut post = Self::shoal_post(id, text, Vec::new());
-        (post.side, post.sender) = (Some(Side::Holder), Sender::Space);
-        thread.posts.push(post);
-    }
-
-    /// Post `text` in the thread `number` for Shoal, on its opener's side,
-    /// as an answer run does.
-    pub(crate) fn post_as_shoal(&self, number: ItemNumber, text: &str) {
-        let mut threads = self.threads.lock().unwrap();
-        let thread = (threads.iter_mut())
-            .find(|thread| thread.number == number)
-            .unwrap();
-        let id = thread.id * 100 + i64::try_from(thread.posts.len()).unwrap();
-        thread.posts.push(Self::shoal_post(id, text, Vec::new()));
-    }
-
     /// Open the user's comment `name` of the pending review `review`,
     /// whose posts are held; its number.
     pub(crate) fn comment(&self, review: ReviewId, name: &str) -> ItemNumber {
@@ -496,6 +467,7 @@ impl StandInRecords {
             finding: Some(Finding {
                 severity: None,
                 review: Some(review),
+                reviewer: false,
             }),
             name: name.to_owned(),
             opener: Sender::User,
@@ -601,7 +573,7 @@ impl ThreadRecords for StandInRecords {
     fn reopen_finding(
         &self,
         _tx: &Write<'_>,
-        workspace: &SpaceId,
+        (workspace, _reviewer): (&SpaceId, &SpaceId),
         id: i64,
         why: &str,
     ) -> Result<bool> {
@@ -646,21 +618,6 @@ impl ThreadRecords for StandInRecords {
             .filter_map(|id| threads.iter().find(|thread| thread.id == *id).cloned())
             .collect())
     }
-
-    fn awaiting_answers(&self, _db: &Connection) -> Result<Vec<AwaitedPost>> {
-        let threads = self.threads.lock().unwrap();
-        let waiting = threads
-            .iter()
-            .filter(|thread| thread.awaits() == Some(Side::Opener));
-        Ok((waiting.filter_map(|thread| {
-            let post = thread.last_turn()?.id;
-            Some(AwaitedPost {
-                thread: thread.id,
-                post,
-            })
-        }))
-        .collect())
-    }
 }
 
 /// Whether `thread` is a finding the workspace `workspace` holds resolved
@@ -703,10 +660,11 @@ fn finding_thread(item: u32, name: &str, finding: &FindingThread<'_>) -> Thread 
         finding: Some(Finding {
             severity: Some(finding.severity),
             review: Some(finding.review),
+            reviewer: true,
         }),
         name: finding.title.to_owned(),
-        opener: Sender::Shoal,
-        opener_space: None,
+        opener: Sender::Space,
+        opener_space: Some(ThreadSpace::here(finding.reviewer.clone())),
         holder: Holder::Space(space),
         created_at: UnixTime::from_seconds(id),
         posts: vec![StandInRecords::shoal_post(id, finding.body, code)],
@@ -733,6 +691,7 @@ pub(crate) fn finding(item: u32, path: &str, severity: Severity, body: &str) -> 
     let title = format!("Problem {item}");
     let finding = FindingThread {
         review: ReviewId(9),
+        reviewer: &"reviewer".into(),
         workspace: &"work".into(),
         severity,
         title: &title,

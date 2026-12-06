@@ -31,4 +31,16 @@ impl Spaces for Recorded {
             found.with_context(|| format!("no space {id}"))
         })
     }
+
+    fn selected_space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>> {
+        Box::pin(async move { Ok(Spaces::workspace(self, selector).await?.into()) })
+    }
+
+    fn pull_owner<'a>(
+        &'a self,
+        _: &'a shoal_ids::repository_ids::RepositoryId,
+        _: &'a crate::forge::PullRequest,
+    ) -> BoxFuture<'a, Result<Option<Workspace>>> {
+        Box::pin(async { Ok(None) })
+    }
 }

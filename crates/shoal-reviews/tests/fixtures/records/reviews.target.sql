@@ -7,3 +7,10 @@ INSERT INTO space_parents(space_id,parent_id) VALUES ('work','00000000-0000-0000
 INSERT INTO reviews(id,workspace_id,target,opener,opener_id,agent,model,state,failure,verdict,posted,record) VALUES (1,'work','{"kind":"workspace"}','shoal',NULL,'claude',NULL,'finished',NULL,NULL,NULL,'{"created_at":0}');
 INSERT INTO reviews(id,workspace_id,target,opener,opener_id,agent,model,state,failure,verdict,posted,record) VALUES (2,'work','{"base":"main","head":"topic","kind":"pr","post":true,"url":"https://forge.example/team/repo/pulls/12"}','shoal',NULL,'claude',NULL,'finished',NULL,NULL,NULL,'{"created_at":1}');
 COMMIT;
+-- At reviews migration 6, which took reviewers' reviews and dropped the
+-- one-shot reviewer's:
+INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,state,record)
+    VALUES ('work','{"kind":"workspace"}','reviewer','reviewer','claude','finished',
+        '{"created_at":0}');
+INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,state,record)
+    VALUES ('work','{"kind":"pr","url":"https://forge.example/team/repo/pulls/12","head":"topic","base":"main","post":true}','reviewer','reviewer','claude','finished','{"created_at":1}');

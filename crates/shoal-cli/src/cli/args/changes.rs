@@ -1,5 +1,5 @@
 //! Arguments of commands for a workspace's branch and changes, its PRs and issues, and merging it.
-use std::{ffi::OsString, path::PathBuf};
+use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
 use shoal_refs::BranchName;
@@ -242,17 +242,11 @@ pub struct UnmergeArgs {
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum ReviewCommand {
-    /// Queue a review of a workspace's committed HEAD or a PR, or run the configured review command.
+    /// Ask a reviewer for a review of a workspace's committed HEAD or a PR.
     ///
-    /// The reviewer runs once in the background, read-only, and its findings
-    /// arrive as a message.
-    Run(ReviewRunArgs),
-    /// Start your own review of a workspace's work.
-    ///
-    /// Threads you open towards it without --kind are its comments, which
-    /// reach its agent together when you submit it with shoal review
-    /// submit.
-    Start(ReviewStartArgs),
+    /// It wakes the target's reviewer at the new head, or starts one in a
+    /// workspace at that commit. Its findings arrive as a message.
+    Request(ReviewRequestArgs),
     /// Submit your pending review: its comments reach the workspace's agent
     /// together, and the review gates count it at the workspace's HEAD.
     Submit(ReviewSubmitArgs),
@@ -264,42 +258,24 @@ pub enum ReviewCommand {
 }
 
 #[derive(Debug, Args)]
-pub struct ReviewRunArgs {
-    /// Space to review, a workspace's changes or a chat's linked PR, by
-    /// number or ID, or a PR URL.
-    pub space: Option<String>,
-    /// Review this PR in the workspace that owns its head branch, opening one when none does.
-    #[arg(long, value_name = "NUMBER_OR_URL", conflicts_with = "space", value_parser = pull_input)]
+pub struct ReviewRequestArgs {
+    /// Space whose work to review, a workspace or a chat with one linked
+    /// PR, by number or ID, or a PR URL; defaults to the current space or a
+    /// picker.
+    pub target: Option<String>,
+    /// Review this PR, in the workspace that owns its head branch when one
+    /// does.
+    #[arg(long, value_name = "NUMBER_OR_URL", conflicts_with = "target", value_parser = pull_input)]
     pub pr: Option<crate::forge::items::reference::ItemInput>,
-    /// Registered repository of the PR; defaults to the URL's repository or the current checkout/workspace.
+    /// Registered repository of the PR; defaults to the URL's repository or the current checkout or space.
     #[arg(short = 'r', long = "repo")]
     pub repository: Option<String>,
-    /// Post the review on the PR, overriding [review] post.
-    #[arg(long, overrides_with = "no_post", conflicts_with = "manual")]
-    pub post: bool,
-    /// Keep the PR review local, overriding [review] post.
-    #[arg(long, overrides_with = "post", conflicts_with = "manual")]
-    pub no_post: bool,
-    /// Run the configured `review` command without asking.
-    #[arg(long, conflicts_with_all = ["agent", "model", "effort"])]
-    pub manual: bool,
-    /// Review with this agent, overriding [review] agent.
+    /// Review with this agent, overriding [review] agent; another agent
+    /// than the reviewer's starts a second reviewer.
     #[arg(short = 'a', long, value_parser = AgentParser)]
     pub agent: Option<Agent>,
     #[command(flatten)]
     pub model: ModelArgs,
-    /// Arguments forwarded to the configured review command.
-    #[arg(last = true)]
-    pub args: Vec<OsString>,
-}
-
-#[derive(Debug, Args)]
-pub struct ReviewStartArgs {
-    /// Workspace to review, by number, ID or issue or PR URL; defaults to the current
-    /// workspace or a picker.
-    pub space: Option<SpaceArg>,
-    #[command(flatten)]
-    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]

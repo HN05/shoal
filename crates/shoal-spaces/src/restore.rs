@@ -89,7 +89,6 @@ impl Spaces {
         let session_files = self
             .restore_agents(daemon, &removed, id, &mut warnings)
             .await;
-        queue_carried_review(daemon, &removed, &mut warnings).await;
         if removed.saved_no_agent() {
             warnings.push(format!(
                 "{} saved no session of its agent, whose restore starts a new one",
@@ -438,28 +437,6 @@ async fn tell_failed_launch(daemon: &dyn Daemon, removed: &RemovedSpace) {
         .and_then(|kept| kept.failed.as_deref());
     if let Some(error) = failed {
         (daemon.queue().tell_launch_failed(&removed.space_id, error)).await;
-    }
-}
-
-/// Adds a warning when the review cannot run here.
-async fn queue_carried_review(
-    daemon: &dyn Daemon,
-    removed: &RemovedSpace,
-    warnings: &mut Vec<String>,
-) {
-    let Some(review) = removed
-        .workspace()
-        .and_then(|kept| kept.pending_review.clone())
-    else {
-        return;
-    };
-    let queued = daemon
-        .reviews()
-        .queue_carried_review(&removed.space_id, review);
-    if let Err(error) = queued.await {
-        warnings.push(format!(
-            "the review it carried is not queued here: {error:#}"
-        ));
     }
 }
 

@@ -124,8 +124,6 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
             "checkpoint": checkpoint(1, "removal", 200),
             "base": {"commit": "c".repeat(40), "reference": "refs/heads/main"},
             "branch": "topic", "setup_skipped": true,
-            "pending_review": {"target": {"kind": "workspace"}, "agent": "claude",
-                "model": {"model": "opus"}},
         }),
         json!({
             "parent": {"id": "chat", "name": "talk"},
@@ -137,14 +135,10 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
                 "commit": "a".repeat(40), "files_omitted": true, "created_at": 11},
             "base": {"commit": "c".repeat(40)},
             "at": {"commit": "d".repeat(40), "made_for": {"pr": 7}},
-            "pending_review": {"agent": "codex", "model": {"effort": "low"},
-                "target": {"kind": "pr", "url": "https://forge.example/team/repo/pulls/7",
-                    "head": "topic", "base": "main", "post": true}},
         }),
         json!({
             "links": links(), "cause": "merged", "removed_at": 42,
             "checkpoint": checkpoint(3, "agent_stopped", 202),
-            "pending_review": {"agent": "claude", "target": {"kind": "workspace"}},
             "at": {"commit": "d".repeat(40), "made_for": {"ref": "v1.0"}},
         }),
         json!({

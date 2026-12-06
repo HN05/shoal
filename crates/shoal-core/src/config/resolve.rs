@@ -344,18 +344,6 @@ impl Effective {
         requested.or(chosen).or(configured.unwrap_or_default())
     }
 
-    /// Refuse `agent` as a reviewer unless it is an AI tool with a review
-    /// template that config does not turn off.
-    pub fn check_reviewer(&self, agent: &Agent) -> anyhow::Result<()> {
-        let template = OneShot {
-            key: "review",
-            verb: "review",
-            role: "review with it",
-            set: |arguments| arguments.review.is_some(),
-        };
-        self.check_one_shot(agent, &template)
-    }
-
     /// Refuse `agent` as the gate unless it is an AI tool with a gate
     /// template that config does not turn off.
     pub fn check_gate_agent(&self, agent: &Agent) -> anyhow::Result<()> {

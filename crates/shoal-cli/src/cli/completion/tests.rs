@@ -692,10 +692,10 @@ fn only_a_review_yet_to_end_completes() {
             "created_at": 0,
         }))
     };
-    let reviews = [review(4, "running"), review(5, "finished")];
+    let reviews = [review(4, "pending"), review(5, "finished")];
     assert_eq!(
         shown(coordination::review_candidates(&reviews)),
-        [described("4", "fix-login (running)")]
+        [described("4", "fix-login (pending)")]
     );
 }
 

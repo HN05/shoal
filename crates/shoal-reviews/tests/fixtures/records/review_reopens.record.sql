@@ -10,3 +10,11 @@ INSERT INTO reviews(id,workspace_id,target,opener,opener_id,agent,model,state,fa
 INSERT INTO review_reopens(review_id,thread_id,record) VALUES (1,1,'{}');
 INSERT INTO review_reopens(review_id,thread_id,record) VALUES (1,2,'{"reason":"The retry still has no limit"}');
 COMMIT;
+-- At reviews migration 6, which took reviewers' reviews and dropped the
+-- one-shot reviewer's:
+INSERT INTO reviews(id,workspace_id,target,opener,opener_id,agent,state,record)
+    VALUES (2,'work','{"kind":"workspace"}','reviewer','reviewer','claude','pending',
+        '{"created_at":0}');
+INSERT INTO review_reopens(review_id,thread_id,record)
+    VALUES (2,2,'{"reason":"The retry still has no limit"}');
+INSERT INTO review_reopens(review_id,thread_id,record) VALUES (2,1,'{}');

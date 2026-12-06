@@ -3,22 +3,19 @@
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{threads::Sender, time::UnixTime};
+use shoal_protocol::time::UnixTime;
 use shoal_store::Write;
-use shoal_store::transitions::Transition;
-
-use shoal_refs::CommitId;
 
 use super::Writer;
-use crate::reviews::{ReviewId, ReviewState, ReviewTarget, Verdict};
-use crate::store::{Opener, ReviewLifecycle, change_record};
+use crate::reviews::{ReviewId, ReviewState, ReviewTarget};
+use crate::store::{Opener, OpenerKind};
 
 /// The columns that name a writer: who writes, and the space that does,
 /// space 0 for the user.
-fn columns(writer: &Writer) -> (Sender, SpaceId) {
+fn columns(writer: &Writer) -> (OpenerKind, SpaceId) {
     match writer {
-        Writer::User => (Sender::User, SpaceId::root()),
-        Writer::Space(id) => (Sender::Space, id.clone()),
+        Writer::User => (OpenerKind::User, SpaceId::root()),
+        Writer::Space(id) => (OpenerKind::Space, id.clone()),
     }
 }
 
@@ -38,7 +35,26 @@ pub fn start(
         Writer::Space(id) => Opener::Space(id),
     };
     let target = &ReviewTarget::Workspace;
-    crate::store::insert(db, workspace, target, &opener, ReviewState::Pending, now)
+    crate::store::insert(db, workspace, target, &opener, None, now)
+}
+
+/// `writer`'s pending review of the space `workspace`, which a thread it
+/// opens towards that space joins; where it has none and `starts`, a new
+/// one when the space is a workspace, since a review is of a workspace's
+/// work.
+pub fn joined(
+    tx: &Write<'_>,
+    workspace: &SpaceId,
+    writer: &Writer,
+    starts: bool,
+) -> Result<Option<ReviewId>> {
+    if let Some(id) = pending_of(tx, workspace, writer)? {
+        return Ok(Some(id));
+    }
+    if !starts || !shoal_store::spaces::is_workspace(tx, workspace)? {
+        return Ok(None);
+    }
+    start(tx, workspace, writer, UnixTime::now()).map(Some)
 }
 
 /// `writer`'s pending review of the workspace `workspace`.
@@ -79,9 +95,9 @@ pub fn pending_of_workspace(db: &Connection, workspace: &SpaceId) -> Result<Vec<
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// Who writes review `id`, unless Shoal's reviewer does.
+/// Who writes review `id`, unless a reviewer does.
 pub fn writer(db: &Connection, id: ReviewId) -> Result<Option<Writer>> {
-    let found: Option<(Sender, Option<SpaceId>)> = db
+    let found: Option<(OpenerKind, SpaceId)> = db
         .query_row(
             "SELECT opener,opener_id FROM reviews WHERE id=?1",
             [id],
@@ -89,51 +105,8 @@ pub fn writer(db: &Connection, id: ReviewId) -> Result<Option<Writer>> {
         )
         .optional()?;
     Ok(match found {
-        Some((Sender::User, _)) => Some(Writer::User),
-        Some((Sender::Space, Some(id))) => Some(Writer::Space(id)),
-        _ => None,
+        Some((OpenerKind::User, _)) => Some(Writer::User),
+        Some((OpenerKind::Space, id)) => Some(Writer::Space(id)),
+        Some((OpenerKind::Reviewer, _)) | None => None,
     })
-}
-
-/// What submitting a review records: the commit it covers and the one that
-/// commit is compared with, its summary and verdict.
-pub struct Submitted<'a> {
-    pub head: &'a CommitId,
-    pub base: &'a CommitId,
-    pub summary: Option<&'a str>,
-    pub verdict: Verdict,
-}
-
-/// End pending review `id` as `submitted`, finished.
-pub fn submit(
-    db: &Write<'_>,
-    id: ReviewId,
-    submitted: &Submitted<'_>,
-    now: UnixTime,
-) -> Result<Transition<ReviewState>> {
-    let moved =
-        ReviewLifecycle::transition(db, &id, &[ReviewState::Pending], ReviewState::Finished)?;
-    if moved == Transition::Moved {
-        db.execute(
-            "UPDATE reviews SET verdict=?2 WHERE id=?1",
-            params![id, submitted.verdict],
-        )?;
-        change_record(db, id, |record| {
-            record.head = Some(submitted.head.clone());
-            record.base = Some(submitted.base.clone());
-            record.summary = submitted.summary.map(str::to_owned);
-            record.ended_at = Some(now);
-        })?;
-    }
-    Ok(moved)
-}
-
-/// End pending review `id` as cancelled.
-pub fn cancel(db: &Write<'_>, id: ReviewId, now: UnixTime) -> Result<Transition<ReviewState>> {
-    let moved =
-        ReviewLifecycle::transition(db, &id, &[ReviewState::Pending], ReviewState::Cancelled)?;
-    if moved == Transition::Moved {
-        change_record(db, id, |record| record.ended_at = Some(now))?;
-    }
-    Ok(moved)
 }

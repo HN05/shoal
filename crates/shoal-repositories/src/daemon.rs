@@ -33,7 +33,6 @@ pub trait Daemon: Send + Sync {
     fn outside_chats(&self) -> &dyn OutsideChats;
     fn imports(&self) -> &dyn Imports;
     fn followers(&self) -> &dyn Followers;
-    fn reviews(&self) -> &dyn Reviews;
     fn gate(&self) -> &dyn Gate;
     fn runner(&self) -> &dyn Runner;
     fn links(&self) -> &dyn Links;
@@ -134,19 +133,6 @@ pub trait Imports: Send + Sync {
 pub trait Followers: Send + Sync {
     /// Tell them that a local config changed.
     fn local_config_changed(&self);
-}
-
-/// The local reviews, which run in a repository's directories.
-#[interface]
-pub trait Reviews: Send + Sync {
-    /// Refuse while a review runs or waits in the repository `id`.
-    fn ensure_no_reviews_in<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<()>>;
-
-    /// Stop the reviews running or queued in the repository `id`.
-    fn stop_reviews<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, ()>;
-
-    /// Refuse while a review's run left processes in the repository `id`.
-    fn ensure_no_review_runs_left<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The gate agent, whose runs work in a repository's directories.

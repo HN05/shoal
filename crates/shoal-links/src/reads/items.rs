@@ -24,6 +24,7 @@ use shoal_forge_types::{
     },
     numbers::CommentId,
 };
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     model::{Selected, SelectedItem},
     progress::Blocker,
@@ -178,11 +179,25 @@ impl Links {
         item: &ItemInput,
         caller: &Caller,
     ) -> Result<PullRequest> {
-        let forge = self.context_forge(daemon, context).await?;
+        let read = self.context_pull_request(daemon, context, item, caller);
+        Ok(read.await?.1)
+    }
+
+    /// The PR `item` names in the repository of `context`, as `caller`
+    /// reads it, with that repository.
+    pub async fn context_pull_request(
+        &self,
+        daemon: &dyn Daemon,
+        context: &ItemContext,
+        item: &ItemInput,
+        caller: &Caller,
+    ) -> Result<(RepositoryId, PullRequest)> {
+        let place = self.place(daemon, context, Access::Read).await?;
+        let forge = place.forge(&self.forges).await?;
         let pull = ItemRef::in_repository(&forge, LinkKind::Pr, item)?;
-        forge
-            .pull_request(&self.forges.account(caller.actor()), &pull)
-            .await
+        let account = self.forges.account(caller.actor());
+        let read = forge.pull_request(&account, &pull).await?;
+        Ok((place.repository_id().clone(), read))
     }
 
     /// Who the PR `item` names in the `target` repository, or the space's

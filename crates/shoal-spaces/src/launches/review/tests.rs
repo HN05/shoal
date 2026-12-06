@@ -1,0 +1,53 @@
+use super::*;
+use shoal_protocol::launches::SpaceChoice;
+
+/// A start in the review mode with every control a caller gives its agent.
+fn controlled() -> Launch {
+    serde_json::from_value(serde_json::json!({
+        "mode": "review",
+        "pr": {"named": "12"},
+        "permissions": {"admin": "deny"},
+        "blockers": ["1468"],
+        "priority": 80,
+        "now": true,
+        "here": true,
+        "task": ["Check the cancel paths"],
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_reviewer_start_keeps_what_its_caller_gives_the_agent() {
+    let start = ReviewerToStart {
+        review: ReviewId(3),
+        space: "reviewer".into(),
+        agent: "claude".into(),
+        model: Default::default(),
+        task: "Review 3".into(),
+    };
+    let given = controlled();
+    let launch = reviewer_start(given.clone(), start);
+    let expected = (
+        given.permissions,
+        given.blockers,
+        given.priority,
+        given.now,
+        given.here,
+    );
+    let kept = (
+        launch.permissions,
+        launch.blockers,
+        launch.priority,
+        launch.now,
+        launch.here,
+    );
+    assert_eq!(kept, expected);
+    // It starts in the reviewer's workspace, not a new space the start
+    // names.
+    assert_eq!(
+        launch.in_workspace,
+        Some(SpaceChoice::Space(SpaceSelector::id(&"reviewer".into())))
+    );
+    assert_eq!(launch.pr, None);
+    assert_eq!(launch.task, ["Review 3", "Check the cancel paths"]);
+}

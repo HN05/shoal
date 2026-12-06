@@ -3,25 +3,9 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_repositories::daemon::{
-    Gate, ImportedSessions, Imports, Links, Reviews, Runner, SpaceFiles,
-};
+use shoal_repositories::daemon::{Gate, ImportedSessions, Imports, Links, Runner, SpaceFiles};
 
 use crate::{daemon::Manager, model::Repository, shoal_dirs::ShoalDir};
-
-impl Reviews for Manager {
-    fn ensure_no_reviews_in<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.reviews.ensure_none_in(self, id))
-    }
-
-    fn stop_reviews<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, ()> {
-        Box::pin(self.reviews.stop_in_repository(self, id))
-    }
-
-    fn ensure_no_review_runs_left<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.reviews.ensure_no_runs_left(self, id))
-    }
-}
 
 impl Imports for Manager {
     fn ensure_no_import_in(&self, imports: ShoalDir) -> BoxFuture<'_, Result<()>> {

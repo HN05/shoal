@@ -1,35 +1,19 @@
-//! Requests about local reviews, run by a reviewer agent or by the caller.
-use shoal_protocol::reviews::{
-    Review, ReviewId, ReviewTarget, ReviewerRequest, ReviewerSettings, SettledReviewer,
-};
+//! Requests about reviews, written by a reviewer agent or by the caller.
+use shoal_protocol::reviews::{Review, ReviewId, ReviewRequest};
 
 use anyhow::{Context, Result};
 
 use crate::connection::{Daemon, Sendable, await_reply, pages, request};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
-    agent::{Agent, ModelChoice},
     protocol::{ReviewMethod, ReviewPiece},
     repository::Selector,
 };
 
-pub fn run(
-    workspace: SpaceSelector,
-    target: ReviewTarget,
-    agent: Agent,
-    model: ModelChoice,
-) -> PreparedReview<Review> {
-    PreparedReview::new(ReviewMethod::RunReview {
-        workspace,
-        target,
-        agent: Some(agent),
-        model,
-    })
-}
-
-/// Start the caller's own review of `workspace`, or return its pending one.
-pub fn start(workspace: SpaceSelector) -> PreparedReview<Review> {
-    PreparedReview::new(ReviewMethod::StartReview { workspace })
+/// Wake the reviewer of `request`'s target, or start one, for the review
+/// it asks for.
+pub fn request_review(request: ReviewRequest) -> PreparedReview<Review> {
+    PreparedReview::new(ReviewMethod::RequestReview { request })
 }
 
 /// The caller's pending reviews, oldest first.
@@ -106,15 +90,6 @@ pub async fn await_ended(
 /// until a finished review covers HEAD.
 pub async fn check_pr_gate(daemon: &impl Daemon, workspace: SpaceSelector) -> Result<()> {
     request(daemon, ReviewMethod::CheckPrGate { workspace }).await
-}
-
-/// The reviewer `request` asks for under the settings of `settings`.
-pub async fn settle_reviewer(
-    daemon: &impl Daemon,
-    settings: ReviewerSettings,
-    request: ReviewerRequest,
-) -> Result<SettledReviewer> {
-    self::request(daemon, ReviewMethod::SettleReviewer { settings, request }).await
 }
 
 /// A review request built before it is sent. Its answer, a review or a

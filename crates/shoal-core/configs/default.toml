@@ -380,17 +380,15 @@
 # capacity = 1
 
 # [review]
-# A review of a PR posts its findings there; --post and --no-post override it.
+# A reviewer's finished review of a PR posts its findings there.
 # post = true
-# Agent that runs local reviews (no default); unset, agent.default does.
+# Agent that shoal review request starts as the reviewer (no default); unset,
+# agent.default does.
 # agent = "codex"
-# Agent that reviews once more when the first reviewer fails for a reason other
-# than running longer than 30 minutes (no default).
-# fallback_agent = "claude"
 # Whose shoal pr open of a new PR, shoal ready, and shoal merge, of a PR or a
 # branch, need a finished review of the commit they act on with every finding resolved:
 # "off", "agents" or "all", the user's own commands included. Refused, they
-# start one.
+# name shoal review request.
 # require_for_pr = "off"
 # require_for_ready = "off"
 # require_for_merge = "off"

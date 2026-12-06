@@ -36,11 +36,10 @@ impl Manager {
 
     /// Stop what runs on this paused machine: the agents, handing the
     /// spaces with something to do over, the CI jobs, to rerun elsewhere,
-    /// the running reviews, to run again once unpaused, and the demos.
+    /// and the demos.
     async fn stop_paused_work(self: Arc<Self>, stop: PauseStop) {
-        let ((), (), demos) = tokio::join!(
+        let ((), demos) = tokio::join!(
             self.agents.stop_for_pause(&*self, stop),
-            self.reviews.stop_to_run_later(),
             self.demos.stop_all(&*self, EndCause::MachinePause),
         );
         if let Err(error) = demos {

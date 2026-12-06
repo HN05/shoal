@@ -11,6 +11,7 @@ pub(super) fn records() -> Vec<StoredThread> {
         opener_name: None,
         opener_number: None,
         resolver_id: None,
+        reviewer: false,
     };
     vec![
         bare(ThreadKind::Question),
@@ -21,6 +22,10 @@ pub(super) fn records() -> Vec<StoredThread> {
             opener_name: Some(SpaceName::from("lead")),
             opener_number: Some(SpaceNumber::new(2)),
             resolver_id: Some(SpaceId::from("work")),
+            ..bare(ThreadKind::Review)
+        },
+        StoredThread {
+            reviewer: true,
             ..bare(ThreadKind::Review)
         },
     ]

@@ -348,24 +348,6 @@
     "BranchName": {
       "type": "string"
     },
-    "CarriedReview": {
-      "properties": {
-        "agent": {
-          "$ref": "#/$defs/Agent"
-        },
-        "model": {
-          "$ref": "#/$defs/ModelChoice"
-        },
-        "target": {
-          "$ref": "#/$defs/ReviewTarget"
-        }
-      },
-      "required": [
-        "target",
-        "agent"
-      ],
-      "type": "object"
-    },
     "Checkout": {
       "oneOf": [
         {
@@ -2215,16 +2197,6 @@
         },
         "checkpoint": {
           "$ref": "#/$defs/Checkpoint"
-        },
-        "pending_review": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CarriedReview"
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "setup_skipped": {
           "type": "boolean"
@@ -4102,11 +4074,8 @@
     },
     "ReviewState": {
       "enum": [
-        "queued",
-        "running",
         "pending",
         "finished",
-        "failed",
         "cancelled"
       ],
       "type": "string"
@@ -4115,6 +4084,16 @@
       "properties": {
         "id": {
           "$ref": "#/$defs/ReviewId"
+        },
+        "reviewer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThreadSpace"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "state": {
           "$ref": "#/$defs/ReviewState"
@@ -4135,52 +4114,6 @@
         "unresolved"
       ],
       "type": "object"
-    },
-    "ReviewTarget": {
-      "oneOf": [
-        {
-          "additionalProperties": false,
-          "properties": {
-            "kind": {
-              "const": "workspace",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "base": {
-              "$ref": "#/$defs/BranchName"
-            },
-            "head": {
-              "$ref": "#/$defs/BranchName"
-            },
-            "kind": {
-              "const": "pr",
-              "type": "string"
-            },
-            "post": {
-              "type": "boolean"
-            },
-            "url": {
-              "$ref": "#/$defs/ItemRef"
-            }
-          },
-          "required": [
-            "kind",
-            "url",
-            "head",
-            "base",
-            "post"
-          ],
-          "type": "object"
-        }
-      ]
     },
     "RunId": {
       "format": "uint64",
@@ -5177,6 +5110,37 @@
       "required": [
         "workspace",
         "commands"
+      ],
+      "type": "object"
+    },
+    "ThreadSpace": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "number": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id"
       ],
       "type": "object"
     },

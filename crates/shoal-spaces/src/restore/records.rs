@@ -29,7 +29,6 @@ fn kept_workspace(worktree: &Worktree, checkpoint: Checkpoint) -> RemovedKind {
         head: worktree.head.clone(),
         builds_on: worktree.builds_on,
         setup_skipped: worktree.setup_skipped,
-        pending_review: None,
     }))
 }
 

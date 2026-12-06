@@ -82,6 +82,10 @@ shoal_states::states! {
         /// The agent queue's admission against what changes its entries,
         /// under one subject.
         QueueAdmission => "queue_admission",
+        /// A review request's handoff to its reviewer, from the plan read
+        /// to the reviewer's message, against another request of the same
+        /// work, by the reviewed workspace's ID or the PR's URL.
+        ReviewRequest => "review_request",
         /// Deciding on a space's restart, by a request or the daemon, by
         /// space ID.
         RestartDecision => "restart_decision",

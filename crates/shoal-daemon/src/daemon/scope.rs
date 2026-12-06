@@ -3,7 +3,7 @@
 //! user.
 use crate::{
     daemon::Manager,
-    protocol::{ItemMethod, Operation, ThreadMethod},
+    protocol::{ItemMethod, Operation},
 };
 use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::Requester;
@@ -63,22 +63,6 @@ fn permitted(access: Access, method: &impl Scoped) -> Result<()> {
             ensure!(
                 method.changes_nothing(),
                 "a read-only scope only reads; this request would change something"
-            );
-            Ok(())
-        }
-        Access::Review(_) => {
-            ensure!(
-                method.changes_nothing() || method.writes_review(),
-                "a review run only reads, opens its findings with shoal thread open, reopens a \
-                 fixed one with shoal send and submits its review with shoal review submit"
-            );
-            Ok(())
-        }
-        Access::Answer(_) => {
-            ensure!(
-                method.changes_nothing() || method.posts(),
-                "an answer run only reads and posts its answer with shoal send in the thread it \
-                 answers"
             );
             Ok(())
         }
@@ -144,18 +128,6 @@ pub(crate) trait Scoped {
     fn changes_nothing(&self) -> bool {
         false
     }
-
-    /// Whether the request writes a review run's own review, which that
-    /// run's scope may send.
-    fn writes_review(&self) -> bool {
-        false
-    }
-
-    /// Whether the request posts in a thread, which an answer run's scope
-    /// may send, in the thread it answers.
-    fn posts(&self) -> bool {
-        false
-    }
 }
 
 impl Scoped for Operation {
@@ -217,14 +189,6 @@ impl Scoped for Operation {
 
     fn changes_nothing(&self) -> bool {
         read_only::allows(self)
-    }
-
-    fn writes_review(&self) -> bool {
-        read_only::writes_review(self)
-    }
-
-    fn posts(&self) -> bool {
-        matches!(self, Operation::Thread(ThreadMethod::Post { .. }))
     }
 }
 

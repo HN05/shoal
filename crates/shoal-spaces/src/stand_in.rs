@@ -903,10 +903,6 @@ impl shoal_coordination::daemon::Daemon for StandIn {
         &*self.supplied.coordination.settings
     }
 
-    fn reviews(&self) -> &dyn shoal_coordination::daemon::Reviews {
-        &*self.supplied.coordination.reviews
-    }
-
     fn gate(&self) -> &dyn shoal_coordination::daemon::Gate {
         &*self.supplied.coordination.gate
     }

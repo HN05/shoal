@@ -9,3 +9,17 @@ INSERT INTO reviews(id,workspace_id,target,opener,opener_id,agent,model,state,fa
 INSERT INTO reviews(id,workspace_id,target,opener,opener_id,agent,model,state,failure,verdict,posted,record) VALUES (3,'work','{"kind":"workspace"}','shoal',NULL,'claude',NULL,'cancelled',NULL,NULL,NULL,'{"created_at":1,"ended_at":3,"cancelled_by":"work"}');
 INSERT INTO reviews(id,workspace_id,target,opener,opener_id,agent,model,state,failure,verdict,posted,record) VALUES (4,'work','{"kind":"workspace"}','shoal',NULL,'claude',NULL,'queued',NULL,NULL,NULL,'{"created_at":1,"waits_for_recovery":true}');
 COMMIT;
+-- At reviews migration 6, which took reviewers' reviews and dropped the
+-- one-shot reviewer's:
+INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,state,record)
+    VALUES ('work','{"kind":"workspace"}','reviewer','reviewer','claude','pending',
+        '{"created_at":1}');
+INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,state,record)
+    VALUES ('work','{"kind":"workspace"}','reviewer','reviewer','claude','finished',
+        '{"created_at":1,"head":"a1b2c3d","base":"f0e1d2c","ended_at":3,"summary":"Two findings"}');
+INSERT INTO reviews(workspace_id,target,opener,opener_id,state,record)
+    VALUES ('work','{"kind":"workspace"}','space','parent','cancelled',
+        '{"created_at":1,"cancelled_by":"work","ended_at":3}');
+INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,state,record)
+    VALUES ('work','{"kind":"workspace"}','reviewer','waking','claude','pending',
+        '{"created_at":1,"untold":true}');

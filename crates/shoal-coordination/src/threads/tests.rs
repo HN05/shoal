@@ -1,5 +1,3 @@
-use std::sync::atomic::Ordering;
-
 use shoal_protocol::reviews::{ReviewId, Severity};
 use shoal_protocol::threads::ThreadOpening;
 use shoal_protocol::{
@@ -14,8 +12,8 @@ use shoal_protocol::{
 use crate::{
     alerts::AlertKind,
     model::Workspace,
-    scope::{Access, Caller},
-    stand_in::{Fixture, Supplied, reviews::Reviewer},
+    scope::Caller,
+    stand_in::{Fixture, Supplied},
 };
 
 /// A workspace `parent` whose agent runs, two workspaces below it whose
@@ -1030,10 +1028,14 @@ async fn a_bare_number_names_a_thread_of_the_callers_own_space() {
     );
 }
 
-/// The thread of a finding of a review Shoal finished of `workspace`,
-/// which holds it.
-pub(crate) async fn finding(fixture: &Fixture, workspace: &Workspace) -> Thread {
-    let id = workspace.id.clone();
+/// The thread of a finding of a review that the reviewer in `reviewer`
+/// submitted of `workspace`, which holds it.
+pub(crate) async fn finding(
+    fixture: &Fixture,
+    workspace: &Workspace,
+    reviewer: &Workspace,
+) -> Thread {
+    let (id, reviewer) = (workspace.id.clone(), reviewer.id.clone());
     (fixture.store())
         .write(move |tx| {
             let review = ReviewId(1);
@@ -1041,6 +1043,7 @@ pub(crate) async fn finding(fixture: &Fixture, workspace: &Workspace) -> Thread 
                 tx,
                 &super::findings::FindingThread {
                     review,
+                    reviewer: &reviewer,
                     workspace: &id,
                     severity: Severity::ShouldFix,
                     title: "Unclear",
@@ -1053,59 +1056,6 @@ pub(crate) async fn finding(fixture: &Fixture, workspace: &Workspace) -> Thread 
         })
         .await
         .unwrap()
-}
-
-#[tokio::test]
-async fn an_answer_run_posts_for_shoal_only_in_the_open_thread_it_answers() {
-    let reviewer = Reviewer::default();
-    let woken = reviewer.woken.clone();
-    let tree = tree_supplying(|daemon| daemon.reviews = Box::new(reviewer)).await;
-    let fixture = &tree.fixture;
-    let holder = caller(&tree.child);
-    let thread = finding(fixture, &tree.child).await;
-    send(fixture, &holder, &thread, "Is this reachable?").await;
-    assert_eq!(woken.load(Ordering::Relaxed), 1);
-    let answering = Caller {
-        access: Access::Answer(thread.id),
-        ..caller(&tree.child)
-    };
-    let answered = send(fixture, &answering, &thread, "It is, from parse.").await;
-    let answer = answered.posts.last().unwrap();
-    assert_eq!(
-        (answer.side, answer.sender, answer.space.is_none()),
-        (Some(Side::Opener), Sender::Shoal, true)
-    );
-    assert_eq!(alerts(fixture, &tree.child).await.len(), 1);
-
-    let other = open(fixture, &holder, None).await;
-    let elsewhere = fixture.coordination.post_to_thread(
-        &**fixture,
-        &answering,
-        full(&other),
-        post("Yes."),
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-    );
-    assert!(elsewhere.await.is_err());
-    let fixed = Resolving {
-        outcome: Some(OutcomeKind::Fixed),
-        ..Resolving::default()
-    };
-    (fixture.coordination)
-        .resolve_thread(&**fixture, &holder, full(&thread), fixed)
-        .await
-        .unwrap();
-    let resolved = fixture.coordination.post_to_thread(
-        &**fixture,
-        &answering,
-        full(&thread),
-        post("Still."),
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-    );
-    assert!(resolved.await.is_err());
 }
 
 #[tokio::test]
@@ -1251,7 +1201,7 @@ async fn opening_posting_in_and_resolving_a_thread_reach_its_space_s_log() {
 async fn a_held_thread_reaches_its_space_s_log_only_once_released() {
     use shoal_protocol::events::EventKind;
     let tree = tree().await;
-    let id = tree.child.id.clone();
+    let (id, reviewer) = (tree.child.id.clone(), tree.sibling.id.clone());
     (tree.fixture.store())
         .write(move |tx| {
             let opened = |db: &rusqlite::Connection| {
@@ -1263,6 +1213,7 @@ async fn a_held_thread_reaches_its_space_s_log_only_once_released() {
                 tx,
                 &super::findings::FindingThread {
                     review,
+                    reviewer: &reviewer,
                     workspace: &id,
                     severity: Severity::ShouldFix,
                     title: "Unclear",

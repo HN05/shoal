@@ -21,7 +21,7 @@ use shoal_core::WORKER_STACK;
 use shoal_forge_types as forge;
 use shoal_protocol::time;
 use shoal_protocol::{agent, model, protocol, state};
-use shoal_workers::{following, opened_pull, operations, queued_starts};
+use shoal_workers::{following, operations, queued_starts};
 
 pub use cli::entry::{RunDaemon, run};
 

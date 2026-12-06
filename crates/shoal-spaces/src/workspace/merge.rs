@@ -65,11 +65,9 @@ impl Spaces {
         options: &MergeOptions,
         caller: &Caller,
     ) -> Result<MergePreview> {
-        let merge = self.validate_merge(daemon, selector, options, caller).await;
-        let merge = match merge {
-            Ok(merge) => merge,
-            Err(error) => return Err(daemon.reviews().queue_unreviewed(error).await),
-        };
+        let merge = self
+            .validate_merge(daemon, selector, options, caller)
+            .await?;
         let default_commit = local_commit(&merge.repo, &merge.default).await?;
         let merged = Merged {
             workspace: &merge.workspace,

@@ -5,8 +5,8 @@ use std::sync::Arc;
 use shoal_agents::daemon::{
     Alerts, Approvals, Chats, Checkpoints, Completions, Conversions, Daemon, Demos, Elsewhere,
     Handovers, Hooks, JobAdmission, JobStops, Jobs, Leases, Lifecycles, Links, Memory, Merges,
-    Openings, Permissions, Preparations, Processes, Ranking, Repositories, Reviews, Scope,
-    Settings, Skills, Spaces, Terminals, Turns, Viewers,
+    Openings, Permissions, Preparations, Processes, Ranking, Repositories, Scope, Settings, Skills,
+    Spaces, Terminals, Turns, Viewers,
 };
 
 use crate::daemon::Manager;
@@ -43,7 +43,6 @@ mod records;
 mod removals;
 mod repositories;
 mod repository_records;
-mod reviews;
 mod scope;
 mod scope_records;
 mod settings;
@@ -157,10 +156,6 @@ impl Daemon for Manager {
     }
 
     fn leases(&self) -> &dyn Leases {
-        self
-    }
-
-    fn reviews(&self) -> &dyn Reviews {
         self
     }
 

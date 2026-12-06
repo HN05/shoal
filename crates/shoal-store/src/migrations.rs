@@ -21,7 +21,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 449;
+pub const SCHEMA_VERSION: i64 = 450;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -72,6 +72,15 @@ pub(super) const MIGRATIONS: &[Migration] = &[
     (447, include_str!("migrations/0447_snapshots.sql"), None),
     (448, include_str!("migrations/0448_demo_records.sql"), None),
     (449, include_str!("migrations/0449_ci_job_tasks.sql"), None),
+    (
+        450,
+        include_str!("migrations/0450_no_carried_reviews.sql"),
+        Some(Step::Fields(&[FieldEdit::drop(
+            "removed_spaces",
+            "record",
+            &["pending_review"],
+        )])),
+    ),
 ];
 
 /// The workspace a chat ran in, which the records of a removed chat and of

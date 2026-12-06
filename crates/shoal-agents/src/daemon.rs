@@ -87,7 +87,6 @@ pub trait Daemon: Send + Sync {
     fn job_admission(&self) -> &dyn JobAdmission;
     fn job_stops(&self) -> &dyn JobStops;
     fn leases(&self) -> &dyn Leases;
-    fn reviews(&self) -> &dyn Reviews;
     fn memory(&self) -> &dyn Memory;
     fn handovers(&self) -> &dyn Handovers;
     fn elsewhere(&self) -> &dyn Elsewhere;
@@ -733,14 +732,6 @@ pub trait Leases: Send + Sync {
 
     fn reserved_ports<'a>(&'a self, id: &'a SpaceId)
     -> BoxFuture<'a, Result<Vec<PortReservation>>>;
-}
-
-/// The local reviews an execution may queue.
-#[interface]
-pub trait Reviews: Send + Sync {
-    /// The error to answer `refusal` with: one a missing review caused
-    /// says how queueing that review went.
-    fn queue_unreviewed(&self, refusal: anyhow::Error) -> BoxFuture<'_, anyhow::Error>;
 }
 
 /// The memory agents' work takes.

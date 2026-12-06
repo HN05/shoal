@@ -75,7 +75,7 @@ impl Repositories {
         // so the hand-overs come first, before the gates, as a conversion
         // takes them before the Git gate.
         let removal = async {
-            let (repo, held) = self.lock_for_removal(daemon, selector).await?;
+            let (repo, held) = self.lock_for_removal(selector).await?;
             let run = RemovalRun {
                 registry: &held.registry,
                 unattended: false,
@@ -126,7 +126,7 @@ impl Repositories {
     ) -> Result<Option<RepositoryRemoval>> {
         // The hand-overs first, as [`Self::remove`] takes them.
         let removal = async {
-            let (repo, held) = self.lock_for_removal(daemon, id.into()).await?;
+            let (repo, held) = self.lock_for_removal(id.into()).await?;
             let run = RemovalRun {
                 registry: &held.registry,
                 unattended: true,
@@ -170,16 +170,11 @@ impl Repositories {
     }
 
     /// The repository `selector` names, with the gates its removal holds
-    /// taken, its reviews stopped and the creations under way in it ended.
-    async fn lock_for_removal(
-        &self,
-        daemon: &dyn Daemon,
-        selector: Selector,
-    ) -> Result<(Repository, Held)> {
+    /// taken and the creations under way in it ended.
+    async fn lock_for_removal(&self, selector: Selector) -> Result<(Repository, Held)> {
         let registry = self.claims.registry().await?;
         let repo = self.repository(selector).await?;
         let seed = self.pause_seed_build(&repo.id).await;
-        daemon.reviews().stop_reviews(&repo.id).await;
         let fetch = self.gates.lock_fetch(&repo.id).await;
         let git = self.gates.lock_git(&repo.id).await;
         let seed = self.settle_creations(&repo.id, seed).await?;
@@ -219,12 +214,6 @@ impl Repositories {
         self.ensure_no_move_or_borrower(&repo.id).await?;
         let workspaces = self.repository_workspaces(&repo.id).await?;
         self.check_repository_boundaries(&repo, &workspaces).await?;
-        // A run its review left may still have its reviewer's processes in
-        // the directory `.reviews` would delete.
-        daemon
-            .reviews()
-            .ensure_no_review_runs_left(&repo.id)
-            .await?;
         // A gate run works in the checkout and writes into `.gate`.
         daemon.gate().ensure_no_gate_runs_in(&repo.id).await?;
         daemon.runner().delete_runner_of_removed(&repo).await?;

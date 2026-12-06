@@ -27,8 +27,12 @@ use shoal_protocol::threads::{Thread, ThreadSpace};
 use shoal_protocol::views::Viewed;
 use shoal_refs::CommitId;
 
+use shoal_protocol::forge::items::reference::ItemInput;
+use shoal_protocol::protocol::ItemContext;
+
 use crate::{
     config::Effective,
+    forge::PullRequest,
     forge::{ForgeRepo, items::reference::ItemRef, items::review::NewReview},
     model::{Repository, Space, Workspace},
 };
@@ -37,6 +41,9 @@ use crate::{
 /// that reaches beyond them takes, as one interface per capability.
 pub trait Daemon: Send + Sync {
     fn spaces(&self) -> &dyn Spaces;
+    fn reviewer_spaces(&self) -> &dyn ReviewerSpaces;
+    fn pulls(&self) -> &dyn Pulls;
+    fn scope(&self) -> &dyn Scope;
     fn worktrees(&self) -> &dyn Worktrees;
     fn repositories(&self) -> &dyn Repositories;
     fn settings(&self) -> &dyn Settings;
@@ -65,6 +72,64 @@ pub trait Spaces: Send + Sync {
 
     /// The space `id`, a workspace or a chat.
     fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>>;
+
+    /// The space `selector` names, a workspace or a chat.
+    fn selected_space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>>;
+
+    /// The workspace of `repository` whose reviews are `pull`'s: the one
+    /// that owns its head branch, or for a fork's, the one at a commit made
+    /// for or linked to it; none without one.
+    fn pull_owner<'a>(
+        &'a self,
+        repository: &'a RepositoryId,
+        pull: &'a PullRequest,
+    ) -> BoxFuture<'a, Result<Option<Workspace>>>;
+}
+
+/// The workspaces reviewers run in, each at the commit it reviews, without
+/// a branch or setup.
+#[interface]
+pub trait ReviewerSpaces: Send + Sync {
+    /// Create the workspace of a new reviewer as `new` says.
+    fn create_reviewer<'a>(&'a self, new: &'a NewReviewer) -> BoxFuture<'a, Result<Workspace>>;
+
+    /// Move the workspace of the reviewer in the space `space` to `commit`,
+    /// which its repository has.
+    fn move_reviewer<'a>(
+        &'a self,
+        space: &'a SpaceId,
+        commit: &'a CommitId,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// Fetch the head and the base branch of `pull` into `repository`; the
+    /// head's commit and the base's.
+    fn fetch_pull<'a>(
+        &'a self,
+        repository: &'a RepositoryId,
+        pull: &'a PullRequest,
+    ) -> BoxFuture<'a, Result<(CommitId, CommitId)>>;
+}
+
+/// A new reviewer's workspace: in `repository`, below the space `parent`,
+/// none for a top-level one, at `commit`, named `name`.
+pub struct NewReviewer {
+    pub repository: RepositoryId,
+    pub parent: Option<SpaceId>,
+    pub commit: CommitId,
+    pub name: SpaceName,
+}
+
+/// The PRs reviews read.
+#[interface]
+pub trait Pulls: Send + Sync {
+    /// The PR `item` names in the repository of `context`, as `caller`
+    /// reads it, with that repository.
+    fn read_pull<'a>(
+        &'a self,
+        caller: &'a Caller,
+        context: &'a ItemContext,
+        item: &'a ItemInput,
+    ) -> BoxFuture<'a, Result<(RepositoryId, PullRequest)>>;
 }
 
 /// The worktrees of the workspaces reviews are of.
@@ -133,18 +198,9 @@ pub trait Threads: Send + Sync {
     /// reopened, delivered or dropped its threads, and keep the versions of
     /// the code they point at.
     fn review_threads_changed<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, ()>;
-
-    /// Post `text` in the thread `thread` as `caller`, as its `shoal send`
-    /// does.
-    fn post_in_thread<'a>(
-        &'a self,
-        caller: &'a Caller,
-        thread: ItemNumber,
-        text: String,
-    ) -> BoxFuture<'a, Result<()>>;
 }
 
-/// The agent queue, which admits a review's run.
+/// The agent queue, which admits the gate's runs.
 #[interface]
 pub trait Queue: Send + Sync {
     /// Ask for admission in `repository` for a one-shot run serving the
@@ -258,6 +314,13 @@ pub trait Links: Send + Sync {
     fn view_items<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Viewed>>;
 }
 
+/// The scope of callers.
+#[interface]
+pub trait Scope: Send + Sync {
+    /// Whether `caller`'s scope reaches the space `id`.
+    fn reaches<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+}
+
 /// The permissions of spaces.
 #[interface]
 pub trait Permissions: Send + Sync {
@@ -343,12 +406,14 @@ pub trait Requests: Send + Sync {
     ) -> Result<Option<ApprovalRequest>>;
 }
 
-/// A finding's `review` thread to open: the review whose finding it is,
-/// the workspace that holds it, how much it matters, its title, which names
-/// the thread, its body, the opening post, and the code that post points
-/// at in the reviewed commit.
+/// A finding's `review` thread to open: the review whose finding it is, the
+/// reviewer's space, which opens it, the reviewed workspace, which numbers
+/// and holds it, or the reviewer's own for one the user holds, how much it
+/// matters, its title, which names the thread, its body, the opening post,
+/// and the code that post points at in the reviewed commit.
 pub struct FindingThread<'a> {
     pub review: ReviewId,
+    pub reviewer: &'a SpaceId,
     pub workspace: &'a SpaceId,
     pub severity: Severity,
     pub title: &'a str,
@@ -363,14 +428,6 @@ pub struct FindingCode {
     pub commit: CommitId,
     pub at: CodeAt,
     pub snippet: Option<String>,
-}
-
-/// A holder's post that ends a finding's thread, which waits for the
-/// reviewer's answer: the thread's record and the post's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct AwaitedPost {
-    pub thread: i64,
-    pub post: i64,
 }
 
 /// The records of other subsystems reviews read and write in the connection
@@ -403,15 +460,14 @@ pub trait SpaceRecords: Send + Sync {
 /// The records of the threads of reviews' findings.
 #[interface]
 pub trait ThreadRecords: Send + Sync {
-    /// Open the `review` thread of `finding` from Shoal, held by its
-    /// workspace, with its body as the opening post, holding its posts
-    /// until its review is submitted; the thread's record ID. It tells no
-    /// one: the review's own alert names its threads.
+    /// Open the `review` thread of `finding` from its reviewer, with its
+    /// body as the opening post, holding its posts until its review is
+    /// submitted; the thread's record ID. It tells no one: the review's own
+    /// alert names its threads.
     fn open_finding(&self, tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64>;
 
-    /// The record ID of the thread `number` when it is a `review` thread
-    /// Shoal opened that `workspace` holds resolved `fixed`, which a later
-    /// review may reopen.
+    /// The record ID of the thread `number` when it is a reviewer's finding
+    /// of `workspace` resolved `fixed`, which a later review may reopen.
     fn fixed_finding(
         &self,
         db: &Connection,
@@ -419,13 +475,14 @@ pub trait ThreadRecords: Send + Sync {
         number: ItemNumber,
     ) -> Result<Option<i64>>;
 
-    /// Reopen the thread `thread` with a post from Shoal saying `why`,
-    /// while [`Self::fixed_finding`] still names it; whether it did. Like
+    /// Reopen the thread `thread` with a post from the reviewer in the
+    /// second of `spaces` saying `why`, while [`Self::fixed_finding`] still
+    /// names it for the first, the reviewed workspace; whether it did. Like
     /// opening, it tells no one.
     fn reopen_finding(
         &self,
         tx: &Write<'_>,
-        workspace: &SpaceId,
+        spaces: (&SpaceId, &SpaceId),
         thread: i64,
         why: &str,
     ) -> Result<bool>;
@@ -444,8 +501,4 @@ pub trait ThreadRecords: Send + Sync {
 
     /// The threads whose records are `ids`, in that order.
     fn threads(&self, db: &Connection, ids: &[i64]) -> Result<Vec<Thread>>;
-
-    /// The posts of their holders that end the open `review` threads Shoal
-    /// opened for a review, which wait for the reviewer's answer.
-    fn awaiting_answers(&self, db: &Connection) -> Result<Vec<AwaitedPost>>;
 }

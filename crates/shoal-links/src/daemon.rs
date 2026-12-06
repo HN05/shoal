@@ -380,24 +380,23 @@ pub trait Reviews: Send + Sync {
     /// Whether `settings` require a review of a PR merge from `caller`.
     fn merge_review_required(&self, settings: &Effective, caller: &Caller) -> bool;
 
-    /// Refuse merging the PR `url`, which `owner` reviews, at `head` for
-    /// `caller` until a finished review of `owner` covers it with every
-    /// finding resolved, starting one where that review would cover `head`
-    /// and `caller`'s scope reaches `owner`.
+    /// Refuse merging a PR, which `owner` reviews, at `head` until a
+    /// finished review of `owner` covers it with every finding resolved.
     fn require_merge_review<'a>(
         &'a self,
         owner: &'a Workspace,
         head: &'a CommitId,
-        url: &'a ItemRef,
-        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>>;
+
+    /// The workspace of the newest reviewer of the PR `url` that no
+    /// workspace owns, whose reviews are the PR's; none without one.
+    fn pull_reviewer<'a>(&'a self, url: &'a ItemRef) -> BoxFuture<'a, Result<Option<Workspace>>>;
 
     /// Whether `settings` require a review of a new PR from `caller`.
     fn pr_review_required(&self, settings: &Effective, caller: &Caller) -> bool;
 
     /// Refuse a new PR of `workspace` at `head` from `caller` until a
-    /// finished review covers it with every finding resolved, starting a
-    /// review where none does.
+    /// finished review covers it with every finding resolved.
     fn require_pr_review<'a>(
         &'a self,
         workspace: &'a Workspace,

@@ -570,8 +570,6 @@ fork = ["--resume", "{session}", "--fork-session"]    # Optional
 add_dir = ["--add-dir", "{directory}"]                # Optional
 model_args = ["--model", "{model}"]                   # Optional
 effort_args = ["--reasoning-effort", "{effort}"]      # Optional
-review = ["exec", "--allow", "shoal", "{prompt}"]     # Optional
-review_resume = ["exec", "--resume", "{session}", "--allow", "shoal", "{prompt}"] # Optional
 gate = ["exec", "--allow", "shoal", "--schema", "{schema}", "{prompt}"] # Optional
 gate_resume = ["exec", "--resume", "{session}", "--allow", "shoal", "--schema", "{schema}", "{prompt}"] # Optional
 
@@ -610,28 +608,21 @@ user arguments stay literal.
   `effort_args` pass them, naming `{model}` and `{effort}`. Without them, the
   tool uses its own defaults. The `[agent]` values apply over these to the
   default agent, and `--model` and `--effort` over both.
-- `review` runs a
-  [local review](../../../../../../docs/reference/reviews.md#local-reviews), or
-  the reviewer's answer in a finding's thread. Its arguments follow the
-  launcher's words before `{args}`, or all of them, and name the prompt
-  `{prompt}`. `{output}` names a file for the result instead of standard
-  output. The run is read-only but can run `shoal`. A tool without `review`
-  cannot review.
-- `review_resume` runs a review or answer again in session `{session}`, which
-  an earlier run reported.
 - `gate` runs the [gate](../../../../../../docs/reference/approvals.md#the-gate)
-  once, with `review`'s placeholders and the schema of its result, as a file,
-  `{schema}`, or as text, `{schema_json}`. A tool without `gate` cannot be the
-  gate.
+  once. Its arguments follow the launcher's words before `{args}`, or all of
+  them, and name the prompt `{prompt}` and the schema of its result, as a
+  file, `{schema}`, or as text, `{schema_json}`. `{output}` names a file for
+  the result instead of standard output. The run is read-only but can run
+  `shoal`. A tool without `gate` cannot be the gate.
 - `gate_resume` runs the gate again in session `{session}`, which an earlier
   run reported.
-- A tool without `review_resume` or `gate_resume`, or whose runs report no
-  session, starts a new session each time.
+- A tool without `gate_resume`, or whose runs report no session, starts a new
+  session each time.
 - `base` makes a tool a launch profile of another. The profile takes its
   base's hooks, trust entries and waking. It also takes each of these that it
   does not set: the launcher, `skill_dir`, `instructions`, `resume`,
   `resume_latest`, `fork`, `add_dir`, `model`, `effort`, `model_args`,
-  `effort_args`, `review`, `review_resume`, `gate`, `gate_resume`, `retry`,
+  `effort_args`, `gate`, `gate_resume`, `retry`,
   `prompt_cache_minutes` and `proxy`. A base may itself be a profile.
 - `env` sets and `env_remove` removes variables for the tool's tracked agents
   and chats, after `[env]`, the agent account and secrets. A
@@ -1358,8 +1349,8 @@ These placeholders expand once: `{workspace}`, `{branch}`, `{path}`, and
 `{diff_base}`, the fork point `shoal diff` compares against. A standalone
 `{args}` inserts the forwarded arguments there; otherwise they are appended.
 
-`edit` is what `shoal edit` runs, and `review` the manual review of
-`shoal review run`. An entry may share a name with an agent. See
+`edit` is what `shoal edit` runs, and `review` a review tool such as tuicr,
+which `shoal run review` runs. An entry may share a name with an agent. See
 [configured commands](../../../../../../docs/reference/run.md).
 
 ### Demos
@@ -1488,16 +1479,16 @@ and [progress](../../../../../../docs/reference/progress.md).
 
 ```toml
 [review]
-agent = "codex"            # Default: agent.default
-fallback_agent = "claude"  # Optional; reviews once more after a failure
-post = true                # Post a PR review's findings on the PR
+agent = "codex"            # The reviewer's agent; default: agent.default
+post = true                # Post a reviewer's PR review on the PR
 require_for_pr = "off"     # A new PR needs a finished, resolved review of HEAD
 require_for_ready = "off"  # `shoal ready` needs one too
 require_for_merge = "off"  # `shoal merge` needs one of what merges, a PR or a branch
 ```
 
 Each `require_for_` key takes `"off"`; `"agents"`, which holds agents and the
-commands they run; or `"all"`, which also holds your own. See
+commands they run; or `"all"`, which also holds your own. A refused command
+names `shoal review request`. See
 [local reviews](../../../../../../docs/reference/reviews.md#local-reviews).
 
 ### Merges

@@ -603,6 +603,15 @@ fn render_attention(out: &mut Text, status: &SpaceStatus) {
         writeln!(out, "Review:        ready for review");
         writeln!(out, "{}", links::review_lines(review));
     }
+    let latest =
+        (status.space.worktree()).and_then(|worktree| worktree.workspace.latest_review.as_ref());
+    if let Some(latest) = latest {
+        writeln!(
+            out,
+            "Reviewed:      {}",
+            crate::cli::ui::review_label(latest)
+        );
+    }
     let attention = &status.attention;
     writeln!(out, "Threads:       {} waiting", attention.waiting_threads);
     writeln!(

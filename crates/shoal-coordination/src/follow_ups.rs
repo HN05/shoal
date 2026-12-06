@@ -30,8 +30,6 @@ pub enum FollowUp {
     /// Keep the versions of the code that posts of the spaces of a
     /// repository point at.
     KeepCodeVersions(RepositoryId, BTreeSet<SpaceId>),
-    /// Have the reviewer answer the posts that wait for it.
-    AnswerPosts,
     /// Tell the decider of a routed request about it, or else the user.
     AnnounceApproval(Box<ApprovalRequest>),
     /// Tell the space that made a request of its decision.
@@ -112,7 +110,6 @@ impl Coordination {
             FollowUp::KeepCodeVersions(repository, spaces) => {
                 self.keep_code_versions(daemon, &repository, spaces).await;
             }
-            FollowUp::AnswerPosts => daemon.reviews().answer_posts(),
             FollowUp::AnnounceApproval(request) => self.announce_approval(daemon, &request).await,
             FollowUp::TellRequester(request) => self.tell_requester(daemon, &request).await,
             FollowUp::PruneProposalFiles(request) => {

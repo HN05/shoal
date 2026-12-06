@@ -10,7 +10,6 @@ use crate::daemon::{
 use crate::model::{Repository, Workspace};
 use crate::removal::{InspectionPolicy, UnsavedWork};
 use crate::state::{QueueKind, QueueState, WorkspaceState};
-use crate::time::UnixTime;
 use crate::{fsutil, git};
 use shoal_agents::queue::store::seeds;
 use shoal_ids::space_ids::SpaceId;
@@ -632,37 +631,6 @@ async fn a_plan_lists_running_executions_that_the_move_refuses() -> Result<()> {
     assert!(plan.is_err());
     other.kill().await?;
     wrapper.kill().await?;
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_queued_or_running_review_holds_back_the_move() -> Result<()> {
-    let (_temp, manager, repo, workspace, _root) = cloned().await?;
-    // Nothing runs it here, so it stays queued.
-    manager
-        .store
-        .write({
-            let id = workspace.id.clone();
-            move |db| {
-                shoal_reviews::store::queue(
-                    db,
-                    &id,
-                    &crate::reviews::ReviewTarget::Workspace,
-                    &"claude".into(),
-                    &Default::default(),
-                    UnixTime::from_seconds(1),
-                )
-            }
-        })
-        .await?;
-    assert!(
-        manager
-            .repositories
-            .move_all(&*manager, Layout::Regular)
-            .await
-            .is_err()
-    );
-    assert!(repo.workspaces_dir.exists());
     Ok(())
 }
 

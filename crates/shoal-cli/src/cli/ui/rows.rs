@@ -102,12 +102,17 @@ fn workspace_status_cell(
         label += &format!(", {}", restart_label(restart));
     }
     match &workspace.latest_review {
-        Some(review) => (
-            format!("{label}, review {} {}", review.id, review.status),
-            style,
-        ),
+        Some(review) => (format!("{label}, {}", review_label(review)), style),
         None => (label, style),
     }
+}
+
+/// A workspace's latest review as a row names it, such as `review 5
+/// reviewing by 53 Review of fix-login`.
+pub fn review_label(review: &crate::reviews::ReviewStatus) -> String {
+    let by = (review.reviewer.as_ref())
+        .map_or_else(String::new, |reviewer| format!(" by {}", reviewer.label()));
+    format!("review {} {}{by}", review.id, review.status)
 }
 
 fn usage_cell(workspace: &Workspace) -> Cell {

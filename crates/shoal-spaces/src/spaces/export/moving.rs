@@ -374,6 +374,10 @@ impl Spaces {
     ) -> Result<Prepared> {
         let carried = self.carried_by(daemon, &space.id, carrying).await?;
         carried::ensure_packable(&space, &carried)?;
+        let moving: Vec<SpaceId> = (std::iter::once(&space).chain(&carried))
+            .map(|moving| moving.id.clone())
+            .collect();
+        daemon.reviews().ensure_no_review_written(&moving).await?;
         // Each one's own config may describe its agents, and goes with it.
         let settings = self
             .agent_settings_of(daemon, std::iter::once(&space).chain(&carried))

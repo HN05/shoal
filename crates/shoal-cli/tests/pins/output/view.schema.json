@@ -34,15 +34,16 @@
               "$ref": "#/$defs/Agent"
             },
             "by": {
-              "const": "shoal",
+              "const": "reviewer",
               "type": "string"
             },
-            "model": {
-              "$ref": "#/$defs/ModelChoice"
+            "space": {
+              "$ref": "#/$defs/ThreadSpace"
             }
           },
           "required": [
             "by",
+            "space",
             "agent"
           ],
           "type": "object"
@@ -524,19 +525,6 @@
     "ExecutionId": {
       "type": "string"
     },
-    "FailureReason": {
-      "enum": [
-        "usage-limit",
-        "quota-exhausted",
-        "rate-limit",
-        "authentication-failed",
-        "execution-failed",
-        "invalid-output",
-        "not-submitted",
-        "timed-out"
-      ],
-      "type": "string"
-    },
     "Finding": {
       "properties": {
         "review": {
@@ -548,6 +536,9 @@
               "type": "null"
             }
           ]
+        },
+        "reviewer": {
+          "type": "boolean"
         },
         "severity": {
           "anyOf": [
@@ -696,23 +687,6 @@
         "squash"
       ],
       "type": "string"
-    },
-    "ModelChoice": {
-      "properties": {
-        "effort": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "model": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "type": "object"
     },
     "MoreFiles": {
       "properties": {
@@ -1210,16 +1184,6 @@
             }
           ]
         },
-        "failure": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/FailureReason"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "head": {
           "anyOf": [
             {
@@ -1254,26 +1218,6 @@
             "$ref": "#/$defs/Thread"
           },
           "type": "array"
-        },
-        "reviewer": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Agent"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "started_at": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/UnixTime"
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "state": {
           "$ref": "#/$defs/ReviewState2"
@@ -1389,11 +1333,8 @@
     },
     "ReviewState2": {
       "enum": [
-        "queued",
-        "running",
         "pending",
         "finished",
-        "failed",
         "cancelled"
       ],
       "type": "string"
@@ -1775,16 +1716,6 @@
             }
           ]
         },
-        "failure": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/FailureReason"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "head": {
           "anyOf": [
             {
@@ -1822,26 +1753,6 @@
             "$ref": "#/$defs/Thread"
           },
           "type": "array"
-        },
-        "reviewer": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Agent"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "started_at": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/UnixTime"
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "state": {
           "$ref": "#/$defs/ReviewState2"

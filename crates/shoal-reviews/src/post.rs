@@ -20,7 +20,7 @@ use crate::{
     },
     log,
     model::Workspace,
-    reviews::{AUTOMATED_NOTE, Posted, Review, ReviewTarget, Severity, severity_counts},
+    reviews::{AUTOMATED_NOTE, Author, Posted, Review, ReviewTarget, Severity, severity_counts},
     store,
 };
 use shoal_protocol::{code::CodeAt, threads::Thread};
@@ -125,7 +125,10 @@ fn new_review(
         counts if counts.is_empty() => "no findings".to_owned(),
         counts => counts,
     };
-    let reviewer = review.reviewed_by();
+    let reviewer = match &review.author {
+        Author::Reviewer { agent, .. } => agent.to_string(),
+        author => author.label(),
+    };
     let _ = write!(body, "\n\n_Reviewed by {reviewer}: {tally}._");
     if let Some(head) = outdated {
         let _ = write!(

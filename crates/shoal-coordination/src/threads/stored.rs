@@ -46,6 +46,10 @@ pub struct StoredThread {
     /// while it is open and for Shoal's own resolutions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) resolver_id: Option<SpaceId>,
+    /// Whether a reviewer agent raised it as a finding, which its holder
+    /// settles.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) reviewer: bool,
 }
 
 /// What a post's record holds. The names and numbers of its sender and of

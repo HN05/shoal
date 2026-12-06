@@ -1,5 +1,5 @@
-//! Local reviews, by a reviewer agent or written by the user or a space,
-//! whose findings and comments are `review` threads.
+//! Reviews, written by a reviewer agent, the user or a space, whose
+//! findings and comments are `review` threads.
 use shoal_ids::space_ids::SpaceId;
 use std::{fmt, str::FromStr};
 
@@ -13,19 +13,13 @@ use crate::space_names::SpaceName;
 use crate::threads::{Thread, ThreadSpace};
 
 states!(
-    /// Where a review is in its run.
+    /// Where a review stands.
     ReviewState {
-        /// Waiting to start; it takes the workspace's HEAD when it does.
-        Queued => "queued",
-        Running => "running",
-        /// Being written by the user or a space, whose comments reach
-        /// nobody until it is submitted.
+        /// Being written by its reviewer, the user or a space, whose
+        /// findings or comments reach nobody until it is submitted.
         Pending => "pending",
-        /// The reviewer returned its findings, or its writer submitted it,
-        /// whatever its verdict.
+        /// Its reviewer or writer submitted it, whatever its verdict.
         Finished => "finished",
-        /// No reviewer returned findings; the review says why.
-        Failed => "failed",
         Cancelled => "cancelled",
     }
 );
@@ -33,7 +27,7 @@ states!(
 impl ReviewState {
     /// Whether the review has yet to end.
     pub fn is_active(self) -> bool {
-        matches!(self, Self::Queued | Self::Running | Self::Pending)
+        self == Self::Pending
     }
 }
 
@@ -59,38 +53,20 @@ states!(
 );
 
 states!(
-    /// Why no reviewer returned findings.
+    /// Why the gate's run returned no verdict.
     FailureReason {
         UsageLimit => "usage-limit",
         QuotaExhausted => "quota-exhausted",
         RateLimit => "rate-limit",
         AuthenticationFailed => "authentication-failed",
-        /// The reviewer exited unsuccessfully for another reason.
+        /// The run exited unsuccessfully for another reason.
         ExecutionFailed => "execution-failed",
         /// The output a run returns is missing or does not match its
-        /// schema, as the gate's.
+        /// schema.
         InvalidOutput => "invalid-output",
-        /// The reviewer exited without submitting its review.
-        NotSubmitted => "not-submitted",
         TimedOut => "timed-out",
     }
 );
-
-impl FailureReason {
-    /// What the reason means for the user.
-    pub fn describe(self) -> &'static str {
-        match self {
-            Self::UsageLimit => "the reviewer's usage limit was reached; retry after it resets",
-            Self::QuotaExhausted => "the reviewer's quota or credits are exhausted",
-            Self::RateLimit => "the reviewer was rate limited; retry later",
-            Self::AuthenticationFailed => "the reviewer could not authenticate; sign in again",
-            Self::ExecutionFailed => "the reviewer exited unsuccessfully",
-            Self::InvalidOutput => "the output did not match its schema",
-            Self::NotSubmitted => "the reviewer exited without submitting its review",
-            Self::TimedOut => "the reviewer ran longer than 30 minutes and was stopped",
-        }
-    }
-}
 
 /// A review's ID, which the daemon numbers from 1 and the protocol and the
 /// store carry as an integer.
@@ -132,15 +108,35 @@ impl rusqlite::types::FromSql for ReviewId {
     }
 }
 
-/// A review queued or running in a workspace as a package of it was
-/// written, which the machine that imports the package queues again.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct CarriedReview {
-    pub target: ReviewTarget,
-    /// The agent asked to review.
-    pub agent: crate::agent::Agent,
+/// What `shoal review request`, or a start in the `review` mode, asks: a
+/// review of `target` by `agent`, else the configured reviewer, with
+/// `model` over its configured model and effort.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewRequest {
+    pub target: RequestTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<crate::agent::Agent>,
     #[serde(default, skip_serializing_if = "crate::agent::ModelChoice::is_empty")]
     pub model: crate::agent::ModelChoice,
+    /// Start a new reviewer, whatever reviewer the target has.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fresh: bool,
+}
+
+/// What a review request reviews.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RequestTarget {
+    /// The work of a space: a workspace's committed HEAD, or a chat's one
+    /// linked PR.
+    Space {
+        space: crate::space_names::SpaceSelector,
+    },
+    /// A PR, by its number or URL, read in the repository of `context`.
+    Pr {
+        context: crate::protocol::ItemContext,
+        item: crate::forge::items::reference::ItemInput,
+    },
 }
 
 /// What a review covers.
@@ -159,81 +155,15 @@ pub enum ReviewTarget {
     },
 }
 
-/// Who `shoal review run` asks to review, as its options give it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "reviewer", rename_all = "snake_case", deny_unknown_fields)]
-pub enum ReviewerAsk {
-    /// Neither `--manual` nor an agent: the settings decide, or the caller
-    /// picks.
-    Ask,
-    /// The configured `review` command.
-    Manual,
-    /// An agent: the one named, else the configured reviewer.
-    Agent {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        agent: Option<crate::agent::Agent>,
-    },
-}
-
-/// What a review run asks of its reviewer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct ReviewerRequest {
-    pub reviewer: ReviewerAsk,
-    /// The model and effort asked for an agent.
-    #[serde(default, skip_serializing_if = "crate::agent::ModelChoice::is_empty")]
-    pub model: crate::agent::ModelChoice,
-    /// `--post` or `--no-post`, which only an agent's PR review takes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub post: Option<bool>,
-    /// It reviews a PR, whose manual review must run at the PR's head.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub pull: bool,
-    /// The caller's search path, on which an agent's review command must be.
-    pub search_path: String,
-}
-
-/// Whose settings settle a reviewer: a workspace's, or before its workspace
-/// exists, its repository's.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ReviewerSettings {
-    Workspace(crate::space_names::SpaceSelector),
-    Repository(shoal_ids::repository_ids::RepositoryId),
-}
-
-/// The reviewer the daemon settles for a review run, or what its caller
-/// picks first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "settled", rename_all = "snake_case", deny_unknown_fields)]
-pub enum SettledReviewer {
-    /// The configured `review` command, which the caller runs.
-    Manual,
-    /// An agent that can review, posting a PR review where `post` is set.
-    Agent {
-        agent: crate::agent::Agent,
-        post: bool,
-    },
-    /// The caller picks the manual command or an agent, the `configured`
-    /// one where the settings name one.
-    Choice {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        configured: Option<crate::agent::Agent>,
-    },
-    /// The caller picks an agent among those that can review, or none,
-    /// which runs no review.
-    PickAgent { options: Vec<crate::agent::Agent> },
-}
-
 /// Who writes a review.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "by", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Author {
-    /// Shoal, whose reviewer is a one-shot run of `agent`, with `model`
-    /// over the agent's configured model and effort.
-    Shoal {
+    /// A reviewer: an agent in the `review` mode, in a space of its own,
+    /// which `shoal review request` starts or wakes.
+    Reviewer {
+        space: ThreadSpace,
         agent: crate::agent::Agent,
-        #[serde(default, skip_serializing_if = "crate::agent::ModelChoice::is_empty")]
-        model: crate::agent::ModelChoice,
     },
     /// The user, who writes it.
     User,
@@ -242,11 +172,11 @@ pub enum Author {
 }
 
 impl Author {
-    /// Who wrote it, as text names them: the agent Shoal's reviewer runs,
-    /// the user or the space.
+    /// Who wrote it, as text names them: the reviewer's space, the user or
+    /// the space.
     pub fn label(&self) -> String {
         match self {
-            Self::Shoal { agent, .. } => agent.to_string(),
+            Self::Reviewer { space, .. } => space.label(),
             Self::User => "the user".into(),
             Self::Space { space } => space.label(),
         }
@@ -259,26 +189,20 @@ impl Author {
 pub struct Review {
     pub id: ReviewId,
     pub workspace_id: SpaceId,
-    /// The workspace's name.
+    /// The workspace's name. A PR reviewed without a workspace is reviewed
+    /// in its reviewer's, and the user holds its findings.
     pub workspace: SpaceName,
     pub target: ReviewTarget,
     pub author: Author,
-    /// The agent that produced the result of Shoal's reviewer, which
-    /// differs from the one asked for after a fallback.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reviewer: Option<crate::agent::Agent>,
     pub state: ReviewState,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub failure: Option<FailureReason>,
-    /// The commit reviewed, set when the review starts.
+    /// The commit reviewed: a reviewer's from its request, a written
+    /// review's from its submit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<CommitId>,
     /// The commit it was compared against.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<CommitId>,
     pub created_at: crate::time::UnixTime,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub started_at: Option<crate::time::UnixTime>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at: Option<crate::time::UnixTime>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -313,35 +237,25 @@ pub enum Posted {
 }
 
 impl Review {
-    /// The agent Shoal's reviewer runs, none for a review the user or a
-    /// space writes.
-    pub fn agent(&self) -> Option<&crate::agent::Agent> {
+    /// The space of its reviewer, none for a review the user or a space
+    /// writes.
+    pub fn reviewer(&self) -> Option<&ThreadSpace> {
         match &self.author {
-            Author::Shoal { agent, .. } => Some(agent),
+            Author::Reviewer { space, .. } => Some(space),
             Author::User | Author::Space { .. } => None,
         }
     }
 
-    /// The model and effort asked for the agent Shoal's reviewer runs.
-    pub fn model(&self) -> Option<&crate::agent::ModelChoice> {
-        match &self.author {
-            Author::Shoal { model, .. } => Some(model),
-            Author::User | Author::Space { .. } => None,
-        }
+    /// Whether the user holds its findings: those of a PR a reviewer
+    /// reviewed without a workspace, in its own.
+    pub fn held_by_user(&self) -> bool {
+        self.reviewer()
+            .is_some_and(|reviewer| reviewer.id == self.workspace_id)
     }
 
-    /// Who reviewed, as text names them: the agent that produced the result
-    /// of Shoal's reviewer, else whoever wrote the review.
-    pub fn reviewed_by(&self) -> String {
-        match &self.reviewer {
-            Some(reviewer) => reviewer.to_string(),
-            None => self.author.label(),
-        }
-    }
-
-    /// The time from start to end, once both are known.
+    /// The time from its request or start to its end, once it ended.
     pub fn duration(&self) -> Option<std::time::Duration> {
-        Some(self.ended_at?.duration_since(self.started_at?))
+        Some(self.ended_at?.duration_since(self.created_at))
     }
 
     /// Whether it covers its commit for the review gates: finished, with
@@ -349,7 +263,7 @@ impl Review {
     /// or a space, with comments or approving the work.
     pub fn covers(&self) -> bool {
         let judged = match self.author {
-            Author::Shoal { .. } => true,
+            Author::Reviewer { .. } => true,
             Author::User | Author::Space { .. } => {
                 !self.threads.is_empty() || self.verdict == Some(Verdict::Approve)
             }
@@ -380,15 +294,17 @@ impl Review {
                     false => format!("finished: {}", found.join(", ")),
                 }
             }
-            ReviewState::Pending => match severity_counts(&self.threads) {
-                counts if counts.is_empty() => "pending".into(),
-                counts => format!("pending: {counts}"),
-            },
-            ReviewState::Failed => match self.failure {
-                Some(reason) => format!("failed: {reason}"),
-                None => "failed".into(),
-            },
-            state => state.to_string(),
+            ReviewState::Pending => {
+                let state = match self.author {
+                    Author::Reviewer { .. } => "reviewing",
+                    Author::User | Author::Space { .. } => "pending",
+                };
+                match severity_counts(&self.threads) {
+                    counts if counts.is_empty() => state.into(),
+                    counts => format!("{state}: {counts}"),
+                }
+            }
+            ReviewState::Cancelled => "cancelled".into(),
         }
     }
 }
@@ -401,6 +317,10 @@ pub struct ReviewStatus {
     /// [`Review::status`].
     pub status: String,
     pub unresolved: usize,
+    /// The space of its reviewer, none for a review the user or a space
+    /// wrote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewer: Option<ThreadSpace>,
 }
 
 impl From<&Review> for ReviewStatus {
@@ -410,6 +330,7 @@ impl From<&Review> for ReviewStatus {
             state: review.state,
             status: review.status(),
             unresolved: review.unresolved().count(),
+            reviewer: review.reviewer().cloned(),
         }
     }
 }

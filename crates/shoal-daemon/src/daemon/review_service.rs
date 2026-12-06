@@ -2,13 +2,17 @@
 //! them.
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::hub::Member;
+use shoal_protocol::launches::{Launch, LaunchSource};
+use shoal_protocol::protocol::Launched;
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_reviews::daemon::{
     Alerts, Approvals, Daemon, Links, Machines, Notices, Permissions, Proposals,
 };
+use shoal_reviews::request::ReviewerStart;
 use shoal_store::Write;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
+use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -19,12 +23,13 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::{
     item_numbers::ItemNumber,
     reviews::ReviewId,
-    threads::{NewPost, Thread, ThreadNumber, ThreadSpace},
+    threads::{Thread, ThreadSpace},
 };
 use shoal_refs::CommitId;
 use shoal_reviews::daemon::{
-    Admission, AwaitedPost, Environments, FindingThread, Forge, Messages, Queue, Records,
-    Repositories, Settings, SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
+    Admission, Environments, FindingThread, Forge, Messages, NewReviewer, Pulls, Queue, Records,
+    Repositories, ReviewerSpaces, Scope, Settings, SpaceRecords, Spaces, ThreadRecords, Threads,
+    Worktrees,
 };
 
 use super::{
@@ -36,8 +41,13 @@ use super::{
 use crate::{
     config::Effective,
     forge::{
-        ForgeRepo,
-        items::{action::Action, link::ItemKind, reference::ItemRef, review::NewReview},
+        ForgeRepo, PullRequest,
+        items::{
+            action::Action,
+            link::ItemKind,
+            reference::{ItemInput, ItemRef},
+            review::NewReview,
+        },
     },
     model::{Repository, Space, Workspace},
     protocol::ItemContext,
@@ -46,6 +56,18 @@ use shoal_forge::transport::account::Account;
 
 impl Daemon for Manager {
     fn spaces(&self) -> &dyn Spaces {
+        self
+    }
+
+    fn reviewer_spaces(&self) -> &dyn ReviewerSpaces {
+        self
+    }
+
+    fn pulls(&self) -> &dyn Pulls {
+        self
+    }
+
+    fn scope(&self) -> &dyn Scope {
         self
     }
 
@@ -121,6 +143,63 @@ impl Spaces for Manager {
 
     fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
         Box::pin(self.spaces.space_by_id(id))
+    }
+
+    fn selected_space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>> {
+        Box::pin(self.spaces.space(selector))
+    }
+
+    fn pull_owner<'a>(
+        &'a self,
+        repository: &'a RepositoryId,
+        pull: &'a PullRequest,
+    ) -> BoxFuture<'a, Result<Option<Workspace>>> {
+        Box::pin(self.spaces.pull_owner(repository, pull))
+    }
+}
+
+impl Scope for Manager {
+    fn reaches<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(self.coordination.reaches(self, caller, id))
+    }
+}
+
+impl ReviewerSpaces for Manager {
+    fn create_reviewer<'a>(&'a self, new: &'a NewReviewer) -> BoxFuture<'a, Result<Workspace>> {
+        Box::pin(self.spaces.create_reviewer_workspace(
+            self,
+            &new.repository,
+            new.parent.clone(),
+            &new.commit,
+            new.name.clone(),
+        ))
+    }
+
+    fn move_reviewer<'a>(
+        &'a self,
+        space: &'a SpaceId,
+        commit: &'a CommitId,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.spaces.move_reviewer_workspace(self, space, commit))
+    }
+
+    fn fetch_pull<'a>(
+        &'a self,
+        repository: &'a RepositoryId,
+        pull: &'a PullRequest,
+    ) -> BoxFuture<'a, Result<(CommitId, CommitId)>> {
+        Box::pin(self.spaces.fetch_pull(self, repository, pull))
+    }
+}
+
+impl Pulls for Manager {
+    fn read_pull<'a>(
+        &'a self,
+        caller: &'a Caller,
+        context: &'a ItemContext,
+        item: &'a ItemInput,
+    ) -> BoxFuture<'a, Result<(RepositoryId, PullRequest)>> {
+        Box::pin(self.links.context_pull_request(self, context, item, caller))
     }
 }
 
@@ -273,31 +352,6 @@ impl Threads for Manager {
         let changed = super::threads::findings::changed(workspace);
         Box::pin(self.coordination.follow_up(self, changed))
     }
-
-    fn post_in_thread<'a>(
-        &'a self,
-        caller: &'a Caller,
-        thread: ItemNumber,
-        text: String,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async move {
-            let post = NewPost {
-                text,
-                ..NewPost::default()
-            };
-            let number = ThreadNumber::Full(thread);
-            let posted = (self.coordination).post_to_thread(
-                self,
-                caller,
-                number,
-                post,
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-            );
-            posted.await.map(drop)
-        })
-    }
 }
 
 /// A one-shot run's admission in the daemon's agent queue.
@@ -383,6 +437,7 @@ impl ThreadRecords for ReviewRecords {
             .collect();
         let finding = super::threads::findings::FindingThread {
             review: finding.review,
+            reviewer: finding.reviewer,
             workspace: finding.workspace,
             severity: finding.severity,
             title: finding.title,
@@ -404,11 +459,11 @@ impl ThreadRecords for ReviewRecords {
     fn reopen_finding(
         &self,
         tx: &Write<'_>,
-        workspace: &SpaceId,
+        spaces: (&SpaceId, &SpaceId),
         thread: i64,
         why: &str,
     ) -> Result<bool> {
-        super::threads::findings::reopen(tx, workspace, thread, why)
+        super::threads::findings::reopen(tx, spaces, thread, why)
     }
 
     fn drop_review_threads(&self, tx: &Write<'_>, review: ReviewId) -> Result<()> {
@@ -426,16 +481,25 @@ impl ThreadRecords for ReviewRecords {
     fn threads(&self, db: &rusqlite::Connection, ids: &[i64]) -> Result<Vec<Thread>> {
         super::threads::findings::by_ids(db, ids)
     }
+}
 
-    fn awaiting_answers(&self, db: &rusqlite::Connection) -> Result<Vec<AwaitedPost>> {
-        let awaited = super::threads::findings::awaiting_answers(db)?;
-        Ok((awaited.into_iter())
-            .map(|awaited| AwaitedPost {
-                thread: awaited.thread,
-                post: awaited.post,
-            })
-            .collect())
-    }
+/// Start the agent a review request made the reviewer's workspace for: in
+/// the `review` mode in that workspace, on this machine, as the daemon,
+/// since the request passed its own checks.
+pub(crate) async fn start_reviewer(
+    manager: &Arc<Manager>,
+    start: ReviewerStart,
+) -> Result<Launched> {
+    let ReviewerStart {
+        space,
+        agent,
+        model,
+        task,
+    } = start;
+    let launch = Launch::of_reviewer(&space, agent, model, vec![task]);
+    let daemon = manager.daemon();
+    let launched = (manager.spaces).launch(&daemon, launch, LaunchSource::Manual, Caller::root());
+    launched.await?.launched()
 }
 
 pub(super) mod gate;

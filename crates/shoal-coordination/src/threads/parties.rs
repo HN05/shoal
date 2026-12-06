@@ -4,7 +4,7 @@ use anyhow::{Context as _, Result, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     space_names::SpaceSelector,
-    threads::{Holder, Sender, Side, Thread, ThreadNumber, ThreadSpace},
+    threads::{Holder, Side, Thread, ThreadNumber, ThreadSpace},
 };
 
 use super::records;
@@ -150,20 +150,12 @@ impl Coordination {
     /// earlier opener, the holder's for a space above the holder, the user
     /// acting for it, or an earlier holder; else none, as a participant.
     /// Nobody but the opener's side posts in a thread that holds its posts.
-    /// An answer run posts on Shoal's side of the thread it answers alone.
     pub(super) async fn posting_side(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         thread: &Thread,
     ) -> Result<Option<Side>> {
-        if let Some(answered) = caller.access.answer() {
-            ensure!(
-                answered == thread.id && thread.opener == Sender::Shoal,
-                "an answer run posts only in the thread it answers"
-            );
-            return Ok(Some(Side::Opener));
-        }
         let current = self.current_side(daemon, caller, thread).await?;
         if current == Some(Side::Opener) || holds(caller, thread) {
             return Ok(current);
@@ -241,9 +233,9 @@ impl Coordination {
         thread: &Thread,
     ) -> Result<Side> {
         let side = self.acting_side(daemon, caller, thread).await?;
-        let resolver = match thread.opener {
-            Sender::Shoal => Side::Holder,
-            Sender::User | Sender::Space => Side::Opener,
+        let resolver = match super::findings::is_finding(thread) {
+            true => Side::Holder,
+            false => Side::Opener,
         };
         ensure!(
             caller.resolves_any_thread() || side == resolver,

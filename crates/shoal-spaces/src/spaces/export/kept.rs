@@ -25,8 +25,7 @@ impl Spaces {
         space: &Space,
         file: PathBuf,
     ) -> Result<ExportedSpace> {
-        let mut record = self.record_now(daemon, space, None).await?;
-        super::carried::carry_review(daemon, &mut record).await?;
+        let record = self.record_now(daemon, space, None).await?;
         let settings = self.agent_settings_of(daemon, std::iter::once(space)).await;
         let prepared = Prepared::of(daemon, record, Vec::new(), settings).await?;
         self.write_prepared(daemon, prepared, file).await
@@ -113,7 +112,6 @@ impl Spaces {
             "base_workspace": space.to_workspace().and_then(|workspace| workspace.base_workspace.clone()),
             "threads": threads,
             "queued": queued,
-            "pending_review": daemon.reviews().pending_review(&space.id).await?,
         }))
     }
 }

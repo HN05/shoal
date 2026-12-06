@@ -351,6 +351,9 @@
             }
           ]
         },
+        "reviewer": {
+          "type": "boolean"
+        },
         "severity": {
           "anyOf": [
             {

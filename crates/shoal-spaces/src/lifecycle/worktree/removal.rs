@@ -365,10 +365,9 @@ impl Spaces {
         Ok(())
     }
 
-    /// Ends what the commands' stop leaves alone: the review goes with the
-    /// record, and a CI job ends through its forge before its runner stops.
+    /// Ends what the commands' stop leaves alone: a CI job ends through its
+    /// forge before its runner stops.
     pub async fn stop_worktree_work(&self, daemon: &dyn Daemon, worktree: &WorktreeStage) {
-        daemon.reviews().stop_reviews(&worktree.workspace.id).await;
         daemon
             .runner()
             .cancel_job_before_stopping(&worktree.workspace.id, JobStop::Removal)

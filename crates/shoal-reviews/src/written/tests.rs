@@ -11,11 +11,15 @@ async fn fixture() -> Fixture {
 }
 
 impl Fixture {
-    /// Start `writer`'s pending review of the workspace.
+    /// Start `writer`'s pending review of the workspace, as its first
+    /// comment with a severity does.
     async fn start(&self, writer: Writer) -> anyhow::Result<Review> {
-        (self.reviews)
-            .start_written(&*self.daemon, &self.selector(), writer)
-            .await
+        let workspace = self.workspace.id.clone();
+        let joined = (self.reviews.store)
+            .write(move |tx| store::joined(tx, &workspace, &writer, true))
+            .await?;
+        let id = joined.expect("a comment with a severity starts a review of a workspace");
+        self.reviews.review(&*self.daemon, id).await
     }
 }
 
@@ -37,14 +41,6 @@ async fn a_writer_keeps_one_pending_review_of_a_workspace() {
         .map(|review| review.id)
         .collect();
     assert_eq!(pending, [review.id]);
-}
-
-#[tokio::test]
-async fn a_space_reviews_spaces_below_it_and_not_its_own_work() {
-    let fixture = fixture().await;
-    let own = Writer::Space(fixture.workspace.id.clone());
-    let refused = fixture.start(own).await.unwrap_err().to_string();
-    assert!(refused.contains("below it"), "{refused}");
 }
 
 #[tokio::test]

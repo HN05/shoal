@@ -5,7 +5,6 @@ use crate::{
     daemon::{Daemon, Records},
 };
 use anyhow::{Context as _, Result, bail, ensure};
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::Member,
@@ -15,6 +14,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     threads::{Finding, Holder, Side, Thread, ThreadKind, ThreadOpening, ThreadSpace},
 };
+use shoal_store::Write;
 
 use crate::{alerts::Recipients, notifications::Source, scope::Caller};
 use posting::Opening;
@@ -49,8 +49,8 @@ impl Coordination {
     /// Open a thread of `kind` named `name` from `caller`, or from the
     /// user without one, with the space `to` names, else with the caller's
     /// coordinator or the user. Without a kind, it is a `review` thread of
-    /// the opener's pending review of its holder, which holds its posts,
-    /// else a question; a review of a workspace on another machine is kept
+    /// the opener's pending review of its holder, which holds its posts and
+    /// which a severity towards a space below starts, else a question; a review of a workspace on another machine is kept
     /// there, which numbers its comments. An empty one notifies no one
     /// until its first post; one with a body or code gets its opening post
     /// at once, which carries the code.
@@ -65,8 +65,8 @@ impl Coordination {
         validate(&opening)?;
         ensure!(
             kind != Some(ThreadKind::Review),
-            "a review thread joins a pending review: start one with shoal review start <space>, \
-             then open threads towards that space without --kind"
+            "a review thread joins a pending review: open one towards a space below with --space \
+             and --severity, which starts your review of it"
         );
         // Space 0, the root, numbers no threads of its own.
         let opened = match (caller.space_id.clone().unless_root(), to) {
@@ -92,12 +92,21 @@ impl Coordination {
                 {
                     return Ok(thread);
                 }
+                // A severity starts a review only of a space the caller's
+                // scope reaches, whose work it may review.
+                let reached = self.reaches(daemon, caller, located.id()).await?;
                 let target = ThreadSpace::located(located);
-                Opened::by(caller, own, Some(target))
+                Opened {
+                    upward: !reached,
+                    ..Opened::by(caller, own, Some(target))
+                }
             }
             (Some(own), None) => {
                 let holder = self.coordinator_of(daemon, &own).await?;
-                Opened::by(caller, own, holder)
+                Opened {
+                    upward: true,
+                    ..Opened::by(caller, own, holder)
+                }
             }
         };
         let opened = Opened { kind, ..opened };
@@ -145,7 +154,7 @@ impl Coordination {
                 // A space reserved for removal takes no thread its cleanup
                 // checks have not seen.
                 outside.spaces().require_taking_work(tx, &opened.space_id)?;
-                let review = opened.joined_review(tx, &*outside)?;
+                let review = opened.joined_review(tx, &*outside, severity.is_some())?;
                 if review.is_none() && opened.only_comment {
                     return Ok(None);
                 }
@@ -277,6 +286,9 @@ struct Opened {
     holder: Option<ThreadSpace>,
     /// Whether it opens only as such a comment.
     only_comment: bool,
+    /// Whether it goes to a space outside the opener's scope, such as its
+    /// coordinator, which no review of the opener's is of.
+    upward: bool,
 }
 
 impl Opened {
@@ -289,16 +301,26 @@ impl Opened {
             space_id,
             holder,
             only_comment: false,
+            upward: false,
         }
     }
 
     /// The pending review its opener writes of its holder, which a thread
-    /// without a kind joins.
-    fn joined_review(&self, tx: &Connection, outside: &dyn Records) -> Result<Option<ReviewId>> {
+    /// without a kind joins; a comment of `severity` towards a space below
+    /// starts one.
+    fn joined_review(
+        &self,
+        tx: &Write<'_>,
+        outside: &dyn Records,
+        severity: bool,
+    ) -> Result<Option<ReviewId>> {
         match (self.kind, &self.holder) {
             (None, Some(holder)) => {
                 let writer = self.opener.as_ref().map(|opener| &opener.id);
-                outside.reviews().joined_review(tx, &holder.id, writer)
+                let starts = severity && !self.upward;
+                outside
+                    .reviews()
+                    .joined_review(tx, &holder.id, writer, starts)
             }
             _ => Ok(None),
         }
@@ -328,12 +350,14 @@ fn joining(
             Some(Finding {
                 severity,
                 review: Some(review),
+                reviewer: false,
             }),
         ),
         None => {
             ensure!(
                 severity.is_none(),
-                "--severity marks a comment of a review; start one with shoal review start <space>"
+                "--severity marks a comment of your review of a workspace below; name it with \
+                 --space"
             );
             (kind.unwrap_or(ThreadKind::Question), None)
         }

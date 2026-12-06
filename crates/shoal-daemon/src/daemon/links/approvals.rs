@@ -1,13 +1,12 @@
 //! The approval requests proposals and pushes wait for, the alerts that
 //! tell how they went, the gate agent, and the reviews a new PR and a PR
 //! merge wait for, as links reach them.
-use anyhow::{Result, bail};
+use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::daemon::{Alerts, Approvals, Gate, Reviews};
 use shoal_refs::CommitId;
-use shoal_reviews::required::{self, Unreviewed};
+use shoal_reviews::required;
 
 use crate::{
     config::Effective,
@@ -57,16 +56,15 @@ impl Reviews for Manager {
         &'a self,
         owner: &'a Workspace,
         head: &'a CommitId,
-        url: &'a ItemRef,
-        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async move {
-            let checked = (self.reviews)
-                .check_reviewed(owner, required::Gate::Merge, head)
-                .await;
-            self.queue_pull_review(checked, owner, head, url, caller)
-                .await
-        })
+        Box::pin(
+            self.reviews
+                .check_reviewed(owner, required::Gate::Merge, head),
+        )
+    }
+
+    fn pull_reviewer<'a>(&'a self, url: &'a ItemRef) -> BoxFuture<'a, Result<Option<Workspace>>> {
+        Box::pin(self.reviews.pull_reviewer(self, url))
     }
 
     fn pr_review_required(&self, settings: &Effective, caller: &Caller) -> bool {
@@ -81,35 +79,7 @@ impl Reviews for Manager {
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(
             self.reviews
-                .require(self, workspace, required::Gate::Pr, head, caller),
+                .check(self, workspace, required::Gate::Pr, head, caller),
         )
-    }
-}
-
-impl Manager {
-    /// `checked`, the gate of `owner` at `head`, with a review queued for an
-    /// [`Unreviewed`] refusal where that review covers `head`, as a review
-    /// of the owner's HEAD does when it is `head`, and `caller`'s scope
-    /// reaches the owner; otherwise the refusal names how to review the PR.
-    async fn queue_pull_review(
-        &self,
-        checked: Result<()>,
-        owner: &Workspace,
-        head: &CommitId,
-        url: &ItemRef,
-        caller: &Caller,
-    ) -> Result<()> {
-        let Err(error) = checked else {
-            return Ok(());
-        };
-        if error.downcast_ref::<Unreviewed>().is_none() {
-            return Err(error);
-        }
-        let at_head = current_head(owner).await.ok().as_ref() == Some(head);
-        let reached = self.coordination.reaches(self, caller, &owner.id).await?;
-        match at_head && reached {
-            true => self.reviews.queue_unreviewed(self, Err(error)).await,
-            false => bail!("{error}; shoal review run {url} reviews the PR"),
-        }
     }
 }

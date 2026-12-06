@@ -45,10 +45,11 @@ pub(crate) fn post_held(
     tx: &Write<'_>,
     records: &dyn Records,
     id: ReviewId,
-    workspace: &SpaceId,
+    (workspace, reviewer): (&SpaceId, &SpaceId),
 ) -> Result<()> {
     for (thread, reason) in held(tx, id)? {
-        if (records.threads()).reopen_finding(tx, workspace, thread, &reason)? {
+        let spaces = (workspace, reviewer);
+        if (records.threads()).reopen_finding(tx, spaces, thread, &reason)? {
             mark_posted(tx, id, thread)?;
         } else {
             discard(tx, id, thread)?;

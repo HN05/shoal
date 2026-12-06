@@ -1,4 +1,4 @@
-//! Where a review's findings are in the commit it reviewed, which the
+//! Where a reviewer's findings are in the commit it reviewed, which the
 //! opening posts of their threads point at.
 use std::path::{Component, Path};
 
@@ -34,7 +34,7 @@ fn within_checkout(checkout: &Path, path: &Path) -> Result<String> {
     let (root, place) = (canonical(checkout)?, canonical(path)?);
     let Ok(relative) = place.strip_prefix(&root) else {
         bail!(
-            "{} is outside the checkout of the reviewed commit, {}",
+            "{} is outside {}, the workspace at the reviewed commit",
             path.display(),
             checkout.display()
         );

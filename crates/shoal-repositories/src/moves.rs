@@ -200,7 +200,6 @@ impl Repositories {
         );
         self.ensure_only_its_own(repo, directory).await?;
         self.movable_states(&repo.id, running).await?;
-        daemon.reviews().ensure_no_reviews_in(&repo.id).await?;
         daemon.gate().ensure_no_gate_runs_in(&repo.id).await?;
         let imports = ShoalDir::of(repo, Contents::Imports);
         daemon.imports().ensure_no_import_in(imports).await?;

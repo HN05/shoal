@@ -252,7 +252,6 @@ pub(crate) struct Supplied {
     job_admission: Box<dyn JobAdmission>,
     job_stops: Box<dyn JobStops>,
     leases: Box<dyn Leases>,
-    reviews: Box<dyn Reviews>,
     memory: Box<dyn Memory>,
     handovers: Box<dyn Handovers>,
     elsewhere: Box<dyn Elsewhere>,
@@ -291,7 +290,6 @@ impl Supplied {
             job_admission: Box::new(Absent),
             job_stops: Box::new(recorded.clone()),
             leases: Box::new(recorded.clone()),
-            reviews: Box::new(Absent),
             memory: Box::new(recorded.clone()),
             handovers: Box::new(recorded.clone()),
             elsewhere: Box::new(recorded.clone()),
@@ -401,10 +399,6 @@ impl Daemon for Supplied {
 
     fn leases(&self) -> &dyn Leases {
         &*self.leases
-    }
-
-    fn reviews(&self) -> &dyn Reviews {
-        &*self.reviews
     }
 
     fn memory(&self) -> &dyn Memory {

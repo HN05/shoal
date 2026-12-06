@@ -201,7 +201,6 @@
     "base": "base 1",
     "created_at": 1795900060,
     "ended_at": 1795900060,
-    "failure": "usage-limit",
     "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
     "id": 4,
     "posted": {
@@ -262,6 +261,7 @@
         ],
         "finding": {
           "review": 4,
+          "reviewer": true,
           "severity": "blocker"
         },
         "holder": {
@@ -494,6 +494,7 @@
       {
         "created_at": 1795900240,
         "finding": {
+          "reviewer": true,
           "severity": "should-fix"
         },
         "holder": {
@@ -607,9 +608,7 @@
         "space_number": 11
       }
     ],
-    "reviewer": "reviewer 1",
-    "started_at": 1795900060,
-    "state": "queued",
+    "state": "pending",
     "target": {
       "base": "base 1",
       "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
@@ -790,15 +789,15 @@
   {
     "author": {
       "agent": "agent 3",
-      "by": "shoal",
-      "model": {
-        "effort": "effort 3"
+      "by": "reviewer",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
       }
     },
     "created_at": 1795900180,
     "id": 6,
     "outdated": true,
-    "state": "running",
+    "state": "pending",
     "summary": "summary 3",
     "target": {
       "kind": "workspace"
@@ -918,7 +917,6 @@
       "by": "user"
     },
     "created_at": 1795900300,
-    "failure": "quota-exhausted",
     "id": 8,
     "posted": {
       "posted": "posted",
@@ -1018,10 +1016,12 @@
   {
     "author": {
       "agent": "agent 7",
-      "by": "shoal"
+      "by": "reviewer",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
+      }
     },
     "created_at": 1795900420,
-    "failure": "rate-limit",
     "id": 10,
     "state": "finished",
     "target": {
@@ -1135,15 +1135,14 @@
   {
     "author": {
       "agent": "agent 9",
-      "by": "shoal",
-      "model": {
-        "model": "model 9"
+      "by": "reviewer",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
       }
     },
     "created_at": 1795900540,
-    "failure": "authentication-failed",
     "id": 12,
-    "state": "failed",
+    "state": "cancelled",
     "target": {
       "base": "base 9",
       "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
@@ -1250,7 +1249,6 @@
       }
     },
     "created_at": 1795900660,
-    "failure": "execution-failed",
     "id": 14,
     "state": "cancelled",
     "target": {
@@ -1347,9 +1345,8 @@
       "by": "user"
     },
     "created_at": 1795900780,
-    "failure": "invalid-output",
     "id": 16,
-    "state": "running",
+    "state": "pending",
     "target": {
       "base": "base 13",
       "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
@@ -1451,10 +1448,12 @@
   {
     "author": {
       "agent": "agent 15",
-      "by": "shoal"
+      "by": "reviewer",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
+      }
     },
     "created_at": 1795900900,
-    "failure": "not-submitted",
     "id": 18,
     "state": "finished",
     "target": {
@@ -1554,7 +1553,6 @@
       }
     },
     "created_at": 1795901020,
-    "failure": "timed-out",
     "id": 20,
     "state": "cancelled",
     "target": {
@@ -1651,9 +1649,8 @@
       "by": "user"
     },
     "created_at": 1795901140,
-    "failure": "execution-failed",
     "id": 22,
-    "state": "running",
+    "state": "pending",
     "target": {
       "base": "base 19",
       "head": "d023b987c29aee113b7b41b57045b1afe248c43f",

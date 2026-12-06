@@ -23,8 +23,8 @@ use crate::{
     daemon::{
         Agents, AlertRecords, ApprovalRecords, Branches, Daemon, Followers, Gate, Host,
         ImportedSessions, Imports, JobRecords, LeaseRecords, Links, OutsideChats, Queue,
-        QueueRecords, Records, Removals, Reviews, Runner, SpaceFiles, SpaceRecords, Spaces,
-        TriggerRecords, Worktrees,
+        QueueRecords, Records, Removals, Runner, SpaceFiles, SpaceRecords, Spaces, TriggerRecords,
+        Worktrees,
     },
 };
 
@@ -43,7 +43,6 @@ mod outside_chats;
 mod queue;
 mod queue_records;
 mod removals;
-mod reviews;
 mod runner;
 mod space_files;
 mod space_records;
@@ -272,7 +271,6 @@ pub(crate) struct Supplied {
     pub(crate) outside_chats: Box<dyn OutsideChats>,
     pub(crate) imports: Box<dyn Imports>,
     pub(crate) followers: Box<dyn Followers>,
-    pub(crate) reviews: Box<dyn Reviews>,
     pub(crate) gate: Box<dyn Gate>,
     pub(crate) runner: Box<dyn Runner>,
     pub(crate) links: Box<dyn Links>,
@@ -303,7 +301,6 @@ impl Supplied {
             outside_chats: Box::new(Absent),
             imports: Box::new(Absent),
             followers: Box::new(Absent),
-            reviews: Box::new(Absent),
             gate: Box::new(Absent),
             runner: Box::new(Absent),
             links: Box::new(Absent),
@@ -335,7 +332,6 @@ pub(crate) fn unused(daemon: &mut Supplied) {
     daemon.worktrees = Box::new(worktrees::Owned);
     daemon.outside_chats = Box::new(outside_chats::NoChats);
     daemon.imports = Box::new(imports::NoImports);
-    daemon.reviews = Box::new(reviews::NoReviews);
     daemon.gate = Box::new(gate::Idle);
     daemon.runner = Box::new(runner::NoRunners);
     daemon.links = Box::new(links::NoProposals);
@@ -379,10 +375,6 @@ impl Daemon for Supplied {
 
     fn followers(&self) -> &dyn Followers {
         &*self.followers
-    }
-
-    fn reviews(&self) -> &dyn Reviews {
-        &*self.reviews
     }
 
     fn gate(&self) -> &dyn Gate {

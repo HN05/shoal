@@ -1,38 +1,34 @@
 //! Review rows, each operation in the caller's connection or transaction.
-use anyhow::{Result, anyhow, ensure};
+use anyhow::{Result, anyhow};
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
 use shoal_store::Write;
 use shoal_store::records::Json;
-use shoal_store::transitions::{Tied, Transition};
+use shoal_store::transitions::Transition;
 
 use records::{ReviewRecord, StoredReview};
 
 use crate::{
-    agent::{Agent, ModelChoice},
+    agent::Agent,
     daemon::Records,
-    reviews::{
-        Author, FailureReason, Posted, Review, ReviewId, ReviewState, ReviewStatus, ReviewTarget,
-        Verdict,
-    },
+    reviews::{Author, Posted, Review, ReviewId, ReviewState, ReviewStatus, ReviewTarget, Verdict},
 };
-use shoal_ids::agent_session_ids::AgentSessionId;
-use shoal_protocol::threads::{Sender, ThreadSpace};
+use shoal_protocol::threads::ThreadSpace;
 use shoal_protocol::{space_names::SpaceName, time::UnixTime};
 
+mod opener;
 mod records;
 pub(crate) mod reopens;
-mod select;
+pub(crate) mod select;
 mod target;
 
+pub(crate) use opener::{Opener, OpenerKind};
+
 shoal_store::lifecycle! {
-    /// Where a review stands: Shoal's from queued to its end, which a stop
-    /// may queue again, or a written one from pending to its end.
+    /// Where a review stands: pending while its reviewer or writer writes
+    /// it, until it is submitted or cancelled.
     pub ReviewLifecycle(ReviewState) in reviews.state by id: ReviewId {
-        Queued => Running, Failed, Cancelled;
-        Running => Queued, Finished, Failed, Cancelled;
         Pending => Finished, Cancelled;
     }
     schema = crate::SCHEMA;
@@ -57,200 +53,156 @@ pub(crate) fn refusal(id: ReviewId, state: Option<ReviewState>) -> anyhow::Error
     }
 }
 
-/// What queueing a review found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Queued {
-    /// A new review.
-    New(ReviewId),
-    /// The workspace's review that was already queued.
-    Existing(ReviewId),
+/// The commit a review covers and the one it is compared with.
+pub struct Commits<'a> {
+    pub head: &'a CommitId,
+    pub base: &'a CommitId,
 }
 
-impl Queued {
-    pub fn id(self) -> ReviewId {
-        match self {
-            Self::New(id) | Self::Existing(id) => id,
-        }
-    }
-}
-
-/// Queue a review of the workspace, or return the one already queued; a
-/// running review refuses another.
-pub fn queue(
-    db: &Write<'_>,
-    workspace_id: &SpaceId,
-    target: &ReviewTarget,
-    agent: &Agent,
-    model: &ModelChoice,
-    now: UnixTime,
-) -> Result<Queued> {
-    if let Some((id, state)) = active(db, workspace_id)? {
-        ensure!(
-            state == ReviewState::Queued,
-            "review {id} of this workspace is running; wait for it with shoal watch review {id} \
-             or stop it with shoal review cancel {id}"
-        );
-        return Ok(Queued::Existing(id));
-    }
-    let opener = Opener::Shoal { agent, model };
-    let id = insert(db, workspace_id, target, &opener, ReviewState::Queued, now)?;
-    Ok(Queued::New(id))
-}
-
-/// Who opens a new review.
-pub(crate) enum Opener<'a> {
-    /// Shoal, whose reviewer runs `agent` with `model`.
-    Shoal {
-        agent: &'a Agent,
-        model: &'a ModelChoice,
-    },
-    User,
-    Space(&'a SpaceId),
-}
-
-/// Record a new review of `target` in the workspace `workspace_id`, which
-/// `opener` opens in `state`.
+/// Record a new pending review of `target` of the workspace `workspace_id`,
+/// which `opener` writes; a reviewer's records the `commits` it reviews.
 pub(crate) fn insert(
     db: &Write<'_>,
     workspace_id: &SpaceId,
     target: &ReviewTarget,
-    opener: &Opener,
-    state: ReviewState,
+    opener: &Opener<'_>,
+    commits: Option<Commits<'_>>,
     now: UnixTime,
 ) -> Result<ReviewId> {
-    let target = target::column(target);
-    let root = SpaceId::root();
-    let (sender, opener_id, agent, model) = match opener {
-        Opener::Shoal { agent, model } => (
-            Sender::Shoal,
-            None,
-            Some(*agent),
-            records::model_column(model),
-        ),
-        Opener::User => (Sender::User, Some(&root), None, None),
-        Opener::Space(id) => (Sender::Space, Some(*id), None, None),
+    let record = StoredReview {
+        head: commits.as_ref().map(|commits| commits.head.clone()),
+        base: commits.as_ref().map(|commits| commits.base.clone()),
+        ..StoredReview::new(now)
     };
     db.execute(
-        "INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,model,state,record)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+        "INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,state,record)
+            VALUES (?1,?2,?3,?4,?5,?6,?7)",
         params![
             workspace_id,
-            target,
-            sender,
-            opener_id,
-            agent,
-            model,
-            state,
-            Json::<ReviewRecord>::new(StoredReview::new(now))
+            target::column(target),
+            opener.kind(),
+            opener.space(),
+            opener.agent(),
+            ReviewState::Pending,
+            Json::<ReviewRecord>::new(record)
         ],
     )?;
     Ok(ReviewId(db.last_insert_rowid()))
 }
 
-/// The workspace's queued or running review.
-pub fn active(db: &Connection, workspace_id: &SpaceId) -> Result<Option<(ReviewId, ReviewState)>> {
+/// Record the review of `target` of the workspace `workspace_id` at
+/// `commits` that a request asks of the reviewer in the space `reviewer`,
+/// which runs `agent`, pending until the reviewer submits it.
+pub fn request(
+    db: &Write<'_>,
+    workspace_id: &SpaceId,
+    target: &ReviewTarget,
+    (reviewer, agent): (&SpaceId, &Agent),
+    commits: Commits<'_>,
+    now: UnixTime,
+) -> Result<ReviewId> {
+    // Checked in the write that records it, so of two requests at once
+    // the second is refused before its reviewer's checkout moves.
+    if let Some(review) = reviewing(db, reviewer)? {
+        anyhow::bail!(
+            "its reviewer is still writing review {review}; wait for it, or cancel it with \
+             shoal review cancel {review}"
+        );
+    }
+    let opener = Opener::Reviewer {
+        space: reviewer,
+        agent,
+    };
+    insert(db, workspace_id, target, &opener, Some(commits), now)
+}
+
+/// A pending review that a reviewer writes of one of `spaces`, or that one
+/// of them writes as a reviewer.
+pub fn written_by_reviewers(db: &Connection, spaces: &[SpaceId]) -> Result<Option<ReviewId>> {
+    let mut statement = db.prepare(
+        "SELECT id FROM reviews WHERE opener=?1 AND state=?2 AND (workspace_id=?3 OR opener_id=?3)",
+    )?;
+    for space in spaces {
+        let found = statement
+            .query_row(
+                params![OpenerKind::Reviewer, ReviewState::Pending, space],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if found.is_some() {
+            return Ok(found);
+        }
+    }
+    Ok(None)
+}
+
+/// The pending review the reviewer in the space `reviewer` writes.
+pub fn reviewing(db: &Connection, reviewer: &SpaceId) -> Result<Option<ReviewId>> {
     Ok(db
         .query_row(
-            "SELECT id,state FROM reviews WHERE workspace_id=?1 AND state IN (?2,?3)",
-            params![workspace_id, ReviewState::Queued, ReviewState::Running],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            "SELECT id FROM reviews WHERE opener=?1 AND opener_id=?2 AND state=?3",
+            params![OpenerKind::Reviewer, reviewer, ReviewState::Pending],
+            |row| row.get(0),
         )
         .optional()?)
 }
 
-/// The queued or running reviews of the repository's workspaces.
-pub fn active_in(
+/// The reviews reviewers wrote of the workspace `workspace_id`, newest
+/// first, as the choice of a reviewer to wake reads them.
+pub(crate) fn by_reviewers(
     db: &Connection,
-    records: &dyn Records,
-    repository_id: &RepositoryId,
-) -> Result<Vec<ReviewId>> {
-    let workspaces = records.spaces().workspaces(db, Some(repository_id))?;
+    workspace_id: &SpaceId,
+) -> Result<Vec<select::ReviewerRow>> {
+    reviewer_rows(
+        db,
+        "workspace_id=?1 AND opener=?2",
+        params![workspace_id, OpenerKind::Reviewer],
+    )
+}
+
+/// The reviews top-level reviewers wrote, each of a PR in the reviewer's
+/// own workspace, newest first.
+pub(crate) fn by_top_level_reviewers(db: &Connection) -> Result<Vec<select::ReviewerRow>> {
+    reviewer_rows(
+        db,
+        "opener=?1 AND opener_id=workspace_id",
+        params![OpenerKind::Reviewer],
+    )
+}
+
+fn reviewer_rows(
+    db: &Connection,
+    condition: &str,
+    params: impl rusqlite::Params,
+) -> Result<Vec<select::ReviewerRow>> {
     Ok(db
-        .prepare(
-            "SELECT id FROM reviews WHERE workspace_id IN (SELECT value FROM json_each(?1))
-                AND state IN (?2,?3)",
-        )?
-        .query_map(
-            params![
-                serde_json::to_string(&workspaces)?,
-                ReviewState::Queued,
-                ReviewState::Running
-            ],
+        .prepare(&format!(
+            "SELECT id,opener_id,agent,target,state,record FROM reviews WHERE {condition}
+                ORDER BY id DESC"
+        ))?
+        .query_map(params, |row| {
+            Ok(select::ReviewerRow {
+                id: row.get(0)?,
+                reviewer: row.get(1)?,
+                agent: row.get(2)?,
+                target: target::read(row.get(3)?),
+                state: row.get(4)?,
+                head: row.get::<_, Json<ReviewRecord>>(5)?.into_inner().head,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// The space of the reviewer that writes review `id`, none for a review the
+/// user or a space writes.
+pub fn reviewer(db: &Connection, id: ReviewId) -> Result<Option<SpaceId>> {
+    Ok(db
+        .query_row(
+            "SELECT opener_id FROM reviews WHERE id=?1 AND opener=?2",
+            params![id, OpenerKind::Reviewer],
             |row| row.get(0),
-        )?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-/// Every queued review, oldest first.
-pub fn queued(db: &Connection) -> Result<Vec<ReviewId>> {
-    Ok(db
-        .prepare("SELECT id FROM reviews WHERE state=?1 ORDER BY id")?
-        .query_map([ReviewState::Queued], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-/// Queue again the reviews a daemon stop interrupted, which start over,
-/// except those in `kept`, whose runs could not be cleaned up.
-pub fn requeue_running(db: &Write<'_>, kept: &[ReviewId]) -> Result<usize> {
-    let mut requeued = 0;
-    for id in running(db)? {
-        if !kept.contains(&id) && requeue(db, id, false)? == Transition::Moved {
-            requeued += 1;
-        }
-    }
-    Ok(requeued)
-}
-
-/// Fail the active reviews among `kept`, whose runs a restart could not
-/// remove, and queue the other running reviews again, dropping what each
-/// running review's run wrote; returns the reviews it failed and how many
-/// it queued.
-pub fn settle_interrupted(
-    tx: &Write<'_>,
-    records: &dyn Records,
-    kept: &[ReviewId],
-    now: UnixTime,
-) -> Result<(Vec<ReviewId>, usize)> {
-    for id in running(tx)? {
-        drop_run_writes(tx, records, id)?;
-    }
-    let mut failed = Vec::new();
-    let active = [ReviewState::Queued, ReviewState::Running];
-    for id in kept {
-        let reason = FailureReason::ExecutionFailed;
-        // One that ended was delivered then.
-        if fail(tx, *id, &active, None, reason, now)? == Transition::Moved {
-            failed.push(*id);
-        }
-    }
-    Ok((failed, requeue_running(tx, kept)?))
-}
-
-/// Queue running review `id` again after its run was stopped, by
-/// protection to wait for healthy readings when `waits_for_recovery`, else
-/// by the machine's sleep.
-pub fn requeue(
-    db: &Write<'_>,
-    id: ReviewId,
-    waits_for_recovery: bool,
-) -> Result<Transition<ReviewState>> {
-    let moved = ReviewLifecycle::transition(db, &id, &[ReviewState::Running], ReviewState::Queued)?;
-    if moved == Transition::Moved {
-        change_record(db, id, |record| {
-            record.head = None;
-            record.base = None;
-            record.started_at = None;
-            record.reviewer = None;
-            record.waits_for_recovery = waits_for_recovery;
-        })?;
-    }
-    Ok(moved)
-}
-
-/// Whether queued review `id` waits for healthy readings, as one protection
-/// stopped does until it starts again.
-pub fn waits_for_recovery(db: &Connection, id: ReviewId) -> Result<bool> {
-    Ok(record(db, id)?.is_some_and(|record| record.waits_for_recovery))
+        )
+        .optional()?)
 }
 
 /// The record of review `id`, none once it is gone.
@@ -280,6 +232,16 @@ pub(crate) fn change_record(
     Ok(())
 }
 
+/// Whether the reviewer review `id` was asked of has yet to be told.
+pub(crate) fn untold(db: &Connection, id: ReviewId) -> Result<bool> {
+    Ok(record(db, id)?.is_some_and(|record| record.untold))
+}
+
+/// Record whether the reviewer review `id` was asked of has yet to be told.
+pub(crate) fn set_untold(db: &Write<'_>, id: ReviewId, untold: bool) -> Result<()> {
+    change_record(db, id, |record| record.untold = untold)
+}
+
 /// The state of review `id`, none once it is gone.
 pub fn state(db: &Connection, id: ReviewId) -> Result<Option<ReviewState>> {
     Ok(db
@@ -287,42 +249,6 @@ pub fn state(db: &Connection, id: ReviewId) -> Result<Option<ReviewState>> {
             row.get(0)
         })
         .optional()?)
-}
-
-/// The reviews that are running.
-pub fn running(db: &Connection) -> Result<Vec<ReviewId>> {
-    Ok(db
-        .prepare("SELECT id FROM reviews WHERE state=?1 ORDER BY id")?
-        .query_map([ReviewState::Running], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-/// Move a queued review to running at `head`.
-pub fn start(
-    db: &Write<'_>,
-    id: ReviewId,
-    head: &CommitId,
-    base: &CommitId,
-    now: UnixTime,
-) -> Result<Transition<ReviewState>> {
-    let moved = ReviewLifecycle::transition(db, &id, &[ReviewState::Queued], ReviewState::Running)?;
-    if moved == Transition::Moved {
-        change_record(db, id, |record| {
-            record.head = Some(head.clone());
-            record.base = Some(base.clone());
-            record.started_at = Some(now);
-            record.waits_for_recovery = false;
-        })?;
-    }
-    Ok(moved)
-}
-
-/// Record that `agent` reviews running review `id` now.
-pub fn attempt(db: &Write<'_>, id: ReviewId, agent: &Agent) -> Result<()> {
-    if state(db, id)? == Some(ReviewState::Running) {
-        change_record(db, id, |record| record.reviewer = Some(agent.clone()))?;
-    }
-    Ok(())
 }
 
 /// What a review submitted with `comments` says: it approves when its
@@ -336,151 +262,74 @@ pub(crate) fn verdict(approve: bool, comments: usize) -> Verdict {
     }
 }
 
-/// Finish running review `id` as its reviewer submitted it, with `summary`
-/// and the verdict its threads give, at the commits its run recorded:
-/// post the reopens it held and let its threads post as any thread does.
-pub fn submit_run(
+/// What submitting a review records: the commits a written review covers,
+/// which a reviewer's recorded when it was requested, its summary and
+/// whether it approves the work.
+pub struct Submitted<'a> {
+    pub commits: Option<Commits<'a>>,
+    pub summary: Option<&'a str>,
+    pub approve: bool,
+}
+
+/// Finish pending review `id` of the workspace `workspace` as `submitted`,
+/// with the verdict its threads give: post the reopens it held and let its
+/// threads post as any thread does.
+pub fn submit(
     tx: &Write<'_>,
     records: &dyn Records,
     id: ReviewId,
     workspace: &SpaceId,
-    summary: Option<&str>,
-    approve: bool,
+    submitted: &Submitted<'_>,
     now: UnixTime,
 ) -> Result<Transition<ReviewState>> {
     let moved =
-        ReviewLifecycle::transition(tx, &id, &[ReviewState::Running], ReviewState::Finished)?;
+        ReviewLifecycle::transition(tx, &id, &[ReviewState::Pending], ReviewState::Finished)?;
     if moved != Transition::Moved {
         return Ok(moved);
     }
     let comments = records.threads().review_threads(tx, id)?.len();
-    record_submit(tx, id, summary, verdict(approve, comments), now)?;
-    reopens::post_held(tx, records, id, workspace)?;
+    tx.execute(
+        "UPDATE reviews SET verdict=?2 WHERE id=?1",
+        params![id, verdict(submitted.approve, comments)],
+    )?;
+    change_record(tx, id, |record| {
+        if let Some(commits) = &submitted.commits {
+            record.head = Some(commits.head.clone());
+            record.base = Some(commits.base.clone());
+        }
+        record.summary = submitted.summary.map(str::to_owned);
+        record.ended_at = Some(now);
+    })?;
+    if let Some(reviewer) = reviewer(tx, id)? {
+        reopens::post_held(tx, records, id, (workspace, &reviewer))?;
+    }
     records.threads().release_review_threads(tx, id)?;
     Ok(moved)
 }
 
-/// Record the `summary` and `verdict` of review `id`, which its submit
-/// finished at `now`.
-fn record_submit(
-    tx: &Write<'_>,
-    id: ReviewId,
-    summary: Option<&str>,
-    verdict: Verdict,
-    now: UnixTime,
-) -> Result<()> {
-    tx.execute(
-        "UPDATE reviews SET verdict=?2 WHERE id=?1",
-        params![id, verdict],
-    )?;
-    change_record(tx, id, |record| {
-        record.summary = summary.map(str::to_owned);
-        record.ended_at = Some(now);
-    })
-}
-
-/// Drop what the run of Shoal's review `id` wrote while the review has not
-/// finished: the threads it opened and the reopens it held, before the
-/// review fails, its fallback runs or it runs again; whether it did.
-pub fn drop_run_writes(tx: &Write<'_>, records: &dyn Records, id: ReviewId) -> Result<bool> {
-    let unfinished: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM reviews WHERE id=?1 AND opener='shoal' AND state<>?2)",
-        params![id, ReviewState::Finished],
-        |row| row.get(0),
-    )?;
-    if unfinished {
-        records.threads().drop_review_threads(tx, id)?;
-        reopens::drop_all(tx, id)?;
-    }
-    Ok(unfinished)
-}
-
-/// The session the latest earlier review of review `id`'s workspace and PR,
-/// or of the workspace alone, recorded, with the agent that reported it.
-pub fn session(db: &Connection, id: ReviewId) -> Result<Option<(Agent, AgentSessionId)>> {
-    let found = subject_session(db, id, select::Reviews::Earlier)?;
-    Ok(found.map(|(_, agent, session)| (agent, session)))
-}
-
-/// The session the latest review of review `id`'s workspace and PR, or of
-/// the workspace alone, this one included, recorded: the review that holds
-/// it, and the agent that reported it.
-pub fn latest_session(
-    db: &Connection,
-    id: ReviewId,
-) -> Result<Option<(ReviewId, Agent, AgentSessionId)>> {
-    subject_session(db, id, select::Reviews::All)
-}
-
-/// The session the latest of `which` reviews of review `id`'s subject
-/// recorded, with that review and the agent that reported it.
-fn subject_session(
-    db: &Connection,
-    id: ReviewId,
-    which: select::Reviews,
-) -> Result<Option<(ReviewId, Agent, AgentSessionId)>> {
-    let rows = db
-        .prepare(
-            "SELECT reviews.id,reviews.target,reviews.record FROM reviews
-                JOIN reviews this ON this.workspace_id=reviews.workspace_id WHERE this.id=?1",
-        )?
-        .query_map([id], |row| {
-            Ok(select::Row {
-                id: row.get(0)?,
-                target: target::read(row.get(1)?),
-                record: row.get::<_, Json<ReviewRecord>>(2)?.into_inner(),
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(select::latest_session(rows, id, which))
-}
-
-/// Record that review `id`'s session went on as `session`, which later
-/// reviews of its subject continue.
-pub fn continue_session(db: &Write<'_>, id: ReviewId, session: &AgentSessionId) -> Result<()> {
-    change_record(db, id, |record| record.session = Some(session.clone()))
-}
-
-/// End review `id`, while it is in one of `from`, as failed for `reason`.
-pub fn fail(
-    db: &Write<'_>,
-    id: ReviewId,
-    from: &[ReviewState],
-    reviewer: Option<&Agent>,
-    reason: FailureReason,
-    now: UnixTime,
-) -> Result<Transition<ReviewState>> {
-    let failure: Tied<'_> = ("failure", &reason);
-    let moved = ReviewLifecycle::transition_with(db, &id, from, ReviewState::Failed, &[failure])?;
-    if moved == Transition::Moved {
-        change_record(db, id, |record| {
-            record.reviewer = reviewer.cloned();
-            record.ended_at = Some(now);
-        })?;
-    }
-    Ok(moved)
-}
-
-/// Cancel Shoal's queued or running review `id` for a process of workspace
-/// `by`, if one asked.
+/// End pending review `id` as cancelled, for a process of the space `by`
+/// when one asked, dropping its threads and the reopens it held.
 pub fn cancel(
-    db: &Write<'_>,
+    tx: &Write<'_>,
+    records: &dyn Records,
     id: ReviewId,
     by: Option<&SpaceId>,
     now: UnixTime,
 ) -> Result<Transition<ReviewState>> {
-    let from = [ReviewState::Queued, ReviewState::Running];
-    let moved = ReviewLifecycle::transition(db, &id, &from, ReviewState::Cancelled)?;
+    let moved =
+        ReviewLifecycle::transition(tx, &id, &[ReviewState::Pending], ReviewState::Cancelled)?;
     if moved == Transition::Moved {
-        change_record(db, id, |record| {
+        change_record(tx, id, |record| {
             record.cancelled_by = by.cloned();
             record.ended_at = Some(now);
         })?;
+        records.threads().drop_review_threads(tx, id)?;
+        reopens::drop_all(tx, id)?;
     }
     Ok(moved)
 }
 
-/// The workspace whose process cancelled the review.
+/// The space whose process cancelled the review.
 pub fn cancelled_by(db: &Connection, id: ReviewId) -> Result<Option<SpaceId>> {
     Ok(record(db, id)?.and_then(|record| record.cancelled_by))
 }
@@ -493,8 +342,7 @@ pub fn set_posted(db: &Write<'_>, id: ReviewId, posted: &Posted) -> Result<()> {
     Ok(())
 }
 
-const COLUMNS: &str =
-    "id,workspace_id,target,agent,state,failure,verdict,posted,model,opener,opener_id,record";
+const COLUMNS: &str = "id,workspace_id,target,agent,state,verdict,posted,opener,opener_id,record";
 
 /// Review `id` with its threads.
 pub fn load(db: &Connection, records: &dyn Records, id: ReviewId) -> Result<Option<Review>> {
@@ -522,7 +370,7 @@ fn named(db: &Connection, records: &dyn Records, mut review: Review) -> Result<O
         return Ok(None);
     };
     review.workspace = name;
-    if let Author::Space { space } = &mut review.author {
+    if let Author::Space { space } | Author::Reviewer { space, .. } = &mut review.author {
         *space = records.spaces().thread_space(db, &space.id)?;
     }
     Ok(Some(review))
@@ -565,7 +413,7 @@ pub fn finished_all_at(
 }
 
 /// The workspace's newest finished review of commit `head` that judges it:
-/// any of Shoal's, or one its writer submitted with comments or approving
+/// any reviewer's, or one its writer submitted with comments or approving
 /// the work, so a review that only comments never decides a gate.
 pub fn finished_at(
     db: &Connection,
@@ -575,8 +423,8 @@ pub fn finished_at(
 ) -> Result<Option<Review>> {
     let judging = records_where(
         db,
-        "workspace_id=?1 AND state=?2 AND (opener='shoal' OR verdict IS NOT 'comment') ORDER BY id",
-        params![workspace_id, ReviewState::Finished],
+        "workspace_id=?1 AND state=?2 AND (opener=?3 OR verdict IS NOT 'comment') ORDER BY id",
+        params![workspace_id, ReviewState::Finished, OpenerKind::Reviewer],
     )?;
     match select::at_head(judging, head).last().copied() {
         Some(id) => load(db, records, id),
@@ -601,7 +449,8 @@ fn records_where(
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// The workspace's newest review but a pending one.
+/// The workspace's newest review but one its writer has yet to submit; a
+/// reviewer's shows while it reviews.
 pub fn latest(
     db: &Connection,
     records: &dyn Records,
@@ -613,7 +462,7 @@ pub fn latest(
     }
 }
 
-/// The workspace's newest review but a pending one, as lists show it.
+/// The workspace's newest review as lists show it, as [`latest`] picks it.
 pub fn latest_status(
     db: &Connection,
     records: &dyn Records,
@@ -623,36 +472,17 @@ pub fn latest_status(
     Ok(review.as_ref().map(ReviewStatus::from))
 }
 
-/// The workspace's newest review but a pending one, which is its writer's
-/// until submitted.
+/// The workspace's newest review but a pending one the user or a space
+/// writes, which is its writer's until submitted.
 fn latest_id(db: &Connection, workspace_id: &SpaceId) -> Result<Option<ReviewId>> {
     Ok(db
-        .prepare_cached("SELECT MAX(id) FROM reviews WHERE workspace_id=?1 AND state IS NOT ?2")?
-        .query_row(params![workspace_id, ReviewState::Pending], |row| {
-            row.get(0)
-        })?)
-}
-
-/// The workspace's reviews by Shoal's reviewer before `id` that returned
-/// findings, oldest first: the history a new review receives.
-pub fn earlier(
-    db: &Connection,
-    records: &dyn Records,
-    workspace_id: &SpaceId,
-    id: ReviewId,
-) -> Result<Vec<Review>> {
-    let ids: Vec<ReviewId> = db
-        .prepare(
-            "SELECT id FROM reviews WHERE workspace_id=?1 AND id<?2 AND state=?3
-                AND opener='shoal' ORDER BY id",
+        .prepare_cached(
+            "SELECT MAX(id) FROM reviews WHERE workspace_id=?1 AND (state IS NOT ?2 OR opener=?3)",
         )?
-        .query_map(params![workspace_id, id, ReviewState::Finished], |row| {
-            row.get(0)
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    ids.into_iter()
-        .filter_map(|id| load(db, records, id).transpose())
-        .collect()
+        .query_row(
+            params![workspace_id, ReviewState::Pending, OpenerKind::Reviewer],
+            |row| row.get(0),
+        )?)
 }
 
 fn review(row: &Row) -> rusqlite::Result<Review> {
@@ -664,13 +494,10 @@ fn review(row: &Row) -> rusqlite::Result<Review> {
         workspace: SpaceName::from(String::new()),
         target: target::read(row.get("target")?),
         author: author(row)?,
-        reviewer: record.reviewer,
         state: row.get("state")?,
-        failure: row.get("failure")?,
         head: record.head,
         base: record.base,
         created_at: record.created_at,
-        started_at: record.started_at,
         ended_at: record.ended_at,
         summary: record.summary,
         verdict: row.get("verdict")?,
@@ -681,18 +508,16 @@ fn review(row: &Row) -> rusqlite::Result<Review> {
     })
 }
 
-/// Who wrote the review in `row`: Shoal, with the agent and model its
-/// reviewer runs, the user, or a space, which [`named`] names.
+/// Who wrote the review in `row`: a reviewer, with its agent, the user, or
+/// a space, which [`named`] names.
 fn author(row: &Row) -> rusqlite::Result<Author> {
     Ok(match row.get("opener")? {
-        Sender::Shoal => Author::Shoal {
-            agent: row.get("agent")?,
-            model: (row.get::<_, Option<_>>("model")?)
-                .map(records::read_model)
-                .unwrap_or_default(),
+        OpenerKind::Reviewer => Author::Reviewer {
+            space: ThreadSpace::here(row.get("opener_id")?),
+            agent: row.get::<_, Agent>("agent")?,
         },
-        Sender::User => Author::User,
-        Sender::Space => Author::Space {
+        OpenerKind::User => Author::User,
+        OpenerKind::Space => Author::Space {
             space: ThreadSpace::here(row.get("opener_id")?),
         },
     })
@@ -706,6 +531,5 @@ fn with_threads(db: &Connection, records: &dyn Records, mut review: Review) -> R
     Ok(review)
 }
 
-/// The JSON in column `index`, refusing what does not parse.
 #[cfg(test)]
 mod tests;

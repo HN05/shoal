@@ -11,7 +11,7 @@ mod edits_in_log;
 pub static SCHEMA: Schema = Schema {
     name: "coordination",
     package: "crates/shoal-coordination",
-    version: 10,
+    version: 11,
     floor: 8,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -35,6 +35,11 @@ const MIGRATIONS: &[Migration] = &[
     (
         10,
         include_str!("migrations/0010_drop_space_changes.sql"),
+        None,
+    ),
+    (
+        11,
+        include_str!("migrations/0011_stranded_findings.sql"),
         None,
     ),
 ];

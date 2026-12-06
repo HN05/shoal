@@ -35,10 +35,13 @@ pub fn changed(workspace: &Workspace) -> FollowUps {
     FollowUps::wake(Wake::Threads).then(kept)
 }
 
-/// A finding of a local review, whose thread Shoal opens in the reviewed
-/// workspace, `workspace`.
+/// A finding of a reviewer's review, whose thread the reviewer in the space
+/// `reviewer` opens in the reviewed workspace, `workspace`, held by that
+/// workspace, or by the user when it is the reviewer's own, as for a PR
+/// reviewed without a workspace.
 pub struct FindingThread<'a> {
     pub review: ReviewId,
+    pub reviewer: &'a SpaceId,
     pub workspace: &'a SpaceId,
     pub severity: Severity,
     pub title: &'a str,
@@ -55,30 +58,27 @@ pub struct FindingCode<'a> {
     pub snippet: Option<&'a str>,
 }
 
-/// A holder's post that ends a finding's thread, which waits for the
-/// reviewer's answer: the thread's record and the post's.
-pub struct AwaitedPost {
-    pub thread: i64,
-    pub post: i64,
-}
-
-/// Open the `review` thread of `finding` from Shoal in the workspace that
-/// holds it, its title the thread's name and its body the opening post,
-/// pointing at its code, holding its posts until its review is submitted;
-/// the thread's record ID.
+/// Open the `review` thread of `finding` from its reviewer, numbered in the
+/// reviewed workspace, its title the thread's name and its body the opening
+/// post, pointing at its code, holding its posts until its review is
+/// submitted; the thread's record ID.
 pub fn open(tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
     let name = shoal_text::cut_bytes(one_line(finding.title), MAX_MESSAGE_LEN);
+    let reviewer = records::thread_space(tx, finding.reviewer)?;
+    let holder = (finding.workspace != finding.reviewer)
+        .then(|| ThreadSpace::here(finding.workspace.clone()));
     let new = NewThread {
         kind: ThreadKind::Review,
         finding: Some(Finding {
             severity: Some(finding.severity),
             review: Some(finding.review),
+            reviewer: true,
         }),
         held: true,
         name: &name,
-        opener: Opener::Shoal,
+        opener: Opener::Space(&reviewer),
         space_id: finding.workspace,
-        holder: Some(&ThreadSpace::here(finding.workspace.clone())),
+        holder: holder.as_ref(),
     };
     let id = records::insert_thread(tx, &new)?;
     let code = (finding.code.iter())
@@ -88,7 +88,7 @@ pub fn open(tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
         body if body.trim().is_empty() => name.clone(),
         body => body,
     };
-    record_shoal_post(tx, id, &body, &code)?;
+    record_reviewer_post(tx, id, &reviewer, &body, &code)?;
     Ok(id)
 }
 
@@ -128,10 +128,15 @@ pub fn fixed_finding(
         .map(|thread| thread.id))
 }
 
-/// Reopen the thread `id` with a post from Shoal saying `why`, while it is
-/// a finding the workspace `workspace` holds resolved `fixed`; whether it
-/// did.
-pub fn reopen(tx: &Write<'_>, workspace: &SpaceId, id: i64, why: &str) -> Result<bool> {
+/// Reopen the thread `id` with a post from the reviewer in the space
+/// `reviewer` saying `why`, while it is a finding of the workspace
+/// `workspace` resolved `fixed`; whether it did.
+pub fn reopen(
+    tx: &Write<'_>,
+    (workspace, reviewer): (&SpaceId, &SpaceId),
+    id: i64,
+    why: &str,
+) -> Result<bool> {
     if !is_fixed_finding(&records::reread(tx, id)?, workspace) {
         return Ok(false);
     }
@@ -140,26 +145,24 @@ pub fn reopen(tx: &Write<'_>, workspace: &SpaceId, id: i64, why: &str) -> Result
         "A later review found this still present: {}",
         post_text(why)
     );
-    record_shoal_post(tx, id, &text, &[])?;
+    let reviewer = records::thread_space(tx, reviewer)?;
+    record_reviewer_post(tx, id, &reviewer, &text, &[])?;
     Ok(true)
 }
 
-/// Whether `thread` is a `review` thread Shoal opened that the workspace
-/// `workspace` holds resolved `fixed`.
+/// Whether `thread` is a finding of the workspace `workspace`, numbered in
+/// it, resolved `fixed`.
 fn is_fixed_finding(thread: &Thread, workspace: &SpaceId) -> bool {
     let fixed = (thread.resolution.as_ref())
         .is_some_and(|resolution| resolution.outcome.kind() == OutcomeKind::Fixed);
-    let held = thread
-        .holder
-        .space()
-        .is_some_and(|holder| holder.id == *workspace);
-    is_finding(thread) && fixed && held
+    is_finding(thread) && fixed && thread.space_id == *workspace
 }
 
-/// Whether `thread` is a finding of Shoal's reviewer: a `review` thread
-/// Shoal opened.
+/// Whether `thread` is a finding of a reviewer, whose holder settles it: a
+/// `review` thread a reviewer agent raised, or Shoal's earlier reviewer.
 pub fn is_finding(thread: &Thread) -> bool {
-    thread.kind == ThreadKind::Review && thread.opener == Sender::Shoal
+    let reviewer = thread.finding.is_some_and(|finding| finding.reviewer);
+    thread.kind == ThreadKind::Review && (reviewer || thread.opener == Sender::Shoal)
 }
 
 /// Delete the threads of review `review`, which its writer cancelled while
@@ -184,38 +187,6 @@ pub fn of_review(db: &Connection, review: ReviewId) -> Result<Vec<Thread>> {
     records::query(db, "WHERE t.review_id=?1", [review.0])
 }
 
-/// The posts of their holders that end the open `review` threads Shoal
-/// opened for a review, counting the posts that speak from a side, which
-/// wait for the reviewer's answer.
-pub fn awaiting_answers(db: &Connection) -> Result<Vec<AwaitedPost>> {
-    Ok(db
-        .prepare(
-            "SELECT t.id,p.id FROM thread_states t JOIN threads n ON n.id=t.id
-                JOIN thread_posts p ON p.id=(SELECT id
-                    FROM thread_posts WHERE thread_id=t.id AND forwards=0 AND side IS NOT NULL
-                        ORDER BY id DESC LIMIT 1)
-                WHERE t.review_id IS NOT NULL AND t.opener='shoal'
-                AND t.outcome IS NULL AND n.space_number IS NOT NULL AND p.side='holder'
-                ORDER BY t.id",
-        )?
-        .query_map([], |row| {
-            Ok(AwaitedPost {
-                thread: row.get(0)?,
-                post: row.get(1)?,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-/// Whether `thread` waits for the reviewer's answer, as
-/// [`awaiting_answers`] lists it.
-pub fn awaits_reviewer(thread: &Thread) -> bool {
-    let review = thread
-        .finding
-        .is_some_and(|finding| finding.review.is_some());
-    review && thread.opener == Sender::Shoal && thread.awaits() == Some(Side::Opener)
-}
-
 /// The threads whose records are `ids`, in that order.
 pub fn by_ids(db: &Connection, ids: &[i64]) -> Result<Vec<Thread>> {
     let mut threads = records::query(
@@ -227,9 +198,15 @@ pub fn by_ids(db: &Connection, ids: &[i64]) -> Result<Vec<Thread>> {
     Ok(threads)
 }
 
-/// Record a post from Shoal, on the opener's side, in the thread `id`
+/// Record a post from `reviewer`, on the opener's side, in the thread `id`
 /// with `text` pointing at `code`, without delivering it.
-fn record_shoal_post(tx: &Write<'_>, id: i64, text: &str, code: &[NewCode]) -> Result<()> {
+fn record_reviewer_post(
+    tx: &Write<'_>,
+    id: i64,
+    reviewer: &ThreadSpace,
+    text: &str,
+    code: &[NewCode],
+) -> Result<()> {
     let post = NewPost {
         text: text.to_owned(),
         ..NewPost::default()
@@ -238,8 +215,8 @@ fn record_shoal_post(tx: &Write<'_>, id: i64, text: &str, code: &[NewCode]) -> R
         thread: id,
         author: Author {
             side: Some(Side::Opener),
-            sender: Sender::Shoal,
-            space: None,
+            sender: Sender::Space,
+            space: Some(reviewer),
         },
         post: &post,
         files: &[],

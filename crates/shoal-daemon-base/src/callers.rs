@@ -11,7 +11,6 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::Grant;
 use shoal_protocol::executions::ExecutionKind;
 use shoal_protocol::hub::routing::VouchedSpace;
-use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::{Arc, LazyLock};
 
@@ -40,32 +39,6 @@ pub enum Access {
     /// Nothing: it only reads, as the gate's runs do, and is refused every
     /// request that would change anything.
     ReadOnly,
-    /// Only the running review it writes, as a local review's run does:
-    /// it reads as a read-only caller does, and opens that review's
-    /// findings, reopens a fixed one and submits it.
-    Review(ReviewId),
-    /// Only a post in the thread whose record is this, as the run that
-    /// answers a holder's post in a finding's thread makes: it reads as a
-    /// read-only caller does, and posts there for Shoal, which opened it.
-    Answer(i64),
-}
-
-impl Access {
-    /// The running review it writes, none for any other access.
-    pub fn review(self) -> Option<ReviewId> {
-        match self {
-            Self::Review(id) => Some(id),
-            Self::Full | Self::ReadOnly | Self::Answer(_) => None,
-        }
-    }
-
-    /// The record of the thread it answers in, none for any other access.
-    pub fn answer(self) -> Option<i64> {
-        match self {
-            Self::Answer(thread) => Some(thread),
-            Self::Full | Self::ReadOnly | Self::Review(_) => None,
-        }
-    }
 }
 
 #[derive(Debug, Clone)]

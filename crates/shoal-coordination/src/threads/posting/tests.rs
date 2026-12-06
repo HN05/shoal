@@ -108,10 +108,10 @@ async fn a_post_to_a_space_elsewhere_passes_its_alert_up_there() {
 }
 
 #[tokio::test]
-async fn a_post_keeps_its_code_s_versions_and_wakes_the_reviewer_it_waits_for() {
+async fn a_post_in_a_finding_keeps_its_code_s_versions_and_wakes_its_reviewer() {
     let tree = tree().await;
     let fixture = &tree.fixture;
-    let thread = finding(fixture, &tree.child).await;
+    let thread = finding(fixture, &tree.child, &tree.sibling).await;
     let repository = tree.child.repository_id().clone();
     let code = NewCode {
         space_id: tree.child.id.clone(),
@@ -128,8 +128,7 @@ async fn a_post_keeps_its_code_s_versions_and_wakes_the_reviewer_it_waits_for() 
     let poster = poster(&tree.child, Side::Holder, &thread.holder);
     let follow_ups = record(fixture, thread.id, poster, vec![code]).await;
     let spaces = BTreeSet::from([tree.child.id.clone()]);
-    let expected = FollowUps::wake(Wake::Threads)
-        .then(FollowUp::KeepCodeVersions(repository, spaces))
-        .then(FollowUp::AnswerPosts);
+    let expected = (FollowUps::wake(Wake::Threads).and(FollowUps::wake(Wake::Messages)))
+        .then(FollowUp::KeepCodeVersions(repository, spaces));
     assert_eq!(follow_ups, expected);
 }

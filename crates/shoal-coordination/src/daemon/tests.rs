@@ -1,9 +1,9 @@
 use shoal_daemon_base::Absent;
 
-use super::Reviews;
+use super::Queue;
 
 #[test]
-#[should_panic(expected = "Reviews::answer_posts is absent")]
+#[should_panic(expected = "Queue::queue_entries is absent")]
 fn an_interface_a_test_does_not_supply_names_the_method_it_reached() {
-    Absent.answer_posts();
+    drop(Absent.queue_entries());
 }

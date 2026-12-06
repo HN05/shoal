@@ -2,7 +2,7 @@
 //! what each requires of the space it acts on.
 use std::sync::Arc;
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, bail};
 
 use super::super::{
     Manager,
@@ -12,7 +12,6 @@ use super::super::{
 };
 use super::acting::acting;
 use crate::protocol::{Body, ThreadMethod};
-use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::Thread;
 
@@ -22,14 +21,10 @@ pub(super) async fn handle(
     caller: &Caller,
 ) -> Result<Answer> {
     let thread = |thread| Body::SpaceThread(Box::new(thread));
-    // A review run's writes go to its review; its reads, as everyone's.
-    if let Some(review) = caller.access.review()
-        && writes_review(&method)
-    {
-        return Ok(Answer::Body(thread(
-            write_review(manager, review, method).await?,
-        )));
-    }
+    let method = match reviewer_writes(manager, caller, method).await? {
+        Routed::Review(written) => return Ok(Answer::Body(thread(written))),
+        Routed::Thread(method) => method,
+    };
     Ok(Answer::Body(match method {
         ThreadMethod::AwaitPost { space, item, after } => {
             let (manager, caller) = (manager.clone(), caller.clone());
@@ -224,85 +219,6 @@ pub(super) async fn handle(
     }))
 }
 
-/// Whether `method` writes the review of a review run that sends it: a
-/// thread without a kind, or a post.
-fn writes_review(method: &ThreadMethod) -> bool {
-    match method {
-        ThreadMethod::OpenThread { kind, .. } => kind.is_none(),
-        ThreadMethod::Post { .. } => true,
-        ThreadMethod::OpenComment { .. }
-        | ThreadMethod::CloseOpened { .. }
-        | ThreadMethod::ReopenOpened { .. }
-        | ThreadMethod::PostInChat { .. }
-        | ThreadMethod::RepliedInChat { .. }
-        | ThreadMethod::ForwardThread { .. }
-        | ThreadMethod::ResolveThread { .. }
-        | ThreadMethod::ListThreads { .. }
-        | ThreadMethod::ShowThread { .. }
-        | ThreadMethod::AnsweredOffer { .. }
-        | ThreadMethod::LinkThread { .. }
-        | ThreadMethod::UnlinkThread { .. }
-        | ThreadMethod::SwitchThread { .. }
-        | ThreadMethod::CurrentThread { .. }
-        | ThreadMethod::AddEdits { .. }
-        | ThreadMethod::RemoveEdits { .. }
-        | ThreadMethod::AwaitPost { .. } => false,
-    }
-}
-
-/// What a review run's `method` writes of its running review `review`,
-/// which its scope lets it send: a thread without a kind opens one of its
-/// findings, and a post of text alone reopens one resolved `fixed`.
-async fn write_review(
-    manager: &Arc<Manager>,
-    review: ReviewId,
-    method: ThreadMethod,
-) -> Result<Thread> {
-    let reviews = &manager.reviews;
-    match method {
-        ThreadMethod::OpenThread {
-            opening,
-            kind: None,
-            to,
-            ..
-        } => (reviews.open_run_finding(&**manager, review, opening, to.as_ref())).await,
-        ThreadMethod::Post {
-            thread,
-            post,
-            attachments,
-            code,
-            edits,
-            ..
-        } => {
-            ensure!(
-                attachments.is_empty() && code.is_empty() && edits.is_empty(),
-                "a review reopens a finding with text alone"
-            );
-            (reviews.reopen_run_finding(&**manager, review, thread, post)).await
-        }
-        ThreadMethod::OpenThread { .. }
-        | ThreadMethod::OpenComment { .. }
-        | ThreadMethod::CloseOpened { .. }
-        | ThreadMethod::ReopenOpened { .. }
-        | ThreadMethod::PostInChat { .. }
-        | ThreadMethod::RepliedInChat { .. }
-        | ThreadMethod::ForwardThread { .. }
-        | ThreadMethod::ResolveThread { .. }
-        | ThreadMethod::ListThreads { .. }
-        | ThreadMethod::ShowThread { .. }
-        | ThreadMethod::AnsweredOffer { .. }
-        | ThreadMethod::LinkThread { .. }
-        | ThreadMethod::UnlinkThread { .. }
-        | ThreadMethod::SwitchThread { .. }
-        | ThreadMethod::CurrentThread { .. }
-        | ThreadMethod::AddEdits { .. }
-        | ThreadMethod::RemoveEdits { .. }
-        | ThreadMethod::AwaitPost { .. } => {
-            bail!("a review run only opens and reopens its findings")
-        }
-    }
-}
-
 impl Checked for ThreadMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
@@ -387,4 +303,61 @@ impl Scoped for ThreadMethod {
             }
         })
     }
+}
+
+/// Where a thread request goes: to the review its caller writes as a
+/// reviewer, which answers with the thread it wrote, or to threads.
+enum Routed {
+    Review(Thread),
+    Thread(ThreadMethod),
+}
+
+/// A reviewer's writes of the review it is asked for: a thread without a
+/// kind or space opens a finding, and a post of text alone in a finding of
+/// the reviewed work resolved `fixed` reopens it. Its other requests, and
+/// every request of a space that writes no review, go to threads.
+async fn reviewer_writes(
+    manager: &Arc<Manager>,
+    caller: &Caller,
+    method: ThreadMethod,
+) -> Result<Routed> {
+    if !writes_review(&method) || caller.space_id.is_root() {
+        return Ok(Routed::Thread(method));
+    }
+    let Some(review) = manager.reviews.reviewing(&caller.space_id).await? else {
+        return Ok(Routed::Thread(method));
+    };
+    let reviews = &manager.reviews;
+    if let ThreadMethod::OpenThread { opening, .. } = method {
+        let opened = reviews.open_finding(&**manager, review, opening);
+        return Ok(Routed::Review(opened.await?));
+    }
+    let ThreadMethod::Post { thread, post, .. } = &method else {
+        return Ok(Routed::Thread(method));
+    };
+    match (reviews.reopen_finding(&**manager, review, *thread, post)).await? {
+        Some(reopened) => Ok(Routed::Review(reopened)),
+        None => Ok(Routed::Thread(method)),
+    }
+}
+
+/// Whether `method` has the shape of a reviewer's write: a thread without a
+/// kind or space, which opens a finding, or a post of text alone, which may
+/// reopen one.
+fn writes_review(method: &ThreadMethod) -> bool {
+    let opens = matches!(
+        method,
+        ThreadMethod::OpenThread {
+            kind: None,
+            to: None,
+            from: None,
+            ..
+        }
+    );
+    let posts = matches!(
+        method,
+        ThreadMethod::Post { attachments, code, edits, from: None, .. }
+            if attachments.is_empty() && code.is_empty() && edits.is_empty()
+    );
+    opens || posts
 }

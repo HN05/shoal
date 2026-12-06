@@ -32,7 +32,8 @@ pub enum Contents {
     Fetched,
     /// Copies of the files proposed issues and PRs attach.
     ProposalFiles,
-    /// Each running local review's checkout and its reviewer's output.
+    /// What the one-shot reviewers of an earlier release left: their
+    /// checkouts and output, which the repository's removal deletes.
     ReviewRuns,
     /// Each running gate decision's schema and output.
     GateRuns,

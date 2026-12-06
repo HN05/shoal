@@ -10,7 +10,6 @@ use shoal_ids::{
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::executions::{LastSession, StoppedAgent};
 use shoal_protocol::model::{Base, Head, KeptLaunch, SpaceLinks, SpaceRef};
-use shoal_protocol::reviews::CarriedReview;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::transcripts::SessionFile;
 use shoal_store::records::Json;
@@ -178,8 +177,6 @@ struct StoredWorkspace {
     builds_on: Option<PullNumber>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     setup_skipped: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pending_review: Option<CarriedReview>,
 }
 
 /// The checkpoint taken at removal.
@@ -217,7 +214,6 @@ impl StoredKind {
                     head,
                     builds_on,
                     setup_skipped,
-                    pending_review,
                 } = *workspace;
                 let (record, key) = StoredCheckpoint::split(&checkpoint);
                 let checkpoint = RemovalCheckpoint {
@@ -233,7 +229,6 @@ impl StoredKind {
                     head,
                     builds_on,
                     setup_skipped,
-                    pending_review,
                 };
                 Self::Workspace(Box::new(workspace))
             }
@@ -264,7 +259,6 @@ impl StoredKind {
                     head,
                     builds_on,
                     setup_skipped,
-                    pending_review,
                 } = *workspace;
                 let RemovalCheckpoint {
                     workspace_id,
@@ -285,7 +279,6 @@ impl StoredKind {
                     head,
                     builds_on,
                     setup_skipped,
-                    pending_review,
                 }))
             }
         }

@@ -61,8 +61,7 @@ use shoal_protocol::protocol::{
     Body, ConfigTarget, ItemContext, Operation, QueuedLaunches, RepoTarget,
 };
 use shoal_protocol::resources::ResourceLease;
-use shoal_protocol::reviews::CarriedReview;
-use shoal_protocol::reviews::ReviewStatus;
+use shoal_protocol::reviews::{ReviewId, ReviewRequest, ReviewStatus};
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::sim::Simulator;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
@@ -1107,34 +1106,33 @@ pub trait Reviews: Send + Sync {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>>;
 
-    /// [`Self::check_review`], and queues the missing review.
-    fn require_review<'a>(
+    /// Request the review `request` asks of a new reviewer for `caller`:
+    /// the workspace it made the reviewer, with the agent to start there.
+    fn request_reviewer<'a>(
         &'a self,
-        workspace: &'a Workspace,
-        gate: ReviewGate,
-        head: &'a CommitId,
+        request: ReviewRequest,
         caller: &'a Caller,
-    ) -> BoxFuture<'a, Result<()>>;
+    ) -> BoxFuture<'a, Result<ReviewerToStart>>;
 
-    /// Queues a review of the workspace when `error` refuses for want of
-    /// one, and says so in the error it returns.
-    fn queue_unreviewed(&self, error: anyhow::Error) -> BoxFuture<'_, anyhow::Error>;
+    /// Cancel `review`, whose new reviewer's launch failed, so no pending
+    /// review waits for an agent that never started.
+    fn drop_reviewer_request(&self, review: ReviewId) -> BoxFuture<'_, Result<()>>;
 
-    /// The review a package carries to the machine that imports the
-    /// workspace.
-    fn pending_review<'a>(
-        &'a self,
-        id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Option<CarriedReview>>>;
+    /// Refuse while a reviewer writes a pending review of one of `spaces`,
+    /// or one of them is a reviewer writing one: a move would leave that
+    /// review behind.
+    fn ensure_no_review_written<'a>(&'a self, spaces: &'a [SpaceId]) -> BoxFuture<'a, Result<()>>;
+}
 
-    fn queue_carried_review<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        review: CarriedReview,
-    ) -> BoxFuture<'a, Result<()>>;
-
-    /// Stops the answers made for the review too.
-    fn stop_reviews<'a>(&'a self, workspace_id: &'a SpaceId) -> BoxFuture<'a, ()>;
+/// A new reviewer's workspace `space`, where `agent` starts, with `model`
+/// over its configured model and effort, in the `review` mode, told `task`.
+pub struct ReviewerToStart {
+    /// The review it is asked for.
+    pub review: ReviewId,
+    pub space: SpaceId,
+    pub agent: crate::agent::Agent,
+    pub model: crate::agent::ModelChoice,
+    pub task: String,
 }
 
 /// The gate agent, which decides approval requests.

@@ -140,7 +140,6 @@ shoal-repositories = [
 shoal-reviews = [
     "gate_sessions",
     "gate_verdicts",
-    "review_answered_posts",
     "review_reopens",
     "reviews",
 ]

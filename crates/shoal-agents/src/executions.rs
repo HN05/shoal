@@ -771,16 +771,7 @@ impl Agents {
                         &merge.unwrap_or_default(),
                         caller,
                     )
-                    .await;
-                let merge = match merge {
-                    Ok(merge) => merge,
-                    // Queueing the review a gate missed takes the registry
-                    // gate, which comes before the Git gate.
-                    Err(error) => {
-                        drop(guard);
-                        return Err(daemon.reviews().queue_unreviewed(error).await);
-                    }
-                };
+                    .await?;
                 daemon.merges().authorize_merge(&merge, caller).await?;
                 Ok(PreparedExecution {
                     merge: Some(Box::new(merge)),

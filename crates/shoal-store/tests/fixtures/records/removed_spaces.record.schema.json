@@ -56,24 +56,6 @@
     "BranchName": {
       "type": "string"
     },
-    "CarriedReview": {
-      "properties": {
-        "agent": {
-          "$ref": "#/$defs/Agent"
-        },
-        "model": {
-          "$ref": "#/$defs/ModelChoice"
-        },
-        "target": {
-          "$ref": "#/$defs/ReviewTarget"
-        }
-      },
-      "required": [
-        "target",
-        "agent"
-      ],
-      "type": "object"
-    },
     "CheckpointCause": {
       "enum": [
         "manual",
@@ -1515,52 +1497,6 @@
     "RepositoryId": {
       "type": "string"
     },
-    "ReviewTarget": {
-      "oneOf": [
-        {
-          "additionalProperties": false,
-          "properties": {
-            "kind": {
-              "const": "workspace",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "base": {
-              "$ref": "#/$defs/BranchName"
-            },
-            "head": {
-              "$ref": "#/$defs/BranchName"
-            },
-            "kind": {
-              "const": "pr",
-              "type": "string"
-            },
-            "post": {
-              "type": "boolean"
-            },
-            "url": {
-              "$ref": "#/$defs/ItemRef"
-            }
-          },
-          "required": [
-            "kind",
-            "url",
-            "head",
-            "base",
-            "post"
-          ],
-          "type": "object"
-        }
-      ]
-    },
     "SessionEnd": {
       "properties": {
         "reached": {
@@ -1820,16 +1756,6 @@
         },
         "checkpoint": {
           "$ref": "#/$defs/RemovalCheckpoint"
-        },
-        "pending_review": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CarriedReview"
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "setup_skipped": {
           "type": "boolean"

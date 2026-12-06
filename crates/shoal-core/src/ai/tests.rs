@@ -443,39 +443,7 @@ fn configured_models_follow_the_nearest_entry_per_option() {
 }
 
 #[test]
-fn reviews_run_with_their_template_after_the_launcher_before_its_args() {
-    let agents = parse(
-        "[agents.codex-review]\nbase = 'codex'\n[agents.grok]\nreview = ['--prompt', '{prompt}']\n",
-    )
-    .unwrap();
-    let fields = ReviewFields {
-        prompt: "Review it",
-        schema: None,
-        output: Path::new("/tmp/review.json"),
-    };
-    let codex = arguments(&agents, "codex-review");
-    let args = codex.review_args(&fields).unwrap();
-    assert!(codex.review_writes_output());
-    assert_eq!(args.first(), Some(&OsString::from("exec")));
-    assert!(args.contains(&"/tmp/review.json".into()), "{args:?}");
-    assert_eq!(args.last(), Some(&OsString::from("Review it")));
-    let claude = arguments(&agents, "claude");
-    assert!(!claude.review_writes_output());
-    let args = claude.review_args(&fields).unwrap();
-    // Read-only whatever settings it would otherwise load.
-    for flag in ["--setting-sources=", "--permission-mode=dontAsk"] {
-        assert!(args.contains(&flag.into()), "{args:?}");
-    }
-    let sandbox = args
-        .iter()
-        .find_map(|arg| arg.to_str()?.strip_prefix("--settings="))
-        .unwrap();
-    let sandbox: serde_json::Value = serde_json::from_str(sandbox).unwrap();
-    assert_eq!(sandbox["sandbox"]["enabled"], true);
-    assert_eq!(sandbox["sandbox"]["allowUnsandboxedCommands"], false);
-    assert!(arguments(&agents, "grok").review_args(&fields).is_some());
-    assert_eq!(arguments(&agents, "pi").review_args(&fields), None);
-
+fn a_one_shot_run_takes_its_template_after_the_launcher_before_its_args() {
     let launcher = [
         "codex",
         "-m",
@@ -498,18 +466,15 @@ fn reviews_run_with_their_template_after_the_launcher_before_its_args() {
 }
 
 #[test]
-fn review_templates_need_a_prompt_and_name_no_schema_and_gate_templates_both() {
-    for template in ["['{schema}']", "['{prompt}', '{schema}']"] {
-        assert!(parse(&format!("[agents.claude]\nreview = {template}\n")).is_err());
-    }
+fn gate_templates_need_a_prompt_and_a_schema() {
+    assert!(parse("[agents.claude]\ngate = ['{schema}']\n").is_err());
     assert!(parse("[agents.claude]\ngate = ['{prompt}']\n").is_err());
     assert!(parse("[agents.claude]\ngate = ['{prompt}', '{schema}']\n").is_ok());
 }
 
 #[test]
 fn gate_runs_reach_shoal_and_stay_read_only() {
-    let agents =
-        parse("[agents.droid]\ncommand = ['droid']\nreview = ['-p', '{prompt}']\n").unwrap();
+    let agents = parse("[agents.droid]\ncommand = ['droid']\n").unwrap();
     let schema = crate::ai::Schema {
         file: Path::new("/tmp/schema.json"),
         json: "{}",
@@ -571,54 +536,6 @@ fn gate_runs_reach_shoal_and_stay_read_only() {
     assert_eq!(droid.gate_resume_args(&fields, &session), None);
     let unnamed =
         "[agents.droid]\ncommand = ['droid']\ngate_resume = ['-p', '{prompt}', '{schema}']\n";
-    assert!(parse(unnamed).is_err());
-}
-
-#[test]
-fn a_resumed_review_names_its_session_and_stays_read_only_with_shoal() {
-    let agents =
-        parse("[agents.droid]\ncommand = ['droid']\nreview = ['-p', '{prompt}']\n").unwrap();
-    let fields = ReviewFields {
-        prompt: "Review it",
-        schema: None,
-        output: Path::new("/tmp/review.json"),
-    };
-    let session = shoal_ids::agent_session_ids::AgentSessionId::from("0199a2".to_owned());
-    let (codex, claude) = (arguments(&agents, "codex"), arguments(&agents, "claude"));
-    let resumed = codex.review_resume_args(&fields, &session).unwrap();
-    assert_eq!(resumed[..2], ["exec", "resume"].map(OsString::from));
-    assert!(
-        resumed.contains(&"permissions.shoal_review.filesystem={\":root\"=\"read\"}".into()),
-        "{resumed:?}"
-    );
-    assert_eq!(
-        resumed[resumed.len() - 2..],
-        ["0199a2", "Review it"].map(OsString::from)
-    );
-    let resumed = claude.review_resume_args(&fields, &session).unwrap();
-    let resume = resumed.iter().position(|arg| arg == "--resume").unwrap();
-    assert_eq!(resumed[resume + 1], "0199a2");
-    // It allows the review's tools, Shoal's commands among them, and no
-    // others.
-    let allowed = |args: Vec<OsString>| {
-        args.into_iter()
-            .filter(|arg| {
-                arg.to_str()
-                    .is_some_and(|arg| arg.starts_with("--allowedTools="))
-            })
-            .collect::<Vec<_>>()
-    };
-    let tools = allowed(claude.review_args(&fields).unwrap());
-    assert!(tools[0].to_str().unwrap().ends_with(",Bash(shoal:*)"));
-    assert_eq!(allowed(resumed), tools);
-    assert!(codex.review_resume_writes_output());
-    assert!(!claude.review_resume_writes_output());
-    // A tool without the template starts a new review each time.
-    assert_eq!(
-        arguments(&agents, "droid").review_resume_args(&fields, &session),
-        None
-    );
-    let unnamed = "[agents.droid]\ncommand = ['droid']\nreview_resume = ['-p', '{prompt}']\n";
     assert!(parse(unnamed).is_err());
 }
 

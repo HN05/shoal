@@ -25,6 +25,7 @@ mod origins;
 pub mod placement;
 pub use placement::lifetime;
 mod pooling;
+mod review;
 mod run;
 mod settle;
 pub mod setup;
@@ -37,6 +38,26 @@ pub mod workspace;
 
 impl Spaces {
     pub async fn launch(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        launch: Launch,
+        source: LaunchSource,
+        caller: &Caller,
+    ) -> Result<LaunchAnswer> {
+        if !review::starts_reviewer(&launch) {
+            return self.launch_given(daemon, launch, source, caller).await;
+        }
+        let (reviewer, review) = self.reviewer_launch(&**daemon, launch, caller).await?;
+        let launched = (self.launch_given(daemon, reviewer, source, Caller::root())).await;
+        if launched.is_err() {
+            // No agent writes the review its start asked for.
+            self.drop_reviewer_request(&**daemon, review).await;
+        }
+        launched
+    }
+
+    /// [`Self::launch`] of `launch`, which starts no new reviewer.
+    async fn launch_given(
         &self,
         daemon: &Arc<dyn Daemon>,
         mut launch: Launch,

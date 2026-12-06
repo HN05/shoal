@@ -525,8 +525,16 @@ fn a_coordinator_reviews_its_child_on_another_machine() {
         ..
     } = tree_across_machines();
     working(&laptop, &child);
-    ok_in(&hub, &coordinator, &["review", "start", &child]);
-    let open = ["thread", "open", "Unclear name", "--space", &child];
+    // Its first comment with a severity starts the review.
+    let open = [
+        "thread",
+        "open",
+        "Unclear name",
+        "--space",
+        &child,
+        "--severity",
+        "nit",
+    ];
     let comment = ok_in(&hub, &coordinator, &open);
     assert_eq!(comment["kind"], "review", "{comment}");
     let number = comment["number"].as_str().unwrap().to_owned();
@@ -558,8 +566,15 @@ fn submitted_comment(tree: &Tree) -> String {
         child,
         ..
     } = tree;
-    ok_in(hub, coordinator, &["review", "start", child]);
-    let open = ["thread", "open", "Unclear name", "--space", child];
+    let open = [
+        "thread",
+        "open",
+        "Unclear name",
+        "--space",
+        child,
+        "--severity",
+        "nit",
+    ];
     let number = ok_in(hub, coordinator, &open)["number"]
         .as_str()
         .unwrap()
@@ -592,9 +607,18 @@ fn a_comment_waiting_on_another_machine_keeps_its_writer_from_cleanup() {
 fn a_coordinator_cancels_its_only_pending_review_kept_on_another_machine() {
     let tree = tree_across_machines();
     let (hub, coordinator, child) = (&tree.hub, &tree.coordinator, &tree.child);
-    let started = ok_in(hub, coordinator, &["review", "start", child]);
+    let open = [
+        "thread",
+        "open",
+        "Unclear name",
+        "--space",
+        child,
+        "--severity",
+        "nit",
+    ];
+    let comment = ok_in(hub, coordinator, &open);
     let cancelled = ok_in(hub, coordinator, &["review", "cancel"]);
-    assert_eq!(cancelled["id"], started["id"], "{cancelled}");
+    assert_eq!(cancelled["id"], comment["finding"]["review"], "{cancelled}");
     assert_eq!(cancelled["state"], "cancelled", "{cancelled}");
 }
 
@@ -692,8 +716,15 @@ fn a_removed_writer_s_pending_review_on_another_machine_is_cancelled() {
     let tree = tree_across_machines();
     let (hub, laptop, coordinator) = (&tree.hub, &tree.laptop, &tree.coordinator);
     working(laptop, &tree.child);
-    ok_in(hub, coordinator, &["review", "start", &tree.child]);
-    let open = ["thread", "open", "Unclear name", "--space", &tree.child];
+    let open = [
+        "thread",
+        "open",
+        "Unclear name",
+        "--space",
+        &tree.child,
+        "--severity",
+        "nit",
+    ];
     let number = ok_in(hub, coordinator, &open)["number"]
         .as_str()
         .unwrap()

@@ -3,7 +3,7 @@
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_repositories::daemon::{
     Agents, Branches, Daemon, Followers, Gate, Host, ImportedSessions, Imports, Links,
-    OutsideChats, Queue, Removals, Reviews, Runner, SpaceFiles, Spaces, Worktrees,
+    OutsideChats, Queue, Removals, Runner, SpaceFiles, Spaces, Worktrees,
 };
 
 use crate::daemon::Manager;
@@ -41,10 +41,6 @@ impl Daemon for Manager {
     }
 
     fn followers(&self) -> &dyn Followers {
-        self
-    }
-
-    fn reviews(&self) -> &dyn Reviews {
         self
     }
 

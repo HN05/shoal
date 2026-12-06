@@ -472,13 +472,18 @@ impl ThreadOpening {
 }
 
 /// What a `review` thread is about: the review that opened it, while it
-/// exists, and how much its finding matters, as Shoal's reviewer judged it.
+/// exists, and how much its finding matters, as its reviewer or writer
+/// judged it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Finding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub severity: Option<crate::reviews::Severity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<crate::reviews::ReviewId>,
+    /// Whether a reviewer agent raised it, so its holder settles it with a
+    /// typed outcome, as a finding of Shoal's earlier reviewer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reviewer: bool,
 }
 
 /// How a thread was settled, by whom and when.

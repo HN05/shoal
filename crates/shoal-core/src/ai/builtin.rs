@@ -28,13 +28,9 @@ pub struct Provider {
     /// The variable that sets the reasoning effort over the effort
     /// arguments, which a launch with an effort sets to the same value.
     pub(super) effort_variable: Option<&'static str>,
-    /// The arguments of a review's one-shot run, or an answer's: read-only,
-    /// but able to reach the daemon for Shoal's commands, which write the
-    /// review or the answer.
-    pub(super) review: Option<&'static [&'static str]>,
-    pub(super) review_resume: Option<&'static [&'static str]>,
-    /// The arguments of the gate's one-shot run, as `review`'s, that returns
-    /// the result its output schema describes.
+    /// The arguments of the gate's one-shot run: read-only, but able to
+    /// reach the daemon for Shoal's commands that read, returning the result
+    /// its output schema describes.
     pub(super) gate: Option<&'static [&'static str]>,
     pub(super) gate_resume: Option<&'static [&'static str]>,
     pub(super) review_result: &'static ResultFormat,
@@ -115,46 +111,7 @@ pub const PROVIDERS: &[Provider] = &[
         // Its permissions read every file and write none, and its network
         // reaches Unix sockets, the daemon's among them, which Linux cannot
         // allow one by one, but no host: the proxy it goes through allows
-        // none. The reviewer writes its review through Shoal's commands.
-        review: Some(&[
-            "exec",
-            "-c",
-            "default_permissions=\"shoal_review\"",
-            "-c",
-            "permissions.shoal_review.filesystem={\":root\"=\"read\"}",
-            "-c",
-            "permissions.shoal_review.network.enabled=true",
-            "-c",
-            "permissions.shoal_review.network.dangerously_allow_all_unix_sockets=true",
-            "-c",
-            "features.network_proxy=true",
-            "-c",
-            "approval_policy=\"never\"",
-            "--output-last-message",
-            "{output}",
-            "{prompt}",
-        ]),
-        review_resume: Some(&[
-            "exec",
-            "resume",
-            "-c",
-            "default_permissions=\"shoal_review\"",
-            "-c",
-            "permissions.shoal_review.filesystem={\":root\"=\"read\"}",
-            "-c",
-            "permissions.shoal_review.network.enabled=true",
-            "-c",
-            "permissions.shoal_review.network.dangerously_allow_all_unix_sockets=true",
-            "-c",
-            "features.network_proxy=true",
-            "-c",
-            "approval_policy=\"never\"",
-            "--output-last-message",
-            "{output}",
-            "{session}",
-            "{prompt}",
-        ]),
-        // As `review`, returning the result its schema describes.
+        // none. It returns the result its schema describes.
         gate: Some(&[
             "exec",
             "-c",
@@ -217,39 +174,12 @@ pub const PROVIDERS: &[Provider] = &[
         efforts: &["low", "medium", "high", "xhigh", "max"],
         effort_variable: Some("CLAUDE_CODE_EFFORT_LEVEL"),
         // Tool lists take every following argument, so they use the joined
-        // form and the prompt comes first.
-        review: Some(&[
-            "-p",
-            "{prompt}",
-            "--output-format",
-            "json",
-            // Read-only whatever the user's or the reviewed repository's
-            // settings allow: none of them load, anything not approved here
-            // is denied, and the sandbox keeps commands from writing
-            // outside the checkout, as `git diff --output` would. Its
-            // sandbox reaches Unix sockets, the daemon's among them, and
-            // the allowed tools reach them only through `shoal`, whose
-            // commands write the review.
-            "--setting-sources=",
-            "--permission-mode=dontAsk",
-            "--tools=Read,Grep,Glob,Bash",
-            "--allowedTools=Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(shoal:*)",
-            "--settings={\"sandbox\":{\"enabled\":true,\"failIfUnavailable\":true,\"autoAllowBashIfSandboxed\":false,\"allowUnsandboxedCommands\":false,\"network\":{\"allowAllUnixSockets\":true}}}",
-        ]),
-        review_resume: Some(&[
-            "-p",
-            "{prompt}",
-            "--output-format",
-            "json",
-            "--setting-sources=",
-            "--permission-mode=dontAsk",
-            "--tools=Read,Grep,Glob,Bash",
-            "--allowedTools=Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(shoal:*)",
-            "--settings={\"sandbox\":{\"enabled\":true,\"failIfUnavailable\":true,\"autoAllowBashIfSandboxed\":false,\"allowUnsandboxedCommands\":false,\"network\":{\"allowAllUnixSockets\":true}}}",
-            "--resume",
-            "{session}",
-        ]),
-        // As `review`, returning the result its schema describes.
+        // form and the prompt comes first. Read-only whatever the user's or
+        // the repository's settings allow: none of them load, anything not
+        // approved here is denied, and the sandbox keeps commands from
+        // writing outside the checkout, as `git diff --output` would. Its
+        // sandbox reaches Unix sockets, the daemon's among them, and the
+        // allowed tools reach them only through `shoal`.
         gate: Some(&[
             "-p",
             "{prompt}",
@@ -296,8 +226,6 @@ pub const PROVIDERS: &[Provider] = &[
         effort_args: None,
         efforts: &[],
         effort_variable: None,
-        review: None,
-        review_resume: None,
         gate: None,
         gate_resume: None,
         review_result: &output::PLAIN,
@@ -317,8 +245,6 @@ pub const PROVIDERS: &[Provider] = &[
         effort_args: None,
         efforts: &[],
         effort_variable: None,
-        review: None,
-        review_resume: None,
         gate: None,
         gate_resume: None,
         review_result: &output::PLAIN,
@@ -341,8 +267,6 @@ pub const PROVIDERS: &[Provider] = &[
         effort_args: None,
         efforts: &[],
         effort_variable: None,
-        review: None,
-        review_resume: None,
         gate: None,
         gate_resume: None,
         review_result: &output::PLAIN,

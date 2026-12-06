@@ -61,7 +61,8 @@ impl<'a> Pending<'a> {
         let kept = self.kept().await?;
         ensure!(
             !kept.is_empty(),
-            "you have no pending review; start one with shoal review start <space>"
+            "you have no pending review; open its first comment with shoal thread open --space \
+             <space> --severity"
         );
         let only = only(kept)
             .context("you have several pending reviews; name the space whose review to submit")?;
@@ -84,11 +85,16 @@ impl<'a> Pending<'a> {
     }
 
     /// Cancel, for a command run in the workspace `here` names, the
-    /// caller's pending review of it, else its queued or running one, else
-    /// the caller's only pending review.
+    /// caller's pending review of it, else the review its reviewer writes,
+    /// else the caller's only pending review.
     pub async fn cancel_here(&self, here: &SpaceSelector) -> Result<Review> {
         let reviews = self.reviews;
-        if let Some(id) = reviews.to_cancel(self.daemon, here, &self.writer()).await? {
+        let writer = self.writer();
+        let here_pending = match reviews.pending_of(self.daemon, here, &writer).await? {
+            Some(id) => Some(id),
+            None => reviews.pending_of_reviewers(self.daemon, here).await?,
+        };
+        if let Some(id) = here_pending {
             return reviews.cancel(self.daemon, None, Some(id), self.by()).await;
         }
         let only = only(self.kept().await?)

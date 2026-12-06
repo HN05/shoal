@@ -219,15 +219,6 @@
         "branch": "main"
       }
     },
-    "pending_review": {
-      "agent": "claude",
-      "model": {
-        "model": "opus"
-      },
-      "target": {
-        "kind": "workspace"
-      }
-    },
     "removed_at": 40,
     "session_files": [
       {
@@ -284,19 +275,6 @@
       "id": "chat",
       "name": "talk"
     },
-    "pending_review": {
-      "agent": "codex",
-      "model": {
-        "effort": "low"
-      },
-      "target": {
-        "base": "main",
-        "head": "topic",
-        "kind": "pr",
-        "post": true,
-        "url": "https://forge.example/team/repo/pulls/7"
-      }
-    },
     "removed_at": 41
   },
   {
@@ -326,12 +304,6 @@
       "related": []
     },
     "name": "space-2",
-    "pending_review": {
-      "agent": "claude",
-      "target": {
-        "kind": "workspace"
-      }
-    },
     "removed_at": 42
   },
   {

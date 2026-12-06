@@ -186,6 +186,25 @@ pub struct Launch {
 }
 
 impl Launch {
+    /// The start of a reviewer's agent, `agent` with `model`, in its
+    /// workspace `space` in the `review` mode, on this machine, told `task`.
+    pub fn of_reviewer(
+        space: &SpaceId,
+        agent: Agent,
+        model: ModelChoice,
+        task: Vec<String>,
+    ) -> Self {
+        Self {
+            in_workspace: Some(SpaceChoice::Space(SpaceSelector::id(space))),
+            mode: Some(ModeName::REVIEW),
+            agent: Some(agent),
+            model,
+            task,
+            needs_this_machine: true,
+            ..Self::default()
+        }
+    }
+
     /// What made the start, as the joined machine that forwarded it here
     /// vouches; none for a start no machine carried here.
     pub fn carried_source(&self) -> Option<&LaunchSource> {

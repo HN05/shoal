@@ -27,10 +27,10 @@ fn diff_excludes_new_main_commits_before_and_after_rebase_and_uses_git_configura
         }
         let base = git(path, &["merge-base", "main", "HEAD"]);
         let review = fixture.run(&[
-            "review",
             "run",
+            "review",
+            "-w",
             &fixture.id("changes"),
-            "--manual",
             "--",
             "{diff_base}",
         ]);
@@ -85,7 +85,7 @@ fn diff_excludes_new_main_commits_before_and_after_rebase_and_uses_git_configura
     git(&fixture.repo, &["branch", "-m", "renamed-main"]);
     assert!(
         !fixture
-            .run(&["review", "run", &fixture.id("changes"), "--manual"])
+            .run(&["run", "review", "-w", &fixture.id("changes")])
             .status
             .success()
     );

@@ -77,6 +77,10 @@
   },
   {
     "daemon_run": "run",
+    "kind": "review_request"
+  },
+  {
+    "daemon_run": "run",
     "kind": "restart_decision"
   },
   {

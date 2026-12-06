@@ -1,5 +1,4 @@
 //! `shoal review`.
-use crate::cli::args::changes::ReviewRunArgs;
 use crate::cli::ui::Acting;
 use anyhow::Result;
 
@@ -15,24 +14,15 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 mod cancel;
+mod request;
 pub(super) mod show;
-mod start;
 mod writing;
 
 pub(super) async fn run(ctx: Context, command: ReviewCommand) -> Result<i32> {
     match command {
-        ReviewCommand::Run(args) => {
+        ReviewCommand::Request(args) => {
             let ctx = ctx.typed(&args);
-            let post = (args.post || args.no_post).then_some(args.post);
-            let target = start::Target::new(args.space, args.pr, args.repository, post)?;
-            let model = args.model.into();
-            let reviewer = start::Reviewer::new(args.manual, args.agent, &model);
-            start::start(&ctx, target, reviewer, model, args.args).await
-        }
-        ReviewCommand::Start(args) => {
-            let ctx = ctx.typed(&args);
-            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
-            writing::start(&ctx, space).await
+            request::request(&ctx, args).await
         }
         ReviewCommand::Submit(args) => {
             let ctx = ctx.typed(&args);
@@ -54,17 +44,7 @@ pub(super) async fn run(ctx: Context, command: ReviewCommand) -> Result<i32> {
 
 pub(super) fn acting(command: &ReviewCommand) -> Acting {
     match command {
-        ReviewCommand::Run(ReviewRunArgs {
-            manual,
-            agent,
-            model,
-            ..
-        }) => start::reviewing(&start::Reviewer::new(
-            *manual,
-            agent.clone(),
-            &model.clone().into(),
-        )),
-        ReviewCommand::Start(_) => writing::starting(),
+        ReviewCommand::Request(_) => request::requesting(),
         ReviewCommand::Submit(_) | ReviewCommand::Ls(_) | ReviewCommand::Cancel(_) => showing(),
     }
 }

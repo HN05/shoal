@@ -14,8 +14,6 @@ pub struct ReviewConfig {
     pub post: Option<bool>,
     #[serde(deserialize_with = "crate::agent::configured")]
     pub agent: Option<Agent>,
-    #[serde(deserialize_with = "crate::agent::configured")]
-    pub fallback_agent: Option<Agent>,
     #[option(default = ReviewRequirement::default())]
     pub require_for_pr: Option<ReviewRequirement>,
     #[option(default = ReviewRequirement::default())]

@@ -691,7 +691,7 @@ approval instead of checks. `shoal view` lists them in `waiting_runs`.
 ## Local reviews
 
 ```sh
-shoal review run                    # Or a workspace's number or ID, or a PR URL
+shoal review request                # Or a space's number or ID, a PR URL, --pr N; --agent A
 shoal review ls                     # Reviews, newest first, with unresolved findings
 shoal view review [<id>]
 shoal watch review [<id>]
@@ -705,45 +705,47 @@ shoal thread resolve 3.4 deferred --issue 1240
 shoal thread resolve 3.5 duplicate --of 3.2
 ```
 
-`review run` queues a one-shot, read-only review of the committed HEAD.
+`review request` asks a reviewer for a review of the committed HEAD.
 Uncommitted edits stay out of it. With a PR URL, or from a chat for its
-linked PR, it reviews the PR in the workspace that owns the PR's branch. The
-reviewer writes its review with `thread open`, `send` and `review submit`,
-under a scope that writes only that review. A run that does not submit fails.
+linked PR, it reviews the PR's head. The reviewer is an agent in the `review`
+mode, in a workspace of its own at the reviewed commit, below the workspace
+whose work it reviews, or at the top for a PR no workspace owns. A request
+wakes the reviewer the target has, its workspace moved to the new head, or
+starts one; `--agent` with another agent starts a second one. It shows in
+`shoal queue` as any agent, and sleeps between rounds. `shoal start --mode
+review` always starts a new reviewer.
 
-Each finding is a `review` [thread](#threads), held by the workspace and
-numbered in its space. Its opening post points at the reviewed lines. Once
-the review is submitted, its summary and all its threads reach the
-workspace's agent in one message, and its coordinator as one line.
+The reviewer writes its review with `thread open`, `send` and
+`review submit`. Each finding is a `review` [thread](#threads), held by the
+workspace and numbered in its space. Its opening post points at the reviewed
+lines. Once the review is submitted, its summary and all its threads reach
+the workspace's agent in one message, and its coordinator as one line.
 
 The holder resolves a finding's thread with `thread resolve` and an outcome,
-or posts in it with `send`. The reviewer answers there, from the workspace's
-latest commit. The next review checks each `fixed` finding against the
-edits made for its thread. When the problem remains, it reopens the thread
-with a post saying why.
+or posts in it with `send`, which wakes the reviewer to answer there. The next
+review checks each `fixed` finding against the edits made for its thread.
+When the problem remains, it reopens the thread with a post saying why.
 
 A repository can require a review. Then `pr open` of a new PR, `ready` and
 `merge`, of a PR or a branch, are refused until a finished review covers the
 commit they act on. Every thread that review opened or reopened must also be
-resolved. When no review covers the commit, the refusal starts a review of
-the workspace's HEAD where that is the commit. Otherwise it names
-`shoal review run <pr-url>`.
+resolved. A refusal starts no review; it names `shoal review request`.
 
 ### Your own review of a space below
 
 ```sh
-shoal review start <space>          # A pending review of a workspace below you
 shoal thread open "Retries are unbounded" --space <space> --code src/fetch.rs:40-52 \
   --severity should-fix --body "Cap them at the configured limit."
 shoal review submit [--approve] [--body T | --body-file F] [-s space]
 shoal review cancel [<id>]          # Drop a pending review with its comments
 ```
 
-You, or the user, review a workspace's work as the reviewer does. While your
-review of a workspace is pending, a thread you open towards it without
-`--kind` is a comment of that review. A comment is a `review` thread that only
-your side and the user read, and its posts reach nobody yet. An explicit
-`--kind` opens a thread outside the review. `--severity
+You, or the user, review a workspace's work as the reviewer does. A thread
+you open towards a workspace below you with `--severity` starts your pending
+review of it. While it is pending, a thread you open towards that workspace
+without `--kind` is a comment of that review. A comment is a `review` thread
+that only your side and the user read, and its posts reach nobody yet. An
+explicit `--kind` opens a thread outside the review. `--severity
 blocker|should-fix|nit` says how much a comment matters, which the review's
 tallies count.
 

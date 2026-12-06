@@ -28,8 +28,6 @@ pub(crate) struct AgentToolConfig {
     pub(crate) effort: Option<String>,
     pub(crate) model_args: Option<Vec<String>>,
     pub(crate) effort_args: Option<Vec<String>>,
-    pub(crate) review: Option<Vec<String>>,
-    pub(crate) review_resume: Option<Vec<String>>,
     pub(crate) gate: Option<Vec<String>>,
     pub(crate) gate_resume: Option<Vec<String>>,
     #[option(named)]
@@ -138,8 +136,6 @@ pub(crate) fn describe(
                 effort: settings.and_then(|agent| agent.effort.clone()),
                 model_args: settings.and_then(|agent| agent.model_args.clone()),
                 effort_args: settings.and_then(|agent| agent.effort_args.clone()),
-                review: settings.and_then(|agent| agent.review.clone()),
-                review_resume: settings.and_then(|agent| agent.review_resume.clone()),
                 gate: settings.and_then(|agent| agent.gate.clone()),
                 gate_resume: settings.and_then(|agent| agent.gate_resume.clone()),
                 base: settings.and_then(|agent| agent.base.clone()),

@@ -14,7 +14,7 @@ use crate::{
         output::{Palette, Style},
         ui::{self, Fallback},
     },
-    reviews::{Posted, Review, ReviewId, ReviewState, ReviewTarget, Severity},
+    reviews::{Author, Posted, Review, ReviewId, ReviewState, ReviewTarget, Severity},
 };
 use shoal_protocol::{space_names::SpaceSelector, threads::Thread};
 
@@ -130,7 +130,7 @@ fn render_list(reviews: &[Review], json: bool) {
             "{:>5}  {}  {status}{unresolved}{outdated}  {}",
             review.id,
             review.workspace,
-            review.reviewed_by()
+            reviewed_by(review)
         );
     }
 }
@@ -142,19 +142,11 @@ pub(in crate::cli::commands) fn render(review: &Review, palette: Palette) {
         "State:    {}",
         palette.paint(state_style(review), review.status())
     );
-    if let Some(reason) = review.failure {
-        outln!("Failure:  {}", reason.describe());
-    }
     match &review.target {
         ReviewTarget::Workspace => outln!("Target:   committed changes"),
         ReviewTarget::Pr { url, .. } => outln!("Target:   {url}"),
     }
-    match (&review.reviewer, review.agent()) {
-        (Some(reviewer), Some(agent)) if reviewer != agent => {
-            outln!("Reviewer: {reviewer}, after {agent} failed")
-        }
-        _ => outln!("Reviewer: {}", review.reviewed_by()),
-    }
+    outln!("Reviewer: {}", reviewed_by(review));
     if let (Some(head), Some(base)) = (&review.head, &review.base) {
         let outdated = match review.outdated {
             Some(true) => ", outdated",
@@ -166,12 +158,10 @@ pub(in crate::cli::commands) fn render(review: &Review, palette: Palette) {
             base.short()
         );
     }
-    if let Some(started) = review.started_at {
-        let took = review.duration().map_or_else(String::new, |took| {
-            format!(", took {}", crate::cli::ui::duration_label(took))
-        });
-        outln!("Started:  {}{took}", started.local_minutes());
-    }
+    let took = review.duration().map_or_else(String::new, |took| {
+        format!(", took {}", crate::cli::ui::duration_label(took))
+    });
+    outln!("Started:  {}{took}", review.created_at.local_minutes());
     if let Some(verdict) = review.verdict {
         outln!("Verdict:  {verdict}");
     }
@@ -189,7 +179,7 @@ pub(in crate::cli::commands) fn render(review: &Review, palette: Palette) {
     }
     if matches!(review.state, ReviewState::Finished | ReviewState::Pending) {
         let unresolved = review.unresolved().count();
-        let threads = match review.agent() {
+        let threads = match review.reviewer() {
             Some(_) => "Findings",
             None => "Comments",
         };
@@ -240,12 +230,20 @@ fn render_thread(thread: &Thread, palette: Palette) {
     }
 }
 
+/// Who reviewed, as a listing names them: a reviewer's agent and space,
+/// else whoever wrote the review.
+fn reviewed_by(review: &Review) -> String {
+    match &review.author {
+        Author::Reviewer { space, agent } => format!("{agent} in {}", space.label()),
+        author => author.label(),
+    }
+}
+
 fn state_style(review: &Review) -> Style {
     match review.state {
-        ReviewState::Queued | ReviewState::Running | ReviewState::Pending => Style::Active,
+        ReviewState::Pending => Style::Active,
         ReviewState::Finished if review.unresolved().next().is_some() => Style::Attention,
         ReviewState::Finished => Style::Success,
-        ReviewState::Failed => Style::Error,
         ReviewState::Cancelled => Style::Muted,
     }
 }

@@ -255,11 +255,7 @@ pub fn record_post(
     for (repository, spaces) in code::versioned(attached.code) {
         follow_ups.add(FollowUp::KeepCodeVersions(repository, spaces));
     }
-    let thread = records::reread(tx, id)?;
-    if super::findings::awaits_reviewer(&thread) {
-        follow_ups.add(FollowUp::AnswerPosts);
-    }
-    Ok((thread, follow_ups))
+    Ok((records::reread(tx, id)?, follow_ups))
 }
 
 impl Coordination {
@@ -342,7 +338,7 @@ impl Coordination {
 
     /// Who posts for `caller` on `side`, none for a participant, checked
     /// while `seen` held the thread: its space, here or on another machine,
-    /// Shoal for an answer run, or the user.
+    /// or the user.
     pub(super) async fn poster(
         &self,
         daemon: &dyn Daemon,
@@ -351,7 +347,6 @@ impl Coordination {
         seen: &Holder,
     ) -> Result<Poster> {
         let (sender, space) = match Sender::of_party(&caller.space_id) {
-            _ if caller.access.answer().is_some() => (Sender::Shoal, None),
             Sender::User => (Sender::User, None),
             Sender::Space | Sender::Shoal => {
                 (Sender::Space, Some(self.speaker(daemon, caller).await?))

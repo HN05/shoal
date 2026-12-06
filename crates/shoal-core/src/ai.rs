@@ -32,8 +32,6 @@ pub struct Agent {
     pub(crate) effort: Option<String>,
     pub(crate) model_args: Option<Vec<String>>,
     pub(crate) effort_args: Option<Vec<String>>,
-    pub(crate) review: Option<Vec<String>>,
-    pub(crate) review_resume: Option<Vec<String>>,
     pub(crate) gate: Option<Vec<String>>,
     pub(crate) gate_resume: Option<Vec<String>>,
     pub(crate) base: Option<String>,

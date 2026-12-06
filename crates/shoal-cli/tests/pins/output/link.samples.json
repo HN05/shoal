@@ -58,6 +58,7 @@
     ],
     "finding": {
       "review": 4,
+      "reviewer": true,
       "severity": "blocker"
     },
     "holder": {
@@ -312,6 +313,7 @@
   {
     "created_at": 1795900420,
     "finding": {
+      "reviewer": true,
       "severity": "should-fix"
     },
     "holder": {

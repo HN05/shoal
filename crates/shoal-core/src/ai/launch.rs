@@ -73,8 +73,6 @@ pub struct Arguments {
     pub(crate) add_dir: Option<Vec<String>>,
     pub(crate) model_args: Option<Vec<String>>,
     pub(crate) effort_args: Option<Vec<String>>,
-    pub review: Option<Vec<String>>,
-    pub review_resume: Option<Vec<String>>,
     pub(crate) gate: Option<Vec<String>>,
     pub gate_resume: Option<Vec<String>>,
 }
@@ -155,26 +153,6 @@ impl Arguments {
         })
     }
 
-    /// The arguments of a one-shot review with `fields`; `None` when the
-    /// tool has no review template.
-    pub fn review_args(&self, fields: &ReviewFields) -> Option<Vec<OsString>> {
-        Some(oneshot_args(self.review.as_ref()?, fields, None))
-    }
-
-    /// The arguments of a one-shot review with `fields` that resumes
-    /// `session`; `None` when the tool cannot resume one.
-    pub fn review_resume_args(
-        &self,
-        fields: &ReviewFields,
-        session: &AgentSessionId,
-    ) -> Option<Vec<OsString>> {
-        Some(oneshot_args(
-            self.review_resume.as_ref()?,
-            fields,
-            Some(session),
-        ))
-    }
-
     /// The arguments of a gate run with `fields`; `None` when the tool has
     /// no gate template.
     pub fn gate_args(&self, fields: &ReviewFields) -> Option<Vec<OsString>> {
@@ -193,18 +171,6 @@ impl Arguments {
             fields,
             Some(session),
         ))
-    }
-
-    /// Whether the review's result goes to `{output}` rather than standard
-    /// output.
-    pub fn review_writes_output(&self) -> bool {
-        names_output(self.review.as_deref())
-    }
-
-    /// Whether a resumed review's result goes to `{output}` rather than
-    /// standard output.
-    pub fn review_resume_writes_output(&self) -> bool {
-        names_output(self.review_resume.as_deref())
     }
 
     /// Whether a gate run's result goes to `{output}` rather than standard

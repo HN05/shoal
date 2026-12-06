@@ -57,3 +57,7 @@ INSERT INTO claim_states(id,mode,record) VALUES (26,'shared','{"kind":"package_u
 INSERT INTO claim_states(id,mode,record) VALUES (27,'shared','{"kind":"operation_step","daemon_run":"run"}');
 INSERT INTO claim_states(id,mode,record) VALUES (28,'exclusive','{"kind":"saved_work","daemon_run":"run"}');
 COMMIT;
+
+-- At daemon-base migration 6, a review request's handoff:
+INSERT INTO claims(id) VALUES (29);
+INSERT INTO claim_states(id,mode,record) VALUES (29,'exclusive','{"kind":"review_request","daemon_run":"run"}');

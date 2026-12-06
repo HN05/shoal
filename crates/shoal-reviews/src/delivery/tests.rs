@@ -1,7 +1,8 @@
 use super::*;
-use crate::reviews::{Author, FailureReason, ReviewTarget, Severity};
+use crate::reviews::{Author, ReviewTarget, Severity};
 use crate::stand_in::finding;
 use crate::time::UnixTime;
+use shoal_protocol::threads::ThreadSpace;
 
 fn review(state: ReviewState, findings: u32) -> Review {
     Review {
@@ -9,17 +10,14 @@ fn review(state: ReviewState, findings: u32) -> Review {
         workspace_id: "work".into(),
         workspace: "fix-login".into(),
         target: ReviewTarget::Workspace,
-        author: Author::Shoal {
+        author: Author::Reviewer {
+            space: ThreadSpace::here("reviewer".into()),
             agent: "claude".into(),
-            model: Default::default(),
         },
-        reviewer: Some("claude".into()),
         state,
-        failure: (state == ReviewState::Failed).then_some(FailureReason::RateLimit),
         head: None,
         base: None,
         created_at: UnixTime::from_seconds(1),
-        started_at: None,
         ended_at: None,
         summary: Some("Blocked on one bug.".into()),
         verdict: None,
@@ -87,9 +85,7 @@ fn a_fix_still_present_is_delivered_with_why() {
 }
 
 #[test]
-fn failed_and_cancelled_reviews_say_which() {
-    let failed = agent_message(&review(ReviewState::Failed, 0));
-    assert!(failed.contains("failed"), "{failed}");
+fn a_cancelled_review_says_so() {
     let cancelled = agent_message(&review(ReviewState::Cancelled, 0));
     assert!(cancelled.contains("cancelled"), "{cancelled}");
 }

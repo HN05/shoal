@@ -1,11 +1,5 @@
 {
   "$defs": {
-    "Agent": {
-      "type": "string"
-    },
-    "AgentSessionId": {
-      "type": "string"
-    },
     "CommitId": {
       "type": "string"
     },
@@ -63,43 +57,13 @@
         }
       ]
     },
-    "reviewer": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Agent"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "session": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/AgentSessionId"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "started_at": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/UnixTime"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
     "summary": {
       "type": [
         "string",
         "null"
       ]
     },
-    "waits_for_recovery": {
+    "untold": {
       "type": "boolean"
     }
   },

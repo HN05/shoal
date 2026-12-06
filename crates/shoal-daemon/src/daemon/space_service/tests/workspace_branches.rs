@@ -1211,8 +1211,8 @@ async fn a_merge_without_a_review_is_refused_before_its_approval() {
     let refused = merge_as_agent(&f, &workspace).await.unwrap_err();
     let refused = format!("{refused:#}");
     assert!(refused.contains(head.trim()), "{refused}");
-    // The review it misses is queued once the merge lets go of the Git gate.
-    assert!(refused.contains("queued"), "{refused}");
+    // It starts no review, but names the command that asks for one.
+    assert!(refused.contains("shoal review request"), "{refused}");
     assert!(
         f.manager
             .coordination

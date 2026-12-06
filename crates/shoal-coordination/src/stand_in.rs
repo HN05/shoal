@@ -27,8 +27,8 @@ use crate::{
     config::repo::RepoConfig,
     daemon::{
         Agents, AlertRecords, Callers, Daemon, Files, Gate, Holds, Hub, Links, Merges, Messages,
-        Queue, Records, Relay, Repositories, ReviewRecords, Reviews, Settings, SpaceRecords,
-        Spaces, TurnRecords,
+        Queue, Records, Relay, Repositories, ReviewRecords, Settings, SpaceRecords, Spaces,
+        TurnRecords,
     },
 };
 
@@ -40,7 +40,6 @@ pub(crate) mod hub;
 mod messages;
 mod queue;
 mod repositories;
-pub(crate) mod reviews;
 mod settings;
 mod space_records;
 mod spaces;
@@ -319,7 +318,6 @@ pub(crate) struct Supplied {
     pub(crate) relay: Box<dyn Relay>,
     pub(crate) repositories: Box<dyn Repositories>,
     pub(crate) settings: Box<dyn Settings>,
-    pub(crate) reviews: Box<dyn Reviews>,
     pub(crate) gate: Box<dyn Gate>,
     pub(crate) links: Box<dyn Links>,
     pub(crate) space_records: Box<dyn SpaceRecords>,
@@ -349,7 +347,6 @@ impl Supplied {
             relay: Box::new(Absent),
             repositories: Box::new(recorded.clone()),
             settings: Box::new(recorded.clone()),
-            reviews: Box::new(Absent),
             gate: Box::new(Absent),
             links: Box::new(Absent),
             space_records: Box::new(recorded.clone()),
@@ -408,10 +405,6 @@ impl Daemon for Supplied {
 
     fn settings(&self) -> &dyn Settings {
         &*self.settings
-    }
-
-    fn reviews(&self) -> &dyn Reviews {
-        &*self.reviews
     }
 
     fn gate(&self) -> &dyn Gate {

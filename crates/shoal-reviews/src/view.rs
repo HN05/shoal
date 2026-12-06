@@ -30,7 +30,7 @@ impl Reviews {
             .await?;
         let mut review = latest.with_context(|| {
             format!(
-                "{} has no reviews; start one with shoal review run",
+                "{} has no reviews; request one with shoal review request",
                 workspace.name
             )
         })?;
@@ -78,16 +78,12 @@ impl Reviews {
     /// Review `id` once it has ended.
     pub async fn wait(&self, daemon: &dyn Daemon, id: ReviewId) -> Result<Review> {
         let mut changed = self.store.watch_changes();
-        let mut ended = self.ended.subscribe();
         loop {
             let review = self.review(daemon, id).await?;
             if !review.state.is_active() {
                 return Ok(review);
             }
-            tokio::select! {
-                changed = changed.changed() => changed.context("the daemon is stopping")?,
-                ended = ended.changed() => ended.context("the daemon is stopping")?,
-            }
+            changed.changed().await.context("the daemon is stopping")?;
         }
     }
 

@@ -10,14 +10,16 @@ use crate::{
     store,
     validate::MAX_AGENT_MESSAGE_LEN,
 };
+use shoal_daemon_base::notifications::About;
 use shoal_protocol::{alerts::AlertKind, threads::Thread};
 use shoal_refs::CommitId;
 
 impl Reviews {
-    /// Deliver review `id`, which has ended: to the workspace's agents,
-    /// unless a process of the workspace cancelled it, and as a notice to
-    /// its coordinator, unless a space wrote it, which coordinates the
-    /// workspace or is above the one that does.
+    /// Deliver review `id`, which has ended: to whoever holds its findings,
+    /// the workspace's agents or, for a PR a reviewer reviewed without a
+    /// workspace, the user, unless a process of the workspace cancelled it;
+    /// and as a notice to the workspace's coordinator, unless a space wrote
+    /// it, which coordinates the workspace or is above the one that does.
     pub(crate) async fn deliver(&self, daemon: &dyn Daemon, id: ReviewId) {
         let records = self.records.clone();
         let loaded = (self.store)
@@ -36,14 +38,19 @@ impl Reviews {
                 return;
             }
         };
+        let kind = AlertKind::ReviewFinished;
+        if review.held_by_user() {
+            let about = About::space(&review.workspace, &review.workspace_id);
+            daemon
+                .notices()
+                .notify(about, kind, agent_message(&review))
+                .await;
+            return;
+        }
         if cancelled_by.as_ref() != Some(&review.workspace_id)
             && let Err(error) = daemon
                 .messages()
-                .message(
-                    &review.workspace_id,
-                    AlertKind::ReviewFinished,
-                    agent_message(&review),
-                )
+                .message(&review.workspace_id, kind, agent_message(&review))
                 .await
         {
             log!("delivering review {id}: {error:#}");
@@ -51,7 +58,6 @@ impl Reviews {
         if matches!(review.author, Author::Space { .. }) {
             return;
         }
-        let kind = AlertKind::ReviewFinished;
         (daemon.alerts().tell_coordinator(
             &review.workspace,
             &review.workspace_id,
@@ -67,13 +73,11 @@ impl Reviews {
 fn agent_message(review: &Review) -> String {
     let id = review.id;
     match review.state {
-        ReviewState::Finished if review.agent().is_none() => comments_message(review),
+        ReviewState::Finished if review.reviewer().is_none() => comments_message(review),
         ReviewState::Finished => findings_message(review),
-        ReviewState::Failed => {
-            let reason = review.failure.map_or("", |reason| reason.describe());
-            format!("Review {id} failed: {reason}. Run shoal review run to review again.")
+        ReviewState::Pending | ReviewState::Cancelled => {
+            format!("Review {id} was cancelled. Request another with shoal review request.")
         }
-        _ => format!("Review {id} was cancelled. Run shoal review run to review again."),
     }
 }
 

@@ -76,7 +76,11 @@ fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
     };
     let finding = match (row.get("severity")?, row.get("review_id")?) {
         (None, None) => None,
-        (severity, review) => Some(Finding { severity, review }),
+        (severity, review) => Some(Finding {
+            severity,
+            review,
+            reviewer: stored.reviewer,
+        }),
     };
     Ok(Thread {
         id: row.get("id")?,
@@ -440,13 +444,12 @@ pub struct NewThread<'a> {
     pub(super) holder: Option<&'a ThreadSpace>,
 }
 
-/// Who opens a new thread: the user, Shoal, or a space, the one it is
-/// numbered in or, for a comment of its review, one of another machine.
+/// Who opens a new thread: the user, or a space, the one it is numbered in
+/// or, for a comment of its review or a reviewer's finding, another one.
 #[derive(Clone, Copy)]
 pub enum Opener<'a> {
     User,
     Space(&'a ThreadSpace),
-    Shoal,
 }
 
 impl<'a> Opener<'a> {
@@ -454,14 +457,13 @@ impl<'a> Opener<'a> {
         match self {
             Self::User => Sender::User,
             Self::Space(_) => Sender::Space,
-            Self::Shoal => Sender::Shoal,
         }
     }
 
     fn space(self) -> Option<&'a ThreadSpace> {
         match self {
             Self::Space(space) => Some(space),
-            Self::User | Self::Shoal => None,
+            Self::User => None,
         }
     }
 }
@@ -502,6 +504,7 @@ fn insert_thread_rows(tx: &Write<'_>, new: &NewThread<'_>, number: ItemNumber) -
         opener_name: opener.and_then(|opener| opener.name.clone()),
         opener_number: opener.and_then(|opener| opener.number),
         resolver_id: None,
+        reviewer: new.finding.is_some_and(|finding| finding.reviewer),
     };
     tx.execute(
         "INSERT INTO thread_states(id,space_id,opener,holder_id,severity,review_id,held,

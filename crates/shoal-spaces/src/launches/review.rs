@@ -1,0 +1,127 @@
+//! Starts in the `review` mode, which a review request carries out: the
+//! request makes a new reviewer's workspace, and the start begins its agent
+//! there. See `docs/design/reviews.md`.
+use anyhow::{Context as _, Result, bail, ensure};
+use shoal_protocol::config::modes::ModeName;
+use shoal_protocol::launches::{ItemChoice, Launch, StartTarget};
+use shoal_protocol::protocol::ItemContext;
+use shoal_protocol::reviews::{RequestTarget, ReviewId, ReviewRequest};
+use shoal_protocol::space_names::SpaceSelector;
+
+use crate::daemon::{Daemon, ReviewerToStart};
+use crate::scope::Caller;
+use crate::{Spaces, log};
+
+/// Whether `launch` starts a new reviewer: a start in the `review` mode
+/// that names no workspace to start in, made on this machine.
+pub(super) fn starts_reviewer(launch: &Launch) -> bool {
+    launch.mode.as_ref() == Some(&ModeName::REVIEW)
+        && launch.in_workspace.is_none()
+        && launch.forwarded.is_none()
+        && launch.pooled.is_none()
+}
+
+impl Spaces {
+    /// The launch that carries out `launch`, a start of a new reviewer, as
+    /// a review request for one: of its agent in the workspace the request
+    /// made, which the daemon starts since the request checked the caller,
+    /// with the review it asked for.
+    pub(super) async fn reviewer_launch(
+        &self,
+        daemon: &dyn Daemon,
+        launch: Launch,
+        caller: &Caller,
+    ) -> Result<(Launch, ReviewId)> {
+        ensure!(
+            launch.machine.is_none(),
+            "a reviewer starts on the machine that keeps what it reviews; leave out --machine"
+        );
+        // The launch that follows runs as the root, so the caller's own
+        // limits decide the permissions it gives first.
+        let repository = self.found_repository(daemon, &launch, caller).await?;
+        (daemon.coordination().ensure_caller_holds(
+            daemon.coordination_daemon(),
+            caller,
+            &launch.permissions,
+            repository.as_ref().map(|repository| &repository.id),
+        ))
+        .await?;
+        let request = ReviewRequest {
+            target: self.review_target(daemon, &launch, caller).await?,
+            agent: launch.agent.clone(),
+            model: launch.model.clone(),
+            fresh: true,
+        };
+        let start = daemon.reviews().request_reviewer(request, caller).await?;
+        let review = start.review;
+        Ok((reviewer_start(launch, start), review))
+    }
+
+    /// Cancel `review`, whose reviewer's launch failed.
+    pub(super) async fn drop_reviewer_request(&self, daemon: &dyn Daemon, review: ReviewId) {
+        if let Err(error) = daemon.reviews().drop_reviewer_request(review).await {
+            log!("cancelling review {review}, whose reviewer did not start: {error:#}");
+        }
+    }
+
+    /// What `launch` asks to review: the PR it names, by `--pr` or a link,
+    /// in the context of the space `--parent` names, else the one it is
+    /// made in, else its repository's checkout; else that space's work.
+    async fn review_target(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<RequestTarget> {
+        let named = launch.pr.as_ref().and_then(ItemChoice::named).cloned();
+        let pull = named.or_else(|| match &launch.target {
+            Some(StartTarget::Pull(url)) => Some(url.clone().into()),
+            _ => None,
+        });
+        let own = match caller.space_id.clone().unless_root() {
+            Some(own) => Some(own),
+            // The user's terminal acts in the workspace of its directory.
+            None => self.launch_directory_workspace(launch).await?,
+        };
+        let space = (launch.parent.clone()).or_else(|| own.as_ref().map(SpaceSelector::id));
+        Ok(match (pull, space) {
+            (Some(item), Some(space)) => RequestTarget::Pr {
+                context: ItemContext::space(space),
+                item,
+            },
+            (Some(item), None) => {
+                let found = self.found_repository(daemon, launch, caller).await?;
+                let repository = found.context("name the PR's repository with --repo")?;
+                RequestTarget::Pr {
+                    context: ItemContext::Checkout(repository.id),
+                    item,
+                }
+            }
+            (None, Some(space)) => RequestTarget::Space { space },
+            (None, None) => {
+                bail!("name what to review: a PR, or with --parent the space whose work it is")
+            }
+        })
+    }
+}
+
+/// The start of the agent of the new reviewer `start` names, with what
+/// `launch`, the start it carries out, gives that agent: its task,
+/// permissions, blockers, priority and terminal.
+fn reviewer_start(launch: Launch, start: ReviewerToStart) -> Launch {
+    // The request's message first, then the task the start gives.
+    let task = std::iter::once(start.task).chain(launch.task).collect();
+    Launch {
+        permissions: launch.permissions,
+        blockers: launch.blockers,
+        priority: launch.priority,
+        now: launch.now,
+        here: launch.here,
+        directory: launch.directory,
+        env: launch.env,
+        ..Launch::of_reviewer(&start.space, start.agent, start.model, task)
+    }
+}
+
+#[cfg(test)]
+mod tests;

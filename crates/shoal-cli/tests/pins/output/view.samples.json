@@ -239,7 +239,6 @@
       "base": "base 2",
       "created_at": 1795900120,
       "ended_at": 1795900120,
-      "failure": "usage-limit",
       "head": "4083579493ce993013b9bfcee66789b25d020efb",
       "id": 5,
       "kind": "kind 2",
@@ -301,6 +300,7 @@
           ],
           "finding": {
             "review": 5,
+            "reviewer": true,
             "severity": "blocker"
           },
           "holder": {
@@ -540,6 +540,7 @@
         {
           "created_at": 1795900300,
           "finding": {
+            "reviewer": true,
             "severity": "should-fix"
           },
           "holder": {
@@ -653,9 +654,7 @@
           "space_number": 12
         }
       ],
-      "reviewer": "reviewer 2",
-      "started_at": 1795900120,
-      "state": "queued",
+      "state": "pending",
       "target": {
         "kind": "workspace"
       },
@@ -802,16 +801,16 @@
     {
       "author": {
         "agent": "agent 5",
-        "by": "shoal",
-        "model": {
-          "effort": "effort 5"
+        "by": "reviewer",
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
         }
       },
       "created_at": 1795900300,
       "id": 8,
       "kind": "kind 5",
       "outdated": true,
-      "state": "running",
+      "state": "pending",
       "summary": "summary 5",
       "target": {
         "base": "base 5",
@@ -889,15 +888,12 @@
     "base": "base 1",
     "created_at": 1795900060,
     "ended_at": 1795900060,
-    "failure": "quota-exhausted",
     "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
     "id": 4,
     "posted": {
       "error": "error 1",
       "posted": "failed"
     },
-    "reviewer": "reviewer 1",
-    "started_at": 1795900060,
     "state": "pending",
     "target": {
       "base": "base 1",
@@ -967,10 +963,12 @@
     {
       "author": {
         "agent": "agent 7",
-        "by": "shoal"
+        "by": "reviewer",
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
+        }
       },
       "created_at": 1795900420,
-      "failure": "rate-limit",
       "id": 10,
       "kind": "kind 7",
       "state": "finished",
@@ -988,16 +986,15 @@
     {
       "author": {
         "agent": "agent 8",
-        "by": "shoal",
-        "model": {
-          "model": "model 8"
+        "by": "reviewer",
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
         }
       },
       "created_at": 1795900480,
-      "failure": "authentication-failed",
       "id": 11,
       "kind": "kind 8",
-      "state": "failed",
+      "state": "cancelled",
       "target": {
         "kind": "workspace"
       },
@@ -1033,7 +1030,6 @@
         "by": "user"
       },
       "created_at": 1795900600,
-      "failure": "execution-failed",
       "id": 13,
       "kind": "kind 10",
       "state": "cancelled",
@@ -1051,7 +1047,6 @@
         }
       },
       "created_at": 1795900660,
-      "failure": "invalid-output",
       "id": 14,
       "kind": "kind 11",
       "state": "cancelled",
@@ -1068,13 +1063,15 @@
     {
       "author": {
         "agent": "agent 12",
-        "by": "shoal"
+        "by": "reviewer",
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
+        }
       },
       "created_at": 1795900720,
-      "failure": "not-submitted",
       "id": 15,
       "kind": "kind 12",
-      "state": "queued",
+      "state": "pending",
       "target": {
         "kind": "workspace"
       },
@@ -1086,10 +1083,9 @@
         "by": "user"
       },
       "created_at": 1795900780,
-      "failure": "timed-out",
       "id": 16,
       "kind": "kind 13",
-      "state": "running",
+      "state": "pending",
       "target": {
         "base": "base 13",
         "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
@@ -1126,7 +1122,7 @@
         "space_number": 10
       }
     ],
-    "state": "running",
+    "state": "pending",
     "summary": "summary 7",
     "target": {
       "base": "base 7",
@@ -1164,7 +1160,6 @@
       }
     },
     "created_at": 1795900480,
-    "failure": "execution-failed",
     "id": 11,
     "state": "pending",
     "target": {

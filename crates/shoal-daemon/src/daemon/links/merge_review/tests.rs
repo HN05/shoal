@@ -117,7 +117,7 @@ impl Fixture {
         Ok(merge.merge_head().cloned())
     }
 
-    /// The workspace at a commit linked to PR 1 that `shoal review run`
+    /// The workspace at a commit linked to PR 1 that `shoal review request`
     /// reviews a fork's PR in, at the PR's head.
     async fn at_pull_head(&self) -> Workspace {
         let repository = self.workspace.repository_id().into();
@@ -166,13 +166,23 @@ impl Fixture {
         let write = move |tx: &shoal_store::Write<'_>| {
             let at = UnixTime::from_seconds;
             let target = ReviewTarget::Workspace;
-            let review = store::queue(tx, &id, &target, &"fake".into(), &Default::default(), at(1));
-            let review = review?.id();
-            let started = store::start(tx, review, &head, &"base".into(), at(2))?;
+            let base = "base".into();
+            let commits = store::Commits {
+                head: &head,
+                base: &base,
+            };
+            let space = shoal_ids::space_ids::SpaceId::from("reviewer");
+            let agent = "fake".into();
+            let reviewer = (&space, &agent);
+            let review = store::request(tx, &id, &target, reviewer, commits, at(1))?;
             let records = crate::daemon::review_service::ReviewRecords;
-            let submitted =
-                store::submit_run(tx, &records, review, &id, Some("Fine."), true, at(3))?;
-            assert_eq!((started, submitted), (Transition::Moved, Transition::Moved));
+            let submitted = store::Submitted {
+                commits: None,
+                summary: Some("Fine."),
+                approve: true,
+            };
+            let submitted = store::submit(tx, &records, review, &id, &submitted, at(3))?;
+            assert_eq!(submitted, Transition::Moved);
             Ok(())
         };
         self.manager.store.write(write).await.unwrap();
@@ -257,7 +267,7 @@ async fn a_pr_whose_branch_no_workspace_owns_is_refused() {
     let refused = f.gate(None, &f.agent()).await.unwrap_err();
     let refused = refused.to_string();
     assert!(refused.contains("elsewhere"), "{refused}");
-    assert!(refused.contains("shoal review run"), "{refused}");
+    assert!(refused.contains("shoal review request"), "{refused}");
 }
 
 #[tokio::test]
@@ -266,7 +276,7 @@ async fn a_fork_prs_merge_reads_the_reviews_of_the_workspace_at_its_head() {
     let agent = f.agent();
     // The fork's branch is not the workspace's own, whatever its name.
     let refused = f.gate(None, &agent).await.unwrap_err().to_string();
-    assert!(refused.contains("shoal review run"), "{refused}");
+    assert!(refused.contains("shoal review request"), "{refused}");
 
     let at_head = f.at_pull_head().await;
     f.gate(None, &agent).await.unwrap_err();
@@ -284,12 +294,12 @@ async fn a_branchs_own_config_does_not_turn_its_merge_gate_off() {
 }
 
 #[tokio::test]
-async fn a_review_of_another_head_is_left_to_shoal_review_run() {
+async fn a_review_of_another_head_is_left_to_shoal_review_request() {
     let f = Fixture::new("agents", "topic").await;
     let other = CommitId::from("b".repeat(40));
     let refused = f.gate(Some(other), &f.agent()).await.unwrap_err();
     let refused = refused.to_string();
-    assert!(refused.contains("shoal review run"), "{refused}");
+    assert!(refused.contains("shoal review request"), "{refused}");
 }
 
 #[tokio::test]
@@ -311,7 +321,7 @@ async fn a_caller_outside_the_owners_tree_queues_no_review_there() {
         &caller,
     );
     let refused = gated.await.unwrap_err().to_string();
-    assert!(refused.contains("shoal review run"), "{refused}");
+    assert!(refused.contains("shoal review request"), "{refused}");
     let selector = SpaceSelector::id(&f.workspace.id);
     assert!(
         f.manager
