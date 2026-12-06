@@ -409,22 +409,7 @@ fn requeue(
 
 /// The launch the failed launch `row` keeps, waiting in the queue again.
 fn failed_launch(row: &rusqlite::Row<'_>) -> rusqlite::Result<Launch> {
-    let failure = row.get::<_, Json<FailureRecord>>("record")?.into_inner();
-    let planned = Planned {
-        fields: failure.planned(),
-        plan: row.get::<_, Json<FailedPlan>>("plan")?.into_inner(),
-        narrowing: (row.get::<_, Option<Json<FailedNarrowing>>>("narrowing")?)
-            .map(Json::into_inner)
-            .unwrap_or_default(),
-        issue_labels: (row.get::<_, Option<Json<FailedIssueLabels>>>("issue_labels")?)
-            .map(Json::into_inner)
-            .unwrap_or_default(),
-        source: (row.get::<_, Option<Json<FailedSource>>>("source")?).map(Json::into_inner),
-    };
-    let start = planned.start().map_err(|error| {
-        let index = row.as_ref().column_index("plan").unwrap_or_default();
-        rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, error.into())
-    })?;
+    let (failure, start) = failed_start(row)?;
     let request = LaunchRequest {
         start,
         name: failure.name,
@@ -441,6 +426,42 @@ fn failed_launch(row: &rusqlite::Row<'_>) -> rusqlite::Result<Launch> {
         scope: failure.scope,
         awaits: Awaits::FailedSetup,
     })
+}
+
+/// The start a hand-over set aside as the failed launch of `space` as the
+/// space left this machine, which each later package of the space carries
+/// as the first did.
+pub fn left_launch(db: &rusqlite::Connection, space: &SpaceId) -> Result<Option<QueuedStart>> {
+    let mut statement = db.prepare("SELECT * FROM failed_launches WHERE space_id=?1")?;
+    let rows = statement.query_map([space], failed_start)?;
+    for row in rows {
+        let (failure, start) = row?;
+        if failure.error == LEFT {
+            return Ok(Some(start));
+        }
+    }
+    Ok(None)
+}
+
+/// What the failed launch `row` records, with the start it plans.
+fn failed_start(row: &rusqlite::Row<'_>) -> rusqlite::Result<(StoredFailure, QueuedStart)> {
+    let failure = row.get::<_, Json<FailureRecord>>("record")?.into_inner();
+    let planned = Planned {
+        fields: failure.planned(),
+        plan: row.get::<_, Json<FailedPlan>>("plan")?.into_inner(),
+        narrowing: (row.get::<_, Option<Json<FailedNarrowing>>>("narrowing")?)
+            .map(Json::into_inner)
+            .unwrap_or_default(),
+        issue_labels: (row.get::<_, Option<Json<FailedIssueLabels>>>("issue_labels")?)
+            .map(Json::into_inner)
+            .unwrap_or_default(),
+        source: (row.get::<_, Option<Json<FailedSource>>>("source")?).map(Json::into_inner),
+    };
+    let start = planned.start().map_err(|error| {
+        let index = row.as_ref().column_index("plan").unwrap_or_default();
+        rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, error.into())
+    })?;
+    Ok((failure, start))
 }
 
 impl Agents {

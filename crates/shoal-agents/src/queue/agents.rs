@@ -53,11 +53,15 @@ impl Agents {
 
     /// The start of the launch waiting to start the agent of the space `id`,
     /// when another machine could queue it as it is, as
-    /// [`carried_launches`](super::store::carried_launches) reads them.
+    /// [`carried_launches`](super::store::carried_launches) reads them, or
+    /// else of the one a hand-over of the space set aside.
     pub async fn carried_launch(&self, id: &SpaceId) -> Result<Option<QueuedStart>> {
         let id = id.clone();
-        let read =
-            move |db: &rusqlite::Connection| Ok(super::store::carried_launches(db)?.remove(&id));
+        let read = move |db: &rusqlite::Connection| {
+            let waiting = super::store::carried_launches(db)?.remove(&id);
+            let left = super::failures::left_launch(db, &id)?;
+            Ok(waiting.or(left.filter(super::store::carries_elsewhere)))
+        };
         self.store.read(read).await
     }
 

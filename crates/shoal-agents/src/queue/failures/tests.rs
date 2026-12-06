@@ -44,3 +44,33 @@ fn a_waiting_launch_that_never_starts_leaves_the_queue_as_failed() {
     assert_eq!(failed.map(|failed| failed.space), Some(Some(chat)));
     assert_eq!(state(&db, "a"), None);
 }
+
+/// A launch set aside as its space leaves this machine leaves the queue
+/// and stays what each later package of the space carries, unlike a launch
+/// that failed.
+#[test]
+fn a_launch_set_aside_as_its_space_leaves_stays_carried() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let chat = waiting_in_chat(&db);
+    let carried = crate::queue::store::carried_launches(&db)
+        .unwrap()
+        .remove(&chat);
+    assert!(carried.is_some());
+
+    let _wakes = set_waiting_aside(&db, &chat).unwrap();
+
+    assert_eq!(state(&db, "a"), None);
+    assert_eq!(left_launch(&db, &chat).unwrap(), carried);
+}
+
+#[test]
+fn a_launch_that_failed_is_no_launch_a_package_carries() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let chat = waiting_in_chat(&db);
+
+    let (_, _wakes) = end_waiting(&db, &"a".into(), "never").unwrap();
+
+    assert_eq!(left_launch(&db, &chat).unwrap(), None);
+}
