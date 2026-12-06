@@ -171,6 +171,14 @@ pub(crate) fn take_for_workspace(tx: &Write<'_>, id: &SpaceId) -> Result<SpaceNu
     Ok(number)
 }
 
+/// Give the job workspace `id`, whose worktree and workspace record are
+/// gone, back to its task as the space it waited in.
+pub(crate) fn return_to_task(tx: &Write<'_>, id: &SpaceId, task: SpaceTask) -> Result<()> {
+    set_task(tx, id, task)?;
+    crate::spaces::record::update(tx, id, |stored| stored.hidden = true)?;
+    Ok(())
+}
+
 /// Record a space for `task` in `repository`, named `name`, numbered as any
 /// space is, below the system space as the machine's own work.
 fn record(

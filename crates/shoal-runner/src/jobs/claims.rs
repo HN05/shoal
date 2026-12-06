@@ -123,8 +123,10 @@ impl Runner {
             runner: &settings.runner,
         };
         let started = self.start_claimed(daemon, claim).await;
-        if !matches!(started, Ok(Claim::Started)) {
-            discard_job_workspace(daemon, &workspace.id).await;
+        match &started {
+            Ok(Claim::Started) => {}
+            Ok(Claim::PermitsBusy | Claim::Suspended) => give_way(daemon, &workspace.id).await,
+            _ => discard_job_workspace(daemon, &workspace.id).await,
         }
         started
     }
@@ -363,6 +365,17 @@ impl Runner {
                 super::queue::pass_over(&*records, tx, (&repository, &handle), space.as_ref())
             })
             .await
+    }
+}
+
+/// Give the job workspace `id`, whose claim gave way before the job started,
+/// back to the job as the space it waits in again. Should that fail, the
+/// workspace goes with its space and entry, and the next poll queues the job
+/// anew.
+async fn give_way(daemon: &dyn Daemon, id: &SpaceId) {
+    if let Err(error) = daemon.workspaces().return_job_workspace(id).await {
+        log!("runner: the claimed job's workspace could not wait again: {error:#}");
+        discard_job_workspace(daemon, id).await;
     }
 }
 

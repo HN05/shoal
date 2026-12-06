@@ -1,7 +1,7 @@
 //! The worktree's part of a removal: checking its Git state, stopping and
 //! running what runs there, and deleting the worktree once a checkpoint
 //! keeps its work, or forgetting one that was deleted.
-use super::super::{Removal, STOPPED_REMOVAL, Stage};
+use super::super::{ConvertedTo, Removal, STOPPED_REMOVAL, Stage};
 use super::candidacy::Baseline;
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -626,7 +626,9 @@ impl Spaces {
             return Ok(None);
         }
         let carried_on = match removal {
-            Removal::Converted { chat } => Some(&chat.execution),
+            Removal::Converted {
+                to: ConvertedTo::Chat(chat),
+            } => Some(&chat.execution),
             _ => None,
         };
         self.save_removal_record(daemon, workspace, removal.cause(), carried_on)

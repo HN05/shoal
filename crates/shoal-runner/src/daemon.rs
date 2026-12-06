@@ -286,6 +286,11 @@ pub trait Workspaces: Send + Sync {
     /// it.
     fn remove_job_workspace<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
+    /// Remove the worktree of the job workspace `id`, whose claim gave way
+    /// before the job started, and give the space back to the job as the
+    /// task space it waits in; its claim goes, and its entry stays.
+    fn return_job_workspace<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
+
     /// Record a workspace of `repository` at `commit` in the job's space
     /// `space`, before it is checked out. `directory` names its directory,
     /// and `reference` fetches the commit when it is missing. The workspace

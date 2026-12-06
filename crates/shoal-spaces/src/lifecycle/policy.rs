@@ -164,11 +164,19 @@ pub enum Removal<'a> {
         handovers: HandoverHold,
     },
     /// The worktree goes once a checkpoint keeps its unsaved files. Its
-    /// branch, its record under the chat's kind and the spaces below it
-    /// stay. The user's holds refuse it.
-    Converted {
-        chat: &'a crate::conversions::pending::ConvertedChat,
-    },
+    /// branch, its record under the kind it becomes and the spaces below
+    /// it stay. The user's holds refuse it.
+    Converted { to: ConvertedTo<'a> },
+}
+
+/// What a workspace becomes once a conversion removed its worktree.
+#[derive(Clone, Copy)]
+pub enum ConvertedTo<'a> {
+    /// A chat, whose agent restarts in the repository's checkout.
+    Chat(&'a crate::conversions::pending::ConvertedChat),
+    /// The task space its task waits in again, as a CI job's whose claim
+    /// gave way before the job started.
+    Task(crate::model::SpaceTask),
 }
 
 impl<'a> Removal<'a> {
@@ -358,11 +366,13 @@ impl<'a> Removal<'a> {
     }
 
     /// Whether it runs within a hold of the conversions' hand-overs: a
-    /// conversion and a repository's removal take them first, and the
-    /// removals of the spaces they take run within.
+    /// conversion to a chat and a repository's removal take them first, and
+    /// the removals of the spaces they take run within.
     pub(super) fn handover_hold(self) -> HandoverHold {
         match self {
-            Removal::Converted { .. }
+            Removal::Converted {
+                to: ConvertedTo::Chat(_),
+            }
             | Removal::Manual {
                 for_repository: true,
                 ..

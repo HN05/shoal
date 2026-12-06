@@ -1371,9 +1371,19 @@ module spaces {
     st' = setJob(m, j, true, JobWorkspace),
   }
 
-  // The claim does not start the job, as its checkout fails or its permit
-  // pool is full: the workspace goes with its space and entry, and the job
-  // is passed over or queued again by the next poll.
+  // The claim gives way before the job runs, as its permit pool is full or
+  // the system shuts down: the worktree goes and the space waits again as
+  // the job's task space (`return_job_workspace`). One whose entry went
+  // meanwhile goes too.
+  action claimGivesWay(m: str, j: str): bool = all {
+    st.jobSpace.get(m).get(j) == JobWorkspace,
+    not(st.jobRuns.get(m).get(j)),
+    val entry = st.jobEntry.get(m).get(j)
+    st' = setJob(m, j, entry, if (entry) JobTask else NoJobSpace),
+  }
+
+  // The claim fails, as its checkout does: the workspace goes with its
+  // space and entry, and the job is passed over.
   action claimFails(m: str, j: str): bool = all {
     st.jobSpace.get(m).get(j) == JobWorkspace,
     not(st.jobRuns.get(m).get(j)),
@@ -1484,6 +1494,7 @@ module spaces {
       jobLeavesUnclaimed(m, j),
       jobsForgotten(m),
       jobClaimed(m, j),
+      claimGivesWay(m, j),
       claimFails(m, j),
       jobLaunches(m, j),
       jobEnds(m, j),
@@ -1606,10 +1617,14 @@ module spaces {
       .then(taskSpaceGoes("m1"))
       .expect(st.taskSpaces.get("m1") == 1 and st.seedBuild.get("m1").get("r1")
         and not(mayRemoveTaskSpace("m1")))
-  // A job keeps its space from queue to end, and its end frees the space.
+  // A job keeps its space from queue to end, through a claim that gives
+  // way and waits again, and its end frees the space.
   run aJobKeepsItsSpaceFromQueueToEndTest =
     init
       .then(jobQueues("m1", "j1"))
+      .then(jobClaimed("m1", "j1"))
+      .then(claimGivesWay("m1", "j1"))
+      .expect(st.jobSpace.get("m1").get("j1") == JobTask and st.jobEntry.get("m1").get("j1"))
       .then(jobClaimed("m1", "j1"))
       .then(jobLaunches("m1", "j1"))
       .expect(st.jobSpace.get("m1").get("j1") == JobWorkspace
@@ -1628,6 +1643,15 @@ module spaces {
       .then(daemonCrashes("m1"))
       .expect(st.jobSpace.get("m1").get("j1") == JobTask
         and st.jobSpace.get("m1").get("j2") == JobWorkspace and invariants)
+  // A claim that gives way after the repository's jobs were forgotten
+  // leaves no space behind.
+  run aClaimThatGivesWayWithoutItsEntryFreesItsSpaceTest =
+    init
+      .then(jobQueues("m1", "j1"))
+      .then(jobClaimed("m1", "j1"))
+      .then(jobsForgotten("m1"))
+      .then(claimGivesWay("m1", "j1"))
+      .expect(st.jobSpace.get("m1").get("j1") == NoJobSpace and invariants)
   // A restart forgets a queued seed build and frees its task space.
   run aRestartFreesTaskSpacesTest =
     init

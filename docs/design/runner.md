@@ -226,9 +226,11 @@ runs, and its end removes the space. A job that leaves the queue unclaimed,
 as another runner took it, its run was cancelled or superseded, or it was
 passed over, has its space removed at once, which frees its number.
 
-A claim that does not start its job, and one the daemon's crash cut off,
-ends as any claim does, its space and entry with it, and the next poll
-queues the job again in a new space.
+A claim can give way before the job runs: its repository's permit pool is
+full, or the system shuts down. The claim then removes the worktree it
+checked out and gives the space back to the job, which waits again under its
+number. A claim the daemon's crash cut off ends as any claim does, its space
+and entry with it, and the next poll queues the job again in a new space.
 
 ### A job runs in a disposable workspace
 

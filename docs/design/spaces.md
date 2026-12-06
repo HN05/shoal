@@ -84,7 +84,9 @@ serves a request. Cleanup keeps a task space, since only its task's end
 removes it.
 
 A CI job's claim takes its task space for the job's workspace, which keeps
-the space's ID, number and name.
+the space's ID, number and name. A claim that gives way before the job runs
+removes the worktree and gives the space back to the job as its task space,
+as a [conversion](#conversion) keeps a space whose worktree goes.
 
 A task space owns nothing the task works in. A seed build's space never owns
 the seed worktree or its snapshot, so removing it leaves both.

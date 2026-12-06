@@ -537,7 +537,7 @@ impl Spaces {
 
     /// Keeps a chat's removal record first, since a workspace's went with
     /// its checkpoint; a disposable space keeps none. A conversion replaces
-    /// the record with the chat's.
+    /// the record with the one of the kind it becomes.
     async fn end_space_record(
         &self,
         daemon: &dyn Daemon,
@@ -546,8 +546,8 @@ impl Spaces {
         cause: EventCause,
     ) -> Result<()> {
         let id = &space.id;
-        if let Removal::Converted { chat } = removal {
-            let follow_ups = self.commit_conversion(id, chat).await?;
+        if let Removal::Converted { to } = removal {
+            let follow_ups = self.commit_conversion(id, to).await?;
             return self.follow_up(daemon, follow_ups).await;
         }
         if space.worktree().is_none() && !space.disposable {

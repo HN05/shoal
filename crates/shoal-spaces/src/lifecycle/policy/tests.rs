@@ -577,7 +577,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         (
             "converted",
             Removal::Converted {
-                chat: &samples.chat,
+                to: ConvertedTo::Chat(&samples.chat),
             },
             Decisions {
                 cause: EventCause::Manual,
@@ -600,6 +600,34 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 child_cause: EventCause::Parent,
                 handovers: HandoverHold::Held,
                 child_handovers: HandoverHold::Held,
+            },
+        ),
+        (
+            "converted to its task",
+            Removal::Converted {
+                to: ConvertedTo::Task(crate::model::SpaceTask::CiJob),
+            },
+            Decisions {
+                cause: EventCause::Manual,
+                ends_space: false,
+                converts: true,
+                unattended: false,
+                waits_for_grace: false,
+                refuses_holds: true,
+                skips_stalled: false,
+                discards_archived_files: true,
+                announces_children: false,
+                inspection: InspectionPolicy::GitOnly,
+                stop_policy: StopPolicy::ForRemoval,
+                keeps_agents_place: true,
+                worktree_ties: WorktreeTies::All,
+                refuses_unsaved_files: false,
+                refuses_unpushed_commits: false,
+                moved: false,
+                elsewhere: None,
+                child_cause: EventCause::Parent,
+                handovers: HandoverHold::Free,
+                child_handovers: HandoverHold::Free,
             },
         ),
     ]

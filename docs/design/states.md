@@ -26,7 +26,7 @@ operation.
 A [task space](spaces.md#task-spaces) has presence alone. It exists while
 its task waits or runs, and goes at the task's end, or at the next start
 unless a waiting CI job's entry names it. A CI job's claim moves its space
-to a workspace's regions.
+to a workspace's regions, and a claim that gives way moves it back.
 
 Retention is derived from the other regions and the claims on the space, such
 as holds and waiting threads. No event moves it.

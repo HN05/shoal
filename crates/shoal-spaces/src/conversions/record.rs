@@ -163,6 +163,25 @@ pub fn replace_workspace(
     Ok(FollowUps::call(FollowUp::PassOnReleased(released)).and(reads_ended))
 }
 
+/// The CI job's workspace `id` waits again as the space of its `task`, whose
+/// claim gave way before the job started. What only a workspace has goes
+/// with its row, the job's claim included.
+pub fn return_to_task(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    id: &SpaceId,
+    task: crate::model::SpaceTask,
+) -> Result<FollowUps> {
+    tokens::clear(tx, id)?;
+    drop_worktree_requests(tx, id)?;
+    let released = release_decided_by(tx, id)?;
+    records.executions().forget_executions(tx, id)?;
+    forget_completion(tx, id)?;
+    let reads_ended = forget_worktree(tx, id)?;
+    crate::tasks::return_to_task(tx, id, task)?;
+    Ok(FollowUps::call(FollowUp::PassOnReleased(released)).and(reads_ended))
+}
+
 /// The space keeps no worktree, and what built on it builds on its base.
 /// Returns what tells the spaces that read it.
 fn forget_worktree(tx: &Write<'_>, id: &SpaceId) -> Result<FollowUps> {

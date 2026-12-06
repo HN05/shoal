@@ -113,7 +113,7 @@ async fn a_waiting_job_s_space_is_named_for_it_and_hidden_below_the_system_space
 }
 
 #[tokio::test]
-async fn a_claim_takes_a_job_s_space_with_its_number() {
+async fn a_claim_takes_a_job_s_space_with_its_number_and_gives_it_back() {
     let manager = Fixture::new().await;
     let repo = manager.repository("repo").await;
     let id = job_space(&manager, &repo.id, "rust").await;
@@ -128,6 +128,16 @@ async fn a_claim_takes_a_job_s_space_with_its_number() {
     assert_eq!(number, waiting.number);
     let claimed = manager.spaces.space_with_task(&selector).await.unwrap();
     assert_eq!((claimed.task(), claimed.hidden), (None, false));
+
+    let returned = id.clone();
+    (manager.spaces.store)
+        .write(move |tx| super::return_to_task(tx, &returned, SpaceTask::CiJob))
+        .await
+        .unwrap();
+    let again = manager.spaces.space_with_task(&selector).await.unwrap();
+    assert_eq!(again.task(), Some(SpaceTask::CiJob));
+    assert!(again.hidden);
+    assert_eq!(again.number, waiting.number);
 }
 
 #[tokio::test]

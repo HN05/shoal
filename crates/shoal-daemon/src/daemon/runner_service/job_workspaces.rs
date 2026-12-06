@@ -38,6 +38,10 @@ impl Workspaces for Manager {
         })
     }
 
+    fn return_job_workspace<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.spaces.return_job_workspace(self, id))
+    }
+
     fn record_job_workspace<'a>(
         &'a self,
         space: &'a SpaceId,
