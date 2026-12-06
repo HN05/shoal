@@ -181,6 +181,9 @@ impl Agents {
             return Ok(());
         }
         let _gate = self.claim_admission().await?;
+        // First, and while admission is held too: a paused command may hold
+        // what running work waits for.
+        self.end_long_pauses();
         self.expire_starting_entries(daemon).await?;
         self.return_failed_starts().await?;
         self.adopt_orphaned_restores().await?;
@@ -215,7 +218,6 @@ impl Agents {
         self.fail_unadmittable(daemon, &admission.unadmittable)
             .await?;
         self.record_held_back(&admission);
-        self.end_long_pauses();
         self.give_memory_back(&admission.displaced);
         if admission.admitted.is_empty() {
             return Ok(false);
