@@ -151,7 +151,9 @@ memory actually free. Running work outside it gives its memory back.
 Only a higher priority or tier takes memory from running work. Running work
 of a band goes before waiting work of the same band, so work of equal rank
 never takes memory from each other, and displacement cannot repeat back and
-forth. A seed build, which goes ahead of every priority, takes memory from
+forth. A schedule may put waiting work of a lower tier first. A claim
+that does not fit then takes back memory that running work below its own band
+kept for an earlier claim, where that lets it fit. A seed build, which goes ahead of every priority, takes memory from
 every band.
 
 The budget holds whatever lets a start through an idle machine or the stagger,

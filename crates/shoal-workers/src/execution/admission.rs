@@ -194,6 +194,7 @@ impl Admission {
         }
         Pausing {
             paused,
+            using: self.0.using.clone(),
             swapped: self.0.swapped.clone(),
             reclaims: self.0.reclaims.clone(),
             stopped: self.0.stopped.clone(),
@@ -259,6 +260,7 @@ pub(super) fn stop_reason(
 /// resume it.
 pub(super) struct Pausing {
     paused: watch::Receiver<Option<String>>,
+    using: watch::Sender<u64>,
     swapped: watch::Sender<u64>,
     reclaims: watch::Sender<(u64, u64)>,
     stopped: watch::Sender<Option<String>>,
@@ -299,8 +301,11 @@ impl Pausing {
     }
 
     /// Report that a pause pushed the command's memory to swap, leaving it
-    /// `memory` bytes in RAM and `swapped` in swap.
+    /// `memory` bytes in RAM and `swapped` in swap. The readings change
+    /// first, so no usage report after the reclaim's carries older ones.
     pub(super) fn reclaimed(&self, memory: u64, swapped: u64) {
+        self.using.send_replace(memory);
+        self.swapped.send_replace(swapped);
         self.reclaims.send_replace((memory, swapped));
     }
 }

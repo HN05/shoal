@@ -77,3 +77,24 @@ fn a_run_that_fails_after_a_pause_counts_as_stopped() {
         Some("memory")
     );
 }
+
+#[test]
+fn a_reclaim_updates_the_readings_before_it_reports_its_end() {
+    let (using, using_now) = watch::channel(6 << 30);
+    let (swapped, swapped_now) = watch::channel(0);
+    let (reclaims, reclaimed) = watch::channel((0, 0));
+    let pausing = Pausing {
+        paused: watch::channel(None).1,
+        using,
+        swapped,
+        reclaims,
+        stopped: watch::channel(None).0,
+        stops: false,
+    };
+    pausing.reclaimed(1 << 30, 5 << 30);
+    // A usage report the holder sends from now on carries the reclaim's
+    // readings.
+    assert_eq!(*using_now.borrow(), 1 << 30);
+    assert_eq!(*swapped_now.borrow(), 5 << 30);
+    assert_eq!(*reclaimed.borrow(), (1 << 30, 5 << 30));
+}

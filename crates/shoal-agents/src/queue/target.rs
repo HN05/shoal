@@ -36,6 +36,8 @@ pub struct Budget {
     overrun: i128,
     /// The givers not yet placed, the next first.
     givers: std::collections::VecDeque<Giver>,
+    /// The givers that keep their memory so far, in the order placed.
+    placed: Vec<Giver>,
     displaced: Vec<Giver>,
 }
 
@@ -52,24 +54,51 @@ impl Budget {
             left: i128::from(free) + held - i128::from(deficit),
             overrun: i128::from(deficit),
             givers: givers.into(),
+            placed: Vec::new(),
             displaced: Vec::new(),
         }
     }
 
     /// Take `cost` for a waiting entry of `band`, after the givers of its
     /// band and above, which work of its band never takes memory from. As
-    /// admission, it needs more than `cost` left. Fails with what is left
-    /// when it does not fit, so lower-ranked work may take that.
+    /// admission, it needs more than `cost` left. A schedule may put a
+    /// lower band first, so a claim takes back what givers below its band
+    /// kept, where that lets it fit. Fails with what is left when it does
+    /// not fit, so lower-ranked work may take that.
     pub fn claim(&mut self, band: Band, cost: u64) -> Result<(), u64> {
         self.place_givers(|giver| giver.band >= band);
         let cost = i128::from(cost);
-        match cost < self.left {
-            true => {
-                self.left -= cost;
-                Ok(())
-            }
-            false => Err(self.left()),
+        if cost >= self.left && !self.take_back(band, cost) {
+            return Err(self.left());
         }
+        self.left -= cost;
+        Ok(())
+    }
+
+    /// Have the placed givers below `band` fall out, those of the lowest
+    /// band and least loss first, until more than `cost` is left, where
+    /// all of them together leave that much; returns whether they do.
+    fn take_back(&mut self, band: Band, cost: i128) -> bool {
+        let below = (self.placed.iter())
+            .filter(|giver| giver.band < band)
+            .map(|giver| i128::from(giver.cost))
+            .sum::<i128>();
+        if self.left + below <= cost {
+            return false;
+        }
+        while self.left <= cost {
+            let next = (self.placed.iter().enumerate().rev())
+                .filter(|(_, giver)| giver.band < band)
+                .min_by_key(|(_, giver)| giver.band)
+                .map(|(at, _)| at);
+            let Some(at) = next else {
+                return false;
+            };
+            let giver = self.placed.remove(at);
+            self.left += i128::from(giver.cost);
+            self.displaced.push(giver);
+        }
+        true
     }
 
     /// Take all that is left for a waiting entry of `band`, as the first
@@ -102,7 +131,10 @@ impl Budget {
             }
             let cost = i128::from(giver.cost);
             match cost <= self.left + self.overrun {
-                true => self.left -= cost,
+                true => {
+                    self.left -= cost;
+                    self.placed.push(giver);
+                }
                 false => self.displaced.push(giver),
             }
         }

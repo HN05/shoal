@@ -76,6 +76,17 @@ fn of_one_band_the_giver_that_loses_least_goes_first() {
 }
 
 #[test]
+fn a_higher_band_takes_back_what_a_lower_claim_left_placed() {
+    // A schedule put the new launch first; it placed the started build.
+    let started = band(Priority::NORMAL, Tier::Started);
+    let new = band(Priority::NORMAL, Tier::New);
+    let mut budget = Budget::new((GIB, 0), vec![run("build", started, 4 * GIB)]);
+    assert_eq!(budget.claim(new, 6 * GIB), Err(GIB));
+    assert_eq!(budget.claim(finishing(), 4 * GIB), Ok(()));
+    assert_eq!(displaced(budget), [Giving::Run("build".into())]);
+}
+
+#[test]
 fn reservations_past_what_is_free_count_against_the_givers() {
     // 9 GiB of the command's 10 GiB is yet to use, 8 GiB more than is free.
     let mut budget = Budget::new((0, 8 * GIB), vec![run("build", finishing(), 10 * GIB)]);
