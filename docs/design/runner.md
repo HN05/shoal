@@ -218,7 +218,9 @@ start: when it pauses, goes away or announces a sleep or a shutdown, or when
 its admission or `runner.permit` pool still holds the job once 15 seconds have
 passed. It takes the job out of its own queue first, so neither machine starts
 it while the pool hands it on. The job returns to the pool with its space and
-number. Once admission starts it, the job stays on that machine.
+number. The machine claims it again only after 30 seconds, so the machine
+ranked next has its turn. Once admission starts it, the job stays on that
+machine.
 
 CI stays pull-based, so a slow or absent hub never holds a job up. A machine
 in no hub, or whose hub does not answer a report within a few seconds, queues

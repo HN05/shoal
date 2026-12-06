@@ -5,8 +5,8 @@ use shoal_schedule::{placement::snapshot::Capacity, priority::Priority};
 use tokio::time::Instant;
 
 use super::{
-    Claims, GIVE_BACK_AFTER, RecordJob, Settle, SettleJob, claims, has_room, next_claim,
-    record_job, replayed_by, settle, settle_job,
+    Claims, GIVE_BACK_AFTER, RECLAIM_AFTER, RecordJob, Settle, SettleJob, claims, has_room,
+    next_claim, reclaims, record_job, replayed_by, settle, settle_job,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -256,4 +256,11 @@ fn a_granted_job_is_queued_only_where_it_stands_nowhere_here() {
     assert_eq!(record_job(ClaimedJob::Gone), RecordJob::Queue);
     assert_eq!(record_job(ClaimedJob::Waiting), RecordJob::Confirm);
     assert_eq!(record_job(ClaimedJob::Started), RecordJob::Confirm);
+}
+
+#[test]
+fn a_machine_leaves_a_job_it_gave_back_to_the_next_ranked_machine_first() {
+    let given_back = Instant::now();
+    assert!(!reclaims(given_back, given_back + GIVE_BACK_AFTER));
+    assert!(reclaims(given_back, given_back + RECLAIM_AFTER));
 }

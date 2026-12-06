@@ -110,6 +110,17 @@ pub(super) fn record_job(job: ClaimedJob) -> RecordJob {
     }
 }
 
+/// How long a machine that gave a CI job back leaves it to the others before
+/// it claims it again: its own wait and the claim step of the machine
+/// ranked next, so that one has its turn.
+pub(super) const RECLAIM_AFTER: Duration = Duration::from_secs(30);
+
+/// Whether a machine that gave a CI job back at `given_back` may claim it
+/// again at `now`.
+pub(super) fn reclaims(given_back: Instant, now: Instant) -> bool {
+    now.duration_since(given_back) >= RECLAIM_AFTER
+}
+
 /// How long a CI job a machine claimed waits there before it goes back to
 /// the pool: the delay a claim takes for each machine ranked ahead.
 pub(super) const GIVE_BACK_AFTER: Duration = Duration::from_secs(15);
