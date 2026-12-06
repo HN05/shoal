@@ -123,6 +123,47 @@ async fn a_scope_reaches_jobs_and_launches_through_their_spaces() {
     );
 }
 
+/// A scope reaches a CI job waiting in the hub's pool through the spaces
+/// its run is for, as it reaches the job's entry here.
+#[tokio::test]
+async fn a_scope_reaches_a_pooled_job_only_through_its_runs_spaces() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let worker = (manager.create_workspace(&repo.id, "worker".into(), None, None, None))
+        .await
+        .unwrap();
+    let child = workspace_below(&manager, &repo, "child", &worker.id, None).await;
+    let other = (manager.create_workspace(&repo.id, "other".into(), None, None, None))
+        .await
+        .unwrap();
+    let job = serde_json::from_value(json!({
+        "job": { "handle": "h1", "id": 1, "run": 2, "name": "rust", "labels": ["shoal"] },
+        "run": {
+            "url": "https://forge.example/team/repo/actions/runs/2",
+            "commit": "abc",
+            "trigger": "other",
+        },
+        "space_ids": [&child.id],
+    }))
+    .unwrap();
+    let reaches = |space: SpaceId| {
+        let (manager, job) = (&manager, &job);
+        async move {
+            (manager.coordination)
+                .ensure_job_reached(&**manager, &caller(&space), job)
+                .await
+        }
+    };
+    reaches(worker.id.clone()).await.unwrap();
+    let refused = reaches(other.id.clone()).await.unwrap_err().to_string();
+    assert!(refused.contains("outside"), "{refused}");
+}
+
 /// A scoped stop of every space takes the spaces its scope reaches but its
 /// own.
 #[tokio::test]

@@ -3,7 +3,7 @@
 //! it out again when the machine gives it back, as
 //! `docs/design/runner.md#the-hub-pools-the-jobs` says.
 use anyhow::{Context as _, Result};
-use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     hub::pool::PooledTask,
     model::{QueuedJob, Repository},
@@ -55,14 +55,14 @@ impl Runner {
         Ok(!passed)
     }
 
-    /// Queue the job of `task`, which this machine claimed from the pool,
-    /// in the task's space under its number, linked to the spaces here its
-    /// run is for, unless an earlier run here queued it. Returns its entry.
-    pub async fn queue_claimed_job(
+    /// The job of `task`, which waits in the hub's pool, as this machine
+    /// queues it: its repository here, and the job linked to the spaces here
+    /// its run is for.
+    pub async fn pooled_job_here(
         &self,
         daemon: &dyn Daemon,
         task: &PooledTask,
-    ) -> Result<QueueEntryId> {
+    ) -> Result<(RepositoryId, QueuedJob)> {
         let mut job = task.job().context("the pooled task is a CI job")?.clone();
         let origin = (task.request.origin.as_deref())
             .context("a pooled job names its repository's origin")?;
@@ -70,8 +70,20 @@ impl Runner {
             .context("this machine registers no repository of the job's origin")?;
         let present = daemon.spaces().present_spaces().await?;
         self.relink_job(&present, &repository.id, &mut job).await;
+        Ok((repository.id, job))
+    }
+
+    /// Queue the job of `task`, which this machine claimed from the pool,
+    /// in the task's space under its number, as [`Self::pooled_job_here`]
+    /// links it, unless an earlier run here queued it. Returns its entry.
+    pub async fn queue_claimed_job(
+        &self,
+        daemon: &dyn Daemon,
+        task: &PooledTask,
+    ) -> Result<QueueEntryId> {
+        let (id, job) = self.pooled_job_here(daemon, task).await?;
         let records = self.records.clone();
-        let (id, space, number) = (repository.id, task.space.clone(), task.number);
+        let (space, number) = (task.space.clone(), task.number);
         let name = task.name.clone();
         let entry = self
             .store

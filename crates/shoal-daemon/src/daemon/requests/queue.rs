@@ -297,13 +297,22 @@ impl Scoped for QueueMethod {
                 .await?;
                 None
             }
-            // A start beyond the limits takes the permission to give one;
-            // the pooled job's entry is checked once it is queued here.
+            // A start beyond the limits takes the permission to give one
+            // in the job's repository, and its scope must reach the job as
+            // it would reach the job's entry here, before the claim.
             QueueMethod::StartPooled { space } => {
+                let task = manager.hub.pooled_job(manager, space).await?;
+                let (repository, job) = manager.runner.pooled_job_here(manager, &task).await?;
+                (manager.coordination)
+                    .ensure_job_reached(manager, caller, &job)
+                    .await?;
                 let start = format!("start the pooled job of space {space} now");
-                (manager
-                    .coordination
-                    .authorize_beyond_limits(manager, caller, start, None))
+                (manager.coordination.authorize_beyond_limits(
+                    manager,
+                    caller,
+                    start,
+                    Some(repository),
+                ))
                 .await?;
                 None
             }

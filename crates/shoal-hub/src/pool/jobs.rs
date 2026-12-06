@@ -65,6 +65,19 @@ impl Hub {
         super::delivered(self.through_hub(call).await?)
     }
 
+    /// The task of the CI job of `space`, which waits in the hub's pool.
+    pub async fn pooled_job(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<PooledTask> {
+        let pooled = self.pool_entries(daemon).await?;
+        let entry = (pooled.into_iter())
+            .find(|entry| &entry.task.space == space)
+            .with_context(|| format!("space {space} no longer waits in the hub's pool"))?;
+        anyhow::ensure!(
+            entry.task.job().is_some(),
+            "space {space} waits in the hub's pool for a start, which a machine claims once its queue has room"
+        );
+        Ok(entry.task)
+    }
+
     /// Claim the CI job of `space`, which waits in the hub's pool, for this
     /// machine now, as `shoal queue start` asks, and queue it here,
     /// returning its entry.
@@ -74,14 +87,7 @@ impl Hub {
         space: &SpaceId,
     ) -> Result<QueueEntryId> {
         let _turn = self.pool_turn.lock().await;
-        let pooled = self.pool_entries(daemon).await?;
-        let entry = (pooled.iter())
-            .find(|entry| &entry.task.space == space)
-            .with_context(|| format!("space {space} no longer waits in the hub's pool"))?;
-        anyhow::ensure!(
-            entry.task.job().is_some(),
-            "space {space} waits in the hub's pool for a start, which a machine claims once its queue has room"
-        );
+        self.pooled_job(daemon, space).await?;
         let task = (self.claim_task(daemon, space).await?)
             .with_context(|| format!("another machine claimed space {space} meanwhile"))?;
         self.record_granted(daemon, &task).await?;

@@ -13,7 +13,7 @@ use super::{Caller, Requester, unreached};
 use crate::{
     config::permissions::PermissionKey,
     item_numbers::ItemNumber,
-    model::{QueueEntry, Repository, RunningAgent, Space},
+    model::{QueueEntry, QueuedJob, Repository, RunningAgent, Space},
     protocol::operations::WorkspaceStart,
     repository::Selector,
 };
@@ -413,6 +413,26 @@ impl Coordination {
         (reachable.into_iter())
             .find(|entry| entry.id == *id)
             .with_context(|| format!("queue entry {id} is outside this space's scope"))
+    }
+
+    /// Refuse the CI job `job`, which waits in the hub's pool, unless
+    /// `caller`'s scope reaches a space its run is for, as it reaches the
+    /// job's entry once queued here.
+    pub async fn ensure_job_reached(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        job: &QueuedJob,
+    ) -> Result<()> {
+        let Some(reached) = self.reached_spaces(daemon, caller).await? else {
+            return Ok(());
+        };
+        let name = &job.job.name;
+        ensure!(
+            job.space_ids.iter().any(|space| reached.contains(space)),
+            "the CI job {name} is outside this space's scope"
+        );
+        Ok(())
     }
 
     /// Refuse the queue entry `id` that `caller`'s `start` names unless it
