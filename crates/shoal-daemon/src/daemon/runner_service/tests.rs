@@ -651,6 +651,13 @@ async fn a_job_waits_while_its_permit_pool_is_full() {
     assert_eq!(waiting.len(), 1);
     assert_eq!(waiting[0].state, QueueState::Queued);
     assert!(manager.runner.claimed_jobs().await.unwrap().is_empty());
+    // The job waits in its own space again, under the number it had.
+    let space = waiting[0]
+        .space_id
+        .clone()
+        .expect("the job's entry names its space");
+    let selector = SpaceSelector::id(&space);
+    manager.spaces.space_with_task(&selector).await.unwrap();
     assert!(
         manager
             .spaces

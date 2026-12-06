@@ -175,7 +175,9 @@ pub fn return_to_task(
     tokens::clear(tx, id)?;
     drop_worktree_requests(tx, id)?;
     let released = release_decided_by(tx, id)?;
-    records.executions().forget_executions(tx, id)?;
+    // The job's entry names the space and waits in it again, so only the
+    // executions go: a job's workspace runs no agent.
+    records.executions().forget_command_executions(tx, id)?;
     forget_completion(tx, id)?;
     let reads_ended = forget_worktree(tx, id)?;
     crate::tasks::return_to_task(tx, id, task)?;
