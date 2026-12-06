@@ -225,6 +225,29 @@ fn built_in_modes_carry_the_work_rule_until_a_mode_leaves_it_out() {
 }
 
 #[test]
+fn a_repository_extends_each_built_in_mode_through_a_rule_of_its_name() {
+    let repo = repository();
+    let root = Place::Chat {
+        repo: None,
+        home: ChatHome::Root(std::path::Path::new("/home/me/shoal")),
+        delivery: Delivery::Pushed,
+    };
+    for (name, mode) in modes::built_in_modes() {
+        let place = match (mode.worktree, mode.repository) {
+            (Some(true), _) => worker(Delivery::Pushed),
+            (_, Some(false)) => root,
+            _ => chat(ChatHome::Checkout(&repo), Delivery::Pushed),
+        };
+        let added = format!("Only for {name}.");
+        let settings = settings(&format!("[rules.{name}]\ntext = '{added}'\n"));
+        let system = brief(&settings, &name.as_str().into(), place, None)
+            .unwrap()
+            .system;
+        assert!(system.ends_with(&added), "{name}: {system}");
+    }
+}
+
+#[test]
 fn a_chat_mode_without_the_chat_rule_still_gets_the_facts_and_space_rules() {
     let settings = settings(
         "[rules.triage]\ntext = 'Label it.'\n\

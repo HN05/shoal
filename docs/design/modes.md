@@ -110,7 +110,8 @@ user or repository may replace. Rules are named and shared, since several
 modes need the same guidance. Instructions say how to do one mode's job.
 
 The built-in modes list the `work` rule, one short sentence per practice of
-Shoal's workflow. General work habits belong in a repository's own
+Shoal's workflow. Each also lists a rule of its own name, empty where Shoal
+has no text for it, so a repository extends one mode without redefining it. General work habits belong in a repository's own
 instructions, not in Shoal's rules.
 
 Shoal writes no copy of its built-in texts into the config directory. A copy

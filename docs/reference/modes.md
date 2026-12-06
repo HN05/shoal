@@ -17,9 +17,13 @@ Shoal ships these modes:
 |---|---|---|---|---|---|
 | `worker` | workspace | `work`, `worker` | [implement the subject](../../crates/shoal-core/src/config/modes/worker.md) | unset | 60 |
 | `chat` | chat | `work`, `chat` | none | `true` | unset |
-| `plan` | chat | `work`, `chat` | [settle the issue's plan](../../crates/shoal-core/src/config/modes/plan.md) | `true` | unset |
-| `coordinate` | chat | `work`, `chat` | [carry out the issue through its sub-issues](../../crates/shoal-core/src/config/modes/coordinate.md) | unset | unset |
+| `plan` | chat | `work`, `chat`, `plan` | [settle the issue's plan](../../crates/shoal-core/src/config/modes/plan.md) | `true` | unset |
+| `coordinate` | chat | `work`, `chat`, `coordinate` | [carry out the issue through its sub-issues](../../crates/shoal-core/src/config/modes/coordinate.md) | unset | unset |
 | `orchestrate` | chat without a repository | `work`, `chat`, [`orchestrate`](../../crates/shoal-core/src/config/rules/orchestrate.md) | none | `true` | unset |
+
+Each built-in mode lists a rule of its own name last. A repository's
+`.shoal/rules/<mode>.md` thus adds to that mode alone, such as
+`.shoal/rules/plan.md` to `plan`, without redefining the mode.
 
 Shoal also ships these rules:
 
@@ -29,7 +33,7 @@ Shoal also ships these rules:
   as for any rule.
 - `review` holds the style of a [local review](#local-review-instructions).
 - `orchestrate` says what a master session does.
-- `worker` and `chat` have no text of their own.
+- `worker`, `chat`, `plan` and `coordinate` have no text of their own.
 
 ## The setup mode
 

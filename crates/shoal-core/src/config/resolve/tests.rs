@@ -98,7 +98,7 @@ fn a_mode_naming_an_undefined_rule_is_refused() {
         .resolve()
         .unwrap();
     assert!(settings.modes["plan"].worktree);
-    assert_eq!(settings.modes["plan"].rules, ["work", "chat"]);
+    assert_eq!(settings.modes["plan"].rules, ["work", "chat", "plan"]);
 }
 
 #[test]

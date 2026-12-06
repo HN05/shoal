@@ -64,14 +64,18 @@ pub struct RuleConfig {
     pub text: Option<String>,
 }
 
-/// The modes Shoal ships, each with the `work` rule before its own; the
-/// chats that wait for the user's input take the terminal, and only the
-/// worker is woken while it stays idle.
+/// The modes Shoal ships, each with the `work` rule first and a rule of its
+/// own name last, which a repository's `rules/<mode>.md` extends; the chats
+/// that wait for the user's input take the terminal, and only the worker is
+/// woken while it stays idle.
 pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
-    let mode = |worktree, rule: &str, instructions: &str| ModeConfig {
+    let mode = |name: &ModeName, worktree, shared: &[ModeName], instructions: &str| ModeConfig {
         worktree: Some(worktree),
         repository: None,
-        rules: vec![WORK_RULE.to_owned(), rule.to_owned()],
+        rules: std::iter::once(WORK_RULE)
+            .chain(shared.iter().chain([name]).map(ModeName::as_str))
+            .map(str::to_owned)
+            .collect(),
         instructions: Some(instructions.to_owned()),
         focus: None,
         idle_wake_minutes: None,
@@ -88,57 +92,79 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
         focus: Some(true),
         ..mode
     };
+    let chat = [ModeName::CHAT];
     BTreeMap::from([
         (
             ModeName::DEFAULT.into(),
             ModeConfig {
                 idle_wake_minutes: Some(WORKER_IDLE_WAKE_MINUTES),
-                ..mode(true, "worker", include_str!("modes/worker.md"))
+                ..mode(
+                    &ModeName::DEFAULT,
+                    true,
+                    &[],
+                    include_str!("modes/worker.md"),
+                )
             },
         ),
-        (ModeName::CHAT.into(), focused(mode(false, "chat", ""))),
+        (
+            ModeName::CHAT.into(),
+            focused(mode(&ModeName::CHAT, false, &[], "")),
+        ),
         (
             ModeName::PLAN.into(),
-            focused(mode(false, "chat", include_str!("modes/plan.md"))),
+            focused(mode(
+                &ModeName::PLAN,
+                false,
+                &chat,
+                include_str!("modes/plan.md"),
+            )),
         ),
         (
             ModeName::COORDINATE.into(),
-            mode(false, "chat", include_str!("modes/coordinate.md")),
+            mode(
+                &ModeName::COORDINATE,
+                false,
+                &chat,
+                include_str!("modes/coordinate.md"),
+            ),
         ),
         (
             ModeName::ORCHESTRATE.into(),
             ModeConfig {
                 repository: Some(false),
-                rules: vec![
-                    WORK_RULE.to_owned(),
-                    "chat".to_owned(),
-                    "orchestrate".to_owned(),
-                ],
-                ..focused(mode(false, "chat", ""))
+                ..focused(mode(&ModeName::ORCHESTRATE, false, &chat, ""))
             },
         ),
     ])
 }
 
-/// The rules Shoal ships; the `worker` and `chat` rules have no text of
-/// their own.
+/// The rules Shoal ships; the rules named after the modes that have no text
+/// of their own are empty, for a repository to extend.
 pub(crate) fn built_in_rules() -> BTreeMap<String, RuleConfig> {
     let rule = |text: &str| RuleConfig {
         text: Some(text.to_owned()),
     };
+    let empty = [
+        ModeName::DEFAULT,
+        ModeName::CHAT,
+        ModeName::PLAN,
+        ModeName::COORDINATE,
+    ]
+    .map(|name| (name.as_str().to_owned(), rule("")));
     BTreeMap::from([
         (WORK_RULE.to_owned(), rule(include_str!("rules/work.md"))),
-        ("worker".to_owned(), rule("")),
-        ("chat".to_owned(), rule("")),
         (
             REVIEW_RULE.to_owned(),
             rule(crate::config::templates::review_base()),
         ),
         (
-            "orchestrate".to_owned(),
+            ModeName::ORCHESTRATE.as_str().to_owned(),
             rule(include_str!("rules/orchestrate.md")),
         ),
     ])
+    .into_iter()
+    .chain(empty)
+    .collect()
 }
 
 /// The mode and rule names one layer writes, which name their files, and
