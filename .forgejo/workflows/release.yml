@@ -240,6 +240,9 @@ jobs:
           set -eu
           curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/checkout-release.sh" -o checkout-release.sh
           curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/scripts/release_metadata.py" -o release_metadata.py
+          # The Mac's runner keeps its job directory between jobs; an earlier
+          # release's checkout would refuse checkout-release.sh's remote.
+          rm -rf source
           sh checkout-release.sh
           # Build helpers follow the workflow commit when resuming an older tag.
           for helper in build-release.sh release-targets.txt sign-macos.sh archive-app.py \
