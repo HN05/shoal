@@ -18,8 +18,10 @@ use shoal_protocol::{
     threads::Thread,
 };
 use shoal_refs::CommitId;
+use shoal_store::Write;
 
 use super::{kept_text, records};
+use crate::edits::records::EditStep;
 use crate::{git, model::Workspace, state::WorkspaceState};
 
 /// Where a reference or edit went, and what became of its code.
@@ -152,54 +154,40 @@ impl Coordination {
         if workspace.state != WorkspaceState::Ready {
             return Ok(());
         }
-        let current = current_versions(&workspace.path, &references).await?;
-        let mut moved = false;
-        for code in &mut references {
-            let now = current.get(&code.latest().path).map(String::as_str);
-            match self.follow_one(&workspace.path, &mut **code, now).await {
-                Ok(followed) => moved |= followed,
-                Err(error) => {
-                    crate::log!("{:?} not followed: {error:#}", code.row())
-                }
-            }
-        }
-        if moved {
+        let steps = steps(&workspace.path, &references).await?;
+        if self.record_steps(&mut references, steps).await? {
             self.keep_versions_of_workspace(daemon, &workspace).await;
         }
         Ok(())
     }
 
-    /// Follow `code` into the worktree `root`, whose file at its path is
-    /// version `now` while it is there; whether it moved.
-    async fn follow_one(
+    /// Move each of `references` that `steps` names by its index to where
+    /// its step took it, unless another read moved it meanwhile, in one
+    /// write; whether any moved.
+    async fn record_steps(
         &self,
-        root: &Path,
-        code: &mut dyn Followed,
-        now: Option<&str>,
+        references: &mut [&mut dyn Followed],
+        steps: Vec<(usize, Step)>,
     ) -> Result<bool> {
-        match step(root, code, now).await? {
-            Some(step) => self.record_step(code, step).await,
-            None => Ok(false),
-        }
-    }
-
-    /// Move `code` to where `step` took it, unless another read moved it
-    /// meanwhile; whether it moved.
-    async fn record_step(&self, code: &mut dyn Followed, step: Step) -> Result<bool> {
-        let (row, from) = (code.row(), code.latest().clone());
-        let (latest, state) = (step.latest.clone(), step.state);
-        let recorded = (self.store)
-            .write(move |tx| match &row {
-                Row::Reference(id) => records::follow(tx, *id, &from, &latest, state),
-                Row::Edit { space, number } => {
-                    crate::edits::records::follow(tx, space, *number, &from, &latest, state)
-                }
+        let moves: Vec<Move> = (steps.iter())
+            .map(|(index, step)| Move {
+                row: references[*index].row(),
+                from: references[*index].latest().clone(),
+                latest: step.latest.clone(),
+                state: step.state,
             })
+            .collect();
+        let recorded = (self.store)
+            .write(move |tx| record_moves(tx, &moves))
             .await?;
-        if recorded {
-            code.moved(step.latest, step.state);
+        let mut moved = false;
+        for ((index, step), recorded) in steps.into_iter().zip(recorded) {
+            if recorded {
+                references[index].moved(step.latest, step.state);
+                moved = true;
+            }
         }
-        Ok(recorded)
+        Ok(moved)
     }
 
     /// Keep the versions the references in `workspace`'s worktree reach.
@@ -224,6 +212,64 @@ async fn current_versions(
     paths.dedup();
     let blobs = git::code_versions::hash(root, &paths).await?;
     Ok(paths.into_iter().map(str::to_owned).zip(blobs).collect())
+}
+
+/// Where following takes something: its record, from where it was last
+/// followed to where a step took it.
+struct Move {
+    row: Row,
+    from: CodeAt,
+    latest: CodeAt,
+    state: CodeState,
+}
+
+/// Record each of `moves`, unless another read moved its code meanwhile;
+/// whether each moved, in order.
+fn record_moves(tx: &Write<'_>, moves: &[Move]) -> Result<Vec<bool>> {
+    let mut recorded = vec![false; moves.len()];
+    let (mut edits, mut at) = (Vec::new(), Vec::new());
+    for (index, change) in moves.iter().enumerate() {
+        match &change.row {
+            Row::Reference(id) => {
+                recorded[index] =
+                    records::follow(tx, *id, &change.from, &change.latest, change.state)?;
+            }
+            Row::Edit { space, number } => {
+                at.push(index);
+                edits.push(EditStep {
+                    space: space.clone(),
+                    number: *number,
+                    from: change.from.clone(),
+                    latest: change.latest.clone(),
+                    state: change.state,
+                });
+            }
+        }
+    }
+    for (index, moved) in at
+        .into_iter()
+        .zip(crate::edits::records::follow(tx, &edits)?)
+    {
+        recorded[index] = moved;
+    }
+    Ok(recorded)
+}
+
+/// Where each of `references` went in the worktree `root`, by its index,
+/// for each that moved. One that cannot be followed stays where it was,
+/// and the others go on.
+async fn steps(root: &Path, references: &[&mut dyn Followed]) -> Result<Vec<(usize, Step)>> {
+    let current = current_versions(root, references).await?;
+    let mut steps = Vec::new();
+    for (index, code) in references.iter().enumerate() {
+        let now = current.get(&code.latest().path).map(String::as_str);
+        match step(root, &**code, now).await {
+            Ok(Some(step)) => steps.push((index, step)),
+            Ok(None) => {}
+            Err(error) => crate::log!("{:?} not followed: {error:#}", code.row()),
+        }
+    }
+    Ok(steps)
 }
 
 /// Where `code` went in the worktree `root`, whose file at its path is

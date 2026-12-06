@@ -374,6 +374,23 @@ async fn an_edit_followed_keeps_where_it_went_beside_where_it_was_made() {
 }
 
 #[tokio::test]
+async fn the_edits_of_one_entry_are_followed_together() {
+    let fixture = fixture().await;
+    fixture.write("lib.rs", "a\nb\nc\n");
+    fixture.command("1", "lib.rs", "a\nx\nb\nc\ny\n").await;
+    fixture.write("lib.rs", "z\na\nx\nb\nc\ny\n");
+    let edits = fixture.inner.coordination.edits(
+        &*fixture.inner.daemon,
+        &fixture.agent,
+        EditFilter::default(),
+    );
+    let placed: Vec<String> = (edits.await.unwrap().iter())
+        .map(|edit| format!("{} {}", edit.original, edit.latest))
+        .collect();
+    assert_eq!(placed, ["lib.rs:2 lib.rs:3", "lib.rs:5 lib.rs:6"]);
+}
+
+#[tokio::test]
 async fn expiry_inside_a_block_keeps_the_entries_a_thread_or_a_post_keeps() {
     let fixture = fixture().await;
     let thread = fixture.thread("Parse it").await;

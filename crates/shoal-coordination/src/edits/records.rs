@@ -2,7 +2,7 @@
 //! change log, an index of the entries by space, number and thread, and a
 //! state record for what changed about an edit since.
 //! `docs/design/coordination.md`, under Where edits are kept, says why.
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
 use rusqlite::Connection;
@@ -147,23 +147,27 @@ pub(super) fn protocol(db: &Connection, edits: &[Recorded]) -> Result<Vec<Edit>>
 /// Each edit `named` names by its space and number, refusing one that
 /// does not exist.
 pub(super) fn named(db: &Connection, named: &[(SpaceId, u32)]) -> Result<Vec<Recorded>> {
-    let mut found = Vec::new();
-    for (space, number) in named {
-        found.push(
-            find(db, space, *number)?
-                .ok_or_else(|| anyhow::anyhow!("no edit {number} in that space"))?,
-        );
-    }
-    Ok(found)
+    (found(db, named)?.into_iter().zip(named))
+        .map(|(edit, (_, number))| {
+            edit.ok_or_else(|| anyhow::anyhow!("no edit {number} in that space"))
+        })
+        .collect()
 }
 
-/// The edit `number` of the space `space`.
-fn find(db: &Connection, space: &SpaceId, number: u32) -> Result<Option<Recorded>> {
-    let Some(indexed) = index::holding(db, space, number)? else {
-        return Ok(None);
-    };
-    let edits = loading::load(db, vec![indexed])?;
-    Ok(edits.into_iter().find(|edit| edit.number == number))
+/// Each edit `named` names by its space and number, while it exists,
+/// reading each entry that holds one once.
+fn found(db: &Connection, named: &[(SpaceId, u32)]) -> Result<Vec<Option<Recorded>>> {
+    let mut holding = BTreeMap::new();
+    for (space, number) in named {
+        if let Some(indexed) = index::holding(db, space, *number)? {
+            holding.entry(indexed.sequence).or_insert(indexed);
+        }
+    }
+    let loaded: HashMap<(SpaceId, u32), Recorded> =
+        (loading::load(db, holding.into_values().collect())?.into_iter())
+            .map(|edit| ((edit.space.clone(), edit.number), edit))
+            .collect();
+    Ok(named.iter().map(|key| loaded.get(key).cloned()).collect())
 }
 
 /// Record what changed about each of `edits`, such as its author or
@@ -260,26 +264,40 @@ pub fn entries(
         .collect())
 }
 
-/// Move the lines of the edit `number` of the space `space` to `latest`
-/// in `state`, unless they were followed from `from` meanwhile; whether
-/// they moved.
-pub(crate) fn follow(
-    tx: &Write<'_>,
-    space: &SpaceId,
-    number: u32,
-    from: &CodeAt,
-    latest: &CodeAt,
-    state: CodeState,
-) -> Result<bool> {
-    let Some(mut edit) = find(tx, space, number)? else {
-        return Ok(false);
-    };
-    if !crate::code::records::followed_from(&edit.latest.path, edit.latest.blob.as_ref(), from) {
-        return Ok(false);
+/// A step following took the lines of the edit `number` of the space
+/// `space`: from `from` to `latest`, where they are `state`.
+pub(crate) struct EditStep {
+    pub space: SpaceId,
+    pub number: u32,
+    pub from: CodeAt,
+    pub latest: CodeAt,
+    pub state: CodeState,
+}
+
+/// Move the lines of each edit `steps` names where its step took them,
+/// unless they were followed from its `from` meanwhile; whether each
+/// moved, in order.
+pub(crate) fn follow(tx: &Write<'_>, steps: &[EditStep]) -> Result<Vec<bool>> {
+    let named: Vec<(SpaceId, u32)> = (steps.iter())
+        .map(|step| (step.space.clone(), step.number))
+        .collect();
+    let mut moved = Vec::new();
+    for (step, edit) in steps.iter().zip(found(tx, &named)?) {
+        let Some(mut edit) = edit.filter(|edit| {
+            crate::code::records::followed_from(
+                &edit.latest.path,
+                edit.latest.blob.as_ref(),
+                &step.from,
+            )
+        }) else {
+            moved.push(false);
+            continue;
+        };
+        (edit.latest, edit.state) = (step.latest.clone(), step.state);
+        restate(tx, &[edit])?;
+        moved.push(true);
     }
-    (edit.latest, edit.state) = (latest.clone(), state);
-    restate(tx, &[edit])?;
-    Ok(true)
+    Ok(moved)
 }
 
 /// Every file version the edits of the space `space` keep: those they
