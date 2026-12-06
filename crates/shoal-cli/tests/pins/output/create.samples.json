@@ -3072,10 +3072,6 @@
         "admin": "direct"
       },
       "position": 14,
-      "rank": {
-        "priority": 50,
-        "tier": "checking"
-      },
       "repository_id": null,
       "space_id": null,
       "state": "starting",
@@ -3761,6 +3757,30 @@
         "from": "from 20"
       },
       "tier": "finishing",
+      "tier_from": {
+        "dependency": "lease",
+        "from": "from 20"
+      }
+    },
+    "repository_id": null,
+    "space_id": null,
+    "state": "failed"
+  },
+  {
+    "agent": "agent 20",
+    "created_at": 1795901200,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557faa",
+    "issue_title": "issue_title 20",
+    "kind": "command",
+    "name": "Plan",
+    "position": 23,
+    "rank": {
+      "priority": 23,
+      "priority_from": {
+        "dependency": "stacked",
+        "from": "from 20"
+      },
+      "tier": "checking",
       "tier_from": {
         "dependency": "lease",
         "from": "from 20"
