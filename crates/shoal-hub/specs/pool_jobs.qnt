@@ -189,6 +189,15 @@ module pool_jobs {
     },
   }
 
+  // `m` gives back a job it claimed that waits here, as it pauses or the
+  // job waited too long: it takes the entry out here first
+  // (`drop_claimed_job`).
+  action dropClaimed(m: str): bool = all {
+    st.step.get(m) == Queued,
+    st.entry.get(m) == InQueue,
+    st' = setEntry(st, m, NoEntry, 0),
+  }
+
   // `m` gives the job back to the pool, which keeps its number, and
   // forgets its claim (`release_job`).
   action release(m: str): bool = all {
@@ -227,6 +236,7 @@ module pool_jobs {
       queueClaimed(m),
       confirm(m),
       admit(m),
+      dropClaimed(m),
       release(m),
       pause(m),
       jobEnds(m),
@@ -279,6 +289,22 @@ module pool_jobs {
       .expect(st.space.get("m2") == 1 and st.entry.get("m1") == NoEntry)
       .then(admit("m2"))
       .expect(st.started == Set("m2") and invariants)
+
+  // A machine that pauses gives back the job it claimed, which waits in the
+  // pool with its number for the other machine.
+  run aPausedClaimerGivesTheJobBackTest =
+    init
+      .then(reportListed("m1"))
+      .then(claim("m1"))
+      .then(queueClaimed("m1"))
+      .then(confirm("m1"))
+      .then(pause("m1"))
+      .then(dropClaimed("m1"))
+      .then(release("m1"))
+      .expect(st.row == Waiting and st.number == 1)
+      .then(claim("m2"))
+      .then(queueClaimed("m2"))
+      .expect(st.space.get("m2") == 1 and invariants)
 
   // A job another runner took leaves the pool with its number.
   run aJobAnotherRunnerTookLeavesThePoolTest =

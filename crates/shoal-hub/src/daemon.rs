@@ -499,6 +499,11 @@ pub trait PooledJobs: Send + Sync {
 
     /// Where the job this machine claimed in `space` stands here.
     fn claimed_job<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<ClaimedJob>>;
+
+    /// Take the job of `space`, which waits in the queue here, out of it
+    /// with its space, as this machine gives it back to the pool. Returns
+    /// whether it still waited; one admission took meanwhile stays.
+    fn drop_claimed_job<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 }
 
 /// Where a job this machine claimed from the pool stands here.

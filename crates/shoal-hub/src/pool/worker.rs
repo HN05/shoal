@@ -1,6 +1,7 @@
 //! The loop every machine of a hub runs over the pool: it records the
 //! starts and CI jobs the hub granted it, settles the claims whose agents
-//! have yet to start, and claims the next task its queue has room for.
+//! have yet to start, gives back the jobs it cannot start, and claims the
+//! next task its queue has room for.
 use std::{collections::HashMap, sync::Arc};
 
 use anyhow::Result;
@@ -27,14 +28,19 @@ use crate::{Hub, daemon::Daemon, log};
 /// once.
 type Seen = HashMap<SpaceId, Instant>;
 
+/// When this machine first found each CI job it claimed waiting here, which
+/// the wait before it gives the job back counts from. A restart forgets
+/// them, so each waits anew.
+type Waits = HashMap<SpaceId, Instant>;
+
 impl Hub {
     /// Tend the pool until the daemon stops, while this machine is the hub
     /// or a member of one.
     pub(crate) async fn keep_tending_pool(&self, daemon: &Arc<dyn Daemon>) {
-        let mut seen = Seen::new();
+        let (mut seen, mut waits) = (Seen::new(), Waits::new());
         let mut failing = None;
         loop {
-            match self.tend_pool(&**daemon, &mut seen).await {
+            match self.tend_pool(&**daemon, &mut seen, &mut waits).await {
                 Ok(()) => failing = None,
                 Err(error) => {
                     // A hub that stays out of reach is logged once.
@@ -51,13 +57,18 @@ impl Hub {
 
     /// Settle this machine's claims, record the tasks the hub granted it,
     /// then claim the next one its queue has room for.
-    async fn tend_pool(&self, daemon: &dyn Daemon, seen: &mut Seen) -> Result<()> {
+    async fn tend_pool(
+        &self,
+        daemon: &dyn Daemon,
+        seen: &mut Seen,
+        waits: &mut Waits,
+    ) -> Result<()> {
         let _turn = self.pool_turn.lock().await;
         // A machine that goes dark claims nothing; its hand-over carries
-        // the claims it holds.
+        // the starts it claimed, and it gives back the jobs that wait here.
         if self.going_dark() {
             seen.clear();
-            return Ok(());
+            return self.settle_jobs(daemon, false, waits).await;
         }
         if self.this_machine(daemon).await?.is_none() {
             seen.clear();
@@ -68,7 +79,8 @@ impl Hub {
             .map(|entry| entry.task.space)
             .collect();
         self.settle_claims(daemon, &Grants(held)).await?;
-        self.settle_jobs(daemon).await?;
+        self.settle_jobs(daemon, decide::admits(&room), waits)
+            .await?;
         // Read again: settling confirmed some, which must not run again.
         for granted in self.grants(daemon).await? {
             // One grant that fails leaves the others, and this pass's claim,
@@ -151,19 +163,28 @@ impl Hub {
         Ok(spaces.any(|listed| listed.space.parent.as_ref() == Some(space)))
     }
 
-    /// Do what each CI job this machine claimed and queued needs: keep one
-    /// that waits here, forget the claim of one admission started, and give
-    /// back to the pool one that left the queue here.
-    async fn settle_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
+    /// Do what each CI job this machine claimed and queued needs, while it
+    /// is `admitting` new work: keep one that waits here a while, forget
+    /// the claim of one admission started, and give back to the pool one
+    /// held too long or one that left the queue here.
+    async fn settle_jobs(
+        &self,
+        daemon: &dyn Daemon,
+        admitting: bool,
+        waits: &mut Waits,
+    ) -> Result<()> {
         let queued: Vec<SpaceId> = (self.store.read(claims::all).await?.into_iter())
             .filter(|claimed| claimed.step == Step::Queued)
             .map(|claimed| claimed.space)
             .collect();
+        waits.retain(|space, _| queued.contains(space));
+        let now = Instant::now();
         for space in queued {
+            let first = *waits.entry(space.clone()).or_insert(now);
             let settled = async {
                 let job = daemon.pooled_jobs().claimed_job(&space).await?;
-                self.apply_settle_job(daemon, &space, decide::settle_job(job))
-                    .await
+                let settle = decide::settle_job(job, admitting, now.duration_since(first));
+                self.apply_settle_job(daemon, &space, settle).await
             };
             if let Err(error) = settled.await {
                 log!("hub: could not settle the claimed job of space {space}: {error:#}");
@@ -181,6 +202,15 @@ impl Hub {
         match settle {
             SettleJob::Keep => Ok(()),
             SettleJob::Forget => self.forget_claim(space).await,
+            // Taken out here first, so neither machine starts it while the
+            // pool hands it to another.
+            SettleJob::GiveBack => {
+                if !daemon.pooled_jobs().drop_claimed_job(space).await? {
+                    return Ok(());
+                }
+                log!("hub: this machine gives the claimed job of space {space} back to the pool");
+                self.release_job(daemon, space).await
+            }
             SettleJob::Release => self.release_job(daemon, space).await,
         }
     }

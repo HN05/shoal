@@ -4,7 +4,9 @@ use shoal_protocol::{hub::pool::Claimable, test_support::pooled_task};
 use shoal_schedule::{placement::snapshot::Capacity, priority::Priority};
 use tokio::time::Instant;
 
-use super::{Settle, SettleJob, has_room, next_claim, replayed_by, settle, settle_job};
+use super::{
+    GIVE_BACK_AFTER, Settle, SettleJob, has_room, next_claim, replayed_by, settle, settle_job,
+};
 use crate::{
     daemon::{ClaimedJob, PooledStart},
     pool::claims::Step,
@@ -201,8 +203,26 @@ fn the_hub_holds_the_grants_it_lists() {
 }
 
 #[test]
-fn a_claimed_job_waits_here_until_it_starts_or_leaves_the_queue() {
-    assert_eq!(settle_job(ClaimedJob::Waiting), SettleJob::Keep);
-    assert_eq!(settle_job(ClaimedJob::Started), SettleJob::Forget);
-    assert_eq!(settle_job(ClaimedJob::Gone), SettleJob::Release);
+fn a_claimed_job_waits_here_while_the_machine_admits_work_for_a_while() {
+    let waited = GIVE_BACK_AFTER - Duration::from_secs(1);
+    assert_eq!(
+        settle_job(ClaimedJob::Waiting, true, waited),
+        SettleJob::Keep
+    );
+}
+
+#[test]
+fn a_claimed_job_goes_back_once_held_too_long_or_the_machine_admits_nothing() {
+    let held = settle_job(ClaimedJob::Waiting, true, GIVE_BACK_AFTER);
+    assert_eq!(held, SettleJob::GiveBack);
+    let paused = settle_job(ClaimedJob::Waiting, false, Duration::ZERO);
+    assert_eq!(paused, SettleJob::GiveBack);
+}
+
+#[test]
+fn a_started_job_stays_and_a_gone_one_is_released() {
+    let started = settle_job(ClaimedJob::Started, false, GIVE_BACK_AFTER);
+    assert_eq!(started, SettleJob::Forget);
+    let gone = settle_job(ClaimedJob::Gone, true, Duration::ZERO);
+    assert_eq!(gone, SettleJob::Release);
 }

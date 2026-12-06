@@ -68,20 +68,31 @@ pub(super) enum SettleJob {
     Keep,
     /// Forget the claim: admission started the job, which stays here.
     Forget,
+    /// Take the job out of the queue here and give it back to the pool,
+    /// which keeps its space and number.
+    GiveBack,
     /// Give the job back to the pool, which has it no more here: it left
     /// the queue, as when it was passed over.
     Release,
 }
 
 /// What to do about a job this machine claimed, which stands here as
-/// `job`.
-pub(super) fn settle_job(job: ClaimedJob) -> SettleJob {
+/// `job`, has waited here `waited` and finds the machine `admitting` new
+/// work. One that waits longer than [`GIVE_BACK_AFTER`] goes back, as
+/// admission or its permit pool still holds it: a machine with room may
+/// start it first.
+pub(super) fn settle_job(job: ClaimedJob, admitting: bool, waited: Duration) -> SettleJob {
     match job {
         ClaimedJob::Started => SettleJob::Forget,
         ClaimedJob::Gone => SettleJob::Release,
+        ClaimedJob::Waiting if !admitting || waited >= GIVE_BACK_AFTER => SettleJob::GiveBack,
         ClaimedJob::Waiting => SettleJob::Keep,
     }
 }
+
+/// How long a CI job a machine claimed waits there before it goes back to
+/// the pool: the delay a claim takes for each machine ranked ahead.
+pub(super) const GIVE_BACK_AFTER: Duration = Duration::from_secs(15);
 
 /// What the space above the pooled start of space `number` named `name`
 /// hears once a hold, a done mark or a space below kept its space, which a

@@ -512,6 +512,10 @@ impl shoal_hub::daemon::PooledJobs for Manager {
             })
         })
     }
+
+    fn drop_claimed_job<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(self.runner.drop_claimed_job(space))
+    }
 }
 
 impl shoal_hub::daemon::Queue for Manager {
