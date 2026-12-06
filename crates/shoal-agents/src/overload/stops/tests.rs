@@ -322,20 +322,31 @@ async fn load_stops_the_agent_the_walk_reached() {
     let daemon = &*fixture.daemon;
     let first = fixture.workspace("first").await;
     let second = fixture.workspace("second").await;
-    let ahead = agent_in(&fixture, &first, "worker", AgentState::Working).await;
-    let reached = agent_in(&fixture, &second, "worker", AgentState::Working).await;
+    let agents = [
+        agent_in(&fixture, &first, "worker", AgentState::Working).await,
+        agent_in(&fixture, &second, "worker", AgentState::Working).await,
+    ];
     let turns = fixture.agents.agent_turns().await.unwrap();
     let order = fixture.agents.stop_order(daemon, &turns).await;
-    let stop = (order.stops().iter())
-        .find(|stop| stop.agent() == Some(&reached.plan.id))
-        .unwrap();
+    let in_order: Vec<&Stop> = (order.stops().iter())
+        .filter(|stop| stop.agent().is_some())
+        .collect();
+    // The agent a fresh choice would pass over for the one ahead of it.
+    let [ahead, reached] = in_order[..] else {
+        panic!("two agents run: {in_order:?}");
+    };
+    let started = |stop: &Stop| {
+        (agents.iter())
+            .find(|agent| Some(&agent.plan.id) == stop.agent())
+            .unwrap()
+    };
 
     let stopped = fixture
         .agents
-        .stop_agent_for_overload(daemon, Pressure::Memory, (&order, stop), &turns)
+        .stop_agent_for_overload(daemon, Pressure::Memory, (&order, reached), &turns)
         .await;
 
     assert_eq!(stopped, AgentStop::Stopped);
-    assert!(*reached.stop.borrow());
-    assert!(!*ahead.stop.borrow());
+    assert!(*started(reached).stop.borrow());
+    assert!(!*started(ahead).stop.borrow());
 }
