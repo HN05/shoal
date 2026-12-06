@@ -152,19 +152,23 @@ impl Reclaim {
         let (scope, bytes) = (self.scope, self.bytes);
         let reclaimed = tokio::task::spawn_blocking(move || {
             control_group::reclaim(&scope, bytes)?;
-            control_group::resident(&scope)
+            let resident = control_group::resident(&scope)?;
+            let swapped = control_group::swapped(&scope)?;
+            anyhow::Ok(resident.map(|resident| (resident, swapped.unwrap_or(0))))
         });
-        let freed = match reclaimed.await {
-            Ok(Ok(Some(resident))) => freed_enough(bytes, resident),
-            _ => false,
+        let left = match reclaimed.await {
+            Ok(Ok(Some((resident, swapped)))) if freed_enough(bytes, resident) => {
+                Some((resident, swapped))
+            }
+            _ => None,
         };
-        if !freed {
+        let Some((resident, swapped)) = left else {
             let mut read = reading.lock().expect("scope reads do not panic");
             read.pause(None, pausing);
             pausing.stop_instead(self.reason);
             return;
-        }
-        pausing.reclaimed();
+        };
+        pausing.reclaimed(resident, swapped);
     }
 }
 

@@ -146,7 +146,9 @@ impl Link {
                     Some(Ok(RunReport::Using { memory, swapped })) => {
                         admission.using(memory, swapped);
                     }
-                    Some(Ok(RunReport::Reclaimed)) => admission.reclaimed(),
+                    Some(Ok(RunReport::Reclaimed { memory, swapped })) => {
+                        admission.reclaimed(memory, swapped);
+                    }
                     Some(Ok(RunReport::Registered { execution })) => {
                         admission.runs_as(Some(RunProcesses::Execution(execution)));
                     }

@@ -39,10 +39,11 @@ fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
     assert!(!queue.pause_measured(&id, "higher-ranked work"), "once");
     // Until its wrapper reports the reclaim, it waits for no resume, even
     // where swap it held before shows.
-    admission.using(GIB, 5 * GIB);
+    admission.using(6 * GIB, 5 * GIB);
     assert!(queue.waiting_oneshots().is_empty());
     assert!(queue.running_measured()[0].reclaiming);
-    admission.reclaimed();
+    // The reclaim's end carries its readings, which count with it.
+    admission.reclaimed(GIB, 5 * GIB);
     let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
     assert_eq!(waiting.id, id);
     let OneShotWork::Measured(measured) = waiting.work else {

@@ -124,8 +124,8 @@ pub enum RunReport {
         swapped: u64,
     },
     /// The paused command's memory went to swap, so its pause freed what
-    /// it could.
-    Reclaimed,
+    /// it could: it holds `memory` bytes in RAM and `swapped` in swap now.
+    Reclaimed { memory: u64, swapped: u64 },
     /// The run ended: the most memory it held, how long it ran, whether it
     /// ran to its own end rather than being stopped or interrupted, and
     /// whether the kernel's OOM killer killed a process of it. `report`

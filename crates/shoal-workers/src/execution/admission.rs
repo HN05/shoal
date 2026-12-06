@@ -60,8 +60,9 @@ struct Shared {
     using: watch::Sender<u64>,
     /// What the paused command holds in swap, which `using` leaves out.
     swapped: watch::Sender<u64>,
-    /// How many of the command's pauses pushed its memory to swap.
-    reclaims: watch::Sender<u64>,
+    /// What the command held in RAM and in swap as each pause's reclaim
+    /// ended.
+    reclaims: watch::Sender<(u64, u64)>,
     /// Why protection stopped the command, once it did.
     stopped: watch::Sender<Option<String>>,
     /// Why higher-ranked work paused the command, while it is paused.
@@ -129,7 +130,7 @@ impl Admission {
         }
         let (using, using_now) = watch::channel(0);
         let (swapped, swapped_now) = watch::channel(0);
-        let (reclaims, reclaimed) = watch::channel(0);
+        let (reclaims, reclaimed) = watch::channel((0, 0));
         let (stopped, _) = watch::channel(None);
         let (ended, end) = oneshot::channel();
         let shared = Arc::new(Shared {
@@ -259,7 +260,7 @@ pub(super) fn stop_reason(
 pub(super) struct Pausing {
     paused: watch::Receiver<Option<String>>,
     swapped: watch::Sender<u64>,
-    reclaims: watch::Sender<u64>,
+    reclaims: watch::Sender<(u64, u64)>,
     stopped: watch::Sender<Option<String>>,
     /// Whether every pause stops the command instead.
     stops: bool,
@@ -297,9 +298,10 @@ impl Pausing {
         self.swapped.send_replace(bytes);
     }
 
-    /// Report that a pause pushed the command's memory to swap.
-    pub(super) fn reclaimed(&self) {
-        self.reclaims.send_modify(|reclaims| *reclaims += 1);
+    /// Report that a pause pushed the command's memory to swap, leaving it
+    /// `memory` bytes in RAM and `swapped` in swap.
+    pub(super) fn reclaimed(&self, memory: u64, swapped: u64) {
+        self.reclaims.send_replace((memory, swapped));
     }
 }
 
@@ -309,7 +311,7 @@ impl Pausing {
 struct Reads {
     using: watch::Receiver<u64>,
     swapped: watch::Receiver<u64>,
-    reclaimed: watch::Receiver<u64>,
+    reclaimed: watch::Receiver<(u64, u64)>,
     registered: watch::Receiver<Option<ExecutionId>>,
 }
 
@@ -453,8 +455,8 @@ impl Holding {
                     }
                 }
                 Ok(()) = reads.reclaimed.changed() => {
-                    reads.reclaimed.borrow_and_update();
-                    let _ = link.report(RunReport::Reclaimed).await;
+                    let (memory, swapped) = *reads.reclaimed.borrow_and_update();
+                    let _ = link.report(RunReport::Reclaimed { memory, swapped }).await;
                 }
                 Ok(()) = reads.registered.changed() => {
                     let execution = reads.registered.borrow_and_update().clone();

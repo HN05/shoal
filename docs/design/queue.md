@@ -222,9 +222,9 @@ resumes nor gives more back, so no pass undoes or stops a pause before it has
 freed anything. Once the reclaim ends, it gives what stays in RAM back by a
 stop, should higher-ranked work still need it.
 
-A paused command waits from its pause, not from its first request. The rise of
-waiting would otherwise rank it above the running command it gave way to,
-which it would displace in turn.
+A paused command does not rise with waiting. Its resume then ranks with what
+it still holds in RAM, so it never displaces that, nor the running command it
+gave way to.
 
 A daemon restart forgets which commands it paused. Each wrapper that
 reconnects thaws its command, which admission pauses again should

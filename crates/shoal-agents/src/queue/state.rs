@@ -89,8 +89,6 @@ struct OneShot {
     pause: Option<PauseRun>,
     /// Whether it is paused, admitted but waiting to resume.
     paused: bool,
-    /// When it last paused, from which it waits to resume.
-    paused_at: Option<UnixTime>,
     /// What it held and had yet to use as it paused, until its wrapper
     /// reports that the pause's reclaim ended: it neither resumes nor gives
     /// more back meanwhile.
@@ -441,7 +439,6 @@ impl AgentQueue {
                 stop: Some(Box::new(stop)),
                 pause: None,
                 paused: false,
-                paused_at: None,
                 paused_cost: None,
                 swapped: 0,
             },
@@ -479,12 +476,12 @@ impl AgentQueue {
                 repository: run.repository.clone(),
                 serving: run.serving.clone(),
                 work: run.weighed_work(),
-                // A paused command waits from its pause, so the rise of
-                // waiting never ranks it above the command it gave way to.
-                requested_at: run
-                    .paused_at
-                    .filter(|_| run.paused)
-                    .unwrap_or(run.requested_at),
+                // A paused command does not rise with waiting, so its resume
+                // ranks with what it still holds and never displaces that.
+                requested_at: match run.paused {
+                    true => UnixTime::now(),
+                    false => run.requested_at,
+                },
                 after_stop: run.after_stop && !run.paused,
             })
             .collect()
@@ -678,7 +675,6 @@ impl AgentQueue {
             OneShotWork::Review => 0,
         };
         run.paused = true;
-        run.paused_at = Some(UnixTime::now());
         run.paused_cost = Some(expected.max(run.using));
         true
     }
@@ -811,10 +807,13 @@ impl OneShotAdmission<'_> {
     }
 
     /// Record that the paused run's memory went to swap, so its pause
-    /// freed what it could.
-    pub fn reclaimed(&self) {
+    /// freed what it could, leaving it `memory` bytes in RAM and `swapped`
+    /// in swap, which count together with the end of the reclaim.
+    pub fn reclaimed(&self, memory: u64, swapped: u64) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         if let Some(run) = oneshots.runs.get_mut(&self.number).filter(|run| run.paused) {
+            run.using = memory;
+            run.swapped = swapped;
             run.paused_cost = None;
         }
     }
