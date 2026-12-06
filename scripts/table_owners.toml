@@ -102,6 +102,8 @@ shoal-hub = [
     "hub_outbox",
     "hub_pool",
     "hub_pool_claims",
+    "hub_pool_gone_jobs",
+    "hub_pool_jobs",
     "hub_pool_receipts",
     "hub_presence",
     "hub_queue",
