@@ -291,16 +291,32 @@ pub(super) fn keep_job(tx: &Write<'_>, task: &PooledTask, now: UnixTime) -> Resu
     Ok(())
 }
 
+/// Withdraw the grant of the task of `space` from `machine`, returning
+/// whether `machine` held it.
+pub(super) fn ungrant(tx: &Write<'_>, space: &SpaceId, machine: &MemberId) -> Result<bool> {
+    let changed = tx.execute(
+        "UPDATE hub_pool SET granted_to=NULL, granted_at=NULL
+         WHERE space_id=?1 AND granted_to=?2",
+        params![space, machine],
+    )?;
+    Ok(changed > 0)
+}
+
 /// Drop the task of `space` granted to `machine`. Where it `recorded` the
 /// space, keep its number and claim for `machine` from this revision until
 /// it lists the space, so no other space takes it meanwhile; a refused
 /// start recorded nothing to keep a number for.
+/// A CI job stays in the pool while the forge lists it, as
+/// [`super::jobs::confirm`] settles it.
 pub(super) fn confirm(
     tx: &Write<'_>,
     space: &SpaceId,
     machine: &MemberId,
     recorded: bool,
 ) -> Result<()> {
+    if let Some(job) = super::jobs::records::of_space(tx, space)? {
+        return super::jobs::confirm(tx, job, machine, recorded);
+    }
     let number: Option<SpaceNumber> = tx
         .query_row(
             "DELETE FROM hub_pool WHERE space_id=?1 AND granted_to=?2 RETURNING number",

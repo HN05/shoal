@@ -275,11 +275,12 @@ impl Hub {
             .await
     }
 
-    /// As the hub: the tasks granted to `machine`.
+    /// As the hub: the tasks granted to `machine` that it has yet to
+    /// record.
     pub(crate) async fn granted_to(&self, machine: &MemberId) -> Result<Vec<PoolEntry>> {
         let machine = machine.clone();
         self.store
-            .read(move |db| records::granted(db, &machine))
+            .read(move |db| jobs::unsettled(db, records::granted(db, &machine)?))
             .await
     }
 

@@ -1,7 +1,8 @@
 //! The CI jobs in the hub's pool: each machine reports the jobs its
 //! repositories' forges list as waiting, the hub keeps one row per job
-//! with its space and number, as
-//! `docs/design/runner.md#the-hub-pools-the-jobs` says.
+//! with its space and number, and a machine gives back a job it claimed
+//! and cannot start, as `docs/design/runner.md#the-hub-pools-the-jobs`
+//! says.
 use anyhow::{Context as _, Result, anyhow};
 use shoal_ids::{
     member_ids::MemberId,
@@ -10,7 +11,7 @@ use shoal_ids::{
 use shoal_protocol::{
     hub::{
         link::{Call, Reply},
-        pool::{JobKey, JobReport, PooledTask, PooledWork, ReportedJob},
+        pool::{JobKey, JobReport, PoolEntry, PooledTask, PooledWork, ReportedJob},
     },
     space_names::SpaceName,
 };
@@ -49,6 +50,20 @@ impl Hub {
         }
     }
 
+    /// Give back to the hub's pool the CI job of `space`, which this
+    /// machine claimed and cannot start. It waits there again with its
+    /// space and number.
+    pub(super) async fn unclaim_job(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
+        if self.is_hub(daemon) {
+            let own = self.own_member().await?;
+            return self.record_unclaim(&own, space).await;
+        }
+        let call = Call::Unclaim {
+            space: space.clone(),
+        };
+        super::delivered(self.through_hub(call).await?)
+    }
+
     /// As the hub: merge `sender`'s `report` into the pool, returning the
     /// spaces of `sender`'s own jobs it drops.
     pub(crate) async fn record_job_report(
@@ -60,6 +75,16 @@ impl Hub {
         let now = UnixTime::now();
         (self.store)
             .write(move |tx| merge_report(tx, &sender, &report, now))
+            .await
+    }
+
+    /// As the hub: put the job of `space`, which `machine` claimed, back
+    /// in the pool, ungranted. A job granted to another machine, or gone
+    /// meanwhile, stays as it is.
+    pub(crate) async fn record_unclaim(&self, machine: &MemberId, space: &SpaceId) -> Result<()> {
+        let (machine, space) = (machine.clone(), space.clone());
+        (self.store)
+            .write(move |tx| unclaim(tx, &machine, &space))
             .await
     }
 }
@@ -156,6 +181,63 @@ fn add(
         super::records::claim(tx, &task.space, sender, now)?;
     }
     Ok(())
+}
+
+/// Put the job of `space`, granted to `machine`, back in the pool,
+/// ungranted, keeping the number the pool holds for it.
+fn unclaim(tx: &Write<'_>, machine: &MemberId, space: &SpaceId) -> Result<()> {
+    let Some(row) = records::of_space(tx, space)? else {
+        return Ok(());
+    };
+    if !super::records::ungrant(tx, space, machine)? {
+        return Ok(());
+    }
+    let waiting = PooledJob {
+        recorded: false,
+        ..row.job
+    };
+    records::set(tx, space, waiting)?;
+    crate::directory::release_space_claim(tx, machine, space)
+}
+
+/// As the hub: settle `machine`'s claim of the job of `row`, granted to
+/// it: it `recorded` the job's space, which keeps the pool's row while the
+/// forge lists the job, or it refused the job, which waits again.
+pub(super) fn confirm(
+    tx: &Write<'_>,
+    row: records::JobRow,
+    machine: &MemberId,
+    recorded: bool,
+) -> Result<()> {
+    if !recorded {
+        return unclaim(tx, machine, &row.space);
+    }
+    let entry = (super::records::entry_of(tx, &row.space)?)
+        .ok_or_else(|| anyhow!("the pool has the job of space {}", row.space))?;
+    if entry.grant.is_none_or(|grant| &grant.machine != machine) {
+        return Ok(());
+    }
+    let recorded = PooledJob {
+        recorded: true,
+        ..row.job
+    };
+    records::set(tx, &row.space, recorded)?;
+    crate::directory::keep_number_for_claim(tx, machine, &row.space, entry.task.number)
+}
+
+/// The entries of `entries` that wait for a machine: a job whose claimer
+/// recorded it is that machine's from then on.
+pub(super) fn unsettled(
+    tx: &rusqlite::Connection,
+    entries: Vec<PoolEntry>,
+) -> Result<Vec<PoolEntry>> {
+    let recorded: std::collections::HashSet<SpaceId> = (records::all(tx)?.into_iter())
+        .filter(|row| row.job.recorded)
+        .map(|row| row.space)
+        .collect();
+    Ok((entries.into_iter())
+        .filter(|entry| !recorded.contains(&entry.task.space))
+        .collect())
 }
 
 #[cfg(test)]

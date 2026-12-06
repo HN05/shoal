@@ -17,7 +17,7 @@ use shoal_schedule::priority::Priority;
 use tokio::time::Instant;
 
 use super::claims::Step;
-use crate::daemon::PooledStart;
+use crate::daemon::{ClaimedJob, PooledStart};
 
 /// What a machine does about a start it claimed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +56,30 @@ pub(super) fn settle(step: Step, start: Option<PooledStart>) -> Settle {
             Settle::Settled { recorded: true }
         }
         (Step::Recorded, None) => Settle::Settled { recorded: false },
+        // A CI job's claim, which `settle_job` decides instead.
+        (Step::Queued, _) => Settle::Keep,
+    }
+}
+
+/// What a machine does about a CI job it claimed and queued.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SettleJob {
+    /// Nothing: it waits here.
+    Keep,
+    /// Forget the claim: admission started the job, which stays here.
+    Forget,
+    /// Give the job back to the pool, which has it no more here: it left
+    /// the queue, as when it was passed over.
+    Release,
+}
+
+/// What to do about a job this machine claimed, which stands here as
+/// `job`.
+pub(super) fn settle_job(job: ClaimedJob) -> SettleJob {
+    match job {
+        ClaimedJob::Started => SettleJob::Forget,
+        ClaimedJob::Gone => SettleJob::Release,
+        ClaimedJob::Waiting => SettleJob::Keep,
     }
 }
 
@@ -128,6 +152,7 @@ pub(super) fn record(step: Step, start: Option<PooledStart>) -> Record {
         (Step::Claimed, None) => Record::Run,
         (Step::Claimed, Some(PooledStart::Unqueued)) => Record::Again,
         (Step::Claimed, Some(PooledStart::Queued | PooledStart::Started)) => Record::Recorded,
+        (Step::Queued, _) => Record::Recorded,
     }
 }
 

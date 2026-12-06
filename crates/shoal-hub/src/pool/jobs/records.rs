@@ -81,6 +81,11 @@ pub(crate) fn of_origin(db: &Connection, origin: &str) -> Result<Vec<JobRow>> {
     read(db, "WHERE origin=?1", [origin])
 }
 
+/// Every pooled job.
+pub(crate) fn all(db: &Connection) -> Result<Vec<JobRow>> {
+    read(db, "", [])
+}
+
 /// The pooled job of `space`, none for a pooled start or a space the pool
 /// has not.
 pub(crate) fn of_space(db: &Connection, space: &SpaceId) -> Result<Option<JobRow>> {

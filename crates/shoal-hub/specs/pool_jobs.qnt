@@ -1,0 +1,300 @@
+// One forge CI job in the hub's pool, as docs/design/runner.md (The hub
+// pools the jobs) describes it: the forge's state of the job, the pool's
+// row with its space's number, and on each machine the job's entry and
+// space and the claim's step. Each action names the code it models: the
+// hub's merge and records in `crates/shoal-hub/src/pool/jobs.rs`, the
+// claimer's steps in `worker.rs`, deciding as `decide.rs` and
+// `jobs/decide.rs` do, and the runner's polls and claims in
+// `crates/shoal-runner/src/jobs`.
+//
+// Every step that waits on another machine is an action of its own, so the
+// simulator tries the hub going away and coming back between them.
+module pool_jobs {
+  pure val MACHINES = Set("m1", "m2")
+  // No machine, and a runner that is none of Shoal's.
+  pure val NONE = ""
+  pure val OTHER = "other"
+
+  // What the forge says of the job: it waits for a runner, a runner took
+  // it, or its run was cancelled.
+  type Forge = Listed | Taken(str) | Cancelled
+
+  // The pool's row of the job (`hub_pool` and `hub_pool_jobs`): none,
+  // waiting, granted to a machine that has yet to queue it, or recorded by
+  // the machine that queued it, which keeps the row while the forge lists
+  // the job.
+  type Row = NoRow | Waiting | Granted(str) | Recorded(str)
+
+  // A machine's claim of the job (`claims::Step`), none without one.
+  type Step = NoClaim | Claimed | Queued
+
+  // The job's entry on a machine: none, waiting in the queue, or admitted,
+  // which starts the forge's runner.
+  type Entry = NoEntry | InQueue | Admitted
+
+  type State = {
+    forge: Forge,
+    row: Row,
+    // The number of the space the pool keeps, 0 without a row.
+    number: int,
+    // The next number the hub's sequence gives.
+    nextNumber: int,
+    // Whether the hub answers the machines.
+    hubUp: bool,
+    entry: str -> Entry,
+    // The number of each machine's space of the job, 0 without one.
+    space: str -> int,
+    step: str -> Step,
+    paused: str -> bool,
+    // The runners that started the job.
+    started: Set[str],
+  }
+
+  var st: State
+
+  action init = all {
+    st' = {
+      forge: Listed,
+      row: NoRow,
+      number: 0,
+      nextNumber: 1,
+      hubUp: true,
+      entry: MACHINES.mapBy(m => NoEntry),
+      space: MACHINES.mapBy(m => 0),
+      step: MACHINES.mapBy(m => NoClaim),
+      paused: MACHINES.mapBy(m => false),
+      started: Set(),
+    },
+  }
+
+  // Whether machine `m` queued the job itself, with no claim from the pool.
+  def ownJob(m: str): bool =
+    st.entry.get(m) != NoEntry and st.step.get(m) == NoClaim
+
+  def setEntry(s: State, m: str, entry: Entry, space: int): State = { ...s,
+    entry: s.entry.set(m, entry),
+    space: s.space.set(m, space),
+  }
+
+  // ---- The hub
+
+  // A report of `m`'s poll that lists the job (`merge_report`): the pool
+  // adds it, in the space `m` queued it in if it did, and `m` drops its own
+  // waiting copy of a job the pool holds. One `m` admitted stays its claim.
+  action reportListed(m: str): bool = all {
+    st.hubUp,
+    st.forge == Listed,
+    val own = ownJob(m)
+    val admitted = st.entry.get(m) == Admitted
+    val added = st.row == NoRow
+    val number = if (not(added)) st.number
+      else if (own) st.space.get(m)
+      else st.nextNumber
+    val row = if (not(added)) st.row
+      else if (own and admitted) Recorded(m)
+      else Waiting
+    val drops = own and not(admitted)
+    st' = { ...(if (drops) setEntry(st, m, NoEntry, 0) else st),
+      row: row,
+      number: number,
+      nextNumber: if (added and not(own)) st.nextNumber + 1 else st.nextNumber,
+    },
+  }
+
+  // A report of `m`'s poll that leaves the job out, as the forge no longer
+  // lists it: the pool removes it with its space, which frees its number.
+  action reportUnlisted(m: str): bool = all {
+    st.hubUp,
+    st.forge != Listed,
+    st.row != NoRow,
+    st' = { ...st, row: NoRow, number: 0 },
+  }
+
+  action hubGoes = all {
+    st.hubUp,
+    st' = { ...st, hubUp: false },
+  }
+
+  action hubComes = all {
+    not(st.hubUp),
+    st' = { ...st, hubUp: true },
+  }
+
+  // ---- The forge
+
+  action otherRunnerTakes = all {
+    st.forge == Listed,
+    st' = { ...st, forge: Taken(OTHER) },
+  }
+
+  action runCancelled = all {
+    st.forge == Listed,
+    st' = { ...st, forge: Cancelled },
+  }
+
+  // ---- A machine
+
+  // A poll in no hub, or whose hub does not answer, queues the job here in
+  // a space of its own (`queue_new_jobs`).
+  action queueHere(m: str): bool = all {
+    not(st.hubUp),
+    st.forge == Listed,
+    st.entry.get(m) == NoEntry,
+    st.step.get(m) == NoClaim,
+    st' = { ...setEntry(st, m, InQueue, st.nextNumber), nextNumber: st.nextNumber + 1 },
+  }
+
+  // A poll finds the forge no longer lists the job, which leaves the queue
+  // here with its space (`forget_unlisted_jobs`).
+  action forgetUnlisted(m: str): bool = all {
+    st.forge != Listed,
+    st.entry.get(m) == InQueue,
+    st' = setEntry(st, m, NoEntry, 0),
+  }
+
+  // `m` claims the waiting job, which its runner takes (`claim_next`).
+  action claim(m: str): bool = all {
+    st.hubUp,
+    st.row == Waiting,
+    not(st.paused.get(m)),
+    st.entry.get(m) == NoEntry,
+    st' = { ...st, row: Granted(m), step: st.step.set(m, Claimed) },
+  }
+
+  // `m` queues the job it was granted in the pool's space under its
+  // number (`queue_claimed_job`).
+  action queueClaimed(m: str): bool = all {
+    st.step.get(m) == Claimed,
+    st.row == Granted(m),
+    st' = { ...setEntry(st, m, InQueue, st.number), step: st.step.set(m, Queued) },
+  }
+
+  // `m` confirms it queued the job, which keeps the row as its claim.
+  action confirm(m: str): bool = all {
+    st.hubUp,
+    st.step.get(m) == Queued,
+    st.row == Granted(m),
+    st' = { ...st, row: Recorded(m) },
+  }
+
+  // Admission starts the job here, and the forge's runner takes it.
+  action admit(m: str): bool = all {
+    st.forge == Listed,
+    st.entry.get(m) == InQueue,
+    not(st.paused.get(m)),
+    st' = { ...setEntry(st, m, Admitted, st.space.get(m)),
+      forge: Taken(m),
+      started: st.started.union(Set(m)),
+      step: st.step.set(m, NoClaim),
+    },
+  }
+
+  // `m` gives the job back to the pool, which keeps its number, and
+  // forgets its claim (`release_job`).
+  action release(m: str): bool = all {
+    st.hubUp,
+    st.step.get(m) == Queued,
+    st.entry.get(m) == NoEntry,
+    st' = { ...st,
+      row: if (st.row == Recorded(m) or st.row == Granted(m)) Waiting else st.row,
+      step: st.step.set(m, NoClaim),
+    },
+  }
+
+  action pause(m: str): bool = all {
+    not(st.paused.get(m)),
+    st' = { ...st, paused: st.paused.set(m, true) },
+  }
+
+  // The runner's job ends, and its workspace goes with its space.
+  action jobEnds(m: str): bool = all {
+    st.entry.get(m) == Admitted,
+    st' = setEntry(st, m, NoEntry, 0),
+  }
+
+  action step = any {
+    hubGoes,
+    hubComes,
+    otherRunnerTakes,
+    runCancelled,
+    nondet m = MACHINES.oneOf()
+    any {
+      reportListed(m),
+      reportUnlisted(m),
+      queueHere(m),
+      forgetUnlisted(m),
+      claim(m),
+      queueClaimed(m),
+      confirm(m),
+      admit(m),
+      release(m),
+      pause(m),
+      jobEnds(m),
+    },
+  }
+
+  // ---- Invariants
+
+  // The forge's runner takes the job on one machine at most.
+  val startsOnce = st.started.size() <= 1
+
+  // While the hub answers, the job waits in one queue at a time: the
+  // pool's, or the one machine's that claimed it.
+  val oneQueue = MACHINES.filter(m => st.step.get(m) == Queued and st.entry.get(m) == InQueue)
+    .size() <= 1
+
+  // A job the pool lets any machine claim waits in no machine's queue as
+  // that machine's claim.
+  val pooledWaitsNowhereElse = st.row == Waiting implies
+    MACHINES.forall(m => not(st.step.get(m) == Queued and st.entry.get(m) != NoEntry))
+
+  // A machine that queued a job it claimed keeps the pool's number for it.
+  val claimKeepsTheNumber = MACHINES.forall(m =>
+    (st.step.get(m) == Queued and st.entry.get(m) == InQueue and st.row != NoRow)
+      implies st.space.get(m) == st.number)
+
+  // The pool keeps a number for each row, and none without one.
+  val rowHoldsANumber = (st.row == NoRow) iff (st.number == 0)
+
+  val invariants = and {
+    startsOnce,
+    oneQueue,
+    pooledWaitsNowhereElse,
+    claimKeepsTheNumber,
+    rowHoldsANumber,
+  }
+
+  // ---- Scenarios
+
+  // Two machines report one job, which the pool keeps once with one
+  // number; one claims it and runs it under that number.
+  run aJobPoolsOnceAndRunsUnderItsNumberTest =
+    init
+      .then(reportListed("m1"))
+      .then(reportListed("m2"))
+      .expect(st.row == Waiting and st.number == 1)
+      .then(claim("m2"))
+      .then(queueClaimed("m2"))
+      .then(confirm("m2"))
+      .expect(st.space.get("m2") == 1 and st.entry.get("m1") == NoEntry)
+      .then(admit("m2"))
+      .expect(st.started == Set("m2") and invariants)
+
+  // A job another runner took leaves the pool with its number.
+  run aJobAnotherRunnerTookLeavesThePoolTest =
+    init
+      .then(reportListed("m1"))
+      .then(otherRunnerTakes)
+      .then(reportUnlisted("m2"))
+      .expect(st.row == NoRow and st.number == 0)
+
+  // A job a machine queued while the hub was away goes to the pool with its
+  // space and number once the hub answers.
+  run aJobQueuedWithoutTheHubGoesToThePoolTest =
+    init
+      .then(hubGoes)
+      .then(queueHere("m1"))
+      .then(hubComes)
+      .then(reportListed("m1"))
+      .expect(st.row == Waiting and st.number == 1 and st.entry.get("m1") == NoEntry)
+}

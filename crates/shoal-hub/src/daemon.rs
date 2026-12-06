@@ -11,6 +11,7 @@ use rusqlite::Connection;
 use shoal_daemon_base::{
     alerts::NewAlert, callers::Caller, notifications::Coordinators, open_items::Following,
 };
+use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_interface_derive::interface;
@@ -24,10 +25,11 @@ use shoal_protocol::{
         directory::{KeptRemoved, UnfinishedBranch},
         numbering::RepositoryNumbering,
         packages::Departure,
+        pool::PooledTask,
         reruns::{CutOffJob, CutOffRerun},
         routing::ChainedMode,
     },
-    model::{QueueEntry, RemovedSpace, Repository, RunningAgent, Space},
+    model::{QueueEntry, QueuedJob, RemovedSpace, Repository, RunningAgent, Space},
     protocol::{AppMethod, Request},
     saved::SavedSummary,
     space_names::{SpaceName, SpaceSelector},
@@ -65,6 +67,7 @@ pub trait Daemon: Send + Sync {
     fn global_config(&self) -> &dyn GlobalConfig;
     fn queue(&self) -> &dyn Queue;
     fn cut_off_jobs(&self) -> &dyn CutOffJobs;
+    fn pooled_jobs(&self) -> &dyn PooledJobs;
     fn coordinators(&self) -> &dyn Coordinators;
 }
 
@@ -477,6 +480,37 @@ pub enum PooledStart {
     /// between recording the space and queueing its launch, or a cancel
     /// that took the launch.
     Unqueued,
+}
+
+/// The CI jobs this machine claims from the hub's pool, which its runner
+/// queues and runs as its own.
+#[interface]
+pub trait PooledJobs: Send + Sync {
+    /// Whether this machine's runner takes `job` of the repository of
+    /// `origin`: it registers the repository, runs its jobs, has the job's
+    /// labels and did not pass the job over.
+    fn takes_job<'a>(&'a self, origin: &'a str, job: &'a QueuedJob) -> BoxFuture<'a, Result<bool>>;
+
+    /// Queue the job of `task`, which this machine claimed, in the task's
+    /// space under its number, unless an earlier run here queued it.
+    /// Returns its entry.
+    fn queue_claimed_job<'a>(&'a self, task: &'a PooledTask)
+    -> BoxFuture<'a, Result<QueueEntryId>>;
+
+    /// Where the job this machine claimed in `space` stands here.
+    fn claimed_job<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<ClaimedJob>>;
+}
+
+/// Where a job this machine claimed from the pool stands here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClaimedJob {
+    /// Its entry waits in the queue.
+    Waiting,
+    /// Admission let it start, so it stays this machine's.
+    Started,
+    /// Neither its entry nor its space is here: it left the queue, or an
+    /// earlier run here never queued it.
+    Gone,
 }
 
 /// Rerunning the CI jobs that machines asleep or shut down cut off.

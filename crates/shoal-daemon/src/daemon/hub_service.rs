@@ -121,6 +121,10 @@ impl Daemon for Manager {
         self
     }
 
+    fn pooled_jobs(&self) -> &dyn shoal_hub::daemon::PooledJobs {
+        self
+    }
+
     fn coordinators(&self) -> &dyn Coordinators {
         self
     }
@@ -475,6 +479,38 @@ impl shoal_hub::daemon::CutOffJobs for Manager {
         job: &'a shoal_protocol::hub::reruns::CutOffJob,
     ) -> BoxFuture<'a, Result<shoal_protocol::hub::reruns::CutOffRerun>> {
         Box::pin(self.runner.rerun_cut_off(job))
+    }
+}
+
+impl shoal_hub::daemon::PooledJobs for Manager {
+    fn takes_job<'a>(
+        &'a self,
+        origin: &'a str,
+        job: &'a crate::model::QueuedJob,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(self.runner.takes_pooled_job(self, origin, job))
+    }
+
+    fn queue_claimed_job<'a>(
+        &'a self,
+        task: &'a shoal_protocol::hub::pool::PooledTask,
+    ) -> BoxFuture<'a, Result<shoal_ids::queue_entry_ids::QueueEntryId>> {
+        Box::pin(self.runner.queue_claimed_job(self, task))
+    }
+
+    fn claimed_job<'a>(
+        &'a self,
+        space: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<shoal_hub::daemon::ClaimedJob>> {
+        use shoal_hub::daemon::ClaimedJob;
+        use shoal_runner::jobs::ClaimedHere;
+        Box::pin(async move {
+            Ok(match self.runner.claimed_job(space).await? {
+                ClaimedHere::Waiting => ClaimedJob::Waiting,
+                ClaimedHere::Started => ClaimedJob::Started,
+                ClaimedHere::Gone => ClaimedJob::Gone,
+            })
+        })
     }
 }
 

@@ -4,8 +4,12 @@ use shoal_protocol::{hub::pool::Claimable, test_support::pooled_task};
 use shoal_schedule::{placement::snapshot::Capacity, priority::Priority};
 use tokio::time::Instant;
 
-use super::{Settle, has_room, next_claim, replayed_by, settle};
-use crate::{daemon::PooledStart, pool::claims::Step, time::UnixTime};
+use super::{Settle, SettleJob, has_room, next_claim, replayed_by, settle, settle_job};
+use crate::{
+    daemon::{ClaimedJob, PooledStart},
+    pool::claims::Step,
+    time::UnixTime,
+};
 use shoal_ids::space_ids::SpaceId;
 
 #[test]
@@ -194,4 +198,11 @@ fn the_hub_holds_the_grants_it_lists() {
     let grants = Grants([listed.clone()].into());
     assert!(grants.hold(&listed));
     assert!(!grants.hold(&other), "a grant the hub dropped");
+}
+
+#[test]
+fn a_claimed_job_waits_here_until_it_starts_or_leaves_the_queue() {
+    assert_eq!(settle_job(ClaimedJob::Waiting), SettleJob::Keep);
+    assert_eq!(settle_job(ClaimedJob::Started), SettleJob::Forget);
+    assert_eq!(settle_job(ClaimedJob::Gone), SettleJob::Release);
 }

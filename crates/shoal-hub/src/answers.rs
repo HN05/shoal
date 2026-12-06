@@ -222,6 +222,11 @@ impl Hub {
                 ensure_machine(member)?;
                 Reply::JobsMerged(self.record_job_report(&member.id, *report).await?)
             }
+            Call::Unclaim { space } => {
+                ensure_machine(member)?;
+                self.record_unclaim(&member.id, &space).await?;
+                Reply::Delivered
+            }
             Call::Grants => {
                 ensure_machine(member)?;
                 Reply::Pool(self.granted_to(&member.id).await?)

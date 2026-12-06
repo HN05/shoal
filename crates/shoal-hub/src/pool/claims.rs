@@ -1,6 +1,7 @@
-//! The pooled starts this machine claimed, from before it records the
-//! space until the hub settles its grant, so a crash that cuts the
-//! recording off records the start again.
+//! The pooled starts and CI jobs this machine claimed, from before it
+//! records the space until the hub settles its grant, so a crash that cuts
+//! the recording off records the task again. A job's claim stays while
+//! the job waits here, which the machine may give back.
 use std::collections::HashSet;
 
 use anyhow::{Result, bail};
@@ -16,6 +17,9 @@ pub(super) enum Step {
     /// It recorded the space and queued its launch, which stays this
     /// machine's own: a cancel of it here stands.
     Recorded,
+    /// It queued the CI job in its space, which waits here until admission
+    /// starts it or this machine gives it back to the pool.
+    Queued,
 }
 
 impl Step {
@@ -23,6 +27,7 @@ impl Step {
         match self {
             Self::Claimed => "claimed",
             Self::Recorded => "recorded",
+            Self::Queued => "queued",
         }
     }
 
@@ -30,6 +35,7 @@ impl Step {
         Ok(match text {
             "claimed" => Self::Claimed,
             "recorded" => Self::Recorded,
+            "queued" => Self::Queued,
             other => bail!("unknown pool claim step {other:?}"),
         })
     }

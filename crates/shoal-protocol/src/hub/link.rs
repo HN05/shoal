@@ -521,6 +521,10 @@ pub enum Call {
     /// report leaves out. Answered with [`Reply::JobsMerged`] and the
     /// spaces of the machine's own jobs it drops.
     ReportJobs { report: Box<super::pool::JobReport> },
+    /// The calling machine gives back the CI job of `space` it claimed and
+    /// cannot start, which waits in the pool again with its space and
+    /// number. Answered with [`Reply::Delivered`].
+    Unclaim { space: SpaceId },
     /// The tasks granted to the calling machine that it has yet to
     /// confirm. Answered with [`Reply::Pool`].
     Grants,
@@ -668,6 +672,7 @@ impl Call {
             | Self::ClaimTask { space }
             | Self::Confirm { space, .. }
             | Self::Sent { space }
+            | Self::Unclaim { space }
             | Self::Settle { space, .. } => Some(space.clone()),
             Self::Pool { task } => Some(task.space.clone()),
             Self::Forward { request, .. }

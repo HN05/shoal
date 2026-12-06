@@ -9,7 +9,7 @@ use shoal_protocol::hub::{
     pool::{JobReport, LocalJob, ReportedJob},
 };
 
-use super::{merge_report, records};
+use super::{confirm, merge_report, records, unclaim};
 use crate::{pool::records as pool, time::UnixTime};
 
 fn database() -> Connection {
@@ -111,6 +111,54 @@ fn a_stale_report_neither_removes_a_job_nor_adds_back_a_removed_one() {
         pooled(&tx).is_empty(),
         "the pool remembers the job it removed"
     );
+}
+
+#[test]
+fn a_recorded_claim_keeps_the_job_in_the_pool_while_the_forge_lists_it() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    merge_report(&tx, &member("desk"), &report(10, vec![job("h1")]), at(11)).unwrap();
+    let space = space_of(&tx, "h1");
+    pool::claim(&tx, &space, &member("laptop"), at(12)).unwrap();
+    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    confirm(&tx, row, &member("laptop"), true).unwrap();
+
+    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    assert!(row.job.recorded);
+    let grants = pool::granted(&tx, &member("laptop")).unwrap();
+    assert_eq!(grants.len(), 1, "the grant stays the claimer's");
+}
+
+#[test]
+fn an_unclaimed_job_waits_again_with_its_number() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    merge_report(&tx, &member("desk"), &report(10, vec![job("h1")]), at(11)).unwrap();
+    let space = space_of(&tx, "h1");
+    let number = pooled(&tx)[0].1;
+    pool::claim(&tx, &space, &member("laptop"), at(12)).unwrap();
+    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    confirm(&tx, row, &member("laptop"), true).unwrap();
+
+    unclaim(&tx, &member("laptop"), &space).unwrap();
+    let entries = pool::entries(&tx).unwrap();
+    assert!(entries[0].grant.is_none(), "{entries:?}");
+    assert_eq!(entries[0].task.number, number);
+    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    assert!(!row.job.recorded);
+}
+
+#[test]
+fn only_its_claimer_gives_a_job_back() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    merge_report(&tx, &member("desk"), &report(10, vec![job("h1")]), at(11)).unwrap();
+    let space = space_of(&tx, "h1");
+    pool::claim(&tx, &space, &member("laptop"), at(12)).unwrap();
+
+    unclaim(&tx, &member("desk"), &space).unwrap();
+    let entries = pool::entries(&tx).unwrap();
+    assert_eq!(entries[0].grant.as_ref().unwrap().machine, member("laptop"));
 }
 
 #[test]

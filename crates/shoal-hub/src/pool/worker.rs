@@ -1,6 +1,6 @@
 //! The loop every machine of a hub runs over the pool: it records the
-//! starts the hub granted it, settles the claims whose agents have yet to
-//! start, and claims the next start its queue has room for.
+//! starts and CI jobs the hub granted it, settles the claims whose agents
+//! have yet to start, and claims the next task its queue has room for.
 use std::{collections::HashMap, sync::Arc};
 
 use anyhow::Result;
@@ -18,13 +18,13 @@ use tokio::time::Instant;
 
 use super::{
     claims::{self, Claimed, Step},
-    decide::{self, Grants, LOOK_EVERY, Record, Settle},
+    decide::{self, Grants, LOOK_EVERY, Record, Settle, SettleJob},
 };
 use crate::{Hub, daemon::Daemon, log};
 
 /// When this machine first could claim each task it may claim now, which
 /// its claim's delay counts from. A restart forgets them, so it claims at
-/// once, as a job's claim does.
+/// once.
 type Seen = HashMap<SpaceId, Instant>;
 
 impl Hub {
@@ -49,7 +49,7 @@ impl Hub {
         }
     }
 
-    /// Settle this machine's claims, record the starts the hub granted it,
+    /// Settle this machine's claims, record the tasks the hub granted it,
     /// then claim the next one its queue has room for.
     async fn tend_pool(&self, daemon: &dyn Daemon, seen: &mut Seen) -> Result<()> {
         let _turn = self.pool_turn.lock().await;
@@ -68,6 +68,7 @@ impl Hub {
             .map(|entry| entry.task.space)
             .collect();
         self.settle_claims(daemon, &Grants(held)).await?;
+        self.settle_jobs(daemon).await?;
         // Read again: settling confirmed some, which must not run again.
         for granted in self.grants(daemon).await? {
             // One grant that fails leaves the others, and this pass's claim,
@@ -88,6 +89,10 @@ impl Hub {
     /// `grants`.
     async fn settle_claims(&self, daemon: &dyn Daemon, grants: &Grants) -> Result<()> {
         for claimed in self.store.read(|db| claims::all(db)).await? {
+            // A queued job's claim settles as `settle_jobs` decides.
+            if claimed.step == Step::Queued {
+                continue;
+            }
             let space = claimed.space.clone();
             let settled = async {
                 let start = daemon.queue().pooled_start(&space).await?;
@@ -146,11 +151,69 @@ impl Hub {
         Ok(spaces.any(|listed| listed.space.parent.as_ref() == Some(space)))
     }
 
+    /// Do what each CI job this machine claimed and queued needs: keep one
+    /// that waits here, forget the claim of one admission started, and give
+    /// back to the pool one that left the queue here.
+    async fn settle_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
+        let queued: Vec<SpaceId> = (self.store.read(claims::all).await?.into_iter())
+            .filter(|claimed| claimed.step == Step::Queued)
+            .map(|claimed| claimed.space)
+            .collect();
+        for space in queued {
+            let settled = async {
+                let job = daemon.pooled_jobs().claimed_job(&space).await?;
+                self.apply_settle_job(daemon, &space, decide::settle_job(job))
+                    .await
+            };
+            if let Err(error) = settled.await {
+                log!("hub: could not settle the claimed job of space {space}: {error:#}");
+            }
+        }
+        Ok(())
+    }
+
+    async fn apply_settle_job(
+        &self,
+        daemon: &dyn Daemon,
+        space: &SpaceId,
+        settle: SettleJob,
+    ) -> Result<()> {
+        match settle {
+            SettleJob::Keep => Ok(()),
+            SettleJob::Forget => self.forget_claim(space).await,
+            SettleJob::Release => self.release_job(daemon, space).await,
+        }
+    }
+
+    /// Give the job of `space` back to the pool, then forget its claim.
+    async fn release_job(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
+        self.unclaim_job(daemon, space).await?;
+        self.forget_claim(space).await
+    }
+
+    /// Queue the CI job of `task`, which the hub granted this machine, and
+    /// confirm it: the claim first, then the job. One this machine cannot
+    /// queue goes back to the pool.
+    async fn record_granted_job(&self, daemon: &dyn Daemon, task: &PooledTask) -> Result<()> {
+        let space = &task.space;
+        self.claim_step(task).await?;
+        if let Err(error) = daemon.pooled_jobs().queue_claimed_job(task).await.map(drop) {
+            log!("hub: could not queue the claimed job of space {space}: {error:#}");
+            self.confirm_task(daemon, space, false).await?;
+            return self.forget_claim(space).await;
+        }
+        self.set_claim_step(task, Step::Queued).await?;
+        self.confirm_task(daemon, space, true).await
+    }
+
     /// Record the start of `task`, which the hub granted this machine, and
     /// confirm it: the claim first, then the space, unless an earlier run
     /// here recorded it whole. One cut off between its space and its launch
     /// goes and is recorded again, unless something keeps it.
     async fn record_granted(&self, daemon: &dyn Daemon, task: &PooledTask) -> Result<()> {
+        if task.job().is_some() {
+            return self.record_granted_job(daemon, task).await;
+        }
         let space = &task.space;
         let step = self.claim_step(task).await?;
         match decide::record(step, daemon.queue().pooled_start(space).await?) {
@@ -278,13 +341,14 @@ impl Hub {
             .collect();
         claimable.retain(|task| !claimed.contains(&task.task.space));
         // A claim admits its start, so it keeps to the repository's limit.
-        // No machine claims a CI job yet.
+        // A job goes only where the runner takes it.
         let mut fits = Vec::new();
         for task in &claimable {
             let origin = task.task.request.origin.as_deref();
-            let fit = match task.task.job() {
-                Some(_) => false,
-                None => daemon.queue().repository_has_room(origin).await?,
+            let fit = match (task.task.job(), origin) {
+                (Some(job), Some(origin)) => daemon.pooled_jobs().takes_job(origin, job).await?,
+                (Some(_), None) => false,
+                (None, _) => daemon.queue().repository_has_room(origin).await?,
             };
             fits.push(fit);
         }
@@ -303,7 +367,7 @@ impl Hub {
         let Some(task) = self.claim_task(daemon, &space).await? else {
             return Ok(());
         };
-        log!("hub: this machine claimed the pooled start of space {space}");
+        log!("hub: this machine claimed the pooled task of space {space}");
         self.record_granted(daemon, &task).await
     }
 

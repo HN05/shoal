@@ -7,7 +7,7 @@ use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 29,
+    version: 30,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -53,6 +53,11 @@ const MIGRATIONS: &[Migration] = &[
         None,
     ),
     (29, include_str!("migrations/0029_pool_jobs.sql"), None),
+    (
+        30,
+        include_str!("migrations/0030_job_claim_steps.sql"),
+        None,
+    ),
 ];
 
 #[cfg(test)]

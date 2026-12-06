@@ -247,11 +247,6 @@ CREATE TABLE hub_pool (
     CHECK ((granted_to IS NULL) = (granted_at IS NULL))
 );
 
-CREATE TABLE hub_pool_claims (
-    space_id TEXT PRIMARY KEY,
-    step TEXT NOT NULL CHECK(step IN ('claimed','recorded'))
-);
-
 CREATE TABLE hub_pool_receipts (
     space_id TEXT NOT NULL,
     member_id TEXT NOT NULL REFERENCES hub_members(id),
@@ -290,6 +285,11 @@ CREATE TABLE hub_pool_gone_jobs (
     handle TEXT NOT NULL,
     record TEXT NOT NULL CHECK (json_valid(record)),
     PRIMARY KEY(origin, handle)
+);
+
+CREATE TABLE "hub_pool_claims" (
+    space_id TEXT PRIMARY KEY,
+    step TEXT NOT NULL CHECK(step IN ('claimed','recorded','queued'))
 );
 
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);
