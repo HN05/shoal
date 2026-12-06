@@ -12,6 +12,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 
 use crate::{Runner, log};
+use shoal_core::config::repo::runner_labels;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted, records};
 use shoal_daemon_base::jobs::JobStop;
 
@@ -306,24 +307,14 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests;
 
-/// The label every runner registers besides the configured ones, naming the
-/// machine's system and architecture, such as `shoal-macos-arm64`.
-fn platform_label() -> String {
+/// The `runs-on` labels the runner registers for `configured` on this machine,
+/// whose architecture takes the name runners use, such as `arm64`.
+fn host_labels(configured: &[String]) -> Vec<String> {
     let arch = match std::env::consts::ARCH {
         "aarch64" => "arm64",
         arch => arch,
     };
-    format!("shoal-{}-{arch}", std::env::consts::OS)
-}
-
-/// `configured` with the platform label, each once.
-pub fn runner_labels(configured: &[String]) -> Vec<String> {
-    let mut labels = configured.to_vec();
-    let platform = platform_label();
-    if !labels.contains(&platform) {
-        labels.push(platform);
-    }
-    labels
+    runner_labels(configured, std::env::consts::OS, arch)
 }
 
 /// Whether the job `entry` is being claimed, read in its reader's

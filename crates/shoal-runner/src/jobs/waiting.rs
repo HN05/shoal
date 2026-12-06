@@ -10,7 +10,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::Repository;
 use shoal_refs::BranchName;
 
-use super::{Registration, runner_labels};
+use super::{Registration, host_labels};
 use crate::{Runner, daemon::Daemon, log};
 
 impl Runner {
@@ -42,7 +42,7 @@ impl Runner {
             let Some(registration) = self.runner_registration(&repository.id).await? else {
                 continue;
             };
-            let labels = runner_labels(&settings.runner.labels);
+            let labels = host_labels(&settings.runner.labels);
             if let Err(error) = self
                 .refresh_repository_jobs(daemon, &repository, &registration, &labels)
                 .await

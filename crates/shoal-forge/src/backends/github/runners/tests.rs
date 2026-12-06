@@ -33,8 +33,9 @@ async fn queued_jobs_of_active_runs_wait_when_the_runner_has_their_labels() {
             }
             "GET /api/v3/repos/team/repo/actions/runs/2/jobs?filter=latest&per_page=100&page=1" => {
                 json!({"jobs": [
-                    job(9, 2, "queued", &["shoal-macos-arm64"]),
+                    job(9, 2, "queued", &["shoal", "macos"]),
                     job(10, 2, "in_progress", &["shoal"]),
+                    job(12, 2, "queued", &["shoal", "linux"]),
                 ]})
             }
             _ => return (404, Vec::new(), b"{}".to_vec()),
@@ -44,7 +45,7 @@ async fn queued_jobs_of_active_runs_wait_when_the_runner_has_their_labels() {
     let github = repo_on(&server, ForgeKind::GitHub, "team/repo");
     let account = agent_on(&server, "user");
     github.require_runner(&account).await.unwrap();
-    let labels = ["shoal".to_owned(), "shoal-macos-arm64".to_owned()];
+    let labels = ["shoal", "macos", "macos-arm64"].map(str::to_owned);
     let jobs = github.waiting_jobs(&account, &labels).await.unwrap();
     assert_eq!(
         jobs,
@@ -54,7 +55,7 @@ async fn queued_jobs_of_active_runs_wait_when_the_runner_has_their_labels() {
                 id: JobId::new(9),
                 run: RunId::new(2),
                 name: "rust".into(),
-                labels: vec!["shoal-macos-arm64".into()],
+                labels: vec!["shoal".into(), "macos".into()],
             },
             WaitingJob {
                 handle: "11".into(),
@@ -145,7 +146,7 @@ async fn a_job_runs_a_just_in_time_runner_from_a_copy_of_the_installation() {
     let root = tempfile::tempdir().unwrap();
     let program = installation(root.path());
     let work = root.path().join("job");
-    let labels = ["shoal".to_owned(), "shoal-macos-arm64".to_owned()];
+    let labels = ["shoal", "macos", "macos-arm64"].map(str::to_owned);
     let job = WaitingJob {
         handle: "11".into(),
         id: JobId::new(11),
@@ -172,7 +173,7 @@ async fn a_job_runs_a_just_in_time_runner_from_a_copy_of_the_installation() {
         body,
         json!({
             "name": "shoal-host-11", "runner_group_id": 1,
-            "labels": ["shoal", "shoal-macos-arm64"], "work_folder": "_work",
+            "labels": ["shoal", "macos", "macos-arm64"], "work_folder": "_work",
         })
     );
     let copy = work.join("runner");

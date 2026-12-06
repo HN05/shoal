@@ -98,6 +98,15 @@ Shoal decides only which job runs when. It lists the jobs waiting for its
 labels as agent queue entries and claims a job only once the queue admits it.
 Until then any other runner may take the job.
 
+### The runner's labels name its host
+
+A Shoal runner takes the jobs it can run natively on its host, so by default
+it registers `shoal` and its host's system and architecture, as the
+[reference](../reference/ci.md#labels) lists. A workflow asks for a Shoal
+workspace with `shoal`, and for a platform with the plain names any other
+runner of that platform shares. Config replaces the list, with placeholders
+for the host's system and architecture, so one config serves every host.
+
 ### One runner per repository
 
 Shoal registers its runner per repository, with the user's own login. It never

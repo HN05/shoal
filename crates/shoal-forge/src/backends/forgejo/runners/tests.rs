@@ -24,8 +24,8 @@ fn run(event: &str, payload: Value) -> Value {
 #[test]
 fn the_job_search_lists_waiting_jobs_and_skips_others() {
     assert_eq!(
-        waiting_jobs_path(&["shoal".into(), "shoal-linux-x86_64".into()]),
-        "actions/runners/jobs?labels=shoal%2Cshoal-linux-x86_64"
+        waiting_jobs_path(&["shoal", "linux", "linux-x86_64"].map(str::to_owned)),
+        "actions/runners/jobs?labels=shoal%2Clinux%2Clinux-x86_64"
     );
     let waiting = json!({
         "handle": "h1", "id": 7, "run_id": 3, "name": "rust",
@@ -136,7 +136,7 @@ fn one_job_claims_the_handle_on_the_host_backend_with_its_files_in_the_work_dire
         uuid: "u".into(),
         token: "t".into(),
     };
-    let labels = ["shoal".to_owned(), "shoal-macos-arm64".to_owned()];
+    let labels = ["shoal", "macos", "macos-arm64"].map(str::to_owned);
     let job = job();
     let launch = JobLaunch {
         runner: Some(&runner),
@@ -172,7 +172,9 @@ fn one_job_claims_the_handle_on_the_host_backend_with_its_files_in_the_work_dire
             "--label",
             "shoal:host",
             "--label",
-            "shoal-macos-arm64:host",
+            "macos:host",
+            "--label",
+            "macos-arm64:host",
         ]
     );
     let [(token_file, token), (config_file, config)] = &command.files[..] else {

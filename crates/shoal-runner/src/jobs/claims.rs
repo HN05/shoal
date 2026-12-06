@@ -22,7 +22,7 @@ use shoal_protocol::{
 };
 
 use super::claimed::records;
-use super::{ClaimedJob, Registration, runner_labels};
+use super::{ClaimedJob, Registration, host_labels};
 use crate::{
     Runner,
     daemon::{Daemon, RecordedJobWorkspace},
@@ -293,7 +293,7 @@ impl Runner {
 
     async fn forge_job_command(&self, claim: &Claimed<'_>, job: &QueuedJob) -> Result<JobCommand> {
         let program = self.runner_program(claim.forge)?;
-        let labels = runner_labels(&claim.runner.labels);
+        let labels = host_labels(&claim.runner.labels);
         // Named for the claim: a job claimed again, after an earlier runner
         // took another job, may find that runner still registered.
         let claim_id: String = claim.entry.id.as_str().chars().take(8).collect();

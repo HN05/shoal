@@ -30,9 +30,10 @@ fn forgejo(jobs: Arc<Mutex<Vec<Value>>>) -> Server {
         let line = request.line.as_str();
         let body = if line == "GET /api/v1/version" {
             json!({"version": "17.0.1+gitea-1.22.0"})
-        } else if line
-            .starts_with("GET /api/v1/repos/team/repo/actions/runners/jobs?labels=shoal%2Cshoal-")
-        {
+        } else if line.starts_with(&format!(
+            "GET /api/v1/repos/team/repo/actions/runners/jobs?labels=shoal%2C{os}%2C{os}-",
+            os = std::env::consts::OS
+        )) {
             json!(*jobs.lock().unwrap())
         } else if line == "GET /api/v1/repos/team/repo/actions/runs/1" {
             run(1, "pull_request", json!({"pull_request": {"number": 12}}))

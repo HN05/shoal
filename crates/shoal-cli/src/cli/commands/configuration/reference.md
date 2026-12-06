@@ -1530,13 +1530,16 @@ On a forge that cannot cancel runs, Shoal logs the skipped cancel. See
 ```toml
 [runner]
 enabled = false       # Run the repository's CI jobs on this machine
-labels = ["shoal"]    # shoal-<os>-<arch> is always added
+labels = ["shoal", "{os}", "{os}-{arch}"]
 permit = "builds"     # Optional: a resource pool each job holds one permit from
 ```
 
-- `labels` names the `runs-on` labels whose jobs the runner takes. The runner
-  also takes `shoal-<os>-<arch>`, such as `shoal-linux-x86_64` or
-  `shoal-macos-arm64`.
+- `labels` names the `runs-on` labels the runner registers, which decide the
+  jobs it takes. `{os}` stands for the host's system, `linux` or `macos`, and
+  `{arch}` for its architecture, such as `x86_64` or `arm64`. The default
+  registers the [host labels](../../../../../../docs/reference/ci.md#labels).
+  A list replaces it: drop a label to stop taking its jobs, or add one, such
+  as for hardware the host has.
 - `permit` names a [resource pool](#resource-pools). Each job waits for a free
   permit and holds one while it runs.
 

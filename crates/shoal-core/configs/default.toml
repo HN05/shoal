@@ -482,11 +482,13 @@
 # control_any_space = "deny"
 
 # Run the repository's CI jobs on this machine: Shoal registers a runner for
-# it on its forge and runs each waiting job with these labels, plus
-# shoal-<os>-<arch>, in a workspace at the job's commit. Enable it per
-# repository with `shoal config set runner.enabled true --repo <name>`.
+# it on its forge with these labels, and runs each job waiting for them in a
+# workspace at the job's commit. Enable it per repository with
+# `shoal config set runner.enabled true --repo <name>`.
 # [runner]
 # enabled = false
-# labels = ["shoal"]
+# The runs-on labels, with {os} and {arch} for the host's system and
+# architecture.
+# labels = ["shoal", "{os}", "{os}-{arch}"]
 # One permit from this resource pool for each running job (no default).
 # permit = "builds"

@@ -534,8 +534,8 @@ fn the_runner_takes_its_settings_and_refuses_labels_it_cannot_register() {
     assert!(settings.runner.enabled);
     assert_eq!(settings.runner.labels, ["rust"]);
     assert_eq!(settings.runner.permit.as_deref(), Some("builds"));
-    for label in ["''", "'two words'", "'a,b'", "'shoal:host'"] {
-        let config = Config::from_toml(&format!("runner.labels = [{label}]")).unwrap();
+    for labels in ["", "''", "'two words'", "'a,b'", "'shoal:host'", "'{cpu}'"] {
+        let config = Config::from_toml(&format!("runner.labels = [{labels}]")).unwrap();
         let error = config.repository.validate().unwrap_err().to_string();
         assert!(error.contains("runner.labels"), "{error}");
     }

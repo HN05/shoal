@@ -301,6 +301,21 @@ says why and the runner takes no job. The daemon tries again five minutes
 later, or when the config changes. Gitea and other forges report the
 `run_jobs` capability as unsupported.
 
+### Labels
+
+By default, the runner registers these `runs-on` labels, which
+[`runner.labels`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#runner)
+changes:
+
+- `shoal`: the job runs in a Shoal workspace, started from the
+  [seed build](setup.md#seed-builds), with `SHOAL_WORKSPACE_PATH` set;
+- `<os>`: `linux` or `macos`;
+- `<os>-<arch>`, such as `linux-x86_64` or `macos-arm64`.
+
+The forge gives the runner a job whose labels are all among these, such as
+`runs-on: [shoal, linux]`. A job that asks only for `linux` or `macos` may run
+on Shoal's runner or on any other runner with that label.
+
 ### Jobs in the queue
 
 The jobs the forge holds for the runner's labels join the
@@ -404,7 +419,8 @@ workspace as its working directory, and has no checkout step, since the
 workspace has the commit already.
 
 Shoal gives every job's steps, and its `env` context, `SHOAL_WORKSPACE_PATH`
-and `SHOAL_SPACE`. With them, one job serves this runner and other runners.
+and `SHOAL_SPACE`. With them, one job that asks only for `linux` serves this
+runner and other Linux runners.
 On GitHub, a job-started hook gives the steps these variables after the job's
 defaults are read. The job's default working directory there is the workspace,
 so the same job works:
@@ -412,7 +428,7 @@ so the same job works:
 ```yaml
 jobs:
   rust:
-    runs-on: shoal
+    runs-on: linux
     defaults:
       run:
         working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
