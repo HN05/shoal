@@ -107,12 +107,6 @@ impl Agents {
         .await
     }
 
-    /// Forget what `execution`, which the daemon tracks itself, saved.
-    pub(crate) async fn forget_tracked(&self, execution: &ExecutionId) -> Result<()> {
-        let execution = execution.clone();
-        (self.write_saved(move |tx| Ok(((), rows::forget_tracked(tx, &execution)?)))).await
-    }
-
     /// Forget what the space's agents saved and the sessions its running
     /// agents report, as its state goes.
     pub async fn forget_space_saved(&self, space: &SpaceId) {

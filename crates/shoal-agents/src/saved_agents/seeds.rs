@@ -159,10 +159,15 @@ impl Agents {
 
     /// Forget what `executions` saved, as a restore that took it does.
     pub async fn forget_saved_for_test(&self, executions: &[ExecutionId]) -> Result<()> {
-        for execution in executions {
-            self.forget_tracked(execution).await?;
-        }
-        Ok(())
+        let executions = executions.to_vec();
+        (self.write_saved(move |tx| {
+            let mut follow_ups = crate::follow_ups::FollowUps::default();
+            for execution in &executions {
+                follow_ups = follow_ups.and(rows::forget_tracked(tx, execution)?);
+            }
+            Ok(((), follow_ups))
+        }))
+        .await
     }
 
     /// The record of the agent stopped as `execution`, if it saved one.
