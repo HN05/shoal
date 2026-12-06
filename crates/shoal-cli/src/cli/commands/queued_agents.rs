@@ -73,10 +73,11 @@ pub(super) async fn rows(
     ))
 }
 
-/// The number of each space the caller sees on any machine.
+/// The number of each space the caller sees on any machine, the hidden
+/// task spaces of seed builds and waiting CI jobs included.
 pub(super) async fn space_numbers(ctx: &Context) -> Result<ui::SpaceNumbers> {
     let everywhere =
-        crate::client::spaces::everywhere(&ctx.paths, true, HiddenSpaces::Left).await?;
+        crate::client::spaces::everywhere(&ctx.paths, true, HiddenSpaces::Shown).await?;
     Ok(numbers_anywhere(&everywhere))
 }
 
