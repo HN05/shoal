@@ -41,3 +41,13 @@ esac
 
 cargo clean --workspace --release --target "$target"
 cargo "$build" --locked --release --target "$target"
+
+# rustc only warns when it cannot strip, so check the binary itself: a
+# stripped one keeps a few hundred symbols, an unstripped one hundreds of
+# thousands.
+binary="${CARGO_TARGET_DIR:-target}/$target/release/shoal"
+symbols=$(nm "$binary" | wc -l)
+if [ "$symbols" -gt 10000 ]; then
+  echo "Expected a stripped $binary, found $((symbols)) symbols" >&2
+  exit 1
+fi

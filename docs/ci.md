@@ -179,7 +179,8 @@ Each platform's release binaries build on that platform. `release.yml` builds
 the Linux targets on the Docker runner, statically against musl with Zig, and
 the macOS targets on the Mac runner with Apple's toolchain, which also signs
 them. `.forgejo/scripts/build-release.sh` refuses a target on any other
-platform.
+platform, and a binary that kept its symbols, since rustc only warns when it
+cannot strip one.
 
 ## The Mac runner
 

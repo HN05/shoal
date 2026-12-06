@@ -87,8 +87,11 @@ class BuildLoopTests(unittest.TestCase):
 
 
 class BuildReleaseTests(unittest.TestCase):
-    def build(self, target, system, table=None, rustflags=None):
-        """Run build-release.sh under a stand-in `uname` and `cargo`; return its result."""
+    def build(self, target, system, table=None, rustflags=None, symbols=300):
+        """Run build-release.sh under a stand-in `uname`, `cargo` and `nm`; return its result.
+
+        `nm` lists *symbols* symbols for the target's built binary and fails for any other file.
+        """
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
             script = root / "build-release.sh"
@@ -97,7 +100,10 @@ class BuildReleaseTests(unittest.TestCase):
                 table or (SCRIPTS / "release-targets.txt").read_text())
             executable(root / "uname", f"echo {system}")
             executable(root / "cargo", 'printf "%s|%s\\n" "$*" "$RUSTFLAGS"')
+            binary = root / "target" / target / "release" / "shoal"
+            executable(root / "nm", f'[ "$1" = "{binary}" ] || exit 1\nseq {symbols}')
             env = {key: value for key, value in os.environ.items() if key != "RUSTFLAGS"}
+            env["CARGO_TARGET_DIR"] = str(root / "target")
             env["PATH"] = f"{root}{os.pathsep}{env['PATH']}"
             if rustflags is not None:
                 env["RUSTFLAGS"] = rustflags
@@ -130,6 +136,18 @@ class BuildReleaseTests(unittest.TestCase):
                         f"clean --workspace --release --target {target}|{flags}",
                         f"build --locked --release --target {target}|{flags}",
                     ])
+
+    def test_a_stripped_binary_passes(self):
+        result = self.build("aarch64-apple-darwin", "Darwin", symbols=10000)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_an_unstripped_binary_fails_the_build(self):
+        for target, _, target_os, _ in release_targets():
+            system = "Darwin" if target_os == "macos" else "Linux"
+            with self.subTest(target=target):
+                result = self.build(target, system, symbols=10001)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("found 10001 symbols", result.stderr, result.stderr)
 
     def test_a_target_builds_only_on_its_own_platform(self):
         for target, _, target_os, _ in release_targets():
