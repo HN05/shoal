@@ -202,16 +202,18 @@ impl Spaces {
     }
 
     /// Fetches `commit` under `reference` from `origin`, else by itself.
-    /// The workspace is made for nothing, so no PR reuses it, and is
-    /// disposable, without setup, below the system space as the machine's
-    /// own work. [`Self::check_out_job_workspace`] creates its worktree.
+    /// The workspace takes the job's own space `space`, which waited as
+    /// its task space, keeping its ID, number and name, below the system
+    /// space as the machine's own work. It is made for nothing, so no PR
+    /// reuses it, and is disposable, without setup.
+    /// [`Self::check_out_job_workspace`] creates its worktree.
     pub async fn record_job_workspace(
         &self,
         daemon: &dyn Daemon,
+        space: &SpaceId,
         repository_id: &RepositoryId,
-        (directory, name): (&str, SpaceName),
-        commit: &CommitId,
-        reference: Option<&str>,
+        directory: &str,
+        (commit, reference): (&CommitId, Option<&str>),
     ) -> Result<RecordedJobWorkspace> {
         let (repo, git) = daemon
             .repositories()
@@ -222,28 +224,36 @@ impl Spaces {
             commit: commit.to_owned(),
             made_for: None,
         };
-        let options = CreationOptions {
-            name: None,
-            skip_setup: true,
-            disposable: true,
-            ..Default::default()
-        };
-        let workspace = self
-            .record_commit_workspace(
-                daemon,
-                &repo,
-                (directory, name),
-                (at, None),
-                (
-                    NewRecord {
-                        id: None,
-                        parent: Some(crate::machine_work::MachineWork::CiJob.parent()),
-                    },
-                    PendingWorktree::commit(commit.to_owned()),
-                ),
-                options,
-            )
+        let path = self
+            .new_workspace_path(daemon, &repo, directory, None)
             .await?;
+        let base = Base {
+            commit: at.commit.clone(),
+            reference: None,
+        };
+        let id = space.clone();
+        let name = (self
+            .store
+            .read(move |db| crate::spaces::space_name(db, &id))
+            .await?)
+            .with_context(|| format!("the job's space {space} is gone"))?;
+        let state = WorkspaceState::Preparing;
+        let mut workspace = Workspace::record(
+            space.clone(),
+            repo.id.clone(),
+            name,
+            path,
+            Head::Commit(at),
+            state,
+        );
+        workspace.checkout = Checkout::Pending {
+            base: Some(base),
+            git_dir: None,
+        };
+        workspace.setup_skipped = true;
+        workspace.disposable = true;
+        let pending = PendingWorktree::commit(commit.to_owned());
+        let workspace = self.insert_in_task(workspace, pending).await?;
         Ok(RecordedJobWorkspace {
             repo,
             workspace,

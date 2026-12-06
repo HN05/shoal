@@ -523,8 +523,15 @@ async fn start(
     if let Err(error) = startup.step("finishing repository moves", moves).await {
         log!("{error:#}");
     }
-    // Before requests, so a leftover number selects no space.
-    let tasks = manager.spaces.remove_leftover_tasks();
+    // Before requests, so a leftover number selects no space. A waiting
+    // CI job's entry outlives the daemon, and so does its space.
+    let tasks = async {
+        let queued = manager
+            .store
+            .read(|db| agent_queue::jobs::spaces(db))
+            .await?;
+        manager.spaces.remove_leftover_tasks(queued).await
+    };
     startup
         .step("removing earlier tasks' spaces", tasks)
         .await?;

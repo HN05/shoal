@@ -107,6 +107,10 @@ module spaces {
   // unattended; a parent's removal takes a child whatever keeps it.
   type Removal = NotRemoving | Manual | Completed | UnderCompleted | ByParent
 
+  // What a CI job's own space is: none, the task space it waits in, or the
+  // workspace a claim made of that space (`shoal_spaces::tasks`).
+  type JobSpace = NoJobSpace | JobTask | JobWorkspace
+
   type State = {
     presence: str -> (str -> Presence),
     agent: str -> Agent,
@@ -176,6 +180,12 @@ module spaces {
     // tree's spaces.
     seedBuild: str -> (str -> bool),
     taskSpaces: str -> int,
+    // Per machine and forge job: whether its queue entry waits or its
+    // claim runs, the space the entry names, and whether the forge's
+    // runner runs the job, which its claim launched once the entry went.
+    jobEntry: str -> (str -> bool),
+    jobSpace: str -> (str -> JobSpace),
+    jobRuns: str -> (str -> bool),
   }
 
   // ---- The world the model explores
@@ -183,6 +193,8 @@ module spaces {
   pure val MACHINES = Set("m1", "m2")
   // The repositories whose seeds the machines build.
   pure val REPOSITORIES = Set("r1", "r2")
+  // The forge's waiting jobs that the machines poll.
+  pure val JOBS = Set("j1", "j2")
   // A coordinating chat with a workspace below it and one below that, and a
   // top-level workspace that moves between machines.
   pure val SPACES = Set("lead", "work", "sub", "solo")
@@ -328,6 +340,9 @@ module spaces {
     pooled: SPACES.mapBy(s => false),
     seedBuild: MACHINES.mapBy(m => REPOSITORIES.mapBy(r => false)),
     taskSpaces: MACHINES.mapBy(m => 0),
+    jobEntry: MACHINES.mapBy(m => JOBS.mapBy(j => false)),
+    jobSpace: MACHINES.mapBy(m => JOBS.mapBy(j => NoJobSpace)),
+    jobRuns: MACHINES.mapBy(m => JOBS.mapBy(j => false)),
   }
 
   // ---- Presence
@@ -1100,9 +1115,19 @@ module spaces {
       removal: st.removal.setBy(m, here => here.keys().mapBy(s =>
         if (isRemoving(at(m, s))) NotRemoving else here.get(s))),
       // The build ended with the daemon, and the next start removes every
-      // task space (`remove_leftover_tasks`).
+      // task space but a waiting job's, whose entry stays in the store
+      // (`remove_leftover_tasks`).
       seedBuild: st.seedBuild.set(m, REPOSITORIES.mapBy(r => false)),
       taskSpaces: st.taskSpaces.set(m, 0),
+      // A claim the crash cut off before its job ran ends: its workspace
+      // goes with its space and entry, and the next poll queues the job
+      // anew. A running job outlives the daemon.
+      jobEntry: st.jobEntry.set(m, JOBS.mapBy(j =>
+        st.jobEntry.get(m).get(j) and st.jobSpace.get(m).get(j) == JobTask)),
+      jobSpace: st.jobSpace.set(m, JOBS.mapBy(j =>
+        if (st.jobSpace.get(m).get(j) == JobWorkspace and not(st.jobRuns.get(m).get(j)))
+          NoJobSpace
+        else st.jobSpace.get(m).get(j))),
       agent: st.agent.keys().mapBy(s =>
         if (st.agentAt.get(s) != m) agentOf(s)
         else if (agentOf(s) == Restarting) Restarting
@@ -1301,6 +1326,78 @@ module spaces {
     st' = { ...st, taskSpaces: st.taskSpaces.set(m, st.taskSpaces.get(m) - 1) },
   }
 
+  // ---- CI jobs' spaces
+
+  def setJob(m: str, j: str, entry: bool, space: JobSpace): State = { ...st,
+    jobEntry: st.jobEntry.setBy(m, jobs => jobs.set(j, entry)),
+    jobSpace: st.jobSpace.setBy(m, jobs => jobs.set(j, space)),
+  }
+
+  // A poll queues a waiting job in a task space recorded in the same
+  // transaction, which its entry names (`queue_job`).
+  action jobQueues(m: str, j: str): bool = all {
+    not(st.jobEntry.get(m).get(j)),
+    st.jobSpace.get(m).get(j) == NoJobSpace,
+    st' = setJob(m, j, true, JobTask),
+  }
+
+  // A waiting job leaves the queue unclaimed: another runner took it, its
+  // run was cancelled or superseded, or it was passed over or cancelled in
+  // the queue. Its space goes with its entry, which frees its number.
+  action jobLeavesUnclaimed(m: str, j: str): bool = all {
+    st.jobEntry.get(m).get(j),
+    st.jobSpace.get(m).get(j) == JobTask,
+    st' = setJob(m, j, false, NoJobSpace),
+  }
+
+  // The repository's runner is turned off: every job entry goes, with the
+  // task spaces they name. A claim under way keeps the workspace it made,
+  // which its own end settles.
+  action jobsForgotten(m: str): bool = all {
+    JOBS.exists(j => st.jobEntry.get(m).get(j)),
+    st' = { ...st,
+      jobEntry: st.jobEntry.set(m, JOBS.mapBy(j => false)),
+      jobSpace: st.jobSpace.set(m, JOBS.mapBy(j =>
+        if (st.jobSpace.get(m).get(j) == JobTask) NoJobSpace
+        else st.jobSpace.get(m).get(j))),
+    },
+  }
+
+  // Admission admits the job and its claim takes its space for the job's
+  // workspace, keeping its number (`take_for_workspace`).
+  action jobClaimed(m: str, j: str): bool = all {
+    st.jobEntry.get(m).get(j),
+    st.jobSpace.get(m).get(j) == JobTask,
+    st' = setJob(m, j, true, JobWorkspace),
+  }
+
+  // The claim does not start the job, as its checkout fails or its permit
+  // pool is full: the workspace goes with its space and entry, and the job
+  // is passed over or queued again by the next poll.
+  action claimFails(m: str, j: str): bool = all {
+    st.jobSpace.get(m).get(j) == JobWorkspace,
+    not(st.jobRuns.get(m).get(j)),
+    st' = setJob(m, j, false, NoJobSpace),
+  }
+
+  // The claim launches the forge's runner, whose job takes the entry's
+  // slot over in the same space.
+  action jobLaunches(m: str, j: str): bool = all {
+    st.jobEntry.get(m).get(j),
+    st.jobSpace.get(m).get(j) == JobWorkspace,
+    st' = { ...setJob(m, j, false, JobWorkspace),
+      jobRuns: st.jobRuns.setBy(m, jobs => jobs.set(j, true)),
+    },
+  }
+
+  // The forge ends the job, and its workspace goes with its space.
+  action jobEnds(m: str, j: str): bool = all {
+    st.jobRuns.get(m).get(j),
+    st' = { ...setJob(m, j, false, NoJobSpace),
+      jobRuns: st.jobRuns.setBy(m, jobs => jobs.set(j, false)),
+    },
+  }
+
   action threadAnswered(s: str): bool = all {
     st.waitingThread.get(s),
     st' = { ...st, waitingThread: st.waitingThread.set(s, false) },
@@ -1313,6 +1410,7 @@ module spaces {
     nondet m = MACHINES.oneOf()
     nondet d = MACHINES.oneOf()
     nondet r = REPOSITORIES.oneOf()
+    nondet j = JOBS.oneOf()
     nondet flag = Set(true, false).oneOf()
     nondet other = Set(true, false).oneOf()
     nondet reason = Set(SleptIdle, MakingRoom, TurnRetry, SleptBlocked, Protection, OutsideSignal).oneOf()
@@ -1382,6 +1480,13 @@ module spaces {
       seedBuildQueues(m, r),
       seedBuildEnds(m, r),
       taskSpaceGoes(m),
+      jobQueues(m, j),
+      jobLeavesUnclaimed(m, j),
+      jobsForgotten(m),
+      jobClaimed(m, j),
+      claimFails(m, j),
+      jobLaunches(m, j),
+      jobEnds(m, j),
     }
   }
 
@@ -1422,6 +1527,20 @@ module spaces {
   val seedBuildHasATaskSpace = MACHINES.forall(m =>
     st.taskSpaces.get(m) >= seedBuilds(m))
 
+  // A job's entry names its space: the task space it waits in, or the
+  // workspace its claim made of that space.
+  val jobEntryNamesItsSpace = MACHINES.forall(m => JOBS.forall(j =>
+    st.jobEntry.get(m).get(j) implies st.jobSpace.get(m).get(j) != NoJobSpace))
+
+  // A job's task space lasts only while its entry waits, so its number
+  // goes once the job leaves the queue.
+  val jobTaskSpaceHasItsEntry = MACHINES.forall(m => JOBS.forall(j =>
+    st.jobSpace.get(m).get(j) == JobTask implies st.jobEntry.get(m).get(j)))
+
+  // A running job runs in the workspace its claim made of its space.
+  val runningJobKeepsItsSpace = MACHINES.forall(m => JOBS.forall(j =>
+    st.jobRuns.get(m).get(j) implies st.jobSpace.get(m).get(j) == JobWorkspace))
+
   // A start that waits in the hub's pool has no record on any machine.
   val pooledStartHasOneRecord = SPACES.forall(s => st.pooled.get(s) implies gone(s))
 
@@ -1433,6 +1552,9 @@ module spaces {
     childNeverOutlivesParent,
     chatHasNoWorktreeStates,
     seedBuildHasATaskSpace,
+    jobEntryNamesItsSpace,
+    jobTaskSpaceHasItsEntry,
+    runningJobKeepsItsSpace,
   }
 
   // ---- Scenarios
@@ -1484,6 +1606,28 @@ module spaces {
       .then(taskSpaceGoes("m1"))
       .expect(st.taskSpaces.get("m1") == 1 and st.seedBuild.get("m1").get("r1")
         and not(mayRemoveTaskSpace("m1")))
+  // A job keeps its space from queue to end, and its end frees the space.
+  run aJobKeepsItsSpaceFromQueueToEndTest =
+    init
+      .then(jobQueues("m1", "j1"))
+      .then(jobClaimed("m1", "j1"))
+      .then(jobLaunches("m1", "j1"))
+      .expect(st.jobSpace.get("m1").get("j1") == JobWorkspace
+        and not(st.jobEntry.get("m1").get("j1")))
+      .then(jobEnds("m1", "j1"))
+      .expect(st.jobSpace.get("m1").get("j1") == NoJobSpace)
+  // A restart keeps a waiting job's space with its entry, and a running
+  // job's workspace.
+  run aRestartKeepsWaitingAndRunningJobsSpacesTest =
+    init
+      .then(jobQueues("m1", "j1"))
+      .then(jobQueues("m1", "j2"))
+      .then(jobClaimed("m1", "j2"))
+      .then(jobLaunches("m1", "j2"))
+      .then(soloRuns)
+      .then(daemonCrashes("m1"))
+      .expect(st.jobSpace.get("m1").get("j1") == JobTask
+        and st.jobSpace.get("m1").get("j2") == JobWorkspace and invariants)
   // A restart forgets a queued seed build and frees its task space.
   run aRestartFreesTaskSpacesTest =
     init

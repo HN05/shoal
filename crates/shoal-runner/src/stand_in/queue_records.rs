@@ -5,17 +5,17 @@ use std::collections::HashSet;
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_daemon_base::Absent;
-use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::model::QueuedJob;
 use shoal_store::Write;
 
 use super::Recorded;
-use crate::daemon::{QueueRecords, WaitingEntry};
+use crate::daemon::{QueueRecords, UnlistedJobs, WaitingEntry};
 
 impl QueueRecords for Recorded {
-    fn forget_job_entries(&self, _: &Write<'_>, repository: &RepositoryId) -> Result<()> {
+    fn forget_job_entries(&self, _: &Write<'_>, repository: &RepositoryId) -> Result<Vec<SpaceId>> {
         self.forgotten.lock().unwrap().push(repository.clone());
-        Ok(())
+        Ok(Vec::new())
     }
 
     fn waiting_jobs(
@@ -57,11 +57,21 @@ impl QueueRecords for Recorded {
         db: &Write<'_>,
         repository: &RepositoryId,
         listed: &HashSet<String>,
-    ) -> Result<HashSet<String>> {
+    ) -> Result<UnlistedJobs> {
         Absent.forget_unlisted_job_entries(db, repository, listed)
     }
 
-    fn queue_job(&self, db: &Write<'_>, repository: &RepositoryId, job: &QueuedJob) -> Result<()> {
-        Absent.queue_job(db, repository, job)
+    fn queue_job(
+        &self,
+        db: &Write<'_>,
+        repository: &RepositoryId,
+        job: &QueuedJob,
+        space: &SpaceId,
+    ) -> Result<()> {
+        Absent.queue_job(db, repository, job, space)
+    }
+
+    fn job_space(&self, db: &Connection, id: &QueueEntryId) -> Result<Option<SpaceId>> {
+        Absent.job_space(db, id)
     }
 }

@@ -84,17 +84,6 @@ impl Manager {
             http,
             shared_polls.clone(),
         ));
-        let runner = Arc::new(shoal_runner::Runner::new(
-            store.clone(),
-            gates.clone(),
-            slow_record.clone(),
-            claims.clone(),
-            config_state.clone(),
-            notifications.clone(),
-            forges.clone(),
-            Arc::new(super::runner_service::RunnerRecords),
-            paths.clone(),
-        ));
         let file_access = Arc::new(super::file_access::FileAccess::default());
         let space_removals = crate::daemon::removing::Removing::default();
         let space_records: Arc<dyn shoal_spaces::daemon::Records> =
@@ -104,6 +93,17 @@ impl Manager {
                 ),
                 config: config_state.clone(),
             });
+        let runner = Arc::new(shoal_runner::Runner::new(
+            store.clone(),
+            gates.clone(),
+            slow_record.clone(),
+            claims.clone(),
+            config_state.clone(),
+            notifications.clone(),
+            forges.clone(),
+            Arc::new(super::runner_service::RunnerRecords(space_records.clone())),
+            paths.clone(),
+        ));
         let links = Arc::new(shoal_links::Links::new(
             store.clone(),
             gates.clone(),

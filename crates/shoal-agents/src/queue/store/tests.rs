@@ -74,7 +74,9 @@ async fn a_waiting_job_queues_in_its_repository_without_holding_work_there() {
     }))
     .unwrap();
     let read = fixture.agents.store.write(move |db| {
-        crate::queue::jobs::queue(db, &repo, &job)?;
+        let space = SpaceId::from("job");
+        shoal_store::test_support::seeds::bare_space(db, &space)?;
+        crate::queue::jobs::queue(db, &repo, &job, &space)?;
         let read = |repository| {
             Ok::<_, anyhow::Error>((queues_in(db, repository)?, queues_work_in(db, repository)?))
         };

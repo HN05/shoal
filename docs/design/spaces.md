@@ -34,8 +34,8 @@ the daemon's item lookup, as [Targets](cli.md#targets) says.
 
 A name is a label people read. It never selects a space, so names may repeat.
 
-A number selects only a space that exists. A removed space, and a queued
-entry without a space, such as a CI job's, are selected by ID.
+A number selects only a space that exists. A removed space is selected by
+ID.
 
 Text for people, such as a message, an alert, a refusal or the command it
 suggests, names a space by its number, with its name where that reads
@@ -65,7 +65,8 @@ scope reaches.
 ### Task spaces
 
 A task the daemon runs for a repository, such as a
-[seed build](repositories.md#seed-builds), gets a space of its own while it
+[seed build](repositories.md#seed-builds) or a waiting
+[CI job](runner.md#a-job-keeps-one-space), gets a space of its own while it
 waits or runs. `shoal queue` then shows the task with a number, which
 `queue start` and `queue cancel` take as they take any space's.
 
@@ -77,9 +78,13 @@ a task, as it asks whether it has a worktree, so no new kind branches the code.
 The daemon records the space before it queues the task, and the queue entry
 names it. The space goes when the task ends, fails, is stopped or is
 cancelled, which frees its number. A task that queues again gets a new space.
-A restart forgets queued tasks, so startup removes every task space before it
+A restart forgets queued seed builds, while a waiting CI job's entry stays in
+the store. So startup removes every task space no queue entry names before it
 serves a request. Cleanup keeps a task space, since only its task's end
 removes it.
+
+A CI job's claim takes its task space for the job's workspace, which keeps
+the space's ID, number and name.
 
 A task space owns nothing the task works in. A seed build's space never owns
 the seed worktree or its snapshot, so removing it leaves both.

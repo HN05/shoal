@@ -370,8 +370,24 @@ impl Spaces {
             .await
     }
 
-    /// `inserted` says whether it goes below a parent or in place of the
-    /// chat it converts.
+    /// Records `record` in the CI job's task space whose ID it takes, which
+    /// keeps its number, name and parent and becomes the job's workspace.
+    /// `pending` is the worktree it is still to get.
+    pub(super) async fn insert_in_task(
+        &self,
+        record: Workspace,
+        pending: PendingWorktree,
+    ) -> Result<Workspace> {
+        let inserted = Inserted {
+            placement: Placement::TakingTask,
+            chosen: true,
+            pending: Some(pending),
+        };
+        self.insert_workspace_as(record, None, inserted).await
+    }
+
+    /// `inserted` says whether it goes below a parent, in place of the chat
+    /// it converts or in the task space it takes.
     async fn insert_workspace_as(
         &self,
         record: Workspace,
@@ -385,7 +401,7 @@ impl Spaces {
         let pending = pending::rows::plan_column(pending.as_ref());
         let record = match &placement {
             Placement::Replacing(converting) => converting.workspace(record),
-            Placement::Below(_) => record,
+            Placement::Below(_) | Placement::TakingTask => record,
         };
         ensure!(
             pending.is_some() == record.checkout.is_pending(),
@@ -403,7 +419,7 @@ impl Spaces {
             .write(move |tx| {
                 let replaced = match &placement {
                     Placement::Replacing(_) => Some(&record.id),
-                    Placement::Below(_) => None,
+                    Placement::Below(_) | Placement::TakingTask => None,
                 };
                 availability::ensure_branch_available(
                     tx,
@@ -471,6 +487,7 @@ impl Spaces {
                         converting.replace_chat(tx)?;
                         record.number
                     }
+                    Placement::TakingTask => crate::tasks::take_for_workspace(tx, &record.id)?,
                     Placement::Below(_) => spaces::records::record(tx, &*records, &spaces::records::NewSpace {
                         id: &record.id,
                         repository_id: Some(record.repository_id()),
@@ -722,6 +739,8 @@ struct Inserted {
 enum Placement {
     Below(Option<tree::Parent>),
     Replacing(Box<dyn ReplacedChat>),
+    /// In the CI job's task space whose ID the workspace takes.
+    TakingTask,
 }
 
 /// Its removal would delete a branch the user had before.

@@ -3,7 +3,6 @@
 use std::{collections::BTreeMap, io::Write as _, os::unix::fs::OpenOptionsExt as _, path::Path};
 
 use anyhow::{Context, Result};
-use rusqlite::params;
 use shoal_core::{
     config::{Runner as RunnerSettings, presets},
     fsutil::copy::clone_or_copy_keeping_times,
@@ -17,7 +16,6 @@ use shoal_protocol::{
     alerts::AlertKind,
     env,
     model::{QueueEntry, QueuedJob, Workspace},
-    space_names::SpaceName,
     state::{QueueKind, QueueState},
 };
 
@@ -150,10 +148,10 @@ impl Runner {
         created
     }
 
-    /// Record the workspace `entry`'s job runs in, and the job's claim there.
-    /// It records them before the workspace is checked out, takes a permit or
-    /// runs anything, so the claim's end removes the workspace with what it
-    /// holds, also after a restart.
+    /// Record the workspace `entry`'s job runs in, in the job's own space,
+    /// and the job's claim there. It records them before the workspace is
+    /// checked out, takes a permit or runs anything, so the claim's end
+    /// removes the workspace with what it holds, also after a restart.
     pub async fn record_claimed_workspace<'a>(
         &self,
         daemon: &'a dyn Daemon,
@@ -161,13 +159,13 @@ impl Runner {
         forge: &ForgeRepo,
         job: &'a QueuedJob,
     ) -> Result<Box<dyn RecordedJobWorkspace<'a> + 'a>> {
-        let names = (entry.name.as_str(), SpaceName::derive(&job.job.name, "ci"));
-        let reference = job.run.reference.as_deref();
+        let space = entry.space().context("the job's entry names no space")?;
+        let at = (&job.run.commit, job.run.reference.as_deref());
         let recorded = daemon.workspaces().record_job_workspace(
+            space,
             entry.job_repository()?,
-            names,
-            &job.run.commit,
-            reference,
+            entry.name.as_str(),
+            at,
         );
         let recorded = recorded.await?;
         let id = recorded.id().clone();
@@ -327,19 +325,29 @@ impl Runner {
     }
 
     /// Put the admitted job of `entry` back in the queue, where it waits
-    /// again, logging a failure.
+    /// again in its space, logging a failure. One whose entry went
+    /// meanwhile, as its repository's runner was turned off, leaves no
+    /// space behind.
     async fn return_claimed(&self, entry: &QueueEntry) {
-        let (records, id) = (self.records.clone(), entry.id.clone());
-        let returned = self
-            .store
-            .write(move |db| records.queue().return_job_entry(db, &id));
+        let (records, id, space) = (
+            self.records.clone(),
+            entry.id.clone(),
+            entry.space_id.clone(),
+        );
+        let returned = self.store.write(move |db| {
+            if records.queue().job_space(db, &id)?.is_some() {
+                return records.queue().return_job_entry(db, &id);
+            }
+            super::queue::remove_job_spaces(&*records, db, space.as_ref())
+        });
         if let Err(error) = returned.await {
             log!("runner: {error:#}");
         }
     }
 
     /// Leave the job of `entry`, which the runner did not start, to other
-    /// runners.
+    /// runners, removing its space unless the claim took it for the job's
+    /// workspace, whose discard removes it.
     async fn pass_over_claimed(&self, entry: &QueueEntry) -> Result<()> {
         let job = entry.job.as_deref().context("the entry names no job")?;
         let records = self.records.clone();
@@ -350,12 +358,9 @@ impl Runner {
         );
         self.store
             .write(move |tx| {
+                let space = records.queue().job_space(tx, &id)?;
                 records.queue().remove_queue_entry(tx, &id)?;
-                tx.execute(
-                    "INSERT OR IGNORE INTO ci_passed_jobs(repository_id,handle) VALUES (?1,?2)",
-                    params![repository, handle],
-                )?;
-                Ok(())
+                super::queue::pass_over(&*records, tx, (&repository, &handle), space.as_ref())
             })
             .await
     }

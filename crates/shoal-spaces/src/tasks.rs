@@ -50,11 +50,12 @@ impl Spaces {
     }
 
     /// Remove the spaces the tasks of an earlier daemon left, which ended
-    /// with it.
-    pub async fn remove_leftover_tasks(&self) -> Result<()> {
+    /// with it, apart from those among `queued` that a queue entry still
+    /// names, such as a waiting CI job's.
+    pub async fn remove_leftover_tasks(&self, queued: HashSet<SpaceId>) -> Result<()> {
         self.store
-            .write(|tx| {
-                for id in decide::leftovers(tasks(tx)?) {
+            .write(move |tx| {
+                for id in decide::leftovers(tasks(tx)?, &queued) {
                     remove(tx, &id)?;
                 }
                 Ok(())
@@ -155,6 +156,19 @@ pub fn remove_job_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         decide::Removal::Remove => remove(tx, id),
         decide::Removal::Gone => Ok(()),
     }
+}
+
+/// Take the CI job's task space `id` for the job's workspace, which the same
+/// transaction records under its ID. The space keeps its number, name and
+/// parent, and shows as the workspace it now is. Returns its number.
+pub(crate) fn take_for_workspace(tx: &Write<'_>, id: &SpaceId) -> Result<SpaceNumber> {
+    decide::taking(task(tx, id)?, id)?;
+    tx.execute("UPDATE spaces SET task=NULL WHERE id=?1", [id])?;
+    crate::spaces::record::update(tx, id, |stored| stored.hidden = false)?;
+    let number = tx.query_row("SELECT number FROM spaces WHERE id=?1", [id], |row| {
+        row.get(0)
+    })?;
+    Ok(number)
 }
 
 /// Record a space for `task` in `repository`, named `name`, numbered as any

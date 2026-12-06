@@ -286,16 +286,16 @@ pub trait Workspaces: Send + Sync {
     /// it.
     fn remove_job_workspace<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
-    /// Record a job workspace of `repository` at `commit`, before it is checked
-    /// out. `names` gives its directory and name, and `reference` fetches the
-    /// commit when it is missing. The workspace holds the repository's Git gate
-    /// until it is checked out.
+    /// Record a workspace of `repository` at `commit` in the job's space
+    /// `space`, before it is checked out. `directory` names its directory,
+    /// and `reference` fetches the commit when it is missing. The workspace
+    /// holds the repository's Git gate until it is checked out.
     fn record_job_workspace<'a>(
         &'a self,
+        space: &'a SpaceId,
         repository: &'a RepositoryId,
-        names: (&'a str, SpaceName),
-        commit: &'a CommitId,
-        reference: Option<&'a str>,
+        directory: &'a str,
+        at: (&'a CommitId, Option<&'a str>),
     ) -> BoxFuture<'a, Result<Box<dyn RecordedJobWorkspace<'a> + 'a>>>;
 }
 
@@ -354,12 +354,43 @@ pub struct WaitingEntry {
 pub trait Records: Send + Sync {
     fn queue(&self) -> &dyn QueueRecords;
     fn executions(&self) -> &dyn ExecutionRecords;
+    fn spaces(&self) -> &dyn SpaceRecords;
+}
+
+/// The spaces of the CI jobs that wait in the queue, which the jobs keep
+/// from queue time until they leave unclaimed or end.
+#[interface]
+pub trait SpaceRecords: Send + Sync {
+    /// Record a space named `name` for a waiting job of `repository`,
+    /// numbered as any space is, for its entry to name.
+    fn record_job_space(
+        &self,
+        db: &Write<'_>,
+        repository: &RepositoryId,
+        name: &SpaceName,
+    ) -> Result<SpaceId>;
+
+    /// Remove the space `id` of a job that left the queue unclaimed, which
+    /// frees its number. One that is gone, or that a claim took for the
+    /// job's workspace, stays as it is.
+    fn remove_job_space(&self, db: &Write<'_>, id: &SpaceId) -> Result<()>;
+}
+
+/// The job entries a poll keeps and the spaces of those it forgot.
+#[derive(Debug, Default)]
+pub struct UnlistedJobs {
+    /// The handles of the jobs it keeps: listed, or admitted.
+    pub kept: HashSet<String>,
+    pub forgotten: Vec<SpaceId>,
 }
 
 /// The agent queue's rows the runner changes.
 #[interface]
 pub trait QueueRecords: Send + Sync {
-    fn forget_job_entries(&self, db: &Write<'_>, repository: &RepositoryId) -> Result<()>;
+    /// Delete every job entry of `repository`, returning the spaces they
+    /// named.
+    fn forget_job_entries(&self, db: &Write<'_>, repository: &RepositoryId)
+    -> Result<Vec<SpaceId>>;
 
     fn waiting_jobs(&self, db: &Connection)
     -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>>;
@@ -384,18 +415,26 @@ pub trait QueueRecords: Send + Sync {
     fn delete_waiting_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<bool>;
 
     /// Delete `repository`'s waiting job entries whose handles are not
-    /// among `listed`, returning the handles of those it keeps: listed,
-    /// or admitted.
+    /// among `listed`.
     fn forget_unlisted_job_entries(
         &self,
         db: &Write<'_>,
         repository: &RepositoryId,
         listed: &HashSet<String>,
-    ) -> Result<HashSet<String>>;
+    ) -> Result<UnlistedJobs>;
 
-    /// Queue `job` of `repository` behind the work already waiting; its
-    /// rank decides when it starts.
-    fn queue_job(&self, db: &Write<'_>, repository: &RepositoryId, job: &QueuedJob) -> Result<()>;
+    /// Queue `job` of `repository` behind the work already waiting, in
+    /// the space `space` recorded for it; its rank decides when it starts.
+    fn queue_job(
+        &self,
+        db: &Write<'_>,
+        repository: &RepositoryId,
+        job: &QueuedJob,
+        space: &SpaceId,
+    ) -> Result<()>;
+
+    /// The space the job entry `id` names, while it is queued or admitted.
+    fn job_space(&self, db: &Connection, id: &QueueEntryId) -> Result<Option<SpaceId>>;
 }
 
 /// The executions' records.

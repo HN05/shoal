@@ -21,7 +21,12 @@ use crate::{
 };
 use shoal_agents::queue::store::seeds;
 use shoal_forge::test_support::Server;
-use shoal_runner::daemon::QueueRecords as _;
+use shoal_runner::jobs::queue_job;
+
+/// The records the runner writes in its own transactions.
+fn runner_records(manager: &Manager) -> RunnerRecords {
+    RunnerRecords(manager.spaces.records.clone())
+}
 
 /// A Forgejo whose waiting jobs are `jobs`, each in the run its `run_id`
 /// names: run 1 for PR 12, run 2 on branch `topic`.
@@ -247,12 +252,12 @@ async fn a_job_ranks_with_its_workspace_ahead_of_that_workspaces_restore() {
         queued("unlinked", Trigger::Other, Vec::new()),
         queued("linked", Trigger::Branch("topic".into()), vec![topic.id]),
     );
-    let id = repo.id.clone();
+    let (id, records) = (repo.id.clone(), runner_records(&manager));
     manager
         .store
         .write(move |tx| {
-            RunnerRecords.queue_job(tx, &id, &unlinked)?;
-            RunnerRecords.queue_job(tx, &id, &linked)
+            queue_job(&records, tx, &id, &unlinked)?;
+            queue_job(&records, tx, &id, &linked)
         })
         .await
         .unwrap();
@@ -316,15 +321,15 @@ async fn a_job_on_a_pr_head_reported_conflicting_ranks_conflicting_after_other_w
         "reported_conflict": {"head": "abc", "base": "def"},
     }))
     .unwrap();
-    let (id, space) = (repo.id.clone(), pull.id.clone());
+    let (id, space, records) = (repo.id.clone(), pull.id.clone(), runner_records(&manager));
     manager
         .store
         .write(move |tx| {
             let url = "https://forge.example/team/repo/pulls/4";
             shoal_links::wait::background::save_observation(tx, &space, url, &reported)?;
-            RunnerRecords.queue_job(tx, &id, &queued("conflicting", 4, "abc"))?;
-            RunnerRecords.queue_job(tx, &id, &queued("earlier-head", 4, "aaa"))?;
-            RunnerRecords.queue_job(tx, &id, &queued("other-pr", 5, "abc"))
+            queue_job(&records, tx, &id, &queued("conflicting", 4, "abc"))?;
+            queue_job(&records, tx, &id, &queued("earlier-head", 4, "aaa"))?;
+            queue_job(&records, tx, &id, &queued("other-pr", 5, "abc"))
         })
         .await
         .unwrap();

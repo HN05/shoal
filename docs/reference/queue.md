@@ -508,8 +508,9 @@ On a machine joined to a hub, it lists every joined machine's queue, this
 machine's first. Each machine admits its own entries, so an entry's position
 counts the waiting entries of its machine. Each line starts with the number
 of the entry's space, which `queue start` and `queue cancel` take, and its
-space's name. A seed build's space is a task space, which lasts while the
-build waits or runs, and which `shoal status` shows. Then it shows its machine, once an entry waits on another
+space's name. A seed build's and a waiting CI job's space is a task space,
+which lasts while the build or job waits or runs, and which `shoal status`
+shows. Then it shows its machine, once an entry waits on another
 machine, and:
 
 - the state: `queued, position N` or `starting`;

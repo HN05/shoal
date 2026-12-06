@@ -43,6 +43,7 @@ pub use load::JobLoad;
 pub use overrun::GRACE;
 pub use passes::run;
 pub use registration::Registration;
+pub use waiting::queue_job;
 
 impl Runner {
     pub fn jobs(&self) -> &Runners {

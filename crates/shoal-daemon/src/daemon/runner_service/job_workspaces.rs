@@ -4,10 +4,7 @@ use crate::daemon::scope::Caller;
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{
-    resources::ResourceRequest,
-    space_names::{SpaceName, SpaceSelector},
-};
+use shoal_protocol::{resources::ResourceRequest, space_names::SpaceSelector};
 use shoal_refs::CommitId;
 use shoal_runner::daemon::{Leases, RecordedJobWorkspace, Workspaces};
 
@@ -43,15 +40,15 @@ impl Workspaces for Manager {
 
     fn record_job_workspace<'a>(
         &'a self,
+        space: &'a SpaceId,
         repository: &'a RepositoryId,
-        names: (&'a str, SpaceName),
-        commit: &'a CommitId,
-        reference: Option<&'a str>,
+        directory: &'a str,
+        at: (&'a CommitId, Option<&'a str>),
     ) -> BoxFuture<'a, Result<Box<dyn RecordedJobWorkspace<'a> + 'a>>> {
         Box::pin(async move {
             let recorded = (self
                 .spaces
-                .record_job_workspace(self, repository, names, commit, reference))
+                .record_job_workspace(self, space, repository, directory, at))
             .await?;
             let recorded: Box<dyn RecordedJobWorkspace<'a> + 'a> = Box::new(Recorded {
                 manager: self,

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use super::*;
 
 #[test]
@@ -26,7 +28,18 @@ fn a_tasks_end_refuses_a_space_of_no_task() {
 fn a_restart_removes_only_task_spaces() {
     let (task, chat) = (SpaceId::generate(), SpaceId::generate());
     let spaces = vec![(chat, None), (task.clone(), Some(SpaceTask::SeedBuild))];
-    assert_eq!(leftovers(spaces), vec![task]);
+    assert_eq!(leftovers(spaces, &HashSet::new()), vec![task]);
+}
+
+#[test]
+fn a_restart_keeps_the_space_of_a_job_that_still_waits() {
+    let (waiting, gone) = (SpaceId::generate(), SpaceId::generate());
+    let spaces = vec![
+        (waiting.clone(), Some(SpaceTask::CiJob)),
+        (gone.clone(), Some(SpaceTask::CiJob)),
+    ];
+    let queued = HashSet::from([waiting]);
+    assert_eq!(leftovers(spaces, &queued), vec![gone]);
 }
 
 #[test]
@@ -39,4 +52,13 @@ fn a_job_that_leaves_unclaimed_removes_its_space() {
 fn a_job_that_leaves_keeps_the_workspace_its_claim_made() {
     assert_eq!(job_removal(Some(None)), Removal::Gone);
     assert_eq!(job_removal(None), Removal::Gone);
+}
+
+#[test]
+fn a_claim_takes_only_the_space_of_a_waiting_job() {
+    let id = SpaceId::generate();
+    assert!(taking(Some(Some(SpaceTask::CiJob)), &id).is_ok());
+    for recorded in [None, Some(None), Some(Some(SpaceTask::SeedBuild))] {
+        assert!(taking(recorded, &id).is_err(), "{recorded:?}");
+    }
 }

@@ -297,7 +297,9 @@ never send another.
 
 ## CI jobs
 
-CI jobs go through the same admission and order as agents.
+CI jobs go through the same admission and order as agents. A waiting job's
+entry names its [task space](spaces.md#task-spaces), whose priority it never
+takes.
 `machine.max_jobs` limits them apart from agents. No count limits jobs by
 default, since the memory reservation already admits a job only where its whole
 expected memory fits. A job takes the one staggered start an agent would.

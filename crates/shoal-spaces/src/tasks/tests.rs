@@ -111,3 +111,47 @@ async fn a_waiting_job_s_space_is_named_for_it_and_hidden_below_the_system_space
         .unwrap();
     assert_eq!(parent, Some(SpaceId::system()));
 }
+
+#[tokio::test]
+async fn a_claim_takes_a_job_s_space_with_its_number() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let id = job_space(&manager, &repo.id, "rust").await;
+    let selector = SpaceSelector::id(&id);
+    let waiting = manager.spaces.space_with_task(&selector).await.unwrap();
+
+    let taken = id.clone();
+    let number = (manager.spaces.store)
+        .write(move |tx| super::take_for_workspace(tx, &taken))
+        .await
+        .unwrap();
+    assert_eq!(number, waiting.number);
+    let claimed = manager.spaces.space_with_task(&selector).await.unwrap();
+    assert_eq!((claimed.task(), claimed.hidden), (None, false));
+}
+
+#[tokio::test]
+async fn a_job_that_leaves_unclaimed_frees_its_space_but_not_one_a_claim_took() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let (waiting, claimed) = (
+        job_space(&manager, &repo.id, "waiting").await,
+        job_space(&manager, &repo.id, "claimed").await,
+    );
+    let ids = (waiting.clone(), claimed.clone());
+    (manager.spaces.store)
+        .write(move |tx| {
+            super::take_for_workspace(tx, &ids.1)?;
+            super::remove_job_space(tx, &ids.0)?;
+            super::remove_job_space(tx, &ids.1)
+        })
+        .await
+        .unwrap();
+
+    let found = |id: SpaceId| {
+        let store = manager.spaces.store.clone();
+        async move { store.read(move |db| super::task(db, &id)).await.unwrap() }
+    };
+    assert_eq!(found(waiting).await, None);
+    assert_eq!(found(claimed).await, Some(None));
+}

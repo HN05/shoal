@@ -1,5 +1,7 @@
 //! The decisions over task spaces: pure functions over what their
 //! transactions read.
+use std::collections::HashSet;
+
 use anyhow::{Result, bail, ensure};
 use shoal_ids::space_ids::SpaceId;
 
@@ -31,6 +33,17 @@ pub(super) fn removal(recorded: Option<Option<SpaceTask>>, id: &SpaceId) -> Resu
     }
 }
 
+/// Refuses to take the space `id`, whose task is `recorded`, for a job's
+/// workspace unless it still waits as a CI job's: one that left the queue
+/// meanwhile is gone, and a claim took it already.
+pub(super) fn taking(recorded: Option<Option<SpaceTask>>, id: &SpaceId) -> Result<()> {
+    match recorded {
+        Some(Some(SpaceTask::CiJob)) => Ok(()),
+        None => bail!("space {id} is gone, as its job left the queue"),
+        Some(_) => bail!("space {id} no longer waits as a CI job's"),
+    }
+}
+
 /// What removing the space of a CI job that left the queue unclaimed does,
 /// given its `recorded` task: none for a space that is gone, or that a
 /// claim took for the job's workspace, which its job's end removes.
@@ -42,10 +55,16 @@ pub(super) fn job_removal(recorded: Option<Option<SpaceTask>>) -> Removal {
 }
 
 /// The spaces among `spaces` that tasks of an earlier daemon left: every
-/// one with a task, since no task outlives its daemon.
-pub(super) fn leftovers(spaces: Vec<(SpaceId, Option<SpaceTask>)>) -> Vec<SpaceId> {
+/// one with a task but those among `queued`, which a queue entry still
+/// names. A seed build never outlives its daemon, while a waiting CI job's
+/// entry stays in the store.
+pub(super) fn leftovers(
+    spaces: Vec<(SpaceId, Option<SpaceTask>)>,
+    queued: &HashSet<SpaceId>,
+) -> Vec<SpaceId> {
     (spaces.into_iter())
         .filter_map(|(id, task)| task.map(|_| id))
+        .filter(|id| !queued.contains(id))
         .collect()
 }
 

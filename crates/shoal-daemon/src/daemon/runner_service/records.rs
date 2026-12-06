@@ -5,15 +5,21 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 use rusqlite::Connection;
-use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
-use shoal_runner::daemon::{ExecutionRecords, QueueRecords, RecordedExecutions, WaitingEntry};
+use std::sync::Arc;
+
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::space_names::SpaceName;
+use shoal_runner::daemon::{
+    ExecutionRecords, QueueRecords, RecordedExecutions, SpaceRecords, UnlistedJobs, WaitingEntry,
+};
 
 use crate::daemon::agent_queue::jobs::{self, JobEntry};
 use crate::daemon::agent_service::AgentRecords;
 use crate::{model::QueuedJob, state::QueueState};
 
-/// The agent queue's rows the runner changes in its own transactions.
-pub(crate) struct RunnerRecords;
+/// The agent queue's rows, executions and spaces the runner changes in its
+/// own transactions, with the records the spaces' own writers need.
+pub(crate) struct RunnerRecords(pub(crate) Arc<dyn shoal_spaces::daemon::Records>);
 
 impl shoal_runner::daemon::Records for RunnerRecords {
     fn queue(&self) -> &dyn QueueRecords {
@@ -23,10 +29,33 @@ impl shoal_runner::daemon::Records for RunnerRecords {
     fn executions(&self) -> &dyn ExecutionRecords {
         self
     }
+
+    fn spaces(&self) -> &dyn SpaceRecords {
+        self
+    }
+}
+
+impl SpaceRecords for RunnerRecords {
+    fn record_job_space(
+        &self,
+        db: &Write<'_>,
+        repository: &RepositoryId,
+        name: &SpaceName,
+    ) -> Result<SpaceId> {
+        shoal_spaces::tasks::record_job_space(db, &*self.0, repository, name)
+    }
+
+    fn remove_job_space(&self, db: &Write<'_>, id: &SpaceId) -> Result<()> {
+        shoal_spaces::tasks::remove_job_space(db, id)
+    }
 }
 
 impl QueueRecords for RunnerRecords {
-    fn forget_job_entries(&self, db: &Write<'_>, repository: &RepositoryId) -> Result<()> {
+    fn forget_job_entries(
+        &self,
+        db: &Write<'_>,
+        repository: &RepositoryId,
+    ) -> Result<Vec<SpaceId>> {
         jobs::forget_all(db, repository)
     }
 
@@ -76,12 +105,26 @@ impl QueueRecords for RunnerRecords {
         db: &Write<'_>,
         repository: &RepositoryId,
         listed: &HashSet<String>,
-    ) -> Result<HashSet<String>> {
-        jobs::forget_unlisted(db, repository, listed)
+    ) -> Result<UnlistedJobs> {
+        let unlisted = jobs::forget_unlisted(db, repository, listed)?;
+        Ok(UnlistedJobs {
+            kept: unlisted.kept,
+            forgotten: unlisted.forgotten,
+        })
     }
 
-    fn queue_job(&self, db: &Write<'_>, repository: &RepositoryId, job: &QueuedJob) -> Result<()> {
-        jobs::queue(db, repository, job)
+    fn queue_job(
+        &self,
+        db: &Write<'_>,
+        repository: &RepositoryId,
+        job: &QueuedJob,
+        space: &SpaceId,
+    ) -> Result<()> {
+        jobs::queue(db, repository, job, space)
+    }
+
+    fn job_space(&self, db: &Connection, id: &QueueEntryId) -> Result<Option<SpaceId>> {
+        jobs::space_of(db, id)
     }
 }
 

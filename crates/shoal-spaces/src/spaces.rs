@@ -96,7 +96,7 @@ pub mod naming;
 pub mod offers;
 pub mod pooled;
 pub mod priority;
-mod record;
+pub(crate) mod record;
 pub mod records;
 pub mod removal_notices;
 pub mod scopes;

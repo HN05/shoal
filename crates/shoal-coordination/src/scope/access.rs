@@ -560,9 +560,11 @@ fn reached_through<'a>(
     entry: &'a QueueEntry,
     parents: &'a HashMap<QueueEntryId, SpaceId>,
 ) -> impl Iterator<Item = &'a SpaceId> {
-    let spaces: Vec<&SpaceId> = match (entry.space(), &entry.job) {
-        (Some(space), _) => vec![space],
-        (None, Some(job)) => job.space_ids.iter().collect(),
+    // A job's own space sits below the system space, which no scope
+    // reaches, so its entry is reached through the spaces its run is for.
+    let spaces: Vec<&SpaceId> = match (&entry.job, entry.space()) {
+        (Some(job), _) => job.space_ids.iter().collect(),
+        (None, Some(space)) => vec![space],
         (None, None) => parents.get(&entry.id).into_iter().collect(),
     };
     spaces.into_iter()

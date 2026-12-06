@@ -260,6 +260,18 @@ fn a_seed_build_s_row_leads_with_its_task_space_s_number() {
 }
 
 #[test]
+fn a_waiting_ci_job_s_row_leads_with_its_space_s_number() {
+    let plain = Palette::stdout(true);
+    let mut job = waiting("rust");
+    job.kind = QueueKind::Job;
+    job.space_id = Some("job".into());
+    let numbers = SpaceNumbers::from([("job".into(), 7.into())]);
+    let rows = queue_rows(&[here(None, job)], &[], &[], &numbers, plain);
+    let row = rows.join("\n");
+    assert!(row.starts_with("○ 7  rust"), "{row}");
+}
+
+#[test]
 fn unreachable_queues_name_their_machine_and_why() {
     let queues = Queues {
         unreachable: vec![crate::model::UnreachableQueue {

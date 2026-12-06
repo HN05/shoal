@@ -216,6 +216,20 @@ nothing. Placement ranks only by the repositories each machine reports, so a
 machine whose runner is off or lacks the job's labels still ranks, and the
 job waits out its delay.
 
+### A job keeps one space
+
+A waiting job gets a [task space](spaces.md#task-spaces) when the runner
+queues it, in the transaction that queues it, so `shoal queue` shows the job
+with a number that `queue start` and `queue cancel` take. Its claim takes
+that space for the job's workspace, so the job keeps its number while it
+runs, and its end removes the space. A job that leaves the queue unclaimed,
+as another runner took it, its run was cancelled or superseded, or it was
+passed over, has its space removed at once, which frees its number.
+
+A claim that does not start its job, and one the daemon's crash cut off,
+ends as any claim does, its space and entry with it, and the next poll
+queues the job again in a new space.
+
 ### A job runs in a disposable workspace
 
 Each job runs as a tracked execution in a disposable workspace at its commit.

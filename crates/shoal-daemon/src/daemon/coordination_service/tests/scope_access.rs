@@ -38,8 +38,13 @@ async fn launch(manager: &Manager, workspace: &Workspace, blocker: &SpaceId) {
 }
 
 /// Record the CI job `name` for the run of the spaces `for_spaces` as
-/// starting, which the queue does not link again through its run's forge.
+/// starting, in a task space of its own, which the queue does not link
+/// again through its run's forge.
 async fn job(manager: &Manager, repository: &Repository, name: &str, for_spaces: &[&SpaceId]) {
+    let space = (manager.spaces)
+        .record_task(&repository.id, shoal_protocol::model::SpaceTask::CiJob)
+        .await
+        .unwrap();
     let job = json!({
         "job": { "handle": name, "id": 1, "run": 2, "name": name, "labels": ["shoal"] },
         "run": {
@@ -53,6 +58,7 @@ async fn job(manager: &Manager, repository: &Repository, name: &str, for_spaces:
     });
     let entry = seeds::QueueEntry {
         repository: Some(repository.id.clone()),
+        space: Some(space.id().clone()),
         name: name.to_owned(),
         job: Some(serde_json::from_value(job).unwrap()),
         ..seeds::QueueEntry::new(
@@ -65,6 +71,8 @@ async fn job(manager: &Manager, repository: &Repository, name: &str, for_spaces:
         .write(move |db| seeds::queue_entry(db, &entry))
         .await
         .unwrap();
+    // The space stays for the test, as a waiting job's does.
+    std::mem::forget(space);
 }
 
 async fn reached(manager: &Manager, caller: &Caller) -> Vec<String> {
@@ -78,8 +86,8 @@ async fn reached(manager: &Manager, caller: &Caller) -> Vec<String> {
     names
 }
 
-/// A scope reaches a launch through its workspace and a CI job, which has no
-/// space of its own, through its run's spaces. A scope whose
+/// A scope reaches a launch through its workspace and a CI job, whose own
+/// space sits below the system space, through its run's spaces. A scope whose
 /// `control_any_space` is `direct`, as an `orchestrate` chat's is, reaches
 /// every entry, those of top-level workspaces and default-branch jobs among
 /// them.

@@ -23,10 +23,19 @@ fn job(handle: &str) -> QueuedJob {
     .unwrap()
 }
 
+/// Queue a job for each of `handles`, each in a space named after it.
 fn queue_jobs(db: &shoal_store::Write<'_>, repository: &str, handles: &[&str]) {
     for handle in handles {
-        queue(db, &repository.into(), &job(handle)).unwrap();
+        let space = SpaceId::from(*handle);
+        seeds::bare_space(db, &space).unwrap();
+        queue(db, &repository.into(), &job(handle), &space).unwrap();
     }
+}
+
+fn sorted(spaces: Vec<SpaceId>) -> Vec<String> {
+    let mut spaces: Vec<String> = spaces.into_iter().map(String::from).collect();
+    spaces.sort();
+    spaces
 }
 
 /// Admit the job entry of `handle`, as the queue does once it starts.
@@ -89,7 +98,8 @@ fn forgetting_a_repositorys_jobs_keeps_those_of_others() {
     queue_jobs(db, "b", &["b1"]);
     admit(db, "a1");
 
-    forget_all(db, &"a".into()).unwrap();
+    let forgotten = forget_all(db, &"a".into()).unwrap();
+    assert_eq!(sorted(forgotten), ["a1", "a2"]);
     let left = [QueueState::Queued, QueueState::Starting]
         .map(|state| handles(&in_state(db, state, None).unwrap()).join(","));
     assert_eq!(left, ["b1", ""]);
@@ -104,8 +114,24 @@ fn forgetting_the_unlisted_jobs_keeps_the_listed_and_the_admitted() {
     admit(db, "admitted");
 
     let listed = HashSet::from(["listed".to_owned()]);
-    let kept = forget_unlisted(db, &"a".into(), &listed).unwrap();
-    assert_eq!(kept, HashSet::from(["listed".into(), "admitted".into()]));
+    let unlisted = forget_unlisted(db, &"a".into(), &listed).unwrap();
+    let kept = HashSet::from(["listed".into(), "admitted".into()]);
+    assert_eq!(unlisted.kept, kept);
+    assert_eq!(sorted(unlisted.forgotten), ["unlisted"]);
     let waiting = in_state(db, QueueState::Queued, None).unwrap();
     assert_eq!(handles(&waiting), ["listed", "other"]);
+}
+
+#[test]
+fn a_job_entry_names_the_space_recorded_for_it() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    queue_jobs(db, "a", &["a1"]);
+    queue_jobs(db, "b", &["b1"]);
+    let waiting = in_state(db, QueueState::Queued, None).unwrap();
+
+    let space = space_of(db, &waiting[0].id).unwrap();
+    assert_eq!(space, Some(SpaceId::from("a1")));
+    let all = spaces(db).unwrap();
+    assert_eq!(all, HashSet::from(["a1".into(), "b1".into()]));
 }

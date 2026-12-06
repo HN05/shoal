@@ -31,8 +31,8 @@ use crate::{
     Runner,
     daemon::{
         Agents, Assignments, Blockers, Daemon, ExecutionRecords, Executions, Hub, Launches, Leases,
-        Messages, Permissions, Queue, QueueRecords, Records, Repositories, Settings, Spaces, Stops,
-        Usage, Workspaces,
+        Messages, Permissions, Queue, QueueRecords, Records, Repositories, Settings, SpaceRecords,
+        Spaces, Stops, Usage, Workspaces,
     },
 };
 
@@ -450,14 +450,17 @@ impl Daemon for Supplied {
 struct SuppliedRecords {
     queue: Box<dyn QueueRecords>,
     executions: Box<dyn ExecutionRecords>,
+    spaces: Box<dyn SpaceRecords>,
 }
 
 impl SuppliedRecords {
-    /// The fixture's records of the agent queue's rows and the executions.
+    /// The fixture's records of the agent queue's rows and the executions,
+    /// and `Absent` for the spaces'.
     fn recorded(recorded: &Recorded) -> Self {
         Self {
             queue: Box::new(recorded.clone()),
             executions: Box::new(recorded.clone()),
+            spaces: Box::new(Absent),
         }
     }
 }
@@ -469,6 +472,10 @@ impl Records for SuppliedRecords {
 
     fn executions(&self) -> &dyn ExecutionRecords {
         &*self.executions
+    }
+
+    fn spaces(&self) -> &dyn SpaceRecords {
+        &*self.spaces
     }
 }
 

@@ -385,8 +385,8 @@ a daemon restart.
 An admitted job runs the forge's runner as a tracked execution, at the
 [work's priority](load.md#priorities). It
 runs in a disposable workspace at the job's commit, fetched from its PR's or
-branch's ref, or else by commit. The workspace's directory takes its queue
-entry's name. It skips setup and starts from the
+branch's ref, or else by commit. The workspace takes the job's own space,
+and its directory takes its queue entry's name. It skips setup and starts from the
 [seed build](setup.md#seed-builds) like any workspace, so the job rebuilds
 only what its commit changed.
 
@@ -440,9 +440,19 @@ jobs:
 
 ### Where a job shows
 
-`shoal list` shows a running job's workspace below the first workspace that
-links its run's PR, or that owns the branch the run ran on. The row shows the
-job and what its processes use.
+A waiting job has a space of its own, with a number, from the time the
+runner queues it. `shoal queue` and the queue part of `shoal list` show that
+number on the job's row, and `shoal queue start <n>` and
+`shoal queue cancel <n>` take it. `shoal status <n>` shows the job's space
+while it waits and runs. The job runs in that same space, so it keeps its
+number until it ends. A job that leaves the queue unclaimed, as another
+runner took it, its run was cancelled or superseded, or it was passed over,
+frees its number at once.
+
+While the job waits, its space stays out of `shoal list`'s tree. `shoal
+list` shows a running job's workspace below the first workspace that links
+its run's PR, or that owns the branch the run ran on. The row shows the job
+and what its processes use.
 
 `shoal status` lists the job under `CI jobs` for every space that links the
 run's PR, and for the workspace that owns its branch. It lists each job still
