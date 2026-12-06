@@ -208,7 +208,7 @@ impl Agent {
     }
 
     /// Whether the agent is connected and nothing is stopping it.
-    fn running(&self) -> bool {
+    pub(crate) fn running(&self) -> bool {
         !self.stop.is_closed() && !*self.stop.borrow()
     }
 }

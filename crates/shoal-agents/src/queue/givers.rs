@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
-use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_schedule::stopping::{Stop, StopOrder, Work};
 
 use super::target::{Giver, Giving};
@@ -91,7 +91,13 @@ impl Agents {
     ) -> Result<Option<(Giving, u64)>> {
         let settling = candidate.turn.since + FLOOR > now;
         let below = order.with_agents_below(stop).len() > 1;
-        if candidate.light || settling || below || self.engaged(&candidate.workspace_id).await? {
+        // The space's usage counts every agent in it, of which the sleep
+        // frees one.
+        let beside = self.agents_running_in(&candidate.workspace_id).await > 1;
+        if candidate.light || settling || below || beside {
+            return Ok(None);
+        }
+        if self.engaged(&candidate.workspace_id).await? {
             return Ok(None);
         }
         let Some(usage) = daemon.spaces().workspace_usage(&candidate.workspace_id) else {
@@ -112,6 +118,17 @@ impl Agents {
         Ok(Some((giving, usage.freed_by_sleep_bytes() + released)))
     }
 
+    /// How many agents run in `space`.
+    pub(crate) async fn agents_running_in(&self, space: &SpaceId) -> usize {
+        (self.executions)
+            .with_agents(|agents| {
+                (agents.values())
+                    .filter(|agent| agent.running() && agent.workspace_id == *space)
+                    .count()
+            })
+            .await
+    }
+
     /// How long the agent of `execution` has run, while it does.
     async fn agent_age(&self, execution: &ExecutionId) -> Option<std::time::Duration> {
         (self.executions)
@@ -119,3 +136,6 @@ impl Agents {
             .await
     }
 }
+
+#[cfg(test)]
+mod tests;
