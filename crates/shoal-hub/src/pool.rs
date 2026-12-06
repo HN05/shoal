@@ -23,7 +23,7 @@ use shoal_protocol::{
 };
 use shoal_schedule::placement::{
     Balanced, Placer,
-    pool::claim_delay,
+    pool::{claim_delay, job_claim_delay},
     snapshot::{Machine, Snapshot},
 };
 
@@ -354,7 +354,8 @@ impl Hub {
 
 /// The ungranted tasks of `entries` that `machine`, among `members`, may
 /// claim: those whose profile it fits, which `balanced` ranks it for among
-/// the connected machines, each with the delay of its claim.
+/// the connected machines, and every CI job, each with the delay of its
+/// claim.
 fn claimable(entries: Vec<PoolEntry>, members: &[Member], machine: &MemberId) -> Vec<Claimable> {
     (entries.into_iter().filter(|entry| entry.grant.is_none()))
         .filter_map(|entry| {
@@ -364,7 +365,11 @@ fn claimable(entries: Vec<PoolEntry>, members: &[Member], machine: &MemberId) ->
                 request: entry.task.request.clone(),
                 machines,
             };
-            let delay = claim_delay(&Balanced.place(&snapshot), machine)?;
+            let placement = Balanced.place(&snapshot);
+            let delay = match entry.task.job() {
+                Some(_) => job_claim_delay(&placement, machine),
+                None => claim_delay(&placement, machine)?,
+            };
             Some(Claimable {
                 task: entry.task,
                 delay_seconds: delay.as_secs(),

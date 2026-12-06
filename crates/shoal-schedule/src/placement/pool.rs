@@ -36,7 +36,20 @@ pub fn waits_unplaced(snapshot: &Snapshot) -> bool {
 /// it may not claim the task.
 pub fn claim_delay(placement: &Placement, machine: &MemberId) -> Option<Duration> {
     let ahead = (placement.ranked.iter()).position(|placed| &placed.machine == machine)?;
-    Some(CLAIM_STEP.saturating_mul(u32::try_from(ahead).unwrap_or(u32::MAX)))
+    Some(steps(ahead))
+}
+
+/// How long `machine` holds back its claim of a CI job, as [`claim_delay`]
+/// says where `placement` ranks it, else until every machine it ranks had
+/// its turn. Placement ranks machines by the heavy agents' room, while a
+/// job's room is its runner's, which the claimer checks itself.
+pub fn job_claim_delay(placement: &Placement, machine: &MemberId) -> Duration {
+    claim_delay(placement, machine).unwrap_or_else(|| steps(placement.ranked.len()))
+}
+
+/// The wait for `ahead` machines ranked ahead.
+fn steps(ahead: usize) -> Duration {
+    CLAIM_STEP.saturating_mul(u32::try_from(ahead).unwrap_or(u32::MAX))
 }
 
 #[cfg(test)]

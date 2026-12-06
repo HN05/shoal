@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use super::{CLAIM_STEP, claim_delay, waits_unplaced};
+use super::{CLAIM_STEP, claim_delay, job_claim_delay, waits_unplaced};
 use crate::placement::{
     Placed, Placement, Reason,
     snapshot::{
@@ -166,4 +166,14 @@ fn a_claim_waits_a_step_for_each_machine_ranked_ahead() {
 #[test]
 fn a_machine_placement_does_not_rank_may_not_claim() {
     assert_eq!(claim_delay(&ranked(&["server"]), &"desk".into()), None);
+}
+
+#[test]
+fn a_machine_placement_does_not_rank_claims_a_job_after_every_ranked_one() {
+    let placement = ranked(&["server", "desk"]);
+    assert_eq!(job_claim_delay(&placement, &"desk".into()), CLAIM_STEP);
+    assert_eq!(
+        job_claim_delay(&placement, &"laptop".into()),
+        CLAIM_STEP * 2
+    );
 }
