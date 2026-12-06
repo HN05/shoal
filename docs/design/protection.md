@@ -112,7 +112,7 @@ The order holds four kinds of work:
   is left, which means the job overran its estimate.
 
 The daemon, places and workers are never in the order. A one-shot run, such as
-a review, stops before anything in it, as [Reviews](reviews.md) says.
+the gate's, stops before anything in it, as [Reviews](reviews.md) says.
 
 ### Rank
 

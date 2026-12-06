@@ -129,12 +129,9 @@ The `review` and `review-worktree`
 run a review tool such as [tuicr](https://github.com/agavra/tuicr), which must be
 on PATH.
 
-`shoal review run [space]` asks whether to review with the `review` command or
-with an agent, a [local review](reviews.md#local-reviews). `--manual` chooses the
-command and `--agent <name>` an agent, without asking. Without a terminal, one
-of them is required. Without a `review` command, an agent reviews. A manual
-review runs the `review` command, as `shoal run review` does, with the arguments
-after `--`.
+`shoal run review` runs the `review` command, with the arguments after `--`.
+`shoal review request` asks a reviewer agent for a
+[local review](reviews.md#local-reviews) instead.
 
 The `review` command reviews committed changes, so it leaves out the uncommitted
 changes that `shoal diff` shows. `shoal run review-worktree [--workspace W]`

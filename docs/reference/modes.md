@@ -70,7 +70,8 @@ keys.
 Config cannot change the review mode, as for the setup mode. A repository adds
 to what a reviewer is told with `.shoal/rules/review.md`.
 `shoal start --mode review` starts a new reviewer, as
-[`shoal review request`](reviews.md#request-a-review) does.
+[`shoal review request`](reviews.md#request-a-review) does. A start's mode
+picker never offers the review mode, since a reviewer needs what it reviews.
 
 ## The root mode
 
@@ -197,20 +198,6 @@ Mode instructions and rule text may also live in
 A repository's text joins the global text.
 [`config show`](config.md#inspect-effective-configuration) shows the combined
 text and where it comes from.
-
-## Local review instructions
-
-A [local review](reviews.md#local-reviews)'s instructions start with the fixed
-part of the [review template](../../crates/shoal-core/src/config/templates/review.md).
-It holds the review's task, its read-only rules, the commands that write the
-review and how to treat history. No layer replaces it. The `review` rule's text
-follows it.
-
-These placeholders expand in both:
-
-- `{workspace}` and `{branch}` of the reviewed workspace;
-- `{path}`, the review's checkout;
-- `{base}`, the commit the review compares against.
 
 ## Mode permissions
 

@@ -343,7 +343,7 @@ Claude on its own claude.ai login while `claude` keeps going through a
 
 ## Model and effort
 
-`--model` and `--effort` on `shoal start`, `contribute`, `review run`,
+`--model` and `--effort` on `shoal start`, `contribute`, `review request`,
 `repo setup` and `config setup` override the
 [configured model and effort](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
 for one launch.
@@ -613,17 +613,17 @@ it work there:
 - a [setup](config.md#set-up-config) chat without a repository also gets the
   global config's directory.
 
-## Review runs
+## Gate runs
 
 Claude Code's
-[`review`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
+[`gate`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
 prints its JSON result with Claude's `--json-schema`. It loads no user, project
 or local settings. It denies every tool but reading, searching and `git diff`,
 `log`, `show` and `blame`. It runs commands in Claude's sandbox, so it stays
 read-only whatever those settings allow. Without a sandbox on the machine, such
-as bubblewrap on Linux, the review fails.
+as bubblewrap on Linux, the run fails.
 
-Codex's review runs `codex exec` in a read-only sandbox with `--output-schema`.
+Codex's gate runs `codex exec` in a read-only sandbox with `--output-schema`.
 
 ## Launchers and trust
 

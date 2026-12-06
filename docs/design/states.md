@@ -163,6 +163,14 @@ hub's directory, claims and package, and the links. Its invariants are these:
 - A space that has not ended is on a machine, live or as a record
   `shoal restore` reopens, or in a package the hub keeps.
 
+`crates/shoal-reviews/specs/requests.qnt` models the handoff of a
+[review request](reviews.md#a-request-wakes-the-reviewer-it-has) to the
+reviewer it wakes: requests that wait for the claim of their work, the
+record, move and message of each, a failed move, cancels, submits and daemon
+restarts between them. Its
+invariants keep one pending review per reviewer, a review recorded as told
+told, and a told reviewer at its review's commit.
+
 The liveness rules of these operations, such as every move ending, wait for
 [#4116](https://git.henriknordvik.com/HN05/shoal/issues/4116).
 

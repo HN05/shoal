@@ -95,8 +95,8 @@ Protection stops the first entry whose stop frees what the pressure presses:
 Stopping an agent first stops every running agent below it, light ones
 included.
 
-A running [reviewer](reviews.md#local-reviews) stops before anything in the
-order, the newest first.
+A running run of the [gate](approvals.md#the-gate) stops before anything in
+the order, the newest first.
 
 ### Leases of asleep agents
 
@@ -213,9 +213,9 @@ On Linux, the agents and the work Shoal starts run in `shoal-work.slice`, each
 command in a transient systemd scope of its own with `OOMPolicy=continue`. The
 slice holds one slice for each tier below the daemon's:
 
-- `shoal-work-agent.slice` holds every agent a wrapper starts, and every
-  one-shot agent the daemon runs: a [reviewer](reviews.md#local-reviews) or
-  the gate.
+- `shoal-work-agent.slice` holds every agent a wrapper starts, a
+  [reviewer](reviews.md#the-reviewer) among them, and the gate's one-shot
+  runs, which the daemon starts.
 - `shoal-work-task.slice` holds every other command a wrapper starts: a CI
   job's runner, a demo, a setup or a `shoal run` command.
 

@@ -114,13 +114,10 @@ disk_free_gib`, an agent starts only when no agent holds a heavy slot. Below
 
 ## Reviews
 
-A [local review](reviews.md#local-reviews)'s reviewer holds no slot, so no
-limit counts reviews. Its memory counts while it runs. A queued review waits
-for memory and disk as an agent's start does, and ranks with the workspace it
-reviews.
-
-Disk protection stops every running reviewer. Shoal queues each stopped
-review again, and it starts over once readings are healthy.
+A [reviewer](reviews.md#the-reviewer) is an agent of the light `review` mode,
+so it holds no heavy slot. It waits in the queue, and protection stops it, as
+any light agent. As a child of the workspace it reviews, it takes that
+workspace's rank.
 
 ## Commands and seed builds
 
@@ -703,7 +700,7 @@ Within a tier, entries start in this order:
    workspaces of its repository.
 2. The space with the larger share of its plan steps done.
 3. The space created earliest.
-4. A CI job or review ahead of an agent of the same space.
+4. A CI job ahead of an agent of the same space.
 5. The entry that arrived first.
 
 An area is a label with the
@@ -730,8 +727,7 @@ issues' labels, or passed down to it. Its children otherwise compete with
 every other worker.
 
 A CI job ranks with the highest-ranked space its run links. It takes that
-space's priority even when it is below 50. A review ranks with the workspace it
-reviews.
+space's priority even when it is below 50.
 
 `shoal queue` shows each waiting entry's priority and tier. For each it took
 from waiting work, it shows that work and why, as in `priority urgent (from 7,

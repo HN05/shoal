@@ -318,7 +318,7 @@ that acts on several, such as `stop` and `rm`, adds the item's space to the
 spaces it names.
 
 A command whose `--pr` or `--issue` names the item it acts on keeps that
-meaning, such as `start --pr`, `ci ls --pr`, `review run --pr` and
+meaning, such as `start --pr`, `ci ls --pr`, `review request --pr` and
 `progress --issue`. So do the commands whose subject is an issue or PR, such
 as `view`, `link`, `merge` and the `pr` and `issue` groups. Those take an
 issue or PR URL in their space argument instead, as does `files cp`, whose

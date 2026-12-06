@@ -289,16 +289,15 @@ See [branches](docs/reference/branches.md).
 
 ### Reviews
 
-An agent can review a workspace's committed changes or a PR:
+A reviewer agent can review a workspace's committed changes or a PR:
 
 ```sh
-shoal review run 3            # A one-shot, read-only review; each finding is a thread
-shoal review run <pr-url>     # Review a PR in the workspace that owns its branch
+shoal review request 3        # Wake workspace 3's reviewer, or start one; each finding is a thread
+shoal review request <pr-url> # Review a PR below the workspace that owns its branch
 shoal view review             # The latest review in full
 ```
 
-With a `[commands] review` command configured, `review run` asks whether to
-run it or an agent; see the
+`shoal run review` runs a configured review tool instead; see the
 [review command](docs/reference/run.md#review-commands). See
 [local reviews](docs/reference/reviews.md#local-reviews) for the rest.
 

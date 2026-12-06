@@ -1,169 +1,145 @@
 # Reviews
 
-This file covers `shoal-reviews`: local reviews, the reviews a space writes,
-the review gates and the gate agent. [Reviews](../reference/reviews.md) and
+This file covers `shoal-reviews`: reviews by reviewer agents, the reviews a
+space writes, the review gates and the gate agent. [Reviews](../reference/reviews.md) and
 [The gate](../reference/approvals.md#the-gate) say what each does; this file
 gives the reasons.
 
-## Local reviews
+## Reviewers
 
-### The reviewer reads the committed HEAD
+### The reviewer is an agent
 
-A local review judges what the agent committed. The daemon runs the reviewer
-once, read-only, in a detached checkout of the workspace's committed HEAD. So
-the reviewer never sees or changes the agent's uncommitted work.
+A reviewer is an ordinary agent in the built-in `review` mode, which
+`shoal review request` starts or wakes. So a review runs, waits in the
+[queue](queue.md), stops and resumes as any agent does, and the user can
+attach to the reviewer and talk the review through. The mode is light, since
+an agent waits on the review, and config cannot change it, since a request
+relies on its shape. Its `review` rule gives the review's style, which a
+repository extends with `.shoal/rules/review.md`.
 
-### The daemon settles the reviewer
+### The reviewer reads the reviewed commit
 
-`shoal review run` asks the daemon for its reviewer under the workspace's
-settings, or the repository's before a PR's workspace opens. The daemon answers
-with the manual `review` command, an agent that can review, or a choice the
-caller makes on its terminal: the manual command or an agent, else an agent
-among those whose review command the caller's search path holds. It refuses an
-agent that could not review, and a manual review of a PR whose workspace has
-commits past the PR's head.
+The reviewer runs in a workspace of its own at the reviewed commit, without a
+branch or setup, below the workspace whose work it reviews. So it never sees
+or changes the agent's uncommitted work, and it goes with that workspace. Its
+mode denies pushes, merges and new issues and PRs; it only reads, and a
+suspicion only a run would settle goes into its finding.
 
-### One session per workspace and PR
+### A request wakes the reviewer it has
 
-The reviews of a workspace continue one reviewer session, and so do those of
-each PR reviewed in it. A later review thus keeps what the reviewer understood
-and reuses its cached prompt. An AI tool finds a saved session by the
-directory it ran in, so each workspace and PR has one checkout path.
+A request finds the newest review of the same work by the same agent. When
+that reviewer's space still exists, the request moves its workspace to the new
+head and wakes it with a message, so a later round keeps what the reviewer
+understood. A request for another agent, or a start in the `review` mode,
+starts a new reviewer. While a reviewer still writes a review of another
+commit, a request is refused, naming the review to wait for or cancel. One
+pure decision, over the reviewer found and whether its space lives, chooses
+among these.
 
-The session adds context and decides nothing. Each review receives its
-instructions and its history in full. A change of agent starts a new session.
-The history is context, not instructions.
+### A request finishes a handoff a failure cut short
+
+A request [claims](daemon.md#claims) its work from its plan to the reviewer's
+message, so a second request, such as one after a cancel, never moves the
+reviewer while the first does. A reviewer whose agent never started, as
+after a launch that failed, gets its agent started by the next request. A
+wake records the review as untold until the reviewer has its message, so a
+request of the same commit tells a reviewer that a crash left untold. A start
+in the `review` mode whose launch fails cancels the review it asked for.
+
+### A move waits for a reviewer's review
+
+A move refuses a space while a reviewer writes a pending review of it or of a
+space the move carries, naming the review to wait for or cancel. The review
+lives on the machine the move leaves, and lasts only until its submit.
 
 ### The reviewer writes with everyone's commands
 
-The reviewer writes its review with the commands that every review uses:
-`thread open` opens a finding, `send` reopens one, and `review submit`
-finishes the review. It runs under a scope that ends with its run and writes
-only that review. A finding's lines in the checkout resolve to the reviewed
-commit.
+The request records a pending review that names the reviewer's space and the
+commit. While it is pending, the reviewer's `thread open` without a kind opens
+a finding, its `send` in a finding resolved `fixed` reopens that finding, and
+its `review submit` submits the review. So a review by a reviewer is the same
+record as one the user or a space writes. A finding's lines in the reviewer's
+workspace resolve to the reviewed commit.
 
 ### A finding is a thread
 
-Each finding is a `review` [thread](coordination.md#threads) that Shoal opens and the
-reviewed workspace holds, not a record of its own. A finding thus reads,
-resolves, follows the code and shows in editors as every thread about code
-does, and its discussion is posts. The review record keeps only the target,
+Each finding is a `review` [thread](coordination.md#threads) that the reviewer
+opens and the reviewed workspace holds, numbered in that workspace. A finding
+thus reads, resolves, follows the code and shows in editors as every thread
+about code does, and its discussion is posts. The holder's posts in it reach
+the reviewer, which wakes to answer. The review record keeps only the target,
 commit, reviewer, verdict and state.
 
 ### A submit delivers the whole review
 
 A finding holds its posts until the review is submitted. The submit then
 delivers the summary and every thread in one alert, so a review wakes the
-agent once. A reopen waits for the submit too. So the holder sees nothing of a
-run that never submits.
-
-A run that exits without submitting fails the review. Shoal drops what that
-run wrote before the review fails, before its fallback runs and before it runs
-again.
+agent once. A reopen waits for the submit too.
 
 ### A review's state moves from the state its change expects
 
-Shoal's review moves from queued to running and on to its end, and back to
-queued when its run is stopped. A written review moves from pending to its
-end. Each [transition](daemon.md#transactions) checks, inside its write, the
-state its change was decided on. A cancel or a submit that finds the review in
-another state is refused, naming that state. A run's start, failure or return
-to the queue that finds the review ended does nothing, since what ended it
-delivered it.
+A review moves from pending to finished or cancelled. Each
+[transition](daemon.md#transactions) checks, inside its write, the state its
+change was decided on. A cancel or a submit that finds the review in another
+state is refused, naming that state.
 
 ### Outcomes are typed
 
-The holder resolves a thread Shoal opened with a typed outcome, which carries
+The holder settles a reviewer's finding with a typed outcome, which carries
 its reason or issue. A `fixed` outcome points at the changes attributed to the
-thread. The next review receives those changes with the finding and reopens it
-with a post saying why when the problem remains. So no review rereads free text
-to judge a fix.
-
-### The agent can ask the reviewer
-
-A holder's post in a finding's thread, instead of a resolution, asks the
-reviewer that made it. Shoal resumes the reviewer's session for that workspace
-or PR as a one-shot, read-only run. The run answers in the thread with `send`,
-under a scope that ends with the run and posts only there. A run that posts
-nothing fails as a review's run does, and Shoal posts why.
-
-Shoal reads from the thread's posts whether it waits for an answer. So a
-pending question outlives a daemon restart. The reviewer runs once for each
-post, whatever comes of it. The store keeps the posts it ran for, so a
-restart does not run it again for a post it could not answer.
+thread. The next review checks those changes and reopens the finding with a
+post saying why when the problem remains. So no review rereads free text to
+judge a fix.
 
 ### Wrong claims are fixed in the rules
 
 A finding resolved `false-positive` stays with its review. Later reviews of
-the same work receive it with the earlier reviews, and reviews of other work
+the same work read it with the earlier reviews, and reviews of other work
 never do. A wrong claim that keeps coming back shows a rule that is unclear,
-so the fix goes where the rule is stated, such as the
-[`review` rule](../reference/modes.md#local-review-instructions) or the
+so the fix goes where the rule is stated, such as the `review` rule or the
 repository's own instructions. A store of claims beside the repository would
 grow without an owner and outlive the code it describes.
-
-### Failures are typed
-
-A failure is a typed reason, classified as the review bot classifies its own.
-So a backend's output never reaches a message.
-
-A review's time limit is fixed at 30 minutes. A review that runs that long has
-stopped making progress.
 
 ## One-shot agent runs
 
 ### What a run is
 
-Reviews, answers to findings and the gate run as one-shot agent runs. A run is
-an AI tool's command started without a terminal, in a process group of its
-own. It may resume a session that an earlier run reported. Shoal kills it on a
-timeout, a cancel or a daemon stop, and finds it again by its marker after a
-crash.
-
-The [agent queue](queue.md) admits each run ahead of the agent it serves,
-which waits on it.
+The gate decides in one-shot agent runs. A run is an AI tool's command
+started without a terminal, in a process group of its own. It may resume a
+session that an earlier run reported. Shoal kills it on a timeout, a cancel or
+a daemon stop, and finds it again by its marker after a crash.
 
 ### Protection stops a run first
 
 Protection stops a one-shot run before any agent, since a run has no running
-session to lose. The run then asks for admission again and waits for healthy
-readings, as a stopped agent's restore does.
-
-### A review survives sleep, restarts and moves
-
-A review that the machine's announced sleep would cut off stops in the same
-way as the machine goes to sleep. It asks for admission again, which the
-asleep queue gives once the machine wakes, without waiting for readings. A
-daemon that starts again queues each review that was running.
-
-A workspace's package carries its queued or running review. So the machine
-that continues the workspace, after a move, a hand-over or a takeover, queues
-the review again. The machine it left removes its copy, review and all.
+session to lose.
 
 ## Reviews of PRs and chats
 
 ### A PR is reviewed in its workspace
 
-A review of a PR reviews its head branch against its base, in the workspace
-that owns the branch. That workspace's reviews and gates then cover the PR. A
+A review of a PR reviews its fetched head against its base. Its reviewer runs
+below the workspace that owns the PR's branch, or for a fork's PR the one at a
+commit made for it, so that workspace's reviews and gates cover the PR. A
 scoped caller reads the PR as the agent account, and the user with their own
 logins.
 
-Shoal fast-forwards the workspace to the pushed head. Local commits ahead of it
-stay, and a diverged branch is refused. The fast-forward runs under a lifecycle
-reservation and the repository's Git gate. Shoal first verifies the recorded
-worktree and its branch, so it never moves a switched or replaced checkout.
+### A PR without a workspace gets a reviewer of its own
 
-A fork's PR opens its workspace at a commit, without setup, since the reviewer
-only reads the checkout. A workspace whose branch pushes to the fork's head
-reviews it in place: Shoal fetches the PR's head and records it as the fork's,
-leaving the branch, and the review reads that head.
+A PR no workspace owns gets a top-level reviewer, whose review is of the
+reviewer's own workspace and whose findings the user holds. So a forge
+request, such as a trigger's, needs no workspace that would only hold the
+review. Its newest reviewer's reviews decide the PR's merge gate.
+
+A scoped caller's reviewer of such a PR goes below the caller's space
+instead, since a scoped caller creates nothing outside its scope. A request
+of a PR whose workspace the caller's scope does not reach is refused.
 
 ### A chat reviews its linked PR
 
-A chat has no worktree or branch, so it has no changes of its own to review. It
-names the workspace it reviews, or reviews its one linked PR. A chat's reviews
-are those of its linked PRs.
+A chat has no worktree or branch, so it has no changes of its own to review. A
+request from a chat reviews its one linked PR. A chat's reviews are those of
+its linked PRs.
 
 ## Reviews a space writes
 
@@ -181,23 +157,23 @@ it as a `review` thread. Its posts wait, and it is numbered so editors show
 it. The submit delivers the comments with the summary in one alert, as a local
 review's findings arrive, and records the workspace's HEAD.
 
-A thread joins the review by the review being pending, not by a `--kind`. So
-an editor's first comment can start the review and a submit action can send
-it. An explicit kind opens an ordinary thread outside the review.
+A thread joins the review by the review being pending, not by a `--kind`. A
+comment with a severity towards a workspace below starts the review, so an
+editor's first comment can start it and a submit action can send it. An
+explicit kind opens an ordinary thread outside the review.
 
 A comment keeps its own version of the file, so it may point at unsaved lines.
 
 ### The writer resolves its comments
 
 The writer, as the opener, resolves each comment after it checks the changes
-attributed to it. Only the threads Shoal opened are the holder's to settle.
-Shoal's reviewer neither reads nor reopens these comments, and learns no false
-positives from them.
+attributed to it. Only a reviewer's findings are the holder's to settle. A
+reviewer neither reopens these comments nor learns from them.
 
 ### Removal drops a pending review
 
-Removing the reviewed workspace, or the writer's space, drops a pending review.
-A restore could never submit its comments.
+Removing the reviewed workspace, or the writer's or reviewer's space, drops a
+pending review. A restore could never submit its comments.
 
 ## Review gates
 
@@ -215,8 +191,8 @@ gate nor closes one that a covering review opened.
 
 Any review of the commit with unresolved threads decides the gate over the
 others, since a later review settles none of them. An approval thus leaves the
-reviewer's findings to be resolved. The agent's own review run leaves the
-writer's comments.
+reviewer's findings to be resolved, and a reviewer's review the writer's
+comments. A refused gate starts no review; it names `shoal review request`.
 
 ## Reviews across machines
 
@@ -316,7 +292,6 @@ config fixes it.
 
 ## The crate's boundary
 
-Local reviews and the gate both decide in one-shot agent runs, so one crate
-holds both. The `Reviews` service keeps the running reviews, their checkouts
-and the gate's sessions. The agent queue admits each run through the crate's
-interface, as a handle that the run holds until it ends.
+The crate holds the reviews and the gate. The `Reviews` service keeps the
+gate's sessions and runs. A review request asks the spaces for the reviewer's
+workspace, and its caller launches the reviewer's agent, as any start does.

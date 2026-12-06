@@ -61,9 +61,10 @@ Its launch waits on it.
 
 ## One-shot runs
 
-A one-shot run, such as a review, is short and holds no slot. No count limits
-reviews. Its memory still counts toward dynamic admission, and it waits for
-memory and disk as a start does.
+A one-shot run, such as the gate's, is short and holds no slot. No count
+limits such runs. Its memory still counts toward dynamic admission, and it
+waits for memory and disk as a start does. A reviewer is an agent, which the
+queue admits as any light agent.
 
 Its admission is a request the daemon keeps in memory. The request ends with
 the run, or with the daemon when the run's processes could not be proven
