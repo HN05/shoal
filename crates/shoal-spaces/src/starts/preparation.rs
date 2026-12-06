@@ -1,6 +1,6 @@
-//! A new space's preparation, the only step of its start that depends on
-//! its kind. A chat has none; a workspace's creates and sets up its worktree
-//! unless it waits first.
+//! A new space's preparation, the only step after its recording that
+//! depends on its worktree. A space without one has none; a new worktree's
+//! creates and sets it up unless it waits first.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::sync::Arc;

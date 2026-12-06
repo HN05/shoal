@@ -247,7 +247,7 @@ async fn a_chat_without_a_repository_splits_a_copy_in_the_copied_repository() {
     let copied = (manager.create_workspace(&repository.id, "copied".into(), None, None, None))
         .await
         .unwrap();
-    let new = crate::daemon::chats::NewChat {
+    let new = crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
         priority: None,
@@ -260,7 +260,7 @@ async fn a_chat_without_a_repository_splits_a_copy_in_the_copied_repository() {
     };
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, None, new)
+        .record_space_without_worktree(&*manager, None, new)
         .await
         .unwrap();
     let selector = SpaceSelector::id(&chat.id);

@@ -624,7 +624,7 @@ async fn a_chats_files_outlive_it_for_the_retention_period() {
 #[tokio::test]
 async fn a_chat_without_a_repository_keeps_its_files_in_root_dir() {
     let (temp, manager) = manager().await;
-    let new = crate::daemon::chats::NewChat {
+    let new = crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
         priority: None,
@@ -637,7 +637,7 @@ async fn a_chat_without_a_repository_keeps_its_files_in_root_dir() {
     };
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, None, new)
+        .record_space_without_worktree(&*manager, None, new)
         .await
         .unwrap();
     let chat = manager.run_chat_agent(chat, None).await.unwrap();
@@ -713,7 +713,7 @@ async fn a_chat_without_a_repository_keeps_its_files_in_root_dir() {
 #[tokio::test]
 async fn files_of_a_chat_without_a_repository_stay_with_the_root_dir_it_started_in() {
     let (temp, manager) = manager().await;
-    let new = crate::daemon::chats::NewChat {
+    let new = crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
         priority: None,
@@ -726,7 +726,7 @@ async fn files_of_a_chat_without_a_repository_stay_with_the_root_dir_it_started_
     };
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, None, new)
+        .record_space_without_worktree(&*manager, None, new)
         .await
         .unwrap();
     let chat = manager.run_chat_agent(chat, None).await.unwrap();

@@ -738,7 +738,7 @@ async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
     let mut above = parent.id.clone();
     let mut chats = Vec::new();
     for name in ["sub", "nested"] {
-        let start = crate::chats::NewChat {
+        let start = crate::chats::NewSpaceRecord {
             pooled: None,
             priority: None,
             disposable: false,
@@ -751,7 +751,7 @@ async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
         };
         let chat = manager
             .spaces
-            .start_new_chat(
+            .record_space_without_worktree(
                 &*manager,
                 Some(parent.repository_id().clone().into()),
                 start,

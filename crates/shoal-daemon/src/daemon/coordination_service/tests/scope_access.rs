@@ -443,7 +443,7 @@ async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
     let workspace = (manager.create_workspace(&repo.id, "audit".into(), None, None, None))
         .await
         .unwrap();
-    let new = crate::daemon::chats::NewChat {
+    let new = crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
         priority: None,
@@ -455,9 +455,11 @@ async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
         parent: None,
     };
     let within = SpaceSelector::id(&workspace.id);
-    let chat = (manager
-        .spaces
-        .start_new_chat(&*manager, Some(repo.id.clone().into()), new))
+    let chat = (manager.spaces.record_space_without_worktree(
+        &*manager,
+        Some(repo.id.clone().into()),
+        new,
+    ))
     .await
     .unwrap();
     (manager
@@ -504,7 +506,7 @@ async fn a_coordinator_ends_a_child_s_reading_of_a_workspace_outside_its_scope()
     let workspace = (manager.create_workspace(&repo.id, "audit".into(), None, None, None))
         .await
         .unwrap();
-    let chat = |name: &str, parent: Option<SpaceId>| crate::daemon::chats::NewChat {
+    let chat = |name: &str, parent: Option<SpaceId>| crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
         priority: None,
@@ -516,14 +518,15 @@ async fn a_coordinator_ends_a_child_s_reading_of_a_workspace_outside_its_scope()
         parent,
     };
     let repository = || Some(repo.id.clone().into());
-    let lead = manager
-        .spaces
-        .start_new_chat(&*manager, repository(), chat("lead", None));
+    let lead =
+        manager
+            .spaces
+            .record_space_without_worktree(&*manager, repository(), chat("lead", None));
     let lead = lead.await.unwrap();
     let child = chat("child", Some(lead.id.clone()));
     let child = manager
         .spaces
-        .start_new_chat(&*manager, repository(), child);
+        .record_space_without_worktree(&*manager, repository(), child);
     let child = child.await.unwrap();
     let read = [SpaceSelector::id(&workspace.id)];
     (manager.spaces.read(&*manager, &child.id, &read))

@@ -3,7 +3,8 @@ use crate::daemon::scope::Access;
 use crate::{
     config::permissions::Opening,
     daemon::{
-        Manager, chats::NewChat, links::proposals::store_issue_proposal, test_support::manager,
+        Manager, chats::NewSpaceRecord, links::proposals::store_issue_proposal,
+        test_support::manager,
     },
     forge::items::create::NewIssue,
     model::{Repository, Space},
@@ -39,7 +40,7 @@ async fn chat(
     name: &str,
     repository: Option<&Repository>,
 ) -> Space {
-    let new = NewChat {
+    let new = NewSpaceRecord {
         pooled: None,
         disposable: false,
         priority: None,
@@ -53,7 +54,7 @@ async fn chat(
     let repository = repository.map(|repository| repository.id.clone().into());
     let chat = manager
         .spaces
-        .start_new_chat(&**manager, repository, new)
+        .record_space_without_worktree(&**manager, repository, new)
         .await
         .unwrap();
     manager.run_chat_agent(chat, None).await.unwrap()

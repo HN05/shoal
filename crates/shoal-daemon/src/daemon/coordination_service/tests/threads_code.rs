@@ -150,7 +150,7 @@ async fn a_reference_follows_its_file_renamed_whole() {
 async fn a_reader_points_at_code_in_a_worktree_it_reads() {
     let tree = tree().await;
     let manager = &tree.manager;
-    let new = crate::daemon::chats::NewChat {
+    let new = crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
         priority: None,
@@ -165,7 +165,7 @@ async fn a_reader_points_at_code_in_a_worktree_it_reads() {
     let repository = Some(tree.beside.repository_id().clone().into());
     let chat = manager
         .spaces
-        .start_new_chat(&**manager, repository, new)
+        .record_space_without_worktree(&**manager, repository, new)
         .await
         .unwrap();
     (manager

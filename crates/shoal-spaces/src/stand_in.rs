@@ -513,14 +513,16 @@ impl StandIn {
         repository: Option<&Repository>,
         given: crate::config::permissions::PermissionsConfig,
     ) -> Space {
-        let new = crate::chats::NewChat {
+        let new = crate::chats::NewSpaceRecord {
             narrowing: given,
             ..new_chat(name, crate::model::chat_mode(), None, false)
         };
         let repository = repository.map(|repository| repository.id.clone().into());
-        (self.spaces.start_new_chat(self, repository, new))
-            .await
-            .unwrap()
+        (self
+            .spaces
+            .record_space_without_worktree(self, repository, new))
+        .await
+        .unwrap()
     }
 
     /// Records the chat as a `--disposable` start does before its agent
@@ -544,9 +546,11 @@ impl StandIn {
     ) -> Space {
         let new = new_chat(name, mode, parent, disposable);
         let repository = repository.map(|repository| repository.id.clone().into());
-        (self.spaces.start_new_chat(self, repository, new))
-            .await
-            .unwrap()
+        (self
+            .spaces
+            .record_space_without_worktree(self, repository, new))
+        .await
+        .unwrap()
     }
 
     pub(crate) async fn run_agent(&self, id: &SpaceId) -> ExecutionId {
@@ -671,7 +675,7 @@ impl StandIn {
     pub(crate) async fn reader_of(&self, workspace: &SpaceSelector, name: &str) -> Result<Space> {
         let read = self.spaces.readable_worktree(self, workspace).await?;
         let repository = Some(read.repository_id().into());
-        let new = crate::chats::NewChat {
+        let new = crate::chats::NewSpaceRecord {
             priority: None,
             disposable: false,
             pooled: None,
@@ -682,7 +686,10 @@ impl StandIn {
             origin: None,
             parent: None,
         };
-        let chat = (self.spaces.start_new_chat(self, repository, new)).await?;
+        let chat = (self
+            .spaces
+            .record_space_without_worktree(self, repository, new))
+        .await?;
         (self
             .spaces
             .read(self, &chat.id, std::slice::from_ref(workspace)))
@@ -923,8 +930,8 @@ fn new_chat(
     mode: crate::config::modes::ModeName,
     parent: Option<&SpaceId>,
     disposable: bool,
-) -> crate::chats::NewChat {
-    crate::chats::NewChat {
+) -> crate::chats::NewSpaceRecord {
+    crate::chats::NewSpaceRecord {
         priority: None,
         disposable,
         pooled: None,

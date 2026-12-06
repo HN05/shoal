@@ -127,7 +127,7 @@ impl Spaces {
             repository: repository.is_some(),
         };
         (preparing.resolved((space, self.config.inherited()), async || {
-            self.home_settings(daemon, home, repository, parent).await
+            self.home_settings(daemon, home, parent).await
         }))
         .await
     }

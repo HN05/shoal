@@ -5,7 +5,7 @@ use crate::execution::recovery::LastSessionExt;
 use crate::removal::{InspectionPolicy, UnsavedWork};
 use crate::{
     daemon::{
-        chats::NewChat,
+        chats::NewSpaceRecord,
         Manager,
         test_support::{ProcessGroup, agent_process, manager, repository},
     },
@@ -43,7 +43,7 @@ async fn outside(
     name: &str,
     parent: Option<&SpaceId>,
 ) -> (Space, ProcessGroup) {
-    let new = NewChat {
+    let new = NewSpaceRecord {
         pooled: None,
         disposable: false,
         priority: None,
@@ -56,7 +56,7 @@ async fn outside(
     };
     let chat = manager
         .spaces
-        .start_new_chat(&**manager, None, new)
+        .record_space_without_worktree(&**manager, None, new)
         .await
         .unwrap();
     let chat = manager.run_chat_agent(chat, None).await.unwrap();

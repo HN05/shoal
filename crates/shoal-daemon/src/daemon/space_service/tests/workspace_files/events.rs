@@ -348,7 +348,7 @@ async fn a_chats_file_events_name_the_chat() {
 async fn the_file_events_of_a_chat_without_a_repository_name_none() {
     use FileEventKind::{Added, Removed};
     let (temp, manager) = manager().await;
-    let new = crate::daemon::chats::NewChat {
+    let new = crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
         priority: None,
@@ -361,7 +361,7 @@ async fn the_file_events_of_a_chat_without_a_repository_name_none() {
     };
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, None, new)
+        .record_space_without_worktree(&*manager, None, new)
         .await
         .unwrap();
     let chat = manager.run_chat_agent(chat, None).await.unwrap();

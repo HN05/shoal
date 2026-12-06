@@ -39,7 +39,7 @@ async fn a_workspace_at_a_commit_records_the_priority_it_is_given() {
 #[tokio::test]
 async fn a_chat_started_with_a_priority_records_it() {
     let manager = Fixture::new().await;
-    let new = crate::chats::NewChat {
+    let new = crate::chats::NewSpaceRecord {
         pooled: None,
         priority: Some(Priority::URGENT),
         disposable: false,
@@ -52,7 +52,7 @@ async fn a_chat_started_with_a_priority_records_it() {
     };
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, None, new)
+        .record_space_without_worktree(&*manager, None, new)
         .await
         .unwrap();
     let stored = manager.store.read(move |tx| current(tx, &chat.id)).await;

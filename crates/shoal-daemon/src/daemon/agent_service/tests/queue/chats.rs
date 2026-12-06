@@ -156,7 +156,7 @@ async fn a_recorded_chats_agent_queues_as_a_workspaces_does() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     full_machine(&manager, &repo).await;
-    let chat = crate::daemon::chats::NewChat {
+    let chat = crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
         name: "talk".into(),
@@ -167,9 +167,10 @@ async fn a_recorded_chats_agent_queues_as_a_workspaces_does() {
         parent: None,
         priority: None,
     };
-    let chat = manager
-        .spaces
-        .start_new_chat(&*manager, Some((&repo.id).into()), chat);
+    let chat =
+        manager
+            .spaces
+            .record_space_without_worktree(&*manager, Some((&repo.id).into()), chat);
     let chat = chat.await.unwrap();
     let launch = crate::protocol::operations::QueuedLaunch {
         mode: Some("pair".into()),

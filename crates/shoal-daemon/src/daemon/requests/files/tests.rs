@@ -152,7 +152,7 @@ async fn a_reader_adds_the_files_of_a_workspace_it_reads() {
         .create_workspace(&repo.id, "audit".into(), None, None, None)
         .await
         .unwrap();
-    let new = crate::daemon::chats::NewChat {
+    let new = crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
         priority: None,
@@ -166,7 +166,7 @@ async fn a_reader_adds_the_files_of_a_workspace_it_reads() {
     let within = SpaceSelector::id(&workspace.id);
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, Some(repo.id.clone().into()), new)
+        .record_space_without_worktree(&*manager, Some(repo.id.clone().into()), new)
         .await
         .unwrap();
     (manager

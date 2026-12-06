@@ -871,7 +871,7 @@ async fn with_master() -> Result<(
     let root = (repo.workspaces_dir.parent())
         .context("no root")?
         .to_owned();
-    let new = crate::daemon::chats::NewChat {
+    let new = crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
         priority: None,
@@ -882,7 +882,10 @@ async fn with_master() -> Result<(
         origin: None,
         parent: None,
     };
-    let chat = manager.spaces.start_new_chat(&*manager, None, new).await?;
+    let chat = manager
+        .spaces
+        .record_space_without_worktree(&*manager, None, new)
+        .await?;
     let chat = manager.run_chat_agent(chat, None).await?;
     Ok((temp, manager, chat, root))
 }

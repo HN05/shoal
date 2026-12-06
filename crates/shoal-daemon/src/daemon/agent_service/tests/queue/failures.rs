@@ -3,7 +3,7 @@ use crate::daemon::agent_service::tests::queue::{
 };
 use crate::daemon::scope::Access;
 use crate::{
-    daemon::{Manager, chats::NewChat, notifications::AlertKind, test_support::manager},
+    daemon::{Manager, chats::NewSpaceRecord, notifications::AlertKind, test_support::manager},
     model::{QueueEntry, Repository},
     removal::{InspectionPolicy, UnsavedWork},
     state::QueueState,
@@ -125,7 +125,7 @@ async fn a_new_launch_or_the_spaces_removal_ends_its_failed_launch() {
 async fn a_chats_failed_launch_keeps_the_chat() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
-    let chat = NewChat {
+    let chat = NewSpaceRecord {
         pooled: None,
         disposable: false,
         name: "talk".into(),
@@ -136,9 +136,10 @@ async fn a_chats_failed_launch_keeps_the_chat() {
         parent: None,
         priority: None,
     };
-    let chat = manager
-        .spaces
-        .start_new_chat(&*manager, Some((&repo.id).into()), chat);
+    let chat =
+        manager
+            .spaces
+            .record_space_without_worktree(&*manager, Some((&repo.id).into()), chat);
     let chat = chat.await.unwrap();
     let launch = crate::protocol::operations::QueuedLaunch::new("claude".into());
     let request = crate::start_plan::queued_agent_request(&chat, launch, None, &Default::default());
@@ -222,7 +223,7 @@ async fn a_coordinator_changes_the_permissions_of_a_failed_chat_below_it() {
     let repo = register(&manager, &temp, "repo").await;
     let parent = crate::daemon::test_support::chat(&manager, "parent", "chat", Some(&repo), None);
     let parent = parent.await;
-    let child = NewChat {
+    let child = NewSpaceRecord {
         pooled: None,
         disposable: false,
         name: "child".into(),
@@ -233,9 +234,10 @@ async fn a_coordinator_changes_the_permissions_of_a_failed_chat_below_it() {
         parent: Some(parent.id.clone()),
         priority: None,
     };
-    let child = manager
-        .spaces
-        .start_new_chat(&*manager, Some((&repo.id).into()), child);
+    let child =
+        manager
+            .spaces
+            .record_space_without_worktree(&*manager, Some((&repo.id).into()), child);
     let child = child.await.unwrap();
     let caller = crate::daemon::scope::Caller {
         space_id: parent.id.clone(),

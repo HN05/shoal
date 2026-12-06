@@ -487,15 +487,16 @@ its programs on the daemon's own `PATH`, which its queued start runs with.
 ### One sequence for every new space
 
 `shoal start`, `create` and apps start a new space through one sequence,
-whatever its kind. `StartWorkspace`, `StartCreation` and `StartChild` take it,
+whatever it has. `StartWorkspace`, `StartCreation` and `StartChild` take it,
 and so does a launch's new space. The sequence:
 
 1. refuses an agent that cannot run, an issue that is not open, or a branch
    that is not a literal Git branch name, before it creates anything;
 2. names the space as the launch names it, else after its issue's or PR's
-   title, else after where a chat runs;
-3. records the space, or reopens the workspace on the branch, PR head or record
-   it names;
+   title, else after where a space without a worktree runs;
+3. records the space with its repository, or none, and runs the worktree step
+   where the start asks for a worktree, or reopens the workspace on the branch,
+   PR head or record it names;
 4. assigns the issue, removing a new space it cannot assign;
 5. queues the agent the request asks for through the queue's one request, with
    its mode, model, arguments, fork, issue and the caller's place;
@@ -506,23 +507,25 @@ daemon resolves the rest under the space's settings, `agent.default` for the
 agent. The agent works on the start's issue unless the request gives it an
 issue or a task.
 
-The kind decides only where the space goes: a chat goes in a checkout or
-`root_dir`, and a workspace gets a new worktree. The
-daemon reads the issue the same way for both. Preparing a workspace is the only
-step that depends on the kind.
+Only the worktree step depends on what the space has. A space without a
+worktree runs in its repository's checkout, else in `root_dir`. The daemon
+reads the issue the same way for every space. The worktree step adds the
+worktree to the space, and preparing that worktree is the only later step that
+depends on it. For a new space, the step records the space and its worktree in
+one transaction.
 
-So a launch refuses for a chat only what opens or shapes a worktree, such as
-`--branch` or `--copy`. One operation works out what holds every launch's
-agent, in a new chat, a new workspace or an existing workspace: what
-`--add-blocker` names, and the open issues the forge records as blocking the
-issue the agent works on. A start with `--now` waits for neither. One that
+So a launch refuses for a space without a worktree only what opens or shapes
+one, such as `--branch` or `--copy`. One operation works out what holds every
+launch's agent, in a new space or an existing workspace: what `--add-blocker`
+names, and the open issues the forge records as blocking the issue the agent
+works on. A start with `--now` waits for neither. One that
 brings a task of its own does not work on its issue, so only what it names
 holds it. A space without a repository has none to read a bare issue number
 in, so it takes an issue blocker by URL only.
 
-The daemon records every new chat before its agent runs anywhere, below where
+The daemon records every new space before its agent runs anywhere, below where
 it goes and linked to what it starts on. The caller's terminal, a background
-place, the queue or an app only runs the recorded chat's agent. A start that
+place, the queue or an app only runs the recorded space's agent. A start that
 names nothing to link thus sends no link request.
 
 ### Every start starts an agent

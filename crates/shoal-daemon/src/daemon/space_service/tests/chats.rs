@@ -743,7 +743,7 @@ async fn a_chat_being_removed_takes_no_new_space() {
         )
         .await
         .unwrap_err();
-    let start = crate::daemon::chats::NewChat {
+    let start = crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
         priority: None,
@@ -756,7 +756,7 @@ async fn a_chat_being_removed_takes_no_new_space() {
     };
     manager
         .spaces
-        .start_new_chat(&*manager, Some(repo.id.clone().into()), start)
+        .record_space_without_worktree(&*manager, Some(repo.id.clone().into()), start)
         .await
         .unwrap_err();
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
@@ -872,7 +872,7 @@ async fn a_chat_records_the_mode_its_agent_started_in() {
         .register(checkout.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    let start = crate::daemon::chats::NewChat {
+    let start = crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
         priority: None,
@@ -885,7 +885,7 @@ async fn a_chat_records_the_mode_its_agent_started_in() {
     };
     let chat = manager
         .spaces
-        .start_new_chat(&*manager, Some(repo.id.clone().into()), start)
+        .record_space_without_worktree(&*manager, Some(repo.id.clone().into()), start)
         .await
         .unwrap();
     assert_eq!(chat.agent_mode(), "plan");

@@ -23,29 +23,15 @@ use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 impl Spaces {
-    /// Without a repository, the chat runs in `root_dir`.
-    pub async fn start_new_chat(
+    /// In its repository's checkout, else in `root_dir`. The parent must
+    /// take a space of that repository.
+    pub async fn record_space_without_worktree(
         &self,
         daemon: &dyn Daemon,
         repository: Option<crate::repository::Selector>,
-        mut new: NewChat,
+        new: NewSpaceRecord,
     ) -> Result<Space> {
-        new.name = new.name.checked()?;
-        let repository = match repository {
-            Some(repository) => Some(daemon.repositories().repository(repository).await?.id),
-            None => None,
-        };
-        self.record_new_chat(daemon, repository, new).await
-    }
-
-    /// The parent must take a chat of that repository.
-    pub async fn record_new_chat(
-        &self,
-        daemon: &dyn Daemon,
-        repository: Option<RepositoryId>,
-        new: NewChat,
-    ) -> Result<Space> {
-        let NewChat {
+        let NewSpaceRecord {
             name,
             agent,
             mode,
@@ -56,6 +42,7 @@ impl Spaces {
             disposable,
             pooled,
         } = new;
+        let name = name.checked()?;
         let home = self.reserve_chat_home(daemon, repository).await?;
         let started_at = crate::time::UnixTime::now();
         let (id, number) = match pooled {
@@ -165,16 +152,11 @@ impl Spaces {
     async fn reserve_chat_home(
         &self,
         daemon: &dyn Daemon,
-        repository: Option<RepositoryId>,
+        repository: Option<crate::repository::Selector>,
     ) -> Result<ChatHome> {
         Ok(match repository {
-            Some(id) => ChatHome {
-                repository: Some(
-                    daemon
-                        .repositories()
-                        .repository(crate::repository::Selector::from(&id))
-                        .await?,
-                ),
+            Some(repository) => ChatHome {
+                repository: Some(daemon.repositories().repository(repository).await?),
                 root_dir: None,
                 _registry: None,
             },
@@ -293,7 +275,7 @@ impl Spaces {
     }
 }
 
-pub struct NewChat {
+pub struct NewSpaceRecord {
     pub name: SpaceName,
     pub agent: crate::agent::Agent,
     pub mode: crate::config::modes::ModeName,

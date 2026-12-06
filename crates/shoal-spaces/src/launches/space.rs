@@ -21,7 +21,9 @@ use crate::{
     protocol::operations::{LaunchRequest, WorkspaceStart},
     {
         scope::{Caller, ScopeRefusal},
-        starts::{Home, NewSpace, Opening, Preparing, SpaceStart, StartIssue, StartedSpace},
+        starts::{
+            Home, NewSpace, Opening, Preparing, SpaceStart, StartIssue, StartedSpace, Worktree,
+        },
         workspace::NewWorkspace,
     },
 };
@@ -196,7 +198,7 @@ impl Spaces {
         caller: &Caller,
         start: &mut SpaceStart<'_>,
     ) -> Result<()> {
-        let Home::Opening(_, opening) = &mut start.home else {
+        let Some(Worktree::Opening(opening)) = &mut start.home.worktree else {
             return Ok(());
         };
         daemon
@@ -254,10 +256,12 @@ fn placed_home(
     named: Option<SpaceName>,
     profile: &mut Option<String>,
 ) -> (Home<'_>, Option<ItemInput>, Option<SpaceName>) {
-    let (repository, opening) = match (repository, worktree) {
-        (Some(repository), Some(opening)) => (repository, opening),
-        (Some(repository), None) => return (Home::Checkout(repository), None, named),
-        (None, _) => return (Home::Root, None, named),
+    let Some(opening) = worktree else {
+        let home = Home {
+            repository,
+            worktree: None,
+        };
+        return (home, None, named);
     };
     let crate::start_plan::Opening {
         start,
@@ -283,11 +287,11 @@ fn placed_home(
         new,
         parent: None,
     };
-    (
-        Home::Opening(repository.into(), Box::new(opening)),
-        pr,
-        name,
-    )
+    let home = Home {
+        repository,
+        worktree: Some(Worktree::Opening(Box::new(opening))),
+    };
+    (home, pr, name)
 }
 
 pub(super) fn agent_request(

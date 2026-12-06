@@ -180,7 +180,7 @@ pub async fn chat_fixture(
         "[agents.fixture]\nresume_command = ['./resume.sh']\n",
     )
     .unwrap();
-    let new = crate::daemon::chats::NewChat {
+    let new = crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
         name: "talk".into(),
@@ -191,11 +191,12 @@ pub async fn chat_fixture(
         parent: None,
         priority: None,
     };
-    let chat = (manager
-        .spaces
-        .start_new_chat(manager, Some(repository.into()), new))
-    .await
-    .unwrap();
+    let chat =
+        (manager
+            .spaces
+            .record_space_without_worktree(manager, Some(repository.into()), new))
+        .await
+        .unwrap();
     (chat, checkout)
 }
 

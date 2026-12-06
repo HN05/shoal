@@ -1,6 +1,6 @@
-//! Starting a new space through one sequence, whatever its kind and
-//! whoever starts it. Only a workspace's preparation depends on the kind.
-//! See `docs/design/spaces.md`.
+//! Starting a new space through one sequence, whoever starts it. Only the
+//! preparation of the worktree it asks for depends on what it has. See
+//! `docs/design/spaces.md`.
 mod agent;
 mod failures;
 mod home;
@@ -9,12 +9,14 @@ mod name;
 mod preparation;
 mod queue;
 pub mod waiting;
+mod worktree;
 
 pub use agent::Preparing;
-pub use home::{Child, Home, Opening, Recorded};
+pub use home::{Home, Recorded};
 pub use link::StartIssue;
 use shoal_protocol::launches::PooledSpace;
 pub use waiting::note_stopped;
+pub use worktree::{Child, Opening, Worktree};
 
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -29,7 +31,7 @@ use shoal_protocol::{
 use shoal_schedule::priority::Priority;
 
 use crate::{
-    model::{QueueEntry, Space},
+    model::{QueueEntry, Repository, Space},
     protocol::operations::{LaunchRequest, StartedWorkspace},
     repository::Selector,
     scope::{Caller, ScopeRefusal},
@@ -113,7 +115,7 @@ impl Spaces {
             preparing,
             unplaceable,
         } = start;
-        let repository = self.home_repository(&**daemon, &home).await?;
+        let repository = home.repository.clone();
         let place = (repository.as_ref(), new.parent.as_ref());
         let mut preparing = self
             .resolve_start_agent(&**daemon, &home, place, preparing)
@@ -237,7 +239,8 @@ impl Spaces {
         preparing: Preparing<LaunchRequest>,
         caller: &Caller,
     ) -> Result<StartedWorkspace> {
-        let issue = (self.read_start_issue(&**daemon, &repository, &preparing)).await?;
+        let repo = daemon.repositories().repository(repository).await?;
+        let issue = (self.read_start_issue(&**daemon, &repo, &preparing)).await?;
         let new = NewSpace {
             name: opening.new.options.name.take(),
             parent: opening.parent.take(),
@@ -246,7 +249,10 @@ impl Spaces {
             pooled: None,
             reads: Vec::new(),
         };
-        let home = Home::Opening(repository, Box::new(opening));
+        let home = Home {
+            repository: Some(repo.id),
+            worktree: Some(Worktree::Opening(Box::new(opening))),
+        };
         let start = SpaceStart {
             home,
             new,
@@ -271,8 +277,7 @@ impl Spaces {
         let (parent, repo) = self
             .child_parent(&**daemon, parent, child.copy.as_ref())
             .await?;
-        let repository = (&repo.id).into();
-        let issue = (self.read_start_issue(&**daemon, &repository, &preparing)).await?;
+        let issue = (self.read_start_issue(&**daemon, &repo, &preparing)).await?;
         let new = NewSpace {
             name: child.options.name.take(),
             parent: Some(parent.id),
@@ -282,7 +287,10 @@ impl Spaces {
             reads: Vec::new(),
         };
         let start = SpaceStart {
-            home: Home::Child(repo.id, child),
+            home: Home {
+                repository: Some(repo.id),
+                worktree: Some(Worktree::Child(child)),
+            },
             new,
             issue,
             preparing,
@@ -297,18 +305,14 @@ impl Spaces {
     async fn read_start_issue(
         &self,
         daemon: &dyn Daemon,
-        repository: &Selector,
+        repository: &Repository,
         preparing: &Preparing<LaunchRequest>,
     ) -> Result<Option<StartIssue>> {
         let Some(issue) = &preparing.issue else {
             return Ok(None);
         };
-        let checkout = daemon
-            .repositories()
-            .repository(repository.clone())
-            .await?
-            .path;
-        let read = StartIssue::from(daemon.items().read_open_issue(&checkout, issue).await?);
+        let checkout = &repository.path;
+        let read = StartIssue::from(daemon.items().read_open_issue(checkout, issue).await?);
         Ok(Some(StartIssue {
             claim: preparing.claim,
             ..read

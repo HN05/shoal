@@ -3,7 +3,7 @@
 use crate::daemon::scope::Caller;
 use anyhow::{Context as _, Result};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
-use shoal_spaces::chats::NewChat;
+use shoal_spaces::chats::NewSpaceRecord;
 
 use crate::{daemon::Manager, model::Space};
 
@@ -17,7 +17,7 @@ impl Manager {
         agent: crate::agent::Agent,
         origin: Option<crate::sessions::Origin>,
     ) -> Result<Space> {
-        let new = NewChat {
+        let new = NewSpaceRecord {
             pooled: None,
             disposable: false,
             priority: None,
@@ -30,7 +30,7 @@ impl Manager {
         };
         let chat = self
             .spaces
-            .start_new_chat(&**self, Some(repository), new)
+            .record_space_without_worktree(&**self, Some(repository), new)
             .await?;
         self.run_chat_agent(chat, origin).await
     }
@@ -46,7 +46,7 @@ impl Manager {
         origin: Option<crate::sessions::Origin>,
     ) -> Result<Space> {
         let workspace = self.spaces.readable_worktree(&**self, workspace).await?;
-        let new = NewChat {
+        let new = NewSpaceRecord {
             pooled: None,
             disposable: false,
             priority: None,
@@ -57,8 +57,11 @@ impl Manager {
             origin: origin.clone(),
             parent: None,
         };
-        let repository = Some(workspace.repository_id().clone());
-        let mut chat = (self.spaces.record_new_chat(&**self, repository, new)).await?;
+        let repository = Some(workspace.repository_id().into());
+        let mut chat = (self
+            .spaces
+            .record_space_without_worktree(&**self, repository, new))
+        .await?;
         let read = [SpaceSelector::id(&workspace.id)];
         chat.reads = self.spaces.read(&**self, &chat.id, &read).await?;
         self.run_chat_agent(chat, origin).await

@@ -799,7 +799,7 @@ async fn a_chat_without_a_repository_takes_children_in_every_repository() {
         )
         .await;
     assert!(foreign.is_err());
-    let below_workspace = crate::chats::NewChat {
+    let below_workspace = crate::chats::NewSpaceRecord {
         pooled: None,
         priority: None,
         disposable: false,
@@ -812,7 +812,7 @@ async fn a_chat_without_a_repository_takes_children_in_every_repository() {
     };
     let refused = manager
         .spaces
-        .start_new_chat(&*manager, None, below_workspace)
+        .record_space_without_worktree(&*manager, None, below_workspace)
         .await;
     assert!(refused.is_err());
 }

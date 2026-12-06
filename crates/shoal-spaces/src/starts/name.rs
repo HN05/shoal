@@ -6,7 +6,7 @@ use crate::daemon::Daemon;
 use anyhow::Result;
 use shoal_protocol::space_names::SpaceName;
 
-use super::{Preparing, StartIssue, home::Home};
+use super::{Preparing, StartIssue, Worktree, home::Home};
 use crate::{config::modes::ModeName, log, protocol::operations::WorkspaceStart};
 
 impl Spaces {
@@ -46,7 +46,9 @@ impl Spaces {
         home: &Home<'_>,
         preparing: &Preparing,
     ) -> Option<String> {
-        let Home::Opening(repository, opening) = home else {
+        let (Some(repository), Some(Worktree::Opening(opening))) =
+            (&home.repository, &home.worktree)
+        else {
             return None;
         };
         let input = match &opening.start {
@@ -56,7 +58,7 @@ impl Spaces {
         let read = async {
             let checkout = daemon
                 .repositories()
-                .repository(repository.clone())
+                .repository(repository.into())
                 .await?
                 .path;
             daemon.items().read_pull_title(&checkout, input).await

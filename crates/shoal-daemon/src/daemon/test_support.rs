@@ -133,7 +133,7 @@ pub async fn given_chat(
     parent: Option<&SpaceId>,
     given: crate::config::permissions::PermissionsConfig,
 ) -> crate::model::Space {
-    let new = crate::daemon::chats::NewChat {
+    let new = crate::daemon::chats::NewSpaceRecord {
         pooled: None,
         disposable: false,
         priority: None,
@@ -147,7 +147,7 @@ pub async fn given_chat(
     let repository = repository.map(|repository| repository.id.clone().into());
     let chat = manager
         .spaces
-        .start_new_chat(&**manager, repository, new)
+        .record_space_without_worktree(&**manager, repository, new)
         .await
         .unwrap();
     manager.run_chat_agent(chat, None).await.unwrap()
