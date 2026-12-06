@@ -842,6 +842,25 @@ fn the_first_command_starts_where_reservations_leave_no_budget() {
 }
 
 #[test]
+fn a_job_takes_a_commands_memory_under_a_fixed_agent_limit() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = Limits {
+        global: Some(4),
+        room: None,
+        measured: None,
+        ..one_gib_beside(vec![command_giver("build", new, 4 * GIB)])
+    };
+    let queue = [
+        ranked(job("pr-job", 4 * GIB), Priority::NORMAL, Tier::Checking),
+        ranked(command("test", 4 * GIB), Priority::NORMAL, Tier::Checking),
+    ];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(displaced(&pass), [Giving::Run("build".into())]);
+    // The fixed limit admits the command without measuring memory.
+    assert_eq!(pass.admitted, ["test"]);
+}
+
+#[test]
 fn a_seed_build_takes_memory_from_every_band() {
     let urgent = band(Priority::URGENT, Tier::Checking);
     let limits = one_gib_beside(vec![command_giver("build", urgent, 4 * GIB)]);

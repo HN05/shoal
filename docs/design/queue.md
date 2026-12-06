@@ -175,8 +175,10 @@ reading holds claims no memory either.
 The rule holds machine-wide, since memory is the machine's, and for every
 entry, launches a coordinator queues included, since it decides who takes the
 machine's resources, not what work would conflict. It applies under dynamic
-admission, which measures memory. Slots and permits keep the rank without it:
-a later start that would take one finds none free either.
+admission, which measures memory, of agents and commands or of CI jobs alone.
+Work a fixed limit admits without measuring memory claims none of it. Slots
+and permits keep the rank without it: a later start that would take one finds
+none free either.
 
 ### Work that gives memory back
 
@@ -187,6 +189,11 @@ a later start that would take one finds none free either.
 | `shoal run` command | Pauses, and on Linux pushes its memory to swap on disk. Stops where a pause frees no memory |
 | Seed build | Never; nothing ranks above it |
 | CI job | Never. Once started, it runs to the end |
+
+An idle agent gives what its sleep frees: what it uses itself, without the
+containers its space keeps while it sleeps, and, while it warms up, the
+memory its start is counted at. A command gives what it holds and has yet to
+use; whether a pause can take it is judged by what it holds.
 
 An agent the user is engaged with never gives memory back, since nothing
 overrides an engaged user. Neither does a light agent, which frees too little,

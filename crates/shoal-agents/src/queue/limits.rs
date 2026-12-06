@@ -247,7 +247,11 @@ pub fn admit(
                 admission.hold(entry, Some(HeldBy::Disk));
                 continue;
             }
-            if let Some(held) = target.claim(entry, Some(expected)) {
+            // A fixed limit admits commands without measuring memory.
+            let claimed = measured
+                .is_some()
+                .then(|| target.claim(entry, Some(expected)));
+            if let Some(held) = claimed.flatten() {
                 admission.hold(entry, Some(held));
                 continue;
             }
@@ -329,8 +333,10 @@ pub fn admit(
             Work::OneShot { .. } => full_disk(limits, writing),
             _ => full_limit(limits, repository, [total, writing, in_repository], own),
         };
-        // An entry a fixed limit holds takes no memory from other work.
-        if let Some(held) = full.is_none().then(|| target.claim(entry, None)).flatten() {
+        // An entry a fixed limit holds, or admits without measuring memory,
+        // takes no memory from other work.
+        let measures = full.is_none() && limits.room.is_some();
+        if let Some(held) = measures.then(|| target.claim(entry, None)).flatten() {
             admission.hold(entry, Some(held));
             continue;
         }
@@ -564,7 +570,10 @@ impl Agents {
         let dynamic = (readings.as_ref()).filter(|_| global == MachineLimit::Dynamic);
         let commands =
             dynamic.map(|(sample, _)| capacity::measured_room(*sample, counted(), overload));
-        let budget = dynamic.and_then(|(sample, _)| capacity::budget(*sample, counted(), overload));
+        // Dynamic job admission fills the target too, under a fixed agent
+        // limit.
+        let budget = (readings.as_ref())
+            .and_then(|(sample, _)| capacity::budget(*sample, counted(), overload));
         let measured = readings.map(|(_, room)| room);
         let mut limits = Limits {
             global: global.fixed(),

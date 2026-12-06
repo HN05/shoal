@@ -173,6 +173,11 @@ pub struct Agent {
 }
 
 impl Agent {
+    /// How long it has run.
+    pub fn running_for(&self) -> std::time::Duration {
+        self.started.elapsed()
+    }
+
     /// Its name with the model and effort it runs with.
     pub fn tracked(&self) -> TrackedAgent {
         TrackedAgent {

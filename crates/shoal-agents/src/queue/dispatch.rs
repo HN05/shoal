@@ -279,10 +279,11 @@ impl Agents {
         for giver in displaced {
             match &giver.work {
                 Giving::Run(id) => {
-                    let pauses =
-                        giver.cost <= swap && self.agent_queue.pause_measured(id, DISPLACED);
+                    // What goes to swap is what the command holds now.
+                    let holds = self.agent_queue.measured_using(id).unwrap_or(giver.cost);
+                    let pauses = holds <= swap && self.agent_queue.pause_measured(id, DISPLACED);
                     if pauses {
-                        swap -= giver.cost;
+                        swap -= holds;
                         crate::log!("{DISPLACED}: paused {id}");
                     } else if self.agent_queue.stop_measured(id, DISPLACED) {
                         crate::log!("{DISPLACED}: stopped {id}");
@@ -332,8 +333,9 @@ impl Agents {
             .agent_limits(daemon, repositories, &slots, &jobs)
             .await?;
         let mut limits = limits;
-        if limits.budget.is_some() {
-            limits.givers = self.memory_givers(daemon, UnixTime::now()).await?;
+        if let Some(budget) = limits.budget {
+            let now = UnixTime::now();
+            limits.givers = self.memory_givers(daemon, now, budget.agent).await?;
         }
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         Ok(admit(&occupied, &work.admissible(), &limits, recovered))

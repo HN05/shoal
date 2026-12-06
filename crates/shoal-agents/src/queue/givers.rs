@@ -18,8 +18,14 @@ use crate::turns::Turn;
 
 impl Agents {
     /// The running work that gives its memory back, in stop order, each
-    /// with what it holds and has yet to use, at `now`.
-    pub async fn memory_givers(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<Vec<Giver>> {
+    /// with what it holds and has yet to use, at `now`. A warming agent's
+    /// sleep also releases the `reserved` bytes its start counts at.
+    pub async fn memory_givers(
+        &self,
+        daemon: &dyn Daemon,
+        now: UnixTime,
+        reserved: u64,
+    ) -> Result<Vec<Giver>> {
         // An agent with work in flight outside its process group counts as
         // working, as its sleep would find it.
         let effective = self.agent_turns().await?;
@@ -54,7 +60,10 @@ impl Agents {
                 Work::Agent { execution, .. } => {
                     let idle = (candidates.iter()).find(|idle| idle.execution == *execution);
                     match idle {
-                        Some(idle) => self.sleeper(daemon, &order, stop, idle, now).await?,
+                        Some(idle) => {
+                            let sleeper = (&order, stop, idle);
+                            self.sleeper(daemon, sleeper, now, reserved).await?
+                        }
                         None => None,
                     }
                 }
@@ -71,22 +80,34 @@ impl Agents {
     /// back by sleeping for higher-ranked work at `now`, if it may: a heavy
     /// agent idle past the time its hooks take to settle, that the user is
     /// not engaged with, that no running agent works below and whose
-    /// memory was sampled.
+    /// memory was sampled. A warming one also releases the `reserved`
+    /// bytes its start counts at.
     async fn sleeper(
         &self,
         daemon: &dyn Daemon,
-        order: &StopOrder,
-        stop: &Stop,
-        candidate: &Candidate,
+        (order, stop, candidate): (&StopOrder, &Stop, &Candidate),
         now: UnixTime,
+        reserved: u64,
     ) -> Result<Option<(Giving, u64)>> {
         let settling = candidate.turn.since + FLOOR > now;
         let below = order.with_agents_below(stop).len() > 1;
         if candidate.light || settling || below || self.engaged(&candidate.workspace_id).await? {
             return Ok(None);
         }
-        let usage = daemon.spaces().workspace_usage(&candidate.workspace_id);
+        let Some(usage) = daemon.spaces().workspace_usage(&candidate.workspace_id) else {
+            return Ok(None);
+        };
+        let warming = (self.agent_age(&candidate.execution).await)
+            .is_some_and(|age| age < crate::capacity::WARM_UP);
+        let released = if warming { reserved } else { 0 };
         let giving = Giving::Agent(candidate.execution.clone());
-        Ok(usage.map(|usage| (giving, usage.freed_by_sleep_bytes())))
+        Ok(Some((giving, usage.freed_by_sleep_bytes() + released)))
+    }
+
+    /// How long the agent of `execution` has run, while it does.
+    async fn agent_age(&self, execution: &ExecutionId) -> Option<std::time::Duration> {
+        (self.executions)
+            .with_agents(|agents| agents.get(execution).map(|agent| agent.running_for()))
+            .await
     }
 }
