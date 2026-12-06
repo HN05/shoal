@@ -23,7 +23,7 @@ async fn a_stopped_agent_names_the_number_its_space_took_while_it_ran() {
             space: workspace.id.clone(),
             number,
         }],
-        reserved: Vec::new(),
+        ..Numbering::default()
     };
     manager
         .hub
