@@ -215,3 +215,78 @@ async fn a_launch_fails_once_its_machine_admits_no_heavy_agent() {
         "{failures:?}"
     );
 }
+
+/// The state and hold of the queue entry `id`, none once it left.
+async fn entry_now(fixture: &Fixture, id: &QueueEntryId) -> Option<(QueueState, Option<HeldBy>)> {
+    let entries = (fixture.agents.queue_entries(&*fixture.daemon)).await;
+    (entries.unwrap().into_iter())
+        .find(|entry| entry.id == *id)
+        .map(|entry| (entry.state, entry.held_by))
+}
+
+/// Queue a restore of the chat `name`'s agent and fail its start because
+/// the hub is out of reach, which this machine then stays out of.
+async fn restore_out_of_reach(fixture: &Fixture, name: &str) -> QueueEntry {
+    let chat = fixture.chat(name).await;
+    let entry = queue_saved_restore(fixture, &chat, "chat").await;
+    dispatch(fixture).await;
+    assert!(started(&entry.id));
+    (fixture.recorded.hub_out_of_reach).store(true, std::sync::atomic::Ordering::SeqCst);
+    let unreachable = Some(&shoal_protocol::protocol::ErrorCode::MachineUnreachable);
+    (fixture.agents)
+        .end_failed_start(
+            &*fixture.daemon,
+            &entry.id,
+            "not connected to the hub",
+            unreachable,
+        )
+        .await
+        .unwrap();
+    entry
+}
+
+/// A restore whose start failed because the hub was out of reach waits in
+/// the queue until the machine reaches it, then starts again.
+#[tokio::test]
+async fn a_restore_that_found_the_hub_out_of_reach_starts_once_it_is_reached() {
+    let fixture = Fixture::new().await;
+    let entry = restore_out_of_reach(&fixture, "below-elsewhere").await;
+    dispatch(&fixture).await;
+    let held = (QueueState::Queued, Some(HeldBy::Hub));
+    assert_eq!(entry_now(&fixture, &entry.id).await, Some(held));
+
+    (fixture.recorded.hub_out_of_reach).store(false, std::sync::atomic::Ordering::SeqCst);
+    dispatch(&fixture).await;
+    let starting = entry_now(&fixture, &entry.id).await;
+    assert_eq!(starting.map(|(state, _)| state), Some(QueueState::Starting));
+}
+
+/// The agent of a restore that waits for the hub has stopped, so it holds
+/// no slot that a launch elsewhere could take.
+#[tokio::test]
+async fn a_restore_waiting_for_the_hub_leaves_its_slot_to_a_launch() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    restore_out_of_reach(&fixture, "below-elsewhere").await;
+
+    let launch = add(&fixture, "local").await.entry.unwrap();
+    dispatch(&fixture).await;
+    let starting = entry_now(&fixture, &launch.id).await;
+    assert_eq!(starting.map(|(state, _)| state), Some(QueueState::Starting));
+}
+
+/// A restore whose start failed for any other reason leaves the queue.
+#[tokio::test]
+async fn a_restore_that_failed_otherwise_leaves_the_queue() {
+    let fixture = Fixture::new().await;
+    let daemon = &*fixture.daemon;
+    let chat = fixture.chat("refused").await;
+    let entry = queue_saved_restore(&fixture, &chat, "chat").await;
+    dispatch(&fixture).await;
+    let failed = Some(&shoal_protocol::protocol::ErrorCode::OperationFailed);
+    (fixture.agents)
+        .end_failed_start(daemon, &entry.id, "refused", failed)
+        .await
+        .unwrap();
+    assert_eq!(entry_now(&fixture, &entry.id).await, None);
+}

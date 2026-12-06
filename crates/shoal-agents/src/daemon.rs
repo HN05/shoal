@@ -799,6 +799,10 @@ pub trait Elsewhere: Send + Sync {
     /// This machine's spaces below the space `id` through spaces on other
     /// machines.
     fn reached_through_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>>;
+
+    /// Whether this machine reaches the other machines now: as the hub, or
+    /// through its open link to one.
+    fn reaches_other_machines(&self) -> bool;
 }
 
 /// The snapshot the agent queue ranks.

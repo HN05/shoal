@@ -118,10 +118,10 @@ pub(super) async fn handle(
                 .await?;
             Body::Ok
         }
-        QueueMethod::QueueFail { entry, error } => {
+        QueueMethod::QueueFail { entry, error, code } => {
             manager
                 .agents
-                .fail_queue_entry(&**manager, &entry, &error)
+                .end_failed_start(&**manager, &entry, &error, code.as_ref())
                 .await?;
             Body::Ok
         }

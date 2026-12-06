@@ -137,6 +137,8 @@ pub(crate) struct State {
     pub(crate) awaiting_elsewhere: Mutex<HashSet<SpaceId>>,
     /// The spaces here below each space through spaces on other machines.
     pub(crate) reached_elsewhere: Mutex<HashMap<SpaceId, Vec<SpaceId>>>,
+    /// Whether the machine does not reach the hub.
+    pub(crate) hub_out_of_reach: std::sync::atomic::AtomicBool,
     /// The spaces with a thread that waits for its holder.
     pub(crate) waiting_threads: Mutex<HashSet<SpaceId>>,
     /// The spaces with a request that waits for a decision.

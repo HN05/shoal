@@ -2335,7 +2335,7 @@
             "kind": "moving"
           },
           "held_by": {
-            "reason": "disk"
+            "reason": "hub"
           },
           "oom_kills": {
             "kills": 2,

@@ -70,9 +70,12 @@ struct WaitingWork {
     /// Each restore that something can carry out, by entry ID.
     restores: HashMap<QueueEntryId, QueuedRestore>,
     /// The entries left out of `entries`, which wait before admission
-    /// weighs them, with what holds each back: jobs, and the entries of a
-    /// space that moves.
+    /// weighs them, with what holds each back: jobs, the entries of a space
+    /// that moves, and restores that wait for the hub.
     held_out: Vec<(QueueEntryId, HeldBy)>,
+    /// The executions of the restores held out for the hub. The daemon
+    /// starts each, so its agent holds no slot while it waits.
+    hub_held: HashSet<ExecutionId>,
     /// The entries of `entries` whose tool's upstream is under a limit,
     /// which wait it out.
     upstream_limited: HashMap<QueueEntryId, HeldBy>,
@@ -149,6 +152,7 @@ impl WaitingWork {
         (self.restores.values())
             .filter(|restore| restore.dormant())
             .map(|restore| restore.execution.clone())
+            .chain(self.hub_held.iter().cloned())
             .collect()
     }
 }
@@ -364,9 +368,11 @@ impl Agents {
             false => self.light(daemon).await?,
         };
         let upstream_limited = self.upstream_limited(&queued).await?;
+        let hub_waits = (self.agent_queue).hub_waits(daemon.elsewhere().reaches_other_machines());
         let carriers = self.carriers();
         let mut restores = HashMap::new();
         let mut held_out = Vec::new();
+        let mut hub_held = HashSet::new();
         let mut waiting = Vec::new();
         for QueuedRow {
             id,
@@ -387,6 +393,11 @@ impl Agents {
         {
             if moving {
                 held_out.push((id, HeldBy::Moving));
+                continue;
+            }
+            if hub_waits.contains(&id) {
+                held_out.push((id, HeldBy::Hub));
+                hub_held.extend(execution);
                 continue;
             }
             let is_light = kind != QueueKind::Job
@@ -441,6 +452,7 @@ impl Agents {
             entries: waiting,
             restores,
             held_out,
+            hub_held,
             upstream_limited,
             light,
         })

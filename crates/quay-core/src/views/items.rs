@@ -161,6 +161,7 @@ fn hold_text(held: &HeldBy) -> String {
         }
         HeldBy::Reading | HeldBy::Cpu { .. } => "held for the machine's load".to_owned(),
         HeldBy::Moving => "held while its space moves".to_owned(),
+        HeldBy::Hub => "held until the hub is in reach".to_owned(),
         HeldBy::UpstreamLimit { .. } => "held by its agent's rate limit".to_owned(),
     }
 }

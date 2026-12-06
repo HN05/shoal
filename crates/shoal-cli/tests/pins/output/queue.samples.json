@@ -370,6 +370,84 @@
           "origin": "example.com/o/shoal",
           "url": "https://example.com/o/shoal.git"
         }
+      },
+      {
+        "entry": {
+          "agent": "agent 0",
+          "created_at": 1795900000,
+          "execution": "execution 0",
+          "held_by": {
+            "reason": "hub"
+          },
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "issue_title": "issue_title 0",
+          "job": {
+            "job": {
+              "handle": "handle 0",
+              "id": 3,
+              "labels": [],
+              "name": "fix-login",
+              "run": 3
+            },
+            "run": {
+              "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+              "trigger": {
+                "pull": {
+                  "number": 3
+                }
+              },
+              "url": "https://git.example.com/owner/repo/actions/runs/2765"
+            }
+          },
+          "kind": "launch",
+          "mode": "mode 0",
+          "name": "fix-login",
+          "narrowing": {
+            "admin": "deny",
+            "api_writes": "propose",
+            "ci_approve": "direct",
+            "control_any_space": "propose",
+            "daemon": "deny",
+            "decide": "deny",
+            "issue_open": "propose",
+            "issue_other_repositories": "deny",
+            "limits": "deny",
+            "merge": "gate",
+            "notifications": "direct",
+            "pr_open": "direct",
+            "pr_review": "deny",
+            "push": "deny",
+            "triggers": "deny",
+            "user_holds": "deny"
+          },
+          "position": 3,
+          "queued_by": "queued_by 0",
+          "rank": {
+            "priority": 3,
+            "priority_from": {
+              "dependency": "blocked",
+              "from": "from 0"
+            },
+            "tier": "new",
+            "tier_from": {
+              "dependency": "parent",
+              "from": "from 0"
+            }
+          },
+          "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "state": "queued"
+        },
+        "here": false,
+        "machine": {
+          "id": "fedora",
+          "name": "fedora"
+        },
+        "repository": {
+          "name": "shoal",
+          "origin": "example.com/o/shoal",
+          "url": "https://example.com/o/shoal.git"
+        }
       }
     ],
     "hub_unreachable": "the hub cannot be reached",

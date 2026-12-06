@@ -39,7 +39,7 @@ async fn start(caller: Caller<'_>, entry: &QueueEntryId) -> Result<()> {
 /// Free a starting entry's slot after its launch failed; the daemon notifies
 /// the user with `error`.
 pub async fn fail(paths: &CommandPaths, entry: &QueueEntryId, error: &anyhow::Error) {
-    let failed = queue::fail(paths, entry.clone(), format!("{error:#}")).await;
+    let failed = queue::fail(paths, entry.clone(), error).await;
     if let Err(error) = failed {
         eprintln!("warning: cannot release the agent queue slot: {error:#}");
     }

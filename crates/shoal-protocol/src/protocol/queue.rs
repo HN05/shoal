@@ -71,8 +71,15 @@ pub enum QueueMethod {
         space: SpaceSelector,
     },
     /// End a starting entry that could not start its agent; a launch in a
-    /// recorded space stays there as a failed entry.
-    QueueFail { entry: QueueEntryId, error: String },
+    /// recorded space stays there as a failed entry. `code` is that of the
+    /// daemon's refusal that failed the start, by which the daemon tells a
+    /// passing failure, which the entry waits out, from one that ends it.
+    QueueFail {
+        entry: QueueEntryId,
+        error: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<super::ErrorCode>,
+    },
     /// Queue the failed launch `entry` again exactly as it was, and start
     /// it as `start` says. Answers with the entry as it waits or starts.
     QueueRetry {

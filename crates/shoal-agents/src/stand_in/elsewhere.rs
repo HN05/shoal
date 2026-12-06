@@ -1,6 +1,7 @@
 //! The other machines' spaces: those a test names have a space below them
 //! that reports to them through another machine, or spaces here below them
-//! through one.
+//! through one. The machine reaches the others unless a test puts the hub
+//! out of reach.
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 
@@ -17,5 +18,11 @@ impl Elsewhere for Recorded {
         let reached = self.reached_elsewhere.lock().unwrap();
         let reached = reached.get(id).cloned().unwrap_or_default();
         Box::pin(async move { reached })
+    }
+
+    fn reaches_other_machines(&self) -> bool {
+        !self
+            .hub_out_of_reach
+            .load(std::sync::atomic::Ordering::SeqCst)
     }
 }

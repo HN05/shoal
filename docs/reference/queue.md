@@ -557,7 +557,10 @@ Each `entry` gives:
   - `ranked_behind`, with the number of machines ranked `ahead` for a job,
   - `cpu`, with the `busy` and `level` percentages,
   - `upstream_limit`, with the `limit`, `rate_limited` or `exhausted`, and the
-    Unix-seconds `until`;
+    Unix-seconds `until`,
+  - `moving`, while a move takes its space,
+  - `hub`, for a restore whose start found the hub out of reach, until this
+    machine reaches it;
 - for a waiting entry, its `rank`, with its `priority` and `tier`. For each it
   took from other work, `priority_from` or `tier_from` gives that work's space
   number or launch name in `from` and the `dependency`: `blocked`, `parent`,

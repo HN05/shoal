@@ -136,10 +136,14 @@ pub async fn attach(daemon: &impl Daemon, entry: QueueEntryId, space: SpaceSelec
     request(daemon, QueueMethod::QueueAttach { entry, space }).await
 }
 
-/// Free the slot of the starting `entry`, whose launch failed with `error`;
-/// the daemon tells the user.
-pub async fn fail(daemon: &impl Daemon, entry: QueueEntryId, error: String) -> Result<()> {
-    request(daemon, QueueMethod::QueueFail { entry, error }).await
+/// Free the slot of the starting `entry`, whose launch failed with `error`,
+/// with the code of the daemon's refusal that failed it; the daemon tells
+/// the user, or waits a passing failure out.
+pub async fn fail(daemon: &impl Daemon, entry: QueueEntryId, error: &anyhow::Error) -> Result<()> {
+    let code = (error.downcast_ref::<shoal_protocol::protocol::RemoteError>())
+        .map(|remote| remote.code.clone());
+    let error = format!("{error:#}");
+    request(daemon, QueueMethod::QueueFail { entry, error, code }).await
 }
 
 /// Queue the failed launch `entry` again as it was, starting it as `start`

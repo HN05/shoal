@@ -446,6 +446,15 @@ the queuing terminal's origin, since terminal launch logic stays in the CLI.
 [Where an admitted agent runs](../reference/queue.md#where-an-admitted-agent-runs)
 says where it opens.
 
+A start that fails ends its entry, and a launch stays on its space as failed.
+A restore that failed because this machine could not reach the hub returns
+to the queue instead, and waits until the machine reaches the hub. Its agent
+thus comes back once the link opens, without the user. The daemon tells the
+two apart by the code of its refusal that failed the start, which the worker
+passes on. It keeps the wait in memory: after a restart, the restore's start
+waits for the link first, as [the space tree](hub.md#the-space-tree-across-machines)
+says.
+
 The worker outlives the start it serves, and the daemon too, so it may report
 its failure, or its agent may register, after that start ended. A launch that
 waits again, once its start failed or admission returned it, therefore waits

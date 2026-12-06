@@ -53,6 +53,7 @@ pub fn held_by_label(held: &HeldBy) -> String {
         HeldBy::Reading => "critical or missing reading".into(),
         HeldBy::Cpu { busy, level } => format!("CPU: {busy}% busy, {level}% level"),
         HeldBy::Moving => "its space is moving".into(),
+        HeldBy::Hub => "the hub is out of reach".into(),
         HeldBy::UpstreamLimit { limit, until } => {
             let limit = match limit {
                 ServiceLimit::RateLimited => "rate limited",

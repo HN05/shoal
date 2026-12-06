@@ -13,4 +13,8 @@ impl Elsewhere for Manager {
     fn reached_through_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
         Box::pin(self.hub.reached_through_elsewhere(self, id))
     }
+
+    fn reaches_other_machines(&self) -> bool {
+        self.hub.reaches_other_machines(self)
+    }
 }

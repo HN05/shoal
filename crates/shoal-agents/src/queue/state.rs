@@ -39,6 +39,9 @@ pub struct AgentQueue {
     oneshots: StdMutex<OneShots>,
     /// What held back each waiting entry at the last admission pass.
     held_back: StdMutex<HashMap<QueueEntryId, HeldBy>>,
+    /// Restores whose last start failed because this machine did not reach
+    /// the hub, which wait until it does.
+    hub_waits: StdMutex<HashSet<QueueEntryId>>,
     /// Since when each entry has been held back for its own memory, pass
     /// after pass.
     memory_since: StdMutex<HashMap<QueueEntryId, Instant>>,
@@ -221,6 +224,22 @@ impl AgentQueue {
         keeps.retain(|_, since| now.duration_since(*since) < ATTACH_KEEP);
         held.extend(keeps.keys().cloned());
         held
+    }
+
+    /// Keep the entry `id` out of admission until this machine reaches the
+    /// hub.
+    pub fn await_hub(&self, id: &QueueEntryId) {
+        self.hub_waits.lock().unwrap().insert(id.clone());
+    }
+
+    /// The entries that wait for the hub, none once this machine `reaches`
+    /// it, which ends every wait.
+    pub fn hub_waits(&self, reaches: bool) -> HashSet<QueueEntryId> {
+        let mut waits = self.hub_waits.lock().unwrap();
+        if reaches {
+            waits.clear();
+        }
+        waits.clone()
     }
 
     /// Keep the waiting launch `id` out of admission until its chat is

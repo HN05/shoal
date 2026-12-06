@@ -112,6 +112,9 @@ pub enum HeldBy {
     /// A recorded move takes its space, whose agents start where the move
     /// ends.
     Moving,
+    /// Its restore's last start failed because this machine did not reach
+    /// the hub, which the restore waits to reach.
+    Hub,
     /// The proxy of a running agent of the same tool found its upstream
     /// under `limit`, which stands until `until`.
     UpstreamLimit {

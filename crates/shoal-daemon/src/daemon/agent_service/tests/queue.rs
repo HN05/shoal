@@ -385,6 +385,7 @@ async fn a_scoped_caller_holds_reads_and_fails_only_the_launches_it_reaches() {
             crate::protocol::QueueMethod::QueueFail {
                 entry: entry.id.clone(),
                 error: "failed".into(),
+                code: None,
             },
         ];
         for mut method in methods {

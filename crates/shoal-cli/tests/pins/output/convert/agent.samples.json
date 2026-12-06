@@ -3088,7 +3088,7 @@
           "kind": "restart"
         },
         "held_by": {
-          "reason": "reading"
+          "reason": "hub"
         }
       },
       "base_workspace": null,

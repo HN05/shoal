@@ -3307,7 +3307,7 @@
             "kind": "job_run_finished"
           },
           "held_by": {
-            "reason": "max_jobs"
+            "reason": "hub"
           }
         },
         "base_workspace": null,

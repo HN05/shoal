@@ -1708,6 +1708,18 @@
         },
         {
           "properties": {
+            "reason": {
+              "const": "hub",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
             "limit": {
               "$ref": "#/$defs/ServiceLimit"
             },

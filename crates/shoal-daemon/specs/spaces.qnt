@@ -153,6 +153,10 @@ module spaces {
     // stop's agent while its space is still blocked (`blocked_restore`).
     // Activity on the agent's own items is no alert.
     wakingAlert: str -> bool,
+    // Whether the space's queued restore waits for its machine to reach the
+    // hub, since its start found the hub out of reach (`end_failed_start`,
+    // `hub_waits`). The daemon keeps it in memory.
+    hubWait: str -> bool,
     // Whether the agent's wrapper waits, recorded as an execution: every
     // stop that puts an agent to sleep keeps it (`pause_agent_execution`),
     // through the restore it carries out, until the agent runs again or
@@ -318,6 +322,7 @@ module spaces {
     recoveryRestore: SPACES.mapBy(s => false),
     blockedRestore: SPACES.mapBy(s => false),
     wakingAlert: SPACES.mapBy(s => false),
+    hubWait: SPACES.mapBy(s => false),
     wrapperWaits: SPACES.mapBy(s => false),
     resumeOnReady: SPACES.mapBy(s => false),
     pooled: SPACES.mapBy(s => false),
@@ -770,6 +775,7 @@ module spaces {
     agentOf(s) == LaunchQueued or isQueuedRestore(agentOf(s)),
     not(isQueuedRestore(agentOf(s)) and st.blockedRestore.get(s) and st.blocked.get(s)
       and not(st.wakingAlert.get(s))),
+    not(isQueuedRestore(agentOf(s)) and st.hubWait.get(s)),
   }
 
   action admit(s: str): bool = all {
@@ -790,6 +796,25 @@ module spaces {
   action startFails(s: str): bool = all {
     agentOf(s) == LaunchStarting,
     st' = { ...st, agent: setAgent(s, LaunchFailed) },
+  }
+
+  // A restore the daemon starts that finds the hub out of reach, such as
+  // one at boot before the link opens, returns to the queue and waits for
+  // its machine to reach the hub (`after_failure`).
+  action restoreFindsHubOutOfReach(s: str): bool = all {
+    agentOf(s) == RestoreStarting(ByDaemon),
+    st' = { ...st,
+      agent: setAgent(s, RestoreQueued(ByDaemon)),
+      hubWait: st.hubWait.set(s, true),
+    },
+  }
+
+  // The machine `m` reaches the hub, which ends every wait for it there.
+  action reachesHub(m: str): bool = all {
+    SPACES.exists(s => st.hubWait.get(s) and st.agentAt.get(s) == m),
+    st' = { ...st,
+      hubWait: st.hubWait.keys().mapBy(s => st.hubWait.get(s) and st.agentAt.get(s) != m),
+    },
   }
 
   // The queue fails a launch its machine's limits never admit, such as a
@@ -906,6 +931,7 @@ module spaces {
       agent: setAgent(s, woken(agentOf(s), st.wrapperWaits.get(s))),
       recoveryRestore: st.recoveryRestore.set(s, agentOf(s) == Asleep(Protection)),
       blockedRestore: st.blockedRestore.set(s, agentOf(s) == Asleep(SleptBlocked)),
+      hubWait: st.hubWait.set(s, false),
     },
   }
 
@@ -1016,6 +1042,7 @@ module spaces {
       agent: setAgent(s, restore),
       recoveryRestore: st.recoveryRestore.set(s, false),
       blockedRestore: st.blockedRestore.set(s, false),
+      hubWait: st.hubWait.set(s, false),
       wrapperWaits: st.wrapperWaits.set(s,
         (isAsleep(agentOf(s)) or isQueuedRestore(agentOf(s))
           or isStarting(agentOf(s)) and not(isLaunch(agentOf(s)))) and st.wrapperWaits.get(s)),
@@ -1083,6 +1110,8 @@ module spaces {
         else if (agentOf(s) == RestoreStarting(ByDaemon) and st.recoveryRestore.get(s))
           RestoreQueued(ByDaemon)
         else agentOf(s)),
+      // The next daemon's restores wait for the link as they start instead.
+      hubWait: st.hubWait.keys().mapBy(s => st.hubWait.get(s) and st.agentAt.get(s) != m),
     },
   }
 
@@ -1319,6 +1348,8 @@ module spaces {
       admit(s),
       registers(s),
       startFails(s),
+      restoreFindsHubOutOfReach(s),
+      reachesHub(m),
       neverAdmitted(s),
       turnStarts(s),
       turnEnds(s),
@@ -2135,6 +2166,20 @@ module spaces {
       .then(stopsFromOutside("solo", Protection))
       .then(wakes("solo"))
       .expect(agentOf("solo") == RestoreQueued(ByDaemon) and hasExecution("solo"))
+
+  // A restore at boot that finds the hub out of reach waits in the queue,
+  // which admits it once the machine reaches the hub.
+  run restoreWaitsForTheHubTest =
+    init.then(soloRuns)
+      .then(daemonCrashes("m1"))
+      .then(earlierBoot("solo", true))
+      .then(wakes("solo"))
+      .then(admit("solo"))
+      .then(restoreFindsHubOutOfReach("solo"))
+      .expect(agentOf("solo") == RestoreQueued(ByDaemon) and not(mayAdmit("solo")))
+      .then(reachesHub("m1"))
+      .then(admit("solo"))
+      .expect(agentOf("solo") == RestoreStarting(ByDaemon))
 
   // A daemon crash leaves an automatic restore starting when it follows no
   // recovery readings, such as one after a shutdown.
