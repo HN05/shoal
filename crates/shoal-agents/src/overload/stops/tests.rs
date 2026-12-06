@@ -1,4 +1,4 @@
-use crate::control::{ProtectionExt, Select};
+use crate::control::{AgentStop, ProtectionExt, Select};
 use crate::executions::{ExecutionKind, StartedExecution};
 use crate::model::{Protection, Workspace};
 use crate::overload::Pressure;
@@ -311,4 +311,31 @@ async fn load_stops_a_ci_job_only_after_the_agents() {
     assert!(fixture.recorded.job_stops.lock().unwrap().is_empty());
     assert!(stop().await);
     assert_eq!(fixture.recorded.job_stops.lock().unwrap().len(), 1);
+}
+
+/// The load walk stops the agent it reached, whichever agent a fresh
+/// order would put first, so an agent that left the order meanwhile never
+/// lets another agent go ahead of the work between them.
+#[tokio::test]
+async fn load_stops_the_agent_the_walk_reached() {
+    let fixture = Fixture::new().await;
+    let daemon = &*fixture.daemon;
+    let first = fixture.workspace("first").await;
+    let second = fixture.workspace("second").await;
+    let ahead = agent_in(&fixture, &first, "worker", AgentState::Working).await;
+    let reached = agent_in(&fixture, &second, "worker", AgentState::Working).await;
+    let turns = fixture.agents.agent_turns().await.unwrap();
+    let order = fixture.agents.stop_order(daemon, &turns).await;
+    let stop = (order.stops().iter())
+        .find(|stop| stop.agent() == Some(&reached.plan.id))
+        .unwrap();
+
+    let stopped = fixture
+        .agents
+        .stop_agent_for_overload(daemon, Pressure::Memory, (&order, stop), &turns)
+        .await;
+
+    assert_eq!(stopped, AgentStop::Stopped);
+    assert!(*reached.stop.borrow());
+    assert!(!*ahead.stop.borrow());
 }

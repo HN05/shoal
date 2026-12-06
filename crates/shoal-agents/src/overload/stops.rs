@@ -48,10 +48,7 @@ impl Agents {
         let order = self.stop_order(daemon, &turns).await;
         // An asleep agent's running lease goes before any agent or CI job.
         let mut leases_tried = false;
-        // The agent stop picks the first agent that frees anything, so once
-        // it finds none the later agents are passed over too.
-        let mut agents_tried = false;
-        // A job or demo whose stop fails gives way to the next entry.
+        // An entry whose stop fails gives way to the next.
         for stop in (order.stops().iter()).filter(|stop| self.frees(daemon, stop, pressure)) {
             let lease_first = matches!(stop.work, Work::Job | Work::Agent { .. })
                 && !std::mem::replace(&mut leases_tried, true);
@@ -63,14 +60,16 @@ impl Agents {
                 Work::Job => self.stop_job_for(daemon, stop, pressure).await,
                 Work::Run(id) => self.stop_run_for(id, pressure),
                 Work::Demo(execution) => self.restart_demo_for(daemon, execution, pressure).await,
-                Work::Agent { .. } if agents_tried => false,
                 // The agent stop starts a new recovery epoch itself.
                 Work::Agent { .. } => {
-                    agents_tried = true;
-                    match self.stop_agent_for_overload(daemon, pressure, &turns).await {
+                    let agent = (&order, stop);
+                    match self
+                        .stop_agent_for_overload(daemon, pressure, agent, &turns)
+                        .await
+                    {
                         AgentStop::Stopped => return Walked::Stopped,
                         AgentStop::Raced => return Walked::Raced,
-                        AgentStop::NoneFrees => continue,
+                        AgentStop::NotStopped => continue,
                     }
                 }
             };
