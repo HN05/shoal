@@ -8,6 +8,7 @@ use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::{BranchName, CommitId};
+use std::path::PathBuf;
 
 use super::super::workspace::{
     NewWorkspace,
@@ -220,38 +221,16 @@ impl Spaces {
             .lock_repository(crate::repository::Selector::from(repository_id))
             .await?;
         fetch_job_commit(&repo, commit, reference).await?;
-        let at = StartingCommit {
-            commit: commit.to_owned(),
-            made_for: None,
-        };
         let path = self
             .new_workspace_path(daemon, &repo, directory, None)
             .await?;
-        let base = Base {
-            commit: at.commit.clone(),
-            reference: None,
-        };
         let id = space.clone();
         let name = (self
             .store
             .read(move |db| crate::spaces::space_name(db, &id))
             .await?)
             .with_context(|| format!("the job's space {space} is gone"))?;
-        let state = WorkspaceState::Preparing;
-        let mut workspace = Workspace::record(
-            space.clone(),
-            repo.id.clone(),
-            name,
-            path,
-            Head::Commit(at),
-            state,
-        );
-        workspace.checkout = Checkout::Pending {
-            base: Some(base),
-            git_dir: None,
-        };
-        workspace.setup_skipped = true;
-        workspace.disposable = true;
+        let workspace = job_workspace((space, name), &repo.id, path, commit);
         let pending = PendingWorktree::commit(commit.to_owned());
         let workspace = self.insert_in_task(workspace, pending).await?;
         Ok(RecordedJobWorkspace {
@@ -663,6 +642,40 @@ fn named_start(commit: CommitId, base: Option<&str>, reference: &str) -> Start {
         name: SpaceName::derive(&name, "workspace"),
         diff_ref: None,
     }
+}
+
+/// The workspace of a CI job at `commit`, in the job's space `space` named
+/// `name`, at `path`: made for nothing, disposable and without setup, and
+/// pending its checkout.
+fn job_workspace(
+    (space, name): (&SpaceId, SpaceName),
+    repository_id: &RepositoryId,
+    path: PathBuf,
+    commit: &CommitId,
+) -> Workspace {
+    let at = StartingCommit {
+        commit: commit.to_owned(),
+        made_for: None,
+    };
+    let base = Base {
+        commit: commit.to_owned(),
+        reference: None,
+    };
+    let mut workspace = Workspace::record(
+        space.clone(),
+        repository_id.clone(),
+        name,
+        path,
+        Head::Commit(at),
+        WorkspaceState::Preparing,
+    );
+    workspace.checkout = Checkout::Pending {
+        base: Some(base),
+        git_dir: None,
+    };
+    workspace.setup_skipped = true;
+    workspace.disposable = true;
+    workspace
 }
 
 #[cfg(test)]
