@@ -31,6 +31,13 @@ RUSTUP_TOOLCHAIN=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
 export RUSTUP_TOOLCHAIN
 rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
   --target aarch64-apple-darwin --target x86_64-apple-darwin
+# rustc strips release binaries with the toolchain's rust-objcopy, which looks
+# for libLLVM.dylib only in lib/rustlib/<host>/lib, while the toolchain
+# installs it in lib. DYLD_FALLBACK_LIBRARY_PATH cannot point there instead:
+# macOS drops DYLD_* variables when it starts a protected binary, such as the
+# /usr/bin/env that build-release.sh starts through.
+macos_ci_rustlib="$(rustc --print sysroot)/lib/rustlib/$(rustc --print host-tuple)"
+ln -sfn ../../../libLLVM.dylib "$macos_ci_rustlib/lib/libLLVM.dylib"
 
 # cargo-nextest at the CI image's version (.forgejo/ci-image/Containerfile),
 # and rcodesign pinned because sign-macos.sh parses its output. They build
