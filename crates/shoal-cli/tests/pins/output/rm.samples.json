@@ -457,13 +457,13 @@
     "kind": "job",
     "name": "fix-login",
     "position": 15,
-    "repository_id": null,
-    "space_id": null,
-    "state": "queued",
     "rank": {
       "priority": 50,
       "tier": "checking"
-    }
+    },
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
   },
   {
     "agent": "agent 12",
@@ -476,12 +476,12 @@
     "kind": "job",
     "name": "fix-login",
     "position": 15,
-    "repository_id": null,
-    "space_id": null,
-    "state": "queued",
     "rank": {
       "priority": 50,
       "tier": "checking"
-    }
+    },
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
   }
 ]
