@@ -1,6 +1,6 @@
-//! Where a launch of a workspace starts: its repository, and what the
-//! positional argument starts on, an issue or a PR's or branch link's
-//! branch.
+//! Where a launch's new space starts: its repository, and for a worktree
+//! what the positional argument starts on, an issue or a PR's or branch
+//! link's branch.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
@@ -17,7 +17,7 @@ use crate::{
 };
 use shoal_core::launches::{LaunchState, workspace};
 
-pub(super) struct Target {
+pub(in crate::launches) struct Target {
     pub repo: Repository,
     pub issue: Option<ItemInput>,
 }
@@ -154,7 +154,7 @@ impl Spaces {
     /// The repository `named` names, else that of `issue`'s URL, else that of
     /// the space the launch goes below, which a child shares, else that of
     /// the checkout or worktree the start was made in.
-    async fn target(
+    pub(in crate::launches) async fn target(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,

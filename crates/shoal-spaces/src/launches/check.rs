@@ -1,7 +1,7 @@
 //! Checking a launch before a start's pickers ask for the rest, as
 //! [`Spaces::launch`] settles it, short of recording or fetching anything.
-//! A launch whose kind is decided checks that kind's whole placement; one
-//! whose mode a terminal has yet to pick checks what every kind shares.
+//! A launch whose shape is decided checks its whole placement; one whose
+//! mode a terminal has yet to pick checks what every space shares.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -98,18 +98,13 @@ impl Spaces {
                 .await
                 .map(Some);
         }
-        match (shape.worktree, starts) {
-            (false, _) => {
-                (self.check_chat_placement(daemon, launch, shape, caller)).await?;
-                Ok(None)
-            }
-            (true, Starts::Agent) => self.check_workspace_placement(daemon, launch, caller).await,
-            (true, Starts::Nothing) => self.check_workspace_creation(daemon, launch, caller).await,
-        }
+        let queues = matches!(starts, Starts::Agent);
+        self.check_home(daemon, launch, (shape, queues), caller)
+            .await
     }
 
     /// The parent it goes below, the issue it starts on and what holds its
-    /// agent, which every kind reads. Returns the workspace it names
+    /// agent, which every space reads. Returns the workspace it names
     /// with `--in`.
     async fn check_shared(
         &self,
@@ -137,7 +132,7 @@ impl Spaces {
         }
     }
 
-    /// Refuses an issue neither kind of space could read, as a chat reads
+    /// Refuses an issue no space could read, as one its launch names reads
     /// it by its URL.
     async fn check_launch_issue(
         &self,

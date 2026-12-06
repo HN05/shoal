@@ -11,7 +11,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use super::{
     shape::Shape,
-    space::{Follows, Placed, PlacedHome, Placement},
+    space::{Follows, Placed, Placement},
 };
 use crate::{
     config::modes::ModeName,
@@ -47,16 +47,14 @@ impl Spaces {
             mode: ModeName::DEFAULT,
             repository: true,
         };
-        let placement = match self
-            .workspace_placement(&**daemon, &launch, &shape, caller)
-            .await?
-        {
-            Placed::New(placement) => placement,
+        let placement = match self.place_space(&**daemon, &launch, &shape, caller).await? {
+            Placed::New(placement) => *placement,
             Placed::Worker(worker) => self.reopened_placement(&worker).await?,
-            Placed::Chat(..) => bail!(
-                "a workspace starts on a branch; name it with --branch, an issue, a PR, branch or CI run link of a branch, or a copy"
-            ),
         };
+        ensure!(
+            placement.worktree.is_some(),
+            "a workspace starts on a branch; name it with --branch, an issue, a PR, branch or CI run link of a branch, or a copy"
+        );
         if !placement.reopens() {
             launch.parent = launch.parent.or(below);
             (self.ensure_issue_workspace_moves(&**daemon, &placement, launch.parent.as_ref()))
@@ -125,7 +123,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         placement: &Placement,
     ) -> Result<Option<crate::model::Workspace>> {
-        let PlacedHome::Workspace(repository, opening) = &placement.home else {
+        let (Some(repository), Some(opening)) = (&placement.repository, &placement.worktree) else {
             return Ok(None);
         };
         let WorkspaceStart::Branch(branch) = &opening.start else {
@@ -152,7 +150,8 @@ impl Spaces {
             files: None,
         };
         Ok(Placement {
-            home: PlacedHome::Workspace(workspace.repository_id().clone(), opening),
+            repository: Some(workspace.repository_id().clone()),
+            worktree: Some(opening),
             issue: None,
         })
     }

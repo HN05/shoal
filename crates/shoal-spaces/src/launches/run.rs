@@ -1,6 +1,6 @@
 //! A launch on a CI run: reading the run before the start is placed settles
-//! the launch into the start the run names, its PR's, its branch's or a
-//! chat's. The run is linked to the space once the start has one.
+//! the launch into the start the run names, its PR's, its branch's, or one
+//! without a worktree. The run is linked to the space once the start has one.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result};
@@ -29,8 +29,8 @@ use shoal_core::launches::{
 
 impl Spaces {
     /// The run is read in its registered repository, which the launch must
-    /// not name otherwise. A mode that starts a chat starts one; otherwise
-    /// [`RunStart`] says where it starts.
+    /// not name otherwise. A mode that opens no worktree starts without one;
+    /// otherwise [`RunStart`] says where it starts.
     pub(super) async fn settle_launch_run(
         &self,
         daemon: &dyn Daemon,
@@ -46,9 +46,9 @@ impl Spaces {
         let run = daemon.items().launch_run(&context, &input, caller).await?;
         let url = ItemRef::parse_kind(LinkKind::Ci, &run.url)?;
         launches::workspace::ensure_link_in(&repo, Some(url.repository())).await?;
-        let start = match self.mode_starts_chat(daemon, launch, caller).await? {
-            true => RunStart::Unbranched,
-            false => {
+        let start = match self.mode_opens_worktree(daemon, launch, caller).await? {
+            false => RunStart::Unbranched,
+            true => {
                 let forge = self.forges.item_forge(&url).await?;
                 RunStart::of(&forge, &run, pushed_branch(&repo, &run).await?)?
             }
@@ -103,18 +103,18 @@ impl Spaces {
         })
     }
 
-    /// The default mode starts a workspace.
-    async fn mode_starts_chat(
+    /// The default mode opens one.
+    async fn mode_opens_worktree(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: &Caller,
     ) -> Result<bool> {
         let Some(mode) = &launch.mode else {
-            return Ok(false);
+            return Ok(true);
         };
         let space = self.launch_mode_space(daemon, launch, mode, caller).await?;
-        Ok(!space.worktree)
+        Ok(space.worktree)
     }
 
     /// Links it as related. The space started whatever happens here, so a

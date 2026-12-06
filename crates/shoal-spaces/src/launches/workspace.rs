@@ -1,6 +1,6 @@
-//! Where a launch's new workspace goes and what it starts on. A branch an
-//! existing workspace has starts that workspace's own agent, and a launch
-//! without a branch or issue begins as a chat.
+//! The worktree a launch's new space asks for: what it is created from, or
+//! the existing workspace that has the branch it names, whose own agent
+//! starts instead.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
@@ -9,95 +9,31 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use anyhow::Result;
 
-use super::{
-    blockers::AgentWork,
-    shape::Shape,
-    space::{Placed, PlacedHome, Placement},
-};
+use super::home::{Reading, Settled, Settling};
 use crate::{
     model::{Repository, Workspace},
     start_plan::Creation,
     {scope::Caller, starts::StartIssue},
 };
-use shoal_core::launches as fits;
 
 pub mod branch;
 pub mod check;
 mod copy;
-mod target;
-
-/// Its repository, what it creates, and the issue it starts on, read.
-pub(super) struct Settled {
-    pub repo: Repository,
-    pub creation: Creation,
-    pub issue: Option<StartIssue>,
-}
-
-impl Settled {
-    /// What its agent starts on.
-    pub fn agent_work(&self) -> AgentWork<'_> {
-        AgentWork::on(Some(&self.repo.id), self.issue.as_ref())
-    }
-}
-
-/// A new workspace, or the existing one that has the branch the launch
-/// names.
-pub(super) enum Settling {
-    New(Box<Settled>),
-    Existing(Box<Workspace>),
-}
-
-impl Settling {
-    /// What the agent of the workspace it settles starts on.
-    pub fn agent_work(&self) -> AgentWork<'_> {
-        match self {
-            Self::New(settled) => settled.agent_work(),
-            Self::Existing(workspace) => AgentWork::of(workspace),
-        }
-    }
-}
+pub(super) mod target;
 
 impl Spaces {
-    pub(super) async fn workspace_placement(
-        &self,
-        daemon: &dyn Daemon,
-        launch: &Launch,
-        shape: &Shape,
-        caller: &Caller,
-    ) -> Result<Placed> {
-        let settled = match self.settle_workspace(daemon, launch, true, caller).await? {
-            Settling::New(settled) => *settled,
-            Settling::Existing(workspace) => {
-                return Ok(Placed::Worker(on_branch(launch, &workspace)));
-            }
-        };
-        let Settled {
-            repo,
-            creation,
-            issue,
-        } = settled;
-        if issue.is_none() && creation.unsettled() {
-            return as_chat(launch, shape, &repo);
-        }
-        Ok(Placed::New(Placement {
-            home: PlacedHome::Workspace(repo.id, creation.opening()?),
-            issue,
-        }))
-    }
-
-    /// Fetches a PR's branches only where it `fetches`. Refuses what only a
-    /// new workspace takes when the branch an existing workspace has is
-    /// named.
+    /// Refuses what only a new workspace takes when the branch an existing
+    /// workspace has is named.
     pub(super) async fn settle_workspace(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        fetches: bool,
+        reading: Reading,
         caller: &Caller,
     ) -> Result<Settling> {
         let state = self.launch_state(daemon, launch, caller).await?;
         let (mut creation, copied) = self.launch_creation(daemon, launch, caller).await?;
-        let reading = (&state, fetches, caller);
+        let reading = (&state, reading.fetches(), caller);
         let target = self.workspace_target(daemon, launch, &mut creation, copied.as_ref(), reading);
         let target = target.await?;
         let selector = (&target.repo.id).into();
@@ -126,8 +62,8 @@ impl Spaces {
         let creation =
             self.issue_creation(&state.workspaces, &target.repo, creation, issue.as_ref());
         Ok(Settling::New(Box::new(Settled {
-            creation: creation.await?,
-            repo: target.repo,
+            creation: Some(creation.await?),
+            repo: Some(target.repo),
             issue,
         })))
     }
@@ -238,7 +174,7 @@ fn ensure_takes_existing(
 }
 
 /// As `--in` starts it.
-fn on_branch(launch: &Launch, workspace: &Workspace) -> Launch {
+pub(super) fn on_branch(launch: &Launch, workspace: &Workspace) -> Launch {
     Launch {
         target: None,
         repository: None,
@@ -248,23 +184,6 @@ fn on_branch(launch: &Launch, workspace: &Workspace) -> Launch {
         in_workspace: Some(SpaceChoice::Space(SpaceSelector::id(&workspace.id))),
         ..launch.clone()
     }
-}
-
-/// The chat's agent makes it a workspace once it knows the work. Refuses
-/// what only a new workspace takes.
-fn as_chat(launch: &Launch, shape: &Shape, repo: &Repository) -> Result<Placed> {
-    fits::ensure_begins_as_chat(launch)?;
-    let chat = Launch {
-        target: None,
-        repository: Some(repo.id.to_string()),
-        ..launch.clone()
-    };
-    let shape = Shape {
-        worktree: false,
-        mode: shape.mode.clone(),
-        repository: true,
-    };
-    Ok(Placed::Chat(chat, shape))
 }
 
 #[cfg(test)]

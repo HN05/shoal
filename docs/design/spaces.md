@@ -384,8 +384,7 @@ records it there.
 The daemon alone decides what the launch leaves out, with the steps in
 `shoal-core`:
 
-- the mode;
-- the kind of space;
+- the mode, which says whether the space has a repository and a worktree;
 - the repository, from what the launch names, from what its issue or link
   belongs to, or from the checkout or worktree it was made in;
 - the branch, from a PR, a branch link, the typed name or earlier work on its
@@ -394,11 +393,14 @@ The daemon alone decides what the launch leaves out, with the steps in
 The launch then queues the agent of the workspace `--in` names, or of the
 workspace that has the branch. `QueueAgent` queues an existing workspace's
 agent the same way, on the workspace's issue. Otherwise the launch starts a new
-space. A launch without a branch or issue starts a chat.
+space. One settling step places it: its repository, or none, the issue it
+starts on, and the worktree it asks for. A mode with a worktree asks for one
+only once the launch names a branch or issue to start it on, so its space
+starts without one and its agent adds one once it knows the work.
 
 Every launch answers with the space it started in, as it created or found it,
 and how it started the agent there. A caller thus reads the space without
-asking its kind. A background place's worker reports only where the place runs.
+asking what it has. A background place's worker reports only where the place runs.
 
 ### Settling a start
 

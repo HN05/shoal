@@ -1,6 +1,5 @@
-//! A launch that starts its agent in a new space: the place its kind
-//! decides, then the one sequence every new space's start takes. See
-//! `docs/design/spaces.md`.
+//! A launch that starts its agent in a new space: where it works, then the
+//! one sequence every new space's start takes. See `docs/design/spaces.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::OpenIssue;
@@ -28,9 +27,11 @@ use crate::{
 };
 use shoal_core::launches;
 
-/// Where the space lives, and the issue it starts on, read.
+/// Where the space works: its repository, or none, the worktree its start
+/// asks for, and the issue it starts on, read.
 pub(super) struct Placement {
-    pub home: PlacedHome,
+    pub repository: Option<RepositoryId>,
+    pub worktree: Option<crate::start_plan::Opening>,
     pub issue: Option<StartIssue>,
 }
 
@@ -38,8 +39,8 @@ impl Placement {
     /// Whether it reopens an existing workspace, which keeps its place.
     pub(super) fn reopens(&self) -> bool {
         matches!(
-            &self.home,
-            PlacedHome::Workspace(_, opening) if matches!(opening.start, WorkspaceStart::Workspace(_))
+            &self.worktree,
+            Some(opening) if matches!(opening.start, WorkspaceStart::Workspace(_))
         )
     }
 }
@@ -61,11 +62,6 @@ async fn place_parent(
         .await
 }
 
-pub(super) enum PlacedHome {
-    Chat(Home<'static>),
-    Workspace(RepositoryId, crate::start_plan::Opening),
-}
-
 /// The agent it queues, if any, with what holds it, and whether nothing
 /// follows its preparation, which may then wait for disk space.
 pub(super) struct Follows {
@@ -75,12 +71,9 @@ pub(super) struct Follows {
 }
 
 pub(super) enum Placed {
-    New(Placement),
+    New(Box<Placement>),
     /// The worker of the existing workspace that has the branch it names.
-    Worker(Launch),
-    /// A launch of a workspace that names no branch or issue begins as a
-    /// chat in its own shape.
-    Chat(Launch, Shape),
+    Worker(Box<Launch>),
 }
 
 impl Spaces {
@@ -92,25 +85,13 @@ impl Spaces {
         source: LaunchSource,
         caller: &Caller,
     ) -> Result<Launched> {
-        let placed = match shape.worktree {
-            false => Placed::New(
-                self.chat_placement(&**daemon, &launch, &shape, caller)
-                    .await?,
-            ),
-            true => {
-                self.workspace_placement(&**daemon, &launch, &shape, caller)
-                    .await?
-            }
-        };
-        let placement = match placed {
-            Placed::New(placement) => placement,
+        let placed = self.place_space(&**daemon, &launch, &shape, caller);
+        let placement = match placed.await? {
+            Placed::New(placement) => *placement,
             Placed::Worker(worker) => {
                 return self
-                    .launch_worker(&**daemon, worker, shape, source, caller)
+                    .launch_worker(&**daemon, *worker, shape, source, caller)
                     .await;
-            }
-            Placed::Chat(chat, shape) => {
-                return Box::pin(self.launch_space(daemon, chat, shape, source, caller)).await;
             }
         };
         let follows = self.agent_follows(&**daemon, &launch, (&shape, source), &placement, caller);
@@ -129,11 +110,7 @@ impl Spaces {
         placement: &Placement,
         caller: &Caller,
     ) -> Result<Follows> {
-        let repository = match &placement.home {
-            PlacedHome::Chat(home) => self.home_repository(daemon, home).await?,
-            PlacedHome::Workspace(repository, _) => Some(repository.clone()),
-        };
-        let work = AgentWork::on(repository.as_ref(), placement.issue.as_ref());
+        let work = AgentWork::on(placement.repository.as_ref(), placement.issue.as_ref());
         Ok(Follows {
             agent: Some(agent_request(launch, &shape.mode, source)),
             blockers: (self.launch_blockers(daemon, launch, work, caller)).await?,
@@ -166,7 +143,11 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: Launch,
-        Placement { home, issue }: Placement,
+        Placement {
+            repository,
+            worktree,
+            issue,
+        }: Placement,
         Follows {
             agent,
             blockers,
@@ -174,7 +155,7 @@ impl Spaces {
         }: Follows,
         profile: &'a mut Option<String>,
     ) -> Result<SpaceStart<'a>> {
-        let (home, pr, name) = placed_home(home, launch.name.clone(), profile);
+        let (home, pr, name) = placed_home((repository, worktree), launch.name.clone(), profile);
         let issue = issue.map(|issue| StartIssue {
             claim: launch.claim,
             ..issue
@@ -265,18 +246,18 @@ impl Spaces {
     }
 }
 
-/// Keeps a workspace's Git profile in `profile`. Also returns the PR a
-/// workspace links once it is ready, and the name of the space: the one the
-/// launch `named`, or for a workspace on a PR, the title its placement
-/// read.
+/// Keeps a worktree's Git profile in `profile`. Also returns the PR a
+/// worktree links once it is ready, and the name of the space: the one the
+/// launch `named`, or for a worktree on a PR, the title its placement read.
 fn placed_home(
-    placed: PlacedHome,
+    (repository, worktree): (Option<RepositoryId>, Option<crate::start_plan::Opening>),
     named: Option<SpaceName>,
     profile: &mut Option<String>,
 ) -> (Home<'_>, Option<ItemInput>, Option<SpaceName>) {
-    let (repository, opening) = match placed {
-        PlacedHome::Chat(home) => return (home, None, named),
-        PlacedHome::Workspace(repository, opening) => (repository, opening),
+    let (repository, opening) = match (repository, worktree) {
+        (Some(repository), Some(opening)) => (repository, opening),
+        (Some(repository), None) => return (Home::Checkout(repository), None, named),
+        (None, _) => return (Home::Root, None, named),
     };
     let crate::start_plan::Opening {
         start,

@@ -13,12 +13,12 @@ use shoal_core::launches;
 
 mod admission;
 mod blockers;
-pub mod chat;
 pub mod check;
 pub mod create;
 mod destination;
 pub mod elsewhere;
 pub mod entering;
+mod home;
 pub mod labels;
 mod launchable;
 mod origins;
