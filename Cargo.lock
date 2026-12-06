@@ -3575,7 +3575,6 @@ dependencies = [
  "anyhow",
  "futures-util",
  "hex",
- "libc",
  "rusqlite",
  "rustix",
  "schemars",

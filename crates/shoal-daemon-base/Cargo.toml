@@ -19,7 +19,6 @@ test-support = []
 anyhow.workspace = true
 futures-util.workspace = true
 hex.workspace = true
-libc.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
 rustix = { workspace = true, features = ["fs"] }
 schemars.workspace = true
