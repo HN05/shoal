@@ -119,7 +119,7 @@ const ENTRY_BYTES: usize = 16 << 20;
 
 /// The most bytes MessagePack spends on an edit beside its path and
 /// lines, and on a line beside its text, as the edits' records count them.
-const EDIT_OVERHEAD: usize = 128;
+const EDIT_OVERHEAD: usize = 256;
 const LINE_OVERHEAD: usize = 5;
 
 /// `rows`, in order, as the entries they make: each run of the edits of

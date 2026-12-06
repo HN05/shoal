@@ -34,7 +34,7 @@ impl Stored {
 /// `value` as an entry of `class` stores it: compressed against the
 /// class's dictionary, unless it is short or does not shrink.
 pub(super) fn encode<T: Serialize>(class: EntryClass, value: &T) -> Result<Stored> {
-    let packed = rmp_serde::to_vec_named(value).context("encode a change log entry's body")?;
+    let packed = packed(value)?;
     ensure_storable(packed.len())?;
     let Some(dictionary) = dictionaries::current(class) else {
         return Ok(Stored::raw(packed));
@@ -51,6 +51,11 @@ pub(super) fn encode<T: Serialize>(class: EntryClass, value: &T) -> Result<Store
         compressed: true,
         bytes: compressed,
     })
+}
+
+/// `value` as MessagePack with named fields, before any compression.
+pub(super) fn packed<T: Serialize>(value: &T) -> Result<Vec<u8>> {
+    rmp_serde::to_vec_named(value).context("encode a change log entry's body")
 }
 
 /// Refuse a body of `length` bytes that a read would refuse.

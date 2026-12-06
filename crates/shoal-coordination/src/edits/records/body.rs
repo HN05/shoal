@@ -127,12 +127,13 @@ impl StoredEntry {
 
 /// The most bytes an entry's edits encode to, as [`bytes`] bounds them: a
 /// quarter of what a log body may hold, which leaves room for the call's
-/// and files' fields.
+/// fields.
 pub(super) const ENTRY_BYTES: usize = 16 << 20;
 
 /// The most bytes MessagePack spends on an edit beside its path and
-/// lines: its fields' names and values, its hunk's included.
-const EDIT_OVERHEAD: usize = 128;
+/// lines: its fields' names and values, its hunk's included, and those
+/// of a file that holds it alone.
+const EDIT_OVERHEAD: usize = 256;
 
 /// The most bytes MessagePack spends on a line beside its text: the
 /// length before it, which an empty line takes too.

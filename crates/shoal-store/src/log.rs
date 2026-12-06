@@ -97,6 +97,13 @@ pub fn append<T: Serialize>(tx: &Write<'_>, entry: &NewEntry<'_, T>) -> Result<S
     append_on(tx, entry)
 }
 
+/// How many bytes `value` takes as a body before compression, which a
+/// body's limit bounds, for the tests of what sizes a body.
+#[cfg(any(test, feature = "test-support"))]
+pub fn packed_length<T: Serialize>(value: &T) -> Result<usize> {
+    Ok(bodies::packed(value)?.len())
+}
+
 /// [`append`] on the connection a trigger's function receives, which writes
 /// inside the statement that fired it.
 pub(crate) fn append_on<T: Serialize>(

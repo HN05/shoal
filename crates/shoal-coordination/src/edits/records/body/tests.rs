@@ -1,3 +1,4 @@
+use proptest::{collection::vec, option, prelude::*};
 use shoal_protocol::code::Lines;
 
 use super::*;
@@ -156,7 +157,7 @@ fn a_header_names_the_thread_only_when_every_edit_is_for_it() {
 
 #[test]
 fn a_call_s_edits_split_into_entries_only_where_their_lines_outgrow_one() {
-    // Each edit encodes to at most 141 bytes: its fields, its path, `a.rs`,
+    // Each edit encodes to at most 269 bytes: its fields, its path, `a.rs`,
     // and its line, `line`, with its length.
     let edits: Vec<NewEdit> = (0..5)
         .map(|_| new(EditAuthor::Agent, "a.rs", None))
@@ -168,7 +169,7 @@ fn a_call_s_edits_split_into_entries_only_where_their_lines_outgrow_one() {
             .collect::<Vec<_>>()
     };
     assert_eq!(sizes(ENTRY_BYTES), [5]);
-    assert_eq!(sizes(3 * 141 - 1), [2, 2, 1]);
+    assert_eq!(sizes(3 * 269 - 1), [2, 2, 1]);
     assert_eq!(sizes(1), [1, 1, 1, 1, 1]);
 }
 
@@ -179,4 +180,88 @@ fn an_empty_line_counts_toward_an_entry_s_size() {
     empty.hunk = Some(Hunk::created(&"\n".repeat(1000)));
     let edits = [empty.clone(), empty];
     assert_eq!(parts(&edits, 10_000).len(), 2);
+}
+
+/// The most bytes MessagePack spends on an entry beside its files: the
+/// call's fields, with the longest values they take.
+const CALL_OVERHEAD: usize = 256;
+
+fn line() -> impl Strategy<Value = String> {
+    prop_oneof![Just(String::new()), "[a-z ]{1,40}", "[a-z]{250,300}"]
+}
+
+fn hunk() -> impl Strategy<Value = Hunk> {
+    let lines = (any::<u32>(), any::<u32>()).prop_map(|(start, end)| Lines { start, end });
+    (any::<u32>(), lines, vec(line(), 0..6), vec(line(), 0..6)).prop_map(
+        |(before, lines, removed, added)| Hunk {
+            before,
+            lines,
+            removed,
+            added,
+        },
+    )
+}
+
+/// An edit of one of a few files, so a call's edits share some.
+fn new_edit() -> impl Strategy<Value = NewEdit> {
+    let author = prop_oneof![
+        Just(EditAuthor::Agent),
+        Just(EditAuthor::Mixed),
+        Just(EditAuthor::Others)
+    ];
+    let kind = prop_oneof![
+        Just(EditKind::Text),
+        Just(EditKind::Generated),
+        Just(EditKind::Binary),
+        Just(EditKind::Large)
+    ];
+    let path = prop_oneof![Just("a.rs".to_owned()), "[a-z/]{1,300}"];
+    let blob = prop_oneof![Just("1".repeat(40)), "[0-9a-f]{64}"];
+    (
+        (author, kind, path),
+        option::of(hunk()),
+        option::of(blob),
+        option::of(any::<u64>()),
+    )
+        .prop_map(|((author, kind, path), hunk, blob, size)| NewEdit {
+            author,
+            kind,
+            path,
+            hunk,
+            blob,
+            size,
+        })
+}
+
+proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    #[test]
+    fn parts_keep_every_edit_in_order_and_outgrow_the_bound_only_alone(
+        edits in vec(new_edit(), 0..12),
+        most in 0usize..4000,
+    ) {
+        let parts = parts(&edits, most);
+        let joined: Vec<&NewEdit> = parts.iter().flat_map(|part| part.iter()).collect();
+        prop_assert_eq!(joined.len(), edits.len());
+        prop_assert!(joined.iter().zip(&edits).all(|(part, edit)| std::ptr::eq(*part, edit)));
+        for part in parts {
+            let held: usize = part.iter().map(bytes).sum();
+            prop_assert!(part.len() == 1 || held <= most, "{} edits of {held} bytes", part.len());
+        }
+    }
+
+    #[test]
+    fn an_entry_encodes_to_no_more_than_its_edits_bound(
+        edits in vec(new_edit(), 1..12),
+        turn in any::<i64>(),
+        thread in option::of(any::<i64>()),
+    ) {
+        let execution = ExecutionId::from("6d9b3c1e-8f2a-4b7e-9c1d-2a3b4c5d6e7f".to_owned());
+        let commit = CommitId::from("f".repeat(64).as_str());
+        let entry = StoredEntry::of(Some(turn), Some(execution), Some(commit), &edits, u32::MAX - 12, thread);
+        let length = shoal_store::log::packed_length(&entry).unwrap();
+        let bound = CALL_OVERHEAD + edits.iter().map(bytes).sum::<usize>();
+        prop_assert!(length <= bound, "{length} bytes, bound {bound}");
+    }
 }
