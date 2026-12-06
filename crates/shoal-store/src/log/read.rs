@@ -75,20 +75,36 @@ pub fn entry(db: &Connection, sequence: Sequence) -> Result<Option<Entry>> {
 /// read them, unpacking each block they share once. A sequence number that
 /// names no entry is skipped.
 pub fn entries_at(db: &Connection, sequences: &[Sequence]) -> Result<Vec<Entry>> {
-    let mut found: BTreeMap<Sequence, Found> = BTreeMap::new();
+    let wanted: BTreeSet<Sequence> = sequences.iter().copied().collect();
+    let mut found = rows_at(db, &wanted)?;
+    let packed: BTreeSet<Sequence> = (wanted.into_iter())
+        .filter(|sequence| !found.contains_key(sequence))
+        .collect();
+    found.extend(packed_at(db, &packed)?);
+    found.into_values().map(|found| found.entry(db)).collect()
+}
+
+/// The entries of `wanted` that the log's rows hold, by sequence number.
+fn rows_at(db: &Connection, wanted: &BTreeSet<Sequence>) -> Result<BTreeMap<Sequence, Found>> {
     let mut statement = db.prepare_cached(&format!(
         "SELECT {HEADER_COLUMNS},body FROM log
             WHERE sequence IN (SELECT value FROM json_each(?1))"
     ))?;
-    let numbers: Vec<i64> = sequences.iter().map(|sequence| sequence.get()).collect();
+    let numbers: Vec<i64> = wanted.iter().map(|sequence| sequence.get()).collect();
     let rows = statement.query_map([serde_json::to_string(&numbers)?], found_row)?;
+    let mut found = BTreeMap::new();
     for row in rows {
         let row = row?;
         found.insert(row.header.sequence, row);
     }
-    let wanted: BTreeSet<Sequence> = sequences.iter().copied().collect();
-    let mut unpacked = BTreeSet::new();
-    for &sequence in &wanted {
+    Ok(found)
+}
+
+/// The entries of `wanted` that the blocks hold, by sequence number,
+/// unpacking each block they share once.
+fn packed_at(db: &Connection, wanted: &BTreeSet<Sequence>) -> Result<BTreeMap<Sequence, Found>> {
+    let (mut found, mut unpacked) = (BTreeMap::new(), BTreeSet::new());
+    for &sequence in wanted {
         if found.contains_key(&sequence) {
             continue;
         }
@@ -103,7 +119,7 @@ pub fn entries_at(db: &Connection, sequences: &[Sequence]) -> Result<Vec<Entry>>
             found.extend(held.map(|f| (f.header.sequence, f)));
         }
     }
-    found.into_values().map(|found| found.entry(db)).collect()
+    Ok(found)
 }
 
 /// The sequence number of the last entry appended, which a retention that
