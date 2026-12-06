@@ -149,15 +149,6 @@ pub(super) fn at(db: &Connection, sequences: &[Sequence]) -> Result<Vec<Indexed>
     Ok(found.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The entries of the space `space`, in sequence order.
-pub(super) fn of_space(db: &Connection, space: &SpaceId) -> Result<Vec<Indexed>> {
-    let mut statement = db.prepare_cached(&format!(
-        "SELECT {COLUMNS} FROM edit_entries e WHERE e.space_id=?1 ORDER BY e.sequence"
-    ))?;
-    let found = statement.query_map([space], indexed)?;
-    Ok(found.collect::<rusqlite::Result<_>>()?)
-}
-
 /// Every entry, in sequence order.
 #[cfg(any(test, feature = "test-support"))]
 pub(super) fn every(db: &Connection) -> Result<Vec<Indexed>> {
