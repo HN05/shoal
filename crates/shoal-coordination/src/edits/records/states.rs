@@ -55,6 +55,17 @@ pub(super) fn of_entry(db: &Connection, indexed: &Indexed) -> Result<HashMap<u32
     Ok(found.collect::<rusqlite::Result<_>>()?)
 }
 
+/// The file versions where following took the edits of the space `space`.
+pub(super) fn blobs_of_space(db: &Connection, space: &SpaceId) -> Result<Vec<String>> {
+    let mut statement = db.prepare_cached("SELECT record FROM edit_states WHERE space_id=?1")?;
+    let stored = statement.query_map([space], |row| row.get::<_, Json<StateRecord>>(0))?;
+    let mut blobs = Vec::new();
+    for stored in stored {
+        blobs.extend(stored?.into_inner().latest.blob);
+    }
+    Ok(blobs)
+}
+
 /// Record `stated` as what changed about the edit `number` of the space
 /// `space`.
 pub(super) fn write(tx: &Write<'_>, space: &SpaceId, number: u32, stated: Stated) -> Result<()> {

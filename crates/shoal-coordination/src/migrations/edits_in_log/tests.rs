@@ -88,3 +88,17 @@ fn only_an_edit_following_moved_keeps_a_state_record() {
         }))
     );
 }
+
+#[test]
+fn an_index_row_names_each_version_its_entry_made_once() {
+    let rows: Vec<Row> = (1..=3)
+        .zip(["a", "b", "a"])
+        .map(|(number, blob)| {
+            let mut row = row(i64::from(number), "work", number, 10, None);
+            row.record.blob = Some(blob.into());
+            row
+        })
+        .collect();
+    assert_eq!(index_record(&rows), json!({"blobs": ["a", "b"]}));
+    assert_eq!(index_record(&[row(1, "work", 1, 10, None)]), json!({}));
+}

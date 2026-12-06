@@ -126,7 +126,10 @@ fn record_entry(
         last: first + count - 1,
         thread: body.thread(),
     };
-    index::insert(tx, &indexed, &made.repository_id, made.at)?;
+    let stored = index::StoredIndex {
+        blobs: body.blobs(),
+    };
+    index::insert(tx, &indexed, &made.repository_id, made.at, stored)?;
     let loaded = Loaded {
         indexed,
         at: made.at,
@@ -279,13 +282,12 @@ pub(crate) fn follow(
     Ok(true)
 }
 
-/// Every file version the edits of the space `space` keep.
+/// Every file version the edits of the space `space` keep: those they
+/// made and those following took them to, read without the log.
 pub(crate) fn kept_blobs(db: &Connection, space: &SpaceId) -> Result<Vec<String>> {
-    let edits = loading::load(db, index::of_space(db, space)?)?;
-    Ok((edits.into_iter())
-        .flat_map(|edit| [edit.original.blob, edit.latest.blob])
-        .flatten()
-        .collect())
+    let mut blobs = index::blobs_of_space(db, space)?;
+    blobs.extend(states::blobs_of_space(db, space)?);
+    Ok(blobs)
 }
 
 /// The spaces whose edits keep file versions in the repository

@@ -107,6 +107,17 @@ impl StoredEntry {
         self.edits().find_map(|(_, edit)| edit.thread)
     }
 
+    /// The file versions its edits made, each once, in order.
+    pub(super) fn blobs(&self) -> Vec<String> {
+        let mut blobs: Vec<String> = Vec::new();
+        for blob in self.files.iter().filter_map(|file| file.blob.as_ref()) {
+            if !blobs.contains(blob) {
+                blobs.push(blob.clone());
+            }
+        }
+        blobs
+    }
+
     /// The thread its header names: the one every edit was recorded for.
     pub(super) fn header_thread(&self) -> Option<i64> {
         let thread = self.thread()?;

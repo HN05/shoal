@@ -1,11 +1,28 @@
 //! The index of edit entries, `edit_entries`: each entry's space, range of
 //! edit numbers and thread, so an edit is found by its number, and a
-//! thread's edits by the thread, without reading the log.
+//! thread's edits by the thread, without reading the log. Its record names
+//! the file versions the entry's edits made, which the space's ref keeps.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _, Row, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
-use shoal_store::{Write, log::Sequence};
+use shoal_store::{Write, log::Sequence, records::Json};
+
+shoal_store::stored_record! {
+    /// What an index row keeps of its entry beside the columns.
+    pub(super) IndexRecord(StoredIndex) in edit_entries.record;
+    schema = crate::SCHEMA;
+    samples = tests::samples();
+}
+
+/// The file versions an entry's edits made, each once.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub(super) struct StoredIndex {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blobs: Vec<String>,
+}
 
 /// An entry as the index keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,16 +56,18 @@ fn indexed(row: &Row<'_>) -> rusqlite::Result<Indexed> {
 }
 
 /// Index `indexed`, an entry of edits of the repository `repository` made
-/// at `made_at`.
+/// at `made_at`, which keeps `stored`.
 pub(super) fn insert(
     tx: &Write<'_>,
     indexed: &Indexed,
     repository: &RepositoryId,
     made_at: UnixTime,
+    stored: StoredIndex,
 ) -> Result<()> {
     tx.prepare_cached(
-        "INSERT INTO edit_entries(sequence,space_id,repository_id,first,last,thread_id,made_at)
-            VALUES (?1,?2,?3,?4,?5,?6,?7)",
+        "INSERT INTO edit_entries(sequence,space_id,repository_id,first,last,thread_id,made_at,
+                record)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
     )?
     .execute(params![
         indexed.sequence,
@@ -57,9 +76,21 @@ pub(super) fn insert(
         indexed.first,
         indexed.last,
         indexed.thread,
-        made_at
+        made_at,
+        Json::<IndexRecord>::new(stored)
     ])?;
     Ok(())
+}
+
+/// The file versions the entries of the space `space` made.
+pub(super) fn blobs_of_space(db: &Connection, space: &SpaceId) -> Result<Vec<String>> {
+    let mut statement = db.prepare_cached("SELECT record FROM edit_entries WHERE space_id=?1")?;
+    let stored = statement.query_map([space], |row| row.get::<_, Json<IndexRecord>>(0))?;
+    let mut blobs = Vec::new();
+    for stored in stored {
+        blobs.extend(stored?.into_inner().blobs);
+    }
+    Ok(blobs)
 }
 
 /// The entry that holds the edit `number` of the space `space`.
@@ -189,3 +220,6 @@ pub(super) fn delete(tx: &Write<'_>, indexed: &Indexed) -> Result<()> {
         .execute([indexed.sequence])?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

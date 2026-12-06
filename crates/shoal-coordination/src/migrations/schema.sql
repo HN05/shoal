@@ -112,6 +112,7 @@ CREATE TABLE edit_entries (
     last INTEGER NOT NULL,
     thread_id INTEGER REFERENCES threads(id) ON DELETE SET NULL,
     made_at INTEGER NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
     CHECK(first <= last)
 );
 

@@ -192,13 +192,15 @@ fn append(db: &Connection, group: &[Row]) -> Result<Sequence> {
     Ok(sequence)
 }
 
-/// Index the entry `sequence` of `group`, recorded for `thread`.
+/// Index the entry `sequence` of `group`, recorded for `thread`, with
+/// the file versions its edits made.
 fn index(db: &Connection, sequence: Sequence, group: &[Row], thread: Option<i64>) -> Result<()> {
     let first = &group[0];
     let last = group.last().map_or(first.number, |row| row.number);
     db.execute(
-        "INSERT INTO edit_entries(sequence,space_id,repository_id,first,last,thread_id,made_at)
-            VALUES (?1,?2,?3,?4,?5,?6,?7)",
+        "INSERT INTO edit_entries(sequence,space_id,repository_id,first,last,thread_id,made_at,
+                record)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
         params![
             sequence,
             first.space,
@@ -206,10 +208,27 @@ fn index(db: &Connection, sequence: Sequence, group: &[Row], thread: Option<i64>
             first.number,
             last,
             thread,
-            first.record.made_at
+            first.record.made_at,
+            index_record(group).to_string()
         ],
     )?;
     Ok(())
+}
+
+/// The record of the index row of `group`: the file versions its edits
+/// made, each once, in order.
+fn index_record(group: &[Row]) -> Value {
+    let mut blobs: Vec<&String> = Vec::new();
+    for blob in group.iter().filter_map(|row| row.record.blob.as_ref()) {
+        if !blobs.contains(&blob) {
+            blobs.push(blob);
+        }
+    }
+    let mut record = Map::new();
+    if !blobs.is_empty() {
+        record.insert("blobs".into(), json!(blobs));
+    }
+    Value::Object(record)
 }
 
 /// Write the state record of each edit of `group` that following moved.

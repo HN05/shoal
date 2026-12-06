@@ -1,7 +1,8 @@
 -- Agents' edits move into the change log, which its step fills: each tool
 -- call's edits are one edit entry, which an index row here finds by its
--- space, edit numbers and thread. What changed about an edit since is its
--- state record. A post points at an edit by its entry and number.
+-- space, edit numbers and thread, and whose file versions its record
+-- names. What changed about an edit since is its state record. A post
+-- points at an edit by its entry and number.
 CREATE TABLE edit_entries (
     sequence INTEGER PRIMARY KEY,
     space_id TEXT NOT NULL,
@@ -10,6 +11,7 @@ CREATE TABLE edit_entries (
     last INTEGER NOT NULL,
     thread_id INTEGER REFERENCES threads(id) ON DELETE SET NULL,
     made_at INTEGER NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
     CHECK(first <= last)
 );
 CREATE UNIQUE INDEX edit_entries_numbers ON edit_entries(space_id, first);

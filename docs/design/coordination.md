@@ -534,6 +534,10 @@ number without reading the log. It also finds a thread's edits, by the
 thread each entry was recorded for and the thread each state record names.
 A post points at an edit by its entry and number.
 
+Each index row also names the file versions its entry's edits made. The
+space's ref keeps those, with the versions its state records name, so
+rewriting the ref reads no entry from the log.
+
 ### Expiry
 
 An entry stays while the thread it was recorded for lasts, while a state
