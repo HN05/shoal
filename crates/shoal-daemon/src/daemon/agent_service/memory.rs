@@ -20,13 +20,13 @@ impl Memory for Manager {
         self.work_limit()
     }
 
-    fn read_memory(&self, levels: &MemoryLevels) -> Result<MemoryReading> {
+    fn read_memory(&self, levels: &MemoryLevels, set_aside: u64) -> Result<MemoryReading> {
         // A test daemon's tests decide what it admits, whatever the memory
         // of the machine running them.
         #[cfg(any(test, feature = "test-support"))]
         if self.operations.fakes() {
             return Ok(shoal_agents::capacity::ample_memory());
         }
-        load::memory(levels, self.work_limit())
+        load::memory(levels, self.work_limit(), set_aside)
     }
 }

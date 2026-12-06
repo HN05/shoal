@@ -21,6 +21,14 @@ impl Memory {
         used as f64 * 100.0 / self.total.max(1) as f64
     }
 
+    /// It with `bytes` more available, up to all of it.
+    fn setting_aside(self, bytes: u64) -> Self {
+        Self {
+            available: self.available.saturating_add(bytes).min(self.total),
+            ..self
+        }
+    }
+
     fn used_at_least(self, percent: u8) -> bool {
         u128::from(self.available) * 100
             <= u128::from(self.total) * u128::from(100u8.saturating_sub(percent))
@@ -102,20 +110,37 @@ pub enum WorkMemory {
 /// work's against its limit, which counts as the machine's own: pressure is
 /// past a level where either is. Work that cannot be read leaves the
 /// machine's pressure to act on, but nothing safe to recover on.
-pub fn memory(levels: &MemoryLevels, work: Option<WorkLimit>) -> Result<MemoryReading> {
-    let machine = machine(levels)?;
+/// `set_aside` is the swap on disk that paused commands hold, which both
+/// count as available: those pages wait for their command's resume.
+pub fn memory(
+    levels: &MemoryLevels,
+    work: Option<WorkLimit>,
+    set_aside: u64,
+) -> Result<MemoryReading> {
+    let read = machine(levels)?;
+    let machine = MemoryReading {
+        memory: read.memory.setting_aside(set_aside),
+        pressure: match set_aside {
+            0 => read.pressure,
+            _ => pressure(read.memory.setting_aside(set_aside), read.stall, levels),
+        },
+        ..read
+    };
     let Some(work) = work else {
         return Ok(machine);
     };
     Ok(match work.read() {
-        Ok((used, stall)) => MemoryReading {
-            work: Some(WorkMemory::Read {
-                memory: used,
-                stall,
-            }),
-            pressure: machine.pressure.or(pressure(used, stall, levels)),
-            ..machine
-        },
+        Ok((used, stall)) => {
+            let used = used.setting_aside(set_aside);
+            MemoryReading {
+                work: Some(WorkMemory::Read {
+                    memory: used,
+                    stall,
+                }),
+                pressure: machine.pressure.or(pressure(used, stall, levels)),
+                ..machine
+            }
+        }
         Err(_) => MemoryReading {
             work: Some(WorkMemory::Unread),
             pressure: MemoryPressure {
@@ -175,6 +200,19 @@ fn read_stall(path: &std::path::Path) -> Result<Option<Stall>> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error).with_context(|| format!("read {}", path.display())),
     }
+}
+
+/// The bytes of swap on disk free now, where a paused command's memory can
+/// go: none without swap on disk, or off Linux, where Shoal cannot push
+/// another process's memory out.
+#[cfg(target_os = "linux")]
+pub fn disk_swap_free() -> Result<u64> {
+    Ok(disk_swap(&read_swaps()?)?.available)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn disk_swap_free() -> Result<u64> {
+    Ok(0)
 }
 
 /// The swap devices and files `/proc/swaps` lists, empty for a kernel built

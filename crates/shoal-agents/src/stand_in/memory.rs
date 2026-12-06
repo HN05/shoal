@@ -11,7 +11,7 @@ use super::Recorded;
 use crate::daemon::Memory;
 
 impl Memory for Recorded {
-    fn read_memory(&self, _: &MemoryLevels) -> Result<MemoryReading> {
+    fn read_memory(&self, _: &MemoryLevels, _: u64) -> Result<MemoryReading> {
         Ok(crate::capacity::ample_memory())
     }
 

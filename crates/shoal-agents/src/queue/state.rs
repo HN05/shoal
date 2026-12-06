@@ -84,6 +84,13 @@ struct OneShot {
     /// Stops the run for protection, which names why, until it is used or
     /// the run cannot be stopped.
     stop: Option<StopRun>,
+    /// Pauses the run for higher-ranked work and resumes it; none for a
+    /// run that cannot pause, such as a seed build.
+    pause: Option<PauseRun>,
+    /// Whether it is paused, admitted but waiting to resume.
+    paused: bool,
+    /// What it holds in swap while paused, which `using` leaves out.
+    swapped: u64,
 }
 
 impl OneShot {
@@ -93,6 +100,41 @@ impl OneShot {
     fn waits(&self) -> bool {
         self.admitted.borrow().is_none() && self.stop.is_some()
     }
+
+    /// What admission weighs it at: a paused command at what it has yet to
+    /// use beyond what it holds in RAM, which it needs to resume.
+    fn weighed_work(&self) -> OneShotWork {
+        match &self.work {
+            OneShotWork::Measured(measured) if self.paused => OneShotWork::Measured(Measured {
+                expected: measured.expected.saturating_sub(self.using),
+                ..measured.clone()
+            }),
+            work => work.clone(),
+        }
+    }
+
+    /// What it does to measured memory while admitted: a paused command
+    /// counts only what stays in RAM, and reserves nothing more.
+    fn admitted_work(&self) -> OneShotWork {
+        match &self.work {
+            OneShotWork::Measured(measured) if self.paused => OneShotWork::Measured(Measured {
+                expected: self.using,
+                ..measured.clone()
+            }),
+            work => work.clone(),
+        }
+    }
+}
+
+/// What pauses a command for higher-ranked work, or resumes it.
+type PauseRun = Box<dyn Fn(Pausing) + Send + Sync>;
+
+/// A pause of a command for higher-ranked work, which names why, or its
+/// resume.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pausing {
+    Pause(String),
+    Resume,
 }
 
 /// What a one-shot run runs, which decides how admission weighs it and
@@ -146,6 +188,8 @@ pub struct RunningMeasured {
     pub using: u64,
     /// The memory, in bytes, it is expected to use.
     pub expected: u64,
+    /// Whether higher-ranked work paused it.
+    pub paused: bool,
 }
 
 /// An admitted one-shot run, as measured memory counts it.
@@ -394,6 +438,9 @@ impl AgentQueue {
                 after_stop,
                 admitted,
                 stop: Some(Box::new(stop)),
+                pause: None,
+                paused: false,
+                swapped: 0,
             },
         );
         drop(oneshots);
@@ -422,14 +469,14 @@ impl AgentQueue {
             .unwrap()
             .runs
             .iter()
-            .filter(|(_, run)| run.waits())
+            .filter(|(_, run)| run.waits() || run.paused)
             .map(|(number, run)| WaitingOneShot {
                 id: oneshot_id(*number),
                 repository: run.repository.clone(),
                 serving: run.serving.clone(),
-                work: run.work.clone(),
+                work: run.weighed_work(),
                 requested_at: run.requested_at,
-                after_stop: run.after_stop,
+                after_stop: run.after_stop && !run.paused,
             })
             .collect()
     }
@@ -467,7 +514,7 @@ impl AgentQueue {
             .filter_map(|run| {
                 Some(AdmittedOneShot {
                     repository: run.repository.clone(),
-                    work: run.work.clone(),
+                    work: run.admitted_work(),
                     running_for: run.admitted.borrow().as_ref()?.elapsed(),
                     using: run.using,
                 })
@@ -491,6 +538,7 @@ impl AgentQueue {
                     running_for: run.admitted.borrow().as_ref()?.elapsed(),
                     using: run.using,
                     expected: measured.expected,
+                    paused: run.paused,
                 })
             })
             .collect()
@@ -568,14 +616,52 @@ impl AgentQueue {
 
     /// Admit the one-shot request with queue ID `id`, returning whether it
     /// still waited; none when `id` names no one-shot request.
+    /// A paused command resumes.
     pub fn admit_oneshot(&self, id: &QueueEntryId) -> Option<bool> {
         let number = oneshot_number(id)?;
-        let oneshots = self.oneshots.lock().unwrap();
-        let Some(run) = oneshots.runs.get(&number).filter(|run| run.waits()) else {
+        let mut oneshots = self.oneshots.lock().unwrap();
+        let Some(run) = (oneshots.runs.get_mut(&number)).filter(|run| run.waits() || run.paused)
+        else {
             return Some(false);
         };
-        run.admitted.send_replace(Some(Instant::now()));
+        match (run.paused, &run.pause) {
+            (true, Some(pause)) => {
+                pause(Pausing::Resume);
+                run.paused = false;
+            }
+            _ => drop(run.admitted.send_replace(Some(Instant::now()))),
+        }
         Some(true)
+    }
+
+    /// Pause the admitted command `id` for higher-ranked work, which
+    /// `reason` names, returning whether it was there to pause.
+    pub fn pause_measured(&self, id: &QueueEntryId, reason: &str) -> bool {
+        let Some(number) = oneshot_number(id) else {
+            return false;
+        };
+        let mut oneshots = self.oneshots.lock().unwrap();
+        let Some(run) = (oneshots.runs.get_mut(&number))
+            .filter(|run| run.admitted.borrow().is_some() && run.stop.is_some() && !run.paused)
+        else {
+            return false;
+        };
+        let Some(pause) = &run.pause else {
+            return false;
+        };
+        pause(Pausing::Pause(reason.to_owned()));
+        run.paused = true;
+        true
+    }
+
+    /// The swap on disk that paused commands hold, which waits for their
+    /// resume rather than counting as memory in use.
+    pub fn paused_swap(&self) -> u64 {
+        let oneshots = self.oneshots.lock().unwrap();
+        (oneshots.runs.values())
+            .filter(|run| run.paused)
+            .map(|run| run.swapped)
+            .fold(0, u64::saturating_add)
     }
 
     /// Hold back admission while the system shuts down, or admit again,
@@ -685,11 +771,21 @@ impl OneShotAdmission<'_> {
         }
     }
 
-    /// Record that the run holds `memory` bytes now.
-    pub fn using(&self, memory: u64) {
+    /// Record that the run holds `memory` bytes now, and `swapped` bytes
+    /// in swap while paused.
+    pub fn using(&self, memory: u64, swapped: u64) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         if let Some(run) = oneshots.runs.get_mut(&self.number) {
             run.using = memory;
+            run.swapped = swapped;
+        }
+    }
+
+    /// Let higher-ranked work pause the run through `pause`.
+    pub fn pauses_with(&self, pause: impl Fn(Pausing) + Send + Sync + 'static) {
+        let mut oneshots = self.queue.oneshots.lock().unwrap();
+        if let Some(run) = oneshots.runs.get_mut(&self.number) {
+            run.pause = Some(Box::new(pause));
         }
     }
 
@@ -745,3 +841,6 @@ impl Drop for RestoreLink<'_> {
             .remove(&self.execution);
     }
 }
+
+#[cfg(test)]
+mod tests;

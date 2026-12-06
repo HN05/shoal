@@ -266,9 +266,9 @@ and tier:
   once that much is free. One that does not fit takes none, and lower-ranked
   work may start in its place.
 - Running work that no longer fits gives its memory back. An idle agent goes
-  to [sleep](sleep.md#making-room). A `shoal run` command stops, prints
-  `stopped for higher-ranked work`, and runs again once it fits, as after a
-  [protection stop](run.md#waiting-for-memory).
+  to [sleep](sleep.md#making-room). A `shoal run` command
+  [pauses](run.md#paused-commands), or stops where a pause frees no memory.
+  A paused command resumes once it fits again.
 
 Only work of a higher priority or tier takes memory from running work, and a
 [seed build](#commands-and-seed-builds) takes it from every priority and tier.

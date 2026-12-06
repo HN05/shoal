@@ -45,6 +45,7 @@ impl Agents {
                 id: run.id,
                 space: run.space,
                 running_for: run.running_for,
+                paused: run.paused,
             })
             .collect()
     }

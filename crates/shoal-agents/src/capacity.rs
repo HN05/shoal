@@ -280,17 +280,18 @@ impl Agents {
     }
 }
 
-/// Probe the memory `memory` reads and the disk sources overload
+/// Probe the memory `memory` reads, with the swap on disk that paused
+/// commands hold, `set_aside`, available, and the disk sources overload
 /// protection reads. The first path is daemon state; later paths are
 /// workspaces awaiting cleanup. A failed probe never authorizes more work;
 /// deleted workspaces are skipped.
 pub fn sample(
     paths: &[&Path],
     settings: &Overload,
-    memory: &(impl Memory + ?Sized),
+    (memory, set_aside): (&(impl Memory + ?Sized), u64),
     free_space: &FreeSpace,
 ) -> HostSample {
-    let (memory, memory_room) = sample_memory(settings, memory);
+    let (memory, memory_room) = sample_memory(settings, memory, set_aside);
     HostSample {
         memory,
         memory_room,
@@ -303,11 +304,13 @@ pub fn sample(
 fn sample_memory(
     settings: &Overload,
     memory: &(impl Memory + ?Sized),
+    set_aside: u64,
 ) -> (MemoryState, Option<u64>) {
     if !settings.memory.enabled {
         return (MemoryState::Healthy, Some(u64::MAX));
     }
-    reading_memory(memory.read_memory(&settings.memory_levels()), settings)
+    let levels = settings.memory_levels();
+    reading_memory(memory.read_memory(&levels, set_aside), settings)
 }
 
 /// A reading of a machine with all its memory free, which a test daemon's

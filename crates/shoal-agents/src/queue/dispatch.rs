@@ -10,7 +10,7 @@ use std::{
 use anyhow::{Context, Result};
 
 use super::store::QueueLifecycle;
-use super::target::Giving;
+use super::target::{Giver, Giving};
 use super::{
     Grant, blockers,
     carrier::Carrier,
@@ -267,14 +267,24 @@ impl Agents {
     }
 
     /// Have the running work that fell out of the target set give its
-    /// memory back: stop each command until it fits again, and leave each
-    /// idle agent for the idle sweep to put to sleep.
-    fn give_memory_back(&self, displaced: &[Giving]) {
+    /// memory back: pause each command where swap on disk has room for
+    /// what it holds, else stop it until it fits again, and leave each idle
+    /// agent for the idle sweep to put to sleep.
+    fn give_memory_back(&self, displaced: &[Giver]) {
         let mut agents = HashSet::new();
-        for giving in displaced {
-            match giving {
+        let mut swap = match displaced.is_empty() {
+            true => 0,
+            false => crate::process::load::disk_swap_free().unwrap_or(0),
+        };
+        for giver in displaced {
+            match &giver.work {
                 Giving::Run(id) => {
-                    if self.agent_queue.stop_measured(id, DISPLACED) {
+                    let pauses =
+                        giver.cost <= swap && self.agent_queue.pause_measured(id, DISPLACED);
+                    if pauses {
+                        swap -= giver.cost;
+                        crate::log!("{DISPLACED}: paused {id}");
+                    } else if self.agent_queue.stop_measured(id, DISPLACED) {
                         crate::log!("{DISPLACED}: stopped {id}");
                     }
                 }

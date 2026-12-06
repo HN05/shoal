@@ -124,6 +124,23 @@ fn filling_swap_counts_though_ram_alone_stays_below_a_level() {
 }
 
 #[test]
+fn swap_that_paused_commands_hold_counts_as_available() {
+    // 90% of RAM and swap together is used, 4000 kB of it a paused
+    // command's swap.
+    let memory = linux_memory(&meminfo(2000), &swaps(10000)).unwrap();
+    let set_aside = memory.setting_aside(4000 * 1024);
+    assert!(pressure(memory, None, &LEVELS).warning);
+    assert!(!pressure(set_aside, None, &LEVELS).warning);
+    assert_eq!(set_aside.available, memory.available + 4000 * 1024);
+    assert_eq!(memory.setting_aside(u64::MAX).available, memory.total);
+}
+
+#[test]
+fn only_swap_on_disk_takes_a_paused_commands_memory() {
+    assert_eq!(disk_swap(&swaps(4000)).unwrap().available, 6000 * 1024);
+}
+
+#[test]
 fn stall_warns_stops_and_holds_recovery_apart_from_memory_in_use() {
     let memory = linux_memory(&meminfo(9000), &swaps(0)).unwrap();
     let pressure = |stall| pressure(memory, Some(stall), &LEVELS);
@@ -187,7 +204,7 @@ fn a_thrashing_machine_under_full_load_warns_and_then_stops() {
 
 #[test]
 fn this_machine_reports_its_memory() {
-    let reading = memory(&LEVELS, None).unwrap();
+    let reading = memory(&LEVELS, None, 0).unwrap();
     assert!(
         reading.memory.available <= reading.memory.total,
         "{reading:?}"
@@ -205,7 +222,7 @@ fn work_past_its_limit_presses_however_calm_the_machine() {
         all: 2000,
         outside_slice: 2000,
     };
-    let reading = memory(&LEVELS, Some(work(Some(sampled)))).unwrap();
+    let reading = memory(&LEVELS, Some(work(Some(sampled))), 0).unwrap();
     let Some(WorkMemory::Read { memory: used, .. }) = reading.work else {
         panic!("{reading:?}");
     };
@@ -213,8 +230,8 @@ fn work_past_its_limit_presses_however_calm_the_machine() {
     assert!(reading.pressure.critical && reading.pressure.warning && !reading.pressure.safe);
     // Without a sample the work is unread, and nothing is safe to recover
     // on, but the machine's own pressure stands.
-    let unread = memory(&LEVELS, Some(work(None))).unwrap();
-    let machine = memory(&LEVELS, None).unwrap();
+    let unread = memory(&LEVELS, Some(work(None)), 0).unwrap();
+    let machine = memory(&LEVELS, None, 0).unwrap();
     assert_eq!(unread.work, Some(WorkMemory::Unread));
     assert!(!unread.pressure.safe);
     assert_eq!(unread.pressure.critical, machine.pressure.critical);

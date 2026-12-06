@@ -24,7 +24,8 @@ use crate::daemon::{
 impl Host for Manager {
     fn clear_of_overload(&self, paths: &[&Path]) -> bool {
         let overload = &self.config().machine.overload;
-        let sample = capacity::sample(paths, overload, self, self.agents.free_space());
+        let memory = (self, self.agents.agent_queue().paused_swap());
+        let sample = capacity::sample(paths, overload, memory, self.agents.free_space());
         let disk_floor = if overload.warning.enabled {
             overload.warning.disk_free_bytes()
         } else {
@@ -96,7 +97,7 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
     }
 
     fn using(&self, memory: u64) {
-        self.admission.using(memory);
+        self.admission.using(memory, 0);
     }
 
     fn runs_in(&self, group: Option<u32>) {

@@ -1,6 +1,6 @@
-//! What the scope a command runs in records of its memory. The scope goes
-//! with its last process, so a kill whose scope is gone counts by the work
-//! slice's count instead.
+//! What the scope a command runs in records of its memory, and the pauses
+//! higher-ranked work asks of it. The scope goes with its last process, so a
+//! kill whose scope is gone counts by the work slice's count instead.
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -11,6 +11,8 @@ use rustix::process::Signal;
 use shoal_core::process::{control_group, oom};
 use shoal_protocol::protocol::ScopeMemory;
 use tokio::sync::watch;
+
+use super::admission::Pausing;
 
 /// How often a running command's scope is read.
 const INTERVAL: Duration = Duration::from_secs(1);
@@ -34,13 +36,18 @@ impl Baseline {
 
     /// Read the scope of the command `pid`, this process's child, which it
     /// moves into once its launcher has started it, telling `using` what
-    /// the scope holds after each read.
-    pub(super) fn watch(self, pid: u32, using: Option<watch::Sender<u64>>) -> Watch {
+    /// the scope holds after each read, and pause it as `pausing` asks.
+    pub(super) fn watch(
+        self,
+        pid: u32,
+        using: Option<watch::Sender<u64>>,
+        pausing: Option<Pausing>,
+    ) -> Watch {
         let read = Read {
             slice_kills: self.slice_kills,
             ..Read::default()
         };
-        Watch::start(pid, read, using)
+        Watch::start(pid, read, (using, pausing))
     }
 }
 
@@ -56,8 +63,13 @@ struct Read {
     /// The scope, once the command has moved into it.
     scope: Option<PathBuf>,
     memory: ScopeMemory,
-    /// The scope's working set at the latest read.
+    /// The scope's working set at the latest read, without what it
+    /// swapped out while paused.
     held: u64,
+    /// What the paused scope holds in swap.
+    swapped: u64,
+    /// Whether the scope is frozen for higher-ranked work.
+    paused: bool,
     /// The slice's count of kills at the latest read.
     slice_kills: Option<u64>,
 }
@@ -71,20 +83,34 @@ impl Drop for Watch {
 }
 
 impl Watch {
-    /// Read the scope of the command `pid` from `read`, the reads so far.
-    fn start(pid: u32, read: Read, using: Option<watch::Sender<u64>>) -> Self {
+    /// Read the scope of the command `pid` from `read`, the reads so far,
+    /// telling `using` what it holds and pausing it as `pausing` asks.
+    fn start(
+        pid: u32,
+        read: Read,
+        (using, mut pausing): (Option<watch::Sender<u64>>, Option<Pausing>),
+    ) -> Self {
         let read = Arc::new(Mutex::new(read));
         let reading = read.clone();
         let task = tokio::spawn(async move {
             let mut interval = tokio::time::interval(INTERVAL);
             loop {
-                interval.tick().await;
+                let asked = tokio::select! {
+                    _ = interval.tick() => None,
+                    reason = paused(&mut pausing) => Some(reason),
+                };
                 let mut read = reading.lock().expect("scope reads do not panic");
                 read.find_scope(pid);
-                if read.update()
-                    && let Some(using) = &using
-                {
-                    using.send_replace(read.held);
+                if let (Some(reason), Some(pausing)) = (asked, &pausing) {
+                    read.pause(reason, pausing);
+                }
+                if read.update() {
+                    if let Some(using) = &using {
+                        using.send_replace(read.held);
+                    }
+                    if let Some(pausing) = &pausing {
+                        pausing.swapped(read.swapped);
+                    }
                 }
             }
         });
@@ -98,6 +124,15 @@ impl Watch {
         let mut read = self.read.lock().expect("scope reads do not panic");
         read.last(code, slice_count);
         read.recorded()
+    }
+}
+
+/// Resolves once `pausing` asks the command to pause, with the reason, or
+/// to resume, without one; never without `pausing`.
+async fn paused(pausing: &mut Option<Pausing>) -> Option<String> {
+    match pausing {
+        Some(pausing) => pausing.changed().await,
+        None => std::future::pending().await,
     }
 }
 
@@ -133,16 +168,47 @@ impl Read {
         (self.scope.is_some() || self.memory.oom_kills > 0).then_some(self.memory)
     }
 
+    /// Freeze the scope for higher-ranked work, as `reason` says, and push
+    /// its memory to swap, or thaw it without a reason. A command without a
+    /// scope of its own, or whose scope does not freeze, stops instead.
+    fn pause(&mut self, reason: Option<String>, pausing: &Pausing) {
+        let Some(reason) = reason else {
+            if let Some(scope) = self.scope.as_ref().filter(|_| self.paused) {
+                let _ = control_group::freeze(scope, false);
+            }
+            self.paused = false;
+            return;
+        };
+        let frozen = (self.scope.as_ref())
+            .filter(|scope| control_group::freeze(scope, true).unwrap_or(false));
+        let Some(scope) = frozen.cloned() else {
+            pausing.stop_instead(reason);
+            return;
+        };
+        self.paused = true;
+        // Reclaim takes as long as the writes to swap, which no read waits
+        // for.
+        let held = self.held;
+        tokio::task::spawn_blocking(move || control_group::reclaim(&scope, held));
+    }
+
     /// Read the scope and the slice, returning whether the scope was there.
+    /// A paused scope counts only what stays in RAM, and reads apart what
+    /// it swapped out.
     fn update(&mut self) -> bool {
         let Some(scope) = &self.scope else {
             return false;
         };
-        let (Ok(Some(kills)), Ok(held)) = (
-            control_group::oom_kills(scope),
-            control_group::working_set(scope),
-        ) else {
+        let held = match self.paused {
+            true => control_group::resident(scope),
+            false => control_group::working_set(scope),
+        };
+        let (Ok(Some(kills)), Ok(held)) = (control_group::oom_kills(scope), held) else {
             return false;
+        };
+        self.swapped = match self.paused {
+            true => control_group::swapped(scope).ok().flatten().unwrap_or(0),
+            false => 0,
         };
         self.memory.oom_kills = kills;
         self.held = held.unwrap_or(0);

@@ -260,7 +260,7 @@ impl Readings {
         let settings = &config.machine.overload;
         let work = daemon.memory().work_limit();
         Self {
-            memory: memory_reading(settings, work),
+            memory: memory_reading(settings, work, agents.agent_queue.paused_swap()),
             limited: work.is_some(),
             cpu: if settings.cpu.enabled || admission(config) {
                 load::cpu_ticks()
@@ -273,16 +273,18 @@ impl Readings {
 }
 
 /// This sample's memory reading against the configured levels, the
-/// machine's with that of Shoal's work against its `work` limit, `None` with
-/// memory protection off or a failed reading, which is logged.
+/// machine's with that of Shoal's work against its `work` limit, each with
+/// the swap on disk that paused commands hold, `set_aside`, available;
+/// `None` with memory protection off or a failed reading, which is logged.
 fn memory_reading(
     settings: &crate::config::overload::Overload,
     work: Option<load::WorkLimit>,
+    set_aside: u64,
 ) -> Option<MemoryReading> {
     if !settings.memory.enabled {
         return None;
     }
-    load::memory(&settings.memory_levels(), work)
+    load::memory(&settings.memory_levels(), work, set_aside)
         .inspect_err(|error| log!("memory overload monitor: {error:#}"))
         .ok()
 }

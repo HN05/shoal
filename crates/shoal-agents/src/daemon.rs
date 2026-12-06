@@ -748,8 +748,9 @@ pub trait Memory: Send + Sync {
     fn work_limit(&self) -> Option<WorkLimit>;
 
     /// The memory admission reads against `levels`: the machine's, with
-    /// that of Shoal's work against its limit.
-    fn read_memory(&self, levels: &MemoryLevels) -> Result<MemoryReading>;
+    /// that of Shoal's work against its limit, each with the swap on disk
+    /// that paused commands hold, `set_aside`, available.
+    fn read_memory(&self, levels: &MemoryLevels, set_aside: u64) -> Result<MemoryReading>;
 }
 
 /// The hub, through which a machine hands its spaces over as its user walks

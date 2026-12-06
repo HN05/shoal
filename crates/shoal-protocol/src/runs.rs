@@ -95,6 +95,12 @@ pub enum AdmissionFrame {
     /// Protection stopped the command for `reason`: the wrapper stops it,
     /// then asks again to run it once it fits.
     Stop { reason: String },
+    /// Higher-ranked work, as `reason` says, took the command's memory: the
+    /// wrapper freezes it and pushes its memory to swap, or stops it as for
+    /// `Stop` where it cannot.
+    Pause { reason: String },
+    /// The paused command fits again: the wrapper thaws it.
+    Resume,
     /// The daemon recorded the run's end, which the wrapper sends again
     /// until it reads this.
     Recorded,
@@ -107,8 +113,13 @@ pub enum RunReport {
     /// The run registered as `execution`, whose processes take its place
     /// in the kernel's OOM scores.
     Registered { execution: ExecutionId },
-    /// The memory, in bytes, the running command holds now.
-    Using { memory: u64 },
+    /// The memory, in bytes, the running command holds now, and what it
+    /// holds in swap while it is paused, which `memory` leaves out.
+    Using {
+        memory: u64,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        swapped: u64,
+    },
     /// The run ended: the most memory it held, how long it ran, whether it
     /// ran to its own end rather than being stopped or interrupted, and
     /// whether the kernel's OOM killer killed a process of it. `report`
@@ -121,6 +132,10 @@ pub enum RunReport {
         whole: bool,
         oom_killed: bool,
     },
+}
+
+fn is_zero(bytes: &u64) -> bool {
+    *bytes == 0
 }
 
 #[cfg(test)]

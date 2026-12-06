@@ -124,9 +124,10 @@ decides only within one priority and tier.
 Within one priority and tier, the cheapest stop goes first:
 
 1. an idle agent, which loses no turn,
-2. a command, newest first,
-3. a demo, newest first,
-4. a working agent.
+2. a paused command, whose memory is mostly in swap already,
+3. a command, newest first,
+4. a demo, newest first,
+5. a working agent.
 
 ### Agents
 

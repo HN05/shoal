@@ -106,7 +106,8 @@ module displacement {
     }
   }
 
-  // A displaced command stops, or an idle agent sleeps, and waits again.
+  // A displaced command pauses or stops, or an idle agent sleeps, and waits
+  // again: admission resumes a paused command as it starts a waiting one.
   action giveBack(w: str): bool = all {
     state.get(w) == Giving,
     state' = state.set(w, Queued),

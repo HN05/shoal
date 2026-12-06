@@ -60,10 +60,11 @@ one priority, work of a lower [tier](queue.md#tiers). Within one priority and
 tier, these go first to last:
 
 1. [idle](#idle-agents) agents,
-2. commands and seed builds, newest first, which run again once they fit,
+2. commands that higher-ranked work [paused](run.md#paused-commands),
+3. commands and seed builds, newest first, which run again once they fit,
    their build tool keeping what it finished,
-3. demos, newest first, whose commands Shoal runs again,
-4. working agents.
+4. demos, newest first, whose commands Shoal runs again,
+5. working agents.
 
 An agent comes only after every running agent below its space, so a
 coordinator never stops while its children work. Among the agents of one

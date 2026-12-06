@@ -26,7 +26,9 @@ impl Agents {
             .map(|candidate| (candidate.execution.clone(), candidate.turn))
             .collect();
         let order = self.stop_order(daemon, &turns).await;
+        // A paused command gave its memory back already.
         let commands: HashMap<_, _> = (self.agent_queue.running_measured().into_iter())
+            .filter(|run| !run.paused)
             .map(|run| (run.id, run.expected.max(run.using)))
             .collect();
         let mut givers = Vec::new();

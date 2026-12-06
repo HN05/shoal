@@ -43,6 +43,8 @@ pub struct RunningRun {
     /// None for a seed build.
     pub space: Option<SpaceId>,
     pub running_for: Duration,
+    /// Whether higher-ranked work paused it, so a stop loses less of it.
+    pub paused: bool,
 }
 
 #[derive(Debug)]
@@ -199,6 +201,8 @@ impl<'a> Ranks<'a> {
 enum Loss {
     /// An idle agent loses no turn.
     IdleAgent,
+    /// A paused command, whose memory is mostly in swap already.
+    PausedCommand,
     /// A command runs again once it fits.
     Command,
     /// A demo's command runs again at once.
@@ -272,6 +276,7 @@ impl Held<'_> {
 
     fn loss(self) -> Loss {
         match self {
+            Self::Run(run) if run.paused => Loss::PausedCommand,
             Self::Run(_) => Loss::Command,
             Self::Demo(_) => Loss::Demo,
             Self::Agent(agent) if agent.idle_since.is_some() => Loss::IdleAgent,

@@ -276,7 +276,7 @@ async fn load_stops_a_command_holding_memory_before_an_agent() {
         let stop = move |_: &str| drop(stops.send(name));
         let admission = queue.request_measured(&repo.id, Some(serving), measured, false, stop);
         admission.admit_now();
-        admission.using(using);
+        admission.using(using, 0);
         admission
     };
     let _idle = command("idle", 1 << 20);

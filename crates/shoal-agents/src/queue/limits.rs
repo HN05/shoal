@@ -13,7 +13,7 @@ use super::{
     Grant,
     slots::Slot,
     state::{AdmittedOneShot, OneShotWork},
-    target::{Budget, Giver, Giving},
+    target::{Budget, Giver},
 };
 use crate::Agents;
 use crate::capacity;
@@ -187,7 +187,7 @@ pub struct Admission {
     pub admitted: Vec<QueueEntryId>,
     /// The running work that falls out of the target set, which gives its
     /// memory back.
-    pub displaced: Vec<Giving>,
+    pub displaced: Vec<Giver>,
     /// What held back each other entry the pass could have started.
     pub held: HashMap<QueueEntryId, HeldBy>,
     /// The launches the limits never admit, which fail rather than wait.
@@ -385,7 +385,7 @@ impl Target {
         Some(HeldBy::Memory { needed, left })
     }
 
-    fn displaced(self) -> Vec<Giving> {
+    fn displaced(self) -> Vec<Giver> {
         self.budget.map(Budget::displaced).unwrap_or_default()
     }
 }
@@ -609,7 +609,8 @@ impl Agents {
     ) -> Result<(capacity::HostSample, capacity::Room)> {
         let paths = self.admission_paths(daemon).await?;
         let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
-        let sample = capacity::sample(&paths, overload, daemon.memory(), &self.free_space);
+        let memory = (daemon.memory(), self.agent_queue.paused_swap());
+        let sample = capacity::sample(&paths, overload, memory, &self.free_space);
         let agents = capacity::Agents::count(activities.iter().copied());
         Ok((sample, capacity::room(sample, agents, overload)))
     }

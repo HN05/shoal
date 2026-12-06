@@ -23,6 +23,13 @@ fn run(id: &str, band: Band, cost: u64) -> Giver {
     }
 }
 
+/// The work of the givers `budget` displaces.
+fn displaced(budget: Budget) -> Vec<Giving> {
+    (budget.displaced().into_iter())
+        .map(|giver| giver.work)
+        .collect()
+}
+
 fn agent(id: &str, band: Band, cost: u64) -> Giver {
     Giver {
         work: Giving::Agent(id.into()),
@@ -35,14 +42,14 @@ fn agent(id: &str, band: Band, cost: u64) -> Giver {
 fn a_higher_band_takes_the_memory_of_lower_ranked_givers() {
     let mut budget = Budget::new(GIB, vec![run("build", finishing(), 8 * GIB)]);
     assert_eq!(budget.claim(checking(), 6 * GIB), Ok(()));
-    assert_eq!(budget.displaced(), [Giving::Run("build".into())]);
+    assert_eq!(displaced(budget), [Giving::Run("build".into())]);
 }
 
 #[test]
 fn work_of_one_band_never_takes_memory_from_running_work() {
     let mut budget = Budget::new(GIB, vec![run("build", checking(), 8 * GIB)]);
     assert_eq!(budget.claim(checking(), 6 * GIB), Err(GIB));
-    assert_eq!(budget.displaced(), []);
+    assert_eq!(displaced(budget), []);
 }
 
 #[test]
@@ -50,7 +57,7 @@ fn work_that_does_not_fit_leaves_its_memory_to_lower_ranked_work() {
     let mut budget = Budget::new(2 * GIB, vec![run("build", finishing(), 4 * GIB)]);
     assert_eq!(budget.claim(checking(), 20 * GIB), Err(6 * GIB));
     assert_eq!(budget.claim(finishing(), GIB), Ok(()));
-    assert_eq!(budget.displaced(), []);
+    assert_eq!(displaced(budget), []);
 }
 
 #[test]
@@ -62,14 +69,14 @@ fn of_one_band_the_giver_that_loses_least_goes_first() {
     ];
     let mut budget = Budget::new(0, givers);
     assert_eq!(budget.claim(checking(), 2 * GIB), Ok(()));
-    assert_eq!(budget.displaced(), [Giving::Agent("idle".into())]);
+    assert_eq!(displaced(budget), [Giving::Agent("idle".into())]);
 }
 
 #[test]
 fn free_memory_goes_to_waiting_work_before_any_giver_falls_out() {
     let mut budget = Budget::new(4 * GIB, vec![run("build", finishing(), 8 * GIB)]);
     assert_eq!(budget.claim(checking(), 4 * GIB), Ok(()));
-    assert_eq!(budget.displaced(), []);
+    assert_eq!(displaced(budget), []);
 }
 
 fn bands() -> impl proptest::strategy::Strategy<Value = Band> {
@@ -121,7 +128,7 @@ proptest::proptest! {
             .filter(|(band, cost)| budget.claim(*band, cost * GIB).is_ok())
             .map(|(band, cost)| (band, cost * GIB))
             .collect();
-        let displaced = budget.displaced();
+        let displaced = displaced(budget);
         let kept = (givers.iter())
             .filter(|giver| !displaced.contains(&giver.work))
             .map(|giver| giver.cost);

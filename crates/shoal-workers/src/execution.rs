@@ -96,7 +96,8 @@ pub async fn run_command(
             admission: admission.clone(),
         };
         let code = run_tracked(caller, workspace.clone(), command.clone(), mode, None).await?;
-        let Some(reason) = admission.stopped() else {
+        let stop = admission::stop_reason(admission.stopped(), admission.was_paused(), code);
+        let Some(reason) = stop else {
             return Ok(code);
         };
         stops += 1;

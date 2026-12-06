@@ -31,7 +31,7 @@ pub struct Budget {
     left: u64,
     /// The givers not yet placed, the next first.
     givers: std::collections::VecDeque<Giver>,
-    displaced: Vec<Giving>,
+    displaced: Vec<Giver>,
 }
 
 impl Budget {
@@ -66,7 +66,7 @@ impl Budget {
 
     /// The givers that fall out of the target set, which give their memory
     /// back.
-    pub fn displaced(mut self) -> Vec<Giving> {
+    pub fn displaced(mut self) -> Vec<Giver> {
         self.place_givers(|_| true);
         self.displaced
     }
@@ -81,7 +81,7 @@ impl Budget {
             }
             match giver.cost <= self.left {
                 true => self.left -= giver.cost,
-                false => self.displaced.push(giver.work),
+                false => self.displaced.push(giver),
             }
         }
     }

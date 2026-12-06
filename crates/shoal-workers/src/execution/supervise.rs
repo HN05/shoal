@@ -12,7 +12,7 @@ use tokio::{
 };
 
 use super::{
-    Mode,
+    Mode, admission,
     link::{Link, Received, Refused},
     pause::Halt,
     program_status::Reporter,
@@ -191,7 +191,9 @@ pub(super) async fn supervise(
 /// admitted command without one its process tree.
 enum MemoryWatch {
     Scope(scope_memory::Watch),
-    Tree(tree_memory::Watch),
+    /// An admitted command's tree, which stops where higher-ranked work
+    /// would pause it, as only a scope freezes, with what stops it so.
+    Tree(tree_memory::Watch, tokio::task::JoinHandle<()>),
 }
 
 impl MemoryWatch {
@@ -199,11 +201,18 @@ impl MemoryWatch {
     /// `baseline` was read for when it has one, telling its admission what
     /// it holds.
     fn start(baseline: Option<scope_memory::Baseline>, mode: &Mode, pid: u32) -> Option<Self> {
-        let using = mode.admission().map(|admission| admission.usage());
-        match (baseline, using) {
-            (Some(baseline), using) => Some(Self::Scope(baseline.watch(pid, using))),
-            (None, Some(using)) => Some(Self::Tree(tree_memory::Watch::start(pid, using))),
-            (None, None) => None,
+        let admission = mode.admission();
+        let using = admission.map(|admission| admission.usage());
+        let pausing = admission.map(|admission| admission.pausing());
+        match (baseline, using, pausing) {
+            (Some(baseline), using, pausing) => {
+                Some(Self::Scope(baseline.watch(pid, using, pausing)))
+            }
+            (None, Some(using), Some(pausing)) => Some(Self::Tree(
+                tree_memory::Watch::start(pid, using),
+                tokio::spawn(stop_for_pauses(pausing)),
+            )),
+            (None, _, _) => None,
         }
     }
 
@@ -211,7 +220,20 @@ impl MemoryWatch {
     fn finish(self, code: i32) -> Option<ScopeMemory> {
         match self {
             Self::Scope(watch) => watch.finish(code),
-            Self::Tree(watch) => Some(watch.finish()),
+            Self::Tree(watch, pauses) => {
+                pauses.abort();
+                Some(watch.finish())
+            }
+        }
+    }
+}
+
+/// Stop the command `pausing` follows whenever higher-ranked work would
+/// pause it.
+async fn stop_for_pauses(mut pausing: admission::Pausing) {
+    loop {
+        if let Some(reason) = pausing.changed().await {
+            pausing.stop_instead(reason);
         }
     }
 }

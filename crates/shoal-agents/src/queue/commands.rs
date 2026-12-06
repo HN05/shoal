@@ -26,7 +26,7 @@ use tokio::{
 };
 
 use super::{
-    state::{Measured, MeasuredKind, OneShotAdmission, RunProcesses, Serving},
+    state::{Measured, MeasuredKind, OneShotAdmission, Pausing, RunProcesses, Serving},
     store::last_seq,
 };
 use crate::{
@@ -78,13 +78,16 @@ pub async fn admit_command(
     protocol::write(&mut stream, &Response::new(request_id, Body::Ok)).await?;
     drop(startup);
     let (stops, stopped) = mpsc::unbounded_channel();
+    let (pauses, paused) = mpsc::unbounded_channel();
     let admission = agents.request_command(&admitting, &request, stops).await?;
+    admission.pauses_with(move |pausing| drop(pauses.send(pausing)));
     agents.admit_fitting(&*daemon).await;
     let (reader, writer) = stream.into_split();
     let mut link = Link {
         writer,
         reports: reports(reader),
         stopped,
+        paused,
         estimate: admitting.estimate,
     };
     let Some(ran) = link.serve(&agents, admission).await? else {
@@ -107,6 +110,8 @@ struct Link {
     reports: mpsc::Receiver<Result<RunReport>>,
     /// Why protection stopped the command, once it did.
     stopped: mpsc::UnboundedReceiver<String>,
+    /// Each pause of the command for higher-ranked work, and each resume.
+    paused: mpsc::UnboundedReceiver<Pausing>,
     /// What the command is admitted at, which a waiting one is told.
     estimate: Option<CommandEstimate>,
 }
@@ -129,8 +134,17 @@ impl Link {
                 Some(reason) = self.stopped.recv() => {
                     protocol::write(&mut self.writer, &AdmissionFrame::Stop { reason }).await?;
                 }
+                Some(pausing) = self.paused.recv() => {
+                    let frame = match pausing {
+                        Pausing::Pause(reason) => AdmissionFrame::Pause { reason },
+                        Pausing::Resume => AdmissionFrame::Resume,
+                    };
+                    protocol::write(&mut self.writer, &frame).await?;
+                }
                 report = self.reports.recv() => match report {
-                    Some(Ok(RunReport::Using { memory })) => admission.using(memory),
+                    Some(Ok(RunReport::Using { memory, swapped })) => {
+                        admission.using(memory, swapped);
+                    }
                     Some(Ok(RunReport::Registered { execution })) => {
                         admission.runs_as(Some(RunProcesses::Execution(execution)));
                     }

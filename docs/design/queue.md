@@ -172,7 +172,7 @@ a later start that would take one finds none free either.
 |---|---|
 | Idle agent | Sleeps, as [making room](agent-lifecycle.md#making-room) puts it to sleep |
 | Working agent | Keeps running; its commands give the memory back |
-| `shoal run` command | Stops, and runs again once it fits |
+| `shoal run` command | Pauses, and on Linux pushes its memory to swap on disk. Stops where a pause frees no memory |
 | Seed build | Never; nothing ranks above it |
 | CI job | Never. Once started, it runs to the end |
 
@@ -188,6 +188,31 @@ reporting.
 
 Of the work of one band that gives memory back, the work whose stop loses
 least goes first, as the [stop order](protection.md#rank) orders it.
+
+### Paused commands
+
+Pausing a command freezes its scope. On Linux, Shoal then writes to the
+scope's `memory.reclaim`, which moves its memory to swap. A paused command
+resumes once it is back in the target set: admission weighs it as waiting
+work, at what it has yet to use beyond what stays in RAM.
+
+A pause frees memory only on Linux with room on a disk swap. Zram holds its
+pages in RAM, and macOS offers no way to push another process's memory out.
+Elsewhere, and where swap on disk has no room for what the command holds,
+displacement stops the command, as protection does. So does a command that
+runs in no scope of its own, since only a scope freezes.
+
+A paused command counts only what stays in RAM. The swap it holds counts as
+available memory for admission and protection alike, and leaves the work
+slice's working set, since those pages wait for its resume.
+
+Shoal needs no knowledge of which commands can pause. A command that exits
+with a failure after a pause runs again, as a stopped command does, and counts
+toward its three stops. A stop already assumes that every `shoal run` command
+runs again safely, and a pause never loses more than a stop. A frozen run may
+wake with its wall-clock guards expired, which is such a failure.
+
+CI jobs never pause: the forge gives up on a job that stops reporting.
 
 ## Upstream limits
 
@@ -373,9 +398,9 @@ change those tools invisibly, miss calls by full path or from scripts, and
 need matching per language. Named commands are explicit and keep a stable
 estimate per name.
 
-Protection stops commands rather than freezing them. Pushing a frozen build's
-memory to swap frees memory only where swap has room, and a frozen run wakes
-with its wall-clock guards expired.
+Protection stops commands rather than pausing them. Under memory pressure the
+machine needs memory now, and pushing a frozen build's memory to swap writes
+to a disk the thrashing machine already waits on.
 
 ## Restores
 

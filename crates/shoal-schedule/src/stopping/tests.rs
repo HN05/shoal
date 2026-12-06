@@ -38,6 +38,7 @@ fn run(id: &str, space: Option<&str>, seconds: u64) -> RunningRun {
         id: id.into(),
         space: space.map(Into::into),
         running_for: Duration::from_secs(seconds),
+        paused: false,
     }
 }
 
@@ -68,18 +69,31 @@ fn names<'a>(stops: impl Iterator<Item = &'a Stop>) -> Vec<String> {
 }
 
 #[test]
-fn work_of_one_rank_goes_idle_agents_then_commands_then_demos_then_working_agents() {
+fn work_of_one_rank_goes_idle_agents_then_paused_commands_then_commands_demos_and_working_agents() {
     let mut idle = agent("idle", "w");
     idle.idle_since = Some(at(3));
+    let mut paused = run("paused", Some("w"), 30);
+    paused.paused = true;
     let running = Running {
-        runs: vec![run("test", Some("w"), 300), run("build", Some("w"), 60)],
+        runs: vec![
+            run("test", Some("w"), 300),
+            paused,
+            run("build", Some("w"), 60),
+        ],
         demos: vec![demo("web", "w")],
         agents: vec![agent("working", "v"), idle],
         ..Running::default()
     };
     assert_eq!(
         order(&running, &["w", "v"]),
-        ["idle", "run build", "run test", "demo web", "working"]
+        [
+            "idle",
+            "run paused",
+            "run build",
+            "run test",
+            "demo web",
+            "working"
+        ]
     );
 }
 

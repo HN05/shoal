@@ -3,7 +3,9 @@
 //! it waits for, and holds its admission while it runs, reporting what it
 //! holds and, as it ends, what it used, until the daemon says it recorded
 //! that. Protection's stop ends the run, which runs again once it fits, up
-//! to [`STOPS`] times.
+//! to [`STOPS`] times. Higher-ranked work may pause the run instead, which
+//! its scope's watch carries out, and a run that fails after a pause counts
+//! as stopped.
 use std::{
     sync::{
         Arc, Mutex,
@@ -56,8 +58,14 @@ pub(super) struct Admission(Arc<Shared>);
 struct Shared {
     /// What the command holds now, in bytes.
     using: watch::Sender<u64>,
+    /// What the paused command holds in swap, which `using` leaves out.
+    swapped: watch::Sender<u64>,
     /// Why protection stopped the command, once it did.
     stopped: watch::Sender<Option<String>>,
+    /// Why higher-ranked work paused the command, while it is paused.
+    paused: watch::Sender<Option<String>>,
+    /// Higher-ranked work paused the command at some point of its run.
+    was_paused: AtomicBool,
     /// Takes the run's end to the daemon.
     ended: Mutex<Option<oneshot::Sender<RunReport>>>,
     /// Holds the admission until the run's end reached the daemon.
@@ -113,11 +121,15 @@ impl Admission {
             signal = interrupted() => bail!("{signal} while {} waited for memory", run.key),
         }
         let (using, using_now) = watch::channel(0);
+        let (swapped, swapped_now) = watch::channel(0);
         let (stopped, _) = watch::channel(None);
         let (ended, end) = oneshot::channel();
         let shared = Arc::new(Shared {
             using,
+            swapped,
             stopped,
+            paused: watch::channel(None).0,
+            was_paused: AtomicBool::new(false),
             ended: Mutex::new(Some(ended)),
             holder: Mutex::new(None),
             execution: watch::channel(None).0,
@@ -130,7 +142,12 @@ impl Admission {
             shared: Arc::downgrade(&shared),
         };
         let registered = shared.execution.subscribe();
-        let holder = tokio::spawn(holding.hold(link, (using_now, registered), end));
+        let reads = Reads {
+            using: using_now,
+            swapped: swapped_now,
+            registered,
+        };
+        let holder = tokio::spawn(holding.hold(link, reads, end));
         *shared.holder.lock().unwrap() = Some(holder);
         Ok(Self(shared))
     }
@@ -153,6 +170,20 @@ impl Admission {
     /// Why protection stopped the command, if it did.
     pub(super) fn stopped(&self) -> Option<String> {
         self.0.stopped.borrow().clone()
+    }
+
+    /// What the run's scope reads to pause and resume the command.
+    pub(super) fn pausing(&self) -> Pausing {
+        Pausing {
+            paused: self.0.paused.subscribe(),
+            swapped: self.0.swapped.clone(),
+            stopped: self.0.stopped.clone(),
+        }
+    }
+
+    /// Whether higher-ranked work paused the command during its run.
+    pub(super) fn was_paused(&self) -> bool {
+        self.0.was_paused.load(Ordering::Relaxed)
     }
 
     /// The daemon answered the run's end: it verified that no process of
@@ -178,6 +209,52 @@ impl Admission {
             let _ = holder.await;
         }
     }
+}
+
+/// Why a run that ended with `code` counts as stopped, if it does:
+/// protection `stopped` it, or it failed after it `was_paused`, as a command
+/// whose clocks ran on while it was frozen may.
+pub(super) fn stop_reason(stopped: Option<String>, was_paused: bool, code: i32) -> Option<String> {
+    let failed_after_pause = code != 0 && was_paused;
+    stopped.or_else(|| failed_after_pause.then(|| "a failure after a pause".into()))
+}
+
+/// What a run's scope reads to pause its command for higher-ranked work and
+/// resume it.
+pub(super) struct Pausing {
+    paused: watch::Receiver<Option<String>>,
+    swapped: watch::Sender<u64>,
+    stopped: watch::Sender<Option<String>>,
+}
+
+impl Pausing {
+    /// Resolves with the reason once the command is to pause, or with none
+    /// once it is to resume; never once the run's admission is gone.
+    pub(super) async fn changed(&mut self) -> Option<String> {
+        match self.paused.changed().await {
+            Ok(()) => self.paused.borrow_and_update().clone(),
+            Err(_) => std::future::pending().await,
+        }
+    }
+
+    /// Stop the command for `reason` where it cannot pause, as protection
+    /// stops it.
+    pub(super) fn stop_instead(&self, reason: String) {
+        self.stopped.send_replace(Some(reason));
+    }
+
+    /// Report that the paused command holds `bytes` in swap.
+    pub(super) fn swapped(&self, bytes: u64) {
+        self.swapped.send_replace(bytes);
+    }
+}
+
+/// What a run's holder reports to the daemon as it changes: what the run
+/// holds and swapped out, and the execution it registered.
+struct Reads {
+    using: watch::Receiver<u64>,
+    swapped: watch::Receiver<u64>,
+    registered: watch::Receiver<Option<ExecutionId>>,
 }
 
 /// Resolves with the signal's name once the user interrupts the wrapper or
@@ -216,7 +293,11 @@ async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Resu
                     eprintln!("shoal: {key} waits for {held}");
                 }
             }
-            AdmissionFrame::Waiting { held: None, .. } | AdmissionFrame::Recorded => {}
+            // Only an admitted run pauses.
+            AdmissionFrame::Waiting { held: None, .. }
+            | AdmissionFrame::Recorded
+            | AdmissionFrame::Pause { .. }
+            | AdmissionFrame::Resume => {}
             AdmissionFrame::Stop { reason } => bail!("{reason}"),
         }
     }
@@ -268,14 +349,15 @@ struct Holding {
 }
 
 impl Holding {
-    /// Hold the run's admission on `link`: relay protection's stop, report
-    /// what the run holds, from `using`, while it changes, and its end once
-    /// `end` gives it. A link the daemon dropped, as a restart does, is
-    /// asked for again as the running command's.
+    /// Hold the run's admission on `link`: relay protection's stop and
+    /// higher-ranked work's pauses, report what the run holds, from
+    /// `reads`, while it changes, and its end once `end` gives it. A link
+    /// the daemon dropped, as a restart does, is asked for again as the
+    /// running command's.
     async fn hold(
         self,
         mut link: CommandAdmission,
-        (mut using, mut registered): (watch::Receiver<u64>, watch::Receiver<Option<ExecutionId>>),
+        mut reads: Reads,
         mut end: oneshot::Receiver<RunReport>,
     ) {
         let mut tick = tokio::time::interval(USING_INTERVAL);
@@ -289,6 +371,8 @@ impl Holding {
                 }
                 frame = link.frame() => match frame {
                     Ok(AdmissionFrame::Stop { reason }) => self.stop(reason),
+                    Ok(AdmissionFrame::Pause { reason }) => self.pause(Some(reason)),
+                    Ok(AdmissionFrame::Resume) => self.pause(None),
                     Ok(_) => {}
                     Err(_) => match self.again(&mut end).await {
                         Again::Held(again) => link = again,
@@ -300,13 +384,15 @@ impl Holding {
                     },
                 },
                 _ = tick.tick() => {
-                    if using.has_changed().unwrap_or(false) {
-                        let memory = *using.borrow_and_update();
-                        let _ = link.report(RunReport::Using { memory }).await;
+                    let changed = |read: &watch::Receiver<u64>| read.has_changed().unwrap_or(false);
+                    if changed(&reads.using) || changed(&reads.swapped) {
+                        let memory = *reads.using.borrow_and_update();
+                        let swapped = *reads.swapped.borrow_and_update();
+                        let _ = link.report(RunReport::Using { memory, swapped }).await;
                     }
                 }
-                Ok(()) = registered.changed() => {
-                    let execution = registered.borrow_and_update().clone();
+                Ok(()) = reads.registered.changed() => {
+                    let execution = reads.registered.borrow_and_update().clone();
                     if let Some(execution) = execution {
                         let _ = link.report(RunReport::Registered { execution }).await;
                     }
@@ -315,11 +401,32 @@ impl Holding {
         }
     }
 
-    /// Tell the run that protection stopped it for `reason`.
+    /// Tell the run that protection stopped it for `reason`. A paused
+    /// command thaws first, so it can take the stop's signal.
     fn stop(&self, reason: String) {
         if let Some(shared) = self.shared.upgrade() {
+            shared.paused.send_replace(None);
             shared.stopped.send_replace(Some(reason));
         }
+    }
+
+    /// Tell the run that higher-ranked work paused it for `reason`, or
+    /// resumes it without one, and the user too.
+    fn pause(&self, reason: Option<String>) {
+        let Some(shared) = self.shared.upgrade() else {
+            return;
+        };
+        match &reason {
+            Some(reason) => {
+                shared.was_paused.store(true, Ordering::Relaxed);
+                eprintln!(
+                    "shoal: {} paused for {reason}; resumes once it fits",
+                    self.key
+                );
+            }
+            None => eprintln!("shoal: {} resumed", self.key),
+        }
+        shared.paused.send_replace(reason);
     }
 
     /// The admission of the running command again, from a daemon that lost

@@ -1,4 +1,5 @@
 use super::*;
+use crate::queue::target::Giving;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_schedule::{priority::Priority, rank::Tier};
 
@@ -632,6 +633,14 @@ fn ranked(mut entry: Waiting, priority: Priority, tier: Tier) -> Waiting {
     entry
 }
 
+/// The work of the givers `pass` displaced.
+fn displaced(pass: &Admission) -> Vec<Giving> {
+    pass.displaced
+        .iter()
+        .map(|giver| giver.work.clone())
+        .collect()
+}
+
 fn command_giver(id: &str, band: Band, cost: u64) -> Giver {
     Giver {
         work: Giving::Run(id.into()),
@@ -663,7 +672,7 @@ fn higher_ranked_work_takes_the_memory_of_lower_ranked_running_work() {
     ];
     let pass = super::admit(&[], &queue, &limits, false);
     assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
-    assert_eq!(pass.displaced, [Giving::Run("build".into())]);
+    assert_eq!(displaced(&pass), [Giving::Run("build".into())]);
     // The job waits for the memory the command gives back, which the
     // lower-ranked command may not take meanwhile.
     let memory = |needed| HeldBy::Memory { needed, left: GIB };
@@ -707,7 +716,7 @@ fn a_seed_build_takes_memory_from_every_band() {
     let mut seed = command("seed", 4 * GIB);
     seed.band = Band::First;
     let pass = super::admit(&[], &[seed], &limits, false);
-    assert_eq!(pass.displaced, [Giving::Run("build".into())]);
+    assert_eq!(displaced(&pass), [Giving::Run("build".into())]);
 }
 
 #[test]

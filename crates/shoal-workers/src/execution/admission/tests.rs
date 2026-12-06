@@ -63,3 +63,15 @@ async fn a_run_s_end_the_daemon_did_not_acknowledge_is_sent_again() -> Result<()
     bounded(wrapper).await??;
     Ok(())
 }
+
+#[test]
+fn a_run_that_fails_after_a_pause_counts_as_stopped() {
+    assert_eq!(stop_reason(None, false, 1), None);
+    assert_eq!(stop_reason(None, true, 0), None, "it succeeded");
+    let failed = stop_reason(None, true, 1).unwrap();
+    assert!(failed.contains("pause"), "{failed}");
+    assert_eq!(
+        stop_reason(Some("memory".into()), true, 1).as_deref(),
+        Some("memory")
+    );
+}

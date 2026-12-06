@@ -1,0 +1,82 @@
+use super::*;
+use std::sync::{Arc, Mutex};
+
+const GIB: u64 = 1 << 30;
+
+/// An admitted command of `expected` bytes, holding `using` bytes, whose
+/// pauses and resumes `pausings` records.
+fn admitted_command(
+    queue: &AgentQueue,
+    expected: u64,
+    using: u64,
+) -> (OneShotAdmission<'_>, Arc<Mutex<Vec<Pausing>>>) {
+    let measured = Measured {
+        kind: MeasuredKind::Command("test".into()),
+        expected,
+    };
+    let serving = Serving {
+        space: "space".into(),
+        queued_after: 0,
+    };
+    let repository: RepositoryId = "repo".into();
+    let admission = queue.request_measured(&repository, Some(serving), measured, false, |_| {});
+    let pausings = Arc::new(Mutex::new(Vec::new()));
+    let recorded = pausings.clone();
+    admission.pauses_with(move |pausing| recorded.lock().unwrap().push(pausing));
+    admission.admit_now();
+    admission.using(using, 0);
+    (admission, pausings)
+}
+
+#[test]
+fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
+    let queue = AgentQueue::default();
+    let (admission, pausings) = admitted_command(&queue, 8 * GIB, 6 * GIB);
+    let id = admission.id();
+    assert!(queue.waiting_oneshots().is_empty());
+
+    assert!(queue.pause_measured(&id, "higher-ranked work"));
+    assert!(!queue.pause_measured(&id, "higher-ranked work"), "once");
+    admission.using(GIB, 5 * GIB);
+    let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
+    assert_eq!(waiting.id, id);
+    let OneShotWork::Measured(measured) = waiting.work else {
+        panic!("a command waits as one");
+    };
+    assert_eq!(measured.expected, 7 * GIB);
+    // While paused it reserves nothing beyond what stays in RAM.
+    let [admitted] = queue.admitted_oneshots().try_into().ok().unwrap();
+    assert_eq!(
+        admitted.work,
+        OneShotWork::Measured(Measured {
+            expected: GIB,
+            ..measured
+        })
+    );
+    assert_eq!(queue.paused_swap(), 5 * GIB);
+
+    assert_eq!(queue.admit_oneshot(&id), Some(true));
+    assert_eq!(
+        *pausings.lock().unwrap(),
+        [Pausing::Pause("higher-ranked work".into()), Pausing::Resume]
+    );
+    assert!(queue.waiting_oneshots().is_empty());
+    assert_eq!(queue.paused_swap(), 0);
+}
+
+#[test]
+fn a_run_that_cannot_pause_is_not_paused() {
+    let queue = AgentQueue::default();
+    let measured = Measured {
+        kind: MeasuredKind::Command("test".into()),
+        expected: GIB,
+    };
+    let repository: RepositoryId = "repo".into();
+    let admission = queue.request_measured(&repository, None, measured, false, |_| {});
+    assert!(
+        !queue.pause_measured(&admission.id(), "waiting"),
+        "not admitted"
+    );
+    admission.admit_now();
+    assert!(!queue.pause_measured(&admission.id(), "no pause"));
+}
