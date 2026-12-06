@@ -73,8 +73,6 @@ states!(
         /// The reviewer exited without submitting its review.
         NotSubmitted => "not-submitted",
         TimedOut => "timed-out",
-        /// The repository's false positives file cannot be read.
-        InvalidFalsePositives => "invalid-false-positives",
     }
 );
 
@@ -90,9 +88,6 @@ impl FailureReason {
             Self::InvalidOutput => "the output did not match its schema",
             Self::NotSubmitted => "the reviewer exited without submitting its review",
             Self::TimedOut => "the reviewer ran longer than 30 minutes and was stopped",
-            Self::InvalidFalsePositives => {
-                "the repository's .shoal/false-positives.toml is invalid; fix or delete it, then review again"
-            }
         }
     }
 }

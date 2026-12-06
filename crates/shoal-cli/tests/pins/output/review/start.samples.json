@@ -679,7 +679,7 @@
       "by": "shoal"
     },
     "created_at": 1795900540,
-    "failure": "invalid-false-positives",
+    "failure": "execution-failed",
     "id": 12,
     "state": "finished",
     "target": {

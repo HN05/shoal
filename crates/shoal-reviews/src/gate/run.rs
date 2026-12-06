@@ -511,9 +511,7 @@ fn described(reason: FailureReason) -> String {
                 TIMEOUT.as_secs() / 60
             );
         }
-        FailureReason::ExecutionFailed
-        | FailureReason::InvalidFalsePositives
-        | FailureReason::NotSubmitted => "it exited unsuccessfully",
+        FailureReason::ExecutionFailed | FailureReason::NotSubmitted => "it exited unsuccessfully",
     };
     text.to_owned()
 }

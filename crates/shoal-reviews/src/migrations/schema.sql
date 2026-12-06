@@ -49,7 +49,7 @@ CREATE TABLE "reviews" (
         CHECK(state IN ('queued','running','pending','finished','failed','cancelled')),
     failure TEXT CHECK(failure IN ('usage-limit','quota-exhausted','rate-limit',
         'authentication-failed','execution-failed','invalid-output','timed-out',
-        'invalid-false-positives','not-submitted')),
+        'not-submitted')),
     verdict TEXT CHECK(verdict IN ('approve','comment','request_changes')),
     -- The JSON result of posting a PR review.
     posted TEXT CHECK (json_valid(posted)),

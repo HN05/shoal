@@ -1651,7 +1651,7 @@
       "by": "user"
     },
     "created_at": 1795901140,
-    "failure": "invalid-false-positives",
+    "failure": "execution-failed",
     "id": 22,
     "state": "running",
     "target": {

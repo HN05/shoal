@@ -625,8 +625,7 @@
         "execution-failed",
         "invalid-output",
         "not-submitted",
-        "timed-out",
-        "invalid-false-positives"
+        "timed-out"
       ],
       "type": "string"
     },

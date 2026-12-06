@@ -96,8 +96,7 @@ again after protection, the machine's sleep or a daemon restart.
 
 A failed review records why it failed as one of `usage-limit`,
 `quota-exhausted`, `rate-limit`, `authentication-failed`, `execution-failed`,
-`not-submitted`, `timed-out` or `invalid-false-positives`. It never records the
-reviewer's output.
+`not-submitted` or `timed-out`. It never records the reviewer's output.
 
 ### What the reviewer reads
 
