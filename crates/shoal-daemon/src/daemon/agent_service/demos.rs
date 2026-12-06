@@ -32,6 +32,14 @@ impl Demos for Manager {
         Box::pin(self.demos.execution_ending(self, execution))
     }
 
+    fn fail_demo_start<'a>(
+        &'a self,
+        execution: &'a ExecutionId,
+        error: String,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.demos.fail_start_of(execution, error))
+    }
+
     fn restart_demo_command<'a>(
         &'a self,
         execution: &'a ExecutionId,

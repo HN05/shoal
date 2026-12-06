@@ -132,12 +132,9 @@ pub fn execution_launch(db: &Connection, execution: &ExecutionId) -> Result<Opti
     Ok(demo.map(|demo| demo.launch))
 }
 
-/// The workspace and launch of the demo `execution` runs, while its
-/// command has not started.
-pub(crate) fn unrun_launch(
-    db: &Connection,
-    execution: &ExecutionId,
-) -> Result<Option<(SpaceId, Launch)>> {
+/// The launch of the demo `execution` runs, while its command has not
+/// started.
+pub(crate) fn unrun_launch(db: &Connection, execution: &ExecutionId) -> Result<Option<Launch>> {
     let demo = db
         .query_row(
             &format!("{DEMOS} WHERE demos.execution_id=?1 AND demos.has_run=0"),
@@ -145,7 +142,7 @@ pub(crate) fn unrun_launch(
             recorded,
         )
         .optional()?;
-    Ok(demo.map(|demo| (demo.workspace_id, demo.launch)))
+    Ok(demo.map(|demo| demo.launch))
 }
 
 /// Record `launch` as the demo `execution` runs, in the transaction that

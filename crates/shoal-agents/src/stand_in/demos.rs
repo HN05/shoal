@@ -27,6 +27,14 @@ impl Demos for Recorded {
         Box::pin(async {})
     }
 
+    fn fail_demo_start<'a>(
+        &'a self,
+        execution: &'a ExecutionId,
+        error: String,
+    ) -> BoxFuture<'a, Result<()>> {
+        Absent.fail_demo_start(execution, error)
+    }
+
     fn restart_demo_command<'a>(
         &'a self,
         execution: &'a ExecutionId,

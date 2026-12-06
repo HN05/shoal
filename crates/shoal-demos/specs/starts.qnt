@@ -26,9 +26,11 @@ module starts {
   type Worker = NoWorker | WorkerPlaces | WorkerDone
 
   // The demo's wrapper: spawned in its place, refused its registration,
-  // registered, running its command, waiting to run it again, stopping it
-  // for the daemon's stop, or ended.
-  type Wrapper = NoWrapper | Spawned | Refused | Registered | Runs | BetweenRuns | Stopping | Ended
+  // recorded and waiting for its registration's answer, registered,
+  // running its command, waiting to run it again, stopping it for the
+  // daemon's stop, or ended.
+  type Wrapper =
+    NoWrapper | Spawned | Refused | Registering | Registered | Runs | BetweenRuns | Stopping | Ended
 
   // Who holds the workspace's simulator lease the preset takes.
   type Holder = Free | AgentHolds | DemoHolds(str)
@@ -90,7 +92,8 @@ module starts {
 
   def anyRecorded: bool = LAUNCHES.exists(m => launch(m).recorded)
 
-  def alive(w: Wrapper): bool = w == Registered or w == Runs or w == BetweenRuns or w == Stopping
+  pure def alive(w: Wrapper): bool =
+    w == Registering or w == Registered or w == Runs or w == BetweenRuns or w == Stopping
 
   // `forget_execution`: once the demo's processes are proven stopped, its
   // leases go, then `execution_ending` fails a start whose command never
@@ -227,19 +230,34 @@ module starts {
   }
 
   // `records::record` in the transaction that registers the wrapper's
-  // execution, then `give_demo_its_leases`. A name another demo holds or
-  // another start claims refuses it, and so does its own start once ended.
+  // execution. A name another demo holds or another start claims refuses
+  // it, and so does its own start once ended.
   action register(l: str): bool = all {
     launch(l).wrapper == Spawned,
     val refused = removed or anyRecorded
       or LAUNCHES.exists(m => m != l and launch(m).start == Placing)
       or launch(l).start == Running or launch(l).start == Failed
-    if (refused) all {
-      launches' = launches.set(l, { ...launch(l), wrapper: Refused }),
-      lease' = lease,
+    launches' = launches.set(l,
+      if (refused) { ...launch(l), wrapper: Refused }
+      else { ...launch(l), wrapper: Registering, recorded: true, connected: true }),
+    lease' = lease,
+    unchangedGhosts,
+  }
+
+  // `Executions::give_demo_its_leases` before registration answers: the
+  // agent's lease becomes the demo's; when no lease holds the device any
+  // more, `fail_demo_start` fails the start and the execution is forgotten,
+  // refusing the wrapper.
+  action giveLease(l: str): bool = all {
+    launch(l).wrapper == Registering,
+    launch(l).connected,
+    if (lease == AgentHolds) all {
+      launches' = launches.set(l, { ...launch(l), wrapper: Registered }),
+      lease' = DemoHolds(l),
     } else all {
-      launches' = launches.set(l, { ...launch(l), wrapper: Registered, recorded: true, connected: true }),
-      lease' = if (lease == AgentHolds) DemoHolds(l) else lease,
+      val failed = if (launch(l).start == Placing) Failed else launch(l).start
+      launches' = launches.set(l, { ...forgotten(launch(l)), wrapper: Refused, start: failed }),
+      lease' = lease,
     },
     unchangedGhosts,
   }
@@ -319,6 +337,7 @@ module starts {
       request: if (launch(m).request == Answered) Answered else Idle,
       placeDue: false,
       connected: false,
+      wrapper: if (launch(m).wrapper == Registering) Ended else launch(m).wrapper,
     }),
     lease' = lease,
     removed' = removed,
@@ -431,6 +450,7 @@ module starts {
       workerFails(l),
       workerPlaces(l),
       register(l),
+      giveLease(l),
       runCommand(l),
       commandExits(l),
       deliverStop(l),
@@ -466,7 +486,11 @@ module starts {
   // A request answers that its demo ran only for a demo that did.
   val answeredRan = LAUNCHES.forall(l => launch(l).answer == AnsweredRan implies launch(l).hasRun)
 
+  // A demo runs only while it holds its preset's lease.
+  val runsWithItsLease = not(ranWithoutLease)
+
   val invariants = oneDemo and oneClaim and stoppedStaysStopped and failedStaysUnrun and answeredRan
+    and runsWithItsLease
 
   // A request records its start, and its worker places the demo.
   action placed(l: str): bool = ask(l)
@@ -481,6 +505,7 @@ module starts {
     init
       .then(placed("a"))
       .then(register("a"))
+      .then(giveLease("a"))
       .then(runCommand("a"))
       .then(driverRuns("a"))
       .then(answer("a"))
@@ -495,6 +520,7 @@ module starts {
       .then(replaced("b"))
       .then(reserve("b"))
       .then(register("a"))
+      .then(giveLease("a"))
       // The demo took the lease the request reserved.
       .then(all { assert(lease == DemoHolds("a")), begin("b") })
       .then(all { assert(launch("b").request == Replacing), replaceStops("b", "a") })
@@ -553,8 +579,22 @@ module starts {
     init
       .then(placed("a"))
       .then(register("a"))
+      .then(giveLease("a"))
       .then(runCommand("a"))
       .then(driverRuns("a"))
       .then(answer("a"))
       .expect(launch("a").answer == AnsweredRan and invariants)
+
+  // The agent that leased the simulator ends before the demo's wrapper
+  // registers: the demo is refused instead of running on a device nobody
+  // leases.
+  run aDemoWhoseLeaseEndedIsRefusedTest =
+    init
+      .then(placed("a"))
+      .then(agentEnds)
+      .then(register("a"))
+      .then(giveLease("a"))
+      .then(answer("a"))
+      .expect(launch("a").wrapper == Refused and not(launch("a").recorded)
+        and launch("a").answer == AnsweredFailed and invariants)
 }

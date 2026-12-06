@@ -2,7 +2,7 @@
 //! agent or demo that acquired them.
 use std::collections::HashSet;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
@@ -130,20 +130,25 @@ impl Leases {
 
     /// Give the demo `execution` of `workspace` the lease its preset
     /// acquired for it, as `launch` records, so the lease ends with the demo
-    /// rather than with the agent that started it. A lease that cannot be
-    /// given stays the agent's.
+    /// rather than with the agent that started it. Fails when no lease holds
+    /// the demo's device any more, as when the agent's ended before the demo
+    /// registered. A lease that cannot be given otherwise stays the agent's.
     pub async fn give_demo_its_leases(
         &self,
         execution: &ExecutionId,
         workspace: &SpaceId,
         launch: &Launch,
-    ) {
-        let given = self.give_simulator_to_demo(execution, workspace, launch);
-        if let Err(error) = given.await {
-            log!(
-                "the simulator lease of demo {} stays the agent's: {error:#}",
-                launch.name
-            );
+    ) -> Result<()> {
+        match (self.give_simulator_to_demo(execution, workspace, launch)).await {
+            Ok(true) => Ok(()),
+            Ok(false) => bail!("the demo's simulator lease ended before it registered"),
+            Err(error) => {
+                log!(
+                    "the simulator lease of demo {} stays the agent's: {error:#}",
+                    launch.name
+                );
+                Ok(())
+            }
         }
     }
 

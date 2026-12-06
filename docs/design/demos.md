@@ -103,9 +103,9 @@ one workspace: each start's request, its worker and its demo's wrapper,
 through stops, a removal, the end of the agent that leased the simulator, and
 daemon restarts. Its invariants say that at most one demo of a name is
 recorded and runs its command, that at most one start claims the name, that
-a stopped demo never runs again, and that a failed start never runs its
-demo.
-It assumes that a worker places its wrapper within the hour that a start
+a stopped demo never runs again, that a failed start never runs its demo,
+and that a demo runs only while it holds its preset's simulator lease. It
+assumes that a worker places its wrapper within the hour that a start
 which ran or failed stays.
 
 ## How a demo reaches the user

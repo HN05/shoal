@@ -381,8 +381,8 @@ impl Agents {
 
     /// Register an execution and issue its scope token, recording the demo it
     /// runs, which takes over the lease its preset acquired, and the place it
-    /// runs at with it. The returned receiver fires when the workspace asks
-    /// its commands to stop.
+    /// runs at with it; a demo whose lease ended meanwhile is refused. The
+    /// returned receiver fires when the workspace asks its commands to stop.
     pub async fn begin_execution_placed(
         &self,
         daemon: &dyn Daemon,
@@ -438,12 +438,6 @@ impl Agents {
             unmerge,
             resources,
         } = preparation;
-        if let Some(launch) = &launch {
-            daemon
-                .leases()
-                .give_demo_its_leases(&registered.id, &space_id, launch)
-                .await;
-        }
         // Setup releases its Git gate before the hook; resources remain guarded
         // until pre-setup completes, while merge's gate travels with the plan.
         drop(registration_guard);
@@ -452,6 +446,9 @@ impl Agents {
             resources.release().await?;
         }
         pre_setup?;
+        if let Some(launch) = &launch {
+            (self.give_demo_its_leases(daemon, &registered.id, &space_id, launch)).await?;
+        }
         Ok(StartedExecution {
             plan: ExecutionPlan {
                 id: registered.id,
@@ -471,6 +468,32 @@ impl Agents {
             stop: registered.stop,
             _git_guard: lifetime_guard,
         })
+    }
+
+    /// Give the demo `launch` of the execution `id` in the space `space` the
+    /// leases its preset took. When they ended since, as with the agent that
+    /// took them, its start fails with why, and the execution is forgotten:
+    /// its wrapper runs nothing before its registration answers.
+    async fn give_demo_its_leases(
+        &self,
+        daemon: &dyn Daemon,
+        id: &ExecutionId,
+        space: &SpaceId,
+        launch: &shoal_protocol::demos::Launch,
+    ) -> Result<()> {
+        let Err(error) = daemon
+            .leases()
+            .give_demo_its_leases(id, space, launch)
+            .await
+        else {
+            return Ok(());
+        };
+        daemon
+            .demos()
+            .fail_demo_start(id, format!("{error:#}"))
+            .await?;
+        self.forget_execution(daemon, id).await?;
+        Err(error)
     }
 
     /// Prepare `record` in the space `selector` names and record it there,

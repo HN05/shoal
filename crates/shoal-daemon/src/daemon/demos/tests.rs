@@ -7,7 +7,7 @@ use crate::{
         events::{EventItem, EventKind},
         executions::{ExecutionKind, Save},
         scope::{self, Caller, ScopedExecution},
-        test_support::{manager, repository},
+        test_support::{lease_simulator, manager, repository},
         workspace_files::Attacher,
     },
     demos::Launch,
@@ -15,6 +15,7 @@ use crate::{
     protocol::DemoMethod,
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::acquirers::Acquirer;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -541,6 +542,8 @@ async fn demos_journal_their_first_run_and_their_end() {
     let mut app = launch("app");
     app.preset = Some(crate::demos::Preset::Simulator);
     app.environment = BTreeMap::from([(crate::demos::SIM_UDID.into(), "UDID-1".into())]);
+    let device = ("default", Some("UDID-1"));
+    lease_simulator(&manager, &first.id, device, Acquirer::User).await;
     let started = manager
         .agents
         .begin_execution_running(

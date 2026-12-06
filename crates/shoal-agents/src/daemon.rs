@@ -533,6 +533,14 @@ pub trait Demos: Send + Sync {
     /// waiting on the demo it never ran learns so.
     fn demo_execution_ending<'a>(&'a self, execution: &'a ExecutionId) -> BoxFuture<'a, ()>;
 
+    /// Fail the start of the demo `execution` runs, while its command has
+    /// not run, with `error`.
+    fn fail_demo_start<'a>(
+        &'a self,
+        execution: &'a ExecutionId,
+        error: String,
+    ) -> BoxFuture<'a, Result<()>>;
+
     /// Restart the command of the demo `execution` runs; whether it did.
     fn restart_demo_command<'a>(
         &'a self,
@@ -710,13 +718,14 @@ pub trait Leases: Send + Sync {
     /// one, to free memory, returning whether one stopped.
     fn stop_a_sleepers_running_lease(&self) -> BoxFuture<'_, bool>;
 
-    /// Give the demo of `execution` in the space `id` its leases.
+    /// Give the demo of `execution` in the space `id` its leases; fails
+    /// when the lease its preset took ended before the demo registered.
     fn give_demo_its_leases<'a>(
         &'a self,
         execution: &'a ExecutionId,
         id: &'a SpaceId,
         launch: &'a shoal_protocol::demos::Launch,
-    ) -> BoxFuture<'a, ()>;
+    ) -> BoxFuture<'a, Result<()>>;
 
     fn reserved_ports<'a>(&'a self, id: &'a SpaceId)
     -> BoxFuture<'a, Result<Vec<PortReservation>>>;

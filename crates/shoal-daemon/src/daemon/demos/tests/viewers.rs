@@ -13,7 +13,7 @@ use shoal_demos::{
     viewers::Viewer,
 };
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
-use shoal_protocol::{demos::Running, space_names::SpaceSelector};
+use shoal_protocol::{acquirers::Acquirer, demos::Running, space_names::SpaceSelector};
 use tokio::io::AsyncReadExt as _;
 
 use crate::{
@@ -22,7 +22,7 @@ use crate::{
         Manager,
         executions::ExecutionKind,
         scope::Caller,
-        test_support::{manager, repository},
+        test_support::{lease_simulator, manager, repository},
     },
     env,
     model::{PortRequest, Workspace},
@@ -77,10 +77,14 @@ async fn workspace(manager: &Manager, root: &std::path::Path) -> Workspace {
         .register(checkout.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    manager
+    let workspace = manager
         .create_workspace(&repo.id, "tried".into(), None, None, None)
         .await
-        .unwrap()
+        .unwrap();
+    // The device its simulator demos run on, which registration requires.
+    let device = ("default", Some("UDID-1"));
+    lease_simulator(manager, &workspace.id, device, Acquirer::User).await;
+    workspace
 }
 
 /// Reserve the demo's port at one nothing listens on.

@@ -18,7 +18,7 @@ use shoal_daemon_base::allocation::Allocation;
 use shoal_daemon_base::callers::{Caller, Requester as _};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::demos::{Running, Start as Asked, Unplaced};
+use shoal_protocol::demos::{Launch, Running, Start as Asked, Unplaced};
 use shoal_protocol::model::Space;
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::space_names::SpaceSelector;
@@ -137,11 +137,7 @@ impl Demos {
     /// Fail the start of the demo `execution` runs, while its command has
     /// not run.
     async fn fail_unrun(&self, daemon: &dyn Daemon, execution: &ExecutionId) -> Result<()> {
-        let id = execution.to_owned();
-        let unrun = (self.store)
-            .read(move |db| crate::records::unrun_launch(db, &id))
-            .await?;
-        let Some((_, launch)) = unrun else {
+        let Some(launch) = self.unrun_launch(execution).await? else {
             return Ok(());
         };
         let screen = daemon
@@ -151,6 +147,25 @@ impl Demos {
             .unwrap_or_default();
         let error = Failure::NotStarted.message(&launch.name, &screen);
         self.fail(&launch.id, Step::Placing, error).await
+    }
+
+    /// Fail the start of the demo `execution` runs, while its command has
+    /// not run, with `error`.
+    pub async fn fail_start_of(&self, execution: &ExecutionId, error: String) -> Result<()> {
+        let Some(launch) = self.unrun_launch(execution).await? else {
+            return Ok(());
+        };
+        let error = format!("demo {} did not start: {error}", launch.name);
+        self.fail(&launch.id, Step::Placing, error).await
+    }
+
+    /// The launch of the demo `execution` runs, while its command has not
+    /// run.
+    async fn unrun_launch(&self, execution: &ExecutionId) -> Result<Option<Launch>> {
+        let id = execution.to_owned();
+        (self.store)
+            .read(move |db| crate::records::unrun_launch(db, &id))
+            .await
     }
 
     /// Stop the running demo of `name` other than `launch`'s, and wait until

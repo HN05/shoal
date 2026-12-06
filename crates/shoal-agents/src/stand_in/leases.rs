@@ -31,7 +31,7 @@ impl Leases for Recorded {
         execution: &'a ExecutionId,
         id: &'a SpaceId,
         launch: &'a shoal_protocol::demos::Launch,
-    ) -> BoxFuture<'a, ()> {
+    ) -> BoxFuture<'a, Result<()>> {
         Absent.give_demo_its_leases(execution, id, launch)
     }
 

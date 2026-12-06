@@ -9,7 +9,7 @@ use crate::daemon::{
     Manager,
     allocation::Allocation,
     scope::Caller,
-    test_support::{agent_process, configure, manager, repository},
+    test_support::{self, agent_process, configure, manager, repository},
 };
 use crate::{
     model::Workspace,
@@ -192,22 +192,8 @@ impl Fixture {
     /// Record a leased simulator named `name` on the device `udid`, which
     /// releasing it would read with simctl.
     async fn lease_device(&self, name: &str, udid: Option<&str>, acquirer: Acquirer) {
-        let sim = shoal_protocol::sim::Simulator {
-            id: name.into(),
-            udid: udid.map(Into::into),
-            device: "phone".into(),
-            runtime: "ios".into(),
-            workspace_id: Some(self.workspace.id.clone()),
-            last_workspace_id: None,
-            lease_name: Some(name.into()),
-            reason: None,
-            state: shoal_protocol::sim::SimulatorState::Leased,
-            last_used: crate::time::UnixTime::now(),
-            error: None,
-            installed_apps: None,
-            acquirer,
-        };
-        self.manager.leases.record_simulator(&sim).await.unwrap();
+        let workspace = &self.workspace.id;
+        test_support::lease_simulator(&self.manager, workspace, (name, udid), acquirer).await;
     }
 
     /// The names of the workspace's simulator leases.
@@ -340,6 +326,26 @@ impl Fixture {
         udid: &str,
         caller: &Caller,
     ) -> (ExecutionId, Caller) {
+        let started = self.begin_simulator_demo(name, udid, caller).await;
+        let started = started.unwrap();
+        let demo = (self
+            .manager
+            .coordination
+            .caller(&*self.manager, &started.plan.scope_token))
+        .await
+        .unwrap()
+        .unwrap();
+        (started.plan.id, demo)
+    }
+
+    /// Register the wrapper of the simulator demo `name` on the device
+    /// `udid`, as `caller` starts it.
+    async fn begin_simulator_demo(
+        &self,
+        name: &str,
+        udid: &str,
+        caller: &Caller,
+    ) -> anyhow::Result<crate::daemon::executions::StartedExecution> {
         use crate::sessions::{HostName, Origin};
         use shoal_protocol::demos::{Launch, Preset, SIM_UDID};
         let launch = Launch {
@@ -361,15 +367,7 @@ impl Fixture {
             caller,
             Some(launch),
         );
-        let started = started.await.unwrap();
-        let demo = (self
-            .manager
-            .coordination
-            .caller(&*self.manager, &started.plan.scope_token))
-        .await
-        .unwrap()
-        .unwrap();
-        (started.plan.id, demo)
+        started.await
     }
 
     /// Who acquired each of the workspace's simulator leases, by name.
@@ -414,12 +412,40 @@ async fn a_simulator_demo_keeps_the_lease_its_agent_took_past_the_agent() {
     );
 }
 
+/// A simulator demo whose agent's lease ended before its wrapper registers
+/// is refused and forgotten, so it never runs on a device nobody leases.
+#[tokio::test]
+async fn a_simulator_demo_whose_lease_ended_before_it_registered_is_refused() {
+    let fixture = Fixture::new(POOL).await;
+    let (agent, _) = fixture.agent().await;
+    fixture
+        .lease_device("default", Some("DEMO"), fixture.its_agent())
+        .await;
+    fixture
+        .manager
+        .agents
+        .end_test_execution(&*fixture.manager, agent)
+        .await;
+
+    let begun = fixture.begin_simulator_demo("app", "DEMO", Caller::root());
+    let Err(error) = begun.await else {
+        panic!("the demo registered");
+    };
+    let error = error.to_string();
+    assert!(error.contains("lease ended"), "{error}");
+    let demos = fixture.manager.demos.list(&*fixture.manager, None);
+    assert!(demos.await.unwrap().is_empty());
+}
+
 /// What a demo's command acquires is the demo's, not the agent's that
 /// started it.
 #[tokio::test]
 async fn a_demos_command_acquires_for_the_demo() {
     let fixture = Fixture::new(POOL).await;
     let (_, caller) = fixture.agent().await;
+    fixture
+        .lease_device("default", Some("DEMO"), fixture.its_agent())
+        .await;
     let (demo, demo_caller) = fixture.simulator_demo("app", "DEMO", &caller).await;
 
     fixture.acquire("demo", &demo_caller).await;

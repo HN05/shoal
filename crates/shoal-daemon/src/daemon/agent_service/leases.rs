@@ -33,7 +33,7 @@ impl Leases for Manager {
         execution: &'a ExecutionId,
         id: &'a SpaceId,
         launch: &'a shoal_protocol::demos::Launch,
-    ) -> BoxFuture<'a, ()> {
+    ) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.leases.give_demo_its_leases(execution, id, launch))
     }
 

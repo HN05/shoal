@@ -207,6 +207,10 @@ A demo outlives the agent that starts it. A simulator demo therefore takes
 over the lease an agent acquired for it. What a demo's command acquires
 belongs to the demo. Both end with the demo.
 
+The demo takes the lease over as its wrapper registers. A lease that ended
+before then, as with the agent that took it, leaves the demo nothing to run
+on, so registration refuses the demo and fails its start.
+
 ## Leases of asleep agents
 
 An asleep agent's simulator or containers keep running and cost the machine.

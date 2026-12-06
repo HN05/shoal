@@ -862,39 +862,45 @@ impl Leases {
     /// Give the demo `execution` the simulator lease of the device it runs
     /// on, as `launch` names it, when an agent acquired it for the demo, so
     /// the lease ends with the demo rather than with the agent. The user's
-    /// lease stays the user's, and another demo's that demo's.
+    /// lease stays the user's, and another demo's that demo's. Returns
+    /// whether a lease of `workspace` holds the device then: one the agent
+    /// took ends with the agent, which may end before the demo registers.
     pub async fn give_simulator_to_demo(
         &self,
         execution: &ExecutionId,
         workspace: &SpaceId,
         launch: &Launch,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         if launch.preset != Some(Preset::Simulator) {
-            return Ok(());
+            return Ok(true);
         }
         let Some(udid) = launch.environment.get(SIM_UDID) else {
-            return Ok(());
+            return Ok(true);
         };
         let _guard = self.gates.lock_simulators().await;
         let leased = self.list_simulators(Some(workspace)).await?.into_iter();
-        let agents = leased.filter(|sim| {
-            sim.workspace_id.as_ref() == Some(workspace)
-                && sim.udid.as_ref() == Some(udid)
-                && matches!(sim.acquirer, Acquirer::Agent { .. })
+        let device = leased.filter(|sim| {
+            sim.workspace_id.as_ref() == Some(workspace) && sim.udid.as_ref() == Some(udid)
         });
-        for sim in agents {
+        let mut held = false;
+        for sim in device {
             let Some(name) = sim.lease_name.clone() else {
                 continue;
             };
+            if !matches!(sim.acquirer, Acquirer::Agent { .. }) {
+                held = true;
+                continue;
+            }
             let execution_id = execution.to_owned();
             let demo = move |held: &Acquirer| match held {
                 Acquirer::Agent { .. } => Acquirer::Demo { execution_id },
                 held => held.clone(),
             };
-            // A lease released since it was read ends with nobody's demo.
-            (self.record_holder(&sim, (workspace, &name), &records::HELD, demo)).await?;
+            // A lease released since it was read holds nothing.
+            let given = self.record_holder(&sim, (workspace, &name), &records::HELD, demo);
+            held |= given.await?.is_some();
         }
-        Ok(())
+        Ok(held)
     }
 
     /// Make the simulator lease `name` of `workspace` the user's.

@@ -21,6 +21,33 @@ mod chats;
 )]
 pub mod overload;
 
+/// Record the simulator lease `name` of `workspace` on the device `udid`,
+/// which `acquirer` acquired, as a simulator demo's preset leases it.
+/// Releasing one with a device reads it with simctl.
+pub(crate) async fn lease_simulator(
+    manager: &Manager,
+    workspace: &SpaceId,
+    (name, udid): (&str, Option<&str>),
+    acquirer: shoal_protocol::acquirers::Acquirer,
+) {
+    let sim = shoal_protocol::sim::Simulator {
+        id: name.into(),
+        udid: udid.map(Into::into),
+        device: "phone".into(),
+        runtime: "ios".into(),
+        workspace_id: Some(workspace.clone()),
+        last_workspace_id: None,
+        lease_name: Some(name.into()),
+        reason: None,
+        state: shoal_protocol::sim::SimulatorState::Leased,
+        last_used: crate::time::UnixTime::now(),
+        error: None,
+        installed_apps: None,
+        acquirer,
+    };
+    manager.leases.record_simulator(&sim).await.unwrap();
+}
+
 /// Import the package `bytes` as `shoal restore --from` asks the daemon to,
 /// into `repository` or the one with its origin.
 pub async fn import_file(
