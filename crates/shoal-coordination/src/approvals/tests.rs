@@ -895,6 +895,23 @@ fn the_gate_never_denies_a_request_the_user_approved_meanwhile() -> Result<()> {
 }
 
 #[test]
+fn the_gate_never_takes_a_request_whose_push_started() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let db = shoal_store::test_support::write(&mut db)?;
+    owners(&db)?;
+    let request = pending_port(&db, "web")?;
+    // The user approved it before its announcement handed it on.
+    let pushing = ApprovalRequest {
+        operation: Some("push".into()),
+        ..request.clone()
+    };
+    save(&db, &pushing)?;
+    assert!(!gated::give_gate(&db, &request.key)?);
+    assert_eq!(by_key(&db, &request.key)?.unwrap().gate, None);
+    Ok(())
+}
+
+#[test]
 fn a_restart_gives_the_gate_back_a_request_whose_push_it_forgot() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = shoal_store::test_support::write(&mut db)?;

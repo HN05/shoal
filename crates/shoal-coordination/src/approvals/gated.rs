@@ -12,12 +12,17 @@ use super::{
 };
 
 /// Hand the pending, unrouted request stored under `key` to the gate; false
-/// when it is no longer one to hand over.
+/// when it is no longer one to hand over, as when an approval that came
+/// before its announcement started its push.
 pub fn give_gate(tx: &Write<'_>, key: &str) -> Result<bool> {
     let Some(mut request) = by_key(tx, key)? else {
         return Ok(false);
     };
-    if request.status != DecisionStatus::Pending || request.routed || request.gate.is_some() {
+    if request.status != DecisionStatus::Pending
+        || request.routed
+        || request.gate.is_some()
+        || request.operation.is_some()
+    {
         return Ok(request.gate == Some(GateStep::Deciding));
     }
     request.gate = Some(GateStep::Deciding);

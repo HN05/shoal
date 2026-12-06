@@ -311,7 +311,7 @@ module approvals {
     val r = s.requests.get(k)
     val rest = { ...s, announcing: s.announcing.exclude(Set(k)) }
     if (r.status != Pending or r.gate == Deciding or r.routed) rest
-    else if (r.gate == NoGate and s.gated) change(rest, k, { ...r, gate: Deciding })
+    else if (r.gate == NoGate and r.operation == -1 and s.gated) change(rest, k, { ...r, gate: Deciding })
     else change(rest, k, { ...r, routed: true, decider: nearest(s) })
   }
 
@@ -648,6 +648,16 @@ module approvals {
       .then(pushLands(1))
       .then(pushReports(1))
       .expect(st.requests.get(0).status == Approved and st.remote == 0 and invariants)
+
+  // The user approves a push before its announcement, which then leaves the
+  // request whose push runs off the gate.
+  run aLateAnnouncementLeavesAPushOffTheGateTest =
+    initWith(Push, true, false, false)
+      .then(agentAsks)
+      .then(userDecides(0, true))
+      .then(operationRecorded(0))
+      .then(announce(0))
+      .expect(st.requests.get(0).gate == NoGate and not(withGate(st, 0)) and invariants)
 
   // A crash loses a running push, whose request the user approves again.
   // The lost push's failure then leaves the new push alone, which still
