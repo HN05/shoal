@@ -18,13 +18,13 @@ use crate::turns::Turn;
 
 impl Agents {
     /// The running work that gives its memory back, in stop order, each
-    /// with what it holds and has yet to use, at `now`. A warming agent's
-    /// sleep also releases the `reserved` bytes its start counts at.
+    /// with what it holds and has yet to use, at `now`, where an agent's
+    /// start counts at `agent`.
     pub async fn memory_givers(
         &self,
         daemon: &dyn Daemon,
         now: UnixTime,
-        reserved: u64,
+        agent: u64,
     ) -> Result<Vec<Giver>> {
         // An agent with work in flight outside its process group counts as
         // working, as its sleep would find it.
@@ -62,7 +62,7 @@ impl Agents {
                     match idle {
                         Some(idle) => {
                             let sleeper = (&order, stop, idle);
-                            self.sleeper(daemon, sleeper, now, reserved).await?
+                            self.sleeper(daemon, sleeper, now, agent).await?
                         }
                         None => None,
                     }
@@ -77,45 +77,30 @@ impl Agents {
     }
 
     /// What the idle `candidate`, which `stop` of `order` stops, gives
-    /// back by sleeping for higher-ranked work at `now`, if it may: a heavy
-    /// agent idle past the time its hooks take to settle, that the user is
-    /// not engaged with, that no running agent works below and whose
-    /// memory was sampled. A warming one also releases the `reserved`
-    /// bytes its start counts at.
+    /// back by sleeping for higher-ranked work at `now`, as [`sleep_gives`]
+    /// decides from what this reads, an agent's start counting at `agent`.
     async fn sleeper(
         &self,
         daemon: &dyn Daemon,
         (order, stop, candidate): (&StopOrder, &Stop, &Candidate),
         now: UnixTime,
-        reserved: u64,
+        agent: u64,
     ) -> Result<Option<(Giving, u64)>> {
-        let settling = candidate.turn.since + FLOOR > now;
-        let below = order.with_agents_below(stop).len() > 1;
-        // The space's usage counts every agent in it, of which the sleep
-        // frees one.
-        let beside = self.agents_running_in(&candidate.workspace_id).await > 1;
-        if candidate.light || settling || below || beside {
-            return Ok(None);
-        }
-        if self.engaged(&candidate.workspace_id).await? {
-            return Ok(None);
-        }
-        let Some(usage) = daemon.spaces().workspace_usage(&candidate.workspace_id) else {
-            return Ok(None);
+        let space = &candidate.workspace_id;
+        let facts = SleepFacts {
+            light: candidate.light,
+            settling: candidate.turn.since + FLOOR > now,
+            below: order.with_agents_below(stop).len() > 1,
+            beside: self.agents_running_in(space).await > 1,
+            engaged: self.engaged(space).await?,
+            holds_slot: !daemon.spaces().space_by_id(space).await?.done(),
+            warming: (self.agent_age(&candidate.execution).await)
+                .is_some_and(|age| age < crate::capacity::WARM_UP),
+            freed: (daemon.spaces().workspace_usage(space))
+                .map(|usage| usage.freed_by_sleep_bytes()),
         };
-        // Only an agent that holds a slot counts at its start while it
-        // warms up; a done space's holds none.
-        let holds_slot = !daemon
-            .spaces()
-            .space_by_id(&candidate.workspace_id)
-            .await?
-            .done();
-        let warming = holds_slot
-            && (self.agent_age(&candidate.execution).await)
-                .is_some_and(|age| age < crate::capacity::WARM_UP);
-        let released = if warming { reserved } else { 0 };
         let giving = Giving::Agent(candidate.execution.clone());
-        Ok(Some((giving, usage.freed_by_sleep_bytes() + released)))
+        Ok(sleep_gives(&facts, agent).map(|cost| (giving, cost)))
     }
 
     /// How many agents run in `space`.
@@ -135,6 +120,48 @@ impl Agents {
             .with_agents(|agents| agents.get(execution).map(|agent| agent.running_for()))
             .await
     }
+}
+
+/// What decides whether an idle agent's sleep gives memory back, and how
+/// much.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct SleepFacts {
+    /// It is light, freeing too little to count.
+    pub(crate) light: bool,
+    /// Its hooks have yet to settle since its turn ended.
+    pub(crate) settling: bool,
+    /// An agent runs below it, which keeps it running.
+    pub(crate) below: bool,
+    /// Another agent runs in its space, whose usage counts both.
+    pub(crate) beside: bool,
+    /// The user is engaged with it.
+    pub(crate) engaged: bool,
+    /// Its space holds a slot, as a done one does not.
+    pub(crate) holds_slot: bool,
+    /// It started within the warm-up.
+    pub(crate) warming: bool,
+    /// What its space's usage says its sleep frees; none without a sample.
+    pub(crate) freed: Option<u64>,
+}
+
+/// What an idle agent's sleep gives back, if it may sleep for higher-ranked
+/// work, where an agent's start counts at `agent`. A space's usage counts
+/// processes nothing ties to the agent, such as a server a hook started,
+/// which its sleep leaves running, so it counts at most what admission
+/// counts an agent at. A warming agent that holds a slot also releases the
+/// start admission reserves for it.
+pub(crate) fn sleep_gives(facts: &SleepFacts, agent: u64) -> Option<u64> {
+    let kept = facts.light || facts.settling || facts.below || facts.beside || facts.engaged;
+    if kept {
+        return None;
+    }
+    let freed = facts.freed?.min(agent);
+    let released = if facts.warming && facts.holds_slot {
+        agent
+    } else {
+        0
+    };
+    Some(freed + released)
 }
 
 #[cfg(test)]

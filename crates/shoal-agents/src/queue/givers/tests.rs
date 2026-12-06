@@ -3,6 +3,7 @@ use std::time::Duration;
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::executions::TrackedAgent;
 
+use super::{SleepFacts, sleep_gives};
 use crate::executions::ExecutionKind;
 use crate::stand_in::Fixture;
 
@@ -46,4 +47,69 @@ async fn the_agents_running_in_a_space_count_apart_from_other_spaces() {
     track(&fixture, &alone).await;
     assert_eq!(fixture.agents.agents_running_in(&shared.id).await, 2);
     assert_eq!(fixture.agents.agents_running_in(&alone.id).await, 1);
+}
+
+const GIB: u64 = 1 << 30;
+
+/// An idle agent free to sleep, whose sleep frees `freed`.
+fn free_to_sleep(freed: u64) -> SleepFacts {
+    SleepFacts {
+        holds_slot: true,
+        freed: Some(freed),
+        ..SleepFacts::default()
+    }
+}
+
+#[test]
+fn an_agent_gives_at_most_what_admission_counts_it_at() {
+    // A hook-started server beside it shows in its space's usage.
+    assert_eq!(sleep_gives(&free_to_sleep(9 * GIB), 2 * GIB), Some(2 * GIB));
+    assert_eq!(sleep_gives(&free_to_sleep(GIB), 2 * GIB), Some(GIB));
+}
+
+#[test]
+fn a_warming_agent_also_releases_its_start_where_it_holds_a_slot() {
+    let warming = SleepFacts {
+        warming: true,
+        ..free_to_sleep(GIB)
+    };
+    assert_eq!(sleep_gives(&warming, 2 * GIB), Some(3 * GIB));
+    let done = SleepFacts {
+        holds_slot: false,
+        ..warming
+    };
+    assert_eq!(sleep_gives(&done, 2 * GIB), Some(GIB));
+}
+
+#[test]
+fn an_agent_that_keeps_running_gives_nothing() {
+    let kept = [
+        SleepFacts {
+            light: true,
+            ..free_to_sleep(GIB)
+        },
+        SleepFacts {
+            settling: true,
+            ..free_to_sleep(GIB)
+        },
+        SleepFacts {
+            below: true,
+            ..free_to_sleep(GIB)
+        },
+        SleepFacts {
+            beside: true,
+            ..free_to_sleep(GIB)
+        },
+        SleepFacts {
+            engaged: true,
+            ..free_to_sleep(GIB)
+        },
+        SleepFacts {
+            freed: None,
+            ..free_to_sleep(GIB)
+        },
+    ];
+    for facts in kept {
+        assert_eq!(sleep_gives(&facts, 2 * GIB), None, "{facts:?}");
+    }
 }

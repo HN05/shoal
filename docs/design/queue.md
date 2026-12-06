@@ -192,7 +192,9 @@ none free either.
 
 An idle agent gives what its sleep frees: what it uses itself, without the
 containers its space keeps while it sleeps, and, while it warms up, the
-memory its start is counted at. A command gives what it holds and has yet to
+memory its start is counted at. A space's usage also counts processes nothing
+ties to the agent, such as a server a hook started, which its sleep leaves
+running, so an agent gives at most what admission counts an agent at. A command gives what it holds and has yet to
 use; whether a pause can take it is judged by what it holds.
 
 An agent the user is engaged with never gives memory back, since nothing
