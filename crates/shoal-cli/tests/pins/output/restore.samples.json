@@ -408,6 +408,41 @@
         "mode": "mode 0"
       },
       "expires_at": 1795900000,
+      "launch": {
+        "launch": {
+          "agent": "codex",
+          "args": [
+            "--fast"
+          ],
+          "env": {
+            "TERM": "xterm"
+          },
+          "fork": "parent-session",
+          "here": true,
+          "issue": {
+            "labels": [
+              "bug"
+            ],
+            "title": "Fix it",
+            "url": "https://forge.example/team/repo/issues/3"
+          },
+          "mode": "worker",
+          "model": {
+            "effort": "low"
+          },
+          "narrowing": {
+            "merge": "propose"
+          },
+          "now": true,
+          "prompt": "Fix the login",
+          "replace": true,
+          "run": "https://forge.example/team/repo/actions/runs/6",
+          "source": {
+            "kind": "manual"
+          }
+        },
+        "pr": "https://forge.example/team/repo/pulls/4"
+      },
       "links": {
         "issues": [],
         "opened": [],
@@ -899,6 +934,20 @@
         "mode": "mode 0"
       },
       "expires_at": 1795900000,
+      "launch": {
+        "launch": {
+          "agent": "claude",
+          "issue": {
+            "title": "Fix it",
+            "url": "https://forge.example/team/repo/issues/3"
+          },
+          "prompt": null,
+          "source": {
+            "kind": "trigger",
+            "name": "nightly"
+          }
+        }
+      },
       "links": {
         "issues": [],
         "opened": [],
@@ -1004,6 +1053,12 @@
             "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
           },
           "expires_at": 1795900060,
+          "launch": {
+            "launch": {
+              "agent": "claude",
+              "prompt": null
+            }
+          },
           "links": {
             "issues": [],
             "opened": [],

@@ -1993,6 +1993,9 @@
       ],
       "type": "object"
     },
+    "ItemInput": {
+      "type": "string"
+    },
     "ItemKind": {
       "enum": [
         "issue",
@@ -2271,6 +2274,59 @@
         "mode"
       ],
       "type": "object"
+    },
+    "LaunchIssue": {
+      "properties": {
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        }
+      },
+      "required": [
+        "url",
+        "title"
+      ],
+      "type": "object"
+    },
+    "LaunchSource": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "manual",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "trigger",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Launched": {
       "properties": {
@@ -3319,6 +3375,125 @@
       ],
       "type": "object"
     },
+    "QueuedLaunch": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "fork": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentSessionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "here": {
+          "type": "boolean"
+        },
+        "issue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LaunchIssue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "$ref": "#/$defs/ModelChoice"
+        },
+        "narrowing": {
+          "$ref": "#/$defs/PermissionsConfig"
+        },
+        "now": {
+          "type": "boolean"
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "replace": {
+          "type": "boolean"
+        },
+        "run": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LaunchSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "agent",
+        "prompt"
+      ],
+      "type": "object"
+    },
+    "QueuedStart": {
+      "properties": {
+        "launch": {
+          "$ref": "#/$defs/QueuedLaunch"
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "launch"
+      ],
+      "type": "object"
+    },
     "Record": {
       "properties": {
         "agent": {
@@ -3599,6 +3774,16 @@
             "$ref": "#/$defs/LastSession"
           },
           "type": "array"
+        },
+        "launch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueuedStart"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "links": {
           "$ref": "#/$defs/SpaceLinks"
