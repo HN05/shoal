@@ -190,11 +190,11 @@ none free either.
 | Seed build | Never; nothing ranks above it |
 | CI job | Never. Once started, it runs to the end |
 
-An idle agent gives what its sleep frees: what it uses itself, without the
-containers its space keeps while it sleeps, and, while it warms up, the
-memory its start is counted at. A space's usage also counts processes nothing
-ties to the agent, such as a server a hook started, which its sleep leaves
-running, so an agent gives at most what admission counts an agent at. A command gives what it holds and has yet to
+An idle agent gives what its sleep frees: what its own processes hold, those
+that carry its identity, which its stop ends, and, while it warms up, the
+memory its start is counted at. A space's usage also counts what its sleep
+leaves running, such as its containers or a server a hook started, so a
+giver never reads it. A command gives what it holds and has yet to
 use; whether a pause can take it is judged by what it holds.
 
 An agent the user is engaged with never gives memory back, since nothing

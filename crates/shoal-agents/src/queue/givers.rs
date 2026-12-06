@@ -2,7 +2,7 @@
 //! takes it: idle agents the user is not engaged with, which sleep, and
 //! `shoal run` commands. `docs/design/queue.md` says why the rest keeps its
 //! memory.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
@@ -34,6 +34,7 @@ impl Agents {
             .map(|candidate| (candidate.execution.clone(), candidate.turn))
             .collect();
         let order = self.stop_order(daemon, &turns).await;
+        let owned = self.owned_memory(turns.keys().cloned().collect()).await?;
         // A paused command gives what stays in RAM by a stop, once its
         // reclaim has shown what it freed.
         let commands: HashMap<_, _> = (self.agent_queue.running_measured().into_iter())
@@ -62,7 +63,8 @@ impl Agents {
                     match idle {
                         Some(idle) => {
                             let sleeper = (&order, stop, idle);
-                            self.sleeper(daemon, sleeper, now, agent).await?
+                            let owns = owned.get(&idle.execution).copied();
+                            self.sleeper(daemon, sleeper, (now, owns), agent).await?
                         }
                         None => None,
                     }
@@ -77,13 +79,14 @@ impl Agents {
     }
 
     /// What the idle `candidate`, which `stop` of `order` stops, gives
-    /// back by sleeping for higher-ranked work at `now`, as [`sleep_gives`]
-    /// decides from what this reads, an agent's start counting at `agent`.
+    /// back by sleeping for higher-ranked work at `now`, where its own
+    /// processes hold `owns`, as [`sleep_gives`] decides from what this
+    /// reads, an agent's start counting at `agent`.
     async fn sleeper(
         &self,
         daemon: &dyn Daemon,
         (order, stop, candidate): (&StopOrder, &Stop, &Candidate),
-        now: UnixTime,
+        (now, owns): (UnixTime, Option<u64>),
         agent: u64,
     ) -> Result<Option<(Giving, u64)>> {
         let space = &candidate.workspace_id;
@@ -96,11 +99,35 @@ impl Agents {
             holds_slot: !daemon.spaces().space_by_id(space).await?.done(),
             warming: (self.agent_age(&candidate.execution).await)
                 .is_some_and(|age| age < crate::capacity::WARM_UP),
-            freed: (daemon.spaces().workspace_usage(space))
-                .map(|usage| usage.freed_by_sleep_bytes()),
+            freed: owns,
         };
         let giving = Giving::Agent(candidate.execution.clone());
         Ok(sleep_gives(&facts, agent).map(|cost| (giving, cost)))
+    }
+
+    /// What the processes of each of `executions` hold, which its stop
+    /// ends: those that carry its identity, as protection stops them. A
+    /// space's usage also counts processes nothing ties to the agent, such
+    /// as a server a hook started, which its sleep leaves running.
+    async fn owned_memory(
+        &self,
+        executions: HashSet<ExecutionId>,
+    ) -> Result<HashMap<ExecutionId, u64>> {
+        if executions.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let marked = self.inventories.scan_executions(executions).await?;
+        let summed = tokio::task::spawn_blocking(move || {
+            let mut owned: HashMap<ExecutionId, u64> = HashMap::new();
+            for (execution, process) in marked {
+                let read = crate::process::usage::read(process.pid).ok().flatten();
+                let memory = read.map_or(0, |reading| reading.memory);
+                let held = owned.entry(execution).or_default();
+                *held = held.saturating_add(memory);
+            }
+            owned
+        });
+        Ok(summed.await?)
     }
 
     /// How many agents run in `space`.
@@ -140,22 +167,21 @@ pub(crate) struct SleepFacts {
     pub(crate) holds_slot: bool,
     /// It started within the warm-up.
     pub(crate) warming: bool,
-    /// What its space's usage says its sleep frees; none without a sample.
+    /// What its own processes hold, which its sleep frees; none where none
+    /// were found.
     pub(crate) freed: Option<u64>,
 }
 
 /// What an idle agent's sleep gives back, if it may sleep for higher-ranked
-/// work, where an agent's start counts at `agent`. A space's usage counts
-/// processes nothing ties to the agent, such as a server a hook started,
-/// which its sleep leaves running, so it counts at most what admission
-/// counts an agent at. A warming agent that holds a slot also releases the
-/// start admission reserves for it.
+/// work, where an agent's start counts at `agent`: what its own processes
+/// hold, and for a warming agent that holds a slot the start admission
+/// reserves for it.
 pub(crate) fn sleep_gives(facts: &SleepFacts, agent: u64) -> Option<u64> {
     let kept = facts.light || facts.settling || facts.below || facts.beside || facts.engaged;
     if kept {
         return None;
     }
-    let freed = facts.freed?.min(agent);
+    let freed = facts.freed?;
     let released = if facts.warming && facts.holds_slot {
         agent
     } else {

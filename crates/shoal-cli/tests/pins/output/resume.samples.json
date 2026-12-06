@@ -1582,7 +1582,6 @@
     "started_at": 1795900420,
     "state": "stopping",
     "usage": {
-      "container_memory_bytes": 1048576,
       "memory_bytes": 5,
       "processes": 5
     },

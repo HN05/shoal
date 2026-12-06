@@ -61,9 +61,8 @@ fn free_to_sleep(freed: u64) -> SleepFacts {
 }
 
 #[test]
-fn an_agent_gives_at_most_what_admission_counts_it_at() {
-    // A hook-started server beside it shows in its space's usage.
-    assert_eq!(sleep_gives(&free_to_sleep(9 * GIB), 2 * GIB), Some(2 * GIB));
+fn an_agent_gives_what_its_own_processes_hold() {
+    assert_eq!(sleep_gives(&free_to_sleep(9 * GIB), 2 * GIB), Some(9 * GIB));
     assert_eq!(sleep_gives(&free_to_sleep(GIB), 2 * GIB), Some(GIB));
 }
 

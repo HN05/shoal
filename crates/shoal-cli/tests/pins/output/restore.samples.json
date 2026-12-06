@@ -1252,7 +1252,6 @@
       "state": "removing",
       "tmp_dir": "/tmp/shoal-space",
       "usage": {
-        "container_memory_bytes": 1048576,
         "memory_bytes": 6,
         "processes": 6
       },

@@ -503,7 +503,6 @@
       "state": "preparing",
       "tmp_dir": "/tmp/shoal-space",
       "usage": {
-        "container_memory_bytes": 1048576,
         "memory_bytes": 3,
         "processes": 3
       },

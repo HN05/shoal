@@ -447,7 +447,6 @@
         "state": "removing",
         "usage": {
           "command_memory_bytes": 4,
-          "container_memory_bytes": 1048576,
           "cpu_percent": 2.5,
           "memory_bytes": 4,
           "processes": 4
