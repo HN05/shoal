@@ -1,7 +1,8 @@
 // An approval request, from the command that records it to the use its
-// approval lets, as `crates/shoal-coordination/src/approvals` decides it:
-// routed to the space above or given to the gate, escalated, withdrawn,
-// outdated by a new commit and carried out, across daemon crashes.
+// approval lets: routed to the space above or given to the gate, escalated,
+// withdrawn, outdated by a new commit and carried out, across daemon
+// crashes. It spans coordination, which records and routes requests, links,
+// which runs an approved push, and reviews, whose gate decides them.
 // docs/design/permissions.md says what an approval promises, and
 // docs/design/spaces.md where a request goes.
 //

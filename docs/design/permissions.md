@@ -129,7 +129,7 @@ withdrawn leaves it as it is.
 
 ### The spec
 
-`crates/shoal-coordination/specs/approvals.qnt` models one space's requests
+`crates/shoal-daemon/specs/approvals.qnt` models one space's requests
 from the command that records them to the use their approval lets, as
 [the spec](states.md#the-spec) says of each machine whose bugs come from the
 order of its steps. It tries the command, new commits, the gate, the parent's
