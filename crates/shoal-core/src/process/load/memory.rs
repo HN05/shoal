@@ -207,7 +207,21 @@ fn read_stall(path: &std::path::Path) -> Result<Option<Stall>> {
 /// another process's memory out.
 #[cfg(target_os = "linux")]
 pub fn disk_swap_free() -> Result<u64> {
-    Ok(disk_swap(&read_swaps()?)?.available)
+    pausable_swap(&read_swaps()?)
+}
+
+/// The free swap on disk that `/proc/swaps`'s `text` lists for paused
+/// commands: none beside a zram device. A scope's swap reading does not
+/// tell zram pages from those on disk, and the kernel fills zram first, so
+/// a pause there frees no RAM that Shoal could count.
+#[cfg(any(target_os = "linux", test))]
+fn pausable_swap(text: &str) -> Result<u64> {
+    let names = text
+        .lines()
+        .skip(1)
+        .filter_map(|line| line.split_whitespace().next());
+    let zram = names.into_iter().any(is_zram);
+    Ok(if zram { 0 } else { disk_swap(text)?.available })
 }
 
 #[cfg(not(target_os = "linux"))]

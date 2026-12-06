@@ -93,7 +93,7 @@ Work of a higher priority or tier can take a running command's memory, as
 on disk, Shoal then pauses the command: it freezes the command's scope and
 pushes its memory to swap. The command prints
 `paused for higher-ranked work; resumes once it fits`, and `resumed` once it
-fits again. Elsewhere, such as on macOS, with zram as the only swap, or for a
+fits again. Elsewhere, such as on macOS, on a machine with zram swap, or for a
 command that runs in no scope of its own, Shoal stops it instead, and it prints
 `stopped for higher-ranked work at <time>; runs again once it fits`.
 

@@ -194,13 +194,20 @@ least goes first, as the [stop order](protection.md#rank) orders it.
 Pausing a command freezes its scope. On Linux, Shoal then writes to the
 scope's `memory.reclaim`, which moves its memory to swap. A paused command
 resumes once it is back in the target set: admission weighs it as waiting
-work, at what it has yet to use beyond what stays in RAM.
+work, at what it has yet to use beyond what stays in RAM, and at least what
+it holds in swap, which its resume brings back.
 
 A pause frees memory only on Linux with room on a disk swap. Zram holds its
-pages in RAM, and macOS offers no way to push another process's memory out.
-Elsewhere, and where swap on disk has no room for what the command holds,
-displacement stops the command, as protection does. So does a command that
-runs in no scope of its own, since only a scope freezes.
+pages in RAM, and the kernel fills it ahead of a disk, while a scope's swap
+reading does not tell the two apart. macOS offers no way to push another
+process's memory out. Elsewhere, beside a zram device, and where swap on disk
+has no room for what the command holds, displacement stops the command, as
+protection does. So does a command that runs in no scope of its own, since
+only a scope freezes, and one whose reclaim fails, which thaws first.
+
+A daemon restart forgets which commands it paused. Each wrapper that
+reconnects thaws its command, which admission pauses again should
+higher-ranked work still need the memory.
 
 A paused command counts only what stays in RAM. The swap it holds counts as
 available memory for admission and protection alike, and leaves the work

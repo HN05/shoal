@@ -55,6 +55,14 @@ fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
     );
     assert_eq!(queue.paused_swap(), 5 * GIB);
 
+    // One that holds more in swap than its estimate leaves resumes for that.
+    admission.using(GIB, 9 * GIB);
+    let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
+    let OneShotWork::Measured(measured) = waiting.work else {
+        panic!("a command waits as one");
+    };
+    assert_eq!(measured.expected, 9 * GIB);
+
     assert_eq!(queue.admit_oneshot(&id), Some(true));
     assert_eq!(
         *pausings.lock().unwrap(),

@@ -375,7 +375,10 @@ impl Holding {
                     Ok(AdmissionFrame::Resume) => self.pause(None),
                     Ok(_) => {}
                     Err(_) => match self.again(&mut end).await {
-                        Again::Held(again) => link = again,
+                        Again::Held(again) => {
+                            link = again;
+                            self.resume_lost_pause();
+                        }
                         Again::Ended(ran) => {
                             self.deliver(None, ran).await;
                             return;
@@ -407,6 +410,16 @@ impl Holding {
         if let Some(shared) = self.shared.upgrade() {
             shared.paused.send_replace(None);
             shared.stopped.send_replace(Some(reason));
+        }
+    }
+
+    /// Resume a paused run whose admission a daemon lost, as a restart does:
+    /// the new daemon admitted it as running, and pauses it again should
+    /// higher-ranked work still need its memory.
+    fn resume_lost_pause(&self) {
+        let paused = (self.shared.upgrade()).is_some_and(|shared| shared.paused.borrow().is_some());
+        if paused {
+            self.pause(None);
         }
     }
 

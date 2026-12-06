@@ -99,18 +99,25 @@ impl Watch {
                     _ = interval.tick() => None,
                     reason = paused(&mut pausing) => Some(reason),
                 };
-                let mut read = reading.lock().expect("scope reads do not panic");
-                read.find_scope(pid);
-                if let (Some(reason), Some(pausing)) = (asked, &pausing) {
-                    read.pause(reason, pausing);
-                }
-                if read.update() {
-                    if let Some(using) = &using {
-                        using.send_replace(read.held);
+                let reclaim = {
+                    let mut read = reading.lock().expect("scope reads do not panic");
+                    read.find_scope(pid);
+                    let reclaim = match (asked, &pausing) {
+                        (Some(reason), Some(pausing)) => read.pause(reason, pausing),
+                        _ => None,
+                    };
+                    if read.update() {
+                        if let Some(using) = &using {
+                            using.send_replace(read.held);
+                        }
+                        if let Some(pausing) = &pausing {
+                            pausing.swapped(read.swapped);
+                        }
                     }
-                    if let Some(pausing) = &pausing {
-                        pausing.swapped(read.swapped);
-                    }
+                    reclaim
+                };
+                if let (Some(reclaim), Some(pausing)) = (reclaim, &pausing) {
+                    reclaim.run(&reading, pausing).await;
                 }
             }
         });
@@ -124,6 +131,30 @@ impl Watch {
         let mut read = self.read.lock().expect("scope reads do not panic");
         read.last(code, slice_count);
         read.recorded()
+    }
+}
+
+/// The reclaim that pushes a frozen scope's memory to swap.
+struct Reclaim {
+    scope: PathBuf,
+    bytes: u64,
+    /// Why the scope froze, which its stop names should the reclaim fail.
+    reason: String,
+}
+
+impl Reclaim {
+    /// Push the memory to swap, off the runtime since it takes as long as
+    /// the writes. A reclaim that fails frees nothing, so the scope thaws
+    /// and its command stops instead, as `pausing` stops it.
+    async fn run(self, reading: &Mutex<Read>, pausing: &Pausing) {
+        let (scope, bytes) = (self.scope, self.bytes);
+        let reclaimed =
+            tokio::task::spawn_blocking(move || control_group::reclaim(&scope, bytes)).await;
+        if !matches!(reclaimed, Ok(Ok(true))) {
+            let mut read = reading.lock().expect("scope reads do not panic");
+            read.pause(None, pausing);
+            pausing.stop_instead(self.reason);
+        }
     }
 }
 
@@ -168,28 +199,30 @@ impl Read {
         (self.scope.is_some() || self.memory.oom_kills > 0).then_some(self.memory)
     }
 
-    /// Freeze the scope for higher-ranked work, as `reason` says, and push
-    /// its memory to swap, or thaw it without a reason. A command without a
-    /// scope of its own, or whose scope does not freeze, stops instead.
-    fn pause(&mut self, reason: Option<String>, pausing: &Pausing) {
+    /// Freeze the scope for higher-ranked work, as `reason` says, returning
+    /// the reclaim that pushes its memory to swap, or thaw it without a
+    /// reason. A command without a scope of its own, or whose scope does
+    /// not freeze, stops instead.
+    fn pause(&mut self, reason: Option<String>, pausing: &Pausing) -> Option<Reclaim> {
         let Some(reason) = reason else {
             if let Some(scope) = self.scope.as_ref().filter(|_| self.paused) {
                 let _ = control_group::freeze(scope, false);
             }
             self.paused = false;
-            return;
+            return None;
         };
         let frozen = (self.scope.as_ref())
             .filter(|scope| control_group::freeze(scope, true).unwrap_or(false));
         let Some(scope) = frozen.cloned() else {
             pausing.stop_instead(reason);
-            return;
+            return None;
         };
         self.paused = true;
-        // Reclaim takes as long as the writes to swap, which no read waits
-        // for.
-        let held = self.held;
-        tokio::task::spawn_blocking(move || control_group::reclaim(&scope, held));
+        Some(Reclaim {
+            scope,
+            bytes: self.held,
+            reason,
+        })
     }
 
     /// Read the scope and the slice, returning whether the scope was there.

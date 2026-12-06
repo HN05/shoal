@@ -102,11 +102,12 @@ impl OneShot {
     }
 
     /// What admission weighs it at: a paused command at what it has yet to
-    /// use beyond what it holds in RAM, which it needs to resume.
+    /// use beyond what it holds in RAM, and at least what it holds in swap,
+    /// which its resume brings back.
     fn weighed_work(&self) -> OneShotWork {
         match &self.work {
             OneShotWork::Measured(measured) if self.paused => OneShotWork::Measured(Measured {
-                expected: measured.expected.saturating_sub(self.using),
+                expected: (measured.expected.saturating_sub(self.using)).max(self.swapped),
                 ..measured.clone()
             }),
             work => work.clone(),

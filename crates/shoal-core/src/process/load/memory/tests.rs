@@ -136,8 +136,11 @@ fn swap_that_paused_commands_hold_counts_as_available() {
 }
 
 #[test]
-fn only_swap_on_disk_takes_a_paused_commands_memory() {
-    assert_eq!(disk_swap(&swaps(4000)).unwrap().available, 6000 * 1024);
+fn only_swap_on_disk_without_zram_takes_a_paused_commands_memory() {
+    let disk_only = format!("{SWAPS_HEADER}/swapfile file 10000 4000 -2\n");
+    assert_eq!(pausable_swap(&disk_only).unwrap(), 6000 * 1024);
+    assert_eq!(pausable_swap(&swaps(4000)).unwrap(), 0, "beside zram");
+    assert_eq!(pausable_swap(SWAPS_HEADER).unwrap(), 0);
 }
 
 #[test]
