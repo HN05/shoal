@@ -463,7 +463,7 @@
             "dependency": "blocked",
             "from": "from 0"
           },
-          "tier": "new",
+          "tier": "checking",
           "tier_from": {
             "dependency": "parent",
             "from": "from 0"

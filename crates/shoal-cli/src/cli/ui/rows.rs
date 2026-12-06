@@ -386,6 +386,7 @@ fn rank_label(rank: &QueueRank) -> String {
         Tier::New => "new",
         Tier::Started => "started",
         Tier::Finishing => "finishing",
+        Tier::Checking => "checking",
     };
     format!(
         "priority {}{}, {tier}{}{}",

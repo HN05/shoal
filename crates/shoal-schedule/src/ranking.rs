@@ -291,6 +291,7 @@ fn aged(tier: Tier, entry: &Entry, now: UnixTime) -> Tier {
         Tier::Conflicting => Tier::Conflicting,
         Tier::New => Tier::Started,
         Tier::Started | Tier::Finishing => Tier::Finishing,
+        Tier::Checking => Tier::Checking,
     })
 }
 

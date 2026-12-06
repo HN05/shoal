@@ -3072,6 +3072,10 @@
         "admin": "direct"
       },
       "position": 14,
+      "rank": {
+        "priority": 50,
+        "tier": "checking"
+      },
       "repository_id": null,
       "space_id": null,
       "state": "starting",

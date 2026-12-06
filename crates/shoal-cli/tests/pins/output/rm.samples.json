@@ -458,6 +458,10 @@
     "position": 15,
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "rank": {
+      "priority": 50,
+      "tier": "checking"
+    }
   }
 ]

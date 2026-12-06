@@ -555,6 +555,13 @@ Within a priority, [tiers](../reference/queue.md#tiers) rank work by how close
 it is to finished. An hour's wait raises an entry one tier, so nothing starves
 within its priority. It never raises a priority.
 
+CI jobs on PR heads and on the default branch rank in a tier of their own,
+`checking`, above `finishing`. Every agent with an open PR waits on its CI to
+go on, so such a job goes ahead of every space's agent and the commands it
+starts, not only ahead of its own space's. Waiting raises no other work into
+`checking`: it would let an agent that waited an hour hold back the jobs that
+other agents wait on.
+
 A CI job on a PR head that conflicts with its base goes to the lowest tier,
 `conflicting`, and stays there. Its result goes unused, since the PR must be
 rebased before it merges, so it runs only on capacity no other work of its
@@ -575,7 +582,7 @@ thus compete with every other worker.
 
 CI jobs and reviews have no rank of their own beyond a job's tier. Each takes
 the rank of the spaces it serves and goes ahead of their agents, which wait on
-it.
+it. A `checking` job keeps its own tier above theirs.
 
 ### Areas
 

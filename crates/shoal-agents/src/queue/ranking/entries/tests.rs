@@ -158,14 +158,14 @@ fn pull() -> Trigger {
 }
 
 #[test]
-fn a_pr_job_on_a_conflicting_head_is_conflicting_and_on_another_finishing() {
+fn a_pr_job_on_a_conflicting_head_is_conflicting_and_on_another_checking() {
     assert_eq!(
         job_tier(&job(pull(), false), &|_| Ok(true)).unwrap(),
         Tier::Conflicting
     );
     assert_eq!(
         job_tier(&job(pull(), false), &|_| Ok(false)).unwrap(),
-        Tier::Finishing
+        Tier::Checking
     );
 }
 
@@ -181,7 +181,7 @@ fn a_branch_job_never_asks_about_conflicts() {
     let branch = Trigger::Branch("topic".into());
     assert_eq!(
         job_tier(&job(branch.clone(), true), &asked).unwrap(),
-        Tier::Finishing
+        Tier::Checking
     );
     assert_eq!(job_tier(&job(branch, false), &asked).unwrap(), Tier::New);
 }

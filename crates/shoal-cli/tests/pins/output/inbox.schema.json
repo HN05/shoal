@@ -6477,7 +6477,8 @@
         "conflicting",
         "new",
         "started",
-        "finishing"
+        "finishing",
+        "checking"
       ],
       "type": "string"
     },

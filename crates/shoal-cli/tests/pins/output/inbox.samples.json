@@ -1922,7 +1922,7 @@
             "dependency": "lease",
             "from": "from 4"
           },
-          "tier": "new",
+          "tier": "checking",
           "tier_from": {
             "dependency": "serves",
             "from": "from 4"

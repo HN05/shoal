@@ -174,13 +174,13 @@ fn work(
 }
 
 /// A job's own tier: conflicting on a PR head that must be rebased before
-/// it merges, finishing on another PR head or the default branch, which work
-/// close to done waits for, else new.
+/// it merges, checking on another PR head or the default branch, which every
+/// agent with an open PR waits for, else new.
 fn job_tier(job: &QueuedJob, conflicting: Conflicting<'_>) -> Result<Tier> {
     Ok(match job.run.trigger {
         Trigger::Pull { .. } if conflicting(&job.run)? => Tier::Conflicting,
-        Trigger::Pull { .. } => Tier::Finishing,
-        _ if job.default_branch => Tier::Finishing,
+        Trigger::Pull { .. } => Tier::Checking,
+        _ if job.default_branch => Tier::Checking,
         _ => Tier::New,
     })
 }

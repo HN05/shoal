@@ -267,11 +267,37 @@ fn a_job_on_an_open_pr_keeps_its_own_tier_above_its_spaces() {
         &mut snapshot,
         "job",
         Work::Job {
-            tier: Tier::Finishing,
+            tier: Tier::Checking,
             spaces: vec!["fresh".into()],
         },
     );
-    assert_eq!(rank_of(&snapshot, "job"), tiered(Tier::Finishing, None));
+    assert_eq!(rank_of(&snapshot, "job"), tiered(Tier::Checking, None));
+}
+
+#[test]
+fn a_checking_job_goes_ahead_of_other_spaces_agents_with_open_prs() {
+    let mut snapshot = snapshot();
+    space(&mut snapshot, "older", Tier::Finishing, 1);
+    space(&mut snapshot, "checked", Tier::Finishing, 2);
+    entry(&mut snapshot, "restore", restore("older"));
+    entry(
+        &mut snapshot,
+        "job",
+        Work::Job {
+            tier: Tier::Checking,
+            spaces: vec!["checked".into()],
+        },
+    );
+    assert_eq!(order(&snapshot), ["job", "restore"]);
+}
+
+#[test]
+fn waiting_raises_no_agent_into_checking() {
+    let mut snapshot = snapshot();
+    space(&mut snapshot, "finishing", Tier::Finishing, 1);
+    entry(&mut snapshot, "restore", restore("finishing"));
+    snapshot.entries[0].queued_at = at(NOW - 86_400);
+    assert_eq!(rank_of(&snapshot, "restore").tier, Tier::Finishing);
 }
 
 #[test]
