@@ -24,7 +24,8 @@ const OUTBOX_LOOK: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// An event a space passes up: the space it is about, its alert kind, its
 /// message and the records of the files it sent. It says too whether the
-/// user receives it when no space above takes it.
+/// user receives it when no space above takes it, and the ID of its
+/// delivery, which a sender that passes it up again keeps.
 pub struct Event<'a> {
     pub name: &'a SpaceName,
     pub space: &'a SpaceId,
@@ -35,6 +36,7 @@ pub struct Event<'a> {
     /// `message`, which the user reads, as a thread's post does.
     pub agent: Option<String>,
     pub files: &'a [SentFile],
+    pub delivery: DeliveryId,
 }
 
 impl Hub {
@@ -325,7 +327,7 @@ fn told_above(above: SpaceId, event: Event<'_>, machine: &str) -> Told {
                 files,
             },
         },
-        delivery: DeliveryId::generate(),
+        delivery: event.delivery,
     }
 }
 

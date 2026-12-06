@@ -1,10 +1,11 @@
 //! Passing item activity up through the hub to a coordinator on another
 //! machine. The activity leaves the cursors only once the hub took it, so a
-//! sweep resends what a lost link or a refusal left.
+//! sweep resends what a lost link or a refusal left, under the same delivery
+//! ID while it resends the same updates.
 use anyhow::Result;
 use shoal_daemon_base::{alerts::MAX_UNREAD_BYTES, log};
 use shoal_forge_types::updates::Update;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_protocol::model::SpaceRef;
 
 use super::changes::acknowledge_deliveries;
@@ -95,9 +96,11 @@ impl Links {
     ) -> Result<()> {
         let deliveries = updates.iter().map(|update| update.delivery.clone());
         let deliveries = deliveries.collect::<Vec<_>>();
+        let delivery = activity_delivery(&space.id, &deliveries);
+        let message = activity_message(updates);
         (daemon
             .relay()
-            .pass_up_activity(above.clone(), space, activity_message(updates)))
+            .pass_up_activity(above.clone(), space, message, delivery))
         .await?;
         let id = space.id.clone();
         let follow_ups = (self.store)
@@ -136,3 +139,16 @@ fn activity_message(updates: Vec<Update>) -> String {
     });
     shoal_text::cut_bytes(lines.collect::<Vec<_>>().join("\n"), EVENT_LIMIT)
 }
+
+/// The ID of the event that passes up the updates of `space` that
+/// `deliveries` name, the same for each sweep that resends those updates,
+/// as after a reply that was lost.
+fn activity_delivery(space: &SpaceId, deliveries: &[String]) -> DeliveryId {
+    let mut deliveries = deliveries.to_vec();
+    deliveries.sort();
+    deliveries.dedup();
+    DeliveryId::from(format!("item activity {space}: {}", deliveries.join(" ")))
+}
+
+#[cfg(test)]
+mod tests;

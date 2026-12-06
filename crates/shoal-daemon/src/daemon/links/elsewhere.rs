@@ -4,7 +4,7 @@
 use crate::daemon::scope::Caller;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_links::daemon::{Hub, Relay};
 use shoal_protocol::{hub::directory::Directory, model::SpaceRef};
 
@@ -33,6 +33,7 @@ impl Relay for Manager {
         above: SpaceId,
         space: &'a SpaceRef,
         message: String,
+        delivery: DeliveryId,
     ) -> BoxFuture<'a, Result<()>> {
         let event = Event {
             name: &space.name,
@@ -42,6 +43,7 @@ impl Relay for Manager {
             message,
             agent: None,
             files: &[],
+            delivery,
         };
         Box::pin(self.hub.pass_up_now(self, above, event))
     }

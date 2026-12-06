@@ -631,6 +631,8 @@ receiving machine records the ID with the alert it queues, and an event that
 comes again under an ID it recorded queues nothing, read or not. So a sender
 that cannot tell whether an event went, as when the reply is lost, sends it
 again under the same ID. The machine keeps the ID while it keeps the alert.
+Item activity takes its ID from the updates it carries, so a sweep that
+resends it repeats nothing, unless new updates joined it meanwhile.
 
 ### Offline machines
 

@@ -15,7 +15,10 @@ use shoal_forge_types::{
     items::{link::Selection, reference::ItemRef},
     numbers::PullNumber,
 };
-use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{
+    delivery_ids::DeliveryId, execution_ids::ExecutionId, repository_ids::RepositoryId,
+    space_ids::SpaceId,
+};
 use shoal_interface_derive::interface;
 use shoal_protocol::{
     agent::Agent,
@@ -269,12 +272,14 @@ pub trait Hub: Send + Sync {
 #[interface]
 pub trait Relay: Send + Sync {
     /// Pass `message`, the item activity of `space`, up to the space
-    /// `above` on another machine, returning once the hub took it.
+    /// `above` on another machine by `delivery`, returning once the hub
+    /// took it.
     fn pass_up_activity<'a>(
         &'a self,
         above: SpaceId,
         space: &'a SpaceRef,
         message: String,
+        delivery: DeliveryId,
     ) -> BoxFuture<'a, Result<()>>;
 }
 
