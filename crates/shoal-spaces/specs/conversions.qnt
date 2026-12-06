@@ -642,8 +642,14 @@ module conversions {
       | ToWorkspace(_) => s.claim == Free and begins(s.step, s.pending, Proceed, HandOver)
       | _ => false
     }
+    // The stop records its hold first, so a hand-over a restart cut off
+    // still keeps the agent stopped (`hold_converting_agent`).
+    val handingOver = decide(held.step, held.pending, Proceed)
     if (handsOver)
-      s' = { ...decided(Proceed), claim: ConversionStep, task: HandOverTask(KeepStopped) }
+      s' = { ...held,
+        step: nextStep(held.step, handingOver), pending: nextPending(held.step, handingOver),
+        claim: ConversionStep, task: HandOverTask(KeepStopped),
+      }
     else
       s' = { ...held, agent: Stopped, why: UserStop, userStopped: true },
   }
