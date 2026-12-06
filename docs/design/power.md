@@ -157,5 +157,6 @@ The daemon reads the user's presence every few seconds while it counts, as
 [walking away](hub.md#walking-away) says, so a reading starts no process.
 Linux asks logind over the system bus. macOS reads the lid, the dock and the
 user's last input from IOKit's registry, and the idle sleep timer from the
-active power settings, all in process. The timer changes only with the power
-settings or the power source, so macOS reads it again only every few minutes.
+root power domain, all in process. The system sets that timer from the power
+settings for the current power source, so it changes only with them, and
+macOS reads it again only every few minutes.

@@ -18,6 +18,9 @@ futures-util = { version = "0.3", default-features = false, features = ["std", "
 hex = "0.4"
 jsonschema = { version = "0.63", default-features = false }
 libc = "0.2"
+# Apple's frameworks, generated from their headers; each header is a feature.
+objc2-core-foundation = { version = "0.3.2", default-features = false }
+objc2-io-kit = { version = "0.3.2", default-features = false }
 percent-encoding = "2"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 quay-core = { path = "crates/quay-core" }

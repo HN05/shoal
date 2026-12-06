@@ -1,275 +1,111 @@
 //! What IOKit holds of the lid, the user's last input and the idle sleep
-//! timer, read in process. IOKit and Core Foundation load at run time,
-//! through `shoal_daemon_base::frameworks`.
-use std::ffi::{CStr, c_char, c_void};
+//! timer, read in process.
+use std::ffi::{CStr, c_ulong};
 
 use anyhow::{Context, Result, bail};
-use shoal_daemon_base::frameworks::{Library, Owned};
+use objc2_core_foundation::{CFBoolean, CFNumber, CFRetained, CFString, CFType};
+use objc2_io_kit::{
+    IOObjectRelease, IOPMFindPowerManagement, IOPMGetAggressiveness,
+    IORegistryEntryCreateCFProperty, IOServiceClose, IOServiceGetMatchingService,
+    IOServiceMatching, io_connect_t, io_object_t, kIOReturnSuccess, kPMMinutesToSleep,
+};
 
-type CFTypeRef = *const c_void;
-type CFIndex = isize;
-type CFTypeID = usize;
-/// `io_object_t`, a Mach port.
-type IoObject = u32;
-
-/// `kCFStringEncodingUTF8`.
-const UTF8: u32 = 0x0800_0100;
-/// `kCFNumberSInt64Type`.
-const SINT64: CFIndex = 4;
-/// `kIOMainPortDefault`.
+/// `kIOMainPortDefault`, the default main port, which IOKit spells as null.
+/// The named constant needs macOS 12.
 const MAIN_PORT: u32 = 0;
 
-const IOKIT: &CStr = c"/System/Library/Frameworks/IOKit.framework/IOKit";
-const CORE_FOUNDATION: &CStr =
-    c"/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
-
-/// The IOKit and Core Foundation functions the readings call.
-struct Functions {
-    service_matching: unsafe extern "C" fn(name: *const c_char) -> CFTypeRef,
-    get_matching_service: unsafe extern "C" fn(main_port: u32, matching: CFTypeRef) -> IoObject,
-    create_property: unsafe extern "C" fn(
-        entry: IoObject,
-        key: CFTypeRef,
-        allocator: CFTypeRef,
-        options: u32,
-    ) -> CFTypeRef,
-    object_release: unsafe extern "C" fn(object: IoObject) -> i32,
-    copy_active_preferences: unsafe extern "C" fn() -> CFTypeRef,
-    copy_power_sources_info: unsafe extern "C" fn() -> CFTypeRef,
-    get_providing_power_source_type: unsafe extern "C" fn(blob: CFTypeRef) -> CFTypeRef,
-    dictionary_get_value: unsafe extern "C" fn(dictionary: CFTypeRef, key: CFTypeRef) -> CFTypeRef,
-    string_create_with_c_string:
-        unsafe extern "C" fn(allocator: CFTypeRef, text: *const c_char, encoding: u32) -> CFTypeRef,
-    get_type_id: unsafe extern "C" fn(object: CFTypeRef) -> CFTypeID,
-    boolean_get_type_id: unsafe extern "C" fn() -> CFTypeID,
-    boolean_get_value: unsafe extern "C" fn(boolean: CFTypeRef) -> u8,
-    number_get_type_id: unsafe extern "C" fn() -> CFTypeID,
-    number_get_value:
-        unsafe extern "C" fn(number: CFTypeRef, kind: CFIndex, value: *mut c_void) -> u8,
-    dictionary_get_type_id: unsafe extern "C" fn() -> CFTypeID,
-    release: unsafe extern "C" fn(object: CFTypeRef),
+/// The root power domain's `AppleClamshellState` and
+/// `AppleClamshellCausesSleep`, each none when it is missing or no boolean.
+pub fn clamshell() -> Result<(Option<bool>, Option<bool>)> {
+    let root = Service::matching(c"IOPMrootDomain")?;
+    Ok((
+        root.boolean("AppleClamshellState"),
+        root.boolean("AppleClamshellCausesSleep"),
+    ))
 }
 
-impl Functions {
-    /// The functions, none when a framework or one of its symbols fails to
-    /// load.
-    fn load() -> Option<Self> {
-        let iokit = Library::open(IOKIT)?;
-        let core_foundation = Library::open(CORE_FOUNDATION)?;
-        // SAFETY: each type is the C signature of the symbol it names.
-        unsafe {
-            Some(Self {
-                service_matching: iokit.function(c"IOServiceMatching")?,
-                get_matching_service: iokit.function(c"IOServiceGetMatchingService")?,
-                create_property: iokit.function(c"IORegistryEntryCreateCFProperty")?,
-                object_release: iokit.function(c"IOObjectRelease")?,
-                copy_active_preferences: iokit.function(c"IOPMCopyActivePMPreferences")?,
-                copy_power_sources_info: iokit.function(c"IOPSCopyPowerSourcesInfo")?,
-                get_providing_power_source_type: iokit
-                    .function(c"IOPSGetProvidingPowerSourceType")?,
-                dictionary_get_value: core_foundation.function(c"CFDictionaryGetValue")?,
-                string_create_with_c_string: core_foundation
-                    .function(c"CFStringCreateWithCString")?,
-                get_type_id: core_foundation.function(c"CFGetTypeID")?,
-                boolean_get_type_id: core_foundation.function(c"CFBooleanGetTypeID")?,
-                boolean_get_value: core_foundation.function(c"CFBooleanGetValue")?,
-                number_get_type_id: core_foundation.function(c"CFNumberGetTypeID")?,
-                number_get_value: core_foundation.function(c"CFNumberGetValue")?,
-                dictionary_get_type_id: core_foundation.function(c"CFDictionaryGetTypeID")?,
-                release: core_foundation.function(c"CFRelease")?,
-            })
-        }
-    }
+/// The HID system's `HIDIdleTime`, in nanoseconds.
+pub fn hid_idle_time() -> Result<i64> {
+    (Service::matching(c"IOHIDSystem")?.number("HIDIdleTime"))
+        .context("IOHIDSystem has no HIDIdleTime")
+}
 
-    /// A Core Foundation string of `text`.
-    fn string(&self, text: &CStr) -> Result<Owned> {
-        // SAFETY: `text` is NUL-terminated; a null allocator is the default,
-        // and the string is a Create result.
-        unsafe {
-            let object = (self.string_create_with_c_string)(std::ptr::null(), text.as_ptr(), UTF8);
-            self.owned(object)
-        }
-        .context("Core Foundation could not make a string")
+/// The root power domain's system sleep timer, in minutes, which the power
+/// daemon sets from the power settings in use for the source powering the
+/// Mac now; 0 when it never sleeps for idleness.
+pub fn sleep_timer_minutes() -> Result<u64> {
+    let root = PowerManagement::find()?;
+    let mut minutes: c_ulong = 0;
+    // SAFETY: `minutes` is valid for writes.
+    let status = unsafe {
+        IOPMGetAggressiveness(root.0, c_ulong::from(kPMMinutesToSleep), &raw mut minutes)
+    };
+    if status != kIOReturnSuccess {
+        bail!("IOKit could not read the system sleep timer: {status:#x}");
     }
+    Ok(minutes)
+}
 
-    /// `object`, released when dropped, none for null.
-    ///
-    /// # Safety
-    ///
-    /// A non-null `object` came from a Copy or Create function, and nothing
-    /// else releases it.
-    unsafe fn owned(&self, object: CFTypeRef) -> Option<Owned> {
-        // SAFETY: the caller guarantees `object`, and `release` is `CFRelease`.
-        unsafe { Owned::new(object, self.release) }
-    }
+/// A connection to the root power domain, closed when dropped.
+struct PowerManagement(io_connect_t);
 
-    /// `object`'s value, none for null or another type than a boolean.
-    ///
-    /// # Safety
-    ///
-    /// `object` is null or a valid Core Foundation object.
-    unsafe fn boolean(&self, object: CFTypeRef) -> Option<bool> {
-        // SAFETY: the caller guarantees `object`; its type is checked first.
-        unsafe {
-            let boolean =
-                !object.is_null() && (self.get_type_id)(object) == (self.boolean_get_type_id)();
-            boolean.then(|| (self.boolean_get_value)(object) != 0)
-        }
-    }
-
-    /// `object`'s value as a 64-bit integer, none for null, another type
-    /// than a number, or a number that does not fit.
-    ///
-    /// # Safety
-    ///
-    /// `object` is null or a valid Core Foundation object.
-    unsafe fn number(&self, object: CFTypeRef) -> Option<i64> {
-        let mut value: i64 = 0;
-        // SAFETY: the caller guarantees `object`; its type is checked first,
-        // and `value` holds an SInt64.
-        let read = unsafe {
-            !object.is_null()
-                && (self.get_type_id)(object) == (self.number_get_type_id)()
-                && (self.number_get_value)(object, SINT64, (&raw mut value).cast()) != 0
-        };
-        read.then_some(value)
-    }
-
-    /// `dictionary`'s value for `key`, which `dictionary` owns; null when
-    /// it has none or is no dictionary.
-    ///
-    /// # Safety
-    ///
-    /// `dictionary` is null or a valid Core Foundation object, and `key` a
-    /// valid one.
-    unsafe fn value(&self, dictionary: CFTypeRef, key: CFTypeRef) -> CFTypeRef {
-        // SAFETY: the caller guarantees `dictionary`; its type is checked first.
-        unsafe {
-            if dictionary.is_null()
-                || (self.get_type_id)(dictionary) != (self.dictionary_get_type_id)()
-            {
-                return std::ptr::null();
-            }
-            (self.dictionary_get_value)(dictionary, key)
+impl PowerManagement {
+    fn find() -> Result<Self> {
+        match IOPMFindPowerManagement(MAIN_PORT) {
+            0 => bail!("IOKit has no root power domain"),
+            connection => Ok(Self(connection)),
         }
     }
 }
 
-/// IOKit's registry and power settings.
-pub struct IoKit {
-    functions: Functions,
-}
-
-impl IoKit {
-    /// IOKit, none when it or Core Foundation fails to load.
-    pub fn load() -> Option<Self> {
-        Functions::load().map(|functions| Self { functions })
-    }
-
-    /// The root power domain's `AppleClamshellState` and
-    /// `AppleClamshellCausesSleep`, each none when it is missing or no
-    /// boolean.
-    pub fn clamshell(&self) -> Result<(Option<bool>, Option<bool>)> {
-        let root = self.service(c"IOPMrootDomain")?;
-        Ok((
-            root.boolean(c"AppleClamshellState")?,
-            root.boolean(c"AppleClamshellCausesSleep")?,
-        ))
-    }
-
-    /// The HID system's `HIDIdleTime`, in nanoseconds.
-    pub fn hid_idle_time(&self) -> Result<i64> {
-        (self.service(c"IOHIDSystem")?.number(c"HIDIdleTime")?)
-            .context("IOHIDSystem has no HIDIdleTime")
-    }
-
-    /// The `System Sleep Timer`, in minutes, of the power settings in use
-    /// for the source powering the Mac now; none when they have none.
-    pub fn sleep_timer_minutes(&self) -> Result<Option<i64>> {
-        let functions = &self.functions;
-        let key = functions.string(c"System Sleep Timer")?;
-        // SAFETY: each Copy result is owned and released; the source's name
-        // belongs to the power sources' blob, and the settings to the
-        // preferences, which outlive the reads of them.
-        unsafe {
-            let preferences = functions
-                .owned((functions.copy_active_preferences)())
-                .context("IOKit has no active power settings")?;
-            let sources = functions
-                .owned((functions.copy_power_sources_info)())
-                .context("IOKit lists no power sources")?;
-            let source = (functions.get_providing_power_source_type)(sources.get());
-            if source.is_null() {
-                bail!("IOKit names no power source in use");
-            }
-            let settings = functions.value(preferences.get(), source);
-            Ok(functions.number(functions.value(settings, key.get())))
-        }
-    }
-
-    /// The first registry entry of the service class `class`.
-    fn service(&self, class: &CStr) -> Result<Service<'_>> {
-        let name = class.to_string_lossy();
-        // SAFETY: `class` is NUL-terminated, and the matching dictionary
-        // goes to `IOServiceGetMatchingService`, which consumes it.
-        let entry = unsafe {
-            let matching = (self.functions.service_matching)(class.as_ptr());
-            if matching.is_null() {
-                bail!("IOKit could not match {name}");
-            }
-            (self.functions.get_matching_service)(MAIN_PORT, matching)
-        };
-        if entry == 0 {
-            bail!("IOKit has no {name}");
-        }
-        Ok(Service {
-            entry,
-            functions: &self.functions,
-        })
+impl Drop for PowerManagement {
+    fn drop(&mut self) {
+        IOServiceClose(self.0);
     }
 }
 
 /// A registry entry this code holds, released when dropped.
-struct Service<'a> {
-    entry: IoObject,
-    functions: &'a Functions,
-}
+struct Service(io_object_t);
 
-impl Service<'_> {
+impl Service {
+    /// The first registry entry of the service class `class`.
+    fn matching(class: &CStr) -> Result<Self> {
+        let name = class.to_string_lossy();
+        // SAFETY: `class` is NUL-terminated.
+        let matching = unsafe { IOServiceMatching(class.as_ptr()) }
+            .with_context(|| format!("IOKit could not match {name}"))?;
+        // SAFETY: the main port is the default, and the call consumes the
+        // matching dictionary.
+        let entry = unsafe { IOServiceGetMatchingService(MAIN_PORT, Some((&*matching).into())) };
+        if entry == 0 {
+            bail!("IOKit has no {name}");
+        }
+        Ok(Self(entry))
+    }
+
     /// The entry's boolean property `key`, none when it is missing or no
     /// boolean.
-    fn boolean(&self, key: &CStr) -> Result<Option<bool>> {
+    fn boolean(&self, key: &str) -> Option<bool> {
         let property = self.property(key)?;
-        // SAFETY: the property is an object this code owns.
-        Ok(property.and_then(|property| unsafe { self.functions.boolean(property.get()) }))
+        property.downcast_ref::<CFBoolean>().map(CFBoolean::as_bool)
     }
 
     /// The entry's number property `key`, none when it is missing or no
     /// 64-bit integer.
-    fn number(&self, key: &CStr) -> Result<Option<i64>> {
-        let property = self.property(key)?;
-        // SAFETY: the property is an object this code owns.
-        Ok(property.and_then(|property| unsafe { self.functions.number(property.get()) }))
+    fn number(&self, key: &str) -> Option<i64> {
+        self.property(key)?.downcast_ref::<CFNumber>()?.as_i64()
     }
 
     /// The entry's property `key`, none when it has none.
-    fn property(&self, key: &CStr) -> Result<Option<Owned>> {
-        let key = self.functions.string(key)?;
-        // SAFETY: the entry is held, the key is a string, a null allocator
-        // is the default and no options are given; the property is a Create
-        // result.
-        Ok(unsafe {
-            let object =
-                (self.functions.create_property)(self.entry, key.get(), std::ptr::null(), 0);
-            self.functions.owned(object)
-        })
+    fn property(&self, key: &str) -> Option<CFRetained<CFType>> {
+        let key = CFString::from_str(key);
+        // SAFETY: the entry is held, and no allocator means the default.
+        unsafe { IORegistryEntryCreateCFProperty(self.0, Some(&key), None, 0) }
     }
 }
 
-impl Drop for Service<'_> {
+impl Drop for Service {
     fn drop(&mut self) {
-        // SAFETY: the entry came from `IOServiceGetMatchingService` and is
-        // released once.
-        unsafe { (self.functions.object_release)(self.entry) };
+        IOObjectRelease(self.0);
     }
 }

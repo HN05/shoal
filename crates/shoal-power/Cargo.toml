@@ -21,5 +21,9 @@ rustix = { workspace = true, features = ["process"] }
 # systemd-logind's delay locks and announcements, over the system bus.
 zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { workspace = true, features = ["CFNumber", "CFString"] }
+objc2-io-kit = { workspace = true, features = ["libc", "pwr_mgt"] }
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt"] }

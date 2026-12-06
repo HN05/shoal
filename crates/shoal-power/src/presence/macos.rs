@@ -2,22 +2,16 @@
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use shoal_daemon_base::log;
 
-use super::{Lid, Platform, iokit::IoKit, readings};
+use super::{Lid, Platform, iokit, readings};
 
 pub struct Mac {
-    iokit: IoKit,
     timer: Option<readings::TimerReading>,
 }
 
-/// macOS's view, none when IOKit fails to load.
+/// macOS's view, which is always there.
 pub async fn connect() -> Option<Mac> {
-    let Some(iokit) = IoKit::load() else {
-        log!("walked away: IOKit or Core Foundation did not load");
-        return None;
-    };
-    Some(Mac { iokit, timer: None })
+    Some(Mac { timer: None })
 }
 
 impl Mac {
@@ -29,7 +23,7 @@ impl Mac {
         {
             return Ok(reading.timer);
         }
-        let timer = readings::sleep_timer(self.iokit.sleep_timer_minutes()?);
+        let timer = readings::sleep_timer(iokit::sleep_timer_minutes()?);
         self.timer = Some(readings::TimerReading {
             timer,
             read_at: now,
@@ -40,7 +34,7 @@ impl Mac {
 
 impl Platform for Mac {
     async fn lid(&mut self) -> Result<Option<Lid>> {
-        let (state, causes_sleep) = self.iokit.clamshell()?;
+        let (state, causes_sleep) = iokit::clamshell()?;
         Ok(readings::lid(state, causes_sleep))
     }
 
@@ -48,7 +42,7 @@ impl Platform for Mac {
         let Some(timer) = self.sleep_timer()? else {
             return Ok(false);
         };
-        let idle = readings::idle_time(self.iokit.hid_idle_time()?)
+        let idle = readings::idle_time(iokit::hid_idle_time()?)
             .context("IOHIDSystem's HIDIdleTime is negative")?;
         Ok(idle >= timer)
     }

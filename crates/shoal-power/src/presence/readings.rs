@@ -21,14 +21,11 @@ pub(super) fn idle_time(nanoseconds: i64) -> Option<Duration> {
     Some(Duration::from_nanos(u64::try_from(nanoseconds).ok()?))
 }
 
-/// The idle time after which the system sleeps, from the active power
-/// settings' `System Sleep Timer` in minutes; none when it never sleeps for
-/// idleness.
-pub(super) fn sleep_timer(minutes: Option<i64>) -> Option<Duration> {
-    let minutes = u64::try_from(minutes?)
-        .ok()
-        .filter(|&minutes| minutes > 0)?;
-    Some(Duration::from_secs(minutes.saturating_mul(60)))
+/// The idle time after which the system sleeps, from the root power
+/// domain's system sleep timer in minutes; none when it never sleeps for
+/// idleness, which a timer of 0 says.
+pub(super) fn sleep_timer(minutes: u64) -> Option<Duration> {
+    (minutes > 0).then(|| Duration::from_secs(minutes.saturating_mul(60)))
 }
 
 /// How long a reading of the idle sleep timer serves: it changes only when

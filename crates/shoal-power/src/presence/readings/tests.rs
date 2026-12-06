@@ -18,10 +18,8 @@ fn the_idle_time_reads_nanoseconds_and_refuses_a_negative_count() {
 
 #[test]
 fn the_sleep_timer_reads_minutes_and_is_none_when_it_never_sleeps() {
-    assert_eq!(sleep_timer(Some(15)), Some(Duration::from_secs(15 * 60)));
-    assert_eq!(sleep_timer(Some(0)), None);
-    assert_eq!(sleep_timer(Some(-1)), None);
-    assert_eq!(sleep_timer(None), None);
+    assert_eq!(sleep_timer(15), Some(Duration::from_secs(15 * 60)));
+    assert_eq!(sleep_timer(0), None);
 }
 
 #[test]
