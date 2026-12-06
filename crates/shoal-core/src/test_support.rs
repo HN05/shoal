@@ -588,11 +588,30 @@ pub unsafe fn forget_inherited_repository() {
     }
 }
 
+/// Forget the push gate this test process inherited, as
+/// [`crate::git::push_gate::strip`] removes it for a push: a test run from a
+/// Shoal agent or a runner's job would otherwise have its fixtures' Git read
+/// the gate's URL rewrites.
+///
+/// # Safety
+/// Call before any other thread exists.
+pub unsafe fn forget_inherited_push_gate() {
+    let mut ungated = tokio::process::Command::new("git");
+    crate::git::push_gate::strip(&mut ungated, &crate::env::Environment::inherited());
+    for (name, value) in ungated.as_std().get_envs() {
+        // SAFETY: the caller guarantees no other thread reads the environment.
+        match value {
+            Some(value) => unsafe { std::env::set_var(name, value) },
+            None => unsafe { std::env::remove_var(name) },
+        }
+    }
+}
+
 /// Prepare this test binary's environment before `main`: forget the
 /// repository variables a Git hook or `git rebase --exec` running it
 /// exports, since the code under test starts Git, and scripts that run Git,
 /// which would otherwise work in that repository instead of the fixtures';
-/// [`stop_git_at_temporary_directories`]; and
+/// [`forget_inherited_push_gate`]; [`stop_git_at_temporary_directories`]; and
 /// [`run_developer_tools_directly`]; then keep what reads through gix
 /// depend on of the environment and what the build leaves to the installed
 /// Shoal, as a process's entry point does. Each crate whose tests start
@@ -611,6 +630,7 @@ macro_rules! prepare_test_process {
                 // SAFETY: constructors run before `main` starts any thread.
                 unsafe {
                     $crate::test_support::forget_inherited_repository();
+                    $crate::test_support::forget_inherited_push_gate();
                     $crate::test_support::stop_git_at_temporary_directories();
                     $crate::test_support::run_developer_tools_directly();
                 }
