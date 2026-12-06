@@ -89,6 +89,8 @@ struct OneShot {
     pause: Option<PauseRun>,
     /// Whether it is paused, admitted but waiting to resume.
     paused: bool,
+    /// When it last paused, from which it waits to resume.
+    paused_at: Option<UnixTime>,
     /// What it holds in swap while paused, which `using` leaves out.
     swapped: u64,
 }
@@ -124,6 +126,8 @@ type PauseRun = Box<dyn Fn(Pausing) + Send + Sync>;
 pub enum Pausing {
     Pause(String),
     Resume,
+    /// The paused command is cancelled for the reason, and runs no more.
+    Cancel(String),
 }
 
 /// What a one-shot run runs, which decides how admission weighs it and
@@ -431,6 +435,7 @@ impl AgentQueue {
                 stop: Some(Box::new(stop)),
                 pause: None,
                 paused: false,
+                paused_at: None,
                 swapped: 0,
             },
         );
@@ -466,7 +471,12 @@ impl AgentQueue {
                 repository: run.repository.clone(),
                 serving: run.serving.clone(),
                 work: run.weighed_work(),
-                requested_at: run.requested_at,
+                // A paused command waits from its pause, so the rise of
+                // waiting never ranks it above the command it gave way to.
+                requested_at: run
+                    .paused_at
+                    .filter(|_| run.paused)
+                    .unwrap_or(run.requested_at),
                 after_stop: run.after_stop && !run.paused,
             })
             .collect()
@@ -538,13 +548,25 @@ impl AgentQueue {
 
     /// Cancel the waiting command `id` for `reason`, returning whether it
     /// waited.
+    /// A paused command is cancelled too, and runs no more.
     pub fn cancel_waiting(&self, id: &QueueEntryId, reason: &str) -> bool {
         let Some(number) = oneshot_number(id) else {
             return false;
         };
-        let stop = (self.oneshots.lock().unwrap().runs.get_mut(&number))
+        let mut oneshots = self.oneshots.lock().unwrap();
+        let Some(run) = oneshots.runs.get_mut(&number) else {
+            return false;
+        };
+        if let (true, Some(pause)) = (run.paused, &run.pause) {
+            pause(Pausing::Cancel(reason.to_owned()));
+            run.paused = false;
+            run.stop = None;
+            return true;
+        }
+        let stop = Some(run)
             .filter(|run| run.waits())
             .and_then(|run| run.stop.take());
+        drop(oneshots);
         stop.map(|stop| stop(reason)).is_some()
     }
 
@@ -643,6 +665,7 @@ impl AgentQueue {
         };
         pause(Pausing::Pause(reason.to_owned()));
         run.paused = true;
+        run.paused_at = Some(UnixTime::now());
         true
     }
 

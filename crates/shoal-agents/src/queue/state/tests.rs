@@ -81,3 +81,18 @@ fn a_run_that_cannot_pause_is_not_paused() {
     admission.admit_now();
     assert!(!queue.pause_measured(&admission.id(), "no pause"));
 }
+
+#[test]
+fn a_cancelled_paused_command_runs_no_more() {
+    let queue = AgentQueue::default();
+    let (admission, pausings) = admitted_command(&queue, 8 * GIB, 6 * GIB);
+    let id = admission.id();
+    assert!(queue.pause_measured(&id, "higher-ranked work"));
+    assert!(queue.cancel_waiting(&id, "cancelled in the queue"));
+    assert_eq!(
+        pausings.lock().unwrap().last(),
+        Some(&Pausing::Cancel("cancelled in the queue".into()))
+    );
+    assert!(queue.waiting_oneshots().is_empty());
+    assert!(!queue.stop_measured(&id, "load"), "nothing left to stop");
+}

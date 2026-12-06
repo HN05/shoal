@@ -69,6 +69,8 @@ struct Shared {
     /// The command exited on its own, rather than the wrapper or the
     /// daemon ending it.
     exited: AtomicBool,
+    /// The paused command was cancelled in the queue, so it runs no more.
+    cancelled: AtomicBool,
     /// Takes the run's end to the daemon.
     ended: Mutex<Option<oneshot::Sender<RunReport>>>,
     /// Holds the admission until the run's end reached the daemon.
@@ -134,6 +136,7 @@ impl Admission {
             paused: watch::channel(None).0,
             was_paused: AtomicBool::new(false),
             exited: AtomicBool::new(false),
+            cancelled: AtomicBool::new(false),
             ended: Mutex::new(Some(ended)),
             holder: Mutex::new(None),
             execution: watch::channel(None).0,
@@ -195,6 +198,11 @@ impl Admission {
     /// it then exited on its own, as a failure after the pause would.
     pub(super) fn exited_after_pause(&self) -> bool {
         self.0.was_paused.load(Ordering::Relaxed) && self.0.exited.load(Ordering::Relaxed)
+    }
+
+    /// Whether the paused command was cancelled in the queue.
+    pub(super) fn cancelled(&self) -> bool {
+        self.0.cancelled.load(Ordering::Relaxed)
     }
 
     /// The command exited on its own, not interrupted or stopped.
@@ -331,7 +339,8 @@ async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Resu
             AdmissionFrame::Waiting { held: None, .. }
             | AdmissionFrame::Recorded
             | AdmissionFrame::Pause { .. }
-            | AdmissionFrame::Resume => {}
+            | AdmissionFrame::Resume
+            | AdmissionFrame::Cancel { .. } => {}
             AdmissionFrame::Stop { reason } => bail!("{reason}"),
         }
     }
@@ -407,6 +416,7 @@ impl Holding {
                     Ok(AdmissionFrame::Stop { reason }) => self.stop(reason),
                     Ok(AdmissionFrame::Pause { reason }) => self.pause(Some(reason)),
                     Ok(AdmissionFrame::Resume) => self.pause(None),
+                    Ok(AdmissionFrame::Cancel { reason }) => self.cancel(reason),
                     Ok(_) => {}
                     Err(_) => match self.again(&mut end).await {
                         Again::Held(again) => {
@@ -445,6 +455,15 @@ impl Holding {
             shared.paused.send_replace(None);
             shared.stopped.send_replace(Some(reason));
         }
+    }
+
+    /// Stop the paused run for good, as the queue cancelled it for
+    /// `reason`.
+    fn cancel(&self, reason: String) {
+        if let Some(shared) = self.shared.upgrade() {
+            shared.cancelled.store(true, Ordering::Relaxed);
+        }
+        self.stop(reason);
     }
 
     /// Resume a paused run whose admission a daemon lost, as a restart does:

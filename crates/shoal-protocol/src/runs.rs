@@ -101,6 +101,9 @@ pub enum AdmissionFrame {
     Pause { reason: String },
     /// The paused command fits again: the wrapper thaws it.
     Resume,
+    /// The paused command was cancelled for `reason`: the wrapper thaws and
+    /// stops it, and runs it no more.
+    Cancel { reason: String },
     /// The daemon recorded the run's end, which the wrapper sends again
     /// until it reads this.
     Recorded,

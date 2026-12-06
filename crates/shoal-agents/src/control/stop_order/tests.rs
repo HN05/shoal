@@ -65,6 +65,7 @@ fn running() -> impl Strategy<Value = Running> {
                 id: format!("run-{at}").into(),
                 space: Some(space(space_at)),
                 running_for: Duration::from_secs(seconds),
+                paused: false,
             })
             .collect(),
         demos: (demos.into_iter().enumerate())

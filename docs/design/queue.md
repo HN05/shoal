@@ -216,6 +216,10 @@ only a scope freezes, one whose reclaim frees less than half of what it held,
 which thaws first, and one in a terminal's foreground, since a frozen
 foreground job takes no interrupt the terminal sends.
 
+A paused command waits from its pause, not from its first request. The rise of
+waiting would otherwise rank it above the running command it gave way to,
+which it would displace in turn.
+
 A daemon restart forgets which commands it paused. Each wrapper that
 reconnects thaws its command, which admission pauses again should
 higher-ranked work still need the memory.

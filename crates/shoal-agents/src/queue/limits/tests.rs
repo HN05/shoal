@@ -799,6 +799,20 @@ fn the_first_command_takes_the_exception_even_where_it_fits() {
 }
 
 #[test]
+fn a_job_that_cannot_start_leaves_the_exception_to_the_first_command() {
+    let limits = Limits {
+        measured: Some(capacity::Room::Idle),
+        ..one_gib_beside(Vec::new())
+    };
+    let queue = [
+        ranked(job("huge-job", 10 * GIB), Priority::NORMAL, Tier::Checking),
+        command("build", 2 * GIB),
+    ];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["build"]);
+}
+
+#[test]
 fn a_seed_build_takes_memory_from_every_band() {
     let urgent = band(Priority::URGENT, Tier::Checking);
     let limits = one_gib_beside(vec![command_giver("build", urgent, 4 * GIB)]);

@@ -97,7 +97,10 @@ fits again. Elsewhere, such as on macOS, on a machine with zram swap, or for a
 command that runs in no scope of its own, Shoal stops it instead, and it prints
 `stopped for higher-ranked work at <time>; runs again once it fits`.
 
-A paused command holds only what stays in RAM. A command that fails after a
+A paused command waits in [`shoal queue`](queue.md) for its resume, and
+`shoal queue cancel` cancels it: it thaws, stops and runs no more. A stop of
+any kind thaws a paused command first, so it ends as a running one does. A
+paused command holds only what stays in RAM. A command that fails after a
 pause, such as one whose own timeout ran out while it was frozen, runs again
 as a stopped command does, and counts toward its three stops.
 

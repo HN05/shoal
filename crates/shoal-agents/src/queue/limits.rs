@@ -399,13 +399,15 @@ impl Target {
             Work::Job { .. } => self.first_job,
             _ => false,
         };
-        // The first command or job of the pass takes the exception, whether
-        // it fits or not.
-        if matches!(entry.work, Work::Measured { .. } | Work::Job { .. }) {
+        let measured = matches!(entry.work, Work::Measured { .. } | Work::Job { .. });
+        let budget = self.budget.as_mut()?;
+        let claimed = budget.claim(entry.band, needed);
+        // A command or job that takes memory, or the exception, uses the
+        // exception up; one that does neither leaves it to the next.
+        if measured && (claimed.is_ok() || first) {
             (self.first_measured, self.first_job) = (false, false);
         }
-        let budget = self.budget.as_mut()?;
-        let left = budget.claim(entry.band, needed).err()?;
+        let left = claimed.err()?;
         if first {
             let all = budget.claim_all(entry.band);
             return all.err().map(|left| HeldBy::Memory { needed, left });

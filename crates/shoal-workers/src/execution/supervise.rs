@@ -494,6 +494,13 @@ async fn memory_stop(stopped: &mut Option<watch::Receiver<Option<String>>>) {
     std::future::pending().await
 }
 
+/// Thaw the scope the command `pid` runs in, should it be frozen.
+fn thaw(pid: u32) {
+    if let Ok(Some(scope)) = process::oom::scope_of(pid) {
+        let _ = process::control_group::freeze(&scope, false);
+    }
+}
+
 /// The command's process group; killed when dropped.
 struct ProcessGroup(Pid);
 
@@ -519,6 +526,9 @@ impl Drop for ProcessGroup {
 }
 
 async fn stop(child: &mut Child, group: &ProcessGroup, signal: Signal) -> Result<ExitStatus> {
+    // A command that higher-ranked work paused takes the signal only once
+    // thawed; thawing one that runs changes nothing.
+    thaw(group.pid());
     group.send(signal);
     let graceful_exit = async {
         let status = child.wait().await?;

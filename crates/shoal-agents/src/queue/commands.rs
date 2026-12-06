@@ -138,6 +138,7 @@ impl Link {
                     let frame = match pausing {
                         Pausing::Pause(reason) => AdmissionFrame::Pause { reason },
                         Pausing::Resume => AdmissionFrame::Resume,
+                        Pausing::Cancel(reason) => AdmissionFrame::Cancel { reason },
                     };
                     protocol::write(&mut self.writer, &frame).await?;
                 }
