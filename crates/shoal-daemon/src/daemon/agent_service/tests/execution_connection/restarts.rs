@@ -204,17 +204,20 @@ async fn saved_for_stop(manager: &Manager, workspace: &Workspace, plan: &Executi
         .unwrap();
 }
 
-#[tokio::test]
-async fn a_daemon_restart_while_verifying_ends_the_agent_for_the_recorded_stop() {
+/// Restart the daemon once the stopped agent's wrapper reported its exit
+/// and the end reached the completion steps `steps`, then let the
+/// reattached wrapper report its exit again: the new daemon records the
+/// agent's end for the stop `shoal stop` asked, as its record says.
+async fn restart_in_completion(steps: &[ExecutionState]) {
     let (root, manager) = manager().await;
     let (workspace, plan, child) = stopping(&manager, root.path()).await;
     saved_for_stop(&manager, &workspace, &plan).await;
-    for step in [ExecutionState::Finished, ExecutionState::Verifying] {
-        (manager.agents.record_completion_step(&plan.id, step)).await;
+    for step in steps {
+        (manager.agents.record_completion_step(&plan.id, *step)).await;
     }
     assert_eq!(
         state(&manager, &workspace, &plan).await,
-        ExecutionState::Verifying
+        *steps.last().unwrap()
     );
 
     let reopened = restart(&manager).await;
@@ -225,8 +228,7 @@ async fn a_daemon_restart_while_verifying_ends_the_agent_for_the_recorded_stop()
         ExecutionState::Stopping
     );
     // Its wrapper paused for the stop and reported its exit before the
-    // restart, and reports it again at once, which ends the agent for the
-    // stop `shoal stop` asked.
+    // restart, and reports it again at once.
     report_exit(&mut wrapper_side).await;
     bounded(reattaching).await.unwrap().unwrap();
     assert!(executions(&reopened, &workspace).await.is_empty());
@@ -235,6 +237,23 @@ async fn a_daemon_restart_while_verifying_ends_the_agent_for_the_recorded_stop()
         agent_ends(&reopened, &workspace).await,
         [("agent_stopped".to_owned(), cause)]
     );
+}
+
+#[tokio::test]
+async fn a_daemon_restart_once_the_exit_is_reported_ends_the_agent_for_the_recorded_stop() {
+    restart_in_completion(&[ExecutionState::Finished]).await;
+}
+
+#[tokio::test]
+async fn a_daemon_restart_while_stopping_survivors_ends_the_agent_for_the_recorded_stop() {
+    use ExecutionState::{Finished, StoppingSurvivors};
+    restart_in_completion(&[Finished, StoppingSurvivors]).await;
+}
+
+#[tokio::test]
+async fn a_daemon_restart_while_verifying_ends_the_agent_for_the_recorded_stop() {
+    use ExecutionState::{Finished, StoppingSurvivors, Verifying};
+    restart_in_completion(&[Finished, StoppingSurvivors, Verifying]).await;
 }
 
 #[tokio::test]
