@@ -255,7 +255,9 @@ impl Held<'_> {
             self.loss(),
             agent.is_some_and(|agent| agent.light),
             agent.and_then(|agent| agent.interacted_at),
-            std::cmp::Reverse(place),
+            // Only agents order by their space's place: commands and demos
+            // go newest first across spaces.
+            agent.map(|_| std::cmp::Reverse(place)),
             agent.and_then(|agent| agent.idle_since),
             self.age(),
         )

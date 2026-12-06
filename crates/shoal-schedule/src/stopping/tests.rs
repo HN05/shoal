@@ -253,3 +253,28 @@ fn no_agent_above_an_unreachable_one_is_in_the_order() {
     };
     assert_eq!(order(&running, &[]), ["other"]);
 }
+
+#[test]
+fn commands_and_demos_of_one_rank_go_newest_first_across_spaces() {
+    let older_demo = RunningDemo {
+        started: at(1),
+        ..demo("older demo", "first")
+    };
+    let running = Running {
+        runs: vec![
+            run("older", Some("last"), 300),
+            run("newer", Some("first"), 60),
+        ],
+        demos: vec![older_demo, demo("newer demo", "last")],
+        ..Running::default()
+    };
+    assert_eq!(
+        order(&running, &["first", "last"]),
+        [
+            "run newer",
+            "run older",
+            "demo newer demo",
+            "demo older demo"
+        ]
+    );
+}
