@@ -40,7 +40,12 @@ async fn launch(manager: &Manager, workspace: &Workspace, blocker: &SpaceId) {
 /// Record the CI job `name` for the run of the spaces `for_spaces` as
 /// starting, in a task space of its own, which the queue does not link
 /// again through its run's forge.
-async fn job(manager: &Manager, repository: &Repository, name: &str, for_spaces: &[&SpaceId]) {
+async fn job(
+    manager: &Manager,
+    repository: &Repository,
+    name: &str,
+    for_spaces: &[&SpaceId],
+) -> SpaceId {
     let space = (manager.spaces)
         .record_task(&repository.id, shoal_protocol::model::SpaceTask::CiJob)
         .await
@@ -71,8 +76,10 @@ async fn job(manager: &Manager, repository: &Repository, name: &str, for_spaces:
         .write(move |db| seeds::queue_entry(db, &entry))
         .await
         .unwrap();
+    let id = space.id().clone();
     // The space stays for the test, as a waiting job's does.
     std::mem::forget(space);
+    id
 }
 
 async fn reached(manager: &Manager, caller: &Caller) -> Vec<String> {
@@ -111,8 +118,8 @@ async fn a_scope_reaches_jobs_and_launches_through_their_spaces() {
     let below = workspace_below(&manager, &repo, "below", &child.id, None).await;
     launch(&manager, &top, &worker.id).await;
     launch(&manager, &below, &worker.id).await;
-    job(&manager, &repo, "ci-child", &[&child.id]).await;
-    job(&manager, &repo, "ci-main", &[]).await;
+    let child_job = job(&manager, &repo, "ci-child", &[&child.id]).await;
+    let main_job = job(&manager, &repo, "ci-main", &[]).await;
     assert_eq!(
         reached(&manager, &caller(&worker.id)).await,
         ["below", "ci-child"]
@@ -121,6 +128,14 @@ async fn a_scope_reaches_jobs_and_launches_through_their_spaces() {
         reached(&manager, &caller(&master.id)).await,
         ["below", "ci-child", "ci-main", "top"]
     );
+    // It sees the task space of the job it reaches, so its number.
+    let visible = (manager.coordination)
+        .visible_spaces(&*manager, &caller(&worker.id))
+        .await
+        .unwrap();
+    let ids: Vec<&SpaceId> = visible.iter().map(|space| &space.id).collect();
+    assert!(ids.contains(&&child_job), "{ids:?}");
+    assert!(!ids.contains(&&main_job), "{ids:?}");
 }
 
 /// A scope reaches a CI job waiting in the hub's pool through the spaces

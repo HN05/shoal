@@ -300,9 +300,10 @@ impl Coordination {
 
     /// The spaces `caller` sees, running or stopped: those its scope
     /// reaches, its own first, since scoped commands without a target act
-    /// on the first one, and the spaces whose worktrees its space reads,
-    /// last, after the spaces an approval of its command let it reach;
-    /// every space for an unscoped caller. A read space removed since its
+    /// on the first one, then the spaces an approval of its command let it
+    /// reach, and last the spaces whose worktrees its space reads and the
+    /// task spaces of the CI jobs it reaches; every space for an unscoped
+    /// caller. A read space removed since its
     /// relation was read is left out, as its removal ends the relation.
     pub async fn visible_spaces(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Space>> {
         let root = self.reach_root(daemon, caller).await?;
@@ -311,9 +312,11 @@ impl Coordination {
             for granted in caller.granted_reach() {
                 spaces.extend(daemon.spaces().spaces_within(Some(granted)).await?);
             }
-            for read in daemon.spaces().read_spaces(root).await? {
-                if !spaces.iter().any(|space| space.id == read)
-                    && let Some(space) = daemon.spaces().find_space(&read).await?
+            let reads = daemon.spaces().read_spaces(root).await?;
+            let jobs = reached_job_spaces(daemon, &spaces).await?;
+            for id in reads.into_iter().chain(jobs) {
+                if !spaces.iter().any(|space| space.id == id)
+                    && let Some(space) = daemon.spaces().find_space(&id).await?
                 {
                     spaces.push(space);
                 }
@@ -572,6 +575,21 @@ impl Coordination {
         ensure!(own.is_none_or(|own| own == selected), "{refusal}");
         Ok(selected.into())
     }
+}
+
+/// The task spaces of the CI jobs whose runs are for one of `seen`, the
+/// spaces a caller sees, which reaches the jobs as it reaches their entries.
+/// The task spaces themselves sit below the system space, which no scope
+/// reaches.
+async fn reached_job_spaces(daemon: &dyn Daemon, seen: &[Space]) -> Result<Vec<SpaceId>> {
+    let entries = daemon.queue().queue_entries().await?.into_iter();
+    Ok(entries
+        .filter(|entry| {
+            (entry.job.iter().flat_map(|job| &job.space_ids))
+                .any(|run_space| seen.iter().any(|space| &space.id == run_space))
+        })
+        .filter_map(|entry| entry.space().cloned())
+        .collect())
 }
 
 /// The spaces through which a scope reaches `entry`: its own, the spaces a

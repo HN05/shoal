@@ -17,8 +17,8 @@ impl shoal_coordination::daemon::Queue for Empty {
         Box::pin(async { Ok(Default::default()) })
     }
 
-    fn launch_parents(&self, entries: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId> {
-        shoal_coordination::daemon::Queue::launch_parents(&Absent, entries)
+    fn launch_parents(&self, _: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId> {
+        HashMap::new()
     }
 
     fn started_launch<'a>(

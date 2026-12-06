@@ -38,6 +38,7 @@ pub(crate) mod callers;
 pub(crate) mod gate;
 pub(crate) mod hub;
 mod messages;
+mod queue;
 mod repositories;
 pub(crate) mod reviews;
 mod settings;
@@ -332,7 +333,8 @@ pub(crate) struct Supplied {
 
 impl Supplied {
     /// The fixture's records for the spaces, the repositories, the agents,
-    /// their alerts and the settings, and `Absent` for the rest.
+    /// their alerts and the settings, an empty agent queue, and `Absent` for
+    /// the rest.
     fn recorded(recorded: &Recorded) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),
@@ -341,7 +343,7 @@ impl Supplied {
             files: Box::new(Absent),
             agents: Box::new(recorded.clone()),
             messages: Box::new(recorded.clone()),
-            queue: Box::new(Absent),
+            queue: Box::new(recorded.clone()),
             callers: Box::new(Absent),
             hub: Box::new(Absent),
             relay: Box::new(Absent),

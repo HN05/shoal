@@ -80,7 +80,8 @@ pub(crate) struct SuppliedToCoordination {
 impl Supplied {
     /// The fixture's records for the repositories, their settings, the
     /// agents a test runs, the places removals close and what reaches
-    /// space 0, and `Absent` for the rest.
+    /// space 0, an empty agent queue for coordination, and `Absent` for the
+    /// rest.
     pub(super) fn recorded(recorded: &Recorded) -> Self {
         Self {
             operations: Box::new(Absent),
@@ -127,7 +128,7 @@ impl Supplied {
                 hub: Box::new(Absent),
                 relay: Box::new(Absent),
                 messages: Box::new(recorded.clone()),
-                queue: Box::new(Absent),
+                queue: Box::new(super::coordination::queue::Empty),
                 callers: Box::new(Absent),
                 repositories: Box::new(recorded.clone()),
                 settings: Box::new(recorded.clone()),
