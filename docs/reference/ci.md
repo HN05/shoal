@@ -357,8 +357,9 @@ hour.
 
 A machine in no hub, or whose hub does not answer within 3 seconds, queues
 the jobs it reads itself, each in a space of its own. Once the hub answers,
-its next report hands the pool the jobs that still wait there, with their
-spaces and numbers.
+its next report gives the pool the jobs it queued, with their spaces and
+numbers, as this machine's claims, which it gives back if it cannot start
+them soon.
 
 The queue also passes over a PR's job once the PR has a newer head: at the
 next read of the waiting jobs, whatever holds it back, or when the queue

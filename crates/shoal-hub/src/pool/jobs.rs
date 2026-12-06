@@ -29,23 +29,22 @@ impl Hub {
     /// Report `report`, one poll of a repository's waiting jobs, to the
     /// hub's pool. Returns the spaces of the jobs this machine queued
     /// itself that it drops, as another machine claims each; none on a
-    /// machine in no hub. Every other job it queued and has yet to admit
-    /// stays its claim, which it gives back as any job it claimed. Fails
-    /// while the hub cannot be asked.
+    /// machine in no hub. Every other job it queued stays its claim until
+    /// its runner launches, which it gives back as any job it claimed.
+    /// Fails while the hub cannot be asked.
     pub async fn report_jobs(
         &self,
         daemon: &dyn Daemon,
         report: JobReport,
     ) -> Result<Option<Vec<SpaceId>>> {
-        let waiting: Vec<SpaceId> = (report.jobs.iter())
+        let own: Vec<SpaceId> = (report.jobs.iter())
             .filter_map(|reported| reported.local.as_ref())
-            .filter(|local| !local.admitted)
             .map(|local| local.space.clone())
             .collect();
         let Some(dropped) = self.send_job_report(daemon, report).await? else {
             return Ok(None);
         };
-        let kept = waiting.into_iter().filter(|space| !dropped.contains(space));
+        let kept = own.into_iter().filter(|space| !dropped.contains(space));
         self.keep_queued_claims(kept.collect()).await?;
         Ok(Some(dropped))
     }
