@@ -405,6 +405,15 @@ origin goes. It then takes the origin's number, since one number stands
 for an origin. It keeps its own when no other machine registers the
 origin, since the origin's number is then free to give up.
 
+A machine may report its own numbers again after it lost the hub's answer.
+The hub then keeps the numbers it gave, which it reads from its rows
+before it replaces them, and the checkout it gave an origin's number keeps
+standing for the origin.
+
+`crates/shoal-hub/specs/repositories.qnt` models each machine's numbers,
+the hub's numbers and rows, and reports whose answers are lost, as
+[the spec](states.md#the-spec) describes for specs.
+
 ### Alert numbers
 
 Alert numbers, to the user and to spaces alike, form another sequence the hub
