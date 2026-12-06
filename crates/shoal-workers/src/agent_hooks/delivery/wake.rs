@@ -49,7 +49,7 @@ pub async fn wake(
             return Ok(0);
         }
     };
-    if !woken_turn_starts(paths, &inbox).await {
+    if !super::turn_starts(paths, &inbox).await {
         report_end(caller, &wait, WakeEnd::Stopped).await;
         return Ok(0);
     }
@@ -120,23 +120,6 @@ async fn ending_signal() -> WakeEnd {
     WakeEnd::Signalled {
         signal: signal.to_owned(),
     }
-}
-
-/// Report the turn the wake starts, before delivering its updates. Claude
-/// Code fires no hook when a hook's exit starts a turn. Without the report,
-/// the agent would show idle until its first tool call, and an idle stop
-/// could end the turn that took the update meant to restore it.
-///
-/// Returns whether to deliver the updates. When a stop of the agent came
-/// first, they stay unread for its restore. A failed report still delivers,
-/// since without the turn the agent would stay idle.
-async fn woken_turn_starts(paths: &CommandPaths, inbox: &Inbox) -> bool {
-    crate::client::agents::start_woken_turn(paths, inbox.space.clone())
-        .await
-        .unwrap_or_else(|error| {
-            eprintln!("shoal: the woken turn was not reported: {error:#}");
-            true
-        })
 }
 
 /// How often the wake hook checks that its agent still runs.

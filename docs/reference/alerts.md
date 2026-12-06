@@ -305,6 +305,11 @@ A delivery through the hook replaces a running watch in the workspace, which
 ends with `superseded: true`. A subagent's tool call, which the hook input
 names as a subagent's, delivers nothing.
 
+On a prompt, the hook reports the agent `working` before it delivers, as the
+[wake hook](#wake-an-idle-agent) does, since the state hook that reports it
+too may run later. A stop of the agent that came first leaves the delivery
+unread for its restore instead.
+
 Activity queued while cleanup or another item change runs comes with a later
 delivery. When the hook has no answer from the daemon within 5 seconds, such as
 while the daemon waits to restart with an update, it prints nothing and leaves

@@ -100,6 +100,17 @@ fn only_prompts_the_user_submits_reply_in_the_chat() {
     assert!(user_prompt("").is_none());
 }
 
+#[test]
+fn only_a_submitted_prompt_starts_the_turn_its_delivery_reports() {
+    assert!(starts_turn(
+        r#"{"hook_event_name":"UserPromptSubmit","prompt":"Go"}"#
+    ));
+    assert!(!starts_turn(
+        r#"{"hook_event_name":"PostToolUse","tool_name":"Bash"}"#
+    ));
+    assert!(!starts_turn(""));
+}
+
 /// The user's alert of `text` to a space.
 fn alert(text: &str) -> Alert {
     Alert {

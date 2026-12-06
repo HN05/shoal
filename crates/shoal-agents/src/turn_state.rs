@@ -377,10 +377,11 @@ impl Agents {
         .await
     }
 
-    /// Record the turn a wake hook starts for the agent `execution` runs,
-    /// or a chat's agent without one, unless a stop of the agent came first:
-    /// the hook then keeps the update for the agent's restore. Whether the
-    /// turn starts.
+    /// Record the turn a hook starts with the updates it delivers, a wake
+    /// hook's or a prompt's, for the agent `execution` runs, or a chat's
+    /// agent without one, unless a stop of the agent came first: the hook
+    /// then keeps the update for the agent's restore. Whether the turn
+    /// starts.
     pub async fn start_woken_turn(
         &self,
         daemon: &dyn Daemon,

@@ -44,9 +44,10 @@ pub enum AgentMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         timer: Option<crate::sleep::WakeTimer>,
     },
-    /// [`Self::SetAgentState`] working for the turn a wake hook starts with
-    /// an update, unless a stop of the caller's agent came first, which
-    /// leaves the update for its restore. Answers whether the turn starts.
+    /// [`Self::SetAgentState`] working for the turn a hook starts with the
+    /// updates it delivers, a wake hook's or a prompt's, unless a stop of the
+    /// caller's agent came first, which leaves the updates for its restore.
+    /// Answers whether the turn starts.
     StartWokenTurn {
         workspace: SpaceSelector,
     },

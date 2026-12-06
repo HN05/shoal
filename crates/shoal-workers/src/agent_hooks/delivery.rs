@@ -87,12 +87,52 @@ async fn deliver_to_hook(
     {
         return Ok(());
     }
+    if starts_turn(input) && !prompt_turn_starts(paths, &inbox, deadline).await {
+        return Ok(());
+    }
     shoal_core::outln!("{}", super::output(input, &inbox.hook_context(&updates)));
     shoal_core::stdout::flush()?;
     // The output reaches the agent, so a late acknowledgement loses nothing.
     tokio::time::timeout_at(deadline, inbox.acknowledge(paths, &updates))
         .await
         .context("the daemon did not acknowledge the delivery in time")?
+}
+
+/// Whether hook `input` is the prompt that starts the agent's turn, which
+/// the hook reports before it acknowledges what it delivers.
+fn starts_turn(input: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(input)
+        .is_ok_and(|input| input["hook_event_name"] == "UserPromptSubmit")
+}
+
+/// Report the turn a prompt starts before its hook acknowledges the alerts
+/// it delivers. The state hook that reports it too runs beside this one, in
+/// no set order: an idle stop between the acknowledgement and that report
+/// would end the turn that read the alerts, which then restore no one. A
+/// daemon that does not answer by `deadline` still has the hook deliver.
+async fn prompt_turn_starts(
+    paths: &CommandPaths,
+    inbox: &Inbox,
+    deadline: tokio::time::Instant,
+) -> bool {
+    (tokio::time::timeout_at(deadline, turn_starts(paths, inbox)).await).unwrap_or(true)
+}
+
+/// Report the turn a hook starts, before it delivers its updates: a wake
+/// hook's, after which Claude Code fires no hook, or a prompt's. Without the
+/// report, an idle stop could end the turn that took the update meant to
+/// restore it.
+///
+/// Returns whether to deliver the updates. When a stop of the agent came
+/// first, they stay unread for its restore. A failed report still delivers,
+/// since without the turn the agent would stay idle.
+async fn turn_starts(paths: &CommandPaths, inbox: &Inbox) -> bool {
+    crate::client::agents::start_woken_turn(paths, inbox.space.clone())
+        .await
+        .unwrap_or_else(|error| {
+            eprintln!("shoal: the hook's turn was not reported: {error:#}");
+            true
+        })
 }
 
 async fn hook_updates(caller: Caller<'_>) -> Result<(Inbox, Updates)> {

@@ -37,7 +37,8 @@ pub async fn set_state(
     request(daemon, method).await
 }
 
-/// Record the agent of `workspace` working on the turn a wake starts.
+/// Record the agent of `workspace` working on the turn a hook starts with
+/// the updates it delivers, a wake hook's or a prompt's.
 /// Whether the turn starts: a stop of the agent that came first leaves the
 /// update for its restore.
 pub async fn start_woken_turn(daemon: &impl Daemon, workspace: SpaceSelector) -> Result<bool> {
