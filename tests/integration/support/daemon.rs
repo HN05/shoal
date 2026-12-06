@@ -7,6 +7,7 @@ use std::{
 };
 
 use crate::support;
+use rustix::process::{Pid, Signal, kill_process_group};
 
 /// Own the child before checking readiness, so startup panics also reap it.
 /// Store this guard before its home in fixtures: fields drop in declaration order.
@@ -71,7 +72,7 @@ impl DaemonGuard {
     pub fn kill(&mut self) {
         // While the daemon is unreaped, no other process can take its group ID.
         if matches!(self.child.try_wait(), Ok(None)) {
-            unsafe { libc::kill(-(self.child.id() as i32), libc::SIGKILL) };
+            let _ = kill_process_group(Pid::from_child(&self.child), Signal::KILL);
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
@@ -133,16 +134,7 @@ impl CommandGroup {
 
     /// Run `command` in the group. One that starts its own session leaves it.
     pub fn join(&self, command: &mut Command) {
-        let group = self.leader.id() as libc::pid_t;
-        // SAFETY: setpgid is async-signal-safe and touches no memory.
-        unsafe {
-            command.pre_exec(move || {
-                if libc::setpgid(0, group) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
+        command.process_group(Pid::from_child(&self.leader).as_raw_pid());
     }
 }
 
@@ -152,13 +144,13 @@ impl CommandGroup {
 impl Drop for CommandGroup {
     fn drop(&mut self) {
         // While the leader is unreaped, no other process can take its group ID.
-        let group = -(self.leader.id() as i32);
-        unsafe { libc::kill(group, libc::SIGTERM) };
+        let group = Pid::from_child(&self.leader);
+        let _ = kill_process_group(group, Signal::TERM);
         let deadline = Instant::now() + 2 * EXECUTION_STOP_GRACE;
         while Instant::now() < deadline && group_runs(self.leader.id()) {
             std::thread::sleep(Duration::from_millis(25));
         }
-        unsafe { libc::kill(group, libc::SIGKILL) };
+        let _ = kill_process_group(group, Signal::KILL);
         let _ = self.leader.kill();
         let _ = self.leader.wait();
     }

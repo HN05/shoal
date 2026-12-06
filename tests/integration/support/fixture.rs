@@ -1,6 +1,7 @@
 //! The base each test binary's `Fixture` wraps: an isolated home whose forge
 //! requests reach only the scripted forge, a registered repository and a
 //! daemon, with the commands tests run against them.
+use rustix::process::{Pid, Signal, WaitOptions, kill_process_group, waitpid};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -179,16 +180,13 @@ impl Base {
         }
         // Its own session, whose controlling terminal it hands its agent.
         let mut command = support::cli(self.root.path());
-        // SAFETY: setsid and the ioctl only change this child's session.
+        // SAFETY: the hook makes only system calls, which are
+        // async-signal-safe, and allocates nothing.
         unsafe {
-            std::os::unix::process::CommandExt::pre_exec(&mut command, || {
-                if libc::setsid() < 0
-                    || libc::ioctl(libc::STDIN_FILENO, libc::TIOCSCTTY as _, 0) < 0
-                {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
+            std::os::unix::process::CommandExt::pre_exec(
+                &mut command,
+                support::control_terminal_on_stdin,
+            );
         }
         command.current_dir(&self.repo).args([
             "start", "--mode", "chat", "--here", "--agent", "claude", "--name", name,
@@ -202,7 +200,8 @@ impl Base {
             .stderr(slave)
             .spawn()
             .unwrap();
-        self.sessions.0.lock().unwrap().push(child.id());
+        let leader = Pid::from_child(&child);
+        self.sessions.0.lock().unwrap().push(leader);
         let transcript = drain(master);
         match support::wait::try_wait_for(|| self.tracked_chat(name)) {
             Some(id) => (child, id),
@@ -310,20 +309,17 @@ impl Base {
 /// The sessions of the commands [`Base::run_chat`] started, which leave the
 /// fixture's group, ended as the fixture goes.
 #[derive(Default)]
-struct Sessions(std::sync::Mutex<Vec<u32>>);
+struct Sessions(std::sync::Mutex<Vec<Pid>>);
 
 impl Drop for Sessions {
     fn drop(&mut self) {
         for leader in self.0.lock().unwrap().drain(..) {
-            let leader = leader as libc::pid_t;
             // A leader the test reaped may have given its ID to another
             // process, so only an unreaped one names its session still.
-            // SAFETY: waitpid with WNOHANG only reads the child's state.
-            if unsafe { libc::waitpid(leader, std::ptr::null_mut(), libc::WNOHANG) } < 0 {
+            if waitpid(Some(leader), WaitOptions::NOHANG).is_err() {
                 continue;
             }
-            // SAFETY: kill only sends a signal.
-            unsafe { libc::kill(-leader, libc::SIGKILL) };
+            let _ = kill_process_group(leader, Signal::KILL);
         }
     }
 }

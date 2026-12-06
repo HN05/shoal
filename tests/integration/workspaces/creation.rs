@@ -4,6 +4,7 @@ use super::forge::{forge_origin, github_issue, github_open_items, requested_urls
 use super::recovery::recovery_report;
 use super::start::strip_shoal_arguments;
 use super::*;
+use rustix::process::{Pid, Signal};
 
 #[test]
 fn named_workspace_uses_committed_history_and_deletes_redundant_branch() {
@@ -363,7 +364,7 @@ fn interrupting_the_cli_during_the_pre_setup_hook_stops_setup_as_it_starts() {
         .unwrap();
     let stderr = lines(add.stderr.take().unwrap());
     wait_until("the pre-setup hook to start", || started.exists());
-    assert_eq!(unsafe { libc::kill(add.id() as i32, libc::SIGTERM) }, 0);
+    rustix::process::kill_process(Pid::from_child(&add), Signal::TERM).unwrap();
     // The worker says so once it is cancelled, before its setup listens for
     // signals.
     wait_until("the cancel to reach the worker", || {
@@ -408,7 +409,7 @@ fn interrupting_the_cli_stops_the_post_setup_hook_and_what_ignores_sigterm_below
     let pid: u32 = wait_for("the hook to start", || {
         fs::read_to_string(&pid_file).ok()?.trim().parse().ok()
     });
-    assert_eq!(unsafe { libc::kill(add.id() as i32, libc::SIGTERM) }, 0);
+    rustix::process::kill_process(Pid::from_child(&add), Signal::TERM).unwrap();
     let status = wait_for("the CLI to stop", || add.try_wait().unwrap());
     assert!(!status.success());
     wait_until("what the hook started to stop", || !process_running(pid));
@@ -1226,7 +1227,7 @@ fn setup_interruption_preserves_work_and_blocks_concurrent_execution() {
     );
     // Signal the CLI, which interrupts the setup's wrapper so it can stop its
     // recorded process group and report failure.
-    assert_eq!(unsafe { libc::kill(add.id() as i32, libc::SIGTERM) }, 0);
+    rustix::process::kill_process(Pid::from_child(&add), Signal::TERM).unwrap();
     let status = wait_for("setup to stop", || add.try_wait().unwrap());
     assert!(!status.success());
     let inspection = fixture.ok(&["status", &fixture.id("interrupted")]);

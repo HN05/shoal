@@ -56,7 +56,8 @@ fn hold_ipv6(port: u16) -> Option<Option<Socket>> {
             if matches!(
                 error.kind(),
                 io::ErrorKind::AddrNotAvailable | io::ErrorKind::Unsupported
-            ) || error.raw_os_error() == Some(libc::EAFNOSUPPORT) =>
+            ) || rustix::io::Errno::from_io_error(&error)
+                == Some(rustix::io::Errno::AFNOSUPPORT) =>
         {
             Some(None)
         }

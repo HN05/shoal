@@ -1,6 +1,7 @@
 //! Branches: diffs, syncing the default branch, and local merges and
 //! unmerges.
 use super::*;
+use rustix::process::{Pid, Signal};
 
 #[test]
 fn diff_excludes_new_main_commits_before_and_after_rebase_and_uses_git_configuration() {
@@ -447,7 +448,7 @@ fn merge_interruptions_stop_merge_drivers_and_restore_the_default_checkout() {
         if interruption == "daemon" {
             fixture.daemon.kill();
         } else if interruption == "interrupt" {
-            assert_eq!(unsafe { libc::kill(merge.id() as i32, libc::SIGINT) }, 0);
+            rustix::process::kill_process(Pid::from_child(&merge), Signal::INT).unwrap();
         } else {
             fixture.ok(&["stop", &fixture.id("worker")]);
         }

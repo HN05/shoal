@@ -22,6 +22,10 @@ use support::{
     wait::{try_wait_for, wait_for, wait_until},
 };
 
+use rustix::{
+    io::Errno,
+    process::{Pid, Signal, WaitOptions},
+};
 use serde_json::{Value, json};
 
 struct Daemon {
@@ -68,15 +72,11 @@ fn daemon_guard_reaps_child_when_a_test_panics() {
         panic!("simulate a failed test assertion");
     }));
     assert!(result.is_err());
-    let mut status = 0;
+    let pid = support::pid(pid.get().unwrap());
     // A reaped child is no longer waitable; a running or zombie child is.
     assert_eq!(
-        unsafe { libc::waitpid(pid.get().unwrap() as i32, &mut status, libc::WNOHANG) },
-        -1
-    );
-    assert_eq!(
-        std::io::Error::last_os_error().raw_os_error(),
-        Some(libc::ECHILD)
+        rustix::process::waitpid(Some(pid), WaitOptions::NOHANG).map(|_| ()),
+        Err(Errno::CHILD)
     );
 }
 
@@ -201,10 +201,8 @@ exec "$SHOAL_TEST_REAL_BINARY" "$@"
 
 #[test]
 fn managed_daemon_restarts_for_a_replacement_during_startup() {
-    use std::os::unix::{
-        ffi::OsStrExt,
-        fs::{OpenOptionsExt, symlink},
-    };
+    use rustix::fs::{Mode, OFlags};
+    use std::os::unix::{ffi::OsStrExt, fs::symlink};
     let root = Home::new();
     let launcher = root.path().join("shoal");
     let started = root.path().join("replacement-started");
@@ -241,10 +239,9 @@ exec "$SHOAL_TEST_REAL_BINARY" "$@"
             daemon.child.try_wait().unwrap().is_none(),
             "daemon exited during startup"
         );
-        writer = fs::OpenOptions::new()
-            .write(true)
-            .custom_flags(libc::O_NONBLOCK)
-            .open(&config)
+        let flags = OFlags::WRONLY | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        writer = rustix::fs::open(&config, flags, Mode::empty())
+            .map(fs::File::from)
             .ok();
         writer.is_some()
     });
@@ -577,10 +574,8 @@ impl Drop for FakeServiceManager {
     fn drop(&mut self) {
         if let Ok(pid) = fs::read_to_string(&self.pid) {
             // PID comes only from the process spawned by the test manager.
-            if let Ok(pid) = pid.trim().parse::<i32>() {
-                unsafe {
-                    libc::kill(pid, libc::SIGTERM);
-                }
+            if let Some(pid) = pid.trim().parse().ok().and_then(Pid::from_raw) {
+                let _ = rustix::process::kill_process(pid, Signal::TERM);
             }
         }
     }

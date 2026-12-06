@@ -221,9 +221,7 @@ fn interactive_prompt_recovers_cleanup_that_finishes_after_command_return() {
         // SAFETY: setsid is async-signal-safe and touches no parent state.
         unsafe {
             command.pre_exec(|| {
-                if libc::setsid() < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
+                rustix::process::setsid()?;
                 Ok(())
             });
         }

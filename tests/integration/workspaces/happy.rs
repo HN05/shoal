@@ -21,7 +21,7 @@ fn install_fake_happy(fixture: &Fixture) -> PathBuf {
 }
 
 fn process_alive(pid: u32) -> bool {
-    unsafe { libc::kill(pid as i32, 0) == 0 }
+    rustix::process::test_kill_process(support::pid(pid)).is_ok()
 }
 
 const HAPPY_ENABLED: &str = "[agents.happy]\nenabled = true\n";

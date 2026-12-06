@@ -1,6 +1,7 @@
 //! A joined machine's shutdown: the hub keeps its spaces' packages and waits
 //! for it to come back, and continues a space with something to do on another
 //! machine only once the machine stays away past its wait.
+use rustix::process::{Pid, Signal};
 use std::fs;
 
 use serde_json::{Value, json};
@@ -79,7 +80,7 @@ fn machines_with(laptop: &str) -> (Base, Base) {
 /// Send `machine`'s daemon the signal a shutdown sends, which on macOS
 /// every such signal is, and wait until it exits.
 fn shut_down(machine: &mut Base) {
-    unsafe { libc::kill(machine.daemon.child.id() as i32, libc::SIGTERM) };
+    rustix::process::kill_process(Pid::from_child(&machine.daemon.child), Signal::TERM).unwrap();
     machine.daemon.child.wait().unwrap();
 }
 

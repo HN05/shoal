@@ -1,4 +1,5 @@
 use crate::support;
+use rustix::process::{Pid, Signal};
 
 use std::{
     fs,
@@ -67,8 +68,7 @@ fn a_home_stops_the_processes_working_in_or_naming_it() {
     assert!(working.try_wait().unwrap().is_some());
     assert!(naming.try_wait().unwrap().is_some());
     assert!(other.try_wait().unwrap().is_none());
-    // SAFETY: kill only sends a signal, to the group `other` leads.
-    unsafe { libc::kill(-(other.id() as i32), libc::SIGKILL) };
+    let _ = rustix::process::kill_process_group(Pid::from_child(&other), Signal::KILL);
     other.wait().unwrap();
 }
 

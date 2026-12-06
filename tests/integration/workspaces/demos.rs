@@ -2,6 +2,7 @@
 #[cfg(target_os = "macos")]
 use super::simulators::SIM_CONFIG;
 use super::*;
+use rustix::process::{Pid, Signal};
 
 #[test]
 fn failed_demo_handoffs_close_the_unchanged_session() -> anyhow::Result<()> {
@@ -449,7 +450,7 @@ fn a_demo_start_without_a_terminal_host_fails_and_records_no_demo() {
 /// session leads, and its command's. Shoal stops neither when the fixture
 /// kills the daemon, so a test that ends early kills them here.
 struct DemoProcesses {
-    groups: [u32; 2],
+    groups: [Pid; 2],
     ended: bool,
 }
 
@@ -457,8 +458,8 @@ impl DemoProcesses {
     fn of(fixture: &Fixture, workspace: &str) -> Self {
         let execution = wait_registered_execution(fixture, workspace);
         let group = |process: &str| {
-            let pid = execution[process]["pid"].as_u64().unwrap() as i32;
-            unsafe { libc::getpgid(pid) as u32 }
+            let pid = support::pid(execution[process]["pid"].as_u64().unwrap() as u32);
+            rustix::process::getpgid(Some(pid)).unwrap()
         };
         Self {
             groups: [group("wrapper"), group("child")],
@@ -469,7 +470,7 @@ impl DemoProcesses {
     /// Wait until the stopped demo's wrapper and command have exited.
     fn await_end(&mut self) {
         wait_until("the demo's processes to exit", || {
-            !self.groups.iter().any(|&pid| process_running(pid))
+            !(self.groups.iter()).any(|group| process_running(group.as_raw_pid() as u32))
         });
         self.ended = true;
     }
@@ -479,7 +480,7 @@ impl Drop for DemoProcesses {
     fn drop(&mut self) {
         if !self.ended {
             for group in self.groups {
-                unsafe { libc::kill(-(group as i32), libc::SIGKILL) };
+                let _ = rustix::process::kill_process_group(group, Signal::KILL);
             }
         }
     }

@@ -1,6 +1,7 @@
 //! Attaching to an agent's session on another machine: that machine runs
 //! Shoal's attach on a terminal of its own and carries it to the viewer.
-use std::{fs, io::Read as _, os::fd::AsRawFd as _, process::Stdio};
+use rustix::process::{Pid, Signal};
+use std::{fs, io::Read as _, process::Stdio};
 
 use shoal_client::{attaching::attach, places::record_owned_place};
 use shoal_protocol::{
@@ -231,24 +232,15 @@ fn a_signal_ends_an_attach_to_another_machine_leaving_the_terminal_as_it_was() {
             .contains("attached")
             .then_some(())
     });
-    // SAFETY: kill signals the viewer this test started.
-    assert_eq!(unsafe { libc::kill(viewer.id() as i32, libc::SIGTERM) }, 0);
+    rustix::process::kill_process(Pid::from_child(&viewer), Signal::TERM).unwrap();
     let status = wait_for("the attach to end", || viewer.try_wait().unwrap());
     assert!(!status.success(), "{status}");
     read_shown(&mut shown);
     let shown = String::from_utf8_lossy(&shown);
     assert!(shown.contains("\x1b[?1000l"), "{shown:?}");
-    let mut settings = std::mem::MaybeUninit::uninit();
-    // SAFETY: tcgetattr initializes settings on success.
-    assert_eq!(
-        unsafe { libc::tcgetattr(slave.as_raw_fd(), settings.as_mut_ptr()) },
-        0
-    );
-    // SAFETY: tcgetattr succeeded.
-    let settings = unsafe { settings.assume_init() };
-    assert_ne!(
-        settings.c_lflag & libc::ICANON,
-        0,
+    let settings = rustix::termios::tcgetattr(&slave).unwrap();
+    assert!(
+        (settings.local_modes).contains(rustix::termios::LocalModes::ICANON),
         "the terminal stayed raw"
     );
     agent.kill().unwrap();

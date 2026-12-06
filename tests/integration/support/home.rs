@@ -11,6 +11,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+use rustix::{
+    io::Errno,
+    process::{Pid, Signal},
+};
 use tempfile::TempDir;
 
 /// Where homes go, outside a runner's `TMPDIR`, which can make socket
@@ -86,12 +90,10 @@ fn watch_this_process() {
 
 /// Start `command` in a session of its own.
 fn in_own_session(command: &mut Command) {
-    // SAFETY: setsid only changes the child's session.
+    // SAFETY: setsid is async-signal-safe and allocates nothing.
     unsafe {
         command.pre_exec(|| {
-            if libc::setsid() < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
+            rustix::process::setsid()?;
             Ok(())
         });
     }
@@ -105,7 +107,8 @@ fn in_own_session(command: &mut Command) {
 fn sweep_after_exit() {
     let Some(watched) = std::env::var(WATCHED)
         .ok()
-        .and_then(|pid| pid.parse::<i32>().ok())
+        .and_then(|pid| pid.parse().ok())
+        .and_then(Pid::from_raw)
     else {
         return;
     };
@@ -121,7 +124,7 @@ pub fn remove_abandoned() {
 
 /// Stop the processes of the homes whose owners `owned` selects, and remove
 /// the homes.
-fn remove_homes(owned: impl Fn(i32) -> bool) {
+fn remove_homes(owned: impl Fn(Pid) -> bool) {
     let Ok(entries) = fs::read_dir(PARENT) else {
         return;
     };
@@ -139,18 +142,15 @@ fn remove_homes(owned: impl Fn(i32) -> bool) {
     }
 }
 
-fn owner(name: &str) -> Option<i32> {
+fn owner(name: &str) -> Option<Pid> {
     let (pid, _) = name.strip_prefix(".t")?.split_once('.')?;
-    let pid: u32 = pid.parse().ok().filter(|pid| *pid > 0)?;
-    pid.try_into().ok()
+    Pid::from_raw(pid.parse().ok().filter(|pid| *pid > 0)?)
 }
 
 /// Whether process `pid` no longer exists. A process that took over its ID
 /// keeps its home until it too is gone.
-fn gone(pid: i32) -> bool {
-    // SAFETY: signal 0 only checks that the process exists.
-    let refused = unsafe { libc::kill(pid, 0) } != 0;
-    refused && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+fn gone(pid: Pid) -> bool {
+    rustix::process::test_kill_process(pid) == Err(Errno::SRCH)
 }
 
 /// Kill, with their groups, the processes that work in one of `homes` or
@@ -163,13 +163,11 @@ fn stop_processes_in(homes: &[PathBuf]) {
             break;
         }
         for pid in found {
-            // SAFETY: getpgid and kill only read and signal processes.
-            let target = if unsafe { libc::getpgid(pid) } == pid {
-                -pid
+            let _ = if rustix::process::getpgid(Some(pid)) == Ok(pid) {
+                rustix::process::kill_process_group(pid, Signal::KILL)
             } else {
-                pid
+                rustix::process::kill_process(pid, Signal::KILL)
             };
-            unsafe { libc::kill(target, libc::SIGKILL) };
         }
         std::thread::sleep(Duration::from_millis(25));
     }
@@ -177,7 +175,7 @@ fn stop_processes_in(homes: &[PathBuf]) {
 
 /// The IDs of the processes, other than zombies and this one, that work in
 /// one of `homes` or name a path in one on their command line.
-fn processes_in(homes: &[PathBuf]) -> Vec<i32> {
+fn processes_in(homes: &[PathBuf]) -> Vec<Pid> {
     let named: Vec<String> = (homes.iter())
         .map(|home| format!("{}/", home.display()))
         .collect();
@@ -191,14 +189,14 @@ fn processes_in(homes: &[PathBuf]) -> Vec<i32> {
     found.extend(
         (working.into_iter())
             .filter(|(_, directory)| homes.iter().any(|home| directory.starts_with(home)))
-            .map(|(pid, _)| pid as i32),
+            .filter_map(|(pid, _)| Pid::from_raw(pid.try_into().ok()?)),
     );
     found
 }
 
 /// The IDs of the processes whose command line contains one of `texts`,
 /// other than zombies.
-fn processes_naming(texts: &[String]) -> Vec<i32> {
+fn processes_naming(texts: &[String]) -> Vec<Pid> {
     let Ok(output) = Command::new("ps")
         .args(["-ax", "-ww", "-o", "pid=,stat=,command="])
         .output()
@@ -210,7 +208,7 @@ fn processes_naming(texts: &[String]) -> Vec<i32> {
         .filter(|line| texts.iter().any(|text| line.contains(text.as_str())))
         .filter_map(|line| {
             let mut fields = line.split_whitespace();
-            let pid = fields.next()?.parse().ok()?;
+            let pid = Pid::from_raw(fields.next()?.parse().ok()?)?;
             let stat = fields.next()?;
             (!stat.starts_with('Z')).then_some(pid)
         })

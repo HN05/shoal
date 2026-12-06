@@ -28,15 +28,10 @@ pub fn answer(command: &mut Command, answer: &str, options: AnswerOptions) -> (O
     if options.controlling_terminal {
         // A tracked command needs a controlling terminal to transfer foreground
         // ownership to its child, not just file descriptors that pass isatty.
+        // SAFETY: the hook makes only system calls, which are
+        // async-signal-safe, and allocates nothing.
         unsafe {
-            command.pre_exec(|| {
-                if libc::setsid() < 0
-                    || libc::ioctl(libc::STDIN_FILENO, libc::TIOCSCTTY as _, 0) < 0
-                {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
+            command.pre_exec(super::control_terminal_on_stdin);
         }
     }
     let (mut master, slave) = super::pty::open();

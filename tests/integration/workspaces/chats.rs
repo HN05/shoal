@@ -7,6 +7,7 @@ use super::herdr::{
 use super::start::guidance_end;
 use super::zmx::{wait_zmx_sessions_ended, zmx_calls};
 use super::*;
+use rustix::process::{Pid, Signal};
 
 /// A fixture whose Claude chat agent reports its session as Claude Code's
 /// hook does, writes to its temporary directory, then talks until a signal
@@ -271,10 +272,8 @@ fn a_chat_a_signal_saved_between_turns_waits_then_comes_back_in_its_place() {
     let home = fixture.root.path().to_owned();
     // A signal, as a shutdown or a logout sends, saves the chat to come back.
     let chat = save_running_chat(&fixture, |fixture| {
-        assert_eq!(
-            unsafe { libc::kill(fixture.daemon.child.id() as i32, libc::SIGTERM) },
-            0
-        );
+        rustix::process::kill_process(Pid::from_child(&fixture.daemon.child), Signal::TERM)
+            .unwrap();
     });
     assert!(fixture.daemon.child.wait().unwrap().success());
     fs::remove_file(home.join("chat-args")).unwrap();

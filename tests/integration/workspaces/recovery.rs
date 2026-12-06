@@ -1,6 +1,7 @@
 //! The daemon's restarts and recovery: reconciling interrupted state,
 //! quarantined operations, moved or deleted worktrees and orphaned processes.
 use super::*;
+use rustix::process::{Pid, Signal};
 use shoal_core::execution::recovery::SavedKind;
 use shoal_store::records::Json;
 use shoal_store::{ExecutionRecord, StoredExecution};
@@ -172,10 +173,7 @@ fn daemon_stop_and_signals_stop_tracked_agents() {
     // A signal stops the agent saved first, as a system shutdown does.
     fixture.restart();
     let agent = start(&fixture);
-    assert_eq!(
-        unsafe { libc::kill(fixture.daemon.child.id() as i32, libc::SIGTERM) },
-        0
-    );
+    rustix::process::kill_process(Pid::from_child(&fixture.daemon.child), Signal::TERM).unwrap();
     assert!(fixture.daemon.child.wait().unwrap().success());
     let output = agent.wait_with_output().unwrap();
     assert!(output.status.success(), "{}", printed(&output));
@@ -951,8 +949,8 @@ pub(crate) fn crashed_execution(fixture: &mut Fixture, workspace: &str) -> Value
     fixture.daemon.kill();
     wrapper.kill().unwrap();
     wrapper.wait().unwrap();
-    let group = execution["child"]["pid"].as_i64().unwrap() as i32;
-    unsafe { libc::kill(-group, libc::SIGKILL) };
+    let group = support::pid(execution["child"]["pid"].as_u64().unwrap() as u32);
+    let _ = rustix::process::kill_process_group(group, Signal::KILL);
     fixture.restart();
     execution
 }

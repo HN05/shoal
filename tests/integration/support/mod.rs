@@ -15,10 +15,11 @@ pub mod wait;
 pub mod zmx;
 
 pub use shoal_core::test_support::{
-    git, git_with_identity, install_test_script, install_test_script_with_mode, printed,
-    repository_with, set_config,
+    control_terminal_on_stdin, git, git_with_identity, install_test_script,
+    install_test_script_with_mode, printed, repository_with, set_config,
 };
 
+use rustix::process::Pid;
 use shoal_core::test_support::{copy_in_child, isolate, with_developer_tools};
 use std::{
     ffi::{OsStr, OsString},
@@ -114,21 +115,24 @@ pub fn cli(root: &Path) -> Command {
 /// and a write into the pipe would succeed.
 pub fn close_stdout(command: &mut Command) -> &mut Command {
     use std::os::unix::process::CommandExt;
-    // SAFETY: pipe, close and dup2 are async-signal-safe and touch no memory
-    // but the array on the stack. Stdio is set up before this runs.
+    // SAFETY: pipe, close and dup2 are async-signal-safe and allocate
+    // nothing. Stdio is set up before this runs.
     unsafe {
         command.stdout(Stdio::null()).pre_exec(|| {
-            let mut ends = [0; 2];
-            if libc::pipe(ends.as_mut_ptr()) != 0
-                || libc::close(ends[0]) != 0
-                || libc::dup2(ends[1], libc::STDOUT_FILENO) < 0
-                || libc::close(ends[1]) != 0
-            {
-                return Err(std::io::Error::last_os_error());
-            }
+            let (reader, writer) = rustix::pipe::pipe()?;
+            drop(reader);
+            rustix::stdio::dup2_stdout(&writer)?;
             Ok(())
         })
     }
+}
+
+/// The ID of process `id`, as a `Child` or a Shoal record gives it.
+pub fn pid(id: u32) -> Pid {
+    i32::try_from(id)
+        .ok()
+        .and_then(Pid::from_raw)
+        .expect("a process ID")
 }
 
 /// The `shoal` binary Cargo built for this test run. Cargo also sets the

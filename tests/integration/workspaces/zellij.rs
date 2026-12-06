@@ -5,7 +5,7 @@
 //! everything from the user's sessions.
 use std::{
     cell::RefCell,
-    os::{fd::AsRawFd as _, unix::process::CommandExt as _},
+    os::unix::process::CommandExt as _,
     sync::{
         Arc, Once, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -158,17 +158,13 @@ impl ZellijServer {
     /// counts for it.
     fn attach(&mut self, session: &str) -> Child {
         let (master, slave) = pty::open();
-        let size = libc::winsize {
+        let size = rustix::termios::Winsize {
             ws_row: 40,
             ws_col: 120,
             ws_xpixel: 0,
             ws_ypixel: 0,
         };
-        // SAFETY: the descriptor is the open master of a terminal.
-        assert_eq!(
-            unsafe { libc::ioctl(master.as_raw_fd(), libc::TIOCSWINSZ, &size) },
-            0
-        );
+        rustix::termios::tcsetwinsize(&master, size).unwrap();
         let mut attach = self.zellij();
         attach
             .env("TERM", "xterm-256color")
@@ -176,14 +172,10 @@ impl ZellijServer {
             .stdin(slave.try_clone().unwrap())
             .stdout(slave.try_clone().unwrap())
             .stderr(slave);
-        // SAFETY: setsid and the terminal ioctl are async-signal-safe.
+        // SAFETY: the hook makes only system calls, which are
+        // async-signal-safe, and allocates nothing.
         unsafe {
-            attach.pre_exec(|| {
-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
+            attach.pre_exec(support::control_terminal_on_stdin);
         }
         let client = attach.spawn().unwrap();
         self.screen = Arc::default();
@@ -470,8 +462,7 @@ fn without_escapes(text: &str) -> String {
 /// temporary directory the test's Zellij inherits. One in `/tmp` can be
 /// another run's, so it counts only where that directory has none.
 fn zellij_log() -> String {
-    // SAFETY: getuid has no preconditions.
-    let uid = unsafe { libc::getuid() };
+    let uid = rustix::process::getuid().as_raw();
     let file = format!("zellij-{uid}/zellij-log/zellij.log");
     [std::env::temp_dir(), PathBuf::from("/tmp")]
         .iter()

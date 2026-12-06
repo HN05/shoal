@@ -872,11 +872,12 @@ fn workspace_commands_select_from_a_deleted_current_directory() {
         command.current_dir(&deleted).args(&args);
         // Delete only the child's cwd, after chdir and before exec; never change
         // the test process's directory or the fixture's managed worktree.
+        // The path is a `CString` already, so the hook allocates nothing.
+        // SAFETY: unlinkat is async-signal-safe.
         unsafe {
             command.pre_exec(move || {
-                if libc::rmdir(path.as_ptr()) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
+                let directory = rustix::fs::AtFlags::REMOVEDIR;
+                rustix::fs::unlinkat(rustix::fs::CWD, path.as_c_str(), directory)?;
                 Ok(())
             });
         }

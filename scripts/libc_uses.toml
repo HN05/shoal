@@ -114,83 +114,8 @@
 "crates/shoal-workers/src/execution/spawn.rs SIGTTOU" = "the signal whose disposition it sets, which rustix's `Signal` cannot pass to `sigaction`"
 "src/tests.rs free" = "the C allocator the musl test checks, which rustix does not wrap"
 "src/tests.rs malloc" = "the C allocator the musl test checks, which rustix does not wrap"
+"tests/integration/daemon.rs mkfifo" = "rustix makes no FIFO on Apple targets"
 "tests/integration/workspaces/executions.rs SIG_IGN" = "rustix sets no signal dispositions"
 "tests/integration/workspaces/executions.rs sigaction" = "rustix sets no signal dispositions"
 "tests/integration/workspaces/executions.rs SIGTTIN" = "the signal whose disposition it sets, which rustix's `Signal` cannot pass to `sigaction`"
 "tests/integration/workspaces/executions.rs SIGTTOU" = "the signal whose disposition it sets, which rustix's `Signal` cannot pass to `sigaction`"
-
-# Uses not yet moved to `rustix`, under the package whose files make them.
-# Each sweep removes its package's list. New code never adds to them: it
-# makes the call through `rustix`, or lists the use under [kept] with its
-# reason.
-[pending]
-shoal = [
-    "tests/integration/daemon.rs ECHILD",
-    "tests/integration/daemon.rs kill",
-    "tests/integration/daemon.rs mkfifo",
-    "tests/integration/daemon.rs O_NONBLOCK",
-    "tests/integration/daemon.rs SIGTERM",
-    "tests/integration/daemon.rs waitpid",
-    "tests/integration/daemon.rs WNOHANG",
-    "tests/integration/fixtures.rs kill",
-    "tests/integration/fixtures.rs SIGKILL",
-    "tests/integration/hub/attaching.rs ICANON",
-    "tests/integration/hub/attaching.rs kill",
-    "tests/integration/hub/attaching.rs SIGTERM",
-    "tests/integration/hub/attaching.rs tcgetattr",
-    "tests/integration/hub/shutdowns.rs kill",
-    "tests/integration/hub/shutdowns.rs SIGTERM",
-    "tests/integration/shell.rs setsid",
-    "tests/integration/support/daemon.rs kill",
-    "tests/integration/support/daemon.rs pid_t",
-    "tests/integration/support/daemon.rs setpgid",
-    "tests/integration/support/daemon.rs SIGKILL",
-    "tests/integration/support/daemon.rs SIGTERM",
-    "tests/integration/support/fixture.rs ioctl",
-    "tests/integration/support/fixture.rs kill",
-    "tests/integration/support/fixture.rs pid_t",
-    "tests/integration/support/fixture.rs setsid",
-    "tests/integration/support/fixture.rs SIGKILL",
-    "tests/integration/support/fixture.rs STDIN_FILENO",
-    "tests/integration/support/fixture.rs TIOCSCTTY",
-    "tests/integration/support/fixture.rs waitpid",
-    "tests/integration/support/fixture.rs WNOHANG",
-    "tests/integration/support/home.rs ESRCH",
-    "tests/integration/support/home.rs getpgid",
-    "tests/integration/support/home.rs kill",
-    "tests/integration/support/home.rs setsid",
-    "tests/integration/support/home.rs SIGKILL",
-    "tests/integration/support/mod.rs close",
-    "tests/integration/support/mod.rs dup2",
-    "tests/integration/support/mod.rs pipe",
-    "tests/integration/support/mod.rs STDOUT_FILENO",
-    "tests/integration/support/ports.rs EAFNOSUPPORT",
-    "tests/integration/support/prompt.rs ioctl",
-    "tests/integration/support/prompt.rs setsid",
-    "tests/integration/support/prompt.rs STDIN_FILENO",
-    "tests/integration/support/prompt.rs TIOCSCTTY",
-    "tests/integration/support/pty.rs F_SETFL",
-    "tests/integration/support/pty.rs fcntl",
-    "tests/integration/support/pty.rs O_NONBLOCK",
-    "tests/integration/support/pty.rs openpty",
-    "tests/integration/workspaces/branches.rs kill",
-    "tests/integration/workspaces/branches.rs SIGINT",
-    "tests/integration/workspaces/chats.rs kill",
-    "tests/integration/workspaces/chats.rs SIGTERM",
-    "tests/integration/workspaces/creation.rs kill",
-    "tests/integration/workspaces/creation.rs SIGTERM",
-    "tests/integration/workspaces/demos.rs getpgid",
-    "tests/integration/workspaces/demos.rs kill",
-    "tests/integration/workspaces/demos.rs SIGKILL",
-    "tests/integration/workspaces/happy.rs kill",
-    "tests/integration/workspaces/recovery.rs kill",
-    "tests/integration/workspaces/recovery.rs SIGKILL",
-    "tests/integration/workspaces/recovery.rs SIGTERM",
-    "tests/integration/workspaces/ui.rs rmdir",
-    "tests/integration/workspaces/zellij.rs getuid",
-    "tests/integration/workspaces/zellij.rs ioctl",
-    "tests/integration/workspaces/zellij.rs setsid",
-    "tests/integration/workspaces/zellij.rs TIOCSCTTY",
-    "tests/integration/workspaces/zellij.rs TIOCSWINSZ",
-    "tests/integration/workspaces/zellij.rs winsize",
-]
