@@ -219,7 +219,9 @@ its admission or `runner.permit` pool still holds the job once 15 seconds have
 passed. It takes the job out of its own queue first, so neither machine starts
 it while the pool hands it on. The job returns to the pool with its space and
 number. The machine claims it again only after 30 seconds, so the machine
-ranked next has its turn. Once admission starts it, the job stays on that
+ranked next has its turn. Each machine's wait for a job goes on while another
+machine holds it, so a machine whose wait has passed claims a job given back at
+once. Once admission starts it, the job stays on that
 machine.
 
 CI stays pull-based, so a slow or absent hub never holds a job up. A machine

@@ -23,9 +23,10 @@ use super::{
 };
 use crate::{Hub, daemon::Daemon, log};
 
-/// When this machine first could claim each task it may claim now, which
-/// its claim's delay counts from. A restart forgets them, so it claims at
-/// once.
+/// When this machine first could claim each task, which its claim's delay
+/// counts from. It keeps the time while the task stays in the pool, so the
+/// wait goes on while another machine holds the task and may give it back.
+/// A restart forgets them, so it claims at once.
 type Seen = HashMap<SpaceId, Instant>;
 
 /// When this machine first found each CI job it claimed waiting here, which
@@ -435,7 +436,10 @@ impl Hub {
         }
         let mut fit = fits.into_iter();
         claimable.retain(|_| fit.next().unwrap_or(false));
-        seen.retain(|space, _| claimable.iter().any(|c| &c.task.space == space));
+        let pooled: Vec<SpaceId> = (self.pool_entries(daemon).await?.into_iter())
+            .map(|entry| entry.task.space)
+            .collect();
+        seen.retain(|space, _| pooled.contains(space));
         for claimable in &claimable {
             seen.entry(claimable.task.space.clone()).or_insert(now);
         }
