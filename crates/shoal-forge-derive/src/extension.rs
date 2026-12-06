@@ -42,7 +42,7 @@ impl Parse for Traits {
 
 impl Traits {
     pub(crate) fn declare(self, implementation: ItemImpl) -> Result<Tokens> {
-        if let Some((_, path, _)) = &implementation.trait_ {
+        if let Some((path, _)) = &implementation.trait_ {
             return Err(Error::new_spanned(path, "an extension is an inherent impl"));
         }
         if !implementation.generics.params.is_empty() {
@@ -131,10 +131,8 @@ fn declaration(method: &ImplItemFn) -> Tokens {
     let mut signature = method.sig.clone();
     for input in &mut signature.inputs {
         match input {
-            FnArg::Receiver(receiver) if receiver.reference.is_none() => {
-                receiver.mutability = None;
-            }
-            FnArg::Receiver(_) => {}
+            // Only a binding's `mut`: `&mut self` keeps its `mut` in the kind.
+            FnArg::Receiver(receiver) => receiver.mutability = None,
             FnArg::Typed(typed) => match &mut *typed.pat {
                 Pat::Ident(pattern) => {
                     pattern.by_ref = None;
