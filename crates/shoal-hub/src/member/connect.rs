@@ -172,6 +172,10 @@ fn tls() -> Arc<rustls::ClientConfig> {
             let roots = rustls::RootCertStore {
                 roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
             };
+            #[expect(
+                deprecated,
+                reason = "ring lacks post-quantum key exchange; aws-lc-rs, which has it, builds C on every target"
+            )]
             let provider = Arc::new(rustls::crypto::ring::default_provider());
             let config = rustls::ClientConfig::builder_with_provider(provider)
                 .with_safe_default_protocol_versions()

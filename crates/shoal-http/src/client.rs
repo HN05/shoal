@@ -208,6 +208,10 @@ pub async fn read_body(mut response: Response, bound: usize) -> Result<Vec<u8>, 
 /// TLS that checks certificates against the operating system's trust
 /// store, as curl does, offering HTTP/2 and HTTP/1.1.
 fn tls() -> Result<rustls::ClientConfig> {
+    #[expect(
+        deprecated,
+        reason = "ring lacks post-quantum key exchange; aws-lc-rs, which has it, builds C on every target"
+    )]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut tls = (rustls::ClientConfig::builder_with_provider(provider))
         .with_safe_default_protocol_versions()
