@@ -707,8 +707,7 @@ impl Agents {
 
 /// The work of a job entry of `repository` for `job`, its queued job's
 /// JSON, or what holds it back before admission weighs it: its
-/// repository's permits, all held, or the machines of the hub ranked ahead
-/// of this one for it, which may claim it first.
+/// repository's permits, all held.
 async fn job_work(
     daemon: &dyn Daemon,
     repository: Option<&shoal_ids::repository_ids::RepositoryId>,
@@ -719,9 +718,6 @@ async fn job_work(
         return Ok(Err(HeldBy::Permits));
     }
     let job = job.context("a job's entry names no job")?;
-    if let Some(ahead) = daemon.job_admission().job_claim_deferred(repository, &job) {
-        return Ok(Err(HeldBy::RankedBehind { ahead }));
-    }
     Ok(Ok(Work::Job {
         cost: daemon.job_admission().job_cost(repository, &job).await?,
     }))

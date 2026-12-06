@@ -3371,8 +3371,7 @@
           "kind": "restarts_elsewhere"
         },
         "held_by": {
-          "ahead": 21,
-          "reason": "ranked_behind"
+          "reason": "permits"
         }
       },
       "base_workspace": null,

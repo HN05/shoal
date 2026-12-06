@@ -22,6 +22,8 @@ pub struct JobEntry {
     pub repository: RepositoryId,
     pub name: SpaceName,
     pub job: QueuedJob,
+    /// The space recorded for the job, which its entry names.
+    pub space: Option<SpaceId>,
 }
 
 /// Queue `job` of `repository` behind the work already waiting, in the
@@ -66,7 +68,7 @@ pub fn in_state(
 ) -> Result<Vec<JobEntry>> {
     Ok(db
         .prepare(
-            "SELECT id,repository_id,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record,job,handle FROM agent_queue
+            "SELECT id,repository_id,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record,job,handle,space_id FROM agent_queue
              WHERE kind=?1 AND state=?2 AND (?3 IS NULL OR repository_id=?3)
              ORDER BY seq",
         )?
@@ -76,6 +78,7 @@ pub fn in_state(
                 repository: row.get("repository_id")?,
                 name: super::store::record::of(row)?.name,
                 job: shoal_store::jobs::job(row)?,
+                space: row.get("space_id")?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?)

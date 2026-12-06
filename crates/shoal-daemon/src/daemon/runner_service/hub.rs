@@ -1,9 +1,10 @@
-//! The hub the runner hands the CI jobs this machine cut off, and asks
-//! where this machine ranks for a waiting one.
+//! The hub the runner hands the CI jobs this machine cut off, and reports
+//! the waiting ones to.
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_protocol::{hub::reruns::CutOffJob, model::Repository};
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::{pool::JobReport, reruns::CutOffJob};
 use shoal_runner::daemon::Hub;
 
 use crate::daemon::Manager;
@@ -13,7 +14,7 @@ impl Hub for Manager {
         Box::pin(self.hub.hand_cut_off_jobs(self, jobs))
     }
 
-    fn rank_job<'a>(&'a self, repository: &'a Repository) -> BoxFuture<'a, Result<usize>> {
-        Box::pin(self.hub.rank_job(self, repository))
+    fn report_jobs(&self, report: JobReport) -> BoxFuture<'_, Result<Option<Vec<SpaceId>>>> {
+        Box::pin(self.hub.report_jobs(self, report))
     }
 }

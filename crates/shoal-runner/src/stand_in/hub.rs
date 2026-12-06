@@ -1,8 +1,9 @@
-//! The hub, which keeps the cut-off jobs and ranks this machine as a test
-//! records.
+//! The hub, which keeps the cut-off jobs and pools the waiting ones as a
+//! test records.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_protocol::{hub::reruns::CutOffJob, model::Repository};
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::{pool::JobReport, reruns::CutOffJob};
 
 use super::Recorded;
 use crate::daemon::Hub;
@@ -14,13 +15,9 @@ impl Hub for Recorded {
         Box::pin(async move { Ok(kept) })
     }
 
-    fn rank_job<'a>(&'a self, _: &'a Repository) -> BoxFuture<'a, Result<usize>> {
-        let rank = self.rank.lock().unwrap().clone();
-        Box::pin(async move {
-            match rank {
-                Some(rank) => rank.map_err(anyhow::Error::msg),
-                None => std::future::pending().await,
-            }
-        })
+    fn report_jobs(&self, report: JobReport) -> BoxFuture<'_, Result<Option<Vec<SpaceId>>>> {
+        self.reports.lock().unwrap().push(report);
+        let pooled = self.pooled.lock().unwrap().clone();
+        Box::pin(async move { pooled.map_err(anyhow::Error::msg) })
     }
 }

@@ -1927,8 +1927,7 @@
           "kind": "blocked"
         },
         "held_by": {
-          "ahead": 10,
-          "reason": "ranked_behind"
+          "reason": "permits"
         }
       },
       "completion": {

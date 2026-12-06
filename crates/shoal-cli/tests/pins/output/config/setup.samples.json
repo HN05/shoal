@@ -3275,8 +3275,7 @@
         "kind": "job_run_finished"
       },
       "held_by": {
-        "ahead": 19,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 1
@@ -5122,8 +5121,7 @@
         "kind": "job_run_finished"
       },
       "held_by": {
-        "ahead": 19,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 1
@@ -5202,8 +5200,7 @@
         "kind": "job_run_finished"
       },
       "held_by": {
-        "ahead": 19,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 1

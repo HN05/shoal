@@ -1291,7 +1291,9 @@ machines defines tools that some machines are not meant to have.
 
 The hub keeps the starts that wait for a machine in its store, so they
 survive its restart. A start sits in one queue at a time: the hub's pool or
-one machine's.
+one machine's. The pool keeps the CI jobs its machines report too, as
+[The hub pools the jobs](runner.md#the-hub-pools-the-jobs) says; this section
+covers what both share and what a start does.
 
 A heavy start goes to the pool when no connected machine it may go to, by the
 hard rules, would start it now. A light start, one that skips the queue, one
@@ -1351,8 +1353,9 @@ it to take them with it.
 
 #### Claims
 
-Machines pull pooled starts, as CI jobs are
-[claimed](runner.md#placement-delays-a-claim). Every few seconds, a machine
+Machines pull pooled tasks: starts, and CI jobs, as
+[The hub pools the jobs](runner.md#the-hub-pools-the-jobs) says. Every few
+seconds, a machine
 whose admission would start a heavy agent beside the heavy work waiting
 there asks the hub for the starts it may claim: those whose repository it
 has registered, with room under that repository's own limit, and whose
@@ -1570,10 +1573,9 @@ shows what it read. The stages, in order:
 `balanced` never clones a repository onto a machine; that stays with
 `--machine`.
 
-`balanced`'s stages also rank the machines for a waiting CI job and for a
-pooled task, which delays the claims of those ranked behind, as
-[Placement delays a claim](runner.md#placement-delays-a-claim) and
-[The pool](#the-pool) say.
+`balanced`'s stages also rank the machines for a pooled task, a start or a
+CI job, which delays the claims of those ranked behind, as
+[The pool](#the-pool) says.
 
 `external` lets an app on the hub's machine take the decision over, registered
 as the placer. A start waits for it only briefly, and otherwise places by

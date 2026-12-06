@@ -84,14 +84,15 @@ impl QueueRecords for RunnerRecords {
         db: &Connection,
         repository: &RepositoryId,
     ) -> Result<Vec<WaitingEntry>> {
-        let entries = jobs::in_state(db, QueueState::Queued, Some(repository))?;
-        Ok((entries.into_iter())
-            .map(|entry| WaitingEntry {
-                id: entry.id,
-                name: entry.name,
-                job: entry.job,
-            })
-            .collect())
+        entries_in(db, QueueState::Queued, repository)
+    }
+
+    fn admitted_job_entries(
+        &self,
+        db: &Connection,
+        repository: &RepositoryId,
+    ) -> Result<Vec<WaitingEntry>> {
+        entries_in(db, QueueState::Starting, repository)
     }
 
     fn admitted_jobs(
@@ -158,6 +159,23 @@ impl ExecutionRecords for RunnerRecords {
         }
         Ok(recorded)
     }
+}
+
+/// `repository`'s job entries in `state`, as the runner reads them.
+fn entries_in(
+    db: &Connection,
+    state: QueueState,
+    repository: &RepositoryId,
+) -> Result<Vec<WaitingEntry>> {
+    let entries = jobs::in_state(db, state, Some(repository))?;
+    Ok((entries.into_iter())
+        .map(|entry| WaitingEntry {
+            id: entry.id,
+            name: entry.name,
+            job: entry.job,
+            space: entry.space,
+        })
+        .collect())
 }
 
 /// Every repository's job entries in `state`, as the runner reads them.

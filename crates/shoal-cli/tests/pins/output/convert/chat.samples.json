@@ -1313,8 +1313,7 @@
         "stop_gib": 2
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 1
@@ -1376,8 +1375,7 @@
         "kind": "restart"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       }
     },
     "at": {
@@ -1441,8 +1439,7 @@
         "kind": "unrecorded"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 2,
@@ -1506,8 +1503,7 @@
         "kind": "user_stop"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       }
     },
     "at": {
@@ -1567,8 +1563,7 @@
         "kind": "restore_cancelled"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 1
@@ -1630,8 +1625,7 @@
         "kind": "moving"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "readings": true
     },
@@ -1692,8 +1686,7 @@
         "kind": "taken_over"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 2,
@@ -1756,8 +1749,7 @@
         "kind": "repair"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       }
     },
     "at": {
@@ -1817,8 +1809,7 @@
         "kind": "conversion"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 1
@@ -1881,8 +1872,7 @@
         "kind": "handoff"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       }
     },
     "at": {
@@ -1942,8 +1932,7 @@
         "kind": "removal"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 2,
@@ -2006,8 +1995,7 @@
         "kind": "shutdown"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "readings": true
     },
@@ -2068,8 +2056,7 @@
         "kind": "daemon_stop"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 1
@@ -2131,8 +2118,7 @@
         "kind": "walked_away"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       }
     },
     "at": {
@@ -2192,8 +2178,7 @@
         "kind": "machine_sleep"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 2,
@@ -2257,8 +2242,7 @@
         "kind": "machine_pause"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       }
     },
     "at": {
@@ -2318,8 +2302,7 @@
         "kind": "machine_down"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 1
@@ -2383,8 +2366,7 @@
         "signal": "SIGHUP"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "readings": true
     },
@@ -2447,8 +2429,7 @@
         "signal": "SIGTERM"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 2,
@@ -2513,8 +2494,7 @@
         "signal": "SIGKILL"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       }
     },
     "at": {
@@ -2574,8 +2554,7 @@
         "kind": "oom_kill"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 1
@@ -2639,8 +2618,7 @@
         "kind": "refused"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       }
     },
     "at": {
@@ -2700,8 +2678,7 @@
         "kind": "recovery_disabled"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 2,
@@ -2765,8 +2742,7 @@
         "kind": "restore_failed"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "readings": true
     },
@@ -2827,8 +2803,7 @@
         "kind": "work_done"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 1
@@ -3627,8 +3602,7 @@
         "kind": "unreported"
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       }
     },
     "at": {

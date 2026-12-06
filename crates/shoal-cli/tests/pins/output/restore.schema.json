@@ -1839,24 +1839,6 @@
         },
         {
           "properties": {
-            "ahead": {
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "reason": {
-              "const": "ranked_behind",
-              "type": "string"
-            }
-          },
-          "required": [
-            "reason",
-            "ahead"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
             "reason": {
               "const": "reading",
               "type": "string"

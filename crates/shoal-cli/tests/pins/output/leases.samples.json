@@ -2597,8 +2597,7 @@
             "kind": "restart"
           },
           "held_by": {
-            "ahead": 8,
-            "reason": "ranked_behind"
+            "reason": "permits"
           }
         },
         "at": {

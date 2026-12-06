@@ -98,8 +98,11 @@ reads resolve through the one that takes it. No space takes it as its parent.
 The daemon records it [hidden](#hidden-spaces). It sits below [the system
 space](#the-system-space), as the machine's own work.
 
-A task space stays on its machine and never enters the hub's pool. The hub
-numbers it as any space and lists it with its task.
+A seed build's task space stays on its machine and never enters the hub's
+pool. On a machine joined to a hub, a waiting CI job's space waits in the
+hub's pool until a machine claims the job, as
+[The hub pools the jobs](runner.md#the-hub-pools-the-jobs) says. The hub
+numbers a task space as any space and lists it with its task.
 
 ## The tree of spaces
 

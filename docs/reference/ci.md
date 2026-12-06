@@ -331,6 +331,35 @@ Until the queue admits a job, any other runner may take it. `shoal queue
 start` admits a job regardless of the limits. `shoal queue cancel` passes it
 over and leaves it to other runners.
 
+### Jobs in a hub
+
+On a machine joined to a [hub](hub.md#placement), the daemon reports the
+waiting jobs it reads to the hub instead of queueing them. The hub's pool
+keeps each job once, with one space and number, however many machines report
+it, and `shoal queue` lists it after the machines' queues. The hub removes a
+job once a report read after its last sighting no longer lists it, which frees
+its number.
+
+A machine claims a job from the pool once its queue has room for a heavy
+agent, its runner takes the job's repository and labels, and it has not
+passed the job over. It waits 15 seconds for each machine the hub's placement
+ranks ahead of it, which may claim the job first: an `intermittent` machine
+with room ranks before an `always_on` one. The claim queues the job on that
+machine under the same space and number, and no other machine lists it.
+
+Until the forge's runner takes it, a machine gives back a job it claimed and
+cannot start: when it pauses, goes away or announces a sleep or a shutdown,
+or when the job still waits there 15 seconds after the claim. The job returns
+to the pool with its space and number. `shoal queue start` on a job in the
+pool claims it for the calling machine and starts it there. `shoal queue
+cancel` takes it out of the pool, which then ignores reports of it for an
+hour.
+
+A machine in no hub, or whose hub does not answer within 3 seconds, queues
+the jobs it reads itself, each in a space of its own. Once the hub answers,
+its next report hands the pool the jobs that still wait there, with their
+spaces and numbers.
+
 The queue also passes over a PR's job once the PR has a newer head: at the
 next read of the waiting jobs, whatever holds it back, or when the queue
 admits it. Shoal cancels its run on the forge as you, unless the run has
@@ -371,14 +400,6 @@ job starts whatever the CPU reads.
 A job also waits for a permit of the pool
 [`runner.permit`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#runner)
 names.
-
-On a machine joined to a [hub](hub.md#placement), a job waits 15 seconds for
-each machine its hub's placement ranks ahead of this one, since that machine
-may claim it first. The queue shows it held by `N machines rank ahead`. The
-best-ranked machine claims at once, an `intermittent` one with room before an
-`always_on` one. A job waits for no machine when the hub cannot be reached or
-does not answer within 3 seconds, under the `local` placement policy, and after
-a daemon restart.
 
 ### Run a job
 

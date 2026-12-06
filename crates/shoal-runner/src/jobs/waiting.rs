@@ -1,11 +1,15 @@
-//! The forge's waiting jobs as entries of the agent queue.
+//! The forge's waiting jobs, which a poll reports to the hub's pool, or
+//! queues here in no hub or one that does not answer.
 use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
 use shoal_core::git::default_branch::{self, DefaultBranchLookup};
 use shoal_forge::ci::runner::RunnerRequests;
-use shoal_forge_types::ci::runner::{JobRun, Trigger};
+use shoal_forge_types::{
+    ForgeRepo,
+    ci::runner::{JobRun, Trigger, WaitingJob},
+};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -14,8 +18,11 @@ use shoal_protocol::{
 };
 use shoal_refs::BranchName;
 
-use super::{Registration, host_labels};
-use crate::{Runner, daemon::Daemon, log};
+use super::{
+    Registration, host_labels,
+    reports::{Poll, Reported},
+};
+use crate::{Runner, daemon::Daemon, log, time::UnixTime};
 
 impl Runner {
     /// Read the forge's waiting jobs while one could start, and every
@@ -67,42 +74,78 @@ impl Runner {
     ) -> Result<()> {
         let forge = self.forges.forge(&registration.forge_repository).await?;
         let account = self.forges.user_account();
+        let polled_at = UnixTime::now();
         let waiting = forge.waiting_jobs(&account, labels).await?;
         let listed: HashSet<String> = waiting.iter().map(|job| job.handle.clone()).collect();
-        let (records, id) = (self.records.clone(), repository.id.clone());
-        let known = self
-            .store
-            .write({
-                let listed = listed.clone();
-                move |tx| forget_unlisted_jobs(&*records, tx, &id, &listed)
-            })
-            .await?;
-        self.jobs.deferrals.keep_listed(&repository.id, &listed);
+        let known = self.forget_unlisted(&repository.id, &listed).await?;
+        self.jobs.reported.keep_listed(&repository.id, &listed);
         if let Some(ours) = &registration.runner {
             (self.end_untaken_jobs(daemon, &repository.id, &forge, ours, &listed)).await?;
         }
+        let new = (waiting.into_iter())
+            .filter(|job| !known.contains(&job.handle))
+            .filter(|job| !self.jobs.reported.knows(&repository.id, &job.handle));
+        let fresh = self
+            .read_new_jobs(daemon, (repository, &forge), new.collect())
+            .await?;
+        let poll = Poll {
+            repository,
+            polled_at,
+            labels,
+            listed: &listed,
+        };
+        if self.report_poll(daemon, poll, &fresh).await == Reported::Local {
+            self.queue_new_jobs(&repository.id, fresh).await?;
+        }
+        (self.pass_over_superseded_jobs(daemon, &repository.id, &forge)).await
+    }
+
+    /// Forget `repository`'s waiting job entries, with their spaces, that
+    /// `listed` leaves out, returning the handles the runner still knows.
+    async fn forget_unlisted(
+        &self,
+        repository: &RepositoryId,
+        listed: &HashSet<String>,
+    ) -> Result<HashSet<String>> {
+        let (records, id, listed) = (self.records.clone(), repository.clone(), listed.clone());
+        self.store
+            .write(move |tx| forget_unlisted_jobs(&*records, tx, &id, &listed))
+            .await
+    }
+
+    /// The jobs of `waiting`, which this machine sees for the first time,
+    /// each with its run and the spaces here that run is for.
+    async fn read_new_jobs(
+        &self,
+        daemon: &dyn Daemon,
+        (repository, forge): (&Repository, &ForgeRepo),
+        waiting: Vec<WaitingJob>,
+    ) -> Result<Vec<QueuedJob>> {
+        let account = self.forges.user_account();
         let default_branch = default_branch::resolve(&repository.path, DefaultBranchLookup::Cached)
             .await
             .ok();
-        // Asked once a poll, so a hub that does not answer holds it up once.
-        let rank = tokio::sync::OnceCell::new();
+        let mut fresh = Vec::new();
         for job in waiting {
-            if known.contains(&job.handle) {
-                continue;
-            }
-            let ahead = *rank.get_or_init(|| self.job_rank(daemon, repository)).await;
-            (self.jobs.deferrals).defer(&repository.id, &job.handle, ahead);
             let run = forge.job_run(&account, job.run).await?;
-            let linked = self.link_job(daemon, &forge, &repository.id, job, run);
+            let linked = self.link_job(daemon, forge, &repository.id, job, run);
             let mut job = linked.await?;
             job.default_branch =
                 on_branch(&job.run, default_branch.as_ref().map(BranchName::as_str));
-            let (records, id) = (self.records.clone(), repository.id.clone());
+            fresh.push(job);
+        }
+        Ok(fresh)
+    }
+
+    /// Queue `jobs` of `repository` here, each in a space of its own.
+    async fn queue_new_jobs(&self, repository: &RepositoryId, jobs: Vec<QueuedJob>) -> Result<()> {
+        for job in jobs {
+            let (records, id) = (self.records.clone(), repository.clone());
             self.store
                 .write(move |tx| queue_job(&*records, tx, &id, &job).map(drop))
                 .await?;
         }
-        (self.pass_over_superseded_jobs(daemon, &repository.id, &forge)).await
+        Ok(())
     }
 }
 

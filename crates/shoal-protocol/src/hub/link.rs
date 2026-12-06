@@ -485,12 +485,6 @@ pub enum Call {
     Place {
         request: shoal_schedule::placement::snapshot::Request,
     },
-    /// Where the calling machine ranks, 0 first, among the hub's machines
-    /// for a CI job of `request`; the hub takes the caller's machine as its
-    /// own. Answered with [`Reply::Ranked`].
-    RankJob {
-        request: shoal_schedule::placement::snapshot::Request,
-    },
     /// Keep `task` in the hub's pool, as the only record of its space,
     /// until a machine claims it: a new start, or one its claimer returns,
     /// in place of what the pool had of it while no other machine claims
@@ -712,7 +706,6 @@ impl Call {
             | Self::Directory
             | Self::Repositories
             | Self::Place { .. }
-            | Self::RankJob { .. }
             | Self::Claimable
             | Self::ReportJobs { .. }
             | Self::Grants
@@ -761,7 +754,6 @@ pub enum Reply {
     Directory(Directory),
     Owner(Option<super::directory::SpaceOwner>),
     Placed(Option<super::placement::Decision>),
-    Ranked(usize),
     Claimed(Option<SpaceNumber>),
     Pooled(SpaceNumber),
     Claimable(Vec<super::pool::Claimable>),

@@ -113,7 +113,8 @@ impl Fixture {
             admitted: Mutex::default(),
             executions: Mutex::default(),
             handed: Mutex::default(),
-            rank: Mutex::new(Some(Ok(0))),
+            pooled: Mutex::new(Ok(None)),
+            reports: Mutex::default(),
             assigned: Mutex::default(),
             blocking: Mutex::default(),
             queued_issues: Mutex::default(),
@@ -263,9 +264,11 @@ pub(crate) struct State {
     /// The CI jobs cut off that the hub keeps, none for a machine in no
     /// hub.
     pub(crate) handed: Mutex<Option<Vec<CutOffJob>>>,
-    /// This machine's rank for every job, or why the hub cannot give it;
-    /// none for a hub that never answers.
-    pub(crate) rank: Mutex<Option<Result<usize, String>>>,
+    /// What the hub answers a report of waiting jobs with: the spaces
+    /// this machine drops, none in no hub, or an error.
+    pub(crate) pooled: Mutex<Result<Option<Vec<SpaceId>>, String>>,
+    /// The reports of waiting jobs sent to the hub.
+    pub(crate) reports: Mutex<Vec<shoal_protocol::hub::pool::JobReport>>,
     /// The issues spaces not done link as assigned.
     pub(crate) assigned: Mutex<HashSet<ItemRef>>,
     /// The issues spaces' blockers name, with those spaces.

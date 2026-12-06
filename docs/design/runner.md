@@ -183,38 +183,53 @@ another runner beat to its job, or whose job a cancel ended, stops at the next
 poll. It then holds neither its slot nor the memory its job is expected to use.
 Conditional reads keep unchanged answers off the forge's rate limit.
 
-### Placement delays a claim
+### The hub pools the jobs
 
-Every machine with a repository registered polls its jobs, so without a delay
-whichever polls first claims a job. A job is disposable work, so it should go
-where [placement](hub.md#policies) puts disposable work: first to an
-`intermittent` machine with room, which leaves the `always_on` machines' room
-to lasting work.
+Every machine of a hub that registers a repository polls its jobs. Each
+queueing what it found would list one job on several machines, and whichever
+polled first would claim it. So a machine in a hub reports each poll to the
+hub instead, and the hub keeps one entry per forge job in its
+[pool](hub.md#the-pool), keyed by the repository's origin and the job's
+handle. A task sits in one queue at a time: the pool, or the queue of the one
+machine that claimed it. The hub needs no forge login of its own, and the pool
+keeps filling while any machine with the repository is up.
 
-CI stays pull-based, so a slow or absent hub never holds a job up. When the
-runner first sees a job, it asks the hub where this machine ranks among the
-connected machines for it, under `balanced`'s stages. The job counts as
-disposable, heavy work of its repository, since the agent queue never counts
-a job light, and needs no agent tool. Admission holds the job back for about
-15 seconds for each machine ranked ahead, which may claim it first. This is
-delay scheduling, as Hadoop's scheduler does it.
+The hub records a job's space, numbered from its sequence, when a report first
+lists the job. It removes the job and its space once a report polled after the
+job's last sighting leaves it out, as when another runner took it or its run
+was cancelled. Only a report whose poll asked for the job's labels could list
+it, so another removes nothing. The hub remembers a removed job for an hour, so
+a report polled before its removal does not add it back.
 
-The delay never keeps a job from running:
+A machine claims a job as it claims a pooled start: when its admission has
+room, following `balanced`'s ranking with the delay for each machine ranked
+ahead. A job is disposable, heavy work of its repository that needs no agent
+tool, so it goes first to an `intermittent` machine with room, which leaves the
+`always_on` machines' room to lasting work. The machine claims only a job its
+runner takes: its repository's runner is on, the job's labels are among the
+runner's, and the machine has not passed the job over. The claim queues the
+job on that machine in the same space under the same number. The hub keeps the
+job's row, granted to that machine, while the forge lists the job, so no report
+adds it back meanwhile.
 
-- The best-ranked machine claims at once, and so does one that is the only
-  machine able to run the job.
-- A machine that cannot reach the hub, or is in none, claims at once. So does
-  one whose hub does not answer within a few seconds, and one whose hub's
-  policy is `local`, which keeps work where it is found. An `external` placer
-  places starts, not jobs.
-- Once its delay passes, the job goes to whichever machine admits it.
-- A daemon restart forgets the delays, and its waiting jobs are claimed at
-  once.
+Until the forge's runner takes the job, the machine gives back a job it cannot
+start: when it pauses, goes away or announces a sleep or a shutdown, or when
+its admission or `runner.permit` pool still holds the job once 15 seconds have
+passed. It takes the job out of its own queue first, so neither machine starts
+it while the pool hands it on. The job returns to the pool with its space and
+number. Once admission starts it, the job stays on that machine.
 
-A machine that is away or paused already admits nothing new, so it claims
-nothing. Placement ranks only by the repositories each machine reports, so a
-machine whose runner is off or lacks the job's labels still ranks, and the
-job waits out its delay.
+CI stays pull-based, so a slow or absent hub never holds a job up. A machine
+in no hub, or whose hub does not answer a report within a few seconds, queues
+the jobs it found itself, each in a space numbered from its spares. Its next
+report that the hub answers names those jobs with their spaces. The pool takes
+over each that still waits there, with its space and number, and the machine
+drops its own copy. One its admission started stays the machine's claim.
+
+`crates/shoal-hub/specs/pool_jobs.qnt` models one job's row in the pool and
+its entry and claim on two machines, through reports, claims, give-backs, the
+forge's runners and the hub going away, as [the spec](states.md#the-spec)
+describes for specs.
 
 ### A job keeps one space
 

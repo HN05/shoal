@@ -723,6 +723,10 @@ while it records a claimed start records it once it restarts.
 From then on the start is that machine's, as a local start is: it waits its
 turn in that machine's queue, and the pool never takes it back.
 
+The pool also keeps the CI jobs the machines report, each once with its own
+number, as [Jobs in a hub](ci.md#jobs-in-a-hub) says. Unlike a start, a job
+goes back to the pool when the machine that claimed it cannot start it.
+
 ### External placement
 
 Under `placement = "external"`, an unscoped client on the hub's machine, such

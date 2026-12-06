@@ -40,6 +40,14 @@ impl QueueRecords for Recorded {
         Ok(self.admitted.lock().unwrap().clone())
     }
 
+    fn admitted_job_entries(
+        &self,
+        db: &Connection,
+        repository: &RepositoryId,
+    ) -> Result<Vec<WaitingEntry>> {
+        Absent.admitted_job_entries(db, repository)
+    }
+
     fn remove_queue_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
         Absent.remove_queue_entry(db, id)
     }

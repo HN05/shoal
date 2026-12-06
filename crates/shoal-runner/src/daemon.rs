@@ -25,7 +25,7 @@ use shoal_interface_derive::interface;
 use shoal_protocol::{
     config::permissions::PermissionKey,
     events::StoppedProcess,
-    hub::reruns::CutOffJob,
+    hub::{pool::JobReport, reruns::CutOffJob},
     launches::{Launch, LaunchSource},
     model::{QueueEntry, QueuedJob, Repository, Space, Workspace, WorkspaceUsage},
     protocol::ItemContext,
@@ -329,7 +329,7 @@ pub trait Leases: Send + Sync {
     ) -> BoxFuture<'a, Result<bool>>;
 }
 
-/// The hub, which reruns and ranks the CI jobs of its machines.
+/// The hub, which pools and reruns the CI jobs of its machines.
 #[interface]
 pub trait Hub: Send + Sync {
     /// Hand the hub `jobs`, which this machine cut off, to rerun in its
@@ -337,10 +337,11 @@ pub trait Hub: Send + Sync {
     /// machine and on one in no hub.
     fn hand_cut_off_jobs(&self, jobs: Vec<CutOffJob>) -> BoxFuture<'_, Result<bool>>;
 
-    /// Where this machine ranks, 0 first, among the hub's machines for a
-    /// CI job of `repository`: 0 in no hub. It fails while the hub cannot
-    /// be asked.
-    fn rank_job<'a>(&'a self, repository: &'a Repository) -> BoxFuture<'a, Result<usize>>;
+    /// Report `report`, one poll of a repository's waiting jobs, to the
+    /// hub's pool. Returns the spaces of the jobs this machine queued itself
+    /// that it drops, as the pool took them over; none in no hub. It fails
+    /// while the hub cannot be asked.
+    fn report_jobs(&self, report: JobReport) -> BoxFuture<'_, Result<Option<Vec<SpaceId>>>>;
 }
 
 /// The executions the daemon records: their IDs and the spaces they run in.
@@ -354,6 +355,8 @@ pub struct WaitingEntry {
     pub id: QueueEntryId,
     pub name: SpaceName,
     pub job: QueuedJob,
+    /// The space recorded for the job, which its entry names.
+    pub space: Option<SpaceId>,
 }
 
 /// The records of other subsystems the runner reads and writes in its own
@@ -422,6 +425,14 @@ pub trait QueueRecords: Send + Sync {
         &self,
         db: &Connection,
     ) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>>;
+
+    /// `repository`'s job entries admission let start, as
+    /// [`Self::waiting_job_entries`] reads the waiting ones.
+    fn admitted_job_entries(
+        &self,
+        db: &Connection,
+        repository: &RepositoryId,
+    ) -> Result<Vec<WaitingEntry>>;
 
     fn remove_queue_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()>;
 

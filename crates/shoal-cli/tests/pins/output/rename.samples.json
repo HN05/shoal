@@ -1284,8 +1284,7 @@
         "stop_gib": 2
       },
       "held_by": {
-        "ahead": 10,
-        "reason": "ranked_behind"
+        "reason": "permits"
       },
       "oom_kills": {
         "kills": 1

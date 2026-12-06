@@ -4,7 +4,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::time::UnixTime;
@@ -60,6 +60,15 @@ pub fn of(db: &Connection, id: &SpaceId) -> Result<Option<StoredSpace>> {
 /// The name of the space `id`; none for no space.
 pub fn name_of(db: &Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
     Ok(of(db, id)?.map(|stored| stored.name))
+}
+
+/// The number of the space `id`; none for no space.
+pub fn number_of(db: &Connection, id: &SpaceId) -> Result<Option<SpaceNumber>> {
+    Ok(db
+        .query_row("SELECT number FROM spaces WHERE id=?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()?)
 }
 
 #[cfg(test)]
