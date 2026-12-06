@@ -25,6 +25,8 @@ pub(crate) struct Kept {
     pub(crate) last_seen: UnixTime,
     /// The machine it is granted to, if any.
     pub(crate) claimer: Option<MemberId>,
+    /// Whether its claimer recorded it.
+    pub(crate) recorded: bool,
     /// The spaces its run is for, which reach it.
     pub(crate) run_spaces: Vec<SpaceId>,
 }
@@ -49,6 +51,11 @@ pub(crate) struct Merge {
     /// report last listed them: another runner took each, or its run was
     /// cancelled.
     pub(crate) removed: Vec<SpaceId>,
+    /// The kept jobs the reporting machine recorded as its own and the forge
+    /// lists still, which it holds neither as a job nor as a claim: the
+    /// claim went with a reply that never came, or a start that failed, so
+    /// each waits in the pool again.
+    pub(crate) released: Vec<SpaceId>,
     /// The spaces of the jobs the reporting machine queued itself that it
     /// drops, as another machine claims each, or the pool removed it
     /// lately. Every other job it queued itself stays its claim, in its
@@ -84,9 +91,29 @@ pub(crate) fn merge(
         .map(str::to_owned)
         .collect();
     merge.linked = linked_spaces(report, kept);
+    merge.released = lost_grants((sender, report), kept, &listed);
     merge_own_copies(&mut merge, (sender, report), kept, gone);
     merge.added.sort();
     merge
+}
+
+/// The kept jobs of `kept` that `sender` recorded as its own and `report`
+/// lists among `listed`, but holds neither as a job nor as a claim.
+fn lost_grants(
+    (sender, report): (&MemberId, &JobReport),
+    kept: &[Kept],
+    listed: &HashSet<&str>,
+) -> Vec<SpaceId> {
+    let held: HashSet<&SpaceId> = (report.jobs.iter())
+        .filter_map(|reported| reported.local.as_ref())
+        .map(|local| &local.space)
+        .chain(&report.claimed)
+        .collect();
+    (kept.iter())
+        .filter(|job| job.recorded && job.claimer.as_ref() == Some(sender))
+        .filter(|job| listed.contains(job.handle.as_str()) && !held.contains(&job.space))
+        .map(|job| job.space.clone())
+        .collect()
 }
 
 /// The kept jobs `report` links to spaces their runs are for that `kept`

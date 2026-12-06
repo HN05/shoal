@@ -49,6 +49,7 @@ fn report(polled_at: i64, jobs: Vec<ReportedJob>) -> JobReport {
             .map(|reported| reported.job.job.handle.clone())
             .collect(),
         jobs,
+        claimed: Vec::new(),
     }
 }
 
@@ -235,4 +236,18 @@ fn a_job_a_machine_admitted_itself_stays_its_claim() {
         .unwrap()
         .unwrap();
     assert!(row.job.recorded);
+}
+
+#[test]
+fn a_grant_a_lost_reply_left_waits_again_once_its_machine_holds_it_no_more() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let queued = report(10, vec![queued_here("h1", "queued-here")]);
+    merge_report(&tx, &member("desk"), &queued, at(11)).unwrap();
+
+    // The reply never came, and the job's start failed on desk.
+    merge_report(&tx, &member("desk"), &report(20, vec![job("h1")]), at(21)).unwrap();
+    let entries = pool::entries(&tx).unwrap();
+    assert!(entries[0].grant.is_none(), "{entries:?}");
+    assert_eq!(pooled(&tx), [("h1".to_owned(), 42.into())]);
 }

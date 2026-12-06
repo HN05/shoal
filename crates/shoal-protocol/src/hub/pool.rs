@@ -186,6 +186,10 @@ pub struct JobReport {
     pub listed: Vec<String>,
     /// The jobs of `listed` the machine knows, with their runs.
     pub jobs: Vec<ReportedJob>,
+    /// The pooled spaces the machine claims, as its hub link reads them
+    /// with the report: a grant it holds neither as a job nor as a claim
+    /// is lost, as when the reply that granted it never came.
+    pub claimed: Vec<SpaceId>,
 }
 
 /// A job the forge lists, with the space the reporting machine queued it

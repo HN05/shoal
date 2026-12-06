@@ -82,10 +82,14 @@ module pool_jobs {
   // adds it, in the space `m` queued it in if it did. A copy `m` queued
   // itself stays its claim, in its space, where the pool lacks the job or
   // no machine claims it; `m` drops its copy of a job another machine
-  // claims. One `m` admitted stays its claim.
+  // claims. One `m` admitted stays its claim. A row `m` recorded that it
+  // holds neither as an entry nor as a claim waits again, as when the reply
+  // that granted it never came.
   action reportListed(m: str): bool = all {
     st.hubUp,
     st.forge == Listed,
+    val lost = st.row == Recorded(m) and st.entry.get(m) == NoEntry
+      and st.step.get(m) == NoClaim
     val own = ownJob(m)
     val admitted = st.entry.get(m) == Admitted
     val added = st.row == NoRow
@@ -94,7 +98,8 @@ module pool_jobs {
     val number = if (keeps or (added and own)) st.space.get(m)
       else if (added) st.nextNumber
       else st.number
-    val row = if (keeps or (added and own)) Recorded(m)
+    val row = if (lost) Waiting
+      else if (keeps or (added and own)) Recorded(m)
       else if (added) Waiting
       else st.row
     st' = { ...(if (drops) setEntry(st, m, NoEntry, 0) else st),
@@ -227,6 +232,13 @@ module pool_jobs {
     st' = { ...st, paused: st.paused.set(m, true) },
   }
 
+  // The job's start fails here before its runner launches, which passes it
+  // over and takes its entry out (`pass_over_claimed`).
+  action startFails(m: str): bool = all {
+    st.entry.get(m) == InQueue,
+    st' = setEntry(st, m, NoEntry, 0),
+  }
+
   // The runner's job ends, and its workspace goes with its space.
   action jobEnds(m: str): bool = all {
     st.entry.get(m) == Admitted,
@@ -252,6 +264,7 @@ module pool_jobs {
       dropClaimed(m),
       release(m),
       pause(m),
+      startFails(m),
       jobEnds(m),
     },
   }
@@ -340,5 +353,18 @@ module pool_jobs {
       .then(keepClaim("m1"))
       .then(dropClaimed("m1"))
       .then(release("m1"))
+      .expect(st.row == Waiting and st.number == 1 and invariants)
+
+  // A job a machine queued while the hub was away, whose report's reply
+  // never came, keeps no claim there; once its start fails, the machine's
+  // next report gives it back to the pool.
+  run aGrantALostReplyLeftWaitsAgainTest =
+    init
+      .then(hubGoes)
+      .then(queueHere("m1"))
+      .then(hubComes)
+      .then(reportListed("m1"))
+      .then(startFails("m1"))
+      .then(reportListed("m1"))
       .expect(st.row == Waiting and st.number == 1 and invariants)
 }

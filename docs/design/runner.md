@@ -231,6 +231,11 @@ claims a job that waits in its queue. The machine gives such a job back as it
 gives back any job it claimed. It drops its own copy only of a job that another
 machine claimed meanwhile.
 
+A report also names the pooled spaces its machine claims. The hub puts back in
+the pool a job it granted that machine which the report holds neither as a job
+nor as a claim, as when the reply that granted the job never came and its start
+then failed. The job then waits for a machine again, with its space and number.
+
 `crates/shoal-hub/specs/pool_jobs.qnt` models one job's row in the pool and
 its entry and claim on two machines, through reports, claims, give-backs, the
 forge's runners and the hub going away, as [the spec](states.md#the-spec)

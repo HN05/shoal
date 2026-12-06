@@ -177,6 +177,7 @@ impl Runner {
             labels: poll.labels.to_vec(),
             listed: poll.listed.iter().cloned().collect(),
             jobs,
+            claimed: Vec::new(),
         })
     }
 

@@ -35,8 +35,14 @@ impl Hub {
     pub async fn report_jobs(
         &self,
         daemon: &dyn Daemon,
-        report: JobReport,
+        mut report: JobReport,
     ) -> Result<Option<Vec<SpaceId>>> {
+        // Held until the claims are kept, so no grant this machine records
+        // meanwhile is missing from the report.
+        let _turn = self.pool_turn.lock().await;
+        report.claimed = (self.store.read(super::claims::all).await?.into_iter())
+            .map(|claimed| claimed.space)
+            .collect();
         let own: Vec<SpaceId> = (report.jobs.iter())
             .filter_map(|reported| reported.local.as_ref())
             .map(|local| local.space.clone())
@@ -175,6 +181,7 @@ fn merge_report(
                 labels: entry.task.job()?.job.labels.clone(),
                 last_seen: row.job.last_seen,
                 claimer: entry.grant.as_ref().map(|grant| grant.machine.clone()),
+                recorded: row.job.recorded,
                 run_spaces: entry.task.job()?.space_ids.clone(),
             })
         })
@@ -186,6 +193,9 @@ fn merge_report(
     }
     for space in &merge.replaced {
         records::replace(tx, space)?;
+    }
+    for space in &merge.released {
+        unclaim(tx, sender, space)?;
     }
     for row in rows.iter().filter(|row| merge.seen.contains(&row.space)) {
         let seen = PooledJob {

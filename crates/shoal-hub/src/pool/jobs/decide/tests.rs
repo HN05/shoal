@@ -37,6 +37,7 @@ fn report(polled_at: i64, polled: &[&str], handles: &[&str]) -> JobReport {
         labels: labels(polled),
         listed: handles.iter().map(|handle| (*handle).to_owned()).collect(),
         jobs,
+        claimed: Vec::new(),
     }
 }
 
@@ -47,6 +48,7 @@ fn kept(handle: &str, last_seen: i64) -> Kept {
         labels: labels(&["shoal"]),
         last_seen: at(last_seen),
         claimer: None,
+        recorded: false,
         run_spaces: Vec::new(),
     }
 }
@@ -218,4 +220,27 @@ fn a_report_links_a_kept_job_to_the_spaces_its_run_is_for_there() {
     pooled.run_spaces = all;
     let again = merge(&report, &[pooled], &HashSet::new());
     assert!(again.linked.is_empty(), "{again:?}");
+}
+
+#[test]
+fn a_report_releases_a_recorded_grant_it_holds_neither_as_a_job_nor_a_claim() {
+    let mut granted = kept("lost", 5);
+    granted.claimer = Some(desk());
+    granted.recorded = true;
+    let lost = merge(
+        &report(10, &["shoal"], &["lost"]),
+        &[granted.clone()],
+        &HashSet::new(),
+    );
+    assert_eq!(lost.released, spaces(&["lost"]));
+
+    let mut claims = report(10, &["shoal"], &["lost"]);
+    claims.claimed = spaces(&["lost"]);
+    let claimed = merge(&claims, &[granted.clone()], &HashSet::new());
+    assert!(claimed.released.is_empty(), "{claimed:?}");
+
+    let space = granted.space.to_string();
+    let queued = queued_here(report(10, &["shoal"], &["lost"]), "lost", &space, false);
+    let held = merge(&queued, &[granted], &HashSet::new());
+    assert!(held.released.is_empty(), "{held:?}");
 }
