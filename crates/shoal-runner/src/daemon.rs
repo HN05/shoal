@@ -38,6 +38,7 @@ pub trait Daemon: Send + Sync {
     fn settings(&self) -> &dyn Settings;
     fn queue(&self) -> &dyn Queue;
     fn agents(&self) -> &dyn Agents;
+    fn messages(&self) -> &dyn Messages;
     /// The launches, which take the daemon they run in along.
     fn launches(self: Arc<Self>) -> Arc<dyn Launches>;
     fn permissions(&self) -> &dyn Permissions;
@@ -137,6 +138,15 @@ pub trait Queue: Send + Sync {
 pub trait Agents: Send + Sync {
     /// The spaces whose agent runs or waits in the agent queue.
     fn agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
+}
+
+/// The messages spaces' agents receive.
+#[interface]
+pub trait Messages: Send + Sync {
+    /// Send `message` from the user to the agent of the space `id`, as
+    /// `shoal send --space` does: it wakes an idle or asleep agent, and
+    /// waits for a stopped one to run.
+    fn send_message<'a>(&'a self, id: &'a SpaceId, message: String) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The launches of agents, as `shoal start` makes them.

@@ -31,8 +31,8 @@ use crate::{
     Runner,
     daemon::{
         Agents, Assignments, Blockers, Daemon, ExecutionRecords, Executions, Hub, Launches, Leases,
-        Permissions, Queue, QueueRecords, Records, Repositories, Settings, Spaces, Stops, Usage,
-        Workspaces,
+        Messages, Permissions, Queue, QueueRecords, Records, Repositories, Settings, Spaces, Stops,
+        Usage, Workspaces,
     },
 };
 
@@ -42,6 +42,7 @@ mod execution_records;
 mod hub;
 mod issues;
 mod launches;
+mod messages;
 mod permissions;
 mod queue;
 mod queue_records;
@@ -101,6 +102,7 @@ impl Fixture {
             removing: AtomicBool::new(false),
             launched: Mutex::default(),
             agents: Mutex::default(),
+            messages: Mutex::default(),
             queue: Mutex::default(),
             opened: Mutex::default(),
             forgotten: Mutex::default(),
@@ -241,6 +243,8 @@ pub(crate) struct State {
     pub(crate) launched: Mutex<Vec<(SpaceId, Launch)>>,
     /// The spaces whose agent runs or waits.
     pub(crate) agents: Mutex<HashSet<SpaceId>>,
+    /// Each message sent to a space's agent, with that space, oldest first.
+    pub(crate) messages: Mutex<Vec<(SpaceId, String)>>,
     /// The agent queue's entries that wait or start.
     pub(crate) queue: Mutex<HashSet<QueueEntryId>>,
     /// The space each queued launch opened, once it did.
@@ -319,6 +323,7 @@ pub(crate) struct Supplied {
     settings: Box<dyn Settings>,
     queue: Box<dyn Queue>,
     agents: Box<dyn Agents>,
+    messages: Box<dyn Messages>,
     launches: Arc<dyn Launches>,
     permissions: Box<dyn Permissions>,
     spaces: Box<dyn Spaces>,
@@ -335,8 +340,8 @@ pub(crate) struct Supplied {
 
 impl Supplied {
     /// The fixture's records for the repository, its settings, the agent
-    /// queue, the agents, their launches, the spaces, their issues and the
-    /// hub; the user as every caller; space 0, whose alerts are
+    /// queue, the agents, their messages and launches, the spaces, their
+    /// issues and the hub; the user as every caller; space 0, whose alerts are
     /// `notifications`, as every space's coordinator; and `Absent` for the
     /// rest.
     fn recorded(recorded: &Recorded, notifications: Arc<Notifications>) -> Self {
@@ -345,6 +350,7 @@ impl Supplied {
             settings: Box::new(recorded.clone()),
             queue: Box::new(recorded.clone()),
             agents: Box::new(recorded.clone()),
+            messages: Box::new(recorded.clone()),
             launches: Arc::new(recorded.clone()),
             permissions: Box::new(permissions::User),
             spaces: Box::new(recorded.clone()),
@@ -381,6 +387,10 @@ impl Daemon for Supplied {
 
     fn agents(&self) -> &dyn Agents {
         &*self.agents
+    }
+
+    fn messages(&self) -> &dyn Messages {
+        &*self.messages
     }
 
     fn launches(self: Arc<Self>) -> Arc<dyn Launches> {
