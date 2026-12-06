@@ -3933,8 +3933,6 @@ dependencies = [
  "shoal-text",
  "tempfile",
  "tokio",
- "toml",
- "toml_edit",
  "uuid",
 ]
 

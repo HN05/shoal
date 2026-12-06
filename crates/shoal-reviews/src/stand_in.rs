@@ -35,8 +35,8 @@ use crate::{
     config::{Config, Effective, repo::ConfigLayers},
     daemon::{
         Alerts, Approvals, AwaitedPost, Daemon, Environments, FindingCode, FindingThread, Forge,
-        Links, LocalConfig, Machines, Messages, Notices, Permissions, Proposals, Queue, Records,
-        Repositories, Requests, Settings, SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
+        Links, Machines, Messages, Notices, Permissions, Proposals, Queue, Records, Repositories,
+        Requests, Settings, SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
     },
     model::{Repository, Workspace},
     shoal_dirs::{self, Contents, ShoalDir},
@@ -47,7 +47,6 @@ mod alerts;
 mod approvals;
 mod environments;
 mod links;
-mod local_config;
 mod messages;
 mod notices;
 mod permissions;
@@ -321,7 +320,6 @@ pub(crate) struct Supplied {
     spaces: Box<dyn Spaces>,
     worktrees: Box<dyn Worktrees>,
     repositories: Box<dyn Repositories>,
-    local_config: Box<dyn LocalConfig>,
     settings: Box<dyn Settings>,
     environments: Box<dyn Environments>,
     threads: Box<dyn Threads>,
@@ -345,7 +343,6 @@ impl Supplied {
             spaces: Box::new(recorded.clone()),
             worktrees: Box::new(recorded.clone()),
             repositories: Box::new(recorded.clone()),
-            local_config: Box::new(recorded.clone()),
             settings: Box::new(recorded.clone()),
             environments: Box::new(recorded.clone()),
             threads: Box::new(recorded.clone()),
@@ -374,10 +371,6 @@ impl Daemon for Supplied {
 
     fn repositories(&self) -> &dyn Repositories {
         &*self.repositories
-    }
-
-    fn local_config(&self) -> &dyn LocalConfig {
-        &*self.local_config
     }
 
     fn settings(&self) -> &dyn Settings {

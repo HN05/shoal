@@ -6,7 +6,7 @@ use shoal_refs::BranchName;
 
 use super::attempts::InPlace;
 use crate::{
-    Reviews, config::templates, daemon::Daemon, findings, history, log, model::Workspace,
+    Reviews, config::templates, daemon::Daemon, history, log, model::Workspace,
     reviews::ReviewTarget, store,
 };
 
@@ -40,7 +40,6 @@ impl Reviews {
             },
         );
         let (id, workspace_id) = (review.id, workspace.id.clone());
-        let false_positives = findings::listed(daemon, workspace.repository_id()).await?;
         let records = self.records.clone();
         let earlier = self
             .store
@@ -52,7 +51,7 @@ impl Reviews {
         };
         // The history fills what the instructions leave of the prompt.
         let room = history::PROMPT_LIMIT.saturating_sub(instructions.len() + 2);
-        let history = history::history(&false_positives, &earlier, pull.as_ref(), room);
+        let history = history::history(&earlier, pull.as_ref(), room);
         Ok(match history.is_empty() {
             true => instructions,
             false => format!("{instructions}\n\n{history}"),

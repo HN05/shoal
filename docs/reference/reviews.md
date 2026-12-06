@@ -112,31 +112,6 @@ The reviewer checks every finding resolved `fixed`. When the problem is still
 present, it reopens the finding's thread with a post saying why. It raises a
 settled claim again only when the claim's reason no longer holds.
 
-### False positives
-
-Shoal adds a finding resolved `false-positive` to `.shoal/false-positives.toml`
-in the repository's own directory, such as
-`~/shoal/my-project/.shoal/false-positives.toml`. The file sits beside the
-repository's [local config](config.md#store-repository-config-outside-git),
-outside every Git tree.
-
-Every later review of any of the repository's workspaces receives the file's
-entries, newest first, up to 32 KiB of them. The reviewer skips a claim while
-its reason holds, and reports the claim when the change invalidates the reason.
-While the file is invalid, reviews of the repository fail as
-`invalid-false-positives`. Fix or delete the file to end that.
-
-Reopening the finding, or resolving it another way, removes its entry. Removing
-its workspace does not. Edit the file to remove an entry or add one:
-
-```toml
-[[false_positive]]
-finding = "17.2"            # The finding's review and its place there; omit for an entry you add
-claim = "The length is unchecked"
-path = "src/parse.rs"
-reason = "The caller checks the length"
-```
-
 ### Findings
 
 Each finding is a [thread](threads.md) of the `review` kind that Shoal opens for

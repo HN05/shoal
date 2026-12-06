@@ -73,7 +73,7 @@ fn earlier_findings_carry_their_posts_outcomes_and_edits() {
         finding(2, Some(Outcome::FalsePositive { reason })),
         finding(3, None),
     ])];
-    let text = history(&[], &reviews, None, PROMPT_LIMIT);
+    let text = history(&reviews, None, PROMPT_LIMIT);
     assert!(text.contains("0123456789ab"), "{text}");
     assert!(!text.contains("0123456789abc"), "{text}");
     assert!(
@@ -90,7 +90,7 @@ fn earlier_findings_carry_their_posts_outcomes_and_edits() {
         "{text}"
     );
     assert!(text.contains("Outcome: unresolved"), "{text}");
-    assert!(history(&[], &[], None, PROMPT_LIMIT).is_empty());
+    assert!(history(&[], None, PROMPT_LIMIT).is_empty());
 }
 
 #[test]
@@ -98,46 +98,8 @@ fn a_long_history_keeps_its_newest_part() {
     let mut long = finding(1, None);
     long.posts[0].post.text = "x".repeat(PROMPT_LIMIT);
     let reviews = [review(vec![finding(1, None), long, finding(9, None)])];
-    let text = history(&[], &reviews, None, 4096);
+    let text = history(&reviews, None, 4096);
     assert!(text.starts_with("[earlier history omitted]"));
     assert!(text.contains("Problem 9"), "{text}");
     assert!(text.len() <= 4096, "{}", text.len());
-}
-
-fn false_positive(number: usize) -> FalsePositive {
-    FalsePositive {
-        finding: None,
-        claim: format!("Claim {number}"),
-        path: "ios/Info.plist".into(),
-        reason: "The app extension's plist registers it.".into(),
-    }
-}
-
-#[test]
-fn false_positives_come_first_and_the_newest_are_kept() {
-    let mut long = finding(1, None);
-    long.posts[0].post.text = "x".repeat(PROMPT_LIMIT);
-    let reviews = [review(vec![long, finding(9, None)])];
-    let text = history(&[false_positive(1)], &reviews, None, 4096);
-    assert!(
-        text.starts_with(&listed(&[false_positive(1)], 4096)),
-        "{text}"
-    );
-    assert!(
-        text.contains("The app extension's plist registers it."),
-        "{text}"
-    );
-    assert!(text.contains("Problem 9"), "{text}");
-    assert!(text.len() <= 4096, "{}", text.len());
-
-    let many: Vec<_> = (1..=2000).map(false_positive).collect();
-    let text = history(&many, &reviews, None, PROMPT_LIMIT);
-    let section = listed(&many, FALSE_POSITIVES_LIMIT);
-    assert!(text.starts_with(&section));
-    assert!(section.len() <= FALSE_POSITIVES_LIMIT, "{}", section.len());
-    assert!(section.contains("## Claim 1\n"), "{section}");
-    assert!(!section.contains("## Claim 2000\n"), "{section}");
-    assert!(text.contains("Problem 9"), "{text}");
-    assert!(listed(&many, 100).is_empty());
-    assert!(listed(&[], PROMPT_LIMIT).is_empty());
 }

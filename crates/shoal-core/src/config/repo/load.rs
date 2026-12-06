@@ -51,11 +51,6 @@ pub fn local_config_path(repository_dir: &Path) -> PathBuf {
     repository_dir.join(LOCAL_DIR).join("config.toml")
 }
 
-/// The claims the repository's reviews raised that were resolved as wrong.
-pub fn false_positives_path(repository_dir: &Path) -> PathBuf {
-    repository_dir.join(LOCAL_DIR).join("false-positives.toml")
-}
-
 /// The local config of the repository whose directory is `repository_dir`,
 /// read in place, with the mode and rule files beside it and the files
 /// they came from.

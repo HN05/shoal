@@ -92,17 +92,15 @@ pending question outlives a daemon restart. The reviewer runs once for each
 post, whatever comes of it. The store keeps the posts it ran for, so a
 restart does not run it again for a post it could not answer.
 
-### False positives belong to the repository
+### Wrong claims are fixed in the rules
 
-A finding resolved `false-positive` outlives its workspace as a claim of its
-repository. Every later review of the repository receives it. So a wrong claim
-that the reviewer would raise in every change to the same code is answered
-once.
-
-The claims live in a file beside the repository's
-[local config](config.md#local-config), not in a tracked file. The outcome records a claim
-without a command or commit of its own, and reopening the finding withdraws
-it. The user edits the file to drop or add a claim.
+A finding resolved `false-positive` stays with its review. Later reviews of
+the same work receive it with the earlier reviews, and reviews of other work
+never do. A wrong claim that keeps coming back shows a rule that is unclear,
+so the fix goes where the rule is stated, such as the
+[`review` rule](../reference/modes.md#local-review-instructions) or the
+repository's own instructions. A store of claims beside the repository would
+grow without an owner and outlive the code it describes.
 
 ### Failures are typed
 

@@ -7,9 +7,9 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use rusqlite::Connection;
 use shoal_coordination::daemon::{
-    Agents, AlertRecords, Attaching, Callers, Daemon, Files, Gate, Holds, Hub, KeptFinding, Links,
-    Merges, Messages, PassedUp, Queue, Records, Relay, Repositories, ReviewRecords, Reviews,
-    Settings, SpaceRecords, Spaces, TurnRecords,
+    Agents, AlertRecords, Attaching, Callers, Daemon, Files, Gate, Holds, Hub, Links, Merges,
+    Messages, PassedUp, Queue, Records, Relay, Repositories, ReviewRecords, Reviews, Settings,
+    SpaceRecords, Spaces, TurnRecords,
 };
 use shoal_daemon_base::notifications::{Coordinators, Recorded, Source};
 use shoal_ids::execution_ids::ExecutionId;
@@ -29,7 +29,6 @@ use shoal_protocol::model::{Located, QueueEntry, Repository, Space, Workspace};
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_protocol::threads::{Outcome, Thread};
 use shoal_store::Write;
 use shoal_store::tree::{OwnAgents, TrackedAgents};
 
@@ -465,36 +464,11 @@ impl Reviews for Manager {
     fn answer_posts(&self) {
         self.reviews.answer_posts();
     }
-
-    fn keep_false_positive(
-        &self,
-        thread: Thread,
-        outcome: Option<Outcome>,
-    ) -> BoxFuture<'_, Result<Option<Box<dyn KeptFinding + '_>>>> {
-        Box::pin(async move {
-            let kept = (self.reviews)
-                .keep_false_positive(self, &thread, outcome.as_ref())
-                .await?;
-            Ok(kept.map(|kept| Box::new(KeptFalsePositive(kept)) as Box<dyn KeptFinding + '_>))
-        })
-    }
 }
 
 impl Gate for Manager {
     fn give_gate<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.reviews.give_gate(self, request))
-    }
-}
-
-/// A false positive the reviews keep for a resolution not recorded yet.
-struct KeptFalsePositive(shoal_reviews::findings::KeptFalsePositive);
-
-impl KeptFinding for KeptFalsePositive {
-    fn undo<'a>(self: Box<Self>) -> BoxFuture<'a, Result<()>>
-    where
-        Self: 'a,
-    {
-        Box::pin(self.0.undo())
     }
 }
 

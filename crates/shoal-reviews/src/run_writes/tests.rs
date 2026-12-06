@@ -124,9 +124,8 @@ async fn a_runs_reopen_of_a_fixed_finding_waits_for_its_submit() {
     let reopen = reviews.reopen_run_finding(daemon, review.id, ThreadNumber::Full(number), post());
     assert!(reopen.await.is_err());
     fixture
-        .resolve(&first.threads[0], Some(Outcome::Fixed))
-        .await
-        .unwrap();
+        .records
+        .resolve(first.threads[0].number, Some(Outcome::Fixed));
     let reopen = reviews.reopen_run_finding(daemon, review.id, ThreadNumber::Full(number), post());
     assert!(reopen.await.unwrap().resolution.is_some());
     let submitted = reviews.submit_run(daemon, review.id, None, false, None);

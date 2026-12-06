@@ -30,7 +30,6 @@ use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
-use shoal_protocol::threads::{Outcome, Thread};
 use shoal_store::Write;
 use shoal_store::tree::{OwnAgents, TrackedAgents};
 
@@ -383,22 +382,6 @@ pub trait Settings: Send + Sync {
 pub trait Reviews: Send + Sync {
     /// Wake the reviewer's answers to posts in findings' threads.
     fn answer_posts(&self);
-
-    /// Keep the repository's false positive that resolving the finding
-    /// `thread` with `outcome` records, until the resolution is recorded.
-    fn keep_false_positive(
-        &self,
-        thread: Thread,
-        outcome: Option<Outcome>,
-    ) -> BoxFuture<'_, Result<Option<Box<dyn KeptFinding + '_>>>>;
-}
-
-/// A false positive kept for a resolution not recorded yet.
-pub trait KeptFinding: Send {
-    /// Put it back as it was, for a resolution that was not recorded.
-    fn undo<'a>(self: Box<Self>) -> BoxFuture<'a, Result<()>>
-    where
-        Self: 'a;
 }
 
 /// The gate agent, which decides requests where a permission sends them.

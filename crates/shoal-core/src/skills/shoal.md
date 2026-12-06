@@ -717,11 +717,9 @@ workspace's agent in one message, and its coordinator as one line.
 
 The holder resolves a finding's thread with `thread resolve` and an outcome,
 or posts in it with `send`. The reviewer answers there, from the workspace's
-latest commit. Later reviews of the repository receive each `false-positive`
-finding's title, path and reason, and skip that claim while the reason holds.
-The next review checks each `fixed` finding against the edits made for its
-thread. When the problem remains, it reopens the thread with a post saying
-why.
+latest commit. The next review checks each `fixed` finding against the
+edits made for its thread. When the problem remains, it reopens the thread
+with a post saying why.
 
 A repository can require a review. Then `pr open` of a new PR, `ready` and
 `merge`, of a PR or a branch, are refused until a finished review covers the

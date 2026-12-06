@@ -9,7 +9,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use shoal_core::{ai, config, env, fsutil, git, process, reviews, shoal_dirs};
+use shoal_core::{ai, config, env, git, process, reviews, shoal_dirs};
 use shoal_daemon_base::{gates::Gates, log};
 use shoal_forge_types as forge;
 #[cfg(test)]
@@ -28,8 +28,6 @@ mod choosing;
 mod code;
 pub mod daemon;
 mod delivery;
-pub mod false_positives;
-pub mod findings;
 pub mod gate;
 pub mod history;
 mod migrations;

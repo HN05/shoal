@@ -15,7 +15,7 @@ use crate::{
     time::UnixTime,
 };
 use shoal_protocol::code::{Lines, NewCodeRef};
-use shoal_protocol::threads::{Outcome, Thread, ThreadOpening};
+use shoal_protocol::threads::{Outcome, ThreadOpening};
 use shoal_store::transitions::Transition;
 
 /// A workspace whose reviewers are `[agents.<name>]` scripts, in which
@@ -170,21 +170,6 @@ impl Fixture {
         }
     }
 
-    /// Resolve the finding's thread `thread` with `outcome`, or reopen it
-    /// without one, as the daemon does: its false positives first.
-    pub(crate) async fn resolve(
-        &self,
-        thread: &Thread,
-        outcome: Option<Outcome>,
-    ) -> anyhow::Result<()> {
-        let kept = self
-            .reviews
-            .keep_false_positive(&*self.daemon, thread, outcome.as_ref());
-        let _kept = kept.await?;
-        self.records.resolve(thread.number, outcome);
-        Ok(())
-    }
-
     pub(crate) fn messages(&self) -> Vec<String> {
         self.recorded.messages.lock().unwrap().clone()
     }
@@ -209,11 +194,6 @@ impl Fixture {
             })
             .await
             .unwrap()
-    }
-
-    /// The path of the repository's false positives.
-    fn false_positives(&self) -> PathBuf {
-        crate::config::repo::false_positives_path(&self.repository.workspaces_dir)
     }
 }
 
@@ -551,7 +531,7 @@ async fn the_next_review_receives_the_history_and_checks_fixes() {
     let fixture = fixture(&[("fake", script)], "agent = 'fake'").await;
     let first = fixture.review().await;
     let thread = &first.threads[0];
-    fixture.resolve(thread, Some(Outcome::Fixed)).await.unwrap();
+    fixture.records.resolve(thread.number, Some(Outcome::Fixed));
     fixture.review().await;
     let prompt = written(&fixture, "prompt");
     assert!(
@@ -756,68 +736,6 @@ async fn an_answer_that_cannot_be_posted_is_not_asked_for_again_after_a_restart(
 }
 
 #[tokio::test]
-async fn later_reviews_receive_a_false_positive_until_it_is_reopened() {
-    let script = "printf '%s' \"$1\" > \"$(dirname '{review}')/prompt\"\n{write}";
-    let fixture = fixture(&[("fake", script)], "agent = 'fake'").await;
-    let thread = fixture.review().await.threads.remove(0);
-    let reason = "The field's type names it.".to_owned();
-    let outcome = Some(Outcome::FalsePositive { reason });
-    fixture.resolve(&thread, outcome).await.unwrap();
-    fixture.review().await;
-    let listed = written(&fixture, "prompt");
-    assert!(listed.contains("The field's type names it."), "{listed}");
-    fixture.resolve(&thread, None).await.unwrap();
-    fixture.review().await;
-    let reopened = written(&fixture, "prompt");
-    assert!(
-        !reopened.contains("The field's type names it."),
-        "{reopened}"
-    );
-}
-
-#[tokio::test]
-async fn a_finding_keeps_its_outcome_when_its_false_positive_cannot_be_kept() {
-    let fixture = fixture(&[("fake", "{write}")], "agent = 'fake'").await;
-    let review = fixture.review().await;
-    // A directory where the file belongs can be neither read nor replaced.
-    std::fs::create_dir_all(fixture.false_positives()).unwrap();
-    let reason = "The field's type names it.".to_owned();
-    let outcome = Some(Outcome::FalsePositive { reason });
-    assert!(fixture.resolve(&review.threads[0], outcome).await.is_err());
-    let review = fixture.shown(review.id).await.unwrap();
-    assert!(review.threads[0].is_open());
-}
-
-#[tokio::test]
-async fn the_false_positives_go_back_when_the_outcome_cannot_be_stored() {
-    let fixture = fixture(&[("fake", "{write}")], "agent = 'fake'").await;
-    let thread = fixture.review().await.threads.remove(0);
-    let reason = "The field's type names it.".to_owned();
-    let outcome = Some(Outcome::FalsePositive { reason });
-    fixture.resolve(&thread, outcome).await.unwrap();
-    let path = fixture.false_positives();
-    let kept = std::fs::read_to_string(&path).unwrap();
-    let reopening = fixture
-        .reviews
-        .keep_false_positive(&*fixture.daemon, &thread, None);
-    let reopening = reopening.await.unwrap().unwrap();
-    assert_ne!(std::fs::read_to_string(&path).unwrap(), kept);
-    reopening.undo().await.unwrap();
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), kept);
-}
-
-#[tokio::test]
-async fn an_invalid_false_positives_file_fails_reviews_of_the_repository() {
-    let fixture = fixture(&[("fake", "{write}")], "agent = 'fake'").await;
-    let path = fixture.false_positives();
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, "[[false_positive]]\nclaim = \"Unchecked\"\n").unwrap();
-    let review = fixture.review().await;
-    assert_eq!(review.state, ReviewState::Failed);
-    assert_eq!(review.failure, Some(FailureReason::InvalidFalsePositives));
-}
-
-#[tokio::test]
 async fn the_workspace_hears_its_reviews_except_its_own_cancels() {
     let slow = until_tests_end();
     let fixture = fixture(&[("fake", "{write}"), ("slow", &slow)], "agent = 'fake'").await;
@@ -896,9 +814,8 @@ async fn a_gate_waits_for_a_review_of_head_with_every_finding_resolved() {
         reason: "The name matches the file".into(),
     };
     fixture
-        .resolve(&review.threads[0], Some(outcome))
-        .await
-        .unwrap();
+        .records
+        .resolve(review.threads[0].number, Some(outcome));
     require(Gate::Ready, agent).await.unwrap();
 }
 

@@ -9,7 +9,6 @@ use shoal_reviews::daemon::{
 use shoal_store::Write;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::path::PathBuf;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -24,8 +23,8 @@ use shoal_protocol::{
 };
 use shoal_refs::CommitId;
 use shoal_reviews::daemon::{
-    Admission, AwaitedPost, Environments, FindingThread, Forge, LocalConfig, Messages, Queue,
-    Records, Repositories, Settings, SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
+    Admission, AwaitedPost, Environments, FindingThread, Forge, Messages, Queue, Records,
+    Repositories, Settings, SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
 };
 
 use super::{
@@ -55,10 +54,6 @@ impl Daemon for Manager {
     }
 
     fn repositories(&self) -> &dyn Repositories {
-        self
-    }
-
-    fn local_config(&self) -> &dyn LocalConfig {
         self
     }
 
@@ -157,22 +152,6 @@ impl Repositories for Manager {
 
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
         Box::pin(self.repositories.list())
-    }
-}
-
-impl LocalConfig for Manager {
-    fn false_positives_path<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<Option<PathBuf>>> {
-        Box::pin(self.repositories.false_positives_path(id))
-    }
-
-    fn writable_false_positives_path<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<PathBuf>> {
-        Box::pin(self.repositories.writable_false_positives_path(id))
     }
 }
 

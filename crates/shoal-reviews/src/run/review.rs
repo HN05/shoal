@@ -16,7 +16,7 @@ use crate::{
     Reviews,
     agent::Agent,
     daemon::{Admission, Daemon},
-    false_positives, log,
+    log,
     model::Workspace,
     reviewer::Ended,
     reviews::{FailureReason, Review, ReviewId, ReviewState},
@@ -61,14 +61,11 @@ impl Reviews {
         self.ended.send_modify(|ended| *ended += 1);
     }
 
-    /// Fail review `id`, which could not be prepared: for its repository's
-    /// unreadable false positives, else as its reviewer could not run.
+    /// Fail review `id`, which could not be prepared, as its reviewer could
+    /// not run.
     async fn fail_unprepared(&self, daemon: &dyn Daemon, id: ReviewId, error: anyhow::Error) {
         log!("review {id}: {error:#}");
-        let reason = match error.downcast_ref::<false_positives::Unreadable>() {
-            Some(_) => FailureReason::InvalidFalsePositives,
-            None => FailureReason::ExecutionFailed,
-        };
+        let reason = FailureReason::ExecutionFailed;
         let _operation = self.gates.operation().await;
         let now = UnixTime::now();
         let from = [ReviewState::Queued, ReviewState::Running];

@@ -516,7 +516,7 @@ async fn a_review_run_reads_threads() {
 }
 
 #[tokio::test]
-async fn a_finding_is_a_thread_its_workspace_resolves_keeping_its_false_positive() {
+async fn a_finding_is_a_thread_its_workspace_resolves_and_reopens() {
     use shoal_protocol::threads::{
         OutcomeKind, Resolving, Sender, ThreadKind, ThreadNumber, ThreadStatus,
     };
@@ -550,30 +550,20 @@ async fn a_finding_is_a_thread_its_workspace_resolves_keeping_its_false_positive
         .resolve_thread(&**manager, &agent, number, resolving))
     .await
     .unwrap();
-    let path = (manager
-        .repositories
-        .false_positives_path(workspace.repository_id()))
-    .await
-    .unwrap()
-    .unwrap();
-    let kept = std::fs::read_to_string(&path).unwrap();
-    assert!(kept.contains("The type names it."), "{kept}");
-    // It names the finding by its review and its place there.
-    let finding = format!("finding = \"{}.1\"", review.id);
-    assert!(kept.contains(&finding), "{kept}");
     let shown = (manager.reviews.review(manager.as_ref(), review.id))
         .await
         .unwrap();
     assert_eq!(shown.unresolved().count(), 0);
 
-    // Reopening it drops it from the false positives.
     (manager
         .coordination
         .resolve_thread(&**manager, &agent, number, Resolving::default()))
     .await
     .unwrap();
-    let kept = std::fs::read_to_string(&path).unwrap();
-    assert!(!kept.contains("The type names it."), "{kept}");
+    let shown = (manager.reviews.review(manager.as_ref(), review.id))
+        .await
+        .unwrap();
+    assert_eq!(shown.unresolved().count(), 1);
 }
 
 /// A reviewer that, asked to answer, exits at once while `silent` exists,

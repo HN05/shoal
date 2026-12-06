@@ -18,9 +18,7 @@ use crate::scope::Caller;
 
 impl Coordination {
     /// Resolve the thread `number` for `caller` as `resolving` says, or
-    /// reopen it without an outcome, telling the other side. A finding's
-    /// thread changes its repository's false positives first, which go
-    /// back when the resolution cannot be recorded.
+    /// reopen it without an outcome, telling the other side.
     pub async fn resolve_thread(
         &self,
         daemon: &dyn Daemon,
@@ -49,21 +47,9 @@ impl Coordination {
             Sender::User => "the user".to_owned(),
             Sender::Space | Sender::Shoal => self.speaker(daemon, caller).await?.label(),
         };
-        let outcome = resolution.as_ref().map(|resolution| &resolution.outcome);
-        let kept = match super::findings::is_finding(&thread) {
-            true => {
-                (daemon
-                    .reviews()
-                    .keep_false_positive(thread.clone(), outcome.cloned()))
-                .await?
-            }
-            false => None,
-        };
-        let recorded = self.record_resolution(&thread, side, resolution, by).await;
-        if let (Err(_), Some(kept)) = (&recorded, kept) {
-            kept.undo().await?;
-        }
-        let (thread, follow_ups) = recorded?;
+        let (thread, follow_ups) = self
+            .record_resolution(&thread, side, resolution, by)
+            .await?;
         self.follow_up(daemon, follow_ups).await;
         Ok(thread)
     }

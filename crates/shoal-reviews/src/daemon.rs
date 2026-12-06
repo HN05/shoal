@@ -6,7 +6,6 @@ use shoal_protocol::protocol::{Body, Operation};
 use shoal_store::Write;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::path::PathBuf;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -40,7 +39,6 @@ pub trait Daemon: Send + Sync {
     fn spaces(&self) -> &dyn Spaces;
     fn worktrees(&self) -> &dyn Worktrees;
     fn repositories(&self) -> &dyn Repositories;
-    fn local_config(&self) -> &dyn LocalConfig;
     fn settings(&self) -> &dyn Settings;
     fn environments(&self) -> &dyn Environments;
     fn threads(&self) -> &dyn Threads;
@@ -95,25 +93,6 @@ pub trait Repositories: Send + Sync {
 
     /// Every registered repository.
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>>;
-}
-
-/// The repositories' local config, which keeps their false positives.
-#[interface]
-pub trait LocalConfig: Send + Sync {
-    /// Where the false positives of the repository `id` are kept, while its
-    /// local config has a place.
-    fn false_positives_path<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<Option<PathBuf>>>;
-
-    /// [`Self::false_positives_path`] for an entry to add, refusing where
-    /// the local config cannot be written. The caller holds the registry
-    /// gate.
-    fn writable_false_positives_path<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<PathBuf>>;
 }
 
 /// The settings reviews run under.

@@ -301,34 +301,6 @@ impl Repositories {
         Ok(config::repo::local_config_path(directory))
     }
 
-    /// The file beside the repository's local config that keeps the claims
-    /// its reviews raised and that were resolved as wrong; none while a
-    /// checkout lies where the local config belongs.
-    pub async fn false_positives_path(
-        &self,
-        repository_id: &RepositoryId,
-    ) -> Result<Option<PathBuf>> {
-        let repository = self.repository(repository_id).await?;
-        let directory = &repository.workspaces_dir;
-        Ok((self.local_config_occupant(directory).await?)
-            .is_none()
-            .then(|| config::repo::false_positives_path(directory)))
-    }
-
-    /// [`Self::false_positives_path`] for an entry to add, refusing a
-    /// checkout where the local config belongs. The caller holds the
-    /// registry claim, as local config edits do.
-    pub async fn writable_false_positives_path(
-        &self,
-        repository_id: &RepositoryId,
-    ) -> Result<PathBuf> {
-        let repository = self.repository(repository_id).await?;
-        self.ensure_available(&repository.id).await?;
-        let directory = &repository.workspaces_dir;
-        self.local_config_outside_checkouts(directory).await?;
-        Ok(config::repo::false_positives_path(directory))
-    }
-
     /// A checkout or worktree, recorded or not, that lies where the local
     /// config of the repository directory `directory` belongs: its tracked
     /// files are never local settings.
