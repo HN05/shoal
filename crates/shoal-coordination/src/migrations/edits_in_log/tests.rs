@@ -64,10 +64,11 @@ fn another_thread_or_a_gap_in_numbers_starts_another_entry() {
 
 #[test]
 fn lines_that_outgrow_an_entry_start_another() {
-    // Each row holds 10 bytes: its path, `lib.rs`, and its line, `line`.
+    // Each row encodes to at most 143 bytes: its fields, its path, `lib.rs`,
+    // and its line, `line`, with its length.
     let rows = (1..=5).map(|number| row(i64::from(number), "work", number, 10, None));
     assert_eq!(
-        ids(groups(rows.collect(), 25)),
+        ids(groups(rows.collect(), 3 * 143 - 1)),
         [vec![1, 2], vec![3, 4], vec![5]]
     );
 }

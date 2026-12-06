@@ -113,13 +113,18 @@ fn json<T: DeserializeOwned>(row: &rusqlite::Row<'_>, index: usize) -> rusqlite:
         .map_err(|error| rusqlite::Error::FromSqlConversionFailure(index, Type::Text, error.into()))
 }
 
-/// The most bytes of paths and lines an entry holds, as the edits' own
-/// records hold it: a quarter of what a log body may hold.
+/// The most bytes an entry's edits encode to, as [`bytes`] bounds them: a
+/// quarter of what a log body may hold, as the edits' own records take it.
 const ENTRY_BYTES: usize = 16 << 20;
+
+/// The most bytes MessagePack spends on an edit beside its path and
+/// lines, and on a line beside its text, as the edits' records count them.
+const EDIT_OVERHEAD: usize = 128;
+const LINE_OVERHEAD: usize = 5;
 
 /// `rows`, in order, as the entries they make: each run of the edits of
 /// one tool call, which a thread other than its own ends, as is one that
-/// would hold more than `most` bytes of paths and lines.
+/// would encode to more than `most` bytes.
 fn groups(rows: Vec<Row>, most: usize) -> Vec<Vec<Row>> {
     let mut groups: Vec<(Vec<Row>, usize)> = Vec::new();
     for row in rows {
@@ -135,10 +140,11 @@ fn groups(rows: Vec<Row>, most: usize) -> Vec<Vec<Row>> {
     groups.into_iter().map(|(group, _)| group).collect()
 }
 
-/// The bytes of the path and lines `row` records.
+/// The most bytes the edit `row` encodes to in its entry.
 fn bytes(row: &Row) -> usize {
     let lines = row.removed.iter().chain(&row.added);
-    row.record.path.len() + lines.map(String::len).sum::<usize>()
+    let lines: usize = lines.map(|line| LINE_OVERHEAD + line.len()).sum();
+    EDIT_OVERHEAD + row.record.path.len() + lines
 }
 
 /// Whether `row` was recorded by the tool call of `group`, and for no

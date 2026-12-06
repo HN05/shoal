@@ -114,13 +114,21 @@ impl StoredEntry {
     }
 }
 
-/// The most bytes of paths and lines an entry holds: a quarter of what a
-/// log body may hold, so its encoding stays inside that limit whatever
-/// it adds.
+/// The most bytes an entry's edits encode to, as [`bytes`] bounds them: a
+/// quarter of what a log body may hold, which leaves room for the call's
+/// and files' fields.
 pub(super) const ENTRY_BYTES: usize = 16 << 20;
 
-/// `edits` in order, in runs that each hold at most `most` bytes of paths
-/// and lines, one entry each. An edit larger than that is a run alone.
+/// The most bytes MessagePack spends on an edit beside its path and
+/// lines: its fields' names and values, its hunk's included.
+const EDIT_OVERHEAD: usize = 128;
+
+/// The most bytes MessagePack spends on a line beside its text: the
+/// length before it, which an empty line takes too.
+const LINE_OVERHEAD: usize = 5;
+
+/// `edits` in order, in runs whose encoding takes at most `most` bytes,
+/// one entry each. An edit larger than that is a run alone.
 pub(super) fn parts(edits: &[NewEdit], most: usize) -> Vec<&[NewEdit]> {
     let mut parts = Vec::new();
     let (mut start, mut held) = (0, 0);
@@ -138,10 +146,12 @@ pub(super) fn parts(edits: &[NewEdit], most: usize) -> Vec<&[NewEdit]> {
     parts
 }
 
-/// The bytes of the path and lines `edit` records.
+/// The most bytes `edit` encodes to, its path counted as if its file
+/// held it alone.
 fn bytes(edit: &NewEdit) -> usize {
     let lines = (edit.hunk.iter()).flat_map(|hunk| hunk.removed.iter().chain(&hunk.added));
-    edit.path.len() + lines.map(String::len).sum::<usize>()
+    let lines: usize = lines.map(|line| LINE_OVERHEAD + line.len()).sum();
+    EDIT_OVERHEAD + edit.path.len() + lines
 }
 
 impl StoredFile {

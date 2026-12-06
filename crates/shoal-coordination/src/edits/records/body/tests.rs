@@ -156,7 +156,8 @@ fn a_header_names_the_thread_only_when_every_edit_is_for_it() {
 
 #[test]
 fn a_call_s_edits_split_into_entries_only_where_their_lines_outgrow_one() {
-    // Each edit holds 8 bytes: its path, `a.rs`, and its line, `line`.
+    // Each edit encodes to at most 141 bytes: its fields, its path, `a.rs`,
+    // and its line, `line`, with its length.
     let edits: Vec<NewEdit> = (0..5)
         .map(|_| new(EditAuthor::Agent, "a.rs", None))
         .collect();
@@ -167,6 +168,15 @@ fn a_call_s_edits_split_into_entries_only_where_their_lines_outgrow_one() {
             .collect::<Vec<_>>()
     };
     assert_eq!(sizes(ENTRY_BYTES), [5]);
-    assert_eq!(sizes(18), [2, 2, 1]);
+    assert_eq!(sizes(3 * 141 - 1), [2, 2, 1]);
     assert_eq!(sizes(1), [1, 1, 1, 1, 1]);
+}
+
+#[test]
+fn an_empty_line_counts_toward_an_entry_s_size() {
+    // Each edit's thousand empty lines take their lengths' 5000 bytes.
+    let mut empty = new(EditAuthor::Agent, "a.rs", None);
+    empty.hunk = Some(Hunk::created(&"\n".repeat(1000)));
+    let edits = [empty.clone(), empty];
+    assert_eq!(parts(&edits, 10_000).len(), 2);
 }
