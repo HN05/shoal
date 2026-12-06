@@ -28,8 +28,9 @@ pub enum ClaimedHere {
 impl Runner {
     /// Whether this machine's runner takes `job` of the repository of
     /// `origin` now: a job could start beside those in use, and it
-    /// registers the repository, runs its jobs, has every label of the job
-    /// and did not pass the job over.
+    /// registers the repository, runs its jobs, has every label of the job,
+    /// did not pass the job over and did not just find the repository's
+    /// permit pool full, which holds its jobs back here.
     pub async fn takes_pooled_job(
         &self,
         daemon: &dyn Daemon,
@@ -42,6 +43,9 @@ impl Runner {
         let Some(repository) = repository_of(daemon, origin).await? else {
             return Ok(false);
         };
+        if self.jobs.permits_busy(&repository.id) {
+            return Ok(false);
+        }
         let settings = daemon
             .settings()
             .repository_settings_from(&self.config(), &repository.id)
