@@ -334,8 +334,8 @@ async fn a_job_on_a_pr_head_reported_conflicting_ranks_conflicting_after_other_w
     assert_eq!(
         ranked,
         [
-            ("ci-earlier-head-1".into(), Tier::Finishing),
-            ("ci-other-pr-1".into(), Tier::Finishing),
+            ("ci-earlier-head-1".into(), Tier::Checking),
+            ("ci-other-pr-1".into(), Tier::Checking),
             ("ci-conflicting-1".into(), Tier::Conflicting),
         ]
     );

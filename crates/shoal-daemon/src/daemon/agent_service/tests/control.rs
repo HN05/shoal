@@ -590,7 +590,7 @@ async fn overload_stops_only_one_agent_and_preserves_work_and_leases() {
 }
 
 #[tokio::test]
-async fn overload_stops_idle_agents_lowest_rank_first_before_working_ones() {
+async fn overload_stops_the_lowest_rank_first_and_idle_agents_first_within_it() {
     use crate::state::AgentState;
     let (_root, manager) = manager().await;
     let repo = repository(_root.path(), "repo");
@@ -654,7 +654,7 @@ async fn overload_stops_idle_agents_lowest_rank_first_before_working_ones() {
             .unwrap();
         agents.push((workspace, execution));
     }
-    // The agent idle longest ranks higher, so the other idle one goes first.
+    // The agent idle longest ranks higher, so it goes after the working one.
     manager
         .spaces
         .set_priority(
@@ -666,12 +666,12 @@ async fn overload_stops_idle_agents_lowest_rank_first_before_working_ones() {
         .await
         .unwrap();
     // The working agent started last, so the newest-first order alone would
-    // stop it first.
+    // stop it first; at its rank the idle one goes before it.
     let stopped = |index: usize| *agents[index].1.stop.borrow();
     for (index, turn) in [
         (2, AgentState::Idle),
-        (1, AgentState::Idle),
         (0, AgentState::Working),
+        (1, AgentState::Idle),
     ] {
         assert!(
             manager
@@ -688,7 +688,7 @@ async fn overload_stops_idle_agents_lowest_rank_first_before_working_ones() {
 }
 
 #[tokio::test]
-async fn overload_stops_the_agent_the_user_interacted_with_longest_ago_first() {
+async fn overload_stops_the_idle_agent_the_user_interacted_with_longest_ago_first() {
     use crate::{state::AgentState, time::UnixTime};
     let (_root, manager) = manager().await;
     let repo = repository(_root.path(), "repo");
@@ -757,9 +757,9 @@ async fn overload_stops_the_agent_the_user_interacted_with_longest_ago_first() {
         }
         executions.push(execution);
     }
-    // Idle, the agents the user interacted with would stop before the
-    // working one but for their interactions.
-    for index in [2, 1, 0] {
+    // Idle agents stop before the working one, which the user never
+    // interacted with, and of them the one interacted with longest ago.
+    for index in [1, 0, 2] {
         assert!(
             manager
                 .agents

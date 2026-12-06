@@ -1632,42 +1632,11 @@ async fn a_job_that_ended_stops_what_its_steps_left_and_names_it() {
     assert_eq!(stopped, [(pid, "sleep 600")]);
 }
 
-/// A heavy agent running in a new workspace of `repository`.
-async fn heavy_agent(manager: &Manager, repository: &RepositoryId) -> StartedExecution {
-    let workspace = manager
-        .create_workspace(repository, "agent".into(), None, None, None)
-        .await
-        .unwrap();
-    let execution = manager
-        .agents
-        .begin_execution(
-            manager,
-            workspace.id.as_str(),
-            None,
-            ExecutionKind::Command,
-            Caller::root(),
-        )
-        .await
-        .unwrap();
-    let agent = shoal_protocol::executions::TrackedAgent::named("claude");
-    (manager.agents.track_agent(
-        manager,
-        &execution.plan.id,
-        &agent,
-        &workspace.id,
-        &workspace.name,
-        true,
-        std::time::Duration::ZERO,
-    ))
-    .await;
-    execution
-}
-
 /// Load protection cancels the running job on the forge as its runner, then
-/// ends it before any agent, records why, and reruns it on the forge once
-/// its run has finished, while readings have yet to recover.
+/// ends it once nothing else holds memory, records why, and reruns it on the
+/// forge once its run has finished, while readings have yet to recover.
 #[tokio::test]
-async fn load_protection_ends_a_job_before_agents_and_reruns_it_once_its_run_finished() {
+async fn load_protection_ends_a_job_last_and_reruns_it_once_its_run_finished() {
     use crate::daemon::events::EventItem;
     use crate::daemon::overload::Pressure;
     use crate::protocol::{self, Control, ExecutionEvent};
@@ -1679,7 +1648,6 @@ async fn load_protection_ends_a_job_before_agents_and_reruns_it_once_its_run_fin
         mut connection,
         executing,
     } = connect_runner(manager, &claimed[0].workspace_id, false).await;
-    let agent = heavy_agent(manager, &fixture.repository).await;
 
     let stopping = tokio::spawn({
         let manager = manager.clone();
@@ -1707,7 +1675,6 @@ async fn load_protection_ends_a_job_before_agents_and_reruns_it_once_its_run_fin
     assert!(matches!(control, Control::Finished { .. }), "{control:?}");
     executing.await.unwrap().unwrap();
     assert!(stopping.await.unwrap());
-    assert!(!*agent.stop.borrow(), "agents stop only once no job runs");
     assert_eq!(
         logged_stops(manager),
         [JobStop::Overload(Pressure::Memory.load())]
@@ -1767,7 +1734,7 @@ async fn a_refused_load_stop_leaves_a_job_no_rerun() {
 }
 
 /// A job whose runner's execution ended, while its workspace's removal
-/// waits, holds nothing, so load stops an agent instead.
+/// waits, holds nothing, so load stops nothing of it.
 #[tokio::test]
 async fn load_protection_passes_over_a_job_whose_runner_ended() {
     let fixture = fixture(vec![job("h6", 8, 6)], "").await;
@@ -1783,11 +1750,9 @@ async fn load_protection_passes_over_a_job_whose_runner_ended() {
         .forget_execution(&**manager, &execution)
         .await
         .unwrap();
-    let agent = heavy_agent(manager, &fixture.repository).await;
 
     let memory = crate::daemon::overload::Pressure::Memory;
-    assert!(manager.agents.stop_for_overload(&**manager, memory).await);
-    assert!(*agent.stop.borrow());
+    assert!(!manager.agents.stop_for_overload(&**manager, memory).await);
     assert!(logged_stops(manager).is_empty());
 }
 
