@@ -27,14 +27,18 @@ pub enum ClaimedHere {
 
 impl Runner {
     /// Whether this machine's runner takes `job` of the repository of
-    /// `origin`: it registers the repository, runs its jobs, has every
-    /// label of the job and did not pass the job over.
+    /// `origin` now: a job could start beside those in use, and it
+    /// registers the repository, runs its jobs, has every label of the job
+    /// and did not pass the job over.
     pub async fn takes_pooled_job(
         &self,
         daemon: &dyn Daemon,
         origin: &str,
         job: &QueuedJob,
     ) -> Result<bool> {
+        if !daemon.queue().job_could_start().await? {
+            return Ok(false);
+        }
         let Some(repository) = repository_of(daemon, origin).await? else {
             return Ok(false);
         };

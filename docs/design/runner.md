@@ -201,10 +201,11 @@ was cancelled. Only a report whose poll asked for the job's labels could list
 it, so another removes nothing. The hub remembers a removed job for an hour, so
 a report polled before its removal does not add it back.
 
-A machine claims a job as it claims a pooled start: when its admission has
-room, following `balanced`'s ranking with the delay for each machine ranked
-ahead. A job is disposable, heavy work of its repository that needs no agent
-tool, so it goes first to an `intermittent` machine with room, which leaves the
+A machine claims a job as it claims a pooled start, following `balanced`'s
+ranking with the delay for each machine ranked ahead, but when its
+[job admission](queue.md#ci-jobs) has room, apart from the heavy agents' room.
+A job is disposable, heavy work of its repository that needs no agent tool, so
+it goes first to an `intermittent` machine with room, which leaves the
 `always_on` machines' room to lasting work. The machine claims only a job its
 runner takes: its repository's runner is on, the job's labels are among the
 runner's, and the machine has not passed the job over. The claim queues the

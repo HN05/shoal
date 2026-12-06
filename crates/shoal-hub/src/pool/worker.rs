@@ -90,11 +90,12 @@ impl Hub {
                 log!("hub: could not record the pooled start of space {space}: {error:#}");
             }
         }
-        if !decide::has_room(&room) {
+        let claims = decide::claims(&room);
+        if !claims.starts && !claims.jobs {
             seen.clear();
             return Ok(());
         }
-        self.claim_next(daemon, seen).await
+        self.claim_next(daemon, claims, seen).await
     }
 
     /// Do what each claim this machine records needs, where the hub holds
@@ -388,7 +389,12 @@ impl Hub {
 
     /// Claim the task this machine may claim now, if any, once its delay
     /// counted from when `seen` first saw it passed, and record it.
-    async fn claim_next(&self, daemon: &dyn Daemon, seen: &mut Seen) -> Result<()> {
+    async fn claim_next(
+        &self,
+        daemon: &dyn Daemon,
+        claims: decide::Claims,
+        seen: &mut Seen,
+    ) -> Result<()> {
         let mut claimable = self.claimable(daemon).await?;
         // A start this machine claimed is recorded here, not claimed again.
         let claimed: Vec<SpaceId> = (self.store.read(|db| claims::all(db)).await?.into_iter())
@@ -401,9 +407,12 @@ impl Hub {
         for task in &claimable {
             let origin = task.task.request.origin.as_deref();
             let fit = match (task.task.job(), origin) {
-                (Some(job), Some(origin)) => daemon.pooled_jobs().takes_job(origin, job).await?,
-                (Some(_), None) => false,
-                (None, _) => daemon.queue().repository_has_room(origin).await?,
+                (Some(job), Some(origin)) if claims.jobs => {
+                    daemon.pooled_jobs().takes_job(origin, job).await?
+                }
+                (Some(_), _) => false,
+                (None, _) if claims.starts => daemon.queue().repository_has_room(origin).await?,
+                (None, _) => false,
             };
             fits.push(fit);
         }

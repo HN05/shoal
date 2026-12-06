@@ -5,8 +5,8 @@ use shoal_schedule::{placement::snapshot::Capacity, priority::Priority};
 use tokio::time::Instant;
 
 use super::{
-    GIVE_BACK_AFTER, RecordJob, Settle, SettleJob, has_room, next_claim, record_job, replayed_by,
-    settle, settle_job,
+    Claims, GIVE_BACK_AFTER, RecordJob, Settle, SettleJob, claims, has_room, next_claim,
+    record_job, replayed_by, settle, settle_job,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -67,6 +67,29 @@ fn a_machine_claims_only_beside_the_heavy_work_it_has_waiting() {
         ..room(2, 0)
     };
     assert!(!has_room(&paused));
+}
+
+#[test]
+fn a_machine_without_heavy_room_still_claims_jobs_while_it_admits_work() {
+    let full = claims(&room(1, 1));
+    assert_eq!(
+        full,
+        Claims {
+            starts: false,
+            jobs: true
+        }
+    );
+    let paused = Capacity {
+        paused: Some(UnixTime::from_seconds(1)),
+        ..room(2, 0)
+    };
+    assert_eq!(
+        claims(&paused),
+        Claims {
+            starts: false,
+            jobs: false
+        }
+    );
 }
 
 fn claimable(space: &str, priority: Option<Priority>, queued_at: i64, delay: u64) -> Claimable {

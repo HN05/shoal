@@ -198,6 +198,24 @@ pub(super) fn admits(room: &Capacity) -> bool {
     room.paused.is_none() && !room.away
 }
 
+/// What a machine claims from the pool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Claims {
+    /// Starts, which take a heavy agent's room.
+    pub(super) starts: bool,
+    /// CI jobs, which `machine.max_jobs` limits apart from agents, so the
+    /// runner says whether it has room for each.
+    pub(super) jobs: bool,
+}
+
+/// What a machine of `room` claims from the pool.
+pub(super) fn claims(room: &Capacity) -> Claims {
+    Claims {
+        starts: has_room(room),
+        jobs: admits(room),
+    }
+}
+
 /// The task among `claimable` to claim now: the highest priority, then the
 /// longest queued, of those whose delay has passed since `seen` first saw
 /// them.
