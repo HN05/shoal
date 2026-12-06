@@ -6,7 +6,7 @@ use anyhow::Result;
 use anyhow::ensure;
 use rustix::fs::{Mode, OFlags, open};
 use rustix::io::Errno;
-use shoal_core::test_support::repository;
+use shoal_core::test_support::{make_fifo, repository};
 use shoal_daemon_base::ownership::marked_owner;
 use shoal_protocol::space_names::SpaceSelector;
 use std::fs;
@@ -85,9 +85,7 @@ fn a_marker_or_a_recorded_path_claims_an_admin_directory() -> Result<()> {
 #[tokio::test]
 async fn a_marker_read_that_waits_in_open_leaves_the_runtime_thread_free() -> Result<()> {
     use std::{
-        ffi::CString,
         io::Write,
-        os::unix::ffi::OsStrExt,
         sync::{
             Arc,
             atomic::{AtomicBool, Ordering},
@@ -108,9 +106,7 @@ async fn a_marker_read_that_waits_in_open_leaves_the_runtime_thread_free() -> Re
     // on a volume whose file access stalls.
     let marker = git::git_dir(&workspace.path).await?.join(OWNER_MARKER);
     fs::remove_file(&marker)?;
-    let fifo = CString::new(marker.as_os_str().as_bytes())?;
-    // SAFETY: the path is NUL-terminated and outlives the call.
-    ensure!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) } == 0);
+    make_fifo(&marker);
     // A read on the test's one runtime thread would keep this task from ever
     // writing the marker; the hang guard ends that read so the test fails.
     let guarded = Arc::new(AtomicBool::new(false));

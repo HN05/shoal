@@ -41,7 +41,6 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "sync", "time"] }
 
 [dev-dependencies]
-libc.workspace = true
 rustix = { workspace = true, features = ["fs", "process"] }
 proptest.workspace = true
 shoal-coordination = { workspace = true, features = ["test-support"] }

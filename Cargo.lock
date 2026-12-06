@@ -4006,7 +4006,6 @@ dependencies = [
  "anyhow",
  "futures-util",
  "hex",
- "libc",
  "proptest",
  "rusqlite",
  "rustix",

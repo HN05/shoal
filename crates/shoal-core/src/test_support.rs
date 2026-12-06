@@ -345,6 +345,22 @@ pub fn copy_in_child(source: &Path, destination: &Path) {
     fs::rename(&fresh, destination).unwrap();
 }
 
+/// Make a FIFO at `path` with the `mkfifo` tool, since `rustix` makes none on
+/// Apple targets.
+pub fn make_fifo(path: &Path) {
+    let output = Command::new("mkfifo")
+        .args(["-m", "600"])
+        .arg(path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "mkfifo {}: {}",
+        path.display(),
+        printed(&output)
+    );
+}
+
 /// Whether the filesystem holding `dir` clones files without copying them.
 /// The probe calls the system directly instead of Shoal's clone code, so a
 /// broken clone never passes for a filesystem without cloning, and any failure

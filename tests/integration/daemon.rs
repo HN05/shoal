@@ -202,7 +202,7 @@ exec "$SHOAL_TEST_REAL_BINARY" "$@"
 #[test]
 fn managed_daemon_restarts_for_a_replacement_during_startup() {
     use rustix::fs::{Mode, OFlags};
-    use std::os::unix::{ffi::OsStrExt, fs::symlink};
+    use std::os::unix::fs::symlink;
     let root = Home::new();
     let launcher = root.path().join("shoal");
     let started = root.path().join("replacement-started");
@@ -218,8 +218,7 @@ exec "$SHOAL_TEST_REAL_BINARY" "$@"
     // Startup blocks reading the global config until the test writes it.
     let config = root.path().join(".config/shoal/config.toml");
     fs::create_dir_all(config.parent().unwrap()).unwrap();
-    let fifo = std::ffi::CString::new(config.as_os_str().as_bytes()).unwrap();
-    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+    shoal_core::test_support::make_fifo(&config);
     let mut launch = support::isolated(root.path(), &launcher);
     launch
         .args(["daemon", "run", "--managed"])
