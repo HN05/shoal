@@ -279,8 +279,8 @@ impl Agents {
 
     /// What the restore of an agent stopped because the space `id` was
     /// blocked waits for, by whether the space is still blocked and whether
-    /// an alert that wakes the agent is unread, besides the notice its stop
-    /// left it.
+    /// an alert that wakes the agent is unread, besides Shoal's notices that
+    /// answer nothing.
     pub async fn restore_of_blocked(
         &self,
         daemon: &dyn Daemon,

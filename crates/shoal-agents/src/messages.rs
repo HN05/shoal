@@ -24,11 +24,12 @@ pub use store::{ensure_holders_fit, every_unread, hand_to_user, user_alert_unrea
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WakingUnread {
     Nothing,
-    /// Only the notice Shoal left the agent when it stopped it because its
-    /// space was blocked, which starts the turn of its restore and restores
-    /// it for nothing else.
-    StopNotice,
-    /// An alert besides that notice.
+    /// Only Shoal's notices that answer nothing: the one it left the agent
+    /// when it stopped it because its space was blocked, which starts the
+    /// turn of its restore, and its reminder that the agent stays idle.
+    /// Neither restores a blocked agent.
+    Notices,
+    /// An alert besides those notices.
     Alerts,
 }
 

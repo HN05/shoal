@@ -166,8 +166,8 @@ restore.
   coordinator, its `shoal sleep` timer, or a ready mark, completion or
   blocked notice of a space below. `shoal queue` lists it with what blocks
   it.
-- Activity on the agent's own issues and PRs waits with the restore, and
-  reaches it with the next one.
+- Activity on the agent's own issues and PRs, and the reminder that it has
+  stayed idle, wait with the restore and reach it with the next one.
 - Once nothing blocks the space, the restored agent's first message names
   what cleared.
 - An agent an alert restores is told that it is still blocked, on what, and

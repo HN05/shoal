@@ -524,8 +524,8 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
             .is_empty()
     );
     drop(link);
-    // Its stop's own notice does not make its restore due; a waking alert
-    // does, while the space is still blocked.
+    // Neither its stop's own notice nor an idle reminder makes its restore
+    // due; a waking alert does, while the space is still blocked.
     manager.publish_config(crate::daemon::test_support::global_config(
         "[machine.overload.disk]\nenabled = false",
     ));
@@ -543,6 +543,12 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
         .await
         .unwrap();
     assert!(!due().await, "its stop's notice restores it");
+    let reminder = "You have been idle for 60 minutes.".to_owned();
+    (manager.agents)
+        .queue_agent_message(&workspace.id, AlertKind::IdleWake, reminder)
+        .await
+        .unwrap();
+    assert!(!due().await, "an idle reminder restores it");
     manager
         .agents
         .queue_agent_message(

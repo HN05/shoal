@@ -141,7 +141,7 @@ impl Agents {
 
     /// What the idle agent of the space `id` does while the space is
     /// blocked, by whether it is and whether an alert that wakes the agent
-    /// is unread, the notice of its stop included.
+    /// is unread, Shoal's notices included.
     async fn blocked_stop(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<BlockedStop> {
         let blocked = daemon.completions().space_blocked(id).await?;
         let waking = self.waking_alerts(id).await?;

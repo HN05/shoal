@@ -250,13 +250,17 @@ every red CI run from waking the agents it blocks. That activity arrives with
 the next restore something else causes. The user releases a blocked agent
 through its blockers instead.
 
+Shoal's reminder that an agent has stayed idle restores no blocked agent
+either. It asks the agent to continue its work, which a blocker holds back, so
+it would only restore the agent once a period to stop it again.
+
 An agent an alert restores stays blocked. Its first message names what still
 blocks it and how to drop a blocker that no longer applies. Once its turn ends
 with the space still blocked, Shoal stops it again as a blocked stop, so a
 conversation with a space below takes one restore per turn.
 
 An idle agent in a blocked space stops only once no waking alert is unread
-for it, its stop's own notice included. A restored agent reports itself idle
+for it, Shoal's own notices included. A restored agent reports itself idle
 before its first prompt delivers its alerts, and a stop in between would only
 restore it again. An unread waking alert starts an idle agent's next turn
 anyway.

@@ -52,8 +52,7 @@ pub enum BlockedStop {
 
 impl BlockedStop {
     /// What an idle agent in a space that is `blocked` does, while a
-    /// `waking_alert` is unread for it or not, its stop's own notice
-    /// included.
+    /// `waking_alert` is unread for it or not, Shoal's notices included.
     pub fn decide(blocked: bool, waking_alert: bool) -> Self {
         match (blocked, waking_alert) {
             (false, _) => Self::Unblocked,

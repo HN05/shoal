@@ -209,7 +209,7 @@ async fn a_new_alert_wakes_the_waits_for_alerts_and_its_delivery_the_agents() {
 }
 
 #[tokio::test]
-async fn waking_unread_tells_its_blocked_stops_notice_from_other_alerts() {
+async fn waking_unread_tells_shoals_notices_from_alerts_to_answer() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("blocked").await;
     let child = fixture.workspace("child").await;
@@ -226,16 +226,21 @@ async fn waking_unread_tells_its_blocked_stops_notice_from_other_alerts() {
         .queue_agent_message(&workspace.id, AlertKind::SpaceBlocked, notice)
         .await
         .unwrap();
+    let reminder = "You have been idle for 60 minutes.".to_owned();
+    (fixture.agents)
+        .queue_agent_message(&workspace.id, AlertKind::IdleWake, reminder)
+        .await
+        .unwrap();
     let next_turn = Delivery::NextTurn;
     (fixture.agents)
         .queue_agent_message_delivered(&workspace.id, AlertKind::Message, "Later".into(), next_turn)
         .await
         .unwrap();
-    let only_notice = waking().await;
+    let notices = waking().await;
     assert_eq!(
-        only_notice,
-        super::WakingUnread::StopNotice,
-        "with a next turn's alert"
+        notices,
+        super::WakingUnread::Notices,
+        "its stop's notice, an idle reminder and a next turn's alert"
     );
     let about = alerts::About {
         id: Some(child.id.clone()),

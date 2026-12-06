@@ -166,24 +166,24 @@ pub fn waking_unread(db: &Connection, space_id: &SpaceId) -> Result<WakingUnread
         "WHERE a.recipient_id=?1 AND a.read=0 AND a.wakes ORDER BY a.seq",
         [space_id],
     )?;
-    Ok(
-        if waking.iter().any(|alert| !stopped_blocked_notice(alert)) {
-            WakingUnread::Alerts
-        } else if waking.is_empty() {
-            WakingUnread::Nothing
-        } else {
-            WakingUnread::StopNotice
-        },
-    )
+    Ok(if waking.iter().any(|alert| !answers_nothing(alert)) {
+        WakingUnread::Alerts
+    } else if waking.is_empty() {
+        WakingUnread::Nothing
+    } else {
+        WakingUnread::Notices
+    })
 }
 
-/// Whether `alert` is the notice Shoal leaves an agent it stops because
-/// its own space is blocked. A space below's blocked notice names that
-/// space.
-fn stopped_blocked_notice(alert: &Alert) -> bool {
-    alert.kind == AlertKind::SpaceBlocked
+/// Whether `alert` is a notice of Shoal's that answers nothing: its
+/// reminder that the agent stays idle, or the notice it leaves an agent it
+/// stops because its own space is blocked. A space below's blocked notice
+/// names that space.
+fn answers_nothing(alert: &Alert) -> bool {
+    let stopped_blocked = alert.kind == AlertKind::SpaceBlocked
         && alert.sender == Sender::Shoal
-        && alert.space_id.is_none()
+        && alert.space_id.is_none();
+    stopped_blocked || alert.kind == AlertKind::IdleWake
 }
 
 /// Whether an unread alert from the user waits for the agent of the space
