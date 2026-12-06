@@ -3642,6 +3642,8 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "objc2-core-foundation",
+ "objc2-io-kit",
  "proptest",
  "ring",
  "rusqlite",

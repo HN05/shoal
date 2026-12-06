@@ -114,150 +114,42 @@ fn system_battery_power(class: &std::path::Path) -> Option<Power> {
     })
 }
 
-/// IOKit's power-source query, with IOKit and Core Foundation loaded at run
-/// time.
+/// IOKit's power-source query.
 #[cfg(target_os = "macos")]
 mod iokit {
-    use std::ffi::{CStr, c_char, c_void};
+    use std::ffi::CStr;
 
-    use shoal_daemon_base::frameworks::{Library, Owned};
+    use objc2_core_foundation::{CFDictionary, CFNumber, CFRetained, CFString, CFType};
+    use objc2_io_kit::{
+        IOPSCopyPowerSourcesInfo, IOPSCopyPowerSourcesList, IOPSGetPowerSourceDescription,
+        IOPSGetProvidingPowerSourceType, kIOPSBatteryPowerValue, kIOPSCurrentCapacityKey,
+        kIOPSInternalBatteryType, kIOPSMaxCapacityKey, kIOPSTypeKey,
+    };
 
-    type CFTypeRef = *const c_void;
-    type CFIndex = isize;
-
-    /// `kCFStringEncodingUTF8`.
-    const UTF8: u32 = 0x0800_0100;
-
-    /// `kCFNumberSInt32Type`.
-    const SINT32: CFIndex = 3;
-
-    const IOKIT: &CStr = c"/System/Library/Frameworks/IOKit.framework/IOKit";
-    const CORE_FOUNDATION: &CStr =
-        c"/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
-
-    /// The IOKit and Core Foundation functions the query calls.
-    struct Functions {
-        copy_power_sources_info: unsafe extern "C" fn() -> CFTypeRef,
-        copy_power_sources_list: unsafe extern "C" fn(blob: CFTypeRef) -> CFTypeRef,
-        get_power_source_description:
-            unsafe extern "C" fn(blob: CFTypeRef, source: CFTypeRef) -> CFTypeRef,
-        get_providing_power_source_type: unsafe extern "C" fn(blob: CFTypeRef) -> CFTypeRef,
-        array_get_count: unsafe extern "C" fn(array: CFTypeRef) -> CFIndex,
-        array_get_value_at_index:
-            unsafe extern "C" fn(array: CFTypeRef, index: CFIndex) -> CFTypeRef,
-        dictionary_get_value:
-            unsafe extern "C" fn(dictionary: CFTypeRef, key: CFTypeRef) -> CFTypeRef,
-        string_create_with_c_string: unsafe extern "C" fn(
-            allocator: CFTypeRef,
-            text: *const c_char,
-            encoding: u32,
-        ) -> CFTypeRef,
-        equal: unsafe extern "C" fn(one: CFTypeRef, other: CFTypeRef) -> u8,
-        number_get_value:
-            unsafe extern "C" fn(number: CFTypeRef, kind: CFIndex, value: *mut c_void) -> u8,
-        release: unsafe extern "C" fn(object: CFTypeRef),
-    }
-
-    impl Functions {
-        /// The functions, loaded once, none when a framework or one of its
-        /// symbols failed to load.
-        fn loaded() -> Option<&'static Self> {
-            static LOADED: std::sync::OnceLock<Option<Functions>> = std::sync::OnceLock::new();
-            LOADED.get_or_init(Self::load).as_ref()
-        }
-
-        /// The functions, none when a framework or one of its symbols fails
-        /// to load.
-        fn load() -> Option<Self> {
-            let iokit = Library::open(IOKIT)?;
-            let core_foundation = Library::open(CORE_FOUNDATION)?;
-            // SAFETY: each type is the C signature of the symbol it names.
-            unsafe {
-                Some(Self {
-                    copy_power_sources_info: iokit.function(c"IOPSCopyPowerSourcesInfo")?,
-                    copy_power_sources_list: iokit.function(c"IOPSCopyPowerSourcesList")?,
-                    get_power_source_description: iokit
-                        .function(c"IOPSGetPowerSourceDescription")?,
-                    get_providing_power_source_type: iokit
-                        .function(c"IOPSGetProvidingPowerSourceType")?,
-                    array_get_count: core_foundation.function(c"CFArrayGetCount")?,
-                    array_get_value_at_index: core_foundation
-                        .function(c"CFArrayGetValueAtIndex")?,
-                    dictionary_get_value: core_foundation.function(c"CFDictionaryGetValue")?,
-                    string_create_with_c_string: core_foundation
-                        .function(c"CFStringCreateWithCString")?,
-                    equal: core_foundation.function(c"CFEqual")?,
-                    number_get_value: core_foundation.function(c"CFNumberGetValue")?,
-                    release: core_foundation.function(c"CFRelease")?,
-                })
-            }
-        }
-    }
-
-    impl Functions {
-        fn string(&self, text: &CStr) -> Option<Owned> {
-            // SAFETY: `text` is NUL-terminated; a null allocator is the
-            // default, and the string is a Create result.
-            unsafe {
-                let object =
-                    (self.string_create_with_c_string)(std::ptr::null(), text.as_ptr(), UTF8);
-                self.owned(object)
-            }
-        }
-
-        /// `object`, released when dropped, none for null.
-        ///
-        /// # Safety
-        ///
-        /// A non-null `object` came from a Copy or Create function, and
-        /// nothing else releases it.
-        unsafe fn owned(&self, object: CFTypeRef) -> Option<Owned> {
-            // SAFETY: the caller guarantees `object`, and `release` is
-            // `CFRelease`.
-            unsafe { Owned::new(object, self.release) }
-        }
-    }
-
-    /// Whether a power source's `Type` is `InternalBattery`, as
-    /// `kIOPSTypeKey` and `kIOPSInternalBatteryType` spell them; false when
-    /// IOKit or Core Foundation fails to load.
+    /// Whether a power source is an internal battery.
     pub(super) fn internal_battery() -> bool {
-        Functions::loaded()
-            .is_some_and(|functions| with_internal_battery(functions, |_, _| Some(())).is_some())
+        with_internal_battery(|_, _| Some(())).is_some()
     }
 
     /// How the internal battery powers the machine: on battery while
-    /// battery power provides it, as `kIOPSBatteryPowerValue` spells it,
-    /// at the battery's `Current Capacity` of its `Max Capacity`; none
-    /// when IOKit or Core Foundation fails to load or the battery does
-    /// not say.
+    /// battery power provides it, at its current capacity of its maximum;
+    /// none when the battery does not say.
     pub(super) fn power() -> Option<super::Power> {
-        let functions = Functions::loaded()?;
-        let battery_power = functions.string(c"Battery Power")?;
-        let (current, max) = (
-            functions.string(c"Current Capacity")?,
-            functions.string(c"Max Capacity")?,
-        );
-        with_internal_battery(functions, |blob, description| {
-            let number = |key: &Owned| {
-                let mut value: i32 = 0;
-                // SAFETY: the value belongs to the description, which
-                // outlives this read; `value` holds an SInt32.
-                let read = unsafe {
-                    let number = (functions.dictionary_get_value)(description, key.get());
-                    !number.is_null()
-                        && (functions.number_get_value)(number, SINT32, (&raw mut value).cast())
-                            != 0
-                };
-                read.then_some(value)
+        with_internal_battery(|blob, description| {
+            let number = |key| {
+                value(description, key)?
+                    .downcast::<CFNumber>()
+                    .ok()?
+                    .as_i32()
             };
-            let (current, max) = (number(&current)?, number(&max)?);
+            let (current, max) = (
+                number(kIOPSCurrentCapacityKey)?,
+                number(kIOPSMaxCapacityKey)?,
+            );
             let percent = (i64::from(current) * 100).checked_div(i64::from(max))?;
-            // SAFETY: the type belongs to the blob, which outlives this read.
-            let on_battery = unsafe {
-                let providing = (functions.get_providing_power_source_type)(blob);
-                !providing.is_null() && (functions.equal)(providing, battery_power.get()) != 0
-            };
+            // SAFETY: the blob is the power sources' snapshot.
+            let providing = unsafe { IOPSGetProvidingPowerSourceType(Some(blob)) };
+            let on_battery = providing.is_some_and(|kind| kind == string(kIOPSBatteryPowerValue));
             Some(super::Power {
                 on_battery,
                 percent: percent.clamp(0, 100) as u8,
@@ -265,31 +157,38 @@ mod iokit {
         })
     }
 
-    /// What `read` makes of the power sources' blob and the description of
-    /// the first internal battery among them, none without one or when
+    /// What `read` makes of the power sources' snapshot and the description
+    /// of the first internal battery among them, none without one or when
     /// `read` makes nothing of it.
-    fn with_internal_battery<T>(
-        functions: &Functions,
-        read: impl Fn(CFTypeRef, CFTypeRef) -> Option<T>,
-    ) -> Option<T> {
-        let key = functions.string(c"Type")?;
-        let battery = functions.string(c"InternalBattery")?;
-        // SAFETY: each Copy result is owned and released; the description
-        // and the values read from it belong to the blob, which outlives them.
-        unsafe {
-            let blob = functions.owned((functions.copy_power_sources_info)())?;
-            let sources = functions.owned((functions.copy_power_sources_list)(blob.get()))?;
-            (0..(functions.array_get_count)(sources.get())).find_map(|index| {
-                let source = (functions.array_get_value_at_index)(sources.get(), index);
-                let description = (functions.get_power_source_description)(blob.get(), source);
-                if description.is_null() {
-                    return None;
-                }
-                let kind = (functions.dictionary_get_value)(description, key.get());
-                let internal = !kind.is_null() && (functions.equal)(kind, battery.get()) != 0;
-                internal.then(|| read(blob.get(), description)).flatten()
-            })
-        }
+    fn with_internal_battery<T>(read: impl Fn(&CFType, &CFDictionary) -> Option<T>) -> Option<T> {
+        let blob = IOPSCopyPowerSourcesInfo()?;
+        // SAFETY: the blob is the power sources' snapshot.
+        let sources = unsafe { IOPSCopyPowerSourcesList(Some(&blob)) }?;
+        // SAFETY: the list holds Core Foundation objects.
+        let sources = unsafe { sources.cast_unchecked::<CFType>() };
+        let battery = string(kIOPSInternalBatteryType);
+        (0..sources.len()).find_map(|index| {
+            let source = sources.get(index)?;
+            // SAFETY: the source is one of the snapshot's.
+            let description = unsafe { IOPSGetPowerSourceDescription(Some(&blob), Some(&source)) }?;
+            let kind = value(&description, kIOPSTypeKey)?;
+            (*kind == **battery)
+                .then(|| read(&blob, &description))
+                .flatten()
+        })
+    }
+
+    /// `description`'s value for `key`, none when it has none.
+    fn value(description: &CFDictionary, key: &CStr) -> Option<CFRetained<CFType>> {
+        // SAFETY: a power source's description maps strings to Core
+        // Foundation objects.
+        let description = unsafe { description.cast_unchecked::<CFString, CFType>() };
+        description.get(&string(key))
+    }
+
+    /// A Core Foundation string of IOKit's `key`.
+    fn string(key: &CStr) -> CFRetained<CFString> {
+        CFString::from_str(&key.to_string_lossy())
     }
 }
 

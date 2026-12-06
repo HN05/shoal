@@ -35,7 +35,6 @@
 "crates/shoal-core/src/service/work/launch.rs WORK_LAUNCHER" = "the work tier launcher, which the machine's service manager decides"
 "crates/shoal-daemon-base/src/callers.rs ROOT" = "the caller at space 0, which never changes"
 "crates/shoal-hub/src/battery.rs PRESENT" = "whether the machine has a battery"
-"crates/shoal-hub/src/battery.rs LOADED" = "the power framework's functions, loaded once"
 "crates/shoal-hub/src/compression.rs MESSAGES" = "the message dictionary compiled in"
 "crates/shoal-hub/src/compression.rs CHUNKS" = "the chunk dictionary compiled in"
 "crates/shoal-hub/src/compression.rs DECODING" = "the decoding dictionary compiled in"
