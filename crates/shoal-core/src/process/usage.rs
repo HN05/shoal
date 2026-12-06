@@ -97,6 +97,7 @@ fn linux_reading(stat: &str, ticks_per_second: u64, page_size: u64) -> Result<Re
 
 #[cfg(target_os = "macos")]
 pub fn read(pid: u32) -> Result<Option<Reading>> {
+    use rustix::io::Errno;
     let Some(parent) = super::identity::parent(pid) else {
         return Ok(None);
     };
@@ -107,7 +108,10 @@ pub fn read(pid: u32) -> Result<Option<Reading>> {
     };
     if result != 0 {
         let error = std::io::Error::last_os_error();
-        if matches!(error.raw_os_error(), Some(libc::ESRCH | libc::ENOENT)) {
+        if matches!(
+            Errno::from_io_error(&error),
+            Some(Errno::SRCH | Errno::NOENT)
+        ) {
             return Ok(None);
         }
         return Err(error).context("read process usage");
@@ -136,7 +140,7 @@ fn mach_nanoseconds(ticks: u64) -> Result<u64> {
         denom: u32,
     }
     unsafe extern "C" {
-        fn mach_timebase_info(info: *mut Timebase) -> libc::c_int;
+        fn mach_timebase_info(info: *mut Timebase) -> std::ffi::c_int;
     }
     let mut timebase = Timebase { numer: 0, denom: 0 };
     // SAFETY: the call fills the structure it is given.

@@ -2,9 +2,10 @@
 //! their environments as `proc_info` and `sysctl` show them.
 use super::{Identity, Image, Lineage, Listed};
 use anyhow::{Context, Result, ensure};
+use rustix::io::Errno;
 use shoal_protocol::processes::UniqueId;
 use std::{
-    ffi::OsStr,
+    ffi::{OsStr, c_char, c_int},
     os::unix::ffi::OsStrExt,
     path::PathBuf,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -296,7 +297,7 @@ pub(in crate::process) fn pid_info<T>(pid: u32, flavor: i32, argument: u64) -> R
     };
     if result == 0 {
         let error = std::io::Error::last_os_error();
-        if process_identity_unavailable(error.raw_os_error()) {
+        if process_identity_unavailable(Errno::from_io_error(&error)) {
             return Ok(None);
         }
         return Err(error).context("inspect process identity");
@@ -328,10 +329,10 @@ pub(super) fn listed() -> Result<Vec<Listed>> {
     Ok(listed)
 }
 
-fn process_identity_unavailable(errno: Option<i32>) -> bool {
+fn process_identity_unavailable(errno: Option<Errno>) -> bool {
     // EPERM means proc_pidinfo could not inspect another user's process. It
     // cannot be an execution Shoal started, so treat it as a different PID.
-    matches!(errno, Some(libc::ESRCH | libc::ENOENT | libc::EPERM))
+    matches!(errno, Some(Errno::SRCH | Errno::NOENT | Errno::PERM))
 }
 
 pub(super) fn environment(pid: u32) -> Result<Vec<Vec<u8>>> {
@@ -352,7 +353,7 @@ fn procargs(pid: u32) -> Result<Vec<u8>> {
     thread_local! {
         static BUFFER: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
     }
-    let capacity = unsafe { libc::sysconf(libc::_SC_ARG_MAX) };
+    let capacity: c_int = crate::process::sysctl::read(c"kern.argmax")?;
     ensure!(
         (1..=16 * 1024 * 1024).contains(&capacity),
         "invalid process argument limit"
@@ -448,23 +449,23 @@ fn device_path(device: u32) -> Option<PathBuf> {
     // libc does not bind the reentrant form of `devname`.
     unsafe extern "C" {
         fn devname_r(
-            dev: libc::dev_t,
-            kind: libc::mode_t,
-            buf: *mut libc::c_char,
-            len: libc::c_int,
-        ) -> *mut libc::c_char;
+            dev: rustix::fs::Dev,
+            kind: rustix::fs::RawMode,
+            buf: *mut c_char,
+            len: c_int,
+        ) -> *mut c_char;
     }
     if device == NODEV {
         return None;
     }
-    let mut name = [0 as libc::c_char; 128];
+    let mut name = [0 as c_char; 128];
     // SAFETY: devname_r writes at most the buffer's length, terminated.
     let named = unsafe {
         devname_r(
-            device as libc::dev_t,
-            libc::S_IFCHR,
+            device as rustix::fs::Dev,
+            rustix::fs::FileType::CharacterDevice.as_raw_mode(),
             name.as_mut_ptr(),
-            name.len() as libc::c_int,
+            name.len() as c_int,
         )
     };
     if named.is_null() {
@@ -494,9 +495,10 @@ pub(super) fn children(parent: u32) -> Result<Vec<u32>> {
 /// The PIDs other than init's that `proc_listpids` lists for `kind` and
 /// `argument`, including zombies.
 fn listed_pids(kind: u32, argument: u32) -> Result<Vec<u32>> {
-    const PID_SIZE: usize = std::mem::size_of::<libc::pid_t>();
+    use rustix::process::RawPid;
+    const PID_SIZE: usize = std::mem::size_of::<RawPid>();
     // A null buffer asks for room for every process on the machine.
-    let list = |buffer: *mut libc::pid_t, len: usize| {
+    let list = |buffer: *mut RawPid, len: usize| {
         let bytes =
             unsafe { libc::proc_listpids(kind, argument, buffer.cast(), (len * PID_SIZE) as i32) };
         if bytes < 0 {

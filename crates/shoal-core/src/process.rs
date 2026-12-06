@@ -10,6 +10,8 @@ pub mod load;
 pub mod machine;
 pub mod oom;
 pub mod scoped;
+#[cfg(target_os = "macos")]
+mod sysctl;
 pub mod tier;
 pub(crate) mod tty;
 pub mod usage;

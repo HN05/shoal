@@ -390,7 +390,7 @@ fn clone_file(source: &Path, destination: &Path) -> std::io::Result<()> {
 
 #[cfg(target_os = "macos")]
 fn cloning_unsupported(error: &std::io::Error) -> bool {
-    error.raw_os_error() == Some(libc::ENOTSUP)
+    rustix::io::Errno::from_io_error(error) == Some(rustix::io::Errno::NOTSUP)
 }
 
 #[cfg(target_os = "linux")]

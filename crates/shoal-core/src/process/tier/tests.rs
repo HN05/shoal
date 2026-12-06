@@ -33,9 +33,10 @@ async fn only_the_work_starts_niced() {
 #[tokio::test]
 async fn only_the_work_starts_on_the_disks_lowest_priority() {
     use ioprio::*;
+    use std::ffi::{c_int, c_long};
     let priority = |pid: u32| {
         // SAFETY: ioprio_get takes no pointers.
-        unsafe { libc::syscall(libc::SYS_ioprio_get, WHO_PROCESS, pid as libc::c_int) }
+        unsafe { libc::syscall(libc::SYS_ioprio_get, WHO_PROCESS, pid as c_int) }
     };
     let own = priority(0);
     let started = |tier: Tier| async move {
@@ -47,7 +48,7 @@ async fn only_the_work_starts_on_the_disks_lowest_priority() {
         priority(child.id().unwrap())
     };
     assert_eq!(started(Tier::Agent).await, own);
-    let lowest = libc::c_long::from((CLASS_BEST_EFFORT << CLASS_SHIFT) | LOWEST);
-    let idle = own >> CLASS_SHIFT == libc::c_long::from(CLASS_IDLE);
+    let lowest = c_long::from((CLASS_BEST_EFFORT << CLASS_SHIFT) | LOWEST);
+    let idle = own >> CLASS_SHIFT == c_long::from(CLASS_IDLE);
     assert_eq!(started(Tier::Work).await, if idle { own } else { lowest });
 }

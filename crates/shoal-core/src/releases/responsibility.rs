@@ -33,7 +33,7 @@ pub unsafe fn claim(releases: Option<Releases>, env: &Environment) {
 #[cfg(target_os = "macos")]
 mod macos {
     use std::{
-        ffi::{CString, c_char, c_int},
+        ffi::{CString, c_char, c_int, c_short},
         io,
         os::unix::ffi::OsStringExt,
         ptr,
@@ -148,7 +148,7 @@ mod macos {
             // SAFETY: posix_spawnattr_init initializes the attributes it is given.
             check(unsafe { libc::posix_spawnattr_init(&mut attributes) })?;
             let mut attributes = Self(attributes);
-            let flags = libc::c_short::try_from(flags).map_err(io::Error::other)?;
+            let flags = c_short::try_from(flags).map_err(io::Error::other)?;
             // SAFETY: the attributes were initialized above.
             check(unsafe { libc::posix_spawnattr_setflags(&mut attributes.0, flags) })?;
             // SAFETY: as above.
@@ -157,7 +157,7 @@ mod macos {
         }
 
         /// Start `image` with these attributes, returning its process ID.
-        pub(super) fn spawn(&self, image: &Image) -> io::Result<libc::pid_t> {
+        pub(super) fn spawn(&self, image: &Image) -> io::Result<rustix::process::RawPid> {
             let args = null_terminated(&image.args);
             let vars = null_terminated(&image.vars);
             let mut pid = 0;

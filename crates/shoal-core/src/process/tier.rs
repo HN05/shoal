@@ -56,12 +56,14 @@ fn raise_nice(nice: i32) {
 /// The ioprio values of Linux's `ioprio_set`, which `libc` lacks.
 #[cfg(target_os = "linux")]
 mod ioprio {
-    pub(super) const WHO_PROCESS: libc::c_int = 1;
-    pub(super) const CLASS_SHIFT: libc::c_int = 13;
-    pub(super) const CLASS_BEST_EFFORT: libc::c_int = 2;
-    pub(super) const CLASS_IDLE: libc::c_int = 3;
+    use std::ffi::c_int;
+
+    pub(super) const WHO_PROCESS: c_int = 1;
+    pub(super) const CLASS_SHIFT: c_int = 13;
+    pub(super) const CLASS_BEST_EFFORT: c_int = 2;
+    pub(super) const CLASS_IDLE: c_int = 3;
     /// The best-effort class's lowest level.
-    pub(super) const LOWEST: libc::c_int = 7;
+    pub(super) const LOWEST: c_int = 7;
 }
 
 /// Put this process's disk access on the best-effort class's lowest level,
@@ -73,7 +75,7 @@ fn lower_io() {
     // SAFETY: the ioprio syscalls take no pointers.
     unsafe {
         let current = libc::syscall(libc::SYS_ioprio_get, WHO_PROCESS, 0);
-        if current >= 0 && current >> CLASS_SHIFT == libc::c_long::from(CLASS_IDLE) {
+        if current >= 0 && current >> CLASS_SHIFT == std::ffi::c_long::from(CLASS_IDLE) {
             return;
         }
         let lowest = (CLASS_BEST_EFFORT << CLASS_SHIFT) | LOWEST;
@@ -85,15 +87,12 @@ fn lower_io() {
 /// waits, as macOS does for background work.
 #[cfg(target_os = "macos")]
 fn lower_io() {
-    const IOPOL_TYPE_DISK: libc::c_int = 0;
-    const IOPOL_SCOPE_PROCESS: libc::c_int = 0;
-    const IOPOL_THROTTLE: libc::c_int = 3;
+    use std::ffi::c_int;
+    const IOPOL_TYPE_DISK: c_int = 0;
+    const IOPOL_SCOPE_PROCESS: c_int = 0;
+    const IOPOL_THROTTLE: c_int = 3;
     unsafe extern "C" {
-        fn setiopolicy_np(
-            iotype: libc::c_int,
-            scope: libc::c_int,
-            policy: libc::c_int,
-        ) -> libc::c_int;
+        fn setiopolicy_np(iotype: c_int, scope: c_int, policy: c_int) -> c_int;
     }
     // SAFETY: setiopolicy_np takes no pointers.
     unsafe { setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_PROCESS, IOPOL_THROTTLE) };

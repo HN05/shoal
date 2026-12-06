@@ -3,10 +3,10 @@ use crate::process::identity::capture;
 
 #[test]
 fn process_identity_unavailable_includes_inaccessible_processes() {
-    assert!(process_identity_unavailable(Some(libc::ESRCH)));
-    assert!(process_identity_unavailable(Some(libc::ENOENT)));
-    assert!(process_identity_unavailable(Some(libc::EPERM)));
-    assert!(!process_identity_unavailable(Some(libc::EACCES)));
+    assert!(process_identity_unavailable(Some(Errno::SRCH)));
+    assert!(process_identity_unavailable(Some(Errno::NOENT)));
+    assert!(process_identity_unavailable(Some(Errno::PERM)));
+    assert!(!process_identity_unavailable(Some(Errno::ACCESS)));
     assert!(!process_identity_unavailable(None));
 }
 

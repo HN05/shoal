@@ -1,5 +1,8 @@
 use anyhow::{Context, Result, ensure};
 
+#[cfg(target_os = "macos")]
+use crate::process::sysctl;
+
 mod work;
 
 pub use work::{SampledWork, WorkLimit};
@@ -325,14 +328,14 @@ fn machine(_levels: &MemoryLevels) -> Result<MemoryReading> {
 
 #[cfg(target_os = "macos")]
 pub fn ram() -> Result<u64> {
-    sysctl(c"hw.memsize")
+    sysctl::read(c"hw.memsize")
 }
 
 /// macOS reports the percentage of memory available beside its pressure level.
 #[cfg(target_os = "macos")]
 fn native_memory() -> Result<Memory> {
-    let total: u64 = sysctl(c"hw.memsize")?;
-    let level: libc::c_int = sysctl(c"kern.memorystatus_level")?;
+    let total: u64 = sysctl::read(c"hw.memsize")?;
+    let level: std::ffi::c_int = sysctl::read(c"kern.memorystatus_level")?;
     ensure!(
         total > 0 && (0..=100).contains(&level),
         "invalid memory availability"
@@ -345,41 +348,14 @@ fn native_memory() -> Result<Memory> {
 
 /// macOS's memory pressure level: 1 normal, 2 warning, 4 critical.
 #[cfg(target_os = "macos")]
-fn native_level() -> Result<libc::c_int> {
-    let level: libc::c_int =
-        sysctl(c"kern.memorystatus_vm_pressure_level").context("read memory pressure")?;
+fn native_level() -> Result<std::ffi::c_int> {
+    let level: std::ffi::c_int =
+        sysctl::read(c"kern.memorystatus_vm_pressure_level").context("read memory pressure")?;
     ensure!(
         matches!(level, 1 | 2 | 4),
         "unknown memory pressure level {level}"
     );
     Ok(level)
-}
-
-#[cfg(target_os = "macos")]
-fn sysctl<T: Default>(name: &std::ffi::CStr) -> Result<T> {
-    let mut value = T::default();
-    let mut size = std::mem::size_of::<T>();
-    // SAFETY: sysctl writes at most size bytes into the initialized value;
-    // the name is NUL terminated and no new value is supplied.
-    let result = unsafe {
-        libc::sysctlbyname(
-            name.as_ptr(),
-            (&mut value as *mut T).cast(),
-            &mut size,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    if result != 0 {
-        return Err(std::io::Error::last_os_error())
-            .with_context(|| format!("read {}", name.to_string_lossy()));
-    }
-    ensure!(
-        size == std::mem::size_of::<T>(),
-        "incomplete {} reading",
-        name.to_string_lossy()
-    );
-    Ok(value)
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
