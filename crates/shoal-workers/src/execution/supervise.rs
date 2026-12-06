@@ -166,7 +166,7 @@ pub(super) async fn supervise(
     // Before the launch, so a kill before its scope is found still shows.
     let baseline = (!launcher.is_empty()).then(scope_memory::Baseline::read);
     let launching = (command, launcher);
-    let (mut child, group, _terminal, _scope) = spawn_registered_child(
+    let (mut child, group, terminal, _scope) = spawn_registered_child(
         (paths, caller.env),
         plan,
         launching,
@@ -174,7 +174,7 @@ pub(super) async fn supervise(
         auth,
         link.status(),
     )?;
-    let watch = MemoryWatch::start(baseline, mode, group.pid());
+    let watch = MemoryWatch::start(baseline, mode, group.pid(), terminal.is_some());
     register_child(link, plan, mode, &group, saving.restored_from).await?;
     let report = SignalReport { paths, plan };
     let outcome = wait_for_child(link, &mut child, &group, signals, report).await?;
@@ -202,11 +202,17 @@ enum MemoryWatch {
 impl MemoryWatch {
     /// Read the memory of the command `pid` of `mode`, in the scope
     /// `baseline` was read for when it has one, telling its admission what
-    /// it holds.
-    fn start(baseline: Option<scope_memory::Baseline>, mode: &Mode, pid: u32) -> Option<Self> {
+    /// it holds. A command in a terminal's `foreground` stops rather than
+    /// pause: frozen, it takes no interrupt the terminal sends.
+    fn start(
+        baseline: Option<scope_memory::Baseline>,
+        mode: &Mode,
+        pid: u32,
+        foreground: bool,
+    ) -> Option<Self> {
         let admission = mode.admission();
         let using = admission.map(|admission| admission.usage());
-        let pausing = admission.map(|admission| admission.pausing());
+        let pausing = admission.map(|admission| admission.pausing().stopping_only(foreground));
         match (baseline, using, pausing) {
             (Some(baseline), using, pausing) => {
                 Some(Self::Scope(baseline.watch(pid, using, pausing)))

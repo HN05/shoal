@@ -187,6 +187,7 @@ impl Admission {
             paused,
             swapped: self.0.swapped.clone(),
             stopped: self.0.stopped.clone(),
+            stops: false,
         }
     }
 
@@ -245,9 +246,22 @@ pub(super) struct Pausing {
     paused: watch::Receiver<Option<String>>,
     swapped: watch::Sender<u64>,
     stopped: watch::Sender<Option<String>>,
+    /// Whether every pause stops the command instead.
+    stops: bool,
 }
 
 impl Pausing {
+    /// It stopping the command at every pause where `stops`.
+    pub(super) fn stopping_only(self, stops: bool) -> Self {
+        Self { stops, ..self }
+    }
+
+    /// Whether every pause stops the command instead, as for one in a
+    /// terminal's foreground.
+    pub(super) fn stops(&self) -> bool {
+        self.stops
+    }
+
     /// Resolves with the reason once the command is to pause, or with none
     /// once it is to resume; never once the run's admission is gone.
     pub(super) async fn changed(&mut self) -> Option<String> {

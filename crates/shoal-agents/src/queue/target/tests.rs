@@ -40,21 +40,21 @@ fn agent(id: &str, band: Band, cost: u64) -> Giver {
 
 #[test]
 fn a_higher_band_takes_the_memory_of_lower_ranked_givers() {
-    let mut budget = Budget::new(GIB, vec![run("build", finishing(), 8 * GIB)]);
+    let mut budget = Budget::new((GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
     assert_eq!(budget.claim(checking(), 6 * GIB), Ok(()));
     assert_eq!(displaced(budget), [Giving::Run("build".into())]);
 }
 
 #[test]
 fn work_of_one_band_never_takes_memory_from_running_work() {
-    let mut budget = Budget::new(GIB, vec![run("build", checking(), 8 * GIB)]);
+    let mut budget = Budget::new((GIB, 0), vec![run("build", checking(), 8 * GIB)]);
     assert_eq!(budget.claim(checking(), 6 * GIB), Err(GIB));
     assert_eq!(displaced(budget), []);
 }
 
 #[test]
 fn work_that_does_not_fit_leaves_its_memory_to_lower_ranked_work() {
-    let mut budget = Budget::new(2 * GIB, vec![run("build", finishing(), 4 * GIB)]);
+    let mut budget = Budget::new((2 * GIB, 0), vec![run("build", finishing(), 4 * GIB)]);
     assert_eq!(budget.claim(checking(), 20 * GIB), Err(6 * GIB));
     assert_eq!(budget.claim(finishing(), GIB), Ok(()));
     assert_eq!(displaced(budget), []);
@@ -67,14 +67,22 @@ fn of_one_band_the_giver_that_loses_least_goes_first() {
         agent("idle", finishing(), 2 * GIB),
         run("build", finishing(), 2 * GIB),
     ];
-    let mut budget = Budget::new(0, givers);
+    let mut budget = Budget::new((0, 0), givers);
     assert_eq!(budget.claim(checking(), 2 * GIB), Ok(()));
     assert_eq!(displaced(budget), [Giving::Agent("idle".into())]);
 }
 
 #[test]
+fn reservations_past_what_is_free_count_against_the_givers() {
+    // 9 GiB of the command's 10 GiB is yet to use, 8 GiB more than is free.
+    let mut budget = Budget::new((0, 8 * GIB), vec![run("build", finishing(), 10 * GIB)]);
+    assert_eq!(budget.claim(checking(), 9 * GIB), Err(2 * GIB));
+    assert_eq!(displaced(budget), []);
+}
+
+#[test]
 fn free_memory_goes_to_waiting_work_before_any_giver_falls_out() {
-    let mut budget = Budget::new(4 * GIB, vec![run("build", finishing(), 8 * GIB)]);
+    let mut budget = Budget::new((4 * GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
     assert_eq!(budget.claim(checking(), 4 * GIB), Ok(()));
     assert_eq!(displaced(budget), []);
 }
@@ -123,7 +131,7 @@ proptest::proptest! {
         givers in givers(),
         claims in proptest::collection::vec((bands(), 0..8u64), 0..6),
     ) {
-        let mut budget = Budget::new(free * GIB, givers.clone());
+        let mut budget = Budget::new((free * GIB, 0), givers.clone());
         let granted: Vec<(Band, u64)> = (claims.into_iter())
             .filter(|(band, cost)| budget.claim(*band, cost * GIB).is_ok())
             .map(|(band, cost)| (band, cost * GIB))

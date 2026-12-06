@@ -627,6 +627,7 @@ fn one_gib_beside(givers: Vec<Giver>) -> Limits {
         givers,
         budget: Some(capacity::Budget {
             free: GIB,
+            deficit: 0,
             agent: 2 * GIB,
         }),
         ..one_gib_left()
@@ -744,6 +745,21 @@ fn the_first_command_starts_whatever_its_estimate_and_takes_all_that_is_left() {
     let queue = [command("huge", 100 * GIB), command("tiny", 1)];
     let pass = super::admit(&[], &queue, &limits, false);
     assert_eq!(pass.admitted, ["huge"]);
+}
+
+#[test]
+fn a_job_takes_the_first_starts_exception_only_on_an_idle_machine() {
+    // Agents run, so only a command starts whatever its estimate.
+    let limits = Limits {
+        measured: Some(capacity::Room::Idle),
+        ..one_gib_beside(Vec::new())
+    };
+    let queue = [
+        ranked(job("huge-job", 10 * GIB), Priority::NORMAL, Tier::Checking),
+        command("small", GIB / 2),
+    ];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["small"]);
 }
 
 #[test]

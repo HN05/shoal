@@ -35,15 +35,16 @@ pub struct Budget {
 }
 
 impl Budget {
-    /// A budget of the `free` memory and what the `givers`, in stop order,
-    /// hold. Of the givers of one band, those that lose least by a stop
-    /// give their memory back first.
-    pub fn new(free: u64, mut givers: Vec<Giver>) -> Self {
+    /// A budget of the `free` memory, less the `deficit` by which running
+    /// work's reservations pass what is free, and what the `givers`, in
+    /// stop order, hold. Of the givers of one band, those that lose least
+    /// by a stop give their memory back first.
+    pub fn new((free, deficit): (u64, u64), mut givers: Vec<Giver>) -> Self {
         let held = (givers.iter().map(|giver| giver.cost)).fold(0, u64::saturating_add);
         givers.reverse();
         givers.sort_by_key(|giver| std::cmp::Reverse(giver.band));
         Self {
-            left: free.saturating_add(held),
+            left: free.saturating_add(held).saturating_sub(deficit),
             givers: givers.into(),
             displaced: Vec::new(),
         }

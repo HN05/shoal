@@ -362,23 +362,30 @@ struct Target {
     budget: Option<Budget>,
     /// What an agent's start is expected to use.
     agent: u64,
-    /// Whether no job or command runs, so the first command or job that
-    /// does not fit takes all that is left, as it starts whatever its
-    /// estimate.
-    first: bool,
+    /// Whether a command or seed build that does not fit takes all that is
+    /// left, as the first one starts whatever its estimate while no job or
+    /// command runs.
+    first_measured: bool,
+    /// Whether a job that does not fit takes all that is left, as the first
+    /// one starts on an idle machine.
+    first_job: bool,
 }
 
 impl Target {
     fn new(limits: &Limits) -> Self {
-        let first = limits.measured == Some(capacity::Room::Idle);
+        let idle = |room: Option<&capacity::Room>| room == Some(&capacity::Room::Idle);
         let budget = limits.budget.map(|budget| {
             let givers = limits.givers.clone();
-            (Budget::new(budget.free, givers), budget.agent)
+            (
+                Budget::new((budget.free, budget.deficit), givers),
+                budget.agent,
+            )
         });
         Self {
             agent: budget.as_ref().map_or(0, |(_, agent)| *agent),
             budget: budget.map(|(budget, _)| budget),
-            first,
+            first_measured: idle(limits.measured.as_ref()),
+            first_job: idle(limits.jobs.room.as_ref()),
         }
     }
 
@@ -389,8 +396,14 @@ impl Target {
         let needed = memory.unwrap_or(self.agent);
         let budget = self.budget.as_mut()?;
         let left = budget.claim(entry.band, needed).err()?;
-        let measured = matches!(entry.work, Work::Measured { .. } | Work::Job { .. });
-        if measured && std::mem::take(&mut self.first) {
+        let first = match entry.work {
+            Work::Measured { .. } => self.first_measured,
+            Work::Job { .. } => self.first_job,
+            _ => false,
+        };
+        // One start a pass takes the exception.
+        if first {
+            (self.first_measured, self.first_job) = (false, false);
             let all = budget.claim(entry.band, left);
             return all.err().map(|left| HeldBy::Memory { needed, left });
         }

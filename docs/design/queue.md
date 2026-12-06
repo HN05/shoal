@@ -155,9 +155,13 @@ forth. A seed build, which goes ahead of every priority, takes memory from
 every band.
 
 The budget holds whatever lets a start through an idle machine or the stagger,
-so idle agents give memory back while no command runs too. The first command
-or job on a machine where none runs takes all that is left when it does not
-fit, as it starts whatever its estimate.
+so idle agents give memory back while no command runs too. Reservations that
+pass what is free count against what the givers hold. The first command
+where none runs, or the first job on an idle machine, takes all that is left
+when it does not fit, as it starts whatever its estimate.
+
+Displacement waits for memory to read healthy, as starts do. Past a warning,
+higher-ranked work could not start in the memory it took.
 
 Waiting work that does not fit the budget takes none of it, so lower-ranked
 work fills memory that higher-ranked work cannot use yet. It gives that memory
@@ -208,7 +212,9 @@ reading does not tell the two apart. macOS offers no way to push another
 process's memory out. Elsewhere, beside a zram device, and where swap on disk
 has no room for what the command holds, displacement stops the command, as
 protection does. So does a command that runs in no scope of its own, since
-only a scope freezes, and one whose reclaim fails, which thaws first.
+only a scope freezes, one whose reclaim frees less than half of what it held,
+which thaws first, and one in a terminal's foreground, since a frozen
+foreground job takes no interrupt the terminal sends.
 
 A daemon restart forgets which commands it paused. Each wrapper that
 reconnects thaws its command, which admission pauses again should

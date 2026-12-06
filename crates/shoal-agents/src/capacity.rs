@@ -100,27 +100,33 @@ pub enum Activity {
 }
 
 /// The memory the target set fills: what is left free below the warning
-/// threshold once the running work uses what it is expected to, and what
-/// an agent's start is expected to use.
+/// threshold once the running work uses what it is expected to, or by how
+/// much that passes it, and what an agent's start is expected to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budget {
     pub free: u64,
+    pub deficit: u64,
     pub agent: u64,
 }
 
 /// The target set's budget beside `agents`, whatever an idle machine or
-/// the stagger lets start: none where readings or disk hold every start.
+/// the stagger lets start: none where readings or disk hold every start,
+/// or past a memory warning, which no displacement may get around.
 pub fn budget(sample: HostSample, agents: Agents, settings: &Overload) -> Option<Budget> {
-    if blocked(sample, settings) {
+    if blocked(sample, settings) || sample.memory != MemoryState::Healthy {
         return None;
     }
-    match free_room(sample, agents, settings) {
-        Room::Free { memory, agent } => Some(Budget {
-            free: memory,
-            agent,
-        }),
-        Room::Staggered | Room::Held(_) | Room::Idle => None,
+    if disk(sample.disk_free, settings) != Disk::Healthy {
+        return None;
     }
+    let free = sample.memory_room?;
+    let agent = agents.agent_memory();
+    let reserved = agents.reserved_memory(agent);
+    Some(Budget {
+        free: free.saturating_sub(reserved),
+        deficit: reserved.saturating_sub(free),
+        agent,
+    })
 }
 
 /// What measured memory and disk leave for one more start.

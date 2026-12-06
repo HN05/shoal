@@ -215,8 +215,8 @@ impl Read {
 
     /// Freeze the scope for higher-ranked work, as `reason` says, returning
     /// the reclaim that pushes its memory to swap, or thaw it without a
-    /// reason. A command without a scope of its own, or whose scope does
-    /// not freeze, stops instead.
+    /// reason. A command without a scope of its own, one that only stops,
+    /// or one whose scope does not freeze, stops instead.
     fn pause(&mut self, reason: Option<String>, pausing: &Pausing) -> Option<Reclaim> {
         let Some(reason) = reason else {
             if let Some(scope) = self.scope.as_ref().filter(|_| self.paused) {
@@ -226,6 +226,7 @@ impl Read {
             return None;
         };
         let frozen = (self.scope.as_ref())
+            .filter(|_| !pausing.stops())
             .filter(|scope| control_group::freeze(scope, true).unwrap_or(false));
         let Some(scope) = frozen.cloned() else {
             pausing.stop_instead(reason);
