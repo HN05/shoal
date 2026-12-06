@@ -865,6 +865,37 @@ fn a_job_takes_an_idle_agents_memory_under_a_fixed_agent_limit() {
 }
 
 #[test]
+fn a_claim_leaves_the_room_its_admission_needs() {
+    let idle = Giver {
+        work: Giving::Agent("idle".into()),
+        band: band(Priority::NORMAL, Tier::New),
+        cost: 8 * GIB,
+    };
+    let limits = Limits {
+        budget: Some(capacity::Budget {
+            free: 4 * GIB,
+            deficit: 0,
+            agent: 2 * GIB,
+        }),
+        givers: vec![idle],
+        jobs: JobLimits {
+            room: free(4 * GIB),
+            ..JobLimits::default()
+        },
+        ..one_gib_left()
+    };
+    let queue = [ranked(
+        job("pr-job", 4 * GIB),
+        Priority::NORMAL,
+        Tier::Checking,
+    )];
+    let pass = super::admit(&[], &queue, &limits, false);
+    // The job needs more than 4 GiB free, which only the agent's sleep
+    // leaves.
+    assert_eq!(displaced(&pass), [Giving::Agent("idle".into())]);
+}
+
+#[test]
 fn a_seed_build_takes_memory_from_every_band() {
     let urgent = band(Priority::URGENT, Tier::Checking);
     let limits = one_gib_beside(vec![command_giver("build", urgent, 4 * GIB)]);

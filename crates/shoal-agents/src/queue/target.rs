@@ -34,6 +34,10 @@ pub struct Budget {
     /// The overrun of running work's reservations past the free memory,
     /// which givers keep as they ran with it, and no waiting work gets.
     overrun: i128,
+    /// The bytes beyond the granted claims that admission needs free, one
+    /// per claim, as it needs more than an estimate free; givers placed
+    /// after them leave these too.
+    headroom: i128,
     /// The givers not yet placed, the next first.
     givers: std::collections::VecDeque<Giver>,
     /// The givers that keep their memory so far, in the order placed.
@@ -53,6 +57,7 @@ impl Budget {
         Self {
             left: i128::from(free) + held - i128::from(deficit),
             overrun: i128::from(deficit),
+            headroom: 0,
             givers: givers.into(),
             placed: Vec::new(),
             displaced: Vec::new(),
@@ -72,6 +77,7 @@ impl Budget {
             return Err(self.left());
         }
         self.left -= cost;
+        self.headroom += 1;
         Ok(())
     }
 
@@ -130,7 +136,7 @@ impl Budget {
                 return;
             }
             let cost = i128::from(giver.cost);
-            match cost <= self.left + self.overrun {
+            match cost <= self.left - self.headroom + self.overrun {
                 true => {
                     self.left -= cost;
                     self.placed.push(giver);

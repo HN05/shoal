@@ -71,7 +71,7 @@ fn of_one_band_the_giver_that_loses_least_goes_first() {
         run("build", finishing(), 2 * GIB),
     ];
     let mut budget = Budget::new((0, 0), givers);
-    assert_eq!(budget.claim(checking(), 2 * GIB), Ok(()));
+    assert_eq!(budget.claim(checking(), GIB), Ok(()));
     assert_eq!(displaced(budget), [Giving::Agent("idle".into())]);
 }
 
@@ -97,8 +97,13 @@ fn reservations_past_what_is_free_count_against_the_givers() {
 #[test]
 fn free_memory_goes_to_waiting_work_before_any_giver_falls_out() {
     let mut budget = Budget::new((4 * GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
-    assert_eq!(budget.claim(checking(), 4 * GIB), Ok(()));
+    assert_eq!(budget.claim(checking(), 3 * GIB), Ok(()));
     assert_eq!(displaced(budget), []);
+    // Admission needs more than a claim's cost free, which taking all the
+    // free memory leaves only once the giver falls out.
+    let mut budget = Budget::new((4 * GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
+    assert_eq!(budget.claim(checking(), 4 * GIB), Ok(()));
+    assert_eq!(displaced(budget), [Giving::Run("build".into())]);
 }
 
 fn bands() -> impl proptest::strategy::Strategy<Value = Band> {
