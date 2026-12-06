@@ -1,7 +1,7 @@
 //! Passing over the jobs of a PR whose head moved past their run's commit,
 //! and cancelling that run.
 use shoal_daemon_base::forge_access::ForgeAccess;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use anyhow::Result;
 use shoal_daemon_base::alerts::{About, NewAlert};
@@ -12,7 +12,7 @@ use shoal_forge_types::{
     ForgeRepo, ci::runner::JobRun, items::reference::ItemRef, numbers::PullNumber,
 };
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::{alerts::AlertKind, space_names::SpaceName};
+use shoal_protocol::{alerts::AlertKind, model::QueuedJob, space_names::SpaceName};
 use shoal_refs::CommitId;
 
 use crate::{
@@ -42,26 +42,53 @@ impl Runner {
     }
 
     /// Cancel the runs of `repository_id`'s queued PR jobs whose PR moved
-    /// past their commit, and pass the jobs over. A PR whose head cannot be
-    /// read keeps its jobs queued until the next poll.
+    /// past their commit, and pass the jobs over, and cancel those of the
+    /// jobs a poll reported to the hub's pool, which wait there. A PR whose
+    /// head cannot be read keeps its jobs queued until the next poll.
     pub async fn pass_over_superseded_jobs(
         &self,
         daemon: &dyn Daemon,
         repository_id: &RepositoryId,
         forge: &ForgeRepo,
     ) -> Result<()> {
-        for (number, entries) in self.waiting_pull_jobs(repository_id).await? {
+        let mut waiting = self.waiting_pull_jobs(repository_id).await?;
+        let reported = self.jobs.reported.all(repository_id);
+        let mut pooled = pooled_pull_jobs(reported, &waiting);
+        let numbers: BTreeSet<PullNumber> = waiting.keys().chain(pooled.keys()).copied().collect();
+        for number in numbers {
             let Some(head) = waiting_pull_head(&self.forges, forge, number).await else {
                 continue;
             };
-            let superseded = entries
-                .into_iter()
+            let superseded = (waiting.remove(&number).unwrap_or_default().into_iter())
                 .filter(|entry| entry.job.run.superseded_by(&head))
                 .collect();
             self.pass_over_superseded(daemon, repository_id, forge, superseded)
                 .await?;
+            let superseded = (pooled.remove(&number).unwrap_or_default().into_iter())
+                .filter(|job| job.run.superseded_by(&head))
+                .collect();
+            self.cancel_superseded_pooled(daemon, forge, superseded)
+                .await;
         }
         Ok(())
+    }
+
+    /// Cancel the run of each of the superseded jobs `pooled`, which wait in
+    /// the hub's pool, once. The forge then lists them no more, so the pool
+    /// removes them at the next report.
+    async fn cancel_superseded_pooled(
+        &self,
+        daemon: &dyn Daemon,
+        forge: &ForgeRepo,
+        pooled: Vec<QueuedJob>,
+    ) {
+        let mut cancelled = HashSet::new();
+        for job in pooled {
+            if cancelled.insert(job.run.url.clone()) {
+                let name = SpaceName::derive(&job.job.name, "ci");
+                (self.cancel_superseded(daemon, &name, forge, &job.run.url)).await;
+            }
+        }
     }
 
     /// `repository_id`'s job entries waiting for admission whose runs are
@@ -135,6 +162,27 @@ impl Runner {
     }
 }
 
+/// The jobs of `reported`, which a poll reported to the hub's pool, whose
+/// runs are for a PR, by PR, but those `waiting` holds here.
+fn pooled_pull_jobs(
+    reported: Vec<QueuedJob>,
+    waiting: &BTreeMap<PullNumber, Vec<WaitingEntry>>,
+) -> BTreeMap<PullNumber, Vec<QueuedJob>> {
+    let here: HashSet<&str> = (waiting.values().flatten())
+        .map(|entry| entry.job.job.handle.as_str())
+        .collect();
+    let mut by_pull = BTreeMap::<_, Vec<_>>::new();
+    for job in reported {
+        if here.contains(job.job.handle.as_str()) {
+            continue;
+        }
+        if let Some(number) = job.run.pull() {
+            by_pull.entry(number).or_default().push(job);
+        }
+    }
+    by_pull
+}
+
 /// The head of PR `number`, whose jobs wait, or `None`, logged, when it
 /// cannot be read.
 async fn waiting_pull_head(
@@ -148,3 +196,6 @@ async fn waiting_pull_head(
     head.inspect_err(|error| log!("runner: a PR's jobs stay queued: {error:#}"))
         .ok()
 }
+
+#[cfg(test)]
+mod tests;

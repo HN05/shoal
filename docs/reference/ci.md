@@ -363,9 +363,10 @@ them soon.
 
 The queue also passes over a PR's job once the PR has a newer head: at the
 next read of the waiting jobs, whatever holds it back, or when the queue
-admits it. Shoal cancels its run on the forge as you, unless the run has
-finished, so the run no longer holds the PR's checks. A cancel that fails
-sends a `runner_failed` alert.
+admits it. A job that waits in the hub's pool has its run cancelled at the
+next read of a machine that reported it. Shoal cancels its run on the forge as
+you, unless the run has finished, so the run no longer holds the PR's checks. A
+cancel that fails sends a `runner_failed` alert.
 
 ### Job admission
 

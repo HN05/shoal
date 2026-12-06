@@ -62,6 +62,15 @@ impl ReportedJobs {
         self.get(repository, handle).is_some()
     }
 
+    /// Every job of `repository` that a poll reported, which the forge
+    /// listed at the last poll.
+    pub(super) fn all(&self, repository: &RepositoryId) -> Vec<QueuedJob> {
+        (lock(&self.0).iter())
+            .filter(|((of, _), _)| of == repository)
+            .map(|(_, job)| job.clone())
+            .collect()
+    }
+
     /// The jobs of `waiting` of `repository` that a poll reported before.
     pub(super) fn jobs(&self, repository: &RepositoryId, waiting: &[WaitingJob]) -> Vec<QueuedJob> {
         (waiting.iter())
