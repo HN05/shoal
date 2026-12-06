@@ -95,7 +95,7 @@ impl Runner {
     ) -> Reported {
         let repository = poll.repository;
         let reported = async {
-            let report = self.job_report(&poll, fresh).await?;
+            let report = self.job_report(daemon, &poll, fresh).await?;
             tokio::time::timeout(HUB_WAIT, daemon.hub().report_jobs(report))
                 .await
                 .map_err(|_| anyhow::anyhow!("the hub did not answer within {HUB_WAIT:?}"))?
@@ -127,12 +127,19 @@ impl Runner {
     }
 
     /// The report of `poll`: every handle it listed, and each listed job this
-    /// machine knows, with the space of each it queued or claims.
-    async fn job_report(&self, poll: &Poll<'_>, fresh: &[QueuedJob]) -> Result<JobReport> {
+    /// machine knows, linked to the spaces here its run is for now, with the
+    /// space of each it queued or claims.
+    async fn job_report(
+        &self,
+        daemon: &dyn Daemon,
+        poll: &Poll<'_>,
+        fresh: &[QueuedJob],
+    ) -> Result<JobReport> {
         let repository = poll.repository;
         let origin = shoal_core::repository::identity(&repository.source).await?;
         let origin = origin.context("a repository without an origin pools no jobs")?;
         let local = self.local_jobs(&repository.id).await?;
+        let present = daemon.spaces().present_spaces().await?;
         let mut jobs = Vec::new();
         for handle in poll.listed {
             let here = local.get(handle);
@@ -141,9 +148,10 @@ impl Runner {
                 .or_else(|| self.jobs.reported.get(&repository.id, handle));
             // A job passed over here may have nothing more here than its
             // handle, which the report lists still.
-            let Some(job) = job else {
+            let Some(mut job) = job else {
                 continue;
             };
+            self.relink_job(&present, &repository.id, &mut job).await;
             jobs.push(ReportedJob {
                 job,
                 local: here.and_then(|(_, local)| local.clone()),

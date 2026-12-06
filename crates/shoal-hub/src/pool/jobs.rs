@@ -176,6 +176,7 @@ fn merge_report(
                 labels: entry.task.job()?.job.labels.clone(),
                 last_seen: row.job.last_seen,
                 claimer: entry.grant.as_ref().map(|grant| grant.machine.clone()),
+                run_spaces: entry.task.job()?.space_ids.clone(),
             })
         })
         .collect();
@@ -194,6 +195,9 @@ fn merge_report(
         };
         records::set(tx, &row.space, seen)?;
     }
+    for (space, spaces) in merge.linked {
+        link_run_spaces(tx, &space, spaces)?;
+    }
     for handle in &merge.added {
         let reported = (report.jobs.iter())
             .find(|reported| &reported.job.job.handle == handle)
@@ -201,6 +205,19 @@ fn merge_report(
         add(tx, sender, (report, reported), now)?;
     }
     Ok(merge.dropped)
+}
+
+/// Link the job of `space`, while it waits ungranted, to `spaces`, the
+/// spaces its run is for. A granted job waits in its claimer's queue, which
+/// reaches it there.
+fn link_run_spaces(tx: &Write<'_>, space: &SpaceId, spaces: Vec<SpaceId>) -> Result<()> {
+    super::records::change(tx, space, |mut task| {
+        if let PooledWork::CiJob { job } = &mut task.work {
+            job.space_ids = spaces;
+        }
+        Some(task)
+    })?;
+    Ok(())
 }
 
 /// Add `reported`, which `sender`'s `report` lists, to the pool at `now`,

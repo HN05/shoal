@@ -25,6 +25,8 @@ pub(crate) struct Kept {
     pub(crate) last_seen: UnixTime,
     /// The machine it is granted to, if any.
     pub(crate) claimer: Option<MemberId>,
+    /// The spaces its run is for, which reach it.
+    pub(crate) run_spaces: Vec<SpaceId>,
 }
 
 /// What a report changes in the pool.
@@ -39,6 +41,10 @@ pub(crate) struct Merge {
     pub(crate) replaced: Vec<SpaceId>,
     /// The kept jobs it lists, which it saw at its poll.
     pub(crate) seen: Vec<SpaceId>,
+    /// The kept jobs it links to spaces their runs are for that the pool
+    /// lacks, each with every space its run is for from then on, so a scope
+    /// on any machine reaches it.
+    pub(crate) linked: Vec<(SpaceId, Vec<SpaceId>)>,
     /// The kept jobs it would list but leaves out, though it polled after a
     /// report last listed them: another runner took each, or its run was
     /// cancelled.
@@ -77,9 +83,28 @@ pub(crate) fn merge(
         .filter(|handle| !kept_handles.contains(handle) && !gone.contains(*handle))
         .map(str::to_owned)
         .collect();
+    merge.linked = linked_spaces(report, kept);
     merge_own_copies(&mut merge, (sender, report), kept, gone);
     merge.added.sort();
     merge
+}
+
+/// The kept jobs `report` links to spaces their runs are for that `kept`
+/// lacks, each with all of them.
+fn linked_spaces(report: &JobReport, kept: &[Kept]) -> Vec<(SpaceId, Vec<SpaceId>)> {
+    let mut linked = Vec::new();
+    for job in kept {
+        let reported = (report.jobs.iter()).find(|reported| reported.job.job.handle == job.handle);
+        let Some(reported) = reported else {
+            continue;
+        };
+        let new = (reported.job.space_ids.iter()).filter(|space| !job.run_spaces.contains(space));
+        let spaces: Vec<SpaceId> = job.run_spaces.iter().chain(new).cloned().collect();
+        if spaces.len() > job.run_spaces.len() {
+            linked.push((job.space.clone(), spaces));
+        }
+    }
+    linked
 }
 
 /// Add to `merge` what becomes of each job `sender`'s `report` says it

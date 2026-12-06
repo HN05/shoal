@@ -47,6 +47,7 @@ fn kept(handle: &str, last_seen: i64) -> Kept {
         labels: labels(&["shoal"]),
         last_seen: at(last_seen),
         claimer: None,
+        run_spaces: Vec::new(),
     }
 }
 
@@ -202,4 +203,19 @@ fn a_machine_drops_its_copy_of_a_job_another_claims_or_the_pool_removed() {
     let removed = merge(&lists, &[], &gone);
     assert_eq!(removed.dropped, [SpaceId::from("here")]);
     assert!(removed.added.is_empty(), "{removed:?}");
+}
+
+#[test]
+fn a_report_links_a_kept_job_to_the_spaces_its_run_is_for_there() {
+    let mut report = report(10, &["shoal"], &["pr"]);
+    report.jobs[0].job.space_ids = vec!["here".into(), "there".into()];
+    let mut pooled = kept("pr", 5);
+    pooled.run_spaces = vec!["there".into()];
+    let first = merge(&report, &[pooled.clone()], &HashSet::new());
+    let all = vec![SpaceId::from("there"), SpaceId::from("here")];
+    assert_eq!(first.linked, [(pooled.space.clone(), all.clone())]);
+
+    pooled.run_spaces = all;
+    let again = merge(&report, &[pooled], &HashSet::new());
+    assert!(again.linked.is_empty(), "{again:?}");
 }
