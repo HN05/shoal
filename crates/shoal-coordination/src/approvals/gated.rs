@@ -11,23 +11,49 @@ use super::{
     store::{COLUMNS, by_key, close},
 };
 
-/// Hand the pending, unrouted request stored under `key` to the gate; false
-/// when it is no longer one to hand over, as when an approval that came
-/// before its announcement started its push.
+/// Hand the request stored under `key` to the gate when [`handoff`] gives
+/// it; whether the gate then decides it.
 pub fn give_gate(tx: &Write<'_>, key: &str) -> Result<bool> {
     let Some(mut request) = by_key(tx, key)? else {
         return Ok(false);
     };
-    if request.status != DecisionStatus::Pending
-        || request.routed
-        || request.gate.is_some()
-        || request.operation.is_some()
-    {
-        return Ok(request.gate == Some(GateStep::Deciding));
+    match handoff(&request) {
+        Handoff::Gives => {
+            request.gate = Some(GateStep::Deciding);
+            row::write(tx, &request)?;
+            Ok(true)
+        }
+        Handoff::Keeps => Ok(true),
+        Handoff::Refuses => Ok(false),
     }
-    request.gate = Some(GateStep::Deciding);
-    row::write(tx, &request)?;
-    Ok(true)
+}
+
+/// What handing a request to the gate does.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Handoff {
+    /// The gate takes the request and decides it.
+    Gives,
+    /// The gate already decides the request.
+    Keeps,
+    /// The request is not the gate's to decide: it was decided, a space
+    /// above its own decides it, the gate already judged it, or an approval
+    /// that came before its announcement started its push.
+    Refuses,
+}
+
+/// What handing `request` to the gate does.
+pub(super) fn handoff(request: &ApprovalRequest) -> Handoff {
+    if request.gate_decides() {
+        Handoff::Keeps
+    } else if request.status == DecisionStatus::Pending
+        && !request.routed
+        && request.gate.is_none()
+        && request.operation.is_none()
+    {
+        Handoff::Gives
+    } else {
+        Handoff::Refuses
+    }
 }
 
 /// The pending requests the gate is deciding, in the order they were made.

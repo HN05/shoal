@@ -939,20 +939,37 @@ fn the_gate_never_denies_a_request_the_user_approved_meanwhile() -> Result<()> {
 }
 
 #[test]
-fn the_gate_never_takes_a_request_whose_push_started() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = shoal_store::test_support::write(&mut db)?;
-    owners(&db)?;
-    let request = pending_port(&db, "web")?;
-    // The user approved it before its announcement handed it on.
-    let pushing = ApprovalRequest {
-        operation: Some("push".into()),
-        ..request.clone()
+fn the_gate_takes_only_a_pending_request_nobody_else_decides() {
+    use gated::{Handoff, handoff};
+    let fresh = merge("abc", "merge it");
+    assert_eq!(handoff(&fresh), Handoff::Gives);
+    let deciding = ApprovalRequest {
+        gate: Some(GateStep::Deciding),
+        ..fresh.clone()
     };
-    save(&db, &pushing)?;
-    assert!(!gated::give_gate(&db, &request.key)?);
-    assert_eq!(by_key(&db, &request.key)?.unwrap().gate, None);
-    Ok(())
+    assert_eq!(handoff(&deciding), Handoff::Keeps);
+    let refused = [
+        ApprovalRequest {
+            status: DecisionStatus::Approved,
+            ..deciding.clone()
+        },
+        ApprovalRequest {
+            routed: true,
+            ..fresh.clone()
+        },
+        ApprovalRequest {
+            gate: Some(GateStep::Allowed),
+            ..fresh.clone()
+        },
+        // The user approved it before its announcement handed it on.
+        ApprovalRequest {
+            operation: Some("push".into()),
+            ..fresh
+        },
+    ];
+    for request in refused {
+        assert_eq!(handoff(&request), Handoff::Refuses, "{request:?}");
+    }
 }
 
 #[test]
