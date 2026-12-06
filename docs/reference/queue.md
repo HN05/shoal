@@ -667,7 +667,8 @@ Tiers start highest first:
    Shoal reported, since the PR must be rebased before it merges.
 
 An entry rises one tier for each full hour it waits, up to `finishing`, but
-never to a higher priority. A `conflicting` job never rises, and the spaces it serves give it
+never to a higher priority. A `checking` job starts ahead of every other entry
+of its priority, whatever the schedule puts first. A `conflicting` job never rises, and the spaces it serves give it
 only their priority. It starts after every other entry of its priority,
 whatever the schedule puts first. Shoal ranks only the jobs its own
 [runner](ci.md#runner) takes.

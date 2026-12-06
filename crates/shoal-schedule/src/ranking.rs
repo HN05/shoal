@@ -326,6 +326,7 @@ impl<K: Ord> Placed<K> {
     fn by_rank(&self, other: &Self) -> Ordering {
         (other.rank.priority.cmp(&self.rank.priority))
             .then_with(|| self.conflicting().cmp(&other.conflicting()))
+            .then_with(|| other.checking().cmp(&self.checking()))
             .then_with(|| other.lead.cmp(&self.lead))
             .then_with(|| other.rank.tier.cmp(&self.rank.tier))
             .then_with(|| self.shared.cmp(&other.shared))
@@ -339,6 +340,12 @@ impl<K: Ord> Placed<K> {
     /// work of its priority.
     fn conflicting(&self) -> bool {
         self.rank.tier == Tier::Conflicting
+    }
+
+    /// Whether it is a checking job, which goes ahead of every lead of its
+    /// priority, since every agent with an open PR waits on such a job.
+    fn checking(&self) -> bool {
+        self.rank.tier == Tier::Checking
     }
 }
 

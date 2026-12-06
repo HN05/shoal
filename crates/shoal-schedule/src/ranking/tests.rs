@@ -292,6 +292,30 @@ fn a_checking_job_goes_ahead_of_other_spaces_agents_with_open_prs() {
 }
 
 #[test]
+fn a_checking_job_goes_ahead_of_every_schedules_lead() {
+    let mut snapshot = snapshot();
+    space(&mut snapshot, "warm", Tier::Finishing, 1);
+    space(&mut snapshot, "checked", Tier::Finishing, 2);
+    entry(&mut snapshot, "restore", restore("warm"));
+    snapshot.entries[0].prompt_cache_until = Some(at(NOW + 600));
+    entry(&mut snapshot, "launch", launch(None));
+    // Work waits on the restore's space, which gives it the longest chain.
+    edge(&mut snapshot, "waiting", "warm", Dependency::Blocked);
+    space(&mut snapshot, "waiting", Tier::New, 3);
+    entry(
+        &mut snapshot,
+        "job",
+        Work::Job {
+            tier: Tier::Checking,
+            spaces: vec!["checked".into()],
+        },
+    );
+    for scheduler in [&BALANCED as &dyn Scheduler, &SPEED, &CACHE] {
+        assert_eq!(order_by(scheduler, &snapshot)[0], "job");
+    }
+}
+
+#[test]
 fn waiting_raises_no_agent_into_checking() {
     let mut snapshot = snapshot();
     space(&mut snapshot, "finishing", Tier::Finishing, 1);

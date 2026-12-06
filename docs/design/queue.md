@@ -558,7 +558,8 @@ within its priority. It never raises a priority.
 CI jobs on PR heads and on the default branch rank in a tier of their own,
 `checking`, above `finishing`. Every agent with an open PR waits on its CI to
 go on, so such a job goes ahead of every space's agent and the commands it
-starts, not only ahead of its own space's. Waiting raises no other work into
+starts, not only ahead of its own space's. Its tier goes ahead of a
+schedule's lead, as a conflicting job's goes after it. Waiting raises no other work into
 `checking`: it would let an agent that waited an hour hold back the jobs that
 other agents wait on.
 
