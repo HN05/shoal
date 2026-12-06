@@ -5,7 +5,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use anyhow::Result;
-use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
+use shoal_ids::{delivery_ids::DeliveryId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
     hub::{
@@ -230,21 +230,31 @@ impl Hub {
 
     /// Queue the CI job of `task`, which the hub granted this machine, and
     /// confirm it: the claim first, then the job, unless an earlier pass
-    /// queued it, as [`decide::record_job`] decides. One this machine cannot
-    /// queue goes back to the pool.
-    async fn record_granted_job(&self, daemon: &dyn Daemon, task: &PooledTask) -> Result<()> {
+    /// queued it, as [`decide::record_job`] decides. Returns the entry it
+    /// queued, none where it only confirmed the job. One this machine cannot
+    /// queue goes back to the pool, and fails.
+    pub(super) async fn record_granted_job(
+        &self,
+        daemon: &dyn Daemon,
+        task: &PooledTask,
+    ) -> Result<Option<QueueEntryId>> {
         let space = &task.space;
         self.claim_step(task).await?;
         let here = daemon.pooled_jobs().claimed_job(space).await?;
-        if decide::record_job(here) == RecordJob::Queue
-            && let Err(error) = daemon.pooled_jobs().queue_claimed_job(task).await.map(drop)
-        {
-            log!("hub: could not queue the claimed job of space {space}: {error:#}");
-            self.confirm_task(daemon, space, false).await?;
-            return self.forget_claim(space).await;
-        }
+        let queued = match decide::record_job(here) {
+            RecordJob::Queue => match daemon.pooled_jobs().queue_claimed_job(task).await {
+                Ok(entry) => Some(entry),
+                Err(error) => {
+                    self.confirm_task(daemon, space, false).await?;
+                    self.forget_claim(space).await?;
+                    return Err(error.context(format!("queueing the claimed job of space {space}")));
+                }
+            },
+            RecordJob::Confirm => None,
+        };
         self.set_claim_step(task, Step::Queued).await?;
-        self.confirm_task(daemon, space, true).await
+        self.confirm_task(daemon, space, true).await?;
+        Ok(queued)
     }
 
     /// Record the start of `task`, which the hub granted this machine, and
@@ -257,7 +267,7 @@ impl Hub {
         task: &PooledTask,
     ) -> Result<()> {
         if task.job().is_some() {
-            return self.record_granted_job(daemon, task).await;
+            return self.record_granted_job(daemon, task).await.map(drop);
         }
         let space = &task.space;
         let step = self.claim_step(task).await?;

@@ -124,8 +124,8 @@ impl Hub {
         self.pooled_job(daemon, space).await?;
         let task = (self.claim_task(daemon, space).await?)
             .with_context(|| format!("another machine claimed space {space} meanwhile"))?;
-        self.record_granted(daemon, &task).await?;
-        daemon.pooled_jobs().queue_claimed_job(&task).await
+        (self.record_granted_job(daemon, &task).await?)
+            .with_context(|| format!("the job of space {space} stands here already"))
     }
 
     /// As the hub: merge `sender`'s `report` into the pool, returning the
