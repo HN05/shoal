@@ -5,7 +5,8 @@ Each argument names a class and the new dictionary's ID, as `journal=4`.
 IDs are never reused, since a store keeps every dictionary an entry names.
 The samples of today's shapes are public to this repository: the record
 pins' golden samples for state entries, the journal's for journal entries,
-and the hunks of this repository's own history for edits. Each is encoded
+and the hunks of this repository's own history, a commit's as one entry,
+for edits. Each is encoded
 as MessagePack with named fields, as the store encodes a body. The script
 runs `zstd --train` and writes `<class>-<id>.zdict` beside the store's log
 code, which then ships it."""
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "crates/shoal-store/src/log/dictionaries"
 RECORDS = "crates/*/tests/fixtures/records/*.samples.json"
 JOURNAL = "log.journal"
-EDITS = "space_changes."
+EDITS = "log.edit"
 # A dictionary holds a tenth of what its samples hold, as zstd advises, up
 # to this many bytes.
 LARGEST = 16384
@@ -103,27 +104,35 @@ def pinned(pattern):
 
 
 def edits():
-    """An edit of each hunk of this repository's recent history, in the
-    shape the store records an agent's edit."""
+    """An edit entry of each commit of this repository's recent history,
+    its hunks numbered in order, in the shape the store records one tool
+    call's edits."""
     history = subprocess.run(
-        ["git", "-C", str(ROOT), "log", "-p", "--no-merges", "-U0", "--format=",
+        ["git", "-C", str(ROOT), "log", "-p", "--no-merges", "-U0", "--format=%x00",
          f"-n{COMMITS}", "--", "crates", "docs", "scripts"],
         capture_output=True, text=True, check=True, errors="replace").stdout
-    found, path, hunk = [], None, None
+    found, file, hunk, number = [], None, None, 0
     for line in history.splitlines():
-        if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else None
-        elif line.startswith("@@") and path:
+        if line.startswith("\0"):
+            found.append({"turn": 1, "files": []})
+            file, hunk = None, None
+        elif line.startswith("+++ "):
+            file = None
+            if line.startswith("+++ b/") and found:
+                file = {"path": line[6:], "kind": "text", "edits": []}
+                found[-1]["files"].append(file)
+        elif line.startswith("@@") and file:
             match = HUNK.match(line)
-            start = int(match.group(2))
-            hunk = {"path": path, "kind": "text", "author": "agent", "start": start,
-                    "end": start + int(match.group(3) or 1), "removed": [], "added": []}
-            found.append(hunk)
+            start = int(match.group(2)) - 1
+            end = start + int(match.group(3) or 1)
+            number += 1
+            hunk = {"before": int(match.group(1)), "lines": {"start": start, "end": end}}
+            file["edits"].append({"number": number, "author": "agent", "hunk": hunk})
         elif hunk and line.startswith("-") and not line.startswith("---"):
-            hunk["removed"].append(line[1:])
+            hunk.setdefault("removed", []).append(line[1:])
         elif hunk and line.startswith("+"):
-            hunk["added"].append(line[1:])
-    return found
+            hunk.setdefault("added", []).append(line[1:])
+    return [entry for entry in found if entry["files"]]
 
 
 SAMPLES = {"state": lambda: pinned(None), "journal": lambda: pinned(JOURNAL), "edit": edits}

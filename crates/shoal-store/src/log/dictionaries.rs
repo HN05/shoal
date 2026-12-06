@@ -40,6 +40,11 @@ const SHIPPED: &[Shipped] = &[
         class: EntryClass::Edit,
         content: include_bytes!("dictionaries/edit-3.zdict"),
     },
+    Shipped {
+        id: 4,
+        class: EntryClass::Edit,
+        content: include_bytes!("dictionaries/edit-4.zdict"),
+    },
 ];
 
 /// zstd's level for new bodies: its default, which compresses fast enough

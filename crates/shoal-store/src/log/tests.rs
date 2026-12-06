@@ -292,7 +292,7 @@ fn a_body_that_does_not_shrink_is_stored_raw() -> Result<()> {
 }
 
 /// The IDs of the dictionaries this release ships.
-const SHIPPED_IDS: [i64; 3] = [1, 2, 3];
+const SHIPPED_IDS: [i64; 4] = [1, 2, 3, 4];
 
 /// The IDs of the dictionaries `db` keeps.
 fn kept_dictionaries(db: &Connection) -> Result<Vec<i64>> {
