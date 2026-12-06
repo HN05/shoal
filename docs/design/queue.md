@@ -299,7 +299,9 @@ never send another.
 
 CI jobs go through the same admission and order as agents. A waiting job's
 entry names its [task space](spaces.md#task-spaces), whose priority it never
-takes.
+takes. On a machine joined to a hub, a job waits in the hub's
+[pool](runner.md#the-hub-pools-the-jobs) until a machine claims it, which
+queues it there.
 `machine.max_jobs` limits them apart from agents. No count limits jobs by
 default, since the memory reservation already admits a job only where its whole
 expected memory fits. A job takes the one staggered start an agent would.
@@ -636,9 +638,9 @@ Each machine admits its own entries, so each keeps its own queue and the
 positions it gives them. A start the hub placed on another machine would
 otherwise vanish from its caller's view. `shoal queue` therefore lists every
 joined machine's queue, this machine's first, each entry with its machine. A
-start that waits in the hub's [pool](hub.md#the-pool) is in no machine's
-queue until a claim, so the listing shows it after the machines' entries,
-with its space, as the hub's pool keeps it.
+start or a CI job that waits in the hub's [pool](hub.md#the-pool) is in no
+machine's queue until a claim, so the listing shows it after the machines'
+entries, with its space, as the hub's pool keeps it.
 
 A machine claims a pooled start only while its admission would start a heavy
 agent beside the heavy work waiting there, so a pooled start never passes the

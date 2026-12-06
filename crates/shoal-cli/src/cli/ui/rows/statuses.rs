@@ -1,5 +1,6 @@
 //! What lists read besides a space's record to tell its status: the
-//! agents queued to start in it.
+//! agents queued to start in it, and the numbers of the hidden spaces
+//! queued tasks wait in.
 use super::{Cell, status_cell, waiting_reasons};
 use crate::cli::list_status::{self, ListStatus};
 use crate::model::{QueueEntry, RepositoryPart, Space, Workspace};
@@ -7,6 +8,9 @@ use crate::model::{QueueEntry, RepositoryPart, Space, Workspace};
 #[derive(Default)]
 pub struct Statuses {
     pub queued: Vec<QueueEntry>,
+    /// The number of each space, the hidden ones a waiting CI job or seed
+    /// build waits in among them, which a queued task's row leads with.
+    pub numbers: super::SpaceNumbers,
 }
 
 impl Statuses {

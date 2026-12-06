@@ -464,5 +464,17 @@
     "id": "5f0c3c1e-8b8a-4c2b-9a51-3a1c0d6f2e7a",
     "name": "Fix login retries",
     "number": 7
+  },
+  {
+    "id": "5f0c3c1e-8b8a-4c2b-9a51-3a1c0d6f2e7a",
+    "name": "Fix login retries",
+    "number": 7,
+    "task": "ci_job"
+  },
+  {
+    "id": "5f0c3c1e-8b8a-4c2b-9a51-3a1c0d6f2e7a",
+    "name": "Fix login retries",
+    "number": 7,
+    "task": "seed_build"
   }
 ]

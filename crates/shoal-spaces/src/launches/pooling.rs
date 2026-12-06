@@ -122,6 +122,7 @@ impl Spaces {
                         number: task.number,
                         name: task.name,
                         repository: task.repository,
+                        task: None,
                     },
                     placement: None,
                     warnings: Vec::new(),

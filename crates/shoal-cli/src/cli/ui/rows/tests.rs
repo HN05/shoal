@@ -272,6 +272,28 @@ fn a_waiting_ci_job_s_row_leads_with_its_space_s_number() {
 }
 
 #[test]
+fn a_pooled_ci_job_lists_with_its_space_number_and_task() {
+    let job = shoal_protocol::model::PooledEntry {
+        id: "job".to_owned().into(),
+        number: 7.into(),
+        name: "rust".parse().unwrap(),
+        repository: None,
+        task: Some(shoal_protocol::model::SpaceTask::CiJob),
+    };
+    let rows = queue_rows(
+        &[],
+        &[job],
+        &[],
+        &SpaceNumbers::default(),
+        Palette::stdout(true),
+    );
+    assert_eq!(
+        rows,
+        ["○ 7  rust  pool  queued, waits for a machine with room  CI job"]
+    );
+}
+
+#[test]
 fn unreachable_queues_name_their_machine_and_why() {
     let queues = Queues {
         unreachable: vec![crate::model::UnreachableQueue {
@@ -301,6 +323,7 @@ fn a_pooled_start_lists_in_the_queue_s_table_with_the_pool_as_its_machine() {
         number: 7.into(),
         name: "docs".parse().unwrap(),
         repository: None,
+        task: None,
     };
     let mut numbered = waiting("ui");
     numbered.space_id = Some("ui-space".into());
@@ -838,6 +861,7 @@ fn an_agent_shoal_brings_back_shows_asleep_rather_than_stopped_or_queued() {
     .unwrap();
     let statuses = |restore: &QueueEntry| Statuses {
         queued: vec![restore.clone()],
+        ..Statuses::default()
     };
     assert_eq!(statuses(&restore).shown(&workspace), [ListStatus::Asleep]);
     restore.state = crate::state::QueueState::Starting;
@@ -880,6 +904,7 @@ fn the_list_shows_each_state() {
         queued: (samples.iter())
             .filter_map(|sample| sample.queued.clone())
             .collect(),
+        ..Statuses::default()
     };
     let (workspaces, chats) = states::spaces(&samples);
     let repositories = [("repo".to_owned(), "repo".to_owned())];

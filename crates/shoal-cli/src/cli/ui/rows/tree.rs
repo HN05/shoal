@@ -62,7 +62,8 @@ pub fn space_tree_rows(
 enum Listed<'a> {
     Workspace(&'a Workspace),
     Chat(&'a Space),
-    Queued(&'a QueueEntry),
+    /// A queued entry, with its space's number where it has a space.
+    Queued(&'a QueueEntry, Option<SpaceNumber>),
     Elsewhere(&'a Remote),
 }
 
@@ -72,7 +73,7 @@ impl<'a> Listed<'a> {
         match self {
             Self::Workspace(workspace) => Some(&workspace.id),
             Self::Chat(chat) => Some(&chat.id),
-            Self::Queued(_) => None,
+            Self::Queued(..) => None,
             Self::Elsewhere(remote) => Some(&remote.space.id),
         }
     }
@@ -83,7 +84,7 @@ impl<'a> Listed<'a> {
         let id = match self {
             Self::Workspace(workspace) => Some(workspace.repository_id()),
             Self::Chat(chat) => chat.repository_id(),
-            Self::Queued(entry) => entry.repository_id.as_ref(),
+            Self::Queued(entry, _) => entry.repository_id.as_ref(),
             Self::Elsewhere(remote) => {
                 return (remote.space.repository.as_ref()).map(|origin| origin.name.as_str());
             }
@@ -96,7 +97,7 @@ impl<'a> Listed<'a> {
         match self {
             Self::Workspace(workspace) => Some(workspace.number),
             Self::Chat(chat) => Some(chat.number),
-            Self::Queued(_) => None,
+            Self::Queued(_, number) => *number,
             Self::Elsewhere(remote) => Some(remote.space.number),
         }
     }
@@ -108,13 +109,13 @@ impl<'a> Listed<'a> {
         let parent = match self {
             Self::Workspace(workspace) => workspace.parent.as_ref(),
             Self::Chat(chat) => chat.parent.as_ref(),
-            Self::Queued(_) => None,
+            Self::Queued(..) => None,
             Self::Elsewhere(remote) => return remote.space.parent.as_ref(),
         };
         let parent = parent.map(|parent| &parent.id);
         let job = match self {
             Self::Workspace(workspace) => workspace.job.as_ref(),
-            Self::Queued(entry) => entry.job.as_ref(),
+            Self::Queued(entry, _) => entry.job.as_ref(),
             Self::Chat(_) | Self::Elsewhere(_) => None,
         };
         let Some(job) = job else {
@@ -164,7 +165,13 @@ impl<'a> SpaceTree<'a> {
         let chats = (chats.iter()).map(|chat| (Listed::Chat(chat), statuses.of(chat)));
         let queued = (statuses.queued.iter())
             .filter(|entry| entry.space().is_none_or(|id| !listed.contains(id)))
-            .map(|entry| (Listed::Queued(entry), ListStatus::of_entry(entry)));
+            .map(|entry| {
+                let number = entry
+                    .space()
+                    .and_then(|id| statuses.numbers.get(id))
+                    .copied();
+                (Listed::Queued(entry, number), ListStatus::of_entry(entry))
+            });
         let remote = (elsewhere
             .iter()
             .flat_map(|elsewhere| elsewhere.spaces.iter()))
@@ -229,7 +236,9 @@ impl<'a> SpaceTree<'a> {
                 let entries = self.statuses.entries(chat);
                 chat_row(chat, (status, &entries[..]), depth, self.palette)
             }
-            Listed::Queued(entry) => queued_row(entry, status, repository, depth, self.palette),
+            Listed::Queued(entry, number) => {
+                queued_row((entry, number), status, repository, depth, self.palette)
+            }
             Listed::Elsewhere(remote) => remote_row(remote, repository, depth, self.palette),
         };
         rows.push((marker, with_machine(cells, self.machine_cell(space))));
@@ -270,7 +279,7 @@ fn tree_workspace_row(
 /// workspace's name, its repository, the agent's mode, its place in the
 /// queue, and what it starts.
 fn queued_row(
-    entry: &QueueEntry,
+    (entry, number): (&QueueEntry, Option<SpaceNumber>),
     status: ListStatus,
     repository: Cell,
     depth: usize,
@@ -279,7 +288,7 @@ fn queued_row(
     (
         status.marker(palette),
         [
-            (String::new(), None),
+            number.map_or((String::new(), None), super::number_cell),
             (indented(&entry.name, depth), Some(Style::Heading)),
             repository,
             mode_cell(entry.mode.as_ref(), &ModeName::DEFAULT),

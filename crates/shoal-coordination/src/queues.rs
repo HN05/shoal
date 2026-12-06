@@ -50,6 +50,7 @@ impl Coordination {
                 number: listed.space.number,
                 name: listed.space.name,
                 repository: listed.space.repository,
+                task: listed.space.task,
             })
             .collect();
         Ok(queues)

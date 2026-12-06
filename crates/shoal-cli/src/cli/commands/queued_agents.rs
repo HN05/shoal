@@ -81,7 +81,7 @@ pub(super) async fn space_numbers(ctx: &Context) -> Result<ui::SpaceNumbers> {
     Ok(numbers_anywhere(&everywhere))
 }
 
-fn numbers_anywhere(everywhere: &Everywhere) -> ui::SpaceNumbers {
+pub(super) fn numbers_anywhere(everywhere: &Everywhere) -> ui::SpaceNumbers {
     let here = (everywhere.here.iter()).map(|space| (space.id.clone(), space.number));
     let listed = (everywhere.elsewhere.iter()).flat_map(|view| &view.directory.spaces);
     let elsewhere = listed.map(|listed| (listed.space.id.clone(), listed.space.number));

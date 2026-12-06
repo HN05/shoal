@@ -598,6 +598,12 @@
         "id": "5f0c3c1e-8b8a-4c2b-9a51-3a1c0d6f2e7a",
         "name": "Fix login retries",
         "number": 7
+      },
+      {
+        "id": "9a7e2d41-3c55-4f0b-8d2e-6b1f0c9a4e13",
+        "name": "rust",
+        "number": 8,
+        "task": "ci_job"
       }
     ]
   },
@@ -610,5 +616,16 @@
       "origin": "example.com/owner/repo",
       "url": "https://example.com/owner/repo"
     }
+  },
+  {
+    "id": "5f0c3c1e-8b8a-4c2b-9a51-3a1c0d6f2e7a",
+    "name": "Fix login retries",
+    "number": 7,
+    "repository": {
+      "name": "repo",
+      "origin": "example.com/owner/repo",
+      "url": "https://example.com/owner/repo"
+    },
+    "task": "seed_build"
   }
 ]

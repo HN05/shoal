@@ -39,14 +39,14 @@ pub struct Queues {
     /// listing then lacks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hub_unreachable: Option<String>,
-    /// The starts that wait in the hub's pool, which no machine's queue
-    /// holds until a machine claims one.
+    /// The starts and CI jobs that wait in the hub's pool, which no
+    /// machine's queue holds until a machine claims one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pooled: Vec<PooledEntry>,
 }
 
-/// A start that waits in the hub's pool, as the queue lists it: by its
-/// space, which no machine records yet.
+/// A start or a CI job that waits in the hub's pool, as the queue lists it:
+/// by its space, which no machine records yet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PooledEntry {
     pub id: shoal_ids::space_ids::SpaceId,
@@ -55,6 +55,9 @@ pub struct PooledEntry {
     /// The repository it starts in, by which a repository filter keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryOrigin>,
+    /// The task of a CI job's space; none for a start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<crate::model::SpaceTask>,
 }
 
 /// A piece of [`Queues`], which a response carries in pages.

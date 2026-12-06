@@ -25,10 +25,14 @@ pub(in crate::cli::commands) async fn list(
     chats: bool,
     hidden: HiddenSpaces,
 ) -> Result<i32> {
-    let everywhere = everywhere::spaces(ctx, hidden).await?;
+    // Hidden spaces too, whose numbers the rows of the tasks queued in them
+    // lead with; the list leaves them out below.
+    let everywhere = everywhere::spaces(ctx, HiddenSpaces::Shown).await?;
+    let numbers = queued_agents::numbers_anywhere(&everywhere);
     let (here, view) = (shown_here(everywhere.here, hidden), everywhere.elsewhere);
     let queued = queued_agents::entries(ctx).await?;
-    let (workspaces, kept_chats, statuses) = kept_here(here, queued, filter, chats);
+    let (workspaces, kept_chats, mut statuses) = kept_here(here, queued, filter, chats);
+    statuses.numbers = numbers;
     let elsewhere = kept_elsewhere(view.as_ref(), filter, chats, hidden);
     let repositories = crate::client::repositories::list(&ctx.paths).await?;
     let listing = ui::Listing {
@@ -78,7 +82,10 @@ fn kept_here(
     filter: &listing::ListFilter,
     chats: bool,
 ) -> (Vec<Workspace>, Vec<Space>, ui::Statuses) {
-    let mut statuses = ui::Statuses { queued };
+    let mut statuses = ui::Statuses {
+        queued,
+        ..ui::Statuses::default()
+    };
     let mut workspaces = match chats {
         true => Vec::new(),
         false => workspaces,

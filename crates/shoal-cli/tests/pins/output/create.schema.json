@@ -2432,6 +2432,16 @@
               "type": "null"
             }
           ]
+        },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceTask"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

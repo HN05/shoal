@@ -146,6 +146,7 @@ fn renamed_pooled(ctx: &CommandContext<RenameArgs>, pooled: PoolAnswer) -> Resul
         number: space.number,
         name: space.name,
         repository: space.repository,
+        task: space.task,
     };
     ctx.show(entry, |space| {
         outln!(

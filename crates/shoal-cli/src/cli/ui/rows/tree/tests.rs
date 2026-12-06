@@ -194,6 +194,7 @@ fn a_queued_agent_shows_as_its_workspaces_status_or_its_own_row() {
             entry("elsewhere", Some(4), Some(&"unlisted".into())),
             after_update,
         ],
+        ..Statuses::default()
     };
     let rows = workspace_tree_rows(&workspaces, &[], &statuses, &[], plain, None);
     assert_eq!(
@@ -217,7 +218,10 @@ fn rows_name_the_repository_when_they_span_several() {
     let workspaces = [workspace("a", "local", "local", WorkspaceState::Ready)];
     let repositories = [("a".into(), "shoal".into()), ("b".into(), "docs".into())];
     let rows = |queued| {
-        let statuses = Statuses { queued };
+        let statuses = Statuses {
+            queued,
+            ..Statuses::default()
+        };
         workspace_tree_rows(&workspaces, &[], &statuses, &repositories, plain, None)
     };
     assert_eq!(
@@ -286,9 +290,26 @@ fn a_waiting_seed_build_shows_in_the_row_of_its_task_space() {
     task.instead.task = Some(crate::model::SpaceTask::SeedBuild);
     let mut seed = entry("seed build", Some(1), Some(&task.id));
     seed.kind = crate::state::QueueKind::SeedBuild;
-    let statuses = Statuses { queued: vec![seed] };
+    let statuses = Statuses {
+        queued: vec![seed],
+        ..Statuses::default()
+    };
     let rows = workspace_tree_rows(&[], &[task], &statuses, &[], plain, None);
     assert_eq!(rows.len(), 1, "{}", rows.join("\n"));
     assert!(rows[0].contains("9  seed build"), "{}", rows[0]);
     assert!(rows[0].contains("queued (1)"), "{}", rows[0]);
+}
+
+#[test]
+fn a_waiting_ci_job_s_row_leads_with_its_hidden_space_s_number() {
+    let plain = Palette::stdout(true);
+    let mut job = entry("rust", Some(1), Some(&"job-space".into()));
+    job.kind = crate::state::QueueKind::Job;
+    let statuses = Statuses {
+        queued: vec![job],
+        numbers: crate::cli::ui::SpaceNumbers::from([("job-space".into(), 7.into())]),
+    };
+    let rows = workspace_tree_rows(&[], &[], &statuses, &[], plain, None);
+    assert_eq!(rows.len(), 1, "{}", rows.join("\n"));
+    assert!(rows[0].contains("7  rust"), "{}", rows[0]);
 }

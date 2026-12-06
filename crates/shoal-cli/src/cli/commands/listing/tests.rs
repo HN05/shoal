@@ -54,6 +54,7 @@ fn a_repository_filter_keeps_pooled_starts_of_its_origin_alone() {
         id: "pooled".to_owned().into(),
         number: 7.into(),
         name: "pooled".parse().unwrap(),
+        task: None,
         repository: Some(RepositoryOrigin {
             origin: Some(origin.into()),
             url: None,

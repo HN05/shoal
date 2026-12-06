@@ -318,6 +318,7 @@ async fn space_rows(ctx: &Context, scoping: Scoping) -> Result<Entries> {
     let palette = Palette::picker();
     let statuses = ui::Statuses {
         queued: queued_agents::entries(ctx).await?,
+        ..ui::Statuses::default()
     };
     statuses.sort(&mut workspaces);
     let rows = ui::workspace_rows(&workspaces, &repos, &statuses, palette, ui::picker_width());

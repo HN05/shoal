@@ -541,9 +541,11 @@ pub fn queue_rows(
         .collect()
 }
 
-/// The cells of a start that waits in the hub's pool, in `repository`,
-/// whose machine column names the pool.
+/// The cells of a start or CI job that waits in the hub's pool, in
+/// `repository`, whose machine column names the pool and whose last column
+/// a CI job's kind.
 fn pooled_cells(space: &PooledEntry, repository: String) -> [Cell; 7] {
+    let task = space.task.map(|task| task.label().to_owned());
     [
         number_cell(space.number),
         (space.name.to_string(), Some(Style::Heading)),
@@ -554,7 +556,7 @@ fn pooled_cells(space: &PooledEntry, repository: String) -> [Cell; 7] {
             "queued, waits for a machine with room".into(),
             Some(ListStatus::Queued.style()),
         ),
-        (String::new(), None),
+        (task.unwrap_or_default(), None),
     ]
 }
 

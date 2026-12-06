@@ -533,10 +533,11 @@ What holds an entry back is one of:
 The stagger between starts is too brief to show. A restore shows its agent,
 and a command its `shoal run` command.
 
-A start that waits in the hub's [pool](hub.md#the-pool) is in no machine's
-queue until one claims it. The listing shows it after the entries, as a row
-of their table with `pool` as its machine. `queue cancel` takes it out of the
-pool by its space's number, and its picker offers it after the entries.
+A start or a CI job that waits in the hub's [pool](hub.md#the-pool) is in no
+machine's queue until one claims it. The listing shows it after the entries,
+as a row of their table with `pool` as its machine, and a CI job's row says
+so. `queue cancel` takes it out of the pool by its space's number, and its
+picker offers it after the entries.
 
 A machine that is offline, or does not answer within 5 seconds, is listed as
 unreachable, with why, after the entries. When the hub cannot be asked, the
