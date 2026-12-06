@@ -71,8 +71,8 @@ pub fn space() -> impl Strategy<Value = Space> {
     prop_oneof![
         Just(super::chat("root", None, "orchestrate", path)),
         Just(super::chat("talk", Some("repo"), "chat", path)),
-        Just(SpaceTask::SeedBuild).prop_map(move |task| {
-            let mut space = super::chat("seed", Some("repo"), "worker", path);
+        prop_oneof![Just(SpaceTask::SeedBuild), Just(SpaceTask::CiJob)].prop_map(move |task| {
+            let mut space = super::chat("task", Some("repo"), "worker", path);
             space.instead.task = Some(task);
             space
         }),

@@ -314,18 +314,6 @@ CREATE TABLE journal_bounds (
     alerted INTEGER NOT NULL CHECK(alerted IN (0,1))
 ) WITHOUT ROWID;
 
-CREATE TABLE "spaces" (
-    id TEXT PRIMARY KEY,
-    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
-    number INTEGER UNIQUE,
-    narrowing TEXT CHECK (json_valid(narrowing)),
-    root_dir TEXT,
-    disposable INTEGER NOT NULL DEFAULT 0 CHECK(disposable IN (0,1)),
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    task TEXT CHECK(task IN ('seed_build')),
-    CHECK(root_dir IS NULL OR repository_id IS NULL)
-);
-
 CREATE TABLE space_reads (
     reader_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
     read_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -353,6 +341,18 @@ CREATE TABLE snapshots (
 CREATE TABLE log_forgotten (
     class TEXT PRIMARY KEY CHECK(class IN ('state','journal','edit')),
     through INTEGER NOT NULL CHECK(through > 0)
+);
+
+CREATE TABLE "spaces" (
+    id TEXT PRIMARY KEY,
+    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
+    number INTEGER UNIQUE,
+    narrowing TEXT CHECK (json_valid(narrowing)),
+    root_dir TEXT,
+    disposable INTEGER NOT NULL DEFAULT 0 CHECK(disposable IN (0,1)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    task TEXT CHECK(task IN ('seed_build','ci_job')),
+    CHECK(root_dir IS NULL OR repository_id IS NULL)
 );
 
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
@@ -432,9 +432,9 @@ CREATE INDEX log_block_kinds_by_kind ON log_block_kinds(kind, block);
 
 CREATE INDEX space_reads_read ON space_reads(read_id);
 
-CREATE INDEX spaces_repository ON spaces(repository_id);
-
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
+
+CREATE INDEX spaces_repository ON spaces(repository_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

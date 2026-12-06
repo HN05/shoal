@@ -7,7 +7,8 @@ use shoal_protocol::model::SpaceTask;
 /// Work the machine starts by itself, which no party asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MachineWork {
-    /// A CI job's disposable workspace.
+    /// A CI job's task space while it waits, then its disposable
+    /// workspace.
     CiJob,
     /// A seed build's task space.
     SeedBuild,
@@ -28,6 +29,7 @@ impl From<SpaceTask> for MachineWork {
     fn from(task: SpaceTask) -> Self {
         match task {
             SpaceTask::SeedBuild => Self::SeedBuild,
+            SpaceTask::CiJob => Self::CiJob,
         }
     }
 }

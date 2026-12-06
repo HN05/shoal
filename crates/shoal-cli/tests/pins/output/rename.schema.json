@@ -2800,7 +2800,8 @@
     },
     "SpaceTask": {
       "enum": [
-        "seed_build"
+        "seed_build",
+        "ci_job"
       ],
       "type": "string"
     },

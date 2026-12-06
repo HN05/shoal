@@ -3049,7 +3049,7 @@
         "resumable": "saved",
         "running": "running 8",
         "status": "process-running",
-        "task": "seed_build",
+        "task": "ci_job",
         "threads": [
           {
             "created_at": 1795900480,

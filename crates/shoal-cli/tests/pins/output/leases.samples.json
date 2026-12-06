@@ -6180,7 +6180,7 @@
         }
       },
       "started_at": 1795900420,
-      "task": "seed_build",
+      "task": "ci_job",
       "workdir": {
         "kind": "checkout",
         "path": "/home/user/src/repo-7/path"

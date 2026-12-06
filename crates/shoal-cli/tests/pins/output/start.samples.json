@@ -1549,6 +1549,92 @@
           }
         },
         "warnings": []
+      },
+      {
+        "queued": {
+          "commands": [],
+          "failed": [],
+          "queued": []
+        },
+        "removed": {
+          "at": {
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "cause": "pr",
+          "checkpoint": {
+            "branch": null,
+            "cause": "removal",
+            "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+            "created_at": 1795900180,
+            "expires_at": 1795900180,
+            "files_omitted": false,
+            "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+            "number": 6,
+            "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+            "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+          },
+          "expires_at": 1795900180,
+          "links": {
+            "issues": [],
+            "opened": [],
+            "prs": [],
+            "related": []
+          },
+          "name": "fix-login",
+          "removed_at": 1795900180,
+          "repository_id": null,
+          "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+        },
+        "space": {
+          "completion": {
+            "cleanup": true,
+            "error": null,
+            "head": "4083579493ce993013b9bfcee66789b25d020efb",
+            "integrated": false
+          },
+          "disposable": false,
+          "hidden": true,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "links": {
+            "issues": [],
+            "opened": [],
+            "prs": [],
+            "related": []
+          },
+          "name": "fix-login",
+          "number": 6,
+          "parent": null,
+          "repository_id": null,
+          "space_state": {
+            "agent": {
+              "start": "restore",
+              "state": "queued"
+            },
+            "presence": {
+              "state": "updating"
+            },
+            "retention": [
+              {
+                "claim": "agent_saved"
+              }
+            ],
+            "work": {
+              "blocked": false
+            }
+          },
+          "started_at": 1795900180,
+          "task": "ci_job",
+          "workdir": {
+            "kind": "worktree",
+            "path": "/home/user/src/repo-3/path",
+            "workspace": {
+              "branch": null,
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+              "name": "fix-login"
+            }
+          }
+        },
+        "warnings": []
       }
     ]
   },

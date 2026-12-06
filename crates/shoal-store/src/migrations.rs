@@ -14,14 +14,14 @@ pub static CORE: Schema = Schema {
     version: SCHEMA_VERSION,
     floor: 435,
     migrations: MIGRATIONS,
-    rebuilds: &[445, 446],
+    rebuilds: &[445, 446, 449],
     generated: include_str!("migrations/schema.sql"),
     kinds: &[],
     table_references: &[],
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 448;
+pub const SCHEMA_VERSION: i64 = 449;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -71,6 +71,7 @@ pub(super) const MIGRATIONS: &[Migration] = &[
     ),
     (447, include_str!("migrations/0447_snapshots.sql"), None),
     (448, include_str!("migrations/0448_demo_records.sql"), None),
+    (449, include_str!("migrations/0449_ci_job_tasks.sql"), None),
 ];
 
 /// The workspace a chat ran in, which the records of a removed chat and of

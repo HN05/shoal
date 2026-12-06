@@ -10395,7 +10395,7 @@
       "resumable": "saved",
       "running": "running 2",
       "status": "working",
-      "task": "seed_build",
+      "task": "ci_job",
       "threads": [
         {
           "created_at": 1795900120,

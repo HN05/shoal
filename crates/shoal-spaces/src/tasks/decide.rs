@@ -2,15 +2,14 @@
 //! transactions read.
 use anyhow::{Result, bail, ensure};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceName;
 
 use crate::model::SpaceTask;
 
-/// The name of the space recorded for `task`, unless its repository is
-/// being removed, which takes no new space.
-pub(super) fn recording(task: SpaceTask, repository_removing: bool) -> Result<SpaceName> {
+/// Refuses a task space in a repository being removed, which takes no new
+/// space.
+pub(super) fn recording(repository_removing: bool) -> Result<()> {
     ensure!(!repository_removing, "the repository is being removed");
-    Ok(SpaceName::derive(task.label(), task.label()))
+    Ok(())
 }
 
 /// What removing a task's space does.
@@ -29,6 +28,16 @@ pub(super) fn removal(recorded: Option<Option<SpaceTask>>, id: &SpaceId) -> Resu
         Some(Some(_)) => Ok(Removal::Remove),
         None => Ok(Removal::Gone),
         Some(None) => bail!("space {id} is no task's, so a task's end leaves it"),
+    }
+}
+
+/// What removing the space of a CI job that left the queue unclaimed does,
+/// given its `recorded` task: none for a space that is gone, or that a
+/// claim took for the job's workspace, which its job's end removes.
+pub(super) fn job_removal(recorded: Option<Option<SpaceTask>>) -> Removal {
+    match recorded {
+        Some(Some(SpaceTask::CiJob)) => Removal::Remove,
+        _ => Removal::Gone,
     }
 }
 

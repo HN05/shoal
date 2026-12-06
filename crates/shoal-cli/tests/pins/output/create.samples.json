@@ -891,6 +891,83 @@
     }
   },
   {
+    "agent": "agent 3",
+    "agent_state": {
+      "since": 1795900180,
+      "state": "idle"
+    },
+    "asleep": {
+      "cause": {
+        "kind": "blocked"
+      }
+    },
+    "completion": {
+      "cleanup": false,
+      "error": "error 3",
+      "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+      "integrated": false
+    },
+    "coordinator_state": "working",
+    "disposable": false,
+    "hidden": true,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "mode 3",
+    "name": "fix-login",
+    "narrowing": {
+      "issue_other_repositories": "propose",
+      "push": "propose"
+    },
+    "number": 6,
+    "parent": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+      "name": "fix-login"
+    },
+    "progress": {
+      "current": 6,
+      "status": "status 3",
+      "steps": [],
+      "updated_at": 1795900180
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+    "restart": {
+      "in_place": true,
+      "sequential": true,
+      "wait": true
+    },
+    "sleep": "permanent",
+    "space_state": {
+      "agent": {
+        "start": "restore",
+        "state": "starting"
+      },
+      "presence": {
+        "state": "stopping"
+      },
+      "retention": [
+        {
+          "claim": "agent_saved"
+        }
+      ],
+      "work": {
+        "blocked": false
+      }
+    },
+    "started_at": 1795900180,
+    "task": "ci_job",
+    "tmp_dir": "/tmp/shoal-space",
+    "wake_at": 1795900180,
+    "workdir": {
+      "kind": "checkout",
+      "path": "/home/user/src/repo-3/path"
+    }
+  },
+  {
     "asleep": {
       "between_turns": true,
       "cause": {

@@ -9,11 +9,14 @@ use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
 };
-use shoal_protocol::{scope_tokens::ScopeToken, space_names::SpaceSelector};
+use shoal_protocol::{
+    scope_tokens::ScopeToken,
+    space_names::{SpaceName, SpaceSelector},
+};
 use shoal_store::among::Among;
 use shoal_store::{Store, Write};
 
-use crate::{Spaces, log, model::SpaceTask, spaces::records, store};
+use crate::{Spaces, daemon::Records, log, model::SpaceTask, spaces::records, store};
 
 mod decide;
 
@@ -32,29 +35,9 @@ impl Spaces {
             .store
             .write(move |tx| {
                 let removing = store::repository_removing(tx, &repository)?;
-                let name = decide::recording(task, removing)?;
-                let id = SpaceId::generate();
-                // Recorded first, so the space's creation names it.
-                let parent = crate::machine_work::MachineWork::from(task).parent();
-                let parent = crate::tree::Parent::by_id(parent);
-                crate::tree::set_parent(tx, &id, Some(&parent))?;
-                records::record(
-                    tx,
-                    &*records,
-                    &records::NewSpace {
-                        id: &id,
-                        repository_id: Some(&repository),
-                        name: &name,
-                        number: SpaceNumber::default(),
-                        mode: None,
-                        narrowing: &Default::default(),
-                        created_at: crate::time::UnixTime::now(),
-                        root_dir: None,
-                        disposable: true,
-                        hidden: true,
-                    },
-                )?;
-                set_task(tx, &id, task)?;
+                decide::recording(removing)?;
+                let name = SpaceName::derive(task.label(), task.label());
+                let id = record(tx, &*records, &repository, task, &name)?;
                 let token = crate::scope::tokens::issue(tx, &id)?;
                 Ok((id, token))
             })
@@ -147,6 +130,65 @@ async fn remove_task(store: &Store, id: &SpaceId) -> Result<()> {
             decide::Removal::Gone => Ok(()),
         })
         .await
+}
+
+/// Record a space for a waiting CI job of `repository`, named `name`, in
+/// the transaction that queues the job, whose entry names the space. It
+/// goes with [`remove_job_space`], unless the job's claim takes it for the
+/// job's workspace.
+pub fn record_job_space(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    repository: &RepositoryId,
+    name: &SpaceName,
+) -> Result<SpaceId> {
+    let removing = store::repository_removing(tx, repository)?;
+    decide::recording(removing)?;
+    record(tx, records, repository, SpaceTask::CiJob, name)
+}
+
+/// Remove the space of a CI job that left the queue unclaimed, which frees
+/// its number. A space that is gone, or that a claim took for the job's
+/// workspace, stays as it is.
+pub fn remove_job_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    match decide::job_removal(task(tx, id)?) {
+        decide::Removal::Remove => remove(tx, id),
+        decide::Removal::Gone => Ok(()),
+    }
+}
+
+/// Record a space for `task` in `repository`, named `name`, numbered as any
+/// space is, below the system space as the machine's own work.
+fn record(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    repository: &RepositoryId,
+    task: SpaceTask,
+    name: &SpaceName,
+) -> Result<SpaceId> {
+    let id = SpaceId::generate();
+    // Recorded first, so the space's creation names it.
+    let parent = crate::machine_work::MachineWork::from(task).parent();
+    let parent = crate::tree::Parent::by_id(parent);
+    crate::tree::set_parent(tx, &id, Some(&parent))?;
+    records::record(
+        tx,
+        records,
+        &records::NewSpace {
+            id: &id,
+            repository_id: Some(repository),
+            name,
+            number: SpaceNumber::default(),
+            mode: None,
+            narrowing: &Default::default(),
+            created_at: crate::time::UnixTime::now(),
+            root_dir: None,
+            disposable: true,
+            hidden: true,
+        },
+    )?;
+    set_task(tx, &id, task)?;
+    Ok(id)
 }
 
 fn set_task(tx: &Write<'_>, id: &SpaceId, task: SpaceTask) -> Result<()> {

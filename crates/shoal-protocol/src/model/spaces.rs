@@ -172,6 +172,7 @@ shoal_states::states!(
     /// or an agent, so the task has a number while it waits or runs.
     SpaceTask {
         SeedBuild => "seed_build",
+        CiJob => "ci_job",
     }
 );
 
@@ -180,6 +181,7 @@ impl SpaceTask {
     pub fn label(self) -> &'static str {
         match self {
             Self::SeedBuild => "seed build",
+            Self::CiJob => "CI job",
         }
     }
 
