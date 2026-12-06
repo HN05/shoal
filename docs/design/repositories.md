@@ -286,9 +286,9 @@ settings.
 
 While a build waits or runs, it has a [task space](spaces.md#task-spaces)
 below [the system space](spaces.md#the-system-space), whose number selects its
-entry. It reads its steps' process trees every second for its peak. Protection
-stops it before any agent. A stopped build is no failure, and builds again once
-readings recover.
+entry. It reads its steps' process trees every second for its peak.
+Protection stops it as the [stop order](protection.md#rank) ranks it. A
+stopped build is no failure, and builds again once readings recover.
 
 Each repository's seed refreshes on a task of its own, so a build that waits
 or fails never delays another repository's. A repository's builds run one at a
