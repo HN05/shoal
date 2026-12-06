@@ -21,9 +21,9 @@ these jobs:
   workflow, and the binary's tests when it touches the binary, the
   dependencies or the workflow.
 
-`ci.yml`'s `macos` job checks macOS code on the [Mac
-runner](#the-mac-runner). It runs on pushes to `main` and on dispatches, never
-on PRs, so a PR never waits for the Mac. The release waits for its status on
+`ci.yml`'s `macos` job checks macOS code on a [Shoal runner](#shoal-runners)
+on a Mac, through its `shoal-macos-arm64` label. It runs on pushes to `main`
+and on dispatches, never on PRs, so a PR never waits for a Mac. The release waits for its status on
 `main`, so a macOS build or link failure shows before a release does.
 
 A push runs only what its changes need, which `scripts/macos_checks.py`
@@ -118,7 +118,8 @@ The release workflow's PR and version commit skip the checks, as
 ## Shoal runners
 
 The `rust` job and `flaky.yml`'s job run with `runs-on: shoal` on Shoal
-runners, because they gain from the seed build below. A Shoal runner is any
+runners, and the `macos` job on those of Macs, because they gain from the seed
+build below. A Shoal runner is any
 Linux or macOS machine whose Shoal has `runner.enabled` for this repository.
 It needs:
 
@@ -184,8 +185,8 @@ cannot strip one.
 
 ## The Mac runner
 
-The macOS jobs run with `runs-on: macos` on the Mac's Forgejo runner, which
-other repositories share. It runs jobs on its host, as its user, with that
+The release's macOS jobs run with `runs-on: macos` on the Mac's Forgejo
+runner, which other repositories share. It runs jobs on its host, as its user, with that
 user's Xcode. A job that needs it waits while the Mac is offline.
 
 `.forgejo/scripts/macos-toolchain.sh` installs the Rust toolchain at

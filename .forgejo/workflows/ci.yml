@@ -45,9 +45,9 @@
 # feature sets the seed lacks and for musl, with the CI image's Zig and musl
 # targets, so they gain nothing from a seeded workspace and stay on Docker.
 #
-# The macos job runs on the Mac runner (docs/ci.md#the-mac-runner), which
-# waits while the Mac is offline. It runs on main and dispatches only, so PRs
-# never wait for the Mac, and only what each push needs.
+# The macos job runs on a Shoal runner on a Mac, which waits while no such
+# runner is online. It runs on main and dispatches only, so PRs never wait for
+# a Mac, and only what each push needs.
 
 name: ci
 
@@ -425,48 +425,36 @@ jobs:
     strategy:
       matrix:
         checks: ["${{ needs.gate.outputs.macos_checks }}"]
-    runs-on: macos
+    # A Shoal runner on a Mac, as the rust job's: a workspace of its own at
+    # the commit, which starts from the seed build of main.
+    runs-on: shoal-macos-arm64
+    # A Shoal runner never stops a running job on its own.
     timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
+    env:
+      # Builds as the seed did; see the rust job.
+      CARGO_INCREMENTAL: "1"
+      CARGO_BUILD_WARNINGS: deny
+      # The previous main head, which the workspace's history holds once the
+      # daemon has synced it; empty for a dispatch. Without it, the job checks
+      # everything.
+      BASE: ${{ github.event.before }}
     steps:
-      # The checkout is shallow; the steps read the previous main head, which
-      # it fetches too.
-      - name: Checkout
-        id: checkout
-        env:
-          BASE: ${{ github.event.before }}
-          SHA: ${{ github.sha }}
-          TOKEN: ${{ github.token }}
-        run: |
-          # Reset and cleaned, should the host keep the directory from an
-          # earlier job.
-          git init -q .
-          git remote remove origin 2>/dev/null || true
-          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
-          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
-          git checkout -q -f FETCH_HEAD
-          git clean -fdxq
-          .forgejo/scripts/fetch-base.sh
+      - name: Toolchain
+        run: .forgejo/scripts/check-toolchain.sh
 
-      # One step, because the target directory slot lasts as long as the
-      # step's shell.
-      - name: cargo check, build and nextest run as the change needs (holding a target directory slot)
+      - name: cargo check, build and nextest run as the change needs
         shell: bash
-        env:
-          # Empty for a dispatch and without a base the checkout could fetch.
-          BASE: ${{ steps.checkout.outputs.base }}
         run: |
           set -euo pipefail
-          . .forgejo/scripts/macos-toolchain.sh
           steps=$(python3 scripts/macos_checks.py ${BASE:+"$BASE"})
           if [ -z "$steps" ]; then
             echo "the change reaches no macOS code: skipping the checks"
             exit 0
           fi
           printf 'steps:\n%s\n' "$steps"
-          CARGO_TARGET_DIR=$MACOS_CI_DIR/target
-          . .forgejo/scripts/lock-target-dir.sh
-          export CARGO_BUILD_WARNINGS=deny
           while read -r step filter; do
             case "$step" in
               check) cargo check --locked --all-targets ;;
