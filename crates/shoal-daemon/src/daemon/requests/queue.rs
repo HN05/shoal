@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, ensure};
-use shoal_ids::member_ids::MemberId;
+use shoal_ids::{member_ids::MemberId, queue_entry_ids::QueueEntryId};
 use shoal_protocol::hub::Member;
 
 use super::super::{
@@ -13,10 +13,10 @@ use super::super::{
     scope::{Caller, Scoped},
     target_checks::{Checked, TargetCheck},
 };
-use crate::model::Queues;
+use crate::model::{QueueEntry, Queues};
 use crate::protocol::{Body, Operation, QueueMethod};
 use crate::refusal::{Reason, Refusal};
-use crate::state::QueueKind;
+use crate::state::{QueueKind, QueueState};
 use shoal_agents::queue::commands::{CommandRequest, admit_command};
 use shoal_protocol::protocol::RetryStart;
 use shoal_protocol::space_names::SpaceSelector;
@@ -158,14 +158,26 @@ pub(super) async fn handle(
         }
         QueueMethod::StartPooled { space } => {
             let entry = manager.hub.claim_pooled_job(&**manager, &space).await?;
-            Body::QueueEntry(
-                manager
-                    .agents
-                    .queue_start(&**manager, entry.as_str(), false)
-                    .await?,
-            )
+            Body::QueueEntry(start_claimed_job(manager, &entry).await?)
         }
     }))
+}
+
+/// Start the entry `id` of the pooled job this machine just claimed now. The
+/// claim queued it and woke admission, which may have started it already.
+async fn start_claimed_job(manager: &Manager, id: &QueueEntryId) -> Result<QueueEntry> {
+    let refused = match manager
+        .agents
+        .queue_start(manager, id.as_str(), false)
+        .await
+    {
+        Ok(started) => return Ok(started),
+        Err(error) => error,
+    };
+    let entries = manager.agents.queue_entries(manager).await?;
+    (entries.into_iter())
+        .find(|entry| &entry.id == id && entry.state == QueueState::Starting)
+        .ok_or(refused)
 }
 
 /// The other joined machine whose queue holds the entry `method` names.
