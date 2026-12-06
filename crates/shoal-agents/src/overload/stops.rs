@@ -5,21 +5,45 @@ use shoal_schedule::stopping::{Stop, Work};
 
 use super::Pressure;
 use crate::Agents;
+use crate::control::{AgentStop, PROTECTION_CHOICES};
 use crate::daemon::Daemon;
 use crate::log;
 use crate::queue::OneShotStop;
+
+/// What one walk of the stop order came to.
+enum Walked {
+    Stopped,
+    /// An agent picked idle started a turn, so the order is read again.
+    Raced,
+    Nothing,
+}
 
 /// Memory below which stopping a space's work frees too little to be
 /// worth its loss.
 const NEGLIGIBLE_MEMORY: u64 = 64 << 20;
 
 impl Agents {
-    /// Stop work under `pressure`, returning whether anything stopped.
+    /// Stop work under `pressure`, returning whether anything stopped. An
+    /// agent picked idle that started a turn moves in the stop order, so
+    /// the order is read again, a few times at most.
     pub async fn stop_for_overload(&self, daemon: &dyn Daemon, pressure: Pressure) -> bool {
         if self.agent_queue.stop_oneshots(OneShotStop::Newest) > 0 {
             log!("{}: stopped a review", pressure.reason());
             return true;
         }
+        for _ in 0..PROTECTION_CHOICES {
+            match self.stop_first_in_order(daemon, pressure).await {
+                Walked::Stopped => return true,
+                Walked::Raced => continue,
+                Walked::Nothing => return false,
+            }
+        }
+        false
+    }
+
+    /// Stop the first entry of the stop order that frees what `pressure`
+    /// presses.
+    async fn stop_first_in_order(&self, daemon: &dyn Daemon, pressure: Pressure) -> Walked {
         let turns = self.protection_turns().await;
         let order = self.stop_order(daemon, &turns).await;
         // An asleep agent's running lease goes before any agent or CI job.
@@ -33,7 +57,7 @@ impl Agents {
                 && !std::mem::replace(&mut leases_tried, true);
             if lease_first && self.stop_asleep_lease_for(daemon, pressure).await {
                 self.overload_recovery.reset();
-                return true;
+                return Walked::Stopped;
             }
             let stopped = match &stop.work {
                 Work::Job => self.stop_job_for(daemon, stop, pressure).await,
@@ -43,25 +67,25 @@ impl Agents {
                 // The agent stop starts a new recovery epoch itself.
                 Work::Agent { .. } => {
                     agents_tried = true;
-                    let stopped = self.stop_agent_for_overload(daemon, pressure, turns.clone());
-                    if stopped.await {
-                        return true;
+                    match self.stop_agent_for_overload(daemon, pressure, &turns).await {
+                        AgentStop::Stopped => return Walked::Stopped,
+                        AgentStop::Raced => return Walked::Raced,
+                        AgentStop::NoneFrees => continue,
                     }
-                    continue;
                 }
             };
             if stopped {
                 self.overload_recovery.reset();
-                return true;
+                return Walked::Stopped;
             }
         }
         // With nothing else to stop, an asleep agent's lease may still free
         // some.
-        let stopped = !leases_tried && self.stop_asleep_lease_for(daemon, pressure).await;
-        if stopped {
+        if !leases_tried && self.stop_asleep_lease_for(daemon, pressure).await {
             self.overload_recovery.reset();
+            return Walked::Stopped;
         }
-        stopped
+        Walked::Nothing
     }
 
     /// Stop one running lease of an asleep agent for `pressure`, as only

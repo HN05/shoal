@@ -858,17 +858,25 @@ impl Agents {
 
     /// Stop the first heavy agent of the stop order whose stop frees what
     /// `pressure` presses, as `turns` read its turn, after every agent below
-    /// it, returning whether any stopped.
+    /// it. It tries once: an agent picked idle that started a turn since
+    /// changes its place in the whole stop order, which its caller orders
+    /// again.
     pub async fn stop_agent_for_overload(
         &self,
         daemon: &dyn Daemon,
         pressure: Pressure,
-        turns: HashMap<ExecutionId, Turn>,
-    ) -> bool {
+        turns: &HashMap<ExecutionId, Turn>,
+    ) -> AgentStop {
         let protection = Protection::load(pressure);
-        !(self.stop_agents_by_turn(daemon, &protection, Select::One(pressure), turns))
-            .await
-            .is_empty()
+        let select = Select::One(pressure);
+        let (stopped, raced) = self.stop_chosen(daemon, &protection, select, turns).await;
+        let outcome = match (stopped.is_empty(), raced) {
+            (false, _) => AgentStop::Stopped,
+            (true, true) => AgentStop::Raced,
+            (true, false) => AgentStop::NoneFrees,
+        };
+        self.settle_stops(daemon, &stopped).await;
+        outcome
     }
 
     /// Stop every running agent, since any of them may be writing, each
@@ -914,38 +922,59 @@ impl Agents {
     ) -> Vec<StoppedAgent> {
         let mut stopped = Vec::new();
         for _ in 0..PROTECTION_CHOICES {
-            let mut raced = false;
-            let (order, chosen) = self.choose_stops(daemon, select, &turns).await;
-            // The spaces whose agent did not stop, which keep those above.
-            let mut kept: Vec<&SpaceId> = Vec::new();
-            for stop in &chosen {
-                let (Some(id), Some(space)) = (stop.agent(), &stop.space) else {
-                    continue;
-                };
-                if kept.iter().any(|kept| order.is_below(kept, space)) {
-                    continue;
-                }
-                let turn = turns.get(id).copied();
-                match self.protect(id, protection, turn, None).await {
-                    Some(agent) => stopped.push(agent),
-                    None => {
-                        raced |= turn.is_some_and(|turn| turn.idle());
-                        kept.push(space);
-                    }
-                }
-            }
+            let (agents, raced) = self.stop_chosen(daemon, protection, select, &turns).await;
+            stopped.extend(agents);
             if !raced {
                 break;
             }
             turns = self.protection_turns().await;
         }
+        self.settle_stops(daemon, &stopped).await;
+        stopped
+    }
+
+    /// Stop the agents `select` picks by `turns` once, returning those that
+    /// stopped and whether one picked idle started a turn since.
+    async fn stop_chosen(
+        &self,
+        daemon: &dyn Daemon,
+        protection: &Protection,
+        select: Select,
+        turns: &HashMap<ExecutionId, Turn>,
+    ) -> (Vec<StoppedAgent>, bool) {
+        let mut stopped = Vec::new();
+        let mut raced = false;
+        let (order, chosen) = self.choose_stops(daemon, select, turns).await;
+        // The spaces whose agent did not stop, which keep those above.
+        let mut kept: Vec<&SpaceId> = Vec::new();
+        for stop in &chosen {
+            let (Some(id), Some(space)) = (stop.agent(), &stop.space) else {
+                continue;
+            };
+            if kept.iter().any(|kept| order.is_below(kept, space)) {
+                continue;
+            }
+            let turn = turns.get(id).copied();
+            match self.protect(id, protection, turn, None).await {
+                Some(agent) => stopped.push(agent),
+                None => {
+                    raced |= turn.is_some_and(|turn| turn.idle());
+                    kept.push(space);
+                }
+            }
+        }
+        (stopped, raced)
+    }
+
+    /// Start a new recovery epoch after protection `stopped` agents, and
+    /// tell their coordinators.
+    async fn settle_stops(&self, daemon: &dyn Daemon, stopped: &[StoppedAgent]) {
         if !stopped.is_empty() {
             self.overload_recovery.reset();
         }
-        for agent in &stopped {
+        for agent in stopped {
             self.notify_protection_stop(daemon, agent).await;
         }
-        stopped
     }
 
     /// The stop order by `turns`, and the agents of it `select` picks, in
@@ -1115,7 +1144,17 @@ impl Agents {
 
 /// How many times protection picks agents to stop again after a turn
 /// started in one it picked idle.
-const PROTECTION_CHOICES: usize = 3;
+pub(crate) const PROTECTION_CHOICES: usize = 3;
+
+/// What one attempt to stop an agent for load came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentStop {
+    Stopped,
+    /// The agent picked idle started a turn, which moves it in the order.
+    Raced,
+    /// No agent frees what the pressure presses.
+    NoneFrees,
+}
 
 #[derive(Clone, Copy)]
 pub enum Select {
