@@ -163,6 +163,13 @@ impl Hub {
         Ok(spaces.any(|listed| listed.space.parent.as_ref() == Some(space)))
     }
 
+    /// Give back to the pool every CI job this machine claimed that waits
+    /// here, as it goes dark.
+    pub(crate) async fn give_back_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
+        let _turn = self.pool_turn.lock().await;
+        self.settle_jobs(daemon, false, &mut Waits::new()).await
+    }
+
     /// Do what each CI job this machine claimed and queued needs, while it
     /// is `admitting` new work: keep one that waits here a while, forget
     /// the claim of one admission started, and give back to the pool one

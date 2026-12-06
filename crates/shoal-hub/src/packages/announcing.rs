@@ -45,10 +45,10 @@ impl Hub {
         self.announce_going_dark(daemon, deadline, busy).await;
     }
 
-    /// Tell the hub this machine goes dark and send it the packages of the
-    /// spaces that changed by `deadline`, counting the
-    /// `busy` ones among those with work, on a machine joined to a hub other
-    /// than the hub's own.
+    /// Tell the hub this machine goes dark, give back the CI jobs it claimed
+    /// that wait here, and send it the packages of the spaces that changed by
+    /// `deadline`, counting the `busy` ones among those with work, on a
+    /// machine joined to a hub other than the hub's own.
     async fn announce_going_dark(
         &self,
         daemon: &dyn Daemon,
@@ -63,7 +63,13 @@ impl Hub {
             && joined
             && let Some(calls) = self.member.calls()
         {
-            let announced = self.send_going_dark(daemon, &calls, busy);
+            let announced = async {
+                // Before the link closes, so other machines claim them.
+                if let Err(error) = self.give_back_jobs(daemon).await {
+                    log!("hub: could not give back the jobs this machine claimed: {error:#}");
+                }
+                self.send_going_dark(daemon, &calls, busy).await;
+            };
             if tokio::time::timeout_at(deadline, announced).await.is_err() {
                 log!(
                     "hub: the packages of this machine's spaces did not all reach the hub before it went dark"
