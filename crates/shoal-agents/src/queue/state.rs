@@ -122,6 +122,19 @@ impl OneShot {
     }
 }
 
+/// The paused commands, by request number, whose pause lasted its limit.
+#[derive(Debug, PartialEq, Eq)]
+pub struct LongPauses(Vec<u64>);
+
+/// Of the `paused` runs, by request number and when each paused, those
+/// whose pause has lasted `limit` at `now`.
+fn expired_pauses(paused: &[(u64, Instant)], now: Instant, limit: Duration) -> Vec<u64> {
+    (paused.iter())
+        .filter(|(_, since)| now.saturating_duration_since(*since) >= limit)
+        .map(|(number, _)| *number)
+        .collect()
+}
+
 /// What pauses a command for higher-ranked work, or resumes it.
 type PauseRun = Box<dyn Fn(Pausing) + Send + Sync>;
 
@@ -697,19 +710,28 @@ impl AgentQueue {
         true
     }
 
-    /// Stop, for `reason`, each command paused for longer than `limit`,
-    /// returning their IDs. A paused command may hold what the work it gave
-    /// way to waits for, such as a file lock, which only its stop frees.
-    pub fn stop_long_paused(&self, limit: Duration, reason: &str) -> Vec<QueueEntryId> {
+    /// The commands whose pause has lasted `limit` at `now`, which
+    /// [`Self::end_pauses`] stops; this changes nothing.
+    pub fn long_pauses(&self, now: Instant, limit: Duration) -> LongPauses {
+        let oneshots = self.oneshots.lock().unwrap();
+        let paused: Vec<(u64, Instant)> = (oneshots.runs.iter())
+            .filter(|(_, run)| run.paused)
+            .filter_map(|(number, run)| Some((*number, run.paused_since?)))
+            .collect();
+        LongPauses(expired_pauses(&paused, now, limit))
+    }
+
+    /// Stop, for `reason`, the commands of `pauses` still paused, returning
+    /// their IDs. A paused command may hold what the work it gave way to
+    /// waits for, such as a file lock, which only its stop frees.
+    pub fn end_pauses(&self, pauses: LongPauses, reason: &str) -> Vec<QueueEntryId> {
         let stops: Vec<(QueueEntryId, StopRun)> = {
             let mut oneshots = self.oneshots.lock().unwrap();
-            (oneshots.runs.iter_mut())
-                .filter(|(_, run)| run.paused)
-                .filter(|(_, run)| {
-                    run.paused_since
-                        .is_some_and(|since| since.elapsed() >= limit)
+            (pauses.0.into_iter())
+                .filter_map(|number| {
+                    let run = oneshots.runs.get_mut(&number).filter(|run| run.paused)?;
+                    Some((oneshot_id(number), run.stop.take()?))
                 })
-                .filter_map(|(number, run)| Some((oneshot_id(*number), run.stop.take()?)))
                 .collect()
         };
         (stops.into_iter())
@@ -718,6 +740,12 @@ impl AgentQueue {
                 id
             })
             .collect()
+    }
+
+    /// Whether a command is paused, which the dispatcher's passes end once
+    /// its pause lasts too long.
+    pub fn any_paused(&self) -> bool {
+        (self.oneshots.lock().unwrap().runs.values()).any(|run| run.paused)
     }
 
     /// The swap on disk that paused commands hold, which waits for their

@@ -12,7 +12,8 @@ impl Agents {
     /// wrapper starts from the queue. What adds work after this read wakes
     /// the queue again: a write to the store, or the queue's own wake.
     pub(crate) async fn dispatch_pending(&self) -> Result<bool> {
-        if !self.agent_queue.waiting_oneshots().is_empty() {
+        // A pause, its reclaim's included, ends once it lasts too long.
+        if !self.agent_queue.waiting_oneshots().is_empty() || self.agent_queue.any_paused() {
             return Ok(true);
         }
         self.store.read(stored_work).await
