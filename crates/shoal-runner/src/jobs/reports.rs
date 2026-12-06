@@ -17,6 +17,8 @@ use shoal_protocol::{
     model::{QueuedJob, Repository},
 };
 
+use shoal_forge_types::ci::runner::WaitingJob;
+
 use super::lock;
 use crate::{Runner, daemon::Daemon, log, time::UnixTime};
 
@@ -58,6 +60,13 @@ impl ReportedJobs {
     /// Whether a poll reported `repository`'s job `handle` before.
     pub(super) fn knows(&self, repository: &RepositoryId, handle: &str) -> bool {
         self.get(repository, handle).is_some()
+    }
+
+    /// The jobs of `waiting` of `repository` that a poll reported before.
+    pub(super) fn jobs(&self, repository: &RepositoryId, waiting: &[WaitingJob]) -> Vec<QueuedJob> {
+        (waiting.iter())
+            .filter_map(|job| self.get(repository, &job.handle))
+            .collect()
     }
 
     fn keep(&self, repository: &RepositoryId, jobs: &[QueuedJob]) {

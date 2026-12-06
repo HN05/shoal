@@ -1,16 +1,18 @@
-//! The agent queue's rows, of which the fixture records the admitted jobs
-//! and the repositories whose job entries left.
+//! The agent queue's rows, of which the fixture records the admitted jobs,
+//! the jobs a poll queued and the repositories whose job entries left, and
+//! the jobs' spaces, which it numbers nowhere.
 use std::collections::HashSet;
 
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_daemon_base::Absent;
+use shoal_ids::space_ids::SpaceNumber;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{model::QueuedJob, state::QueueState};
+use shoal_protocol::{model::QueuedJob, space_names::SpaceName, state::QueueState};
 use shoal_store::Write;
 
 use super::Recorded;
-use crate::daemon::{QueueRecords, UnlistedJobs, WaitingEntry};
+use crate::daemon::{QueueRecords, SpaceRecords, UnlistedJobs, WaitingEntry};
 
 impl QueueRecords for Recorded {
     fn forget_job_entries(&self, _: &Write<'_>, repository: &RepositoryId) -> Result<Vec<SpaceId>> {
@@ -65,12 +67,16 @@ impl QueueRecords for Recorded {
 
     fn queue_job(
         &self,
-        db: &Write<'_>,
-        repository: &RepositoryId,
+        _: &Write<'_>,
+        _: &RepositoryId,
         job: &QueuedJob,
-        space: &SpaceId,
+        _: &SpaceId,
     ) -> Result<()> {
-        Absent.queue_job(db, repository, job, space)
+        self.queued_jobs
+            .lock()
+            .unwrap()
+            .push(job.job.handle.clone());
+        Ok(())
     }
 
     fn job_space(&self, db: &Connection, id: &QueueEntryId) -> Result<Option<SpaceId>> {
@@ -83,5 +89,24 @@ impl QueueRecords for Recorded {
         space: &SpaceId,
     ) -> Result<Option<(QueueEntryId, QueueState)>> {
         Absent.job_entry_of_space(db, space)
+    }
+}
+
+impl SpaceRecords for Recorded {
+    fn record_job_space(&self, _: &Write<'_>, _: &RepositoryId, _: &SpaceName) -> Result<SpaceId> {
+        Ok(SpaceId::generate())
+    }
+
+    fn record_pooled_job_space(
+        &self,
+        _: &Write<'_>,
+        _: &RepositoryId,
+        _: (&SpaceId, &SpaceName, SpaceNumber),
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn remove_job_space(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
+        Ok(())
     }
 }

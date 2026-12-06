@@ -140,3 +140,16 @@ async fn a_poll_reports_the_handle_of_a_job_it_passed_over() {
     assert_eq!(reports[0].listed, ["h1"]);
     assert!(reports[0].jobs.is_empty(), "{:?}", reports[0].jobs);
 }
+
+#[tokio::test]
+async fn a_poll_the_hub_does_not_answer_queues_the_jobs_reported_before() {
+    let (fixture, _server) = polling_fixture().await;
+    let daemon = fixture.daemon();
+    hub_answers(&fixture, true);
+    fixture.runner.refresh_waiting_jobs(&*daemon).await.unwrap();
+    assert!(fixture.recorded.queued_jobs.lock().unwrap().is_empty());
+
+    hub_answers(&fixture, false);
+    fixture.runner.refresh_waiting_jobs(&*daemon).await.unwrap();
+    assert_eq!(*fixture.recorded.queued_jobs.lock().unwrap(), ["h1"]);
+}

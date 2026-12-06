@@ -115,6 +115,7 @@ impl Fixture {
             handed: Mutex::default(),
             pooled: Mutex::new(Ok(None)),
             reports: Mutex::default(),
+            queued_jobs: Mutex::default(),
             assigned: Mutex::default(),
             blocking: Mutex::default(),
             queued_issues: Mutex::default(),
@@ -269,6 +270,8 @@ pub(crate) struct State {
     pub(crate) pooled: Mutex<Result<Option<Vec<SpaceId>>, String>>,
     /// The reports of waiting jobs sent to the hub.
     pub(crate) reports: Mutex<Vec<shoal_protocol::hub::pool::JobReport>>,
+    /// The handles of the waiting jobs a poll queued here, in order.
+    pub(crate) queued_jobs: Mutex<Vec<String>>,
     /// The issues spaces not done link as assigned.
     pub(crate) assigned: Mutex<HashSet<ItemRef>>,
     /// The issues spaces' blockers name, with those spaces.
@@ -457,13 +460,13 @@ struct SuppliedRecords {
 }
 
 impl SuppliedRecords {
-    /// The fixture's records of the agent queue's rows and the executions,
-    /// and `Absent` for the spaces'.
+    /// The fixture's records of the agent queue's rows, the executions and
+    /// the jobs' spaces.
     fn recorded(recorded: &Recorded) -> Self {
         Self {
             queue: Box::new(recorded.clone()),
             executions: Box::new(recorded.clone()),
-            spaces: Box::new(Absent),
+            spaces: Box::new(recorded.clone()),
         }
     }
 }

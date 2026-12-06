@@ -82,12 +82,12 @@ impl Runner {
         if let Some(ours) = &registration.runner {
             (self.end_untaken_jobs(daemon, &repository.id, &forge, ours, &listed)).await?;
         }
-        let new = (waiting.into_iter())
+        // The jobs this machine neither queued, claimed nor passed over,
+        // of which an earlier poll reported some.
+        let (reported, new): (Vec<WaitingJob>, Vec<WaitingJob>) = (waiting.into_iter())
             .filter(|job| !known.contains(&job.handle))
-            .filter(|job| !self.jobs.reported.knows(&repository.id, &job.handle));
-        let fresh = self
-            .read_new_jobs(daemon, (repository, &forge), new.collect())
-            .await?;
+            .partition(|job| self.jobs.reported.knows(&repository.id, &job.handle));
+        let fresh = (self.read_new_jobs(daemon, (repository, &forge), new)).await?;
         let poll = Poll {
             repository,
             polled_at,
@@ -95,7 +95,9 @@ impl Runner {
             listed: &listed,
         };
         if self.report_poll(daemon, poll, &fresh).await == Reported::Local {
-            self.queue_new_jobs(&repository.id, fresh).await?;
+            let reported = self.jobs.reported.jobs(&repository.id, &reported);
+            let unpooled = fresh.into_iter().chain(reported).collect();
+            self.queue_new_jobs(&repository.id, unpooled).await?;
         }
         (self.pass_over_superseded_jobs(daemon, &repository.id, &forge)).await
     }
@@ -137,7 +139,8 @@ impl Runner {
         Ok(fresh)
     }
 
-    /// Queue `jobs` of `repository` here, each in a space of its own.
+    /// Queue `jobs` of `repository` here, each in a space of its own, as no
+    /// hub's pool took the report of the poll that found them.
     async fn queue_new_jobs(&self, repository: &RepositoryId, jobs: Vec<QueuedJob>) -> Result<()> {
         for job in jobs {
             let (records, id) = (self.records.clone(), repository.clone());
