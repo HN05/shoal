@@ -377,6 +377,9 @@ struct Target {
     /// Whether a job that does not fit takes all that is left, as the first
     /// one starts on an idle machine.
     first_job: bool,
+    /// Whether an agent's start that does not fit takes all that is left,
+    /// as an idle machine admits one agent whatever its memory.
+    first_agent: bool,
 }
 
 impl Target {
@@ -394,6 +397,7 @@ impl Target {
             budget: budget.map(|(budget, _)| budget),
             first_measured: idle(limits.measured.as_ref()),
             first_job: idle(limits.jobs.room.as_ref()),
+            first_agent: idle(limits.room.as_ref()),
         }
     }
 
@@ -405,15 +409,19 @@ impl Target {
         let first = match entry.work {
             Work::Measured { .. } => self.first_measured,
             Work::Job { .. } => self.first_job,
-            _ => false,
+            Work::Launch { .. } | Work::Restore { .. } | Work::OneShot { .. } => self.first_agent,
         };
-        let measured = matches!(entry.work, Work::Measured { .. } | Work::Job { .. });
         let budget = self.budget.as_mut()?;
         let claimed = budget.claim(entry.band, needed);
-        // A command or job that takes memory, or the exception, uses the
-        // exception up; one that does neither leaves it to the next.
-        if measured && (claimed.is_ok() || first) {
-            (self.first_measured, self.first_job) = (false, false);
+        // A start that takes memory, or the exception, uses up the exceptions
+        // of an idle machine; one that does neither leaves them to the next.
+        // Only a command or job uses up the commands' own, which holds while
+        // no command or job runs, beside agents too.
+        if claimed.is_ok() || first {
+            (self.first_job, self.first_agent) = (false, false);
+            if matches!(entry.work, Work::Measured { .. } | Work::Job { .. }) {
+                self.first_measured = false;
+            }
         }
         let left = claimed.err()?;
         if first {

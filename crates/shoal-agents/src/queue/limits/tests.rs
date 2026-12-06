@@ -896,6 +896,17 @@ fn a_claim_leaves_the_room_its_admission_needs() {
 }
 
 #[test]
+fn an_idle_machine_starts_its_first_agent_whatever_the_budget() {
+    let limits = Limits {
+        room: Some(capacity::Room::Idle),
+        ..one_gib_beside(Vec::new())
+    };
+    let queue = waiting(&[("agent", "a")]);
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["agent"]);
+}
+
+#[test]
 fn a_seed_build_takes_memory_from_every_band() {
     let urgent = band(Priority::URGENT, Tier::Checking);
     let limits = one_gib_beside(vec![command_giver("build", urgent, 4 * GIB)]);
