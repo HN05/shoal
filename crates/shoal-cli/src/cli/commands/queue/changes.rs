@@ -24,7 +24,7 @@ pub(super) async fn start<C: Prints<QueueEntry>>(
     crate::cli::commands::authorization::authorize_key(ctx, limits).await?;
     ensure!(!attach || ctx.on_terminal(), "--attach requires a terminal");
     if let Some(named) = &entry
-        && let Some(code) = start_pooled(ctx, named).await?
+        && let Some(code) = start_pooled(ctx, named, attach).await?
     {
         return Ok(code);
     }
@@ -105,6 +105,7 @@ async fn remove<C: Prints<QueueEntry>>(ctx: &CommandContext<C>, selected: Select
 async fn start_pooled<C: Prints<QueueEntry>>(
     ctx: &CommandContext<C>,
     named: &str,
+    attach: bool,
 ) -> Result<Option<i32>> {
     let queues = crate::client::queue::everywhere(&ctx.paths).await?;
     let Some(space) = queues
@@ -113,6 +114,8 @@ async fn start_pooled<C: Prints<QueueEntry>>(
     else {
         return Ok(None);
     };
+    // Refused before the claim, which starts the job.
+    ensure!(!attach, "{} starts no agent session to attach", space.name);
     let entry = crate::client::queue::start_pooled(&ctx.paths, space.id.clone()).await?;
     let message = format!(
         "Starting {} from the hub's pool on this machine",
