@@ -436,13 +436,19 @@ impl Holding {
                 }
                 frame = link.frame() => match frame {
                     Ok(AdmissionFrame::Stop { reason }) => self.stop(reason),
-                    Ok(AdmissionFrame::Pause { reason }) => self.pause(Some(reason)),
+                    Ok(AdmissionFrame::Pause { reason }) => {
+                        // A reclaim reported to an earlier daemon belongs to
+                        // an earlier pause.
+                        reads.reclaimed.borrow_and_update();
+                        self.pause(Some(reason));
+                    }
                     Ok(AdmissionFrame::Resume) => self.pause(None),
                     Ok(AdmissionFrame::Cancel { reason }) => self.cancel(reason),
                     Ok(_) => {}
                     Err(_) => match self.again(&mut end).await {
                         Again::Held(again) => {
                             link = again;
+                            reads.reclaimed.borrow_and_update();
                             self.resume_lost_pause();
                         }
                         Again::Ended(ran) => {

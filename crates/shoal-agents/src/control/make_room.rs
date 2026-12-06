@@ -18,7 +18,7 @@ use crate::Agents;
 use crate::config::MachineLimit;
 use crate::daemon::Daemon;
 use crate::engagement::FLOOR;
-use crate::model::HeldBy;
+use crate::model::{HeldBy, QueueEntry};
 use crate::state::QueueState;
 use crate::time::UnixTime;
 use crate::turns::Turn;
@@ -64,8 +64,15 @@ impl Agents {
         chosen: &HashMap<ExecutionId, Chosen>,
         now: UnixTime,
     ) -> Result<HashMap<ExecutionId, Chosen>> {
-        let mut room = self.displaced_sleepers(daemon, candidates, chosen).await?;
-        let waiting = self.waiting_for_slots(daemon).await?;
+        let entries = self.queue_entries(daemon).await?;
+        let held = (entries.iter()).map(|entry| (entry.state, entry.held_by.as_ref()));
+        // The pass that displaced an agent may be older than a cancel of
+        // the work it made room for, which the dispatcher clears only later.
+        let mut room = match waits_for_memory(held) {
+            true => self.displaced_sleepers(daemon, candidates, chosen).await?,
+            false => HashMap::new(),
+        };
+        let waiting = self.waiting_for_slots(entries);
         if waiting.is_empty() {
             return Ok(room);
         }
@@ -117,10 +124,9 @@ impl Agents {
     /// The queued entries that a slot holds back, in queue order, leaving
     /// out those waiting for a machine slot where the machine has none,
     /// which no sleep frees.
-    async fn waiting_for_slots(&self, daemon: &dyn Daemon) -> Result<Vec<Waiting>> {
-        let entries = self.queue_entries(daemon).await?;
+    fn waiting_for_slots(&self, entries: Vec<QueueEntry>) -> Vec<Waiting> {
         let slots = self.config.current().machine.max_heavy_agents != MachineLimit::Fixed(0);
-        Ok((entries.into_iter())
+        (entries.into_iter())
             .filter(|entry| entry.state == QueueState::Queued)
             .filter_map(|entry| {
                 let repository = match entry.held_by? {
@@ -134,7 +140,7 @@ impl Agents {
                     repository,
                 })
             })
-            .collect())
+            .collect()
     }
 
     /// The `candidates` not already `taken` that may sleep for room at
@@ -190,6 +196,14 @@ impl Agents {
         }
         Ok(sleepers)
     }
+}
+
+/// Whether a queued entry, as each entry's state and what `held` it back
+/// say, waits for memory, which a displaced agent's sleep gives it.
+fn waits_for_memory<'a>(held: impl IntoIterator<Item = (QueueState, Option<&'a HeldBy>)>) -> bool {
+    (held.into_iter()).any(|(state, held)| {
+        state == QueueState::Queued && matches!(held, Some(HeldBy::Memory { .. }))
+    })
 }
 
 /// The sleep of `candidate` to make room for queued work.
