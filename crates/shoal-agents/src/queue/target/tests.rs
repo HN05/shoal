@@ -1,0 +1,138 @@
+use super::*;
+use shoal_schedule::{priority::Priority, rank::Tier};
+
+const GIB: u64 = 1 << 30;
+
+fn band(priority: Priority, tier: Tier) -> Band {
+    Band::Ranked { priority, tier }
+}
+
+fn checking() -> Band {
+    band(Priority::NORMAL, Tier::Checking)
+}
+
+fn finishing() -> Band {
+    band(Priority::NORMAL, Tier::Finishing)
+}
+
+fn run(id: &str, band: Band, cost: u64) -> Giver {
+    Giver {
+        work: Giving::Run(id.into()),
+        band,
+        cost,
+    }
+}
+
+fn agent(id: &str, band: Band, cost: u64) -> Giver {
+    Giver {
+        work: Giving::Agent(id.into()),
+        band,
+        cost,
+    }
+}
+
+#[test]
+fn a_higher_band_takes_the_memory_of_lower_ranked_givers() {
+    let mut budget = Budget::new(GIB, vec![run("build", finishing(), 8 * GIB)]);
+    assert_eq!(budget.claim(checking(), 6 * GIB), Ok(()));
+    assert_eq!(budget.displaced(), [Giving::Run("build".into())]);
+}
+
+#[test]
+fn work_of_one_band_never_takes_memory_from_running_work() {
+    let mut budget = Budget::new(GIB, vec![run("build", checking(), 8 * GIB)]);
+    assert_eq!(budget.claim(checking(), 6 * GIB), Err(GIB));
+    assert_eq!(budget.displaced(), []);
+}
+
+#[test]
+fn work_that_does_not_fit_leaves_its_memory_to_lower_ranked_work() {
+    let mut budget = Budget::new(2 * GIB, vec![run("build", finishing(), 4 * GIB)]);
+    assert_eq!(budget.claim(checking(), 20 * GIB), Err(6 * GIB));
+    assert_eq!(budget.claim(finishing(), GIB), Ok(()));
+    assert_eq!(budget.displaced(), []);
+}
+
+#[test]
+fn of_one_band_the_giver_that_loses_least_goes_first() {
+    // In stop order: the idle agent loses least.
+    let givers = vec![
+        agent("idle", finishing(), 2 * GIB),
+        run("build", finishing(), 2 * GIB),
+    ];
+    let mut budget = Budget::new(0, givers);
+    assert_eq!(budget.claim(checking(), 2 * GIB), Ok(()));
+    assert_eq!(budget.displaced(), [Giving::Agent("idle".into())]);
+}
+
+#[test]
+fn free_memory_goes_to_waiting_work_before_any_giver_falls_out() {
+    let mut budget = Budget::new(4 * GIB, vec![run("build", finishing(), 8 * GIB)]);
+    assert_eq!(budget.claim(checking(), 4 * GIB), Ok(()));
+    assert_eq!(budget.displaced(), []);
+}
+
+fn bands() -> impl proptest::strategy::Strategy<Value = Band> {
+    use proptest::{prelude::*, sample::select};
+    let tiers = select(vec![
+        Tier::Conflicting,
+        Tier::New,
+        Tier::Started,
+        Tier::Finishing,
+        Tier::Checking,
+    ]);
+    let priorities = select(vec![Priority::LOW, Priority::NORMAL, Priority::URGENT]);
+    prop_oneof![
+        Just(Band::Unranked),
+        (priorities, tiers).prop_map(|(priority, tier)| band(priority, tier)),
+        Just(Band::First),
+    ]
+}
+
+fn givers() -> impl proptest::strategy::Strategy<Value = Vec<Giver>> {
+    use proptest::prelude::*;
+    let giver = (bands(), 0..8u64, any::<bool>()).prop_map(|(band, cost, idle)| (band, cost, idle));
+    proptest::collection::vec(giver, 0..6).prop_map(|givers| {
+        (givers.into_iter().enumerate())
+            .map(|(at, (band, cost, idle))| {
+                let id = at.to_string();
+                match idle {
+                    true => agent(&id, band, cost * GIB),
+                    false => run(&id, band, cost * GIB),
+                }
+            })
+            .collect()
+    })
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    /// A giver falls out only for a claim of a higher band, and what the
+    /// claims and the givers that stay hold never passes the budget.
+    #[test]
+    fn only_a_higher_band_displaces_and_the_budget_holds(
+        free in 0..8u64,
+        givers in givers(),
+        claims in proptest::collection::vec((bands(), 0..8u64), 0..6),
+    ) {
+        let mut budget = Budget::new(free * GIB, givers.clone());
+        let granted: Vec<(Band, u64)> = (claims.into_iter())
+            .filter(|(band, cost)| budget.claim(*band, cost * GIB).is_ok())
+            .map(|(band, cost)| (band, cost * GIB))
+            .collect();
+        let displaced = budget.displaced();
+        let kept = (givers.iter())
+            .filter(|giver| !displaced.contains(&giver.work))
+            .map(|giver| giver.cost);
+        let used = (granted.iter().map(|(_, cost)| *cost)).chain(kept).sum::<u64>();
+        let held: u64 = givers.iter().map(|giver| giver.cost).sum();
+        proptest::prop_assert!(used <= free * GIB + held);
+        for gone in givers.iter().filter(|giver| displaced.contains(&giver.work)) {
+            proptest::prop_assert!(
+                granted.iter().any(|(band, _)| *band > gone.band),
+                "{gone:?} fell out without a higher claim in {granted:?}"
+            );
+        }
+    }
+}
