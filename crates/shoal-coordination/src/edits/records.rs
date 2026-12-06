@@ -79,8 +79,9 @@ pub(super) fn insert(
 }
 
 /// Record `edits`, made in `made` in the turn `turn` and its execution,
-/// as one entry under the next numbers of its space, the agent's and
-/// mixed ones for `thread`; the edits as recorded.
+/// under the next numbers of its space, the agent's and mixed ones for
+/// `thread`; the edits as recorded. They are one entry, or several in
+/// number order when their lines would not fit one.
 pub(super) fn record(
     tx: &Write<'_>,
     made: &Made,
@@ -88,8 +89,26 @@ pub(super) fn record(
     thread: Option<i64>,
     edits: &[NewEdit],
 ) -> Result<Vec<Recorded>> {
+    let mut first = numbering::reserve(tx, &made.space_id, u32::try_from(edits.len())?)?;
+    let mut recorded = Vec::new();
+    for part in body::parts(edits, body::ENTRY_BYTES) {
+        let call = (turn, execution.clone());
+        recorded.extend(record_entry(tx, made, call, thread, part, first)?);
+        first += u32::try_from(part.len())?;
+    }
+    Ok(recorded)
+}
+
+/// Record `edits`, numbered in order from `first`, as one entry.
+fn record_entry(
+    tx: &Write<'_>,
+    made: &Made,
+    (turn, execution): (Option<i64>, Option<ExecutionId>),
+    thread: Option<i64>,
+    edits: &[NewEdit],
+    first: u32,
+) -> Result<Vec<Recorded>> {
     let count = u32::try_from(edits.len())?;
-    let first = numbering::reserve(tx, &made.space_id, count)?;
     let body = StoredEntry::of(turn, execution, made.commit.clone(), edits, first, thread);
     let sequence = log::append(
         tx,

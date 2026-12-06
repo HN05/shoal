@@ -519,7 +519,9 @@ Each tool call's edits are one edit entry of the store's
 execution and commit once, then each file with its kind, size and version,
 and each hunk with its number, its lines and the author and thread it was
 recorded with. It copies no space's name: the space's record gives it, or
-the space's removal while the journal keeps it.
+the space's removal while the journal keeps it. A call whose lines would
+make the entry too large for the log is split into several entries, in
+number order.
 
 An entry never changes, so a block keeps it as written. What changes about
 an edit later is its state record, keyed by its space and number: its

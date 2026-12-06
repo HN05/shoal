@@ -123,10 +123,10 @@ fn an_entry_groups_a_call_s_edits_by_file_and_version_in_number_order() {
         new(EditAuthor::Mixed, "b.rs", Some("3")),
     ];
     let entry = StoredEntry::of(None, None, None, &edits, 7, Some(4));
-    let files: Vec<(&str, Vec<(u32, Option<i64>)>)> = (entry.files.iter())
+    let files: Vec<_> = (entry.files.iter())
         .map(|file| {
             let edits = file.edits.iter().map(|edit| (edit.number, edit.thread));
-            (file.path.as_str(), edits.collect())
+            (file.path.as_str(), edits.collect::<Vec<_>>())
         })
         .collect();
     assert_eq!(
@@ -152,4 +152,21 @@ fn a_header_names_the_thread_only_when_every_edit_is_for_it() {
     };
     assert_eq!(thread(&agent), (Some(4), Some(4)));
     assert_eq!(thread(&both), (Some(4), None));
+}
+
+#[test]
+fn a_call_s_edits_split_into_entries_only_where_their_lines_outgrow_one() {
+    // Each edit holds 8 bytes: its path, `a.rs`, and its line, `line`.
+    let edits: Vec<NewEdit> = (0..5)
+        .map(|_| new(EditAuthor::Agent, "a.rs", None))
+        .collect();
+    let sizes = |most| {
+        parts(&edits, most)
+            .iter()
+            .map(|part| part.len())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(sizes(ENTRY_BYTES), [5]);
+    assert_eq!(sizes(18), [2, 2, 1]);
+    assert_eq!(sizes(1), [1, 1, 1, 1, 1]);
 }

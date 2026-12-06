@@ -46,7 +46,10 @@ fn a_tool_call_s_edits_make_one_entry() {
         row(4, "work", 3, 10, None),
         row(5, "work", 4, 11, None),
     ];
-    assert_eq!(ids(groups(rows)), [vec![1, 2], vec![3], vec![4], vec![5]]);
+    assert_eq!(
+        ids(groups(rows, ENTRY_BYTES)),
+        [vec![1, 2], vec![3], vec![4], vec![5]]
+    );
 }
 
 #[test]
@@ -56,7 +59,17 @@ fn another_thread_or_a_gap_in_numbers_starts_another_entry() {
         row(2, "work", 2, 10, Some(5)),
         row(3, "work", 4, 10, Some(5)),
     ];
-    assert_eq!(ids(groups(rows)), [vec![1], vec![2], vec![3]]);
+    assert_eq!(ids(groups(rows, ENTRY_BYTES)), [vec![1], vec![2], vec![3]]);
+}
+
+#[test]
+fn lines_that_outgrow_an_entry_start_another() {
+    // Each row holds 10 bytes: its path, `lib.rs`, and its line, `line`.
+    let rows = (1..=5).map(|number| row(i64::from(number), "work", number, 10, None));
+    assert_eq!(
+        ids(groups(rows.collect(), 25)),
+        [vec![1, 2], vec![3, 4], vec![5]]
+    );
 }
 
 #[test]

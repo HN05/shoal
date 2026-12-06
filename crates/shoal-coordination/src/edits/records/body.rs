@@ -114,6 +114,36 @@ impl StoredEntry {
     }
 }
 
+/// The most bytes of paths and lines an entry holds: a quarter of what a
+/// log body may hold, so its encoding stays inside that limit whatever
+/// it adds.
+pub(super) const ENTRY_BYTES: usize = 16 << 20;
+
+/// `edits` in order, in runs that each hold at most `most` bytes of paths
+/// and lines, one entry each. An edit larger than that is a run alone.
+pub(super) fn parts(edits: &[NewEdit], most: usize) -> Vec<&[NewEdit]> {
+    let mut parts = Vec::new();
+    let (mut start, mut held) = (0, 0);
+    for (index, edit) in edits.iter().enumerate() {
+        let bytes = bytes(edit);
+        if index > start && held + bytes > most {
+            parts.push(&edits[start..index]);
+            (start, held) = (index, 0);
+        }
+        held += bytes;
+    }
+    if start < edits.len() {
+        parts.push(&edits[start..]);
+    }
+    parts
+}
+
+/// The bytes of the path and lines `edit` records.
+fn bytes(edit: &NewEdit) -> usize {
+    let lines = (edit.hunk.iter()).flat_map(|hunk| hunk.removed.iter().chain(&hunk.added));
+    edit.path.len() + lines.map(String::len).sum::<usize>()
+}
+
 impl StoredFile {
     /// Whether `new` changed this file to the version it records.
     fn holds(&self, new: &NewEdit) -> bool {

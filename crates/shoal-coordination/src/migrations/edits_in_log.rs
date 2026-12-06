@@ -2,7 +2,8 @@
 //! the change log in order. The edits one tool call recorded, which share
 //! their space, execution and time and follow each other in number, become
 //! one edit entry with its index row; a thread other than the entry's
-//! starts another, so an entry is recorded for at most one. Each edit
+//! starts another, so an entry is recorded for at most one, and so do
+//! lines that would make the entry too large for the log. Each edit
 //! keeps the author and thread it has now as those it was recorded with,
 //! and one that following moved keeps where it went in a state record. A
 //! post's pointer at an edit names its entry and number. History older
@@ -20,7 +21,7 @@ use shoal_store::log::{self, Change, NewEntry, Sequence};
 pub(super) fn move_edits(db: &Connection) -> Result<()> {
     log::migrating::prepare(db)?;
     let mut moved = HashMap::new();
-    for group in groups(rows(db)?) {
+    for group in groups(rows(db)?, ENTRY_BYTES) {
         let sequence = append(db, &group)?;
         for row in &group {
             moved.insert(row.id, (sequence, row.number));
@@ -112,17 +113,32 @@ fn json<T: DeserializeOwned>(row: &rusqlite::Row<'_>, index: usize) -> rusqlite:
         .map_err(|error| rusqlite::Error::FromSqlConversionFailure(index, Type::Text, error.into()))
 }
 
+/// The most bytes of paths and lines an entry holds, as the edits' own
+/// records hold it: a quarter of what a log body may hold.
+const ENTRY_BYTES: usize = 16 << 20;
+
 /// `rows`, in order, as the entries they make: each run of the edits of
-/// one tool call, which a thread other than its own ends.
-fn groups(rows: Vec<Row>) -> Vec<Vec<Row>> {
-    let mut groups: Vec<Vec<Row>> = Vec::new();
+/// one tool call, which a thread other than its own ends, as is one that
+/// would hold more than `most` bytes of paths and lines.
+fn groups(rows: Vec<Row>, most: usize) -> Vec<Vec<Row>> {
+    let mut groups: Vec<(Vec<Row>, usize)> = Vec::new();
     for row in rows {
+        let bytes = bytes(&row);
         match groups.last_mut() {
-            Some(group) if joins(group, &row) => group.push(row),
-            _ => groups.push(vec![row]),
+            Some((group, held)) if joins(group, &row) && *held + bytes <= most => {
+                group.push(row);
+                *held += bytes;
+            }
+            _ => groups.push((vec![row], bytes)),
         }
     }
-    groups
+    groups.into_iter().map(|(group, _)| group).collect()
+}
+
+/// The bytes of the path and lines `row` records.
+fn bytes(row: &Row) -> usize {
+    let lines = row.removed.iter().chain(&row.added);
+    row.record.path.len() + lines.map(String::len).sum::<usize>()
 }
 
 /// Whether `row` was recorded by the tool call of `group`, and for no
@@ -165,6 +181,14 @@ fn append(db: &Connection, group: &[Row]) -> Result<Sequence> {
             change: Change::Edit(&body),
         },
     )?;
+    index(db, sequence, group, thread)?;
+    keep_moved_states(db, group)?;
+    Ok(sequence)
+}
+
+/// Index the entry `sequence` of `group`, recorded for `thread`.
+fn index(db: &Connection, sequence: Sequence, group: &[Row], thread: Option<i64>) -> Result<()> {
+    let first = &group[0];
     let last = group.last().map_or(first.number, |row| row.number);
     db.execute(
         "INSERT INTO edit_entries(sequence,space_id,repository_id,first,last,thread_id,made_at)
@@ -179,6 +203,11 @@ fn append(db: &Connection, group: &[Row]) -> Result<Sequence> {
             first.record.made_at
         ],
     )?;
+    Ok(())
+}
+
+/// Write the state record of each edit of `group` that following moved.
+fn keep_moved_states(db: &Connection, group: &[Row]) -> Result<()> {
     for row in group {
         if let Some(state) = moved_state(row) {
             db.execute(
@@ -187,7 +216,7 @@ fn append(db: &Connection, group: &[Row]) -> Result<Sequence> {
             )?;
         }
     }
-    Ok(sequence)
+    Ok(())
 }
 
 /// The body of the entry of `group`: the call once, then each file.
