@@ -14,8 +14,9 @@ use crate::{
 
 impl Spaces {
     /// The origin of its repository, the tool of the launch it carries, else
-    /// of the agent that continues there, else each machine's default one, the mode whose definition
-    /// its mode takes, which a setup's is, and its lifetime. Its mode must
+    /// of the agent that continues there, else each machine's default one,
+    /// the mode whose definition the launch's mode, else its own, takes,
+    /// which a setup's is, and its lifetime. Its mode must
     /// start a space in its repository or without one as it is, which it
     /// keeps. Its kind may differ from its mode's, as a chat that a start
     /// without a branch began in `worker` does, so any kind fits.
@@ -31,7 +32,8 @@ impl Spaces {
         // The launch is what starts, whatever sessions its space kept.
         let launching = packaged.launch.iter().map(|start| &start.launch.agent);
         let agent = launching.chain(stopped).chain(last).next();
-        let mode = space.mode.clone().unwrap_or(ModeName::DEFAULT);
+        let launched = (packaged.launch.as_ref()).and_then(|start| start.launch.mode.clone());
+        let mode = (launched.or_else(|| space.mode.clone())).unwrap_or(ModeName::DEFAULT);
         let mode = modes::defining(&mode, space.mode_space())?;
         Ok(Request {
             skipped: Vec::new(),

@@ -80,3 +80,22 @@ async fn a_space_with_a_carried_launch_hands_over_needing_its_agent() {
     let agent = start.unwrap().agent.and_then(|start| start.agent);
     assert_eq!(agent.as_deref(), Some("codex"));
 }
+
+/// A launch in a mode of its own is placed by that mode, not the one its
+/// space recorded.
+#[tokio::test]
+async fn a_space_with_a_carried_launch_hands_over_in_the_launch_s_mode() {
+    let manager = Fixture::new().await;
+    let chat = manager.chat("lead", "chat", None, None).await;
+    let spaces = &manager.spaces;
+    let mut packaged =
+        (spaces.present_removal_record(&*manager, &chat.id, None, EventCause::Manual))
+            .await
+            .unwrap();
+    let launch = serde_json::json!({"launch": {"agent": "claude", "prompt": "Plan it",
+        "mode": "orchestrate"}});
+    packaged.launch = Some(serde_json::from_value(launch).unwrap());
+    let start = spaces.package_start(&*manager, &chat, &packaged).await;
+    let mode = start.unwrap().agent.and_then(|start| start.mode);
+    assert_eq!(mode.as_deref(), Some("orchestrate"));
+}
