@@ -96,7 +96,9 @@ fn a_rename_while_the_start_waits_reaches_its_claimer() {
     let rename = Command::Rename("renamed".parse().unwrap());
     answer(&tx, &hub(), &task().space, rename).unwrap();
     let claimed = claim(&tx, &task().space, &member("server"), at(20)).unwrap();
-    let PooledWork::Start { launch, .. } = claimed.unwrap().work;
+    let PooledWork::Start { launch, .. } = claimed.unwrap().work else {
+        panic!("the pooled task is a start");
+    };
     assert_eq!(launch.name.unwrap().as_str(), "renamed");
 }
 

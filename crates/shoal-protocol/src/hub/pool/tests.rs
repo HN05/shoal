@@ -7,7 +7,9 @@ fn a_renamed_or_reprioritized_task_carries_the_change_into_its_launch() {
     let task = pooled_task("pooled", 7, "laptop", (None, 10))
         .named("renamed".parse().unwrap())
         .at_priority(Priority::URGENT);
-    let super::PooledWork::Start { launch, .. } = &task.work;
+    let super::PooledWork::Start { launch, .. } = &task.work else {
+        panic!("the pooled task is a start");
+    };
     assert_eq!(
         (
             launch.name.as_ref().map(|name| name.as_str()),

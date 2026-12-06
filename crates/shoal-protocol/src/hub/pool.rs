@@ -1,6 +1,6 @@
-//! The starts that wait unplaced in the hub's pool until a machine claims
-//! one, as the hub and its machines pass them. The pool's row is such a
-//! start's only record until its claimer records it;
+//! The starts and CI jobs that wait unplaced in the hub's pool until a
+//! machine claims one, as the hub and its machines pass them. The pool's
+//! row is such a task's only record until its claimer records it;
 //! `docs/design/hub.md#the-pool` says why.
 use std::time::Duration;
 
@@ -17,8 +17,12 @@ use super::{
     routing::Vouched,
 };
 use crate::{
-    forge::items::reference::ItemRef, launches::Launch, list_status::ListStatus,
-    space_names::SpaceName, time::UnixTime,
+    forge::items::reference::ItemRef,
+    launches::Launch,
+    list_status::ListStatus,
+    model::{QueuedJob, SpaceTask},
+    space_names::SpaceName,
+    time::UnixTime,
 };
 
 /// A start that waits for a machine: the space it records once claimed,
@@ -55,20 +59,33 @@ impl PooledTask {
     /// start gives the space it records.
     pub fn at_priority(mut self, priority: Priority) -> Self {
         self.priority = Some(priority);
-        self.launch_mut().priority = Some(priority);
+        if let Some(launch) = self.launch_mut() {
+            launch.priority = Some(priority);
+        }
         self
     }
 
     /// This task under `name`, which the space it records takes.
     pub fn named(mut self, name: SpaceName) -> Self {
-        self.launch_mut().name = Some(name.clone());
+        if let Some(launch) = self.launch_mut() {
+            launch.name = Some(name.clone());
+        }
         self.name = name;
         self
     }
 
-    fn launch_mut(&mut self) -> &mut Launch {
+    fn launch_mut(&mut self) -> Option<&mut Launch> {
         match &mut self.work {
-            PooledWork::Start { launch, .. } => launch,
+            PooledWork::Start { launch, .. } => Some(launch),
+            PooledWork::CiJob { .. } => None,
+        }
+    }
+
+    /// The forge's job a pooled CI job runs; none for a start.
+    pub fn job(&self) -> Option<&QueuedJob> {
+        match &self.work {
+            PooledWork::CiJob { job } => Some(job),
+            PooledWork::Start { .. } => None,
         }
     }
 
@@ -82,19 +99,23 @@ impl PooledTask {
         }
     }
 
-    /// The space the task records, as lists show it while it waits.
+    /// The space the task records, as lists show it while it waits: a
+    /// job's is a hidden task space, as on a machine.
     pub fn summary(&self) -> SpaceSummary {
-        let PooledWork::Start { launch, .. } = &self.work;
+        let (mode, task) = match &self.work {
+            PooledWork::Start { launch, .. } => (launch.mode.clone(), None),
+            PooledWork::CiJob { .. } => (None, Some(SpaceTask::CiJob)),
+        };
         SpaceSummary {
             id: self.space.clone(),
             number: self.number,
             name: self.name.clone(),
             worktree: None,
             repository: self.repository.clone(),
-            task: None,
-            hidden: false,
+            task,
+            hidden: task.is_some(),
             parent: self.parent.clone(),
-            mode: launch.mode.clone(),
+            mode,
             status: ListStatus::Queued,
             space_state: None,
             agent: false,
@@ -132,6 +153,9 @@ pub enum PooledWork {
         launch: Box<Launch>,
         caller: Vouched,
     },
+    /// A forge's waiting CI job, which its claimer queues in the pooled
+    /// space and runs there as its own.
+    CiJob { job: Box<QueuedJob> },
 }
 
 /// A pooled task as the hub lists it, with the grant it is under, if any.

@@ -97,7 +97,10 @@ fn line_above(
 /// pool's transaction decides a race between two such starts, as the link's
 /// transaction does on a machine.
 fn ensure_issues_free(tx: &Connection, task: &PooledTask) -> Result<()> {
-    let PooledWork::Start { launch, .. } = &task.work;
+    // A CI job works no issue.
+    let PooledWork::Start { launch, .. } = &task.work else {
+        return Ok(());
+    };
     if !launch.claim.is_sole() || task.issues.is_empty() {
         return Ok(());
     }

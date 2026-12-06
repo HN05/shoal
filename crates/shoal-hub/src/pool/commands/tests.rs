@@ -163,7 +163,9 @@ fn a_rename_changes_the_pooled_record_and_gives_the_name_before() {
     assert_eq!(answer.previous_name.unwrap().as_str(), "pooled");
     let entries = entries(&tx).unwrap();
     assert_eq!(entries[0].task.name.as_str(), "renamed");
-    let shoal_protocol::hub::pool::PooledWork::Start { launch, .. } = &entries[0].task.work;
+    let shoal_protocol::hub::pool::PooledWork::Start { launch, .. } = &entries[0].task.work else {
+        panic!("the pooled task is a start");
+    };
     assert_eq!(
         launch.name.as_ref().unwrap().as_str(),
         "renamed",

@@ -278,10 +278,15 @@ impl Hub {
             .collect();
         claimable.retain(|task| !claimed.contains(&task.task.space));
         // A claim admits its start, so it keeps to the repository's limit.
+        // No machine claims a CI job yet.
         let mut fits = Vec::new();
         for task in &claimable {
             let origin = task.task.request.origin.as_deref();
-            fits.push(daemon.queue().repository_has_room(origin).await?);
+            let fit = match task.task.job() {
+                Some(_) => false,
+                None => daemon.queue().repository_has_room(origin).await?,
+            };
+            fits.push(fit);
         }
         let mut fit = fits.into_iter();
         claimable.retain(|_| fit.next().unwrap_or(false));
@@ -336,7 +341,9 @@ impl Hub {
     /// caller's, under the space's ID and number. A daemon that answers
     /// with an error refused it; one this machine could not ask fails.
     async fn run_claimed(&self, daemon: &dyn Daemon, task: PooledTask) -> Result<Ran> {
-        let PooledWork::Start { mut launch, caller } = task.work;
+        let PooledWork::Start { mut launch, caller } = task.work else {
+            anyhow::bail!("the pooled task of space {} is no start", task.space);
+        };
         let caller = decide::replayed_by(caller, task.priority);
         launch.pooled = Some(PooledSpace {
             id: task.space.clone(),
