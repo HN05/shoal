@@ -5,7 +5,8 @@ use shoal_schedule::{placement::snapshot::Capacity, priority::Priority};
 use tokio::time::Instant;
 
 use super::{
-    GIVE_BACK_AFTER, Settle, SettleJob, has_room, next_claim, replayed_by, settle, settle_job,
+    GIVE_BACK_AFTER, RecordJob, Settle, SettleJob, has_room, next_claim, record_job, replayed_by,
+    settle, settle_job,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -225,4 +226,11 @@ fn a_started_job_stays_and_a_gone_one_is_released() {
     assert_eq!(started, SettleJob::Forget);
     let gone = settle_job(ClaimedJob::Gone, true, Duration::ZERO);
     assert_eq!(gone, SettleJob::Release);
+}
+
+#[test]
+fn a_granted_job_is_queued_only_where_it_stands_nowhere_here() {
+    assert_eq!(record_job(ClaimedJob::Gone), RecordJob::Queue);
+    assert_eq!(record_job(ClaimedJob::Waiting), RecordJob::Confirm);
+    assert_eq!(record_job(ClaimedJob::Started), RecordJob::Confirm);
 }

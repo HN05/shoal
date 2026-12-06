@@ -19,7 +19,7 @@ use tokio::time::Instant;
 
 use super::{
     claims::{self, Claimed, Step},
-    decide::{self, Grants, LOOK_EVERY, Record, Settle, SettleJob},
+    decide::{self, Grants, LOOK_EVERY, Record, RecordJob, Settle, SettleJob},
 };
 use crate::{Hub, daemon::Daemon, log};
 
@@ -222,12 +222,16 @@ impl Hub {
     }
 
     /// Queue the CI job of `task`, which the hub granted this machine, and
-    /// confirm it: the claim first, then the job. One this machine cannot
+    /// confirm it: the claim first, then the job, unless an earlier pass
+    /// queued it, as [`decide::record_job`] decides. One this machine cannot
     /// queue goes back to the pool.
     async fn record_granted_job(&self, daemon: &dyn Daemon, task: &PooledTask) -> Result<()> {
         let space = &task.space;
         self.claim_step(task).await?;
-        if let Err(error) = daemon.pooled_jobs().queue_claimed_job(task).await.map(drop) {
+        let here = daemon.pooled_jobs().claimed_job(space).await?;
+        if decide::record_job(here) == RecordJob::Queue
+            && let Err(error) = daemon.pooled_jobs().queue_claimed_job(task).await.map(drop)
+        {
             log!("hub: could not queue the claimed job of space {space}: {error:#}");
             self.confirm_task(daemon, space, false).await?;
             return self.forget_claim(space).await;

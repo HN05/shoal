@@ -90,6 +90,26 @@ pub(super) fn settle_job(job: ClaimedJob, admitting: bool, waited: Duration) -> 
     }
 }
 
+/// What a machine does with a CI job the hub granted it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum RecordJob {
+    /// Queue it here, in its space under its number.
+    Queue,
+    /// Only confirm it: an earlier pass queued it, whose confirmation did
+    /// not reach the hub, and it waits or runs here still.
+    Confirm,
+}
+
+/// What to do with a CI job the hub granted this machine, which stands
+/// here as `job`. Queueing one again that admission started would fail on
+/// its space, which its workspace holds, and give a running job back.
+pub(super) fn record_job(job: ClaimedJob) -> RecordJob {
+    match job {
+        ClaimedJob::Gone => RecordJob::Queue,
+        ClaimedJob::Waiting | ClaimedJob::Started => RecordJob::Confirm,
+    }
+}
+
 /// How long a CI job a machine claimed waits there before it goes back to
 /// the pool: the delay a claim takes for each machine ranked ahead.
 pub(super) const GIVE_BACK_AFTER: Duration = Duration::from_secs(15);
