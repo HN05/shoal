@@ -69,6 +69,30 @@ fn a_mode_pick_offers_the_fitting_modes_with_the_usual_one_first() {
     assert_eq!(offered(chats), ["chat", "plan"]);
 }
 
+/// A reviewer's mode is never offered, so a start whose arguments fit only
+/// the default and it settles on the default.
+#[test]
+fn a_mode_pick_never_offers_the_review_mode() {
+    let mut modes = modes();
+    let review = modes["worker"].clone();
+    modes.insert(ModeName::REVIEW.as_str().to_owned(), review);
+    let workspaces = ModeFit {
+        worktree: Some(true),
+        repository: Some(true),
+    };
+    let picked = picked_mode(&modes, workspaces, None).unwrap();
+    assert_eq!(offered(picked), ["worker", "hotfix"]);
+    let labelled = SeveralModes {
+        item: "issue 8".into(),
+        modes: vec![
+            (ModeName::DEFAULT, "label".into()),
+            (ModeName::REVIEW, "label".into()),
+        ],
+    };
+    let only = picked_mode(&modes, workspaces, Some(&labelled)).unwrap();
+    assert!(matches!(only, Step::Settled(mode) if mode == ModeName::DEFAULT));
+}
+
 /// Labels that call for several modes offer those alone, and one fitting
 /// mode needs no pick.
 #[test]

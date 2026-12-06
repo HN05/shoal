@@ -20,3 +20,15 @@ fn no_agent_starts_in_the_setup_root_or_system_mode_on_its_own() {
     }
     assert!(ensure_startable(&ModeName::CHAT).is_ok());
 }
+
+#[test]
+fn config_cannot_change_the_review_mode() {
+    let refused = crate::config::repo::parse("[modes.review]\nweight = 'heavy'\n")
+        .and_then(|layer| super::validate(&layer))
+        .unwrap_err();
+    assert!(
+        format!("{refused:#}").contains("mode review is built in"),
+        "{refused:#}"
+    );
+    assert!(ensure_startable(&ModeName::REVIEW).is_ok());
+}

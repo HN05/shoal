@@ -84,8 +84,11 @@ fn picked_mode(
     let labelled = |name: &str| {
         several.is_none_or(|several| several.modes.iter().any(|(mode, _)| mode.as_str() == name))
     };
+    // A reviewer starts for the review its start names, so no start offers
+    // its mode.
+    let offered = |name: &str| name != ModeName::REVIEW.as_str();
     let mut options: Vec<ModeOption> = (modes.iter())
-        .filter(|(name, mode)| fit.admits(mode) && labelled(name))
+        .filter(|(name, mode)| fit.admits(mode) && labelled(name) && offered(name))
         .map(|(name, mode)| ModeOption {
             name: name.as_str().into(),
             worktree: mode.worktree,

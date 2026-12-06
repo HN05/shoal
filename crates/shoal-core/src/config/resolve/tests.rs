@@ -504,7 +504,12 @@ fn every_option_survives_layering_in_both_directions() {
                     .keys()
                     .any(|name| key.starts_with(&format!("{name}.")))
             });
-            if !built_in_agent {
+            // Nor can it change the built-in mode config cannot touch.
+            let fixed_mode = (entry.key).starts_with(&format!(
+                "modes.{}.",
+                crate::config::modes::ModeName::REVIEW
+            ));
+            if !built_in_agent && !fixed_mode {
                 assert_eq!(entry.layer, layer, "{}", entry.key);
             }
         }

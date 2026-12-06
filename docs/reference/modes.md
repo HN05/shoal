@@ -20,8 +20,10 @@ Shoal ships these modes:
 | `plan` | chat | `work`, `chat`, `plan` | [settle the issue's plan](../../crates/shoal-core/src/config/modes/plan.md) | `true` | unset |
 | `coordinate` | chat | `work`, `chat`, `coordinate` | [carry out the issue through its sub-issues](../../crates/shoal-core/src/config/modes/coordinate.md) | unset | unset |
 | `orchestrate` | chat without a repository | `work`, `chat`, [`orchestrate`](../../crates/shoal-core/src/config/rules/orchestrate.md) | none | `true` | unset |
+| `review` | workspace at a commit, light | `review` | [write a review](../../crates/shoal-core/src/config/modes/review.md) | unset | unset |
 
-Each built-in mode lists a rule of its own name last. A repository's
+Each built-in mode lists a rule of its own name last, and all but `review` list
+`work` first. A repository's
 `.shoal/rules/<mode>.md` thus adds to that mode without redefining it, such as
 `.shoal/rules/plan.md` to `plan`. A rule that other modes list too adds to
 each of them: `rules/chat.md` reaches `plan`, `coordinate` and `orchestrate`
@@ -33,7 +35,8 @@ Shoal also ships these rules:
   practices of Shoal's workflow. A user's own modes may list it or leave it
   out. A `rules/work.md` file or a `[rules.work]` table replaces or extends it,
   as for any rule.
-- `review` holds the style of a [local review](#local-review-instructions).
+- `review` holds the style of a [review](reviews.md#local-reviews), which the
+  `review` mode follows.
 - `orchestrate` says what a master session does.
 - `worker`, `chat`, `plan` and `coordinate` have no text of their own.
 
@@ -55,6 +58,19 @@ idle.
 Config cannot change the setup mode. A `[modes.setup]` table in any layer is an
 error that asks for another name, and so is a `modes/setup.md` file.
 `shoal start --mode setup` is refused.
+
+## The review mode
+
+A [reviewer](reviews.md#the-reviewer) runs in the built-in `review` mode. Its
+agent is light, so it takes no heavy slot. Its space is a workspace at the
+commit it reviews, without a branch or setup. Its mode denies pushing,
+merging and opening issues or PRs, where `[permissions]` sets none of those
+keys.
+
+Config cannot change the review mode, as for the setup mode. A repository adds
+to what a reviewer is told with `.shoal/rules/review.md`.
+`shoal start --mode review` starts a new reviewer, as
+[`shoal review request`](reviews.md#request-a-review) does.
 
 ## The root mode
 

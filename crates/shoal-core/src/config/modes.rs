@@ -18,7 +18,7 @@ use crate::{
 pub use shoal_protocol::config::modes::{ModeName, ModeShape, ModeShapes};
 pub use shoal_schedule::placement::snapshot::Weight;
 
-/// The rule a local review's style comes from, after its fixed instructions.
+/// The rule the reviewer's mode lists, which gives a review's style.
 pub const REVIEW_RULE: &str = "review";
 /// What a setup agent is told after its subject.
 const SETUP_INSTRUCTIONS: &str = include_str!("modes/setup.md");
@@ -64,10 +64,10 @@ pub struct RuleConfig {
     pub text: Option<String>,
 }
 
-/// The modes Shoal ships, each with the `work` rule first and a rule of its
-/// own name last, which a repository's `rules/<mode>.md` extends; the chats
-/// that wait for the user's input take the terminal, and only the worker is
-/// woken while it stays idle.
+/// The modes Shoal ships, each with a rule of its own name last, which a
+/// repository's `rules/<mode>.md` extends, and all but the reviewer with the
+/// `work` rule first; the chats that wait for the user's input take the
+/// terminal, and only the worker is woken while it stays idle.
 pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
     let mode = |name: &ModeName, worktree, shared: &[ModeName], instructions: &str| ModeConfig {
         worktree: Some(worktree),
@@ -135,7 +135,25 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
                 ..focused(mode(&ModeName::ORCHESTRATE, false, &chat, ""))
             },
         ),
+        (ModeName::REVIEW.into(), review_mode()),
     ])
+}
+
+/// The reviewer's mode: a light agent in a workspace at the commit it
+/// reviews, told how to write a review, whose style the `review` rule
+/// gives. Shoal's review requests rely on its shape, so no layer changes it.
+fn review_mode() -> ModeConfig {
+    ModeConfig {
+        worktree: Some(true),
+        repository: None,
+        rules: vec![REVIEW_RULE.to_owned()],
+        instructions: Some(include_str!("modes/review.md").to_owned()),
+        focus: None,
+        idle_wake_minutes: None,
+        permissions: PermissionsConfig::default(),
+        weight: Some(Weight::Light),
+        label: None,
+    }
 }
 
 /// The rules Shoal ships; the rules named after the modes that have no text
@@ -198,7 +216,7 @@ pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
 /// Refuse config for mode `name` when Shoal alone defines it.
 fn ensure_configurable(name: &ModeName) -> Result<()> {
     ensure!(
-        *name != ModeName::SETUP && !name.is_built_in_space_mode(),
+        *name != ModeName::SETUP && *name != ModeName::REVIEW && !name.is_built_in_space_mode(),
         "mode {name} is built in, and config cannot change it; give your own mode \
          another name to keep it"
     );
@@ -326,14 +344,16 @@ pub(crate) fn permission_layers(
 
 /// The permissions Shoal's mode `name` has where config sets none: a
 /// worker's are the keys' defaults, the modes that coordinate open and
-/// decide their children's issues elsewhere, and `orchestrate` does what
-/// the user would and reaches every space; a mode Shoal does not ship has none.
+/// decide their children's issues elsewhere, a reviewer only writes its
+/// review, and `orchestrate` does what the user would and reaches every
+/// space; a mode Shoal does not ship has none.
 fn built_in_permissions(name: &ModeName) -> PermissionsConfig {
     match name {
         name if *name == ModeName::ORCHESTRATE => PermissionsConfig::ORCHESTRATING,
         name if [ModeName::CHAT, ModeName::PLAN, ModeName::COORDINATE].contains(name) => {
             PermissionsConfig::COORDINATING
         }
+        name if *name == ModeName::REVIEW => PermissionsConfig::REVIEWING,
         _ => PermissionsConfig::default(),
     }
 }

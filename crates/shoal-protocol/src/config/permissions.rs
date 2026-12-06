@@ -266,6 +266,17 @@ impl PermissionsConfig {
         ..Self::KEY_DEFAULTS
     };
 
+    /// The defaults of a reviewer, which only reads and writes its review:
+    /// it neither pushes nor opens or merges issues and PRs.
+    pub const REVIEWING: Self = Self {
+        issue_open: Some(Opening::Deny),
+        pr_open: Some(Opening::Deny),
+        issue_other_repositories: Some(OtherRepositories::Deny),
+        merge: Some(Opening::Deny),
+        push: Some(Pushes::Deny),
+        ..Self::KEY_DEFAULTS
+    };
+
     /// The defaults of a mode that orchestrates, which reaches every space
     /// and does what the user would, but proposes what stops every agent.
     pub const ORCHESTRATING: Self = Self {

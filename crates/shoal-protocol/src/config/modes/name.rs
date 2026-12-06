@@ -32,6 +32,10 @@ impl ModeName {
     pub const COORDINATE: Self = Self::built_in("coordinate");
     /// The mode of a chat without a repository that manages every space.
     pub const ORCHESTRATE: Self = Self::built_in("orchestrate");
+    /// The mode of a reviewer: an agent that reviews the work of the space
+    /// above it, in a workspace at the commit it reviews, which
+    /// `shoal review request` starts or wakes.
+    pub const REVIEW: Self = Self::built_in("review");
     /// The mode in which an agent writes Shoal's config, which `shoal repo
     /// setup` and `shoal config setup` start. It adds instructions of its own
     /// to the rules of the base mode `shoal-core`'s `setup_base` picks.
