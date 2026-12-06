@@ -674,16 +674,17 @@ fn higher_ranked_work_takes_the_memory_of_lower_ranked_running_work() {
     let limits = one_gib_beside(vec![command_giver("build", finishing, 4 * GIB)]);
     let queue = [
         ranked(job("pr-job", 4 * GIB), Priority::NORMAL, Tier::Checking),
-        ranked(command("test", GIB / 2), Priority::NORMAL, Tier::Finishing),
+        ranked(command("test", 2 * GIB), Priority::NORMAL, Tier::Finishing),
     ];
     let pass = super::admit(&[], &queue, &limits, false);
     assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
     assert_eq!(displaced(&pass), [Giving::Run("build".into())]);
     // The job waits for the memory the command gives back, which the
-    // lower-ranked command may not take meanwhile.
+    // lower-ranked command may not take meanwhile: of the 5 GiB, the job
+    // leaves 1.
     let memory = |needed| HeldBy::Memory { needed, left: GIB };
     assert_eq!(pass.held.get("pr-job"), Some(&memory(4 * GIB)));
-    assert_eq!(pass.held.get("test"), Some(&memory(GIB / 2)));
+    assert_eq!(pass.held.get("test"), Some(&memory(2 * GIB)));
 }
 
 #[test]
