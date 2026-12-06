@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "last_seen": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "recorded": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "last_seen"
+  ],
+  "title": "PooledJob",
+  "type": "object"
+}

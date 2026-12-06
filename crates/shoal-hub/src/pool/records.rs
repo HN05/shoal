@@ -276,6 +276,21 @@ pub(super) fn claim(
     claimed.map(kept_messages::read).transpose()
 }
 
+/// Keep the CI job `task` in the pool from `now`, ungranted. No machine
+/// sends a job as its caller, so it keeps no receipt.
+pub(super) fn keep_job(tx: &Write<'_>, task: &PooledTask, now: UnixTime) -> Result<()> {
+    tx.execute(
+        "INSERT INTO hub_pool(space_id, number, record, task) VALUES (?1,?2,?3,?4)",
+        params![
+            task.space,
+            task.number,
+            Json::<PooledRecord>::new(Pooled { pooled_at: now }),
+            kept_messages::column(task)?
+        ],
+    )?;
+    Ok(())
+}
+
 /// Drop the task of `space` granted to `machine`. Where it `recorded` the
 /// space, keep its number and claim for `machine` from this revision until
 /// it lists the space, so no other space takes it meanwhile; a refused

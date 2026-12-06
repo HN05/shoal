@@ -218,6 +218,10 @@ impl Hub {
                 self.record_sent(&member.id, &space).await?;
                 Reply::Delivered
             }
+            Call::ReportJobs { report } => {
+                ensure_machine(member)?;
+                Reply::JobsMerged(self.record_job_report(&member.id, *report).await?)
+            }
             Call::Grants => {
                 ensure_machine(member)?;
                 Reply::Pool(self.granted_to(&member.id).await?)

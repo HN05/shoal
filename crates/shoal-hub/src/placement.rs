@@ -29,6 +29,7 @@ use crate::{
 };
 
 mod jobs;
+pub(crate) use jobs::job_request;
 mod placer;
 
 pub(crate) use placer::Placers;

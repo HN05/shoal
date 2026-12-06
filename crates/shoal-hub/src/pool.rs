@@ -32,6 +32,7 @@ use crate::{Hub, daemon::Daemon, log, placement::placed_machines, time::UnixTime
 mod claims;
 mod commands;
 mod decide;
+mod jobs;
 mod records;
 mod worker;
 

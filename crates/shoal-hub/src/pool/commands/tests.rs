@@ -4,7 +4,7 @@ use shoal_protocol::{
     hub::{
         Member,
         directory::Directory,
-        pool::{PoolEntry, PooledTask},
+        pool::{JobKey, PoolEntry, PooledTask, PooledWork},
         routing::{Vouched, VouchedSpace},
     },
     protocol::{Body, Operation, QueueMethod, SpaceMethod},
@@ -14,7 +14,10 @@ use shoal_protocol::{
 
 use super::{Command, Removed, answer, command, ensure_reached};
 use crate::{
-    pool::records::{claim, entries, put},
+    pool::{
+        jobs::records::{self as jobs, PooledJob},
+        records::{claim, entries, keep_job, put},
+    },
     time::UnixTime,
 };
 
@@ -68,6 +71,104 @@ fn entry() -> PoolEntry {
     }
 }
 
+/// The pooled CI job `h1` of space 8, which runs for `coordinator`.
+fn job() -> PooledTask {
+    let mut task = pooled_task("job", 8, "laptop", (None, 10));
+    task.parent = Some(SpaceId::system());
+    task.work = PooledWork::CiJob {
+        job: serde_json::from_value(json!({
+            "job": {"handle": "h1", "id": 1, "run": 1, "name": "rust", "labels": ["shoal"]},
+            "run": {"url": "https://forge.example/team/repo/actions/runs/1", "workflow": "ci.yml", "commit": "abc", "trigger": "other"},
+            "space_ids": ["coordinator"],
+        }))
+        .unwrap(),
+    };
+    task
+}
+
+/// Keep `task`, a CI job, in the pool, as a report adds it.
+fn keep(tx: &shoal_store::Write<'_>, task: &PooledTask) {
+    keep_job(tx, task, UnixTime::from_seconds(10)).unwrap();
+    let key = JobKey {
+        origin: "forge.example/team/repo".into(),
+        handle: "h1".into(),
+    };
+    let pooled = PooledJob {
+        last_seen: UnixTime::from_seconds(10),
+        recorded: false,
+    };
+    jobs::add(tx, &task.space, &key, pooled).unwrap();
+}
+
+fn remove() -> Command {
+    Command::Remove {
+        answer: Removed::Result,
+        alone: true,
+    }
+}
+
+#[test]
+fn a_pooled_ci_job_takes_its_status_and_removal_but_no_rename() {
+    let mut db = crate::test_support::with_machines(&["desk", "laptop"]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    keep(&tx, &job());
+    let space = &job().space;
+
+    let renamed = answer(
+        &tx,
+        &hub(),
+        space,
+        Command::Rename("renamed".parse().unwrap()),
+    );
+    let message = format!("{:#}", renamed.err().unwrap());
+    assert!(message.contains("task space"), "{message}");
+    let prioritized = answer(
+        &tx,
+        &hub(),
+        space,
+        Command::Prioritize(shoal_schedule::priority::Priority::URGENT),
+    );
+    assert!(prioritized.is_err(), "a CI job takes no priority");
+    assert!(matches!(
+        answer(&tx, &hub(), space, Command::Status),
+        Ok(Body::ReportedStatus(_))
+    ));
+
+    let removed = answer(&tx, &hub(), space, remove()).unwrap();
+    assert!(matches!(removed, Body::RemovalResult(result) if result.removed));
+    assert!(entries(&tx).unwrap().is_empty());
+    let gone = jobs::gone(&tx, "forge.example/team/repo", UnixTime::from_seconds(20)).unwrap();
+    assert!(
+        gone.contains("h1"),
+        "the pool remembers the job it took out"
+    );
+}
+
+#[test]
+fn a_pooled_ci_job_a_machine_claimed_stays_on_removal() {
+    let mut db = crate::test_support::with_machines(&["desk", "laptop"]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    keep(&tx, &job());
+    let laptop = MemberId::from("laptop".to_owned());
+    claim(&tx, &job().space, &laptop, UnixTime::from_seconds(20)).unwrap();
+
+    assert!(answer(&tx, &hub(), &job().space, remove()).is_err());
+    assert_eq!(entries(&tx).unwrap().len(), 1);
+}
+
+#[test]
+fn a_pooled_ci_job_is_reached_through_the_spaces_its_run_is_for() {
+    let space = SpaceSelector::Number(8.into());
+    let entry = PoolEntry {
+        task: job(),
+        pooled_at: UnixTime::from_seconds(10),
+        grant: None,
+    };
+    let reached = |caller: &Vouched| ensure_reached(&directory(), &entry, caller, &space);
+    assert!(matches!(reached(&vouched("coordinator")), Ok(None)));
+    assert!(reached(&vouched("stranger")).is_err());
+}
+
 #[test]
 fn a_space_above_a_pooled_space_reaches_it_and_another_does_not() {
     let space = SpaceSelector::Number(7.into());
@@ -108,7 +209,12 @@ fn a_scoped_caller_gives_a_pooled_space_at_most_its_own_priority() {
     let within = command(&set(Priority::NORMAL), &space, &caller);
     assert!(matches!(within, Ok(Command::Prioritize(Priority::NORMAL))));
     let user = command(&set(Priority::URGENT), &space, &Vouched::User);
-    assert!(matches!(user, Ok(Command::Prioritize(Priority::URGENT))));
+    assert!(matches!(
+        user,
+        Ok(Command::Prioritize(
+            shoal_schedule::priority::Priority::URGENT
+        ))
+    ));
 }
 
 /// A master session's scope reaches every space, so it gives any priority,
@@ -126,7 +232,12 @@ fn a_scope_that_reaches_every_space_gives_a_pooled_space_any_priority() {
     };
     master.everywhere = true;
     let given = command(&set, &space, &Vouched::Space(master));
-    assert!(matches!(given, Ok(Command::Prioritize(Priority::URGENT))));
+    assert!(matches!(
+        given,
+        Ok(Command::Prioritize(
+            shoal_schedule::priority::Priority::URGENT
+        ))
+    ));
 }
 
 #[test]

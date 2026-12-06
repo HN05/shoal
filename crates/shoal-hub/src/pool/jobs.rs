@@ -1,0 +1,162 @@
+//! The CI jobs in the hub's pool: each machine reports the jobs its
+//! repositories' forges list as waiting, the hub keeps one row per job
+//! with its space and number, as
+//! `docs/design/runner.md#the-hub-pools-the-jobs` says.
+use anyhow::{Context as _, Result, anyhow};
+use shoal_ids::{
+    member_ids::MemberId,
+    space_ids::{SpaceId, SpaceNumber},
+};
+use shoal_protocol::{
+    hub::{
+        link::{Call, Reply},
+        pool::{JobKey, JobReport, PooledTask, PooledWork, ReportedJob},
+    },
+    space_names::SpaceName,
+};
+use shoal_store::Write;
+
+use crate::{Hub, daemon::Daemon, time::UnixTime};
+
+mod decide;
+pub(crate) mod records;
+
+use records::PooledJob;
+
+impl Hub {
+    /// Report `report`, one poll of a repository's waiting jobs, to the
+    /// hub's pool. Returns the spaces of the jobs this machine queued
+    /// itself that it drops, as the pool took them over; none on a machine
+    /// in no hub. Fails while the hub cannot be asked.
+    pub async fn report_jobs(
+        &self,
+        daemon: &dyn Daemon,
+        report: JobReport,
+    ) -> Result<Option<Vec<SpaceId>>> {
+        if self.is_hub(daemon) {
+            let own = self.own_member().await?;
+            return self.record_job_report(&own, report).await.map(Some);
+        }
+        if self.this_machine(daemon).await?.is_none() {
+            return Ok(None);
+        }
+        let call = Call::ReportJobs {
+            report: Box::new(report),
+        };
+        match self.through_hub(call).await? {
+            Reply::JobsMerged(dropped) => Ok(Some(dropped)),
+            reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
+        }
+    }
+
+    /// As the hub: merge `sender`'s `report` into the pool, returning the
+    /// spaces of `sender`'s own jobs it drops.
+    pub(crate) async fn record_job_report(
+        &self,
+        sender: &MemberId,
+        report: JobReport,
+    ) -> Result<Vec<SpaceId>> {
+        let sender = sender.clone();
+        let now = UnixTime::now();
+        (self.store)
+            .write(move |tx| merge_report(tx, &sender, &report, now))
+            .await
+    }
+}
+
+/// Merge `sender`'s `report` into the pool at `now`: remove the jobs it
+/// leaves out, note the sighting of those it lists, and add those the pool
+/// lacks. Returns the spaces of `sender`'s own jobs it drops.
+fn merge_report(
+    tx: &Write<'_>,
+    sender: &MemberId,
+    report: &JobReport,
+    now: UnixTime,
+) -> Result<Vec<SpaceId>> {
+    let origin = (report.repository.origin.as_deref())
+        .context("a repository whose jobs the pool keeps has an origin")?;
+    let entries = super::records::entries(tx)?;
+    let rows = records::of_origin(tx, origin)?;
+    let kept: Vec<decide::Kept> = (rows.iter())
+        .filter_map(|row| {
+            let entry = entries.iter().find(|entry| entry.task.space == row.space)?;
+            Some(decide::Kept {
+                space: row.space.clone(),
+                handle: row.key.handle.clone(),
+                labels: entry.task.job()?.job.labels.clone(),
+                last_seen: row.job.last_seen,
+                claimer: entry.grant.as_ref().map(|grant| grant.machine.clone()),
+            })
+        })
+        .collect();
+    let gone = records::gone(tx, origin, now)?;
+    let merge = decide::merge((sender, report), &kept, &gone);
+    for space in &merge.removed {
+        records::remove(tx, space, now)?;
+    }
+    for row in rows.iter().filter(|row| merge.seen.contains(&row.space)) {
+        let seen = PooledJob {
+            last_seen: report.polled_at,
+            ..row.job
+        };
+        records::set(tx, &row.space, seen)?;
+    }
+    for handle in &merge.added {
+        let reported = (report.jobs.iter())
+            .find(|reported| &reported.job.job.handle == handle)
+            .context("the report lists the job it adds")?;
+        add(tx, sender, (report, reported), now)?;
+    }
+    Ok(merge.dropped)
+}
+
+/// Add `reported`, which `sender`'s `report` lists, to the pool at `now`,
+/// in the space `sender` queued it in, if any, else in a new one. A job
+/// `sender` admitted already stays its claim.
+fn add(
+    tx: &Write<'_>,
+    sender: &MemberId,
+    (report, reported): (&JobReport, &ReportedJob),
+    now: UnixTime,
+) -> Result<()> {
+    let origin = (report.repository.origin.clone())
+        .context("a repository whose jobs the pool keeps has an origin")?;
+    let job = &reported.job;
+    let (space, number) = match &reported.local {
+        Some(local) => (local.space.clone(), local.number),
+        None => (SpaceId::generate(), SpaceNumber::default()),
+    };
+    let number = crate::directory::take_number_for_pool(tx, sender, &space, number)?;
+    let task = PooledTask {
+        space,
+        number,
+        name: SpaceName::derive(&job.job.name, "ci"),
+        parent: Some(SpaceId::system()),
+        repository: Some(report.repository.clone()),
+        issues: Vec::new(),
+        request: crate::placement::job_request(origin.clone(), sender.clone()),
+        priority: None,
+        queued_at: now,
+        work: PooledWork::CiJob {
+            job: Box::new(job.clone()),
+        },
+    };
+    super::records::keep_job(tx, &task, now)?;
+    let key = JobKey {
+        origin,
+        handle: job.job.handle.clone(),
+    };
+    let admitted = reported.local.as_ref().is_some_and(|local| local.admitted);
+    let pooled = PooledJob {
+        last_seen: report.polled_at,
+        recorded: admitted,
+    };
+    records::add(tx, &task.space, &key, pooled)?;
+    if admitted {
+        super::records::claim(tx, &task.space, sender, now)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

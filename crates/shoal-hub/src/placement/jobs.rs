@@ -59,10 +59,11 @@ impl Hub {
     }
 }
 
-/// A CI job of the repository of `origin`, waiting on the machine
-/// `caller`: disposable, since nothing keeps it once it ends, and heavy, as
-/// the agent queue never counts a job light. It starts no agent tool.
-fn job_request(origin: String, caller: MemberId) -> Request {
+/// A CI job of the repository of `origin`, which the machine `caller`
+/// reported first: disposable, since nothing keeps it once it ends, and
+/// heavy, as the agent queue never counts a job light. It starts no agent
+/// tool.
+pub(crate) fn job_request(origin: String, caller: MemberId) -> Request {
     Request {
         origin: Some(origin),
         base: None,

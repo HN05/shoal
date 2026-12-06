@@ -137,6 +137,9 @@ pub(super) fn answer(
         Some(entry) => entry,
         None => return waiting(Ok(Found::Absent)).map(|_| Body::Ok),
     };
+    if entry.task.job().is_some() {
+        ensure_takes_a_job(&command, entry.task.number)?;
+    }
     let listed =
         |task: &shoal_protocol::hub::pool::PooledTask| task.listed(&hub.id, entry.pooled_at);
     Ok(match command {
@@ -179,7 +182,10 @@ pub(super) fn answer(
                 Checked::Pool
             };
             ensure_nothing_below(tx, space, checked)?;
-            waiting(records::take(tx, space))?;
+            match entry.task.job() {
+                Some(_) => take_job(tx, &entry)?,
+                None => drop(waiting(records::take(tx, space))?),
+            }
             match answer {
                 Removed::Started => Body::Ok,
                 Removed::Result => Body::RemovalResult(RemovalResult {
@@ -192,6 +198,27 @@ pub(super) fn answer(
             }
         }
     })
+}
+
+/// Refuse `command` on a pooled CI job's space numbered `number`, which is
+/// a task space: only its status and its removal from the queue act on it.
+fn ensure_takes_a_job(command: &Command, number: shoal_ids::space_ids::SpaceNumber) -> Result<()> {
+    match command {
+        Command::Status | Command::CheckRemoval | Command::Remove { .. } => Ok(()),
+        Command::Rename(_) | Command::Prioritize(_) => {
+            Err(shoal_protocol::model::SpaceTask::CiJob.refusal(number))
+        }
+    }
+}
+
+/// Take the ungranted job of `entry` out of the pool, which remembers it
+/// for a while, so a report polled meanwhile does not add it back.
+fn take_job(tx: &Write<'_>, entry: &PoolEntry) -> Result<()> {
+    if let Some(grant) = &entry.grant {
+        return waiting(Ok(Found::Granted(grant.machine.clone()))).map(drop);
+    }
+    let now = crate::time::UnixTime::now();
+    super::jobs::records::remove(tx, &entry.task.space, now).map(drop)
 }
 
 /// The task a change left waiting; refused while a machine records the
@@ -268,11 +295,15 @@ pub(super) fn ensure_reached(
         return Ok(None);
     };
     let pooled = &entry.task.space;
-    // A pooled space is reached through the space above it.
+    // A pooled space is reached through the space above it, and a CI job
+    // through the spaces its run is for, as on a machine.
+    let run_spaces = (entry.task.job().into_iter()).flat_map(|job| &job.space_ids);
+    let through: Vec<&shoal_ids::space_ids::SpaceId> = match entry.task.job() {
+        Some(_) => run_spaces.collect(),
+        None => entry.task.parent.iter().collect(),
+    };
     let reaches = |root: &shoal_ids::space_ids::SpaceId| {
-        root == pooled
-            || (entry.task.parent.as_ref())
-                .is_some_and(|parent| reaches_in(directory, root, parent))
+        root == pooled || (through.iter()).any(|above| reaches_in(directory, root, above))
     };
     let granted = (vouched.granted.iter().flat_map(|grant| &grant.reach)).any(reaches);
     if vouched.everywhere || reaches(&vouched.space) || granted {

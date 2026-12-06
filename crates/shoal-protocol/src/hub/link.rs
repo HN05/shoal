@@ -515,6 +515,12 @@ pub enum Call {
     /// pool no more, which drops the pool's receipt of its sends. Answered
     /// with [`Reply::Delivered`].
     Sent { space: SpaceId },
+    /// The calling machine's report of the CI jobs a repository's forge
+    /// lists as waiting, which the pool merges: it adds the jobs it lacks,
+    /// takes over those the machine queued itself, and removes those the
+    /// report leaves out. Answered with [`Reply::JobsMerged`] and the
+    /// spaces of the machine's own jobs it drops.
+    ReportJobs { report: Box<super::pool::JobReport> },
     /// The tasks granted to the calling machine that it has yet to
     /// confirm. Answered with [`Reply::Pool`].
     Grants,
@@ -703,6 +709,7 @@ impl Call {
             | Self::Place { .. }
             | Self::RankJob { .. }
             | Self::Claimable
+            | Self::ReportJobs { .. }
             | Self::Grants
             | Self::PoolEntries
             | Self::App { .. }
@@ -755,6 +762,9 @@ pub enum Reply {
     Claimable(Vec<super::pool::Claimable>),
     TaskClaimed(Option<Box<super::pool::PooledTask>>),
     Pool(Vec<super::pool::PoolEntry>),
+    /// The spaces of the jobs a machine queued itself that it drops, as
+    /// the pool took them over or holds them in other spaces.
+    JobsMerged(Vec<SpaceId>),
     Settled(bool),
     Kept(Option<Box<super::packages::KeptPackage>>),
     PackagesLacking(Vec<SpaceId>),

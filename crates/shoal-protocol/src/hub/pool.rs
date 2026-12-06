@@ -158,6 +158,52 @@ pub enum PooledWork {
     CiJob { job: Box<QueuedJob> },
 }
 
+/// A forge's CI job as the pool keys it: the origin of its repository, by
+/// the key machines match repositories by, and the forge's handle of the
+/// job, so every machine's report of it names one row.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+pub struct JobKey {
+    pub origin: String,
+    pub handle: String,
+}
+
+/// A machine's report of the CI jobs a repository's forge lists as waiting
+/// for its runner, as one poll read the list.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct JobReport {
+    /// The repository, by its origin, with the name its machine shows.
+    pub repository: RepositoryOrigin,
+    /// When the poll read the forge's list, by the reporting machine's
+    /// clock.
+    pub polled_at: UnixTime,
+    /// The labels the poll asked for, so the list holds every waiting job
+    /// whose labels are among them and no other.
+    pub labels: Vec<String>,
+    pub jobs: Vec<ReportedJob>,
+}
+
+/// A job the forge lists, with the space the reporting machine queued it
+/// in, if any.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ReportedJob {
+    pub job: QueuedJob,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local: Option<LocalJob>,
+}
+
+/// A job a machine queued itself while it could not ask the hub.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct LocalJob {
+    pub space: SpaceId,
+    pub number: SpaceNumber,
+    /// Whether its admission let it start there, which keeps it on that
+    /// machine; the pool takes over one that waits.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub admitted: bool,
+}
+
 /// A pooled task as the hub lists it, with the grant it is under, if any.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PoolEntry {

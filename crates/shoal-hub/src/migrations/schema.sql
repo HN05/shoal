@@ -277,6 +277,21 @@ CREATE TABLE hub_repository_numbers (
     CHECK((origin IS NULL) = (member_id IS NOT NULL AND repository_id IS NOT NULL))
 );
 
+CREATE TABLE hub_pool_jobs (
+    space_id TEXT PRIMARY KEY REFERENCES hub_pool(space_id) ON DELETE CASCADE,
+    origin TEXT NOT NULL,
+    handle TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    UNIQUE(origin, handle)
+);
+
+CREATE TABLE hub_pool_gone_jobs (
+    origin TEXT NOT NULL,
+    handle TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(origin, handle)
+);
+
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);
 
 CREATE INDEX hub_alert_numbers_member ON hub_alert_numbers(member_id, spare);

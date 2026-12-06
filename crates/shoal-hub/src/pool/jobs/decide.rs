@@ -1,0 +1,104 @@
+//! The hub's decisions over the CI jobs in its pool: how a machine's report
+//! of a forge's waiting jobs changes what the pool keeps, and how long it
+//! remembers a job it removed. Pure functions over what the report's
+//! transaction read.
+use std::{collections::HashSet, time::Duration};
+
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::hub::pool::JobReport;
+
+use crate::time::UnixTime;
+
+/// How long the pool remembers a job it removed, so a report polled before
+/// the removal cannot add it back. A machine reports within a poll's time,
+/// so this outlasts any report under way.
+pub(crate) const REMEMBERED: Duration = Duration::from_secs(60 * 60);
+
+/// A job the pool keeps of the report's repository.
+#[derive(Debug, Clone)]
+pub(crate) struct Kept {
+    pub(crate) space: SpaceId,
+    pub(crate) handle: String,
+    /// The labels it runs on.
+    pub(crate) labels: Vec<String>,
+    /// The poll time of the latest report that listed it.
+    pub(crate) last_seen: UnixTime,
+    /// The machine it is granted to, if any.
+    pub(crate) claimer: Option<MemberId>,
+}
+
+/// What a report changes in the pool.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Merge {
+    /// The handles of the jobs it lists that the pool neither keeps nor
+    /// removed lately, which it adds.
+    pub(crate) added: Vec<String>,
+    /// The kept jobs it lists, which it saw at its poll.
+    pub(crate) seen: Vec<SpaceId>,
+    /// The kept jobs it would list but leaves out, though it polled after a
+    /// report last listed them: another runner took each, or its run was
+    /// cancelled.
+    pub(crate) removed: Vec<SpaceId>,
+    /// The spaces of the jobs the reporting machine queued itself that it
+    /// drops: the pool takes each over, in that space if it lacked the job,
+    /// or holds it in another. One that machine admitted stays its own, and
+    /// so does one the pool grants it in that space, as its claim.
+    pub(crate) dropped: Vec<SpaceId>,
+}
+
+/// What `sender`'s `report` changes in the pool, which keeps `kept` of its
+/// repository and removed the jobs of `gone`'s handles lately. A report
+/// polled before a job's last sighting is older news than that sighting,
+/// so it removes nothing it leaves out. A report whose poll asked for other
+/// labels than a job's could not list it, so it removes it neither.
+pub(crate) fn merge(
+    (sender, report): (&MemberId, &JobReport),
+    kept: &[Kept],
+    gone: &HashSet<String>,
+) -> Merge {
+    let listed: HashSet<&str> = (report.jobs.iter())
+        .map(|reported| reported.job.job.handle.as_str())
+        .collect();
+    let mut merge = Merge::default();
+    for job in kept {
+        if listed.contains(job.handle.as_str()) {
+            if report.polled_at > job.last_seen {
+                merge.seen.push(job.space.clone());
+            }
+        } else if report.polled_at > job.last_seen && lists(&report.labels, &job.labels) {
+            merge.removed.push(job.space.clone());
+        }
+    }
+    let kept_handles: HashSet<&str> = kept.iter().map(|job| job.handle.as_str()).collect();
+    merge.added = (listed.into_iter())
+        .filter(|handle| !kept_handles.contains(handle) && !gone.contains(*handle))
+        .map(str::to_owned)
+        .collect();
+    merge.added.sort();
+    merge.dropped = (report.jobs.iter())
+        .filter_map(|reported| reported.local.as_ref())
+        .filter(|local| !local.admitted)
+        .filter(|local| {
+            !(kept.iter())
+                .any(|job| job.space == local.space && job.claimer.as_ref() == Some(sender))
+        })
+        .map(|local| local.space.clone())
+        .collect();
+    merge
+}
+
+/// Whether a poll that asked for `polled` lists a waiting job that runs on
+/// `labels`: the forge gives a runner the jobs whose labels it has, all of
+/// them.
+pub(crate) fn lists(polled: &[String], labels: &[String]) -> bool {
+    labels.iter().all(|label| polled.contains(label))
+}
+
+/// Whether the pool still remembers a job it removed at `removed_at`, at
+/// `now`.
+pub(crate) fn remembered(removed_at: UnixTime, now: UnixTime) -> bool {
+    now.duration_since(removed_at) < REMEMBERED
+}
+
+#[cfg(test)]
+mod tests;
