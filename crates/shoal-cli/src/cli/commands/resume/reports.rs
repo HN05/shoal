@@ -166,8 +166,10 @@ pub(super) fn commands_only<C: Prints<StoppedCommands>>(
     ctx.show(report.clone(), |_| {})
 }
 
+/// The `cause` of the earlier stop reads as past, so a failure that follows
+/// cannot be taken for it.
 pub(super) fn restoring(agent: impl Display, cause: impl Display) {
-    eprintln!("shoal: restoring {agent}, stopped: {cause}");
+    eprintln!("shoal: restoring {agent} (its earlier stop: {cause})");
 }
 
 pub(super) fn continuing(agent: impl Display) {

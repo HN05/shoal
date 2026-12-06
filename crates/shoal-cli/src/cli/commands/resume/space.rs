@@ -70,7 +70,9 @@ async fn restore_claimed<C: Prints<Started>>(
     let claimed = std::iter::once(agent.execution.clone())
         .chain(commands.iter().map(|command| command.id.clone()))
         .collect();
-    let restored = restore(ctx, &space, agent, commands).await;
+    let name = agent.agent.clone();
+    let restored = (restore(ctx, &space, agent, commands).await)
+        .with_context(|| format!("the restore of {name} failed"));
     if restored.is_err() {
         let released = crate::client::saved::release(selector, claimed).send(&ctx.paths);
         if let Err(error) = released.await {
