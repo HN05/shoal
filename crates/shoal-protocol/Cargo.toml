@@ -38,7 +38,7 @@ base64.workspace = true
 hex.workspace = true
 imara-diff = { version = "0.2", default-features = false }
 jsonschema.workspace = true
-fancy-regex = "0.20"
+fancy-regex = "0.21"
 proptest = { workspace = true, optional = true }
 pulldown-cmark = { version = "0.13", default-features = false }
 rmp-serde.workspace = true
