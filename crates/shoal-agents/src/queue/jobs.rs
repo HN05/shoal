@@ -142,6 +142,21 @@ pub fn space_of(db: &Connection, id: &QueueEntryId) -> Result<Option<SpaceId>> {
     Ok(space.flatten())
 }
 
+/// The job entry that names the space `space`, with its state, if one
+/// does.
+pub fn entry_of_space(
+    db: &Connection,
+    space: &SpaceId,
+) -> Result<Option<(QueueEntryId, QueueState)>> {
+    Ok(db
+        .query_row(
+            "SELECT id,state FROM agent_queue WHERE space_id=?1 AND kind=?2",
+            params![space, QueueKind::Job],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?)
+}
+
 /// The spaces the job entries name, waiting or admitted.
 pub fn spaces(db: &Connection) -> Result<HashSet<SpaceId>> {
     Ok(db

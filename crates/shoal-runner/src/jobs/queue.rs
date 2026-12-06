@@ -59,6 +59,20 @@ pub(super) fn pass_over(
     remove_job_spaces(records, tx, space)
 }
 
+/// Whether the runner passed `repository`'s job `handle` over, leaving it
+/// to other runners while the forge lists it.
+pub(super) fn passed_over(
+    db: &rusqlite::Connection,
+    repository: &RepositoryId,
+    handle: &str,
+) -> Result<bool> {
+    shoal_store::exists(
+        db,
+        "SELECT 1 FROM ci_passed_jobs WHERE repository_id=?1 AND handle=?2",
+        params![repository, handle],
+    )
+}
+
 /// Remove the spaces of jobs that left the queue unclaimed. A claim keeps
 /// the space it took for its job's workspace.
 pub(super) fn remove_job_spaces<'a>(

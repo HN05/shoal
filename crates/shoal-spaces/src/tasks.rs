@@ -163,6 +163,27 @@ pub fn record_job_space(
     Ok(id)
 }
 
+/// Record the space `id`, numbered `number`, for a CI job of `repository`
+/// this machine claimed from the hub's pool, which kept the space's ID and
+/// number while the job waited there, as [`record_job_space`] records a
+/// job's space.
+pub fn record_pooled_job_space(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    repository: &RepositoryId,
+    (id, name, number): (&SpaceId, &SpaceName, SpaceNumber),
+) -> Result<()> {
+    let removing = store::repository_removing(tx, repository)?;
+    decide::recording(removing)?;
+    record(
+        tx,
+        records,
+        repository,
+        SpaceTask::CiJob,
+        (id, name, number),
+    )
+}
+
 /// Remove the space of a CI job that left the queue unclaimed, which frees
 /// its number. A space that is gone, or that a claim took for the job's
 /// workspace, stays as it is.

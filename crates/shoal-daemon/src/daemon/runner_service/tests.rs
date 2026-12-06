@@ -2251,6 +2251,7 @@ pub(super) async fn runner_exits(manager: &Arc<Manager>, workspace: &SpaceId) {
         .unwrap();
 }
 
+mod pooled;
 mod single_use;
 mod superseded;
 mod taken;

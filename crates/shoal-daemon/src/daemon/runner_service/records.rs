@@ -7,7 +7,11 @@ use anyhow::Result;
 use rusqlite::Connection;
 use std::sync::Arc;
 
-use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{
+    queue_entry_ids::QueueEntryId,
+    repository_ids::RepositoryId,
+    space_ids::{SpaceId, SpaceNumber},
+};
 use shoal_protocol::space_names::SpaceName;
 use shoal_runner::daemon::{
     ExecutionRecords, QueueRecords, RecordedExecutions, SpaceRecords, UnlistedJobs, WaitingEntry,
@@ -43,6 +47,15 @@ impl SpaceRecords for RunnerRecords {
         name: &SpaceName,
     ) -> Result<SpaceId> {
         shoal_spaces::tasks::record_job_space(db, &*self.0, repository, name)
+    }
+
+    fn record_pooled_job_space(
+        &self,
+        db: &Write<'_>,
+        repository: &RepositoryId,
+        space: (&SpaceId, &SpaceName, SpaceNumber),
+    ) -> Result<()> {
+        shoal_spaces::tasks::record_pooled_job_space(db, &*self.0, repository, space)
     }
 
     fn remove_job_space(&self, db: &Write<'_>, id: &SpaceId) -> Result<()> {
@@ -125,6 +138,14 @@ impl QueueRecords for RunnerRecords {
 
     fn job_space(&self, db: &Connection, id: &QueueEntryId) -> Result<Option<SpaceId>> {
         jobs::space_of(db, id)
+    }
+
+    fn job_entry_of_space(
+        &self,
+        db: &Connection,
+        space: &SpaceId,
+    ) -> Result<Option<(QueueEntryId, QueueState)>> {
+        jobs::entry_of_space(db, space)
     }
 }
 

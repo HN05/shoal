@@ -28,6 +28,7 @@ mod load;
 mod memory;
 mod overrun;
 mod passes;
+mod pooled;
 mod queue;
 pub(crate) mod registration;
 pub(crate) mod reruns;
@@ -42,6 +43,7 @@ pub use deferrals::{Deferrals, STEP};
 pub use load::JobLoad;
 pub use overrun::GRACE;
 pub use passes::run;
+pub use pooled::ClaimedHere;
 pub use registration::Registration;
 pub use waiting::queue_job;
 

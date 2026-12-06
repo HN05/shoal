@@ -1,0 +1,144 @@
+//! The CI jobs this machine claims from the hub's pool: the runner queues
+//! each in the space the pool kept for it, says where it stands, and takes
+//! it out again when the machine gives it back, as
+//! `docs/design/runner.md#the-hub-pools-the-jobs` says.
+use anyhow::{Context as _, Result};
+use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_protocol::{
+    hub::pool::PooledTask,
+    model::{QueuedJob, Repository},
+    state::QueueState,
+};
+
+use super::host_labels;
+use crate::{Runner, daemon::Daemon};
+
+/// Where a job this machine claimed from the pool stands here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClaimedHere {
+    /// Its entry waits in the queue.
+    Waiting,
+    /// Admission let it start, so it stays this machine's.
+    Started,
+    /// Neither its entry nor its claim is here.
+    Gone,
+}
+
+impl Runner {
+    /// Whether this machine's runner takes `job` of the repository of
+    /// `origin`: it registers the repository, runs its jobs, has every
+    /// label of the job and did not pass the job over.
+    pub async fn takes_pooled_job(
+        &self,
+        daemon: &dyn Daemon,
+        origin: &str,
+        job: &QueuedJob,
+    ) -> Result<bool> {
+        let Some(repository) = repository_of(daemon, origin).await? else {
+            return Ok(false);
+        };
+        let settings = daemon
+            .settings()
+            .repository_settings_from(&self.config(), &repository.id)
+            .await?;
+        if !settings.runner.enabled || self.runner_registration(&repository.id).await?.is_none() {
+            return Ok(false);
+        }
+        let labels = host_labels(&settings.runner.labels);
+        if !(job.job.labels.iter()).all(|label| labels.contains(label)) {
+            return Ok(false);
+        }
+        let (id, handle) = (repository.id, job.job.handle.clone());
+        let passed = (self.store)
+            .read(move |db| super::queue::passed_over(db, &id, &handle))
+            .await?;
+        Ok(!passed)
+    }
+
+    /// Queue the job of `task`, which this machine claimed from the pool,
+    /// in the task's space under its number, linked to the spaces here its
+    /// run is for, unless an earlier run here queued it. Returns its entry.
+    pub async fn queue_claimed_job(
+        &self,
+        daemon: &dyn Daemon,
+        task: &PooledTask,
+    ) -> Result<QueueEntryId> {
+        let mut job = task.job().context("the pooled task is a CI job")?.clone();
+        let origin = (task.request.origin.as_deref())
+            .context("a pooled job names its repository's origin")?;
+        let repository = (repository_of(daemon, origin).await?)
+            .context("this machine registers no repository of the job's origin")?;
+        let present = daemon.spaces().present_spaces().await?;
+        self.relink_job(&present, &repository.id, &mut job).await;
+        let records = self.records.clone();
+        let (id, space, number) = (repository.id, task.space.clone(), task.number);
+        let name = task.name.clone();
+        let entry = self
+            .store
+            .write(move |tx| {
+                if let Some((entry, _)) = records.queue().job_entry_of_space(tx, &space)? {
+                    return Ok(entry);
+                }
+                let spaces = records.spaces();
+                spaces.record_pooled_job_space(tx, &id, (&space, &name, number))?;
+                records.queue().queue_job(tx, &id, &job, &space)?;
+                let queued = records.queue().job_entry_of_space(tx, &space)?;
+                Ok(queued.context("the job's entry names its space")?.0)
+            })
+            .await?;
+        daemon.queue().wake_admission();
+        Ok(entry)
+    }
+
+    /// Where the job this machine claimed in `space` stands here.
+    pub async fn claimed_job(&self, space: &SpaceId) -> Result<ClaimedHere> {
+        let (records, space) = (self.records.clone(), space.clone());
+        self.store
+            .read(move |db| {
+                match records.queue().job_entry_of_space(db, &space)? {
+                    Some((_, QueueState::Queued)) => return Ok(ClaimedHere::Waiting),
+                    Some(_) => return Ok(ClaimedHere::Started),
+                    None => {}
+                }
+                let claims = super::claimed::claims(db)?;
+                let claimed = claims.iter().any(|claim| claim.workspace_id == space);
+                Ok(match claimed {
+                    true => ClaimedHere::Started,
+                    false => ClaimedHere::Gone,
+                })
+            })
+            .await
+    }
+
+    /// Take the job of `space`, which waits in the queue here, out of it
+    /// with its space, as this machine gives it back to the pool. Returns
+    /// whether it still waited: one admission took meanwhile stays.
+    pub async fn drop_claimed_job(&self, space: &SpaceId) -> Result<bool> {
+        let (records, space) = (self.records.clone(), space.clone());
+        self.store
+            .write(move |tx| {
+                let Some((entry, QueueState::Queued)) =
+                    records.queue().job_entry_of_space(tx, &space)?
+                else {
+                    return Ok(false);
+                };
+                let deleted = records.queue().delete_waiting_entry(tx, &entry)?;
+                if deleted {
+                    super::queue::remove_job_spaces(&*records, tx, [&space])?;
+                }
+                Ok(deleted)
+            })
+            .await
+    }
+}
+
+/// The repository of `origin` this machine registers, if any.
+pub(super) async fn repository_of(daemon: &dyn Daemon, origin: &str) -> Result<Option<Repository>> {
+    for repository in daemon.repositories().repositories().await? {
+        let identity = shoal_core::repository::identity(&repository.source).await?;
+        if identity.as_deref() == Some(origin) {
+            return Ok(Some(repository));
+        }
+    }
+    Ok(None)
+}

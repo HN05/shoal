@@ -16,8 +16,10 @@ use shoal_daemon_base::notifications::Coordinators;
 use shoal_forge::ci::runner::JobCommand;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{
-    execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
-    space_ids::SpaceId,
+    execution_ids::ExecutionId,
+    queue_entry_ids::QueueEntryId,
+    repository_ids::RepositoryId,
+    space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_interface_derive::interface;
 use shoal_protocol::{
@@ -28,6 +30,7 @@ use shoal_protocol::{
     model::{QueueEntry, QueuedJob, Repository, Space, Workspace, WorkspaceUsage},
     protocol::ItemContext,
     space_names::{SpaceName, SpaceSelector},
+    state::QueueState,
 };
 use shoal_refs::CommitId;
 
@@ -375,6 +378,15 @@ pub trait SpaceRecords: Send + Sync {
         name: &SpaceName,
     ) -> Result<SpaceId>;
 
+    /// Record the space `id`, numbered `number`, for a job of `repository`
+    /// this machine claimed from the hub's pool, which kept them.
+    fn record_pooled_job_space(
+        &self,
+        db: &Write<'_>,
+        repository: &RepositoryId,
+        space: (&SpaceId, &SpaceName, SpaceNumber),
+    ) -> Result<()>;
+
     /// Remove the space `id` of a job that left the queue unclaimed, which
     /// frees its number. One that is gone, or that a claim took for the
     /// job's workspace, stays as it is.
@@ -440,6 +452,14 @@ pub trait QueueRecords: Send + Sync {
 
     /// The space the job entry `id` names, while it is queued or admitted.
     fn job_space(&self, db: &Connection, id: &QueueEntryId) -> Result<Option<SpaceId>>;
+
+    /// The job entry that names the space `space`, with its state, if one
+    /// does.
+    fn job_entry_of_space(
+        &self,
+        db: &Connection,
+        space: &SpaceId,
+    ) -> Result<Option<(QueueEntryId, QueueState)>>;
 }
 
 /// The executions' records.

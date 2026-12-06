@@ -1,0 +1,123 @@
+//! The CI jobs this machine claims from the hub's pool, as its runner
+//! queues them in the pool's space and gives them back.
+use shoal_protocol::{
+    hub::pool::{PooledTask, PooledWork},
+    model::QueuedJob,
+    time::UnixTime,
+};
+use shoal_runner::jobs::ClaimedHere;
+use shoal_schedule::placement::snapshot::{Lifetime, Request};
+
+use super::*;
+
+/// The job `handle` of run 1, which runs on `labels`.
+fn queued(handle: &str, labels: &[&str]) -> QueuedJob {
+    serde_json::from_value(json!({
+        "job": {"handle": handle, "id": 4, "run": 1, "name": "rust", "labels": labels},
+        "run": {"url": "https://forge.example/team/repo/actions/runs/1", "workflow": "ci.yml", "commit": "abc", "trigger": "other"},
+    }))
+    .unwrap()
+}
+
+/// The origin other machines know the fixture's repository by.
+async fn origin(fixture: &Fixture) -> String {
+    let repositories = &fixture.manager.repositories;
+    let source = repositories
+        .repository(&fixture.repository)
+        .await
+        .unwrap()
+        .source;
+    shoal_core::repository::identity(&source)
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+/// The pooled task of `job` in the space `space` numbered `number`.
+async fn pooled(fixture: &Fixture, job: QueuedJob, (space, number): (&str, u32)) -> PooledTask {
+    PooledTask {
+        space: space.into(),
+        number: number.into(),
+        name: "rust".parse().unwrap(),
+        parent: Some(SpaceId::system()),
+        repository: None,
+        issues: Vec::new(),
+        request: Request {
+            origin: Some(origin(fixture).await),
+            base: None,
+            agent: None,
+            lifetime: Lifetime::Disposable,
+            caller: String::new().into(),
+            parent: None,
+            skipped: Vec::new(),
+            origin_elsewhere: false,
+        },
+        priority: None,
+        queued_at: UnixTime::now(),
+        work: PooledWork::CiJob { job: Box::new(job) },
+    }
+}
+
+#[tokio::test]
+async fn a_claimed_job_queues_under_the_pools_space_and_number() {
+    let fixture = fixture(Vec::new(), "").await;
+    let manager = &fixture.manager;
+    let task = pooled(&fixture, queued("h1", &["shoal"]), ("pooled-job", 42)).await;
+
+    let entry = manager
+        .runner
+        .queue_claimed_job(&**manager, &task)
+        .await
+        .unwrap();
+    let again = manager
+        .runner
+        .queue_claimed_job(&**manager, &task)
+        .await
+        .unwrap();
+    assert_eq!(again, entry, "a claim recorded again queues nothing more");
+    let entries = job_entries(manager).await;
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!(entries[0].space_id, Some(task.space.clone()));
+    let selector = SpaceSelector::id(&task.space);
+    let space = manager.spaces.space_with_task(&selector).await.unwrap();
+    assert_eq!(space.number, 42);
+    let claimed = manager.runner.claimed_job(&task.space).await.unwrap();
+    assert_eq!(claimed, ClaimedHere::Waiting);
+}
+
+#[tokio::test]
+async fn a_job_given_back_leaves_with_its_space() {
+    let fixture = fixture(Vec::new(), "").await;
+    let manager = &fixture.manager;
+    let task = pooled(&fixture, queued("h1", &["shoal"]), ("pooled-job", 42)).await;
+    manager
+        .runner
+        .queue_claimed_job(&**manager, &task)
+        .await
+        .unwrap();
+
+    assert!(manager.runner.drop_claimed_job(&task.space).await.unwrap());
+    assert!(job_entries(manager).await.is_empty());
+    let claimed = manager.runner.claimed_job(&task.space).await.unwrap();
+    assert_eq!(claimed, ClaimedHere::Gone);
+    let selector = SpaceSelector::id(&task.space);
+    assert!(manager.spaces.space_with_task(&selector).await.is_err());
+}
+
+#[tokio::test]
+async fn the_runner_takes_only_a_job_whose_labels_it_has() {
+    let fixture = fixture(Vec::new(), "").await;
+    let manager = &fixture.manager;
+    let origin = origin(&fixture).await;
+    let runner = &manager.runner;
+    let takes = |job: QueuedJob, origin: String| async move {
+        runner
+            .takes_pooled_job(&**manager, &origin, &job)
+            .await
+            .unwrap()
+    };
+    assert!(takes(queued("h1", &["shoal"]), origin.clone()).await);
+    assert!(!takes(queued("h2", &["gpu"]), origin).await);
+    let elsewhere = takes(queued("h3", &["shoal"]), "elsewhere".into()).await;
+    assert!(!elsewhere, "a repository this machine lacks");
+}

@@ -6,7 +6,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::model::QueuedJob;
+use shoal_protocol::{model::QueuedJob, state::QueueState};
 use shoal_store::Write;
 
 use super::Recorded;
@@ -73,5 +73,13 @@ impl QueueRecords for Recorded {
 
     fn job_space(&self, db: &Connection, id: &QueueEntryId) -> Result<Option<SpaceId>> {
         Absent.job_space(db, id)
+    }
+
+    fn job_entry_of_space(
+        &self,
+        db: &Connection,
+        space: &SpaceId,
+    ) -> Result<Option<(QueueEntryId, QueueState)>> {
+        Absent.job_entry_of_space(db, space)
     }
 }
