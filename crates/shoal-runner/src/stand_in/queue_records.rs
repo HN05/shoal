@@ -25,12 +25,10 @@ impl QueueRecords for Recorded {
         Absent.waiting_jobs(db)
     }
 
-    fn waiting_job_entries(
-        &self,
-        db: &Connection,
-        repository: &RepositoryId,
-    ) -> Result<Vec<WaitingEntry>> {
-        Absent.waiting_job_entries(db, repository)
+    // The jobs a poll queued keep no entry here, so a later poll finds
+    // none waiting, admitted or to forget.
+    fn waiting_job_entries(&self, _: &Connection, _: &RepositoryId) -> Result<Vec<WaitingEntry>> {
+        Ok(Vec::new())
     }
 
     fn admitted_jobs(
@@ -40,12 +38,8 @@ impl QueueRecords for Recorded {
         Ok(self.admitted.lock().unwrap().clone())
     }
 
-    fn admitted_job_entries(
-        &self,
-        db: &Connection,
-        repository: &RepositoryId,
-    ) -> Result<Vec<WaitingEntry>> {
-        Absent.admitted_job_entries(db, repository)
+    fn admitted_job_entries(&self, _: &Connection, _: &RepositoryId) -> Result<Vec<WaitingEntry>> {
+        Ok(Vec::new())
     }
 
     fn remove_queue_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
@@ -62,11 +56,11 @@ impl QueueRecords for Recorded {
 
     fn forget_unlisted_job_entries(
         &self,
-        db: &Write<'_>,
-        repository: &RepositoryId,
-        listed: &HashSet<String>,
+        _: &Write<'_>,
+        _: &RepositoryId,
+        _: &HashSet<String>,
     ) -> Result<UnlistedJobs> {
-        Absent.forget_unlisted_job_entries(db, repository, listed)
+        Ok(UnlistedJobs::default())
     }
 
     fn queue_job(

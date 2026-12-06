@@ -60,9 +60,7 @@ pub(crate) fn merge(
     kept: &[Kept],
     gone: &HashSet<String>,
 ) -> Merge {
-    let listed: HashSet<&str> = (report.jobs.iter())
-        .map(|reported| reported.job.job.handle.as_str())
-        .collect();
+    let listed: HashSet<&str> = report.listed.iter().map(String::as_str).collect();
     let mut merge = Merge::default();
     for job in kept {
         if listed.contains(job.handle.as_str()) {
@@ -74,7 +72,8 @@ pub(crate) fn merge(
         }
     }
     let kept_handles: HashSet<&str> = kept.iter().map(|job| job.handle.as_str()).collect();
-    merge.added = (listed.into_iter())
+    merge.added = (report.jobs.iter())
+        .map(|reported| reported.job.job.handle.as_str())
         .filter(|handle| !kept_handles.contains(handle) && !gone.contains(*handle))
         .map(str::to_owned)
         .collect();

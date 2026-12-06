@@ -35,6 +35,7 @@ fn report(polled_at: i64, polled: &[&str], handles: &[&str]) -> JobReport {
         },
         polled_at: at(polled_at),
         labels: labels(polled),
+        listed: handles.iter().map(|handle| (*handle).to_owned()).collect(),
         jobs,
     }
 }
@@ -86,6 +87,15 @@ fn a_report_adds_the_jobs_the_pool_neither_keeps_nor_removed_lately() {
     );
     assert_eq!(merge.added, ["new"]);
     assert_eq!(merge.seen, spaces(&["kept"]));
+}
+
+#[test]
+fn a_report_sees_a_job_it_lists_but_knows_nothing_more_of() {
+    let mut report = report(10, &["shoal"], &[]);
+    report.listed = vec!["passed-over".to_owned()];
+    let merge = merge(&report, &[kept("passed-over", 5)], &HashSet::new());
+    assert_eq!(merge.seen, spaces(&["passed-over"]));
+    assert!(merge.removed.is_empty(), "{merge:?}");
 }
 
 #[test]

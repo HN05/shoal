@@ -117,8 +117,8 @@ impl Runner {
         Reported::Pooled
     }
 
-    /// The report of `poll`: each job it listed, with the space of each
-    /// this machine queued or claims.
+    /// The report of `poll`: every handle it listed, and each listed job this
+    /// machine knows, with the space of each it queued or claims.
     async fn job_report(&self, poll: &Poll<'_>, fresh: &[QueuedJob]) -> Result<JobReport> {
         let repository = poll.repository;
         let origin = shoal_core::repository::identity(&repository.source).await?;
@@ -130,8 +130,8 @@ impl Runner {
             let job = (here.map(|(job, _)| job.clone()))
                 .or_else(|| fresh.iter().find(|job| &job.job.handle == handle).cloned())
                 .or_else(|| self.jobs.reported.get(&repository.id, handle));
-            // A job passed over here has no entry: the pool keeps it as
-            // another machine reports it.
+            // A job passed over here may have nothing more here than its
+            // handle, which the report lists still.
             let Some(job) = job else {
                 continue;
             };
@@ -149,6 +149,7 @@ impl Runner {
             repository,
             polled_at: poll.polled_at,
             labels: poll.labels.to_vec(),
+            listed: poll.listed.iter().cloned().collect(),
             jobs,
         })
     }

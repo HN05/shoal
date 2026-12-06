@@ -45,6 +45,9 @@ fn report(polled_at: i64, jobs: Vec<ReportedJob>) -> JobReport {
         },
         polled_at: at(polled_at),
         labels: vec!["shoal".into()],
+        listed: (jobs.iter())
+            .map(|reported| reported.job.job.handle.clone())
+            .collect(),
         jobs,
     }
 }

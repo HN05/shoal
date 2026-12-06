@@ -181,6 +181,10 @@ pub struct JobReport {
     /// The labels the poll asked for, so the list holds every waiting job
     /// whose labels are among them and no other.
     pub labels: Vec<String>,
+    /// The handle of every job the list holds, including those the machine
+    /// passed over and holds nothing more of.
+    pub listed: Vec<String>,
+    /// The jobs of `listed` the machine knows, with their runs.
     pub jobs: Vec<ReportedJob>,
 }
 

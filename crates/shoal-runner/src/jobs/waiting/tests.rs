@@ -73,3 +73,70 @@ async fn waiting_jobs_are_read_every_interval_while_none_could_start() {
     poll().await;
     assert_eq!(reads(), 1);
 }
+
+/// A fixture whose repository's runner is registered on a forge that lists
+/// the waiting job `h1` of run 1, a push to `main`, with that forge's
+/// server.
+async fn polling_fixture() -> (crate::stand_in::Fixture, shoal_forge::test_support::Server) {
+    use serde_json::json;
+    use shoal_forge::test_support::Server;
+
+    let fixture = crate::stand_in::Fixture::new("[runner]\nenabled = true\n").await;
+    let server = Server::start(|request| {
+        let line = request.line.as_str();
+        let body = if line.starts_with("GET /api/v1/repos/team/repo/actions/runners/jobs?") {
+            json!([{"handle": "h1", "id": 4, "run_id": 1, "name": "rust", "runs_on": ["shoal"], "status": "waiting"}])
+        } else if line == "GET /api/v1/repos/team/repo/actions/runs/1" {
+            json!({
+                "id": 1, "index_in_repo": 1, "event": "push", "commit_sha": "abc",
+                "workflow_id": "ci.yml", "event_payload": json!({"ref": "refs/heads/main"}).to_string(),
+            })
+        } else {
+            return (404, Vec::new(), b"{}".to_vec());
+        };
+        (200, Vec::new(), body.to_string().into_bytes())
+    });
+    let url = format!("http://{}/team/repo", server.host);
+    fixture.place_on_forge(&url);
+    fixture.configure(&format!(
+        "[machine.forges.\"{}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n",
+        server.host
+    ));
+    let repository = fixture.repository().clone();
+    let registration = crate::jobs::Registration {
+        forge_repository: url,
+        runner: None,
+    };
+    (fixture.runner.store)
+        .write(move |tx| crate::jobs::registration::records::keep(tx, &repository, &registration))
+        .await
+        .unwrap();
+    (fixture, server)
+}
+
+/// Set what the fixture's hub answers a report with: no drops, or the
+/// error `away` as when it does not answer.
+fn hub_answers(fixture: &crate::stand_in::Fixture, answers: bool) {
+    let answer = match answers {
+        true => Ok(Some(Vec::new())),
+        false => Err("away".to_owned()),
+    };
+    *fixture.recorded.pooled.lock().unwrap() = answer;
+}
+
+#[tokio::test]
+async fn a_poll_reports_the_handle_of_a_job_it_passed_over() {
+    let (fixture, _server) = polling_fixture().await;
+    let (records, repository) = (fixture.runner.records.clone(), fixture.repository().clone());
+    (fixture.runner.store)
+        .write(move |tx| super::super::queue::pass_over(&*records, tx, (&repository, "h1"), None))
+        .await
+        .unwrap();
+    hub_answers(&fixture, true);
+
+    let daemon = fixture.daemon();
+    fixture.runner.refresh_waiting_jobs(&*daemon).await.unwrap();
+    let reports = fixture.recorded.reports.lock().unwrap();
+    assert_eq!(reports[0].listed, ["h1"]);
+    assert!(reports[0].jobs.is_empty(), "{:?}", reports[0].jobs);
+}
