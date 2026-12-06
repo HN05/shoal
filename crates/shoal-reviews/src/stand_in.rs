@@ -851,8 +851,7 @@ impl Requests for StandInRequests {
     }
 
     fn deciding(&self, _db: &Connection) -> Result<Vec<ApprovalRequest>> {
-        let deciding = self.pending_at(GateStep::Deciding).into_iter();
-        Ok(deciding.filter(ApprovalRequest::gate_decides).collect())
+        Ok(self.pending_at(GateStep::Deciding))
     }
 
     fn stranded(&self, _db: &Connection) -> Result<Vec<ApprovalRequest>> {

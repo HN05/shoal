@@ -46,10 +46,6 @@ impl Gate for Manager {
     fn ensure_gate_hears<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.reviews.ensure_gate_hears(self, request))
     }
-
-    fn resume(&self, request: &ApprovalRequest) {
-        self.reviews.resume_gate(request);
-    }
 }
 
 impl Reviews for Manager {
