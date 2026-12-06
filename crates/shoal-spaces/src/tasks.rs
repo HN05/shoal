@@ -37,7 +37,14 @@ impl Spaces {
                 let removing = store::repository_removing(tx, &repository)?;
                 decide::recording(removing)?;
                 let name = SpaceName::derive(task.label(), task.label());
-                let id = record(tx, &*records, &repository, task, &name)?;
+                let id = SpaceId::generate();
+                record(
+                    tx,
+                    &*records,
+                    &repository,
+                    task,
+                    (&id, &name, SpaceNumber::default()),
+                )?;
                 let token = crate::scope::tokens::issue(tx, &id)?;
                 Ok((id, token))
             })
@@ -145,7 +152,15 @@ pub fn record_job_space(
 ) -> Result<SpaceId> {
     let removing = store::repository_removing(tx, repository)?;
     decide::recording(removing)?;
-    record(tx, records, repository, SpaceTask::CiJob, name)
+    let id = SpaceId::generate();
+    record(
+        tx,
+        records,
+        repository,
+        SpaceTask::CiJob,
+        (&id, name, SpaceNumber::default()),
+    )?;
+    Ok(id)
 }
 
 /// Remove the space of a CI job that left the queue unclaimed, which frees
@@ -179,28 +194,28 @@ pub(crate) fn return_to_task(tx: &Write<'_>, id: &SpaceId, task: SpaceTask) -> R
     Ok(())
 }
 
-/// Record a space for `task` in `repository`, named `name`, numbered as any
-/// space is, below the system space as the machine's own work.
+/// Record the space `id` for `task` in `repository`, named `name`, under
+/// `number`, or numbered as any space is for 0, below the system space as
+/// the machine's own work.
 fn record(
     tx: &Write<'_>,
     records: &dyn Records,
     repository: &RepositoryId,
     task: SpaceTask,
-    name: &SpaceName,
-) -> Result<SpaceId> {
-    let id = SpaceId::generate();
+    (id, name, number): (&SpaceId, &SpaceName, SpaceNumber),
+) -> Result<()> {
     // Recorded first, so the space's creation names it.
     let parent = crate::machine_work::MachineWork::from(task).parent();
     let parent = crate::tree::Parent::by_id(parent);
-    crate::tree::set_parent(tx, &id, Some(&parent))?;
+    crate::tree::set_parent(tx, id, Some(&parent))?;
     records::record(
         tx,
         records,
         &records::NewSpace {
-            id: &id,
+            id,
             repository_id: Some(repository),
             name,
-            number: SpaceNumber::default(),
+            number,
             mode: None,
             narrowing: &Default::default(),
             created_at: crate::time::UnixTime::now(),
@@ -209,8 +224,7 @@ fn record(
             hidden: true,
         },
     )?;
-    set_task(tx, &id, task)?;
-    Ok(id)
+    set_task(tx, id, task)
 }
 
 fn set_task(tx: &Write<'_>, id: &SpaceId, task: SpaceTask) -> Result<()> {
