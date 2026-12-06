@@ -101,6 +101,13 @@ impl Agents for Unsaved {
         Box::pin(async { Ok(Default::default()) })
     }
 
+    fn restores_underway<'a>(
+        &'a self,
+        _: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<HashSet<ExecutionId>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
     fn asleep_hold<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<HeldBy>>> {
         Agents::asleep_hold(&Absent, id)
     }

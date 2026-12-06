@@ -127,6 +127,12 @@
       },
       {
         "reason": {
+          "reason": "awaits_resume"
+        },
+        "space": "laptop"
+      },
+      {
+        "reason": {
           "reason": "running_commands"
         },
         "space": "Plan"

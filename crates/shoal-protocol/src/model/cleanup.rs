@@ -42,7 +42,11 @@ pub enum CleanupReason {
         integrated: bool,
     },
     Issue,
+    /// The agent queue restores a stopped agent of the space.
     Recovering,
+    /// A stopped agent or command of the space waits for `shoal resume`,
+    /// since nothing restores it on its own.
+    AwaitsResume,
     RunningCommands,
     Permits,
     Simulators,
@@ -92,6 +96,7 @@ impl std::fmt::Display for CleanupReason {
             Self::Completed { integrated: true } => f.write_str("Done; integrated elsewhere"),
             Self::Issue => f.write_str("Linked issue"),
             Self::Recovering => f.write_str("Execution recovery pending"),
+            Self::AwaitsResume => f.write_str("Stopped work waits for shoal resume"),
             Self::RunningCommands => f.write_str("Tracked commands running"),
             Self::Permits => f.write_str("Resource permits held"),
             Self::Simulators => f.write_str("Simulator leases held"),

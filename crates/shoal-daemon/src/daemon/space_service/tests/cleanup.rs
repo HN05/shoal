@@ -1267,7 +1267,7 @@ async fn a_chat_shoal_saved_or_with_assignment_state_is_kept_from_idle_cleanup()
             .unwrap()
             .unwrap_err()
     };
-    assert_eq!(idle().await, CleanupReason::Recovering);
+    assert_eq!(idle().await, CleanupReason::AwaitsResume);
     // Once its agent exited instead, its completion still keeps it from
     // idle cleanup, which merged cleanup disregards, but not the workspace
     // below it.

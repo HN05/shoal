@@ -9784,7 +9784,7 @@
     "attached_files": 11,
     "cleanup_error": "cleanup_error 8",
     "cleanup_reason": {
-      "reason": "converting"
+      "reason": "awaits_resume"
     },
     "completion": null,
     "diff": null,

@@ -270,6 +270,18 @@
         {
           "properties": {
             "reason": {
+              "const": "awaits_resume",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
               "const": "running_commands",
               "type": "string"
             }

@@ -1020,6 +1020,7 @@ fn status_names_each_cleanup_reason() {
         CleanupReason::QueuedAgent,
         CleanupReason::AgentRunning,
         CleanupReason::Recovering,
+        CleanupReason::AwaitsResume,
         CleanupReason::AncestorCompleted {
             workspace: "parent".into(),
         },
@@ -1064,6 +1065,7 @@ fn status_names_each_cleanup_reason() {
             "Queued agent",
             "Agent running",
             "Execution recovery pending",
+            "Stopped work waits for shoal resume",
             "parent done; completion cleanup pending",
             "Waiting for watched PRs to merge",
             "Done; completion cleanup pending",

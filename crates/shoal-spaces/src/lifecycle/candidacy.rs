@@ -123,8 +123,7 @@ impl Spaces {
         Ok(match check {
             LiveCheck::AgentRuns => (self.agent_runs(&space.id, cancelled).await?)
                 .then_some(CleanupReason::AgentRunning),
-            LiveCheck::AgentSaved => (self.agent_saved(daemon, space, cancelled).await?)
-                .then_some(CleanupReason::Recovering),
+            LiveCheck::AgentSaved => self.agent_saved(daemon, space, cancelled).await?,
             LiveCheck::AncestorCompleted => {
                 (self.completed_ancestor(&space.id).await?).map(|ancestor| {
                     CleanupReason::AncestorCompleted {
@@ -162,7 +161,7 @@ impl Spaces {
             return Ok(None);
         }
         if self.commands_saved(id).await? {
-            return Ok(Some(CleanupReason::Recovering));
+            return Ok(Some(CleanupReason::AwaitsResume));
         }
         if !state.agent.own() && self.coordinator_runs(daemon, id).await? {
             return Ok(Some(CleanupReason::ParentAgentRunning));

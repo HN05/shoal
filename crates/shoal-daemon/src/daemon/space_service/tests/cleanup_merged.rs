@@ -198,7 +198,7 @@ async fn saved_work_keeps_idle_and_unmerged_workspaces_only(saved: Saved) {
             .cleanup_candidacy(&*f.manager, &f.workspace.id)
             .await
             .unwrap(),
-        Err(CleanupReason::Recovering)
+        Err(CleanupReason::AwaitsResume)
     );
     assert!(f.kept_after(24).await, "unmerged saved work stays");
     f.squash_merge();
@@ -208,7 +208,7 @@ async fn saved_work_keeps_idle_and_unmerged_workspaces_only(saved: Saved) {
             .cleanup_candidacy(&*f.manager, &f.workspace.id)
             .await
             .unwrap(),
-        Err(CleanupReason::Recovering),
+        Err(CleanupReason::AwaitsResume),
         "idle cleanup still keeps saved work after merging"
     );
     let report = crate::daemon::cleanup::on_request(

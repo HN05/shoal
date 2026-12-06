@@ -472,6 +472,14 @@ pub trait Agents: Send + Sync {
         workspace_id: &'a SpaceId,
     ) -> BoxFuture<'a, Result<HashSet<ExecutionId>>>;
 
+    /// The executions of the space's stopped agents that come back without
+    /// the user: a restore of each waits in the agent queue or starts, or
+    /// its agent asked for one, which the queue records.
+    fn restores_underway<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<HashSet<ExecutionId>>>;
+
     /// What holds back the restore of the space's asleep agent, once what
     /// wakes it has come.
     fn asleep_hold<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<HeldBy>>>;

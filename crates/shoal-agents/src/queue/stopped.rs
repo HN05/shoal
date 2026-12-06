@@ -223,6 +223,20 @@ fn requested_restores(db: &Connection) -> Result<Vec<RequestedRestore>> {
     Ok(requested)
 }
 
+/// The executions of the stopped agents of the space `id` that requested a
+/// restore, which the agent queue's pass queues once each has ended: none
+/// where the space is not open, whose agents wait for `shoal resume`.
+fn requests_queued_in_time(db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionId>> {
+    if !open_spaces(db)?.iter().any(|space| space.id == *id) {
+        return Ok(Vec::new());
+    }
+    let requests = crate::saved_agents::rows::restore_requests(db, id)?;
+    Ok(requests
+        .into_iter()
+        .map(|(execution, _)| execution)
+        .collect())
+}
+
 /// Whether a stopped agent of an open space requested a restore that the
 /// agent queue's pass would queue now.
 pub(super) fn restore_requested(db: &Connection) -> Result<bool> {
@@ -610,6 +624,22 @@ impl Agents {
             Ok(((), follow_ups))
         }))
         .await
+    }
+
+    /// The executions of the stopped agents of the space `id` that come back
+    /// without the user: a restore of each waits in the queue or starts, or
+    /// its agent asked for one, which a later pass queues.
+    pub async fn restores_underway(&self, id: &SpaceId) -> Result<HashSet<ExecutionId>> {
+        let id = id.to_owned();
+        (self.store)
+            .read(move |db| {
+                let queued = (restores(db)?.into_iter())
+                    .filter(|queued| queued.space == id)
+                    .map(|queued| queued.execution);
+                let requested = requests_queued_in_time(db, &id)?;
+                Ok(queued.chain(requested).collect())
+            })
+            .await
     }
 
     /// Queue the restores that stopped agents request once their execution

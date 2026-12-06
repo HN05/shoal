@@ -918,3 +918,18 @@ async fn stop_all_selects_running_agents_and_pending_restores() {
     targets.sort();
     assert_eq!(targets, ["queued", "requested", "running"]);
 }
+
+#[tokio::test]
+async fn only_an_open_spaces_restore_request_is_underway() {
+    let fixture = Fixture::new().await;
+    let open = fixture.workspace("open").await;
+    signal_stop(&fixture, &open.id, "open-agent").await;
+    let done = fixture.workspace("done").await;
+    signal_stop(&fixture, &done.id, "done-agent").await;
+    fixture.done(&done.id).await;
+
+    let underway = fixture.agents.restores_underway(&open.id).await.unwrap();
+    assert_eq!(underway, HashSet::from([ExecutionId::from("open-agent")]));
+    let underway = fixture.agents.restores_underway(&done.id).await.unwrap();
+    assert_eq!(underway, HashSet::new());
+}

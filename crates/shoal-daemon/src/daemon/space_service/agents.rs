@@ -134,6 +134,13 @@ impl shoal_spaces::daemon::Agents for Manager {
         Box::pin(self.agents.idle_restores(self, workspace_id))
     }
 
+    fn restores_underway<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<HashSet<ExecutionId>>> {
+        Box::pin(self.agents.restores_underway(id))
+    }
+
     fn asleep_hold<'a>(
         &'a self,
         id: &'a SpaceId,

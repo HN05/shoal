@@ -15,6 +15,11 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::threads::CloseCause;
 use shoal_store::Write;
 use std::borrow::Cow;
+use std::collections::HashSet;
+
+use crate::execution::recovery::{Saved, pending_except};
+use crate::model::CleanupReason;
+use shoal_ids::execution_ids::ExecutionId;
 
 use super::{Removal, Underway};
 use crate::workspace::reservation::Reservation;
@@ -68,15 +73,16 @@ impl SpaceReservation<'_> {
 }
 
 impl Spaces {
-    /// Whether a stopped agent of the space waits to restore, leaving out
-    /// the restores of idle agents, which their wrappers wait to carry out,
-    /// and the `cancelled` ones a removal stopped.
+    /// What keeps the space for a stopped agent of its own that waits to
+    /// restore, as [`saved_reason`] says, leaving out the restores of idle
+    /// agents, which their wrappers wait to carry out, and the `cancelled`
+    /// ones a removal stopped.
     pub(super) async fn agent_saved(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         cancelled: &[IdleRestore],
-    ) -> Result<bool> {
+    ) -> Result<Option<CleanupReason>> {
         self.saved_agent(daemon, &space.id, cancelled).await
     }
 
@@ -107,18 +113,17 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
         cancelled: &[IdleRestore],
-    ) -> Result<bool> {
+    ) -> Result<Option<CleanupReason>> {
         let idle = daemon.agents().idle_restores(id).await?;
+        let underway = daemon.agents().restores_underway(id).await?;
         let saved = self.saved(id).await?;
-        Ok(crate::execution::recovery::pending_except(
-            &saved,
-            |execution| {
-                idle.contains(execution)
-                    || cancelled
-                        .iter()
-                        .any(|stopped| stopped.execution == *execution)
-            },
-        ))
+        let excepted = |execution: &ExecutionId| {
+            idle.contains(execution)
+                || cancelled
+                    .iter()
+                    .any(|stopped| stopped.execution == *execution)
+        };
+        Ok(saved_reason(&saved, excepted, &underway))
     }
 
     /// A workspace's agent's stops count among its recorded activity.
@@ -408,6 +413,27 @@ fn delete_record(
         assignees,
         issues,
         follow_ups,
+    })
+}
+
+/// What keeps a space for the stopped work `saved` keeps, but for the
+/// executions `excepted` selects: recovery while a restore of one is
+/// `underway`, else `shoal resume`, which alone brings the rest back; none
+/// when nothing else is saved.
+fn saved_reason(
+    saved: &Saved,
+    excepted: impl Fn(&ExecutionId) -> bool,
+    underway: &HashSet<ExecutionId>,
+) -> Option<CleanupReason> {
+    if !pending_except(saved, &excepted) {
+        return None;
+    }
+    let restores = pending_except(saved, |execution| {
+        excepted(execution) || !underway.contains(execution)
+    });
+    Some(match restores {
+        true => CleanupReason::Recovering,
+        false => CleanupReason::AwaitsResume,
     })
 }
 
