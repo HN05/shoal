@@ -6,6 +6,7 @@
 use anyhow::{Context as _, Result, anyhow};
 use shoal_ids::{
     member_ids::MemberId,
+    queue_entry_ids::QueueEntryId,
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_protocol::{
@@ -62,6 +63,29 @@ impl Hub {
             space: space.clone(),
         };
         super::delivered(self.through_hub(call).await?)
+    }
+
+    /// Claim the CI job of `space`, which waits in the hub's pool, for this
+    /// machine now, as `shoal queue start` asks, and queue it here,
+    /// returning its entry.
+    pub async fn claim_pooled_job(
+        &self,
+        daemon: &dyn Daemon,
+        space: &SpaceId,
+    ) -> Result<QueueEntryId> {
+        let _turn = self.pool_turn.lock().await;
+        let pooled = self.pool_entries(daemon).await?;
+        let entry = (pooled.iter())
+            .find(|entry| &entry.task.space == space)
+            .with_context(|| format!("space {space} no longer waits in the hub's pool"))?;
+        anyhow::ensure!(
+            entry.task.job().is_some(),
+            "space {space} waits in the hub's pool for a start, which a machine claims once its queue has room"
+        );
+        let task = (self.claim_task(daemon, space).await?)
+            .with_context(|| format!("another machine claimed space {space} meanwhile"))?;
+        self.record_granted(daemon, &task).await?;
+        daemon.pooled_jobs().queue_claimed_job(&task).await
     }
 
     /// As the hub: merge `sender`'s `report` into the pool, returning the

@@ -23,6 +23,11 @@ pub(super) async fn start<C: Prints<QueueEntry>>(
     let limits = crate::config::permissions::PermissionKey::Limits;
     crate::cli::commands::authorization::authorize_key(ctx, limits).await?;
     ensure!(!attach || ctx.on_terminal(), "--attach requires a terminal");
+    if let Some(named) = &entry
+        && let Some(code) = start_pooled(ctx, named).await?
+    {
+        return Ok(code);
+    }
     let offered = |listed: &MachineEntry| !attach || super::attach::offered(listed);
     let selected = selection::selected_among(ctx, entry, "Start> ", offered).await?;
     if attach {
@@ -93,6 +98,28 @@ async fn remove<C: Prints<QueueEntry>>(ctx: &CommandContext<C>, selected: Select
     };
     ctx.emit(&message, entry)?;
     Ok(0)
+}
+
+/// Claim the CI job that waits in the hub's pool, whose space `named`
+/// names, for this machine and start it; none for any other entry.
+async fn start_pooled<C: Prints<QueueEntry>>(
+    ctx: &CommandContext<C>,
+    named: &str,
+) -> Result<Option<i32>> {
+    let queues = crate::client::queue::everywhere(&ctx.paths).await?;
+    let Some(space) = queues
+        .find_pooled(named)
+        .filter(|space| space.task.is_some())
+    else {
+        return Ok(None);
+    };
+    let entry = crate::client::queue::start_pooled(&ctx.paths, space.id.clone()).await?;
+    let message = format!(
+        "Starting {} from the hub's pool on this machine",
+        entry.name
+    );
+    ctx.emit(&message, entry)?;
+    Ok(Some(0))
 }
 
 /// Take the start that waits in the hub's pool for `space` out of the

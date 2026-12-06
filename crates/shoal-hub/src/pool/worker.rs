@@ -240,7 +240,11 @@ impl Hub {
     /// confirm it: the claim first, then the space, unless an earlier run
     /// here recorded it whole. One cut off between its space and its launch
     /// goes and is recorded again, unless something keeps it.
-    async fn record_granted(&self, daemon: &dyn Daemon, task: &PooledTask) -> Result<()> {
+    pub(super) async fn record_granted(
+        &self,
+        daemon: &dyn Daemon,
+        task: &PooledTask,
+    ) -> Result<()> {
         if task.job().is_some() {
             return self.record_granted_job(daemon, task).await;
         }

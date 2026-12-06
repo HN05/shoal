@@ -3,6 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_ids::space_ids::SpaceId;
 
 use super::{Forwarding, Lifetime, Target};
 
@@ -110,6 +111,9 @@ pub enum QueueMethod {
     /// Take the start of `space` out of the hub's pool while it still
     /// waits there; refused once a machine claimed it.
     CancelPooled { space: SpaceSelector },
+    /// Claim the CI job of `space`, which waits in the hub's pool, for this
+    /// machine, and start it now, regardless of the limits.
+    StartPooled { space: SpaceId },
 }
 
 /// How a failed launch queued again starts.
@@ -150,7 +154,8 @@ impl QueueMethod {
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
             | Self::SetPriority { .. }
-            | Self::CancelPooled { .. } => Lifetime::Reply,
+            | Self::CancelPooled { .. }
+            | Self::StartPooled { .. } => Lifetime::Reply,
             Self::AdmitCommand { .. } => Lifetime::Open,
         }
     }
@@ -172,6 +177,7 @@ impl QueueMethod {
             | Self::QueueRetry { .. }
             | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
+            | Self::StartPooled { .. }
             | Self::AdmitCommand { .. } => false,
         }
     }
@@ -191,6 +197,7 @@ impl QueueMethod {
             | Self::QueueRetry { .. }
             | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
+            | Self::StartPooled { .. }
             | Self::AdmitCommand { .. } => false,
         }
     }
@@ -217,7 +224,8 @@ impl QueueMethod {
             | Self::QueueRetry { .. }
             | Self::AdmitCommand { .. }
             | Self::SetPriority { .. }
-            | Self::CancelPooled { .. } => None,
+            | Self::CancelPooled { .. }
+            | Self::StartPooled { .. } => None,
         }
     }
 
@@ -254,6 +262,7 @@ impl QueueMethod {
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
+            | Self::StartPooled { .. }
             | Self::AdmitCommand { .. } => Forwarding::Never,
         }
     }
@@ -276,7 +285,8 @@ impl QueueMethod {
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
             | Self::QueueFail { .. }
-            | Self::QueueRetry { .. } => None,
+            | Self::QueueRetry { .. }
+            | Self::StartPooled { .. } => None,
         }
     }
 }

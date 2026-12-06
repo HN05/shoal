@@ -156,6 +156,15 @@ pub(super) async fn handle(
             );
             return Err(Refusal::new(Reason::NotFound, message).into());
         }
+        QueueMethod::StartPooled { space } => {
+            let entry = manager.hub.claim_pooled_job(&**manager, &space).await?;
+            Body::QueueEntry(
+                manager
+                    .agents
+                    .queue_start(&**manager, entry.as_str(), false)
+                    .await?,
+            )
+        }
     }))
 }
 
@@ -201,7 +210,8 @@ impl Checked for QueueMethod {
             | Self::QueueHold { .. }
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
-            | Self::QueueRetry { .. } => None,
+            | Self::QueueRetry { .. }
+            | Self::StartPooled { .. } => None,
         }
     }
 }
@@ -284,6 +294,16 @@ impl Scoped for QueueMethod {
                 (manager
                     .coordination
                     .authorize_beyond_limits(manager, caller, start, repository))
+                .await?;
+                None
+            }
+            // A start beyond the limits takes the permission to give one;
+            // the pooled job's entry is checked once it is queued here.
+            QueueMethod::StartPooled { space } => {
+                let start = format!("start the pooled job of space {space} now");
+                (manager
+                    .coordination
+                    .authorize_beyond_limits(manager, caller, start, None))
                 .await?;
                 None
             }

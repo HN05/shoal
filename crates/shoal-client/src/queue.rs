@@ -123,6 +123,15 @@ pub async fn cancel_pooled(daemon: &impl Daemon, space: SpaceSelector) -> Result
     request(daemon, QueueMethod::CancelPooled { space }).await
 }
 
+/// Claim the CI job of `space`, which waits in the hub's pool, for this
+/// machine and start it now, regardless of the limits.
+pub async fn start_pooled(
+    daemon: &impl Daemon,
+    space: shoal_ids::space_ids::SpaceId,
+) -> Result<QueueEntry> {
+    request(daemon, QueueMethod::StartPooled { space }).await
+}
+
 /// Every joined machine's queue, this machine's first.
 pub async fn everywhere(daemon: &impl Daemon) -> Result<Queues> {
     let parts = pages(daemon, QueueMethod::ListQueueEverywhere).await?;
