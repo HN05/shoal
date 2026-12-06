@@ -129,18 +129,15 @@ pub fn memory(
     let Some(work) = work else {
         return Ok(machine);
     };
-    Ok(match work.read() {
-        Ok((used, stall)) => {
-            let used = used.setting_aside(set_aside);
-            MemoryReading {
-                work: Some(WorkMemory::Read {
-                    memory: used,
-                    stall,
-                }),
-                pressure: machine.pressure.or(pressure(used, stall, levels)),
-                ..machine
-            }
-        }
+    Ok(match work.read(set_aside) {
+        Ok((used, stall)) => MemoryReading {
+            work: Some(WorkMemory::Read {
+                memory: used,
+                stall,
+            }),
+            pressure: machine.pressure.or(pressure(used, stall, levels)),
+            ..machine
+        },
         Err(_) => MemoryReading {
             work: Some(WorkMemory::Unread),
             pressure: MemoryPressure {

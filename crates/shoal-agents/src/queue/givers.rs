@@ -80,6 +80,6 @@ impl Agents {
         }
         let usage = daemon.spaces().workspace_usage(&candidate.workspace_id);
         let giving = Giving::Agent(candidate.execution.clone());
-        Ok(usage.map(|usage| (giving, usage.agent_memory_bytes())))
+        Ok(usage.map(|usage| (giving, usage.freed_by_sleep_bytes())))
     }
 }

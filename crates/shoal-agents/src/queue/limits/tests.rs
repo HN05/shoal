@@ -772,6 +772,33 @@ fn an_entry_needing_all_that_is_left_takes_none_of_it() {
 }
 
 #[test]
+fn the_first_command_takes_the_exception_even_where_it_fits() {
+    let idle = Giver {
+        work: Giving::Agent("idle".into()),
+        band: band(Priority::NORMAL, Tier::New),
+        cost: 4 * GIB,
+    };
+    let limits = Limits {
+        measured: Some(capacity::Room::Idle),
+        budget: Some(capacity::Budget {
+            free: 4 * GIB,
+            deficit: 0,
+            agent: 2 * GIB,
+        }),
+        givers: vec![idle],
+        ..one_gib_left()
+    };
+    let finishing = |entry| ranked(entry, Priority::NORMAL, Tier::Finishing);
+    let queue = [
+        finishing(command("small", GIB)),
+        finishing(command("huge", 100 * GIB)),
+    ];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["small"]);
+    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
+}
+
+#[test]
 fn a_seed_build_takes_memory_from_every_band() {
     let urgent = band(Priority::URGENT, Tier::Checking);
     let limits = one_gib_beside(vec![command_giver("build", urgent, 4 * GIB)]);

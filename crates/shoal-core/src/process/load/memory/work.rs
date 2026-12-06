@@ -29,9 +29,12 @@ pub struct SampledWork {
 impl WorkLimit {
     /// The work's memory against the limit, and its stall where the kernel
     /// reports it.
-    pub(super) fn read(self) -> Result<(Memory, Option<Stall>)> {
+    /// The swap on disk that paused commands hold, `set_aside`, counts as
+    /// unused before the limit caps what is left.
+    pub(super) fn read(self, set_aside: u64) -> Result<(Memory, Option<Stall>)> {
         let slice = slice()?;
         let (used, stall) = self.used(slice)?;
+        let used = used.saturating_sub(set_aside);
         Ok((self.within(slice).against(used), stall))
     }
 

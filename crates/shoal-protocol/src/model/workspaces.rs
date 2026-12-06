@@ -211,6 +211,9 @@ pub struct WorkspaceUsage {
     /// `shoal run` commands and demos, with what they started.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub command_memory_bytes: u64,
+    /// What of `memory_bytes` the space's containers hold.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub container_memory_bytes: u64,
     pub processes: usize,
 }
 
@@ -219,6 +222,12 @@ impl WorkspaceUsage {
     /// and shells, without the commands its space runs.
     pub fn agent_memory_bytes(&self) -> u64 {
         self.memory_bytes.saturating_sub(self.command_memory_bytes)
+    }
+
+    /// What the agent's sleep frees: what it uses itself, without the
+    /// containers its space keeps while it sleeps.
+    pub fn freed_by_sleep_bytes(&self) -> u64 {
+        (self.agent_memory_bytes()).saturating_sub(self.container_memory_bytes)
     }
 }
 

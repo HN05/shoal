@@ -60,6 +60,7 @@ fn job_for(pull: &Workspace) -> Workspace {
         cpu_percent: Some(250.0),
         memory_bytes: 3 << 29,
         command_memory_bytes: 0,
+        container_memory_bytes: 0,
         processes: 4,
     });
     job.job = Some(Box::new(

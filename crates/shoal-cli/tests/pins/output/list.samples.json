@@ -1295,6 +1295,7 @@
       "started_at": 1795900000,
       "state": "preparing",
       "usage": {
+        "container_memory_bytes": 1048576,
         "memory_bytes": 6,
         "processes": 6
       },

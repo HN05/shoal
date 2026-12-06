@@ -64,7 +64,7 @@ impl Agents {
         chosen: &HashMap<ExecutionId, Chosen>,
         now: UnixTime,
     ) -> Result<HashMap<ExecutionId, Chosen>> {
-        let mut room = self.displaced_sleepers(candidates, chosen).await?;
+        let mut room = self.displaced_sleepers(daemon, candidates, chosen).await?;
         let waiting = self.waiting_for_slots(daemon).await?;
         if waiting.is_empty() {
             return Ok(room);
@@ -84,17 +84,30 @@ impl Agents {
 
     /// The sleeps of the `candidates`, besides those already `chosen`, that
     /// the last admission pass displaced, leaving out one the user has
-    /// engaged with since.
+    /// engaged with since, or below which an agent has started running.
     async fn displaced_sleepers(
         &self,
+        daemon: &dyn Daemon,
         candidates: &[Candidate],
         chosen: &HashMap<ExecutionId, Chosen>,
     ) -> Result<HashMap<ExecutionId, Chosen>> {
+        let displaced: Vec<&Candidate> = (candidates.iter())
+            .filter(|candidate| !chosen.contains_key(&candidate.execution))
+            .filter(|candidate| self.agent_queue.displaced_agent(&candidate.execution))
+            .collect();
         let mut room = HashMap::new();
-        for candidate in candidates {
-            let displaced = !chosen.contains_key(&candidate.execution)
-                && self.agent_queue.displaced_agent(&candidate.execution);
-            if displaced && !self.engaged(&candidate.workspace_id).await? {
+        if displaced.is_empty() {
+            return Ok(room);
+        }
+        let turns: HashMap<ExecutionId, Turn> = (candidates.iter())
+            .map(|candidate| (candidate.execution.clone(), candidate.turn))
+            .collect();
+        let order = self.stop_order(daemon, &turns).await;
+        for candidate in displaced {
+            let stop =
+                (order.stops().iter()).find(|stop| stop.agent() == Some(&candidate.execution));
+            let alone = stop.is_some_and(|stop| order.with_agents_below(stop).len() == 1);
+            if alone && !self.engaged(&candidate.workspace_id).await? {
                 room.insert(candidate.execution.clone(), making_room(candidate));
             }
         }

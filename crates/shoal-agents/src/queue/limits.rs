@@ -394,16 +394,19 @@ impl Target {
     /// target set.
     fn claim(&mut self, entry: &Waiting, memory: Option<u64>) -> Option<HeldBy> {
         let needed = memory.unwrap_or(self.agent);
-        let budget = self.budget.as_mut()?;
-        let left = budget.claim(entry.band, needed).err()?;
         let first = match entry.work {
             Work::Measured { .. } => self.first_measured,
             Work::Job { .. } => self.first_job,
             _ => false,
         };
-        // One start a pass takes the exception.
-        if first {
+        // The first command or job of the pass takes the exception, whether
+        // it fits or not.
+        if matches!(entry.work, Work::Measured { .. } | Work::Job { .. }) {
             (self.first_measured, self.first_job) = (false, false);
+        }
+        let budget = self.budget.as_mut()?;
+        let left = budget.claim(entry.band, needed).err()?;
+        if first {
             let all = budget.claim_all(entry.band);
             return all.err().map(|left| HeldBy::Memory { needed, left });
         }

@@ -383,6 +383,8 @@ fn add_containers(
     for (workspace, containers) in containers {
         let entry = usage.entry(workspace).or_default();
         entry.memory_bytes = entry.memory_bytes.saturating_add(containers.memory_bytes);
+        entry.container_memory_bytes =
+            (entry.container_memory_bytes).saturating_add(containers.memory_bytes);
         if measured {
             entry.cpu_percent = Some(entry.cpu_percent.unwrap_or(0.0) + containers.cpu_percent);
         }

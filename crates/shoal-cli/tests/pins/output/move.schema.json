@@ -4563,6 +4563,11 @@
           "minimum": 0,
           "type": "integer"
         },
+        "container_memory_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
         "cpu_percent": {
           "format": "double",
           "type": [
