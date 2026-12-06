@@ -39,6 +39,14 @@ impl Queue for Empty {
         Queue::carried_launch(&Absent, id)
     }
 
+    fn keep_carried_launch<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        start: QueuedStart,
+    ) -> BoxFuture<'a, Result<()>> {
+        Queue::keep_carried_launch(&Absent, id, start)
+    }
+
     fn queue_start_agent<'a>(
         &'a self,
         place: (&'a Space, bool),

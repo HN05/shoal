@@ -546,6 +546,15 @@ pub trait Queue: Send + Sync {
     /// the space `id`, when another machine could queue it as it is.
     fn carried_launch<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<QueuedStart>>>;
 
+    /// Keep `start`, the launch of its agent that the space `id` carried
+    /// from another machine, as its failed launch, which the resume of the
+    /// space's agents queues.
+    fn keep_carried_launch<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        start: QueuedStart,
+    ) -> BoxFuture<'a, Result<()>>;
+
     /// Waits for the space's preparation when it awaits one, and links `pr`
     /// once `blockers` are done and the agent starts.
     fn queue_start_agent<'a>(
