@@ -38,6 +38,10 @@ pub(crate) const KEY_WINDOW: Span = Span::from_secs(10 * 60);
 pub struct Trigger {
     pub source: Source,
     pub launch: LaunchKeys,
+    /// Whether a firing sends its task to the agent of the live space the
+    /// trigger started for the same subject, the PR or issue its launch
+    /// starts on, instead of starting another.
+    pub continues: bool,
     pub overlap: Overlap,
     pub filter: Vec<Condition>,
     /// What a firing is about, whose repeat within `key_window` is dropped.
@@ -64,10 +68,11 @@ impl Source {
 
     /// What its firings overlap as when the trigger sets no `overlap`:
     /// each issue's run is its own, so an `unowned_issue` trigger runs them
-    /// in parallel.
-    fn overlap(&self) -> Overlap {
+    /// in parallel, as a trigger that `continues` runs each subject's.
+    fn overlap(&self, continues: bool) -> Overlap {
         match self {
             Self::UnownedIssue(_) => Overlap::Parallel,
+            Self::Timer(_) | Self::Webhook(_) if continues => Overlap::Parallel,
             Self::Timer(_) | Self::Webhook(_) => Overlap::Skip,
         }
     }
@@ -228,6 +233,12 @@ struct Written {
     in_space: Option<Template>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     task: Option<Template>,
+    #[serde(
+        default,
+        rename = "continue",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    continues: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     overlap: Option<Overlap>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -321,11 +332,15 @@ impl TryFrom<Written> for Trigger {
             unowned_issue::default_launch(&mut launch)?;
         }
         launch.validate()?;
+        if written.continues {
+            launch.validate_continues()?;
+        }
         for condition in &written.filter {
             condition.validate()?;
         }
         Ok(Self {
-            overlap: written.overlap.unwrap_or(source.overlap()),
+            continues: written.continues,
+            overlap: (written.overlap).unwrap_or(source.overlap(written.continues)),
             key_window: written.key_window.unwrap_or(source.key_window()),
             source,
             launch,
@@ -375,6 +390,7 @@ impl From<Trigger> for Written {
             permission: launch.permission,
             in_space: launch.in_space,
             task: launch.task,
+            continues: trigger.continues,
             overlap: Some(trigger.overlap),
             filter: trigger.filter,
             key: trigger.key,

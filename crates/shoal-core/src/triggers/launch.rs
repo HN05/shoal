@@ -54,6 +54,21 @@ impl LaunchKeys {
         self.read(&Input::default(), true).map(drop)
     }
 
+    /// Refuse a launch that a continuing trigger cannot continue: one that
+    /// starts on no PR or issue, the subject a firing continues, and one in
+    /// an existing workspace, which starts no space to continue.
+    pub(crate) fn validate_continues(&self) -> Result<()> {
+        ensure!(
+            self.in_space.is_none(),
+            "continue applies to a launch that starts a space; drop in"
+        );
+        ensure!(
+            self.issue.is_some() || self.pr.is_some(),
+            "continue needs issue or pr, the subject whose space a firing continues"
+        );
+        Ok(())
+    }
+
     /// The registered repository a global trigger names without lookups,
     /// which every firing starts in.
     pub fn static_repository(&self) -> Option<String> {

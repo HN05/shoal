@@ -85,6 +85,9 @@ fn reading_refuses_what_no_firing_could_launch() {
         "[triggers.Bad]\non = 'timer'\nevery = '1h'",
         // A repository's trigger starts in that repository.
         "[triggers.a]\non = 'timer'\nevery = '1h'\nrepository = 'other'",
+        // A continuing launch needs a subject, and a space it starts.
+        "[triggers.a]\non = 'timer'\nevery = '1h'\ncontinue = true\ntask = 'Look'",
+        "[triggers.a]\non = 'timer'\nevery = '1h'\ncontinue = true\nin = '{{ space }}'",
     ] {
         assert!(repo::parse(text).is_err(), "{text}");
     }
@@ -113,4 +116,17 @@ fn a_trigger_writes_what_it_reads() {
     let written = toml::to_string(&trigger).unwrap();
     let read: Trigger = toml::from_str(&written).unwrap();
     assert_eq!(read, trigger);
+}
+
+const REVIEW: &str = "[triggers.review]\non = 'webhook'\npr = '{{ payload.pull_request.html_url }}'\ncontinue = true";
+
+#[test]
+fn a_continuing_trigger_runs_each_subject_in_parallel_unless_it_sets_overlap() {
+    let review = trigger(REVIEW);
+    assert!(review.continues);
+    assert_eq!(review.overlap, Overlap::Parallel);
+    let skipping = trigger(&format!("{REVIEW}\noverlap = 'skip'"));
+    assert_eq!(skipping.overlap, Overlap::Skip);
+    let written = toml::to_string(&review).unwrap();
+    assert_eq!(toml::from_str::<Trigger>(&written).unwrap(), review);
 }
