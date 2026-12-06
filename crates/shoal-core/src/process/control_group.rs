@@ -19,6 +19,50 @@ pub fn working_set(group: &Path) -> Result<Option<u64>> {
     working_set_from(&current, &stat, swap.as_deref()).map(Some)
 }
 
+/// What of the control group `group`'s working set stays in RAM: its
+/// working set without what it swapped out.
+pub fn resident(group: &Path) -> Result<Option<u64>> {
+    let Some(current) = read(group, "memory.current")? else {
+        return Ok(None);
+    };
+    let Some(stat) = read(group, "memory.stat")? else {
+        return Ok(None);
+    };
+    working_set_from(&current, &stat, None).map(Some)
+}
+
+/// What the control group `group` holds in swap; none without swap
+/// accounting or once it is gone.
+pub fn swapped(group: &Path) -> Result<Option<u64>> {
+    read(group, "memory.swap.current")?
+        .map(|swap| number(&swap))
+        .transpose()
+}
+
+/// Freeze the processes of the control group `group`, or thaw them,
+/// returning whether the group was there.
+pub fn freeze(group: &Path, frozen: bool) -> Result<bool> {
+    write(group, "cgroup.freeze", if frozen { "1" } else { "0" })
+}
+
+/// Have the kernel reclaim `bytes` of the control group `group`'s memory,
+/// which pushes what it holds to swap, returning whether the group was
+/// there. Reclaiming less than asked is no failure: a frozen group's pages
+/// go as far as swap has room.
+pub fn reclaim(group: &Path, bytes: u64) -> Result<bool> {
+    match write(group, "memory.reclaim", &bytes.to_string()) {
+        Err(error) if partial_reclaim(&error) => Ok(true),
+        written => written,
+    }
+}
+
+/// Whether `error` says the kernel reclaimed less than asked, which it
+/// reports as `EAGAIN`.
+fn partial_reclaim(error: &anyhow::Error) -> bool {
+    (error.downcast_ref::<std::io::Error>())
+        .is_some_and(|error| error.kind() == std::io::ErrorKind::WouldBlock)
+}
+
 /// How many processes of the control group `group`, and of the groups
 /// below it, any OOM killer killed.
 pub fn oom_kills(group: &Path) -> Result<Option<u64>> {
@@ -47,6 +91,17 @@ fn read(group: &Path, name: &str) -> Result<Option<String>> {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error).with_context(|| format!("read {}", path.display())),
+    }
+}
+
+/// Write `value` to the file `name` of the control group `group`,
+/// returning whether the group was there.
+fn write(group: &Path, name: &str, value: &str) -> Result<bool> {
+    let path = group.join(name);
+    match std::fs::write(&path, value) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error).with_context(|| format!("write {}", path.display())),
     }
 }
 

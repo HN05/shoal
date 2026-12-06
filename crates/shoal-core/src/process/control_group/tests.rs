@@ -47,3 +47,24 @@ fn a_group_reads_where_the_kernel_throttles_it() {
     assert_eq!(memory_high(group.path()).unwrap(), Some(u64::MAX));
     assert_eq!(memory_high(&group.path().join("gone.scope")).unwrap(), None);
 }
+
+#[test]
+fn a_pause_writes_the_groups_freeze_until_the_group_is_gone() {
+    let group = tempfile::tempdir().unwrap();
+    assert!(freeze(group.path(), true).unwrap());
+    let frozen = std::fs::read_to_string(group.path().join("cgroup.freeze")).unwrap();
+    assert_eq!(frozen, "1");
+    assert!(freeze(group.path(), false).unwrap());
+    let thawed = std::fs::read_to_string(group.path().join("cgroup.freeze")).unwrap();
+    assert_eq!(thawed, "0");
+    assert!(!freeze(&group.path().join("gone"), true).unwrap());
+}
+
+#[test]
+fn a_reclaim_that_frees_less_than_asked_is_no_failure() {
+    let partial = anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::WouldBlock))
+        .context("write memory.reclaim");
+    assert!(partial_reclaim(&partial));
+    let denied = anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+    assert!(!partial_reclaim(&denied));
+}
