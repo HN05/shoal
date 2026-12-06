@@ -160,6 +160,13 @@ impl WaitingWork {
     }
 }
 
+/// Whether swap on disk with `swap` bytes free takes a command that holds
+/// `holds` bytes in RAM. None does without eligible swap, as beside zram, or
+/// before the command reported what it holds, which a pause might not free.
+fn swap_takes(holds: u64, swap: u64) -> bool {
+    swap > 0 && holds > 0 && holds <= swap
+}
+
 /// What admission weighs for a one-shot run of `work`, which waits for
 /// healthy readings `after_stop`.
 fn oneshot_work(work: OneShotWork, after_stop: bool) -> Work {
@@ -302,7 +309,8 @@ impl Agents {
                 Giving::Run(id) => {
                     // What goes to swap is what the command holds in RAM.
                     let holds = self.agent_queue.measured_resident(id).unwrap_or(giver.cost);
-                    let pauses = holds <= swap && self.agent_queue.pause_measured(id, DISPLACED);
+                    let pauses =
+                        swap_takes(holds, swap) && self.agent_queue.pause_measured(id, DISPLACED);
                     if pauses {
                         swap -= holds;
                         crate::log!("{DISPLACED}: paused {id}");
