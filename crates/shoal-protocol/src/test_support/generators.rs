@@ -6,9 +6,11 @@ use shoal_ids::space_ids::SpaceNumber;
 use shoal_refs::test_support::commit;
 
 use crate::{
+    approvals::{DecisionStatus, MergeSpecification, Specification, UnmergeSpecification},
     attaching::{ChosenSession, FromSession, TerminalSize, ToSession},
+    forge::items::action::MergeMethod,
     item_numbers::ItemNumber,
-    model::{Completion, HandedBack, Head, Space, SpaceTask, StartingCommit},
+    model::{Completion, HandedBack, Head, MergePush, Space, SpaceTask, StartingCommit},
     sessions::{HostName, Origin},
     state::WorkspaceState,
 };
@@ -99,6 +101,64 @@ fn worktree_space() -> impl Strategy<Value = Space> {
             builds_on.map(crate::forge::numbers::PullNumber::new),
         );
         Space::from(workspace)
+    })
+}
+
+/// Any status of an approval request.
+pub fn decision_status() -> impl Strategy<Value = DecisionStatus> {
+    prop_oneof![
+        Just(DecisionStatus::Pending),
+        Just(DecisionStatus::Approved),
+        Just(DecisionStatus::Denied),
+        Just(DecisionStatus::Outdated),
+        Just(DecisionStatus::Withdrawn),
+    ]
+}
+
+/// What a merge or an unmerge request binds.
+pub fn merge_binding() -> impl Strategy<Value = Specification> {
+    prop_oneof![
+        merge_specification().prop_map(Specification::Merge),
+        unmerge_specification().prop_map(Specification::Unmerge),
+    ]
+}
+
+fn merge_specification() -> impl Strategy<Value = MergeSpecification> {
+    let method = prop_oneof![
+        Just(MergeMethod::Merge),
+        Just(MergeMethod::Rebase),
+        Just(MergeMethod::Squash),
+    ];
+    let push = ("[a-z]{1,8}", "refs/heads/[a-z]{1,8}")
+        .prop_map(|(remote, reference)| MergePush { remote, reference });
+    (
+        ("[a-z]{1,8}", commit(), method),
+        (option::of(line()), option::of(push), option::of(commit())),
+        vec("[a-z./]{1,12}", 0..3),
+    )
+        .prop_map(
+            |((branch, head, method), (message, push, unpushed), changed_on_both_sides)| {
+                MergeSpecification {
+                    branch: branch.into(),
+                    head,
+                    method,
+                    message,
+                    push,
+                    unpushed,
+                    changed_on_both_sides,
+                }
+            },
+        )
+}
+
+fn unmerge_specification() -> impl Strategy<Value = UnmergeSpecification> {
+    (any::<i64>(), "[a-z]{1,8}", commit(), commit()).prop_map(|(merge, branch, source, result)| {
+        UnmergeSpecification {
+            merge,
+            branch: branch.into(),
+            source,
+            result,
+        }
     })
 }
 

@@ -3465,6 +3465,7 @@ version = "0.26.2"
 dependencies = [
  "anyhow",
  "futures-util",
+ "proptest",
  "rusqlite",
  "schemars",
  "serde",

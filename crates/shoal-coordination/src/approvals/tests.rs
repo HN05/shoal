@@ -21,6 +21,7 @@ use crate::{
     stand_in::Fixture,
     store,
 };
+use shoal_protocol::test_support::generators;
 
 fn resource(mode: LockMode) -> Specification {
     let definition = Definition {
@@ -284,6 +285,49 @@ fn a_merge_run_proceeds_only_on_an_approval_for_the_same_merge() {
     for status in [DecisionStatus::Pending, DecisionStatus::Denied] {
         let run = merge_run(Some(held("abc", status)), &request);
         assert!(matches!(run, MergeRun::AsksAgain(_)), "{run:?}");
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    /// A run proceeds only on an approval that binds exactly its merge,
+    /// replaces only a request that binds another, and keeps the reason of
+    /// one for the same merge that has no approval.
+    #[test]
+    fn a_merge_run_proceeds_only_on_an_approval_that_binds_its_merge(
+        held in proptest::option::of((generators::merge_binding(), generators::decision_status())),
+        asked in generators::merge_binding(),
+        same in proptest::prelude::any::<bool>(),
+    ) {
+        let held = held.map(|(binding, status)| ApprovalRequest {
+            specification: binding,
+            status,
+            ..merge("abc", "merged before")
+        });
+        let specification = match (&held, same) {
+            (Some(held), true) => held.specification.clone(),
+            _ => asked,
+        };
+        let request = ApprovalRequest {
+            specification,
+            ..merge("abc", "merge it")
+        };
+        let binds = |held: &ApprovalRequest| held.specification == request.specification;
+        match (merge_run(held.clone(), &request), held) {
+            (MergeRun::Asks, None) => {}
+            (MergeRun::Proceeds(held), Some(_)) => {
+                proptest::prop_assert!(binds(&held) && held.status == DecisionStatus::Approved);
+            }
+            (MergeRun::AsksAgain(held), Some(_)) => {
+                proptest::prop_assert!(binds(&held) && held.status != DecisionStatus::Approved);
+            }
+            (MergeRun::Replaces(held), Some(_)) => proptest::prop_assert!(!binds(&held)),
+            (run, held) => {
+                let failure = format!("{run:?} for {held:?}");
+                return Err(proptest::test_runner::TestCaseError::fail(failure));
+            }
+        }
     }
 }
 
