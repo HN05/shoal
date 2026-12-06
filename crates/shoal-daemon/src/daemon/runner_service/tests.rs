@@ -1803,11 +1803,12 @@ async fn a_claim_a_restart_cut_short_gives_its_permit_back_before_the_job_is_cla
         .await
         .unwrap();
 
-    // The cut-short claim's workspace goes with its permit, and the job,
-    // still admitted, is claimed again.
+    // The cut-short claim's workspace goes with its permit, and with the
+    // job's space and entry; the next poll queues the job again, and its
+    // claim takes the permit.
     finish_ended_jobs(manager).await;
     assert!(manager.spaces.workspace_by_id(&workspace.id).await.is_err());
-    claim_job(manager, entry).await;
+    admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
     assert_eq!(claimed.len(), 1);
     assert_ne!(claimed[0].workspace_id, workspace.id);
