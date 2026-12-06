@@ -509,9 +509,10 @@ pub trait PooledJobs: Send + Sync {
 /// Where a job this machine claimed from the pool stands here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClaimedJob {
-    /// Its entry waits in the queue.
+    /// Its entry waits in the queue, or its claim here has yet to launch
+    /// its runner.
     Waiting,
-    /// Admission let it start, so it stays this machine's.
+    /// Its runner launched, so it stays this machine's.
     Started,
     /// Neither its entry nor its space is here: it left the queue, or an
     /// earlier run here never queued it.

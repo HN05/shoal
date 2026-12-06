@@ -86,6 +86,23 @@ async fn a_claimed_job_queues_under_the_pools_space_and_number() {
 }
 
 #[tokio::test]
+async fn a_claimed_job_admission_starts_waits_until_its_runner_launches() {
+    let fixture = fixture(Vec::new(), "").await;
+    let manager = &fixture.manager;
+    let task = pooled(&fixture, queued("h1", &["shoal"]), ("pooled-job", 42)).await;
+    let entry = manager
+        .runner
+        .queue_claimed_job(&**manager, &task)
+        .await
+        .unwrap();
+
+    let started = manager.agents.queue_start(&**manager, entry.as_str(), false);
+    assert_eq!(started.await.unwrap().state, QueueState::Starting);
+    let claimed = manager.runner.claimed_job(&task.space).await.unwrap();
+    assert_eq!(claimed, ClaimedHere::Waiting);
+}
+
+#[tokio::test]
 async fn a_job_given_back_leaves_with_its_space() {
     let fixture = fixture(Vec::new(), "").await;
     let manager = &fixture.manager;

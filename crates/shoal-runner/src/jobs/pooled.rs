@@ -16,9 +16,10 @@ use crate::{Runner, daemon::Daemon};
 /// Where a job this machine claimed from the pool stands here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClaimedHere {
-    /// Its entry waits in the queue.
+    /// Its entry waits in the queue, or its claim here has yet to launch
+    /// its runner, which a failure to start passes the job over from.
     Waiting,
-    /// Admission let it start, so it stays this machine's.
+    /// Its runner launched, so it stays this machine's.
     Started,
     /// Neither its entry nor its claim is here.
     Gone,
@@ -107,16 +108,15 @@ impl Runner {
         let (records, space) = (self.records.clone(), space.clone());
         self.store
             .read(move |db| {
-                match records.queue().job_entry_of_space(db, &space)? {
-                    Some((_, QueueState::Queued)) => return Ok(ClaimedHere::Waiting),
-                    Some(_) => return Ok(ClaimedHere::Started),
-                    None => {}
+                if records.queue().job_entry_of_space(db, &space)?.is_some() {
+                    return Ok(ClaimedHere::Waiting);
                 }
                 let claims = super::claimed::claims(db)?;
-                let claimed = claims.iter().any(|claim| claim.workspace_id == space);
-                Ok(match claimed {
-                    true => ClaimedHere::Started,
-                    false => ClaimedHere::Gone,
+                let claim = claims.iter().find(|claim| claim.workspace_id == space);
+                Ok(match claim {
+                    Some(claim) if claim.launched_at.is_some() => ClaimedHere::Started,
+                    Some(_) => ClaimedHere::Waiting,
+                    None => ClaimedHere::Gone,
                 })
             })
             .await
