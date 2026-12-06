@@ -96,7 +96,7 @@ async fn reopened_chat(caller: Caller<'_>, restored: RestoredChat) -> Result<Reo
         crate::opened_pull::link_or_warn(paths, &chat.id, &url, pr.title.clone()).await;
     }
     Ok(Reopened {
-        agents_saved: !(removed.agents.is_empty() && removed.last_sessions.is_empty()),
+        agents_saved: saves_agents(&removed),
         space: chat,
         removed,
         warnings,
@@ -141,7 +141,7 @@ async fn prepare_reopened(
         return Ok(None);
     }
     Ok(Some(Reopened {
-        agents_saved: !(removed.agents.is_empty() && removed.last_sessions.is_empty()),
+        agents_saved: saves_agents(&removed),
         space: Space::from(workspace),
         removed,
         warnings,
@@ -199,6 +199,13 @@ async fn queue_restores(caller: Caller<'_>, reopening: &impl Reopening, reopened
             reopened.space.number
         ),
     }
+}
+
+/// Whether `removed` keeps an agent for a resume: a stopped one, a last
+/// session, or the launch of one that had yet to start, which another
+/// machine handed over with the space.
+pub fn saves_agents(removed: &RemovedSpace) -> bool {
+    !(removed.agents.is_empty() && removed.last_sessions.is_empty()) || removed.launch.is_some()
 }
 
 /// The executions of the stopped agents and last sessions `removed` keeps.
