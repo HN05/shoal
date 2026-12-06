@@ -3950,6 +3950,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "proptest",
  "rusqlite",
  "schemars",
  "serde",

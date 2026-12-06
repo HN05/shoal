@@ -1,5 +1,7 @@
 use std::str::FromStr;
 
+use proptest::strategy::Strategy as _;
+
 use shoal_protocol::launches::ItemChoice;
 use shoal_protocol::test_support;
 
@@ -95,4 +97,39 @@ fn the_message_is_the_task_after_a_note_naming_the_subject() {
     assert!(text.ends_with("Review the new commits."), "{text}");
     let text = message("review", &subject(PR), &[]);
     assert!(text.contains(PR), "{text}");
+}
+
+/// Subjects' keys and spaces drawn from small sets, so keys repeat across
+/// triggers' records and spaces both live and ended.
+fn keys() -> impl proptest::strategy::Strategy<Value = String> {
+    proptest::sample::select(vec!["a", "b", "c", "d"]).prop_map(str::to_owned)
+}
+
+fn spaces() -> impl proptest::strategy::Strategy<Value = SpaceId> {
+    proptest::sample::select(vec!["space-1", "space-2", "space-3"]).prop_map(SpaceId::from)
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    /// A firing continues only a live space kept for its own subject, and
+    /// does whenever one is kept; the trigger forgets exactly the records
+    /// whose space ended.
+    #[test]
+    fn a_firing_continues_its_subject_s_live_space_and_forgets_the_ended(
+        key in keys(),
+        started in proptest::collection::btree_map(keys(), spaces(), 0..4),
+        live in proptest::collection::hash_set(spaces(), 0..3),
+    ) {
+        let subject = Subject { key: key.clone(), item: key.clone() };
+        let started: Vec<_> = started.into_iter().collect();
+        let continuation = decide(&subject, &started, &live);
+        let kept = (started.iter()).find(|(kept, space)| *kept == key && live.contains(space));
+        proptest::prop_assert_eq!(continuation.space.as_ref(), kept.map(|(_, space)| space));
+        let ended: Vec<_> = (started.iter())
+            .filter(|(_, space)| !live.contains(space))
+            .cloned()
+            .collect();
+        proptest::prop_assert_eq!(continuation.ended, ended);
+    }
 }
