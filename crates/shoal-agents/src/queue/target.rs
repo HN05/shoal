@@ -28,7 +28,12 @@ pub enum Giving {
 /// entries in rank order.
 #[derive(Debug)]
 pub struct Budget {
-    left: u64,
+    /// What is left for waiting work, below nothing once givers took more
+    /// than the budget held, which only an overrun from before allows.
+    left: i128,
+    /// The overrun of running work's reservations past the free memory,
+    /// which givers keep as they ran with it, and no waiting work gets.
+    overrun: i128,
     /// The givers not yet placed, the next first.
     givers: std::collections::VecDeque<Giver>,
     displaced: Vec<Giver>,
@@ -40,28 +45,43 @@ impl Budget {
     /// stop order, hold. Of the givers of one band, those that lose least
     /// by a stop give their memory back first.
     pub fn new((free, deficit): (u64, u64), mut givers: Vec<Giver>) -> Self {
-        let held = (givers.iter().map(|giver| giver.cost)).fold(0, u64::saturating_add);
+        let held = (givers.iter().map(|giver| i128::from(giver.cost))).sum::<i128>();
         givers.reverse();
         givers.sort_by_key(|giver| std::cmp::Reverse(giver.band));
         Self {
-            left: free.saturating_add(held).saturating_sub(deficit),
+            left: i128::from(free) + held - i128::from(deficit),
+            overrun: i128::from(deficit),
             givers: givers.into(),
             displaced: Vec::new(),
         }
     }
 
     /// Take `cost` for a waiting entry of `band`, after the givers of its
-    /// band and above, which work of its band never takes memory from.
-    /// Fails with what is left when it does not fit, so lower-ranked work
-    /// may take that.
+    /// band and above, which work of its band never takes memory from. As
+    /// admission, it needs more than `cost` left. Fails with what is left
+    /// when it does not fit, so lower-ranked work may take that.
     pub fn claim(&mut self, band: Band, cost: u64) -> Result<(), u64> {
         self.place_givers(|giver| giver.band >= band);
-        match cost <= self.left {
+        let cost = i128::from(cost);
+        match cost < self.left {
             true => {
                 self.left -= cost;
                 Ok(())
             }
-            false => Err(self.left),
+            false => Err(self.left()),
+        }
+    }
+
+    /// Take all that is left for a waiting entry of `band`, as the first
+    /// start that does not fit does, failing where nothing is left.
+    pub fn claim_all(&mut self, band: Band) -> Result<(), u64> {
+        self.place_givers(|giver| giver.band >= band);
+        match self.left > 0 {
+            true => {
+                self.left = 0;
+                Ok(())
+            }
+            false => Err(0),
         }
     }
 
@@ -72,16 +92,22 @@ impl Budget {
         self.displaced
     }
 
+    fn left(&self) -> u64 {
+        u64::try_from(self.left.max(0)).unwrap_or(u64::MAX)
+    }
+
     /// Place the next givers while `placing` takes them: each keeps its
-    /// memory where it fits, and falls out otherwise.
+    /// memory where it fits, the overrun it ran with counted, and falls
+    /// out otherwise.
     fn place_givers(&mut self, placing: impl Fn(&Giver) -> bool) {
         while let Some(giver) = self.givers.pop_front() {
             if !placing(&giver) {
                 self.givers.push_front(giver);
                 return;
             }
-            match giver.cost <= self.left {
-                true => self.left -= giver.cost,
+            let cost = i128::from(giver.cost);
+            match cost <= self.left + self.overrun {
+                true => self.left -= cost,
                 false => self.displaced.push(giver),
             }
         }

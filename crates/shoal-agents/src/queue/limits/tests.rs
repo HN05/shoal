@@ -763,6 +763,15 @@ fn a_job_takes_the_first_starts_exception_only_on_an_idle_machine() {
 }
 
 #[test]
+fn an_entry_needing_all_that_is_left_takes_none_of_it() {
+    // As admission, the target needs more left than an entry's estimate.
+    let limits = one_gib_beside(Vec::new());
+    let queue = [command("exact", GIB), command("small", GIB / 2)];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["small"]);
+}
+
+#[test]
 fn a_seed_build_takes_memory_from_every_band() {
     let urgent = band(Priority::URGENT, Tier::Checking);
     let limits = one_gib_beside(vec![command_giver("build", urgent, 4 * GIB)]);

@@ -404,7 +404,7 @@ impl Target {
         // One start a pass takes the exception.
         if first {
             (self.first_measured, self.first_job) = (false, false);
-            let all = budget.claim(entry.band, left);
+            let all = budget.claim_all(entry.band);
             return all.err().map(|left| HeldBy::Memory { needed, left });
         }
         Some(HeldBy::Memory { needed, left })

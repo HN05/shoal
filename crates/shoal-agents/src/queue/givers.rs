@@ -20,8 +20,10 @@ impl Agents {
     /// The running work that gives its memory back, in stop order, each
     /// with what it holds and has yet to use, at `now`.
     pub async fn memory_givers(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<Vec<Giver>> {
-        let reported = self.reported_turns().await?;
-        let candidates = self.idle_candidates(daemon, &reported).await?;
+        // An agent with work in flight outside its process group counts as
+        // working, as its sleep would find it.
+        let effective = self.agent_turns().await?;
+        let candidates = self.idle_candidates(daemon, &effective).await?;
         let turns: HashMap<ExecutionId, Turn> = (candidates.iter())
             .map(|candidate| (candidate.execution.clone(), candidate.turn))
             .collect();

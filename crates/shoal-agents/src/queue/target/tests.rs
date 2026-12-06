@@ -43,6 +43,9 @@ fn a_higher_band_takes_the_memory_of_lower_ranked_givers() {
     let mut budget = Budget::new((GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
     assert_eq!(budget.claim(checking(), 6 * GIB), Ok(()));
     assert_eq!(displaced(budget), [Giving::Run("build".into())]);
+    // As admission, a claim needs more than its cost left.
+    let mut budget = Budget::new((4 * GIB, 0), Vec::new());
+    assert_eq!(budget.claim(checking(), 4 * GIB), Err(4 * GIB));
 }
 
 #[test]
@@ -123,15 +126,17 @@ fn givers() -> impl proptest::strategy::Strategy<Value = Vec<Giver>> {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// A giver falls out only for a claim of a higher band, and what the
-    /// claims and the givers that stay hold never passes the budget.
+    /// A giver falls out only for a claim of a higher band, whatever
+    /// overrun the running work had, and what the claims and the givers
+    /// that stay hold never passes the budget.
     #[test]
     fn only_a_higher_band_displaces_and_the_budget_holds(
         free in 0..8u64,
+        deficit in 0..8u64,
         givers in givers(),
         claims in proptest::collection::vec((bands(), 0..8u64), 0..6),
     ) {
-        let mut budget = Budget::new((free * GIB, 0), givers.clone());
+        let mut budget = Budget::new((free * GIB, deficit * GIB), givers.clone());
         let granted: Vec<(Band, u64)> = (claims.into_iter())
             .filter(|(band, cost)| budget.claim(*band, cost * GIB).is_ok())
             .map(|(band, cost)| (band, cost * GIB))
