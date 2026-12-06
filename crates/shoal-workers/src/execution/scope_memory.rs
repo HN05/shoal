@@ -66,7 +66,8 @@ struct Read {
     /// The scope's working set at the latest read, without what it
     /// swapped out while paused.
     held: u64,
-    /// What the paused scope holds in swap.
+    /// What the scope holds in swap, which a running scope's working set
+    /// counts and a paused one's leaves out.
     swapped: u64,
     /// Whether the scope is frozen for higher-ranked work.
     paused: bool,
@@ -260,10 +261,7 @@ impl Read {
         let (Ok(Some(kills)), Ok(held)) = (control_group::oom_kills(scope), held) else {
             return false;
         };
-        self.swapped = match self.paused {
-            true => control_group::swapped(scope).ok().flatten().unwrap_or(0),
-            false => 0,
-        };
+        self.swapped = control_group::swapped(scope).ok().flatten().unwrap_or(0);
         self.memory.oom_kills = kills;
         self.held = held.unwrap_or(0);
         self.memory.peak = self.memory.peak.max(self.held);

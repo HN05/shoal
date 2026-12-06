@@ -116,8 +116,8 @@ pub enum RunReport {
     /// The run registered as `execution`, whose processes take its place
     /// in the kernel's OOM scores.
     Registered { execution: ExecutionId },
-    /// The memory, in bytes, the running command holds now, and what it
-    /// holds in swap while it is paused, which `memory` leaves out.
+    /// The memory, in bytes, the running command holds now, and what of it
+    /// is in swap. A paused command's `memory` leaves its swap out.
     Using {
         memory: u64,
         #[serde(default, skip_serializing_if = "is_zero")]

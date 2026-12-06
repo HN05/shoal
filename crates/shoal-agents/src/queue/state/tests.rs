@@ -102,3 +102,15 @@ fn a_cancelled_paused_command_runs_no_more() {
     assert!(queue.waiting_oneshots().is_empty());
     assert!(!queue.stop_measured(&id, "load"), "nothing left to stop");
 }
+
+#[test]
+fn a_running_command_pushes_only_what_stays_in_ram_to_swap() {
+    let queue = AgentQueue::default();
+    let (admission, _) = admitted_command(&queue, 8 * GIB, 0);
+    // Its working set counts what it swapped out already.
+    admission.using(8 * GIB, 4 * GIB);
+    assert_eq!(queue.measured_resident(&admission.id()), Some(4 * GIB));
+    assert!(queue.pause_measured(&admission.id(), "higher-ranked work"));
+    admission.reclaimed(GIB, 7 * GIB);
+    assert_eq!(queue.measured_resident(&admission.id()), Some(GIB));
+}

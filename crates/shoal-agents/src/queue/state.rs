@@ -93,7 +93,8 @@ struct OneShot {
     /// reports that the pause's reclaim ended: it neither resumes nor gives
     /// more back meanwhile.
     paused_cost: Option<u64>,
-    /// What it holds in swap while paused, which `using` leaves out.
+    /// What it holds in swap, which `using` counts while it runs and
+    /// leaves out while it is paused.
     swapped: u64,
 }
 
@@ -620,6 +621,19 @@ impl AgentQueue {
         let oneshots = self.oneshots.lock().unwrap();
         let run = oneshots.runs.get(&number)?;
         run.admitted.borrow().is_some().then_some(run.using)
+    }
+
+    /// What of the admitted command or seed build `id` stays in RAM, which
+    /// a pause would push to swap.
+    pub fn measured_resident(&self, id: &QueueEntryId) -> Option<u64> {
+        let number = oneshot_number(id)?;
+        let oneshots = self.oneshots.lock().unwrap();
+        let run = oneshots.runs.get(&number)?;
+        let resident = match run.paused {
+            true => run.using,
+            false => run.using.saturating_sub(run.swapped),
+        };
+        run.admitted.borrow().is_some().then_some(resident)
     }
 
     /// Stop the admitted command or seed build `id` for protection, which

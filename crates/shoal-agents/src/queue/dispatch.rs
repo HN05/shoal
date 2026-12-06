@@ -279,8 +279,8 @@ impl Agents {
         for giver in displaced {
             match &giver.work {
                 Giving::Run(id) => {
-                    // What goes to swap is what the command holds now.
-                    let holds = self.agent_queue.measured_using(id).unwrap_or(giver.cost);
+                    // What goes to swap is what the command holds in RAM.
+                    let holds = self.agent_queue.measured_resident(id).unwrap_or(giver.cost);
                     let pauses = holds <= swap && self.agent_queue.pause_measured(id, DISPLACED);
                     if pauses {
                         swap -= holds;

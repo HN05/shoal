@@ -97,8 +97,16 @@ impl Agents {
         let Some(usage) = daemon.spaces().workspace_usage(&candidate.workspace_id) else {
             return Ok(None);
         };
-        let warming = (self.agent_age(&candidate.execution).await)
-            .is_some_and(|age| age < crate::capacity::WARM_UP);
+        // Only an agent that holds a slot counts at its start while it
+        // warms up; a done space's holds none.
+        let holds_slot = !daemon
+            .spaces()
+            .space_by_id(&candidate.workspace_id)
+            .await?
+            .done();
+        let warming = holds_slot
+            && (self.agent_age(&candidate.execution).await)
+                .is_some_and(|age| age < crate::capacity::WARM_UP);
         let released = if warming { reserved } else { 0 };
         let giving = Giving::Agent(candidate.execution.clone());
         Ok(Some((giving, usage.freed_by_sleep_bytes() + released)))
