@@ -250,4 +250,11 @@ fn a_grant_a_lost_reply_left_waits_again_once_its_machine_holds_it_no_more() {
     let entries = pool::entries(&tx).unwrap();
     assert!(entries[0].grant.is_none(), "{entries:?}");
     assert_eq!(pooled(&tx), [("h1".to_owned(), 42.into())]);
+    let row = records::of_space(&tx, &"queued-here".into())
+        .unwrap()
+        .unwrap();
+    assert!(
+        !row.job.recorded,
+        "a machine that claims it records it anew"
+    );
 }

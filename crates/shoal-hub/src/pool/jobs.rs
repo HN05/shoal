@@ -194,15 +194,16 @@ fn merge_report(
     for space in &merge.replaced {
         records::replace(tx, space)?;
     }
-    for space in &merge.released {
-        unclaim(tx, sender, space)?;
-    }
     for row in rows.iter().filter(|row| merge.seen.contains(&row.space)) {
         let seen = PooledJob {
             last_seen: report.polled_at,
             ..row.job
         };
         records::set(tx, &row.space, seen)?;
+    }
+    // After the sightings, which write the records as this read them.
+    for space in &merge.released {
+        unclaim(tx, sender, space)?;
     }
     for (space, spaces) in merge.linked {
         link_run_spaces(tx, &space, spaces)?;
