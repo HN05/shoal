@@ -95,6 +95,9 @@ module handovers {
   var packageLaunch: bool
   // Whether the space began with that launch rather than stopped agents.
   var launching: bool
+  // Whether a machine took the space over from the hub's package, which
+  // leaves the machine it took it from its copy until that retires.
+  var tookOver: bool
 
   // The space has stopped agents to restore, or a launch whose agent has
   // yet to start.
@@ -112,6 +115,7 @@ module handovers {
     started' = MACHINES.mapBy(_ => false),
     packageLaunch' = false,
     launching' = withLaunch,
+    tookOver' = false,
     link' = MACHINES.mapBy(_ => true),
     leaving' = MACHINES.mapBy(_ => false),
     retireDue' = MACHINES.mapBy(_ => false),
@@ -140,7 +144,7 @@ module handovers {
     retireDue' = retireDue, handover' = handover,
     package' = package,
     word' = word, releasing' = releasing,
-    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
   // `Event::Delivered`: the package reached the hub, which places the
@@ -154,7 +158,7 @@ module handovers {
     handover' = handover.set(m, { state: if (dest == NONE) Kept else Placed, to: dest }),
     package' = m,
     packageLaunch' = queued.get(m),
-    launching' = launching,
+    launching' = launching, tookOver' = tookOver,
     listed' = listed, copies' = copies, restores' = restores, link' = link,
     leaving' = leaving, retireDue' = retireDue,
     word' = word, releasing' = releasing,
@@ -170,7 +174,7 @@ module handovers {
     leaving' = leaving, retireDue' = retireDue, handover' = handover,
     package' = package,
     word' = word, releasing' = releasing,
-    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
   // `Event::Releasing`, recorded before the word goes, under a claim the
@@ -186,7 +190,7 @@ module handovers {
     word' = word.set(m, link.get(m)),
     listed' = listed, copies' = copies, link' = link, leaving' = leaving,
     retireDue' = retireDue, handover' = handover, package' = package,
-    started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
   // The word reaches the hub, which takes the release only while it waits
@@ -211,7 +215,7 @@ module handovers {
     word' = word.set(m, false),
     listed' = listed, copies' = copies, link' = link, leaving' = leaving,
     retireDue' = retireDue, package' = package,
-    started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
   // The answer did not come in time, so the release stays unconfirmed and
@@ -222,7 +226,7 @@ module handovers {
     listed' = listed, copies' = copies, restores' = restores, link' = link,
     leaving' = leaving, retireDue' = retireDue, handover' = handover,
     handing' = handing, package' = package, word' = word,
-    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
   // `Event::Back` on the machine, and the hub's stay (`hear_stay`): the
@@ -237,7 +241,7 @@ module handovers {
     listed' = listed, copies' = copies, restores' = restores, link' = link,
     package' = package,
     word' = word, releasing' = releasing,
-    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
   // `Event::Answered`: once its link opened, the machine asks the hub about
@@ -260,7 +264,7 @@ module handovers {
     listed' = listed, copies' = copies, link' = link, leaving' = leaving,
     retireDue' = retireDue, package' = package,
     word' = word, releasing' = releasing,
-    started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
   // A machine that has the space's launch set aside queues it again, as
@@ -280,7 +284,7 @@ module handovers {
     leaving' = leaving, retireDue' = retireDue, handover' = handover,
     handing' = handing, package' = package,
     word' = word, releasing' = releasing,
-    aside' = aside, packageLaunch' = packageLaunch, launching' = launching,
+    aside' = aside, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
   // ---- Links
@@ -292,7 +296,7 @@ module handovers {
     retireDue' = retireDue, handover' = handover, handing' = handing,
     package' = package,
     word' = word.set(m, false), releasing' = releasing,
-    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
   // The hub records the link as it opens, in one write with the decision
@@ -306,7 +310,7 @@ module handovers {
     listed' = listed, copies' = copies, restores' = restores, handing' = handing,
     package' = package,
     word' = word, releasing' = releasing,
-    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
   // The hub restarts: every link ends with its run, and what its store
@@ -317,7 +321,7 @@ module handovers {
     retireDue' = retireDue, handover' = handover, handing' = handing,
     package' = package,
     word' = MACHINES.mapBy(_ => false), releasing' = releasing,
-    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
   // The retirement of a linked machine that is not leaving, reading the
@@ -341,7 +345,7 @@ module handovers {
     listed' = listed, link' = link, leaving' = leaving,
     package' = package,
     word' = word, releasing' = releasing,
-    started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
   // ---- The hub continuing a released space, which a restart resumes
@@ -361,7 +365,7 @@ module handovers {
     leaving' = leaving, retireDue' = retireDue, handing' = handing,
     package' = package,
     word' = word, releasing' = releasing,
-    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
   // The chosen machine claims the space, which the hub allows though the
@@ -382,7 +386,7 @@ module handovers {
     link' = link, leaving' = leaving, retireDue' = retireDue, handing' = handing,
     package' = package,
     word' = word, releasing' = releasing,
-    aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
 
@@ -414,7 +418,7 @@ module handovers {
     leaving' = leaving, handing' = handing,
     package' = package,
     word' = word, releasing' = releasing,
-    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
 
@@ -438,7 +442,7 @@ module handovers {
     listed' = listed, copies' = copies, restores' = restores, link' = link,
     leaving' = leaving, handing' = handing,
     word' = word, releasing' = releasing,
-    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
   // ---- Takeovers
@@ -454,18 +458,18 @@ module handovers {
       not(copies.get(dest)),
       link.get(dest),
       claimTakes(h, dest, link.get(owner)),
-      // The spec leaves out the takeover of a space whose agent has yet to
-      // start.
-      not(queued.get(owner) or aside.get(owner)),
       copies' = copies.set(dest, true),
       restores' = restores.set(dest, true),
       listed' = dest,
       handover' = handover.set(owner, { state: Claimed, to: dest }),
+      // The package carries the launch waiting there, queued or set aside.
+      queued' = queued.set(dest, queued.get(owner) or aside.get(owner)),
     },
     link' = link, leaving' = leaving, retireDue' = retireDue, handing' = handing,
     package' = package,
     word' = word, releasing' = releasing,
-    queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    aside' = aside, started' = started, packageLaunch' = packageLaunch,
+    launching' = launching, tookOver' = true,
   }
 
   action step = any {
@@ -546,7 +550,9 @@ module handovers {
       not(Set(Released, Continuing, Importing).contains(handover.get(m).state)))
 
   // The launch's agent starts on at most one machine.
-  val aLaunchStartsOnce = MACHINES.filter(m => started.get(m)).size() <= 1
+  // A takeover leaves the machine it took the space from its copy, which
+  // may start the launch, as it may restore its agents, until it retires.
+  val aLaunchStartsOnce = tookOver or MACHINES.filter(m => started.get(m)).size() <= 1
 
   // The launch is never lost: until its agent starts, a machine with a
   // copy queues it or holds it aside, or the hub's package carries it while
@@ -801,6 +807,18 @@ module handovers {
       .then(leaves("laptop"))
       .then(arrives("laptop", true))
       .expect(queued.get("laptop") and not(aside.get("laptop")) and invariants)
+
+  // A takeover from the hub's package carries the launch waiting on the
+  // dark machine, whose agent then starts where the space went.
+  run aTakeoverCarriesAWaitingLaunchTest =
+    initWith(true)
+      .then(linkDrops("laptop"))
+      .then(takesOver("desk"))
+      .then(startsAgent("desk"))
+      .expect(started.get("desk") and invariants)
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .expect(not(queued.get("laptop")) and invariants)
 
   // A restart of the hub resumes a released space from its record.
   run aHubRestartResumesAHandOverTest =

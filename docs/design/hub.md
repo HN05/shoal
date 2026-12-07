@@ -1126,6 +1126,11 @@ arrives. The hub moves only a space whose package is current, or lagged less
 than 15 minutes before it went dark. It moves it as a [hand-over](#hand-over)
 does, and holds what it held for the space for the machine it went to.
 
+A package carries the launch waiting to start the space's agent, which the
+machine it went to keeps for the resume of the space's agents. The dark
+machine keeps its own until it retires its copy, so it may start that
+launch on waking first, as it may restore its stopped agents.
+
 The hub tries to take each space over once while its machine stays dark. Its
 store keeps the spaces it tried, so a restart of the hub tries none again.
 A space no machine can take waits on the dark machine, and the hub tries
