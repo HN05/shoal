@@ -1888,6 +1888,34 @@ async fn add_worktree(fixture: &Fixture, workspace: &Workspace) {
 }
 
 #[tokio::test]
+async fn a_claim_a_crash_cut_off_before_recording_it_is_made_again_in_the_jobs_space() {
+    let fixture = fixture(vec![job("h1", 4, 1)], "").await;
+    let manager = &fixture.manager;
+    refresh_waiting_jobs(manager).await;
+    manager.agents.dispatch_queue(&**manager).await.unwrap();
+    let admitted = admitted_jobs(manager).await;
+    let (entry, job) = (&admitted[0], admitted[0].job.as_deref().unwrap());
+    let space = entry.space().unwrap();
+    // As if the daemon stopped once the job's space was its workspace,
+    // before the claim was recorded.
+    let at = (&job.run.commit, job.run.reference.as_deref());
+    let directory = entry.name.as_str();
+    let repository = entry.job_repository().unwrap();
+    let recorded = (manager.spaces)
+        .record_job_workspace(&**manager, space, repository, directory, at)
+        .await
+        .unwrap();
+    drop(recorded);
+    assert!(manager.runner.claimed_jobs().await.unwrap().is_empty());
+
+    claim_job(manager, entry).await;
+    let claimed = manager.runner.claimed_jobs().await.unwrap();
+    assert_eq!(claimed.len(), 1, "the job is claimed, not passed over");
+    assert_eq!(&claimed[0].workspace_id, space);
+    LAUNCHED.lock().unwrap().remove(&claimed[0].workspace_id);
+}
+
+#[tokio::test]
 async fn a_jobs_workspace_a_restart_caught_adding_its_worktree_is_removed() {
     let fixture = fixture(vec![job("h1", 4, 1)], "").await;
     let workspace = workspace_a_restart_caught_preparing(&fixture).await;

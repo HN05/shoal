@@ -207,7 +207,9 @@ impl Spaces {
     /// its task space, keeping its ID, number and name, below the system
     /// space as the machine's own work. It is made for nothing, so no PR
     /// reuses it, and is disposable, without setup.
-    /// [`Self::check_out_job_workspace`] creates its worktree.
+    /// [`Self::check_out_job_workspace`] creates its worktree. A workspace
+    /// an earlier claim recorded in `space` before a crash cut it off, which
+    /// is still pending, is taken again, so the claim can be repeated.
     pub async fn record_job_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -221,6 +223,13 @@ impl Spaces {
             .lock_repository(crate::repository::Selector::from(repository_id))
             .await?;
         fetch_job_commit(&repo, commit, reference).await?;
+        if let Some(workspace) = self.pending_job_workspace(space, &repo.id).await {
+            return Ok(RecordedJobWorkspace {
+                repo,
+                workspace,
+                git,
+            });
+        }
         let path = self
             .new_workspace_path(daemon, &repo, directory, None)
             .await?;
@@ -238,6 +247,18 @@ impl Spaces {
             workspace,
             git,
         })
+    }
+
+    /// The workspace of `repository` in the job's space `space` whose
+    /// worktree is still pending, if any.
+    async fn pending_job_workspace(
+        &self,
+        space: &SpaceId,
+        repository: &RepositoryId,
+    ) -> Option<Workspace> {
+        let workspace = self.workspace_by_id(space).await.ok()?;
+        let pending = workspace.checkout.is_pending() && workspace.repository_id() == repository;
+        pending.then_some(workspace)
     }
 
     /// The seed clone still happens. One that fails stays `failed`.

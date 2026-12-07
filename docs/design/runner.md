@@ -267,7 +267,10 @@ A claim can give way before the job runs: its repository's permit pool is
 full, or the system shuts down. The claim then removes the worktree it
 checked out and gives the space back to the job, which waits again under its
 number. A claim the daemon's crash cut off ends as any claim does, its space
-and entry with it, and the next poll queues the job again in a new space.
+and entry with it, and the next poll queues the job again in a new space. A
+crash that came after the job's space became its workspace but before the claim
+was recorded leaves the entry to claim again, which takes that workspace while
+its worktree is still pending.
 
 ### A job runs in a disposable workspace
 
