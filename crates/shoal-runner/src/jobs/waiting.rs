@@ -174,6 +174,21 @@ fn on_branch(run: &JobRun, branch: Option<&str>) -> bool {
     matches!(&run.trigger, Trigger::Branch(on) if Some(on.as_str()) == branch)
 }
 
+/// Forget `repository_id`'s waiting job entries that name no space, as an
+/// earlier release queued them, so the poll queues their jobs again, each in
+/// a space of its own.
+fn forget_spaceless_jobs(
+    records: &dyn crate::daemon::Records,
+    tx: &Write<'_>,
+    repository_id: &RepositoryId,
+) -> Result<()> {
+    let entries = records.queue().waiting_job_entries(tx, repository_id)?;
+    for entry in entries.into_iter().filter(|entry| entry.space.is_none()) {
+        records.queue().remove_queue_entry(tx, &entry.id)?;
+    }
+    Ok(())
+}
+
 /// Drop `repository_id`'s waiting job entries, with their spaces, and
 /// passed-over jobs whose handles the forge no longer lists among `listed`,
 /// returning the handles the runner still knows: queued, starting, claimed
@@ -184,6 +199,7 @@ fn forget_unlisted_jobs(
     repository_id: &RepositoryId,
     listed: &HashSet<String>,
 ) -> Result<HashSet<String>> {
+    forget_spaceless_jobs(records, tx, repository_id)?;
     let unlisted = records
         .queue()
         .forget_unlisted_job_entries(tx, repository_id, listed)?;
