@@ -8,16 +8,16 @@ use super::*;
 fn shoals_own_change_reaches_a_cursor_that_names_the_item_in_other_letter_case()
 -> anyhow::Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let (id, linked) = (
         SpaceId::from("work"),
         "https://github.com/Team/App/issues/42",
     );
     save_cursor_record(db, &id, linked, &WatchRecord::default())?;
-    let before = serde_json::to_value(cursor_record(db, &id, linked)?.unwrap())?;
+    let before = serde_json::to_value(cursor_record(&db.state(), &id, linked).unwrap())?;
     let edited = Edited::dependency("https://github.com/team/app/issues/12", true);
     record_shoal_change(db, "https://github.com/team/app/issues/42", &edited)?;
-    let after = serde_json::to_value(cursor_record(db, &id, linked)?.unwrap())?;
+    let after = serde_json::to_value(cursor_record(&db.state(), &id, linked).unwrap())?;
     assert_ne!(before, after, "the cursor took no own change");
     Ok(())
 }
@@ -26,7 +26,7 @@ fn shoals_own_change_reaches_a_cursor_that_names_the_item_in_other_letter_case()
 fn shoals_own_change_reaches_a_cursor_that_names_the_item_by_another_scheme() -> anyhow::Result<()>
 {
     let mut db = migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let (id, linked) = (
         SpaceId::from("work"),
         "http://forge.example/team/app/issues/42",
@@ -38,7 +38,9 @@ fn shoals_own_change_reaches_a_cursor_that_names_the_item_by_another_scheme() ->
     save_cursor_record(db, &id, linked, &WatchRecord::default())?;
     save_cursor_record(db, &other.0, other.1, &WatchRecord::default())?;
     let read = |id: &SpaceId, url: &str| -> anyhow::Result<serde_json::Value> {
-        Ok(serde_json::to_value(cursor_record(db, id, url)?.unwrap())?)
+        Ok(serde_json::to_value(
+            cursor_record(&db.state(), id, url).unwrap(),
+        )?)
     };
     let (before, unrelated) = (read(&id, linked)?, read(&other.0, other.1)?);
     let edited = Edited::dependency("https://forge.example/team/app/issues/12", true);
@@ -51,7 +53,7 @@ fn shoals_own_change_reaches_a_cursor_that_names_the_item_by_another_scheme() ->
 #[test]
 fn a_queued_update_wakes_the_watches() -> anyhow::Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let follow_ups = queue_update(db, &SpaceId::from("work"), update("queued"))?;
     assert_eq!(follow_ups, FollowUps::wake(Wake::ItemUpdates));
     Ok(())
@@ -60,7 +62,7 @@ fn a_queued_update_wakes_the_watches() -> anyhow::Result<()> {
 #[test]
 fn acknowledged_deliveries_wake_the_waits_for_an_idle_agents_updates() -> anyhow::Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let id = SpaceId::from("work");
     drop(queue_update(db, &id, update("delivered"))?);
     let follow_ups = acknowledge_deliveries(db, &[id], &["delivered".to_owned()])?;

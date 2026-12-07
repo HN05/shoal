@@ -10,30 +10,30 @@ use crate::{
     model::Workspace,
 };
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_links::wait::followed::{awaits_activity, watches_open_pr};
 use shoal_store::WORKSPACE_COLUMNS;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 
 impl LinkRecords for AgentRecords {
     fn receives_open_pr_activity(
         &self,
-        db: &Connection,
+        read: &Read,
         id: &SpaceId,
         own: &OwnAgents,
     ) -> Result<bool> {
-        for space in received(db, id, own)? {
-            if watches_open_pr(db, &space)? {
+        for space in received(read, id, own)? {
+            if watches_open_pr(read.state(), &space)? {
                 return Ok(true);
             }
         }
         Ok(false)
     }
 
-    fn awaits_item_activity(&self, db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
-        for space in received(db, id, own)? {
-            if awaits_activity(db, &space)? {
+    fn awaits_item_activity(&self, read: &Read, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
+        for space in received(read, id, own)? {
+            if awaits_activity(read.state(), &space)? {
                 return Ok(true);
             }
         }
@@ -46,18 +46,20 @@ impl LinkRecords for AgentRecords {
 
     fn issue_workspaces(
         &self,
-        db: &Connection,
+        read: &Read,
         repository: Option<&RepositoryId>,
         url: &str,
     ) -> Result<Vec<Workspace>> {
-        let mut workspaces: Vec<Workspace> = db
-            .prepare(&format!(
-                "SELECT {WORKSPACE_COLUMNS} FROM spaces JOIN workspaces USING(id)
-                 WHERE (?1 IS NULL OR repository_id=?1)
-                 AND id IN (SELECT space_id FROM space_issue WHERE url=?2)"
-            ))?
-            .query_map(params![repository, url], shoal_store::workspace)?
-            .collect::<rusqlite::Result<_>>()?;
+        let mut statement = read.prepare(&format!(
+            "SELECT {WORKSPACE_COLUMNS} FROM spaces JOIN workspaces USING(id)
+             WHERE (?1 IS NULL OR repository_id=?1) AND id=?2"
+        ))?;
+        let mut workspaces = Vec::new();
+        for linked in shoal_links::issue::details::of_issue(read.state(), url) {
+            let found =
+                statement.query_row(params![repository, linked.key], shoal_store::workspace);
+            workspaces.extend(found.optional()?);
+        }
         workspaces.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(workspaces)
     }

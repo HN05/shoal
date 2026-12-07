@@ -1,11 +1,24 @@
 {
+  "$defs": {
+    "SpaceId": {
+      "type": "string"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
     "title": {
+      "type": "string"
+    },
+    "url": {
       "type": "string"
     }
   },
   "required": [
+    "space_id",
+    "url",
     "title"
   ],
   "title": "StoredTitle",

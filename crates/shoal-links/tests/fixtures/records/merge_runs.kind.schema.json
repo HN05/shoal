@@ -1,0 +1,102 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "LookupState": {
+      "oneOf": [
+        {
+          "const": "looking",
+          "type": "string"
+        },
+        {
+          "const": "following",
+          "type": "string"
+        },
+        {
+          "const": "ended",
+          "type": "string"
+        }
+      ]
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StoredMerged": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "pr": {
+              "$ref": "#/$defs/ItemRef"
+            }
+          },
+          "required": [
+            "pr"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "push": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "push"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "branch": {
+      "$ref": "#/$defs/BranchName"
+    },
+    "merge_commit": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "merged": {
+      "$ref": "#/$defs/StoredMerged"
+    },
+    "merged_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "runs": {
+      "items": {
+        "$ref": "#/$defs/ItemRef"
+      },
+      "type": "array"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "state": {
+      "$ref": "#/$defs/LookupState"
+    }
+  },
+  "required": [
+    "space_id",
+    "merged",
+    "merge_commit",
+    "state",
+    "branch",
+    "merged_at",
+    "runs"
+  ],
+  "title": "StoredLookup",
+  "type": "object"
+}

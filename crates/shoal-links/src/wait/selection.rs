@@ -139,7 +139,7 @@ impl Links {
     ) -> Result<()> {
         let agents = daemon.agents().own_agents().await?;
         let (id, records) = (id.to_owned(), self.records.clone());
-        let links = (self.store).read(move |db| links_kind(&*records, db, &id, kind, &agents));
+        let links = (self.store).read(move |read| links_kind(&*records, read, &id, kind, &agents));
         ensure!(links.await?, "{NO_LINKED_ITEMS}");
         Ok(())
     }
@@ -155,8 +155,6 @@ impl Links {
         if let Some(item) = self.explicit_item(space.origin_path(), selection).await? {
             return Ok(vec![item]);
         }
-        let id = space.id.to_owned();
-        let kind = selection.kind;
-        self.store.read(move |db| linked(db, &id, kind)).await
+        linked(&self.store.state(), &space.id, selection.kind)
     }
 }

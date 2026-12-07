@@ -202,16 +202,14 @@ async fn activity_stays_on_the_cursor_while_the_hub_cannot_be_reached() -> Resul
         })
         .await?;
     assert_eq!(outbox, 0_i64);
-    let pending = (manager.store)
-        .write(|db| {
-            Ok(
-                db.query_row("SELECT COUNT(*) FROM pending_updates", [], |row| {
-                    row.get::<_, i64>(0)
-                })?,
-            )
-        })
-        .await?;
-    assert_eq!(pending, 1_i64);
+    let state = manager.store.state();
+    let pending = state.dump()?.into_iter();
+    assert_eq!(
+        pending
+            .filter(|(kind, ..)| *kind == "pending_updates")
+            .count(),
+        1
+    );
     Ok(())
 }
 

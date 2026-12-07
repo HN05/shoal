@@ -74,7 +74,7 @@ A PR's runs are not linked for it, since its checks already cover them.
 
 ## Chats' links
 
-A chat holds links as a workspace does. The link tables name the space, a
+A chat holds links as a workspace does. The link records name the space, a
 workspace or a chat, by an ID from their shared namespace, and the links go with
 the space.
 
@@ -660,5 +660,10 @@ approval requests' records and routing, the reviews and the hub stay with the
 daemon, which the crate's interface reaches. Whether an idle agent is due a
 wake is the agent queue's.
 
-The crate's record functions read and write what spaces link. Other
-subsystems call them in their own transactions.
+The crate keeps what spaces link, and what their watches and polls saw of
+each item, as record kinds the store holds in memory, as
+[live state](daemon.md#live-state) describes. A space's records go with the
+space. The records of Shoal's own assignees on an issue belong to the issue,
+which no space owns. A read takes the live state, or a `Read` where it also
+reads another subsystem's tables. Other subsystems call the crate's record
+functions in their own transactions.

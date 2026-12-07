@@ -39,10 +39,7 @@ async fn seen_from(from: From) -> Vec<String> {
         let viewer = seeds::ready_workspace(db, "repo", "viewer", "viewer")?;
         let child = seeds::ready_workspace(db, "repo", "child", "child")?;
         seeds::parent(db, &child.id, &viewer.id)?;
-        db.execute(
-            "INSERT INTO space_issue(space_id,url) VALUES ('child',?1)",
-            [ISSUE],
-        )?;
+        crate::issue::details::link(db, &SpaceId::from("child"), ISSUE);
         Ok(viewer)
     }))
     .await

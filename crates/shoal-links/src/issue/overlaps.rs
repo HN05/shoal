@@ -73,7 +73,7 @@ impl Links {
     ) -> Result<(Party, Vec<Party>)> {
         let id = id.to_owned();
         let mut claimer = (self.store)
-            .read(move |db| super::workers::space_worker(db, &id))
+            .read(move |read| super::workers::space_worker(read, &id))
             .await?;
         for pr in carried {
             if !claimer.prs.contains(pr) {

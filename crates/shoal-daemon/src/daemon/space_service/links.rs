@@ -221,7 +221,7 @@ impl shoal_spaces::daemon::Links for Manager {
         &'a self,
         id: &'a SpaceId,
     ) -> BoxFuture<'a, Result<Option<pr::Registration>>> {
-        Box::pin(self.links.pr_registration(id))
+        Box::pin(std::future::ready(self.links.pr_registration(id)))
     }
 
     fn link_related_run<'a>(

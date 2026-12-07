@@ -1,7 +1,8 @@
 //! The agent account among the assignees of the issues spaces link as
 //! assigned. `docs/design/forge.md` says when it joins and leaves.
 use anyhow::Result;
-use rusqlite::Connection;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_daemon_base::{
     alerts::{About, NewAlert},
     log,
@@ -14,10 +15,29 @@ use shoal_protocol::{
     model::{Actor, Space},
     space_names::SpaceSelector,
 };
-use shoal_store::Write;
+use shoal_store::{Key, State, Write};
 
 use super::{decide, details};
 use crate::{Links, daemon::Daemon, space::LinkSpace};
+
+shoal_store::stored_record! {
+    /// An issue this Shoal put or kept the agent account on.
+    pub(crate) AgentIssueKind(StoredAgentIssue) kind agent_assigned_issues {
+        fn key(issue: &StoredAgentIssue) -> Key {
+            Key::new(issue.url.as_str())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = AgentIssueWriter;
+    samples = vec![StoredAgentIssue {
+        url: "https://forge.example/team/repo/issues/12".to_owned(),
+    }];
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredAgentIssue {
+    url: String,
+}
 
 /// A space that links an issue as assigned, and who assigned it there.
 pub struct Linker {
@@ -56,10 +76,7 @@ impl Links {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<Option<(LinkSpace, Vec<String>)>> {
-        let owner = id.to_owned();
-        let issues = (self.store)
-            .read(move |tx| settled_here(tx, &owner))
-            .await?;
+        let issues = settled_here(&self.store.state(), id)?;
         if issues.is_empty() {
             return Ok(None);
         }
@@ -168,10 +185,12 @@ impl Links {
         };
         self.record_shoal_edit(url, assigned.edited).await;
         let issue = url.url().to_owned();
-        (self
-            .store
-            .write(move |tx| record_agent_assigned(tx, &issue)))
-        .await?;
+        (self.store)
+            .write(move |tx| {
+                record_agent_assigned(tx, &issue);
+                Ok(())
+            })
+            .await?;
         Ok(Some(assigned.others))
     }
 
@@ -181,8 +200,7 @@ impl Links {
     async fn take_agent_off(&self, url: &ItemRef) -> Result<Option<Vec<String>>> {
         let forge = self.forges.item_forge(url).await?;
         let account = self.forges.agent_account();
-        let issue = url.url().to_owned();
-        if !(self.store.read(move |tx| agent_assigned_here(tx, &issue))).await? {
+        if !agent_assigned_here(&self.store.state(), url.url()) {
             return forge.others_assigned(&account, url).await;
         }
         let removed = forge.unassign_own(&account, url).await?;
@@ -190,19 +208,19 @@ impl Links {
             (self.record_shoal_edit(url, removed.edited.clone())).await;
         }
         let issue = url.url().to_owned();
-        (self
-            .store
-            .write(move |tx| forget_agent_assigned(tx, &issue)))
-        .await?;
+        (self.store)
+            .write(move |tx| {
+                forget_agent_assigned(tx, &issue);
+                Ok(())
+            })
+            .await?;
         Ok(removed.map(|removed| removed.others))
     }
 
     /// Whether an agent works the issue `url`: that of a space linking it
     /// as assigned.
     async fn agent_works_issue(&self, daemon: &dyn Daemon, url: &ItemRef) -> Result<bool> {
-        let issue = url.url().to_owned();
-        let linkers = self.store.read(move |tx| linkers(tx, &issue)).await?;
-        for linker in linkers {
+        for linker in linkers(&self.store.state(), url.url()) {
             if self.agent_works(daemon, &linker).await? {
                 return Ok(true);
             }
@@ -240,57 +258,50 @@ fn unsettled(url: &ItemRef, error: &anyhow::Error) -> String {
 
 /// The issues the space `id` links as assigned whose agent account it
 /// settles here: all but those it handed to the machine it moved to.
-pub fn settled_here(db: &Connection, id: &SpaceId) -> Result<Vec<ItemRef>> {
-    Ok(decide::worked(details::of_space(db, id)?))
+pub fn settled_here(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {
+    Ok(decide::worked(details::of_space(state, id)?))
 }
 
 /// Record that an agent of the space `id` ended: the issues an agent assigned
 /// it count as worked only while it has an agent again.
-pub fn agent_ended(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    for url in decide::agents_assigned(details::of_space(db, id)?) {
-        details::amend(db, id, url.url(), |details| {
+pub fn agent_ended(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    for url in decide::agents_assigned(details::of_space(&tx.state(), id)?) {
+        details::amend(tx, id, url.url(), |details| {
             details.linked_by = Some(Actor::User);
-        })?;
+        });
     }
     Ok(())
 }
 
 /// Record that this Shoal put or kept the agent account on the issue `url`.
-pub fn record_agent_assigned(db: &Write<'_>, url: &str) -> Result<()> {
-    db.execute(
-        "INSERT OR IGNORE INTO agent_assigned_issues(url) VALUES (?1)",
-        [url],
-    )?;
-    Ok(())
+pub fn record_agent_assigned(tx: &Write<'_>, url: &str) {
+    let issue = StoredAgentIssue {
+        url: url.to_owned(),
+    };
+    tx.put(&AgentIssueWriter::new(), issue);
 }
 
 /// Whether this Shoal put or kept the agent account on the issue `url`.
-pub fn agent_assigned_here(db: &Connection, url: &str) -> Result<bool> {
-    Ok(db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM agent_assigned_issues WHERE url=?1)",
-        [url],
-        |row| row.get(0),
-    )?)
+pub fn agent_assigned_here(state: &State, url: &str) -> bool {
+    state.get::<AgentIssueKind>(&Key::new(url)).is_some()
 }
 
 /// Forget that this Shoal put the agent account on the issue `url`.
-pub fn forget_agent_assigned(db: &Write<'_>, url: &str) -> Result<()> {
-    db.execute("DELETE FROM agent_assigned_issues WHERE url=?1", [url])?;
-    Ok(())
+pub fn forget_agent_assigned(tx: &Write<'_>, url: &str) {
+    tx.remove(&AgentIssueWriter::new(), &Key::new(url));
 }
 
 /// Leave the agent account on `issues`, which a space that moved to
 /// another machine links, to that machine, where no space here settles it.
-pub fn hand_over_agent(db: &Write<'_>, issues: &[ItemRef]) -> Result<()> {
+pub fn hand_over_agent(tx: &Write<'_>, issues: &[ItemRef]) {
     for url in issues {
-        if linkers(db, url.url())?.is_empty() {
-            forget_agent_assigned(db, url.url())?;
+        if linkers(&tx.state(), url.url()).is_empty() {
+            forget_agent_assigned(tx, url.url());
         }
     }
-    Ok(())
 }
 
 /// The spaces here that link the issue `url` as assigned.
-pub fn linkers(db: &Connection, url: &str) -> Result<Vec<Linker>> {
-    Ok(decide::linkers(details::of_issue(db, url)?))
+pub fn linkers(state: &State, url: &str) -> Vec<Linker> {
+    decide::linkers(details::of_issue(state, url))
 }

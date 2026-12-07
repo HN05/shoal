@@ -1,7 +1,6 @@
 //! The records of the daemon's other subsystems that the spaces read and write
 //! in their own transactions.
-use shoal_store::Read;
-use shoal_store::Write;
+use shoal_store::{Read, State, Write};
 use std::path::PathBuf;
 
 use anyhow::Result;
@@ -102,50 +101,53 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
 }
 
 impl LinkRecords for SpaceRecords {
-    fn space_links(&self, db: &Read<'_>, id: &SpaceId) -> Result<SpaceLinks> {
-        Ok(shoal_links::linked::space_links(db, id)?)
+    fn space_links(&self, state: &State, id: &SpaceId) -> Result<SpaceLinks> {
+        shoal_links::linked::space_links(state, id)
     }
 
     fn assigned_items(
         &self,
-        db: &Read<'_>,
+        state: &State,
         id: &SpaceId,
         kind: Option<ItemKind>,
     ) -> Result<Vec<ItemRef>> {
-        shoal_links::linked::assigned_items(db, id, kind)
+        shoal_links::linked::assigned_items(state, id, kind)
     }
 
     fn recorded_items(
         &self,
-        db: &Read<'_>,
+        state: &State,
         id: &SpaceId,
         relation: Relation,
     ) -> Result<Vec<LinkedItem>> {
-        Ok(shoal_links::linked::recorded_items(db, id, relation)?)
+        shoal_links::linked::recorded_items(state, id, relation)
     }
 
     fn relate_assigned_prs(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         shoal_links::pr::relate_assigned(&crate::daemon::links::records::LinkRecords, tx, id)
     }
 
-    fn with_assigned_issues(&self, db: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>> {
-        Ok(shoal_links::linked::with_assigned_issues(db, among)?)
+    fn with_assigned_issues(&self, state: &State, among: &Among) -> Result<HashSet<SpaceId>> {
+        Ok(shoal_links::linked::with_assigned_issues(state, among))
     }
 
-    fn awaiting_merge_runs(&self, db: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>> {
-        shoal_links::wait::merge_lookups::awaiting_merge_runs(db, among)
+    fn awaiting_merge_runs(&self, state: &State, among: &Among) -> Result<HashSet<SpaceId>> {
+        Ok(shoal_links::wait::merge_lookups::awaiting_merge_runs(
+            state, among,
+        ))
     }
 
-    fn watching_prs(&self, db: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>> {
-        Ok(shoal_links::pr::registered_among(db, among)?)
+    fn watching_prs(&self, state: &State, among: &Among) -> Result<HashSet<SpaceId>> {
+        Ok(shoal_links::pr::registered_among(state, among))
     }
 
     fn remove_issue_links(
         &self,
-        tx: &Connection,
+        state: &State,
         id: &SpaceId,
     ) -> Result<(Vec<Dropped>, Vec<ItemRef>)> {
-        let assignees = (crate::daemon::links::issue::removed_assignees(tx, id)?.into_iter())
+        let removed = crate::daemon::links::issue::removed_assignees(state, id)?;
+        let assignees = (removed.into_iter())
             .map(|dropped| Dropped {
                 url: dropped.url,
                 login: dropped.login,
@@ -153,7 +155,7 @@ impl LinkRecords for SpaceRecords {
             .collect();
         Ok((
             assignees,
-            crate::daemon::links::issue::removed_issues(tx, id)?,
+            crate::daemon::links::issue::removed_issues(state, id)?,
         ))
     }
 }

@@ -173,7 +173,7 @@ async fn a_done_workspace_folds_into_its_parent_which_takes_its_work_and_records
     assert_eq!(files.len(), 1);
     let id = parent.id.clone();
     let links = (manager.store)
-        .write(move |db| Ok(shoal_links::linked::space_links(db, &id)?))
+        .write(move |db| shoal_links::linked::space_links(&db.state(), &id))
         .await
         .unwrap();
     assert_eq!(links.related.len(), 1);

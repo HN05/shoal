@@ -1,7 +1,7 @@
 //! What the agents need of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
 use crate::queue::wake::StillBlocked;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -908,18 +908,14 @@ pub trait LinkRecords: Send + Sync {
     /// Whether the agent of the space `id`, or of a space below it whose
     /// activity it receives while the spaces `own` have agents of their
     /// own, watches an open PR, whose activity starts its next turn.
-    fn receives_open_pr_activity(
-        &self,
-        db: &Connection,
-        id: &SpaceId,
-        own: &OwnAgents,
-    ) -> Result<bool>;
+    fn receives_open_pr_activity(&self, read: &Read, id: &SpaceId, own: &OwnAgents)
+    -> Result<bool>;
 
     /// Whether the space `id`, or a space below it whose activity its agent
     /// receives while the spaces `own` have agents of their own, awaits the
     /// activity of what it follows: an open PR or a CI run that has not
     /// finished, or the runs its own merge started.
-    fn awaits_item_activity(&self, db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<bool>;
+    fn awaits_item_activity(&self, read: &Read, id: &SpaceId, own: &OwnAgents) -> Result<bool>;
 
     /// Record that the agent of the space `id` ended, for the issues it was
     /// assigned.
@@ -929,7 +925,7 @@ pub trait LinkRecords: Send + Sync {
     /// link the issue at `url`, by name.
     fn issue_workspaces(
         &self,
-        db: &Connection,
+        read: &Read,
         repository: Option<&RepositoryId>,
         url: &str,
     ) -> Result<Vec<Workspace>>;

@@ -882,11 +882,8 @@ async fn watch_pull(manager: &Manager, space: &SpaceId, url: Option<String>) {
         .store
         .write(move |db| {
             match url {
-                Some(url) => db.execute(
-                    "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                    rusqlite::params![space, json!({"urls": [url]}).to_string()],
-                )?,
-                None => db.execute("DELETE FROM pr_cleanup WHERE space_id=?1", [space])?,
+                Some(url) => shoal_links::pr::record::put_json(db, &space, json!({"urls": [url]}))?,
+                None => shoal_links::pr::store_registration(db, &space, None),
             };
             Ok(())
         })

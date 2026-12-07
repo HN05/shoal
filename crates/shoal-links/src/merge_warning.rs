@@ -131,11 +131,11 @@ impl Links {
     /// files changed on both sides.
     pub async fn recorded_for_pull(&self, url: ItemRef) -> Result<Vec<ChangedOnBothSides>> {
         let records = self.records.clone();
-        self.store
-            .read(move |db| {
+        (self.store)
+            .read(move |read| {
                 let mut found = Vec::new();
-                for (id, record) in records.conflicts().changed_on_both_sides(db)? {
-                    if links_pull(db, &id, &url)? {
+                for (id, record) in records.conflicts().changed_on_both_sides(read)? {
+                    if links_pull(read.state(), &id, &url)? {
                         found.push(record);
                     }
                 }
@@ -166,8 +166,8 @@ fn merge_terms(action: &Action) -> String {
 }
 
 /// Whether the workspace `id` links the PR `url`.
-fn links_pull(db: &rusqlite::Connection, id: &SpaceId, url: &ItemRef) -> Result<bool> {
-    let links = crate::linked::assigned_items(db, id, Some(ItemKind::Pr))?;
+fn links_pull(state: &shoal_store::State, id: &SpaceId, url: &ItemRef) -> Result<bool> {
+    let links = crate::linked::assigned_items(state, id, Some(ItemKind::Pr))?;
     Ok(links.contains(url))
 }
 

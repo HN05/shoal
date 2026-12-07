@@ -38,6 +38,9 @@
       ],
       "type": "string"
     },
+    "SpaceId": {
+      "type": "string"
+    },
     "Update": {
       "properties": {
         "check": {
@@ -92,9 +95,25 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "items": {
-    "$ref": "#/$defs/Update"
+  "properties": {
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "updates": {
+      "items": {
+        "$ref": "#/$defs/Update"
+      },
+      "type": "array"
+    },
+    "url": {
+      "type": "string"
+    }
   },
-  "title": "Array_of_Update",
-  "type": "array"
+  "required": [
+    "space_id",
+    "url",
+    "updates"
+  ],
+  "title": "StoredPending",
+  "type": "object"
 }

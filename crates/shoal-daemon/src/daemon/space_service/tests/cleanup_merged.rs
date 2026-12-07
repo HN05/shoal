@@ -14,6 +14,9 @@ use crate::daemon::test_support::{commit, git, manager, repository};
 use crate::model::{CleanupReason, Workspace};
 use shoal_protocol::space_names::SpaceSelector;
 
+/// The issue the workspace links.
+const ISSUE: &str = "http://127.0.0.1:1/team/repo/issues/1";
+
 const HOUR: Duration = Duration::from_secs(3600);
 
 /// Local repository config that turns merged cleanup on.
@@ -68,10 +71,7 @@ impl Fixture {
         self.manager
             .store
             .write(move |db| {
-                db.execute(
-                    "INSERT INTO space_issue(space_id,url) VALUES (?1,'http://127.0.0.1:1/team/repo/issues/1')",
-                    [id],
-                )?;
+                shoal_links::issue::details::link(db, &id, ISSUE);
                 Ok(())
             })
             .await
@@ -89,7 +89,7 @@ impl Fixture {
         self.manager
             .store
             .write(move |db| {
-                db.execute("DELETE FROM space_issue WHERE space_id=?1", [id])?;
+                shoal_links::issue::details::unlink(db, &id, ISSUE);
                 Ok(())
             })
             .await
@@ -563,10 +563,7 @@ async fn watching_a_pr(f: &Fixture, merged: bool) -> (String, shoal_forge::test_
     let id = f.workspace.id.clone();
     (f.manager.store)
         .write(move |db| {
-            db.execute(
-                "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                rusqlite::params![id, serde_json::to_string(&registration)?],
-            )?;
+            shoal_links::pr::store_registration(db, &id, Some(&registration));
             Ok(())
         })
         .await
@@ -611,7 +608,8 @@ async fn the_runs_of_its_merge_keep_a_merged_workspace() {
                 &shoal_refs::CommitId::from("squash"),
                 &shoal_refs::BranchName::from("main"),
                 UnixTime::now(),
-            )
+            );
+            Ok(())
         })
         .await
         .unwrap();

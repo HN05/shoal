@@ -47,7 +47,7 @@ pub fn load_recorded<P: RepositoryPart>(
     space.wake_at = agent.wake_at;
     space.asleep = agent.asleep;
     space.restart = agent.restart;
-    space.links = records.links().space_links(db, &space.id)?;
+    space.links = records.links().space_links(db.state(), &space.id)?;
     Ok(())
 }
 

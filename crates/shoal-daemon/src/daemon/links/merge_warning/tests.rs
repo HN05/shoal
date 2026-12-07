@@ -1,8 +1,6 @@
 use crate::daemon::scope::Access;
-use crate::paths::StateFiles;
+use shoal_ids::space_ids::SpaceId;
 use std::fs;
-
-use rusqlite::params;
 
 use shoal_links::merge_warning::{Merged, warning};
 
@@ -158,10 +156,7 @@ async fn a_pr_finds_the_record_of_the_workspace_that_links_it() {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                params![id, serde_json::to_string(&registration)?],
-            )?;
+            shoal_links::pr::store_registration(db, &id, Some(&registration));
             Ok(())
         })
         .await
@@ -245,9 +240,14 @@ async fn a_merge_is_refused_once_its_warning_is_not_the_one_confirmed() {
     assert!(refused.to_string().contains("only a merge"), "{refused}");
 }
 
-/// Watch the PR at `url` for the workspace `id`, its one linked PR, in the
-/// database at `database`.
-fn link_pull(database: &std::path::Path, id: &str, url: &str) {
+/// Watch the PR at `url` for the workspace `id`, its one linked PR, in
+/// `store`, from a thread outside the runtime `runtime` drives.
+fn link_pull(
+    runtime: &tokio::runtime::Handle,
+    store: &shoal_store::Store,
+    id: &SpaceId,
+    url: &str,
+) {
     let registration = Registration {
         kind: RegistrationKind::Watch {
             urls: vec![url.parse().unwrap()],
@@ -255,14 +255,12 @@ fn link_pull(database: &std::path::Path, id: &str, url: &str) {
         },
         error: None,
     };
-    let db = rusqlite::Connection::open(database).unwrap();
-    db.busy_timeout(std::time::Duration::from_secs(60)).unwrap();
-    db.execute(
-        "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)
-         ON CONFLICT(space_id) DO UPDATE SET record=excluded.record",
-        params![id, serde_json::to_string(&registration).unwrap()],
-    )
-    .unwrap();
+    let id = id.clone();
+    let linked = store.write(move |tx| {
+        shoal_links::pr::store_registration(tx, &id, Some(&registration));
+        Ok(())
+    });
+    runtime.block_on(linked).unwrap();
 }
 
 #[tokio::test]
@@ -271,8 +269,8 @@ async fn a_confirmed_merge_keeps_the_pr_whose_warning_it_read() {
     let head = shoal_daemon_base::workspace_heads::current_head(&workspace)
         .await
         .unwrap();
-    let database = manager.paths.database();
-    let id = workspace.id.to_string();
+    let (runtime, store) = (tokio::runtime::Handle::current(), manager.store.clone());
+    let id = workspace.id.clone();
     let host = std::sync::Arc::new(std::sync::OnceLock::<String>::new());
     let served = host.clone();
     let reads = std::sync::atomic::AtomicUsize::new(0);
@@ -282,7 +280,7 @@ async fn a_confirmed_merge_keeps_the_pr_whose_warning_it_read() {
         let read = request.line == "GET /api/v1/repos/team/repo/pulls/1";
         if read && reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 1 {
             let other = format!("http://{}/team/repo/pulls/2", served.get().unwrap());
-            link_pull(&database, &id, &other);
+            link_pull(&runtime, &store, &id, &other);
         }
         let pull = serde_json::json!({
             "number": 1, "title": "Fix", "state": "open", "merged": false,
@@ -306,7 +304,19 @@ async fn a_confirmed_merge_keeps_the_pr_whose_warning_it_read() {
     let origin = format!("http://{host}/team/repo");
     crate::daemon::test_support::git(&checkout.path, &["remote", "add", "origin", &origin]);
     let first = format!("http://{host}/team/repo/pulls/1");
-    link_pull(&manager.paths.database(), workspace.id.as_str(), &first);
+    let id_of_first = workspace.id.clone();
+    let linked = manager.store.write(move |tx| {
+        let registration = Registration {
+            kind: RegistrationKind::Watch {
+                urls: vec![first.parse()?],
+                merged_head: None,
+            },
+            error: None,
+        };
+        shoal_links::pr::store_registration(tx, &id_of_first, Some(&registration));
+        Ok(())
+    });
+    linked.await.unwrap();
 
     let context = RepoTarget::from(crate::protocol::ItemContext::space(SpaceSelector::id(
         &workspace.id,

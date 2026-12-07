@@ -331,14 +331,11 @@ async fn invalid_pr_record_does_not_block_other_workspace_cleanup() {
         .await
         .unwrap();
     let id = invalid.id.clone();
-    let record = r#"{"url":null,"head":null,"error":null}"#;
+    let record = r#"{"head":null,"error":null}"#;
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                rusqlite::params![id, record],
-            )?;
+            shoal_links::pr::record::put_json(db, &id, serde_json::from_str(record)?)?;
             Ok(())
         })
         .await
@@ -369,18 +366,16 @@ async fn invalid_pr_record_does_not_block_other_workspace_cleanup() {
     assert_eq!(manager.spaces.list_workspaces().await.unwrap().len(), 1);
     // Keep the invalid bytes for diagnosis and explicit clear.
     let id = invalid.id.clone();
-    let stored: String = manager
-        .store
-        .write(move |db| {
-            Ok(db.query_row(
-                "SELECT record FROM pr_cleanup WHERE space_id=?1",
-                [id],
-                |row| row.get(0),
-            )?)
-        })
-        .await
+    let state = manager.store.state();
+    let mut stored = (state.dump().unwrap().into_iter())
+        .find(|(kind, key, _)| *kind == "pr_cleanup" && key.as_str() == id.as_str())
+        .map(|(.., stored)| stored)
         .unwrap();
-    assert_eq!(stored, record);
+    stored.as_object_mut().unwrap().remove("space_id");
+    assert_eq!(
+        stored,
+        serde_json::from_str::<serde_json::Value>(record).unwrap()
+    );
     sweep(&manager, &mut timers).await.unwrap_err();
     let notifications = manager.notifications.list(true, 100).await.unwrap();
     let failures: Vec<_> = notifications
@@ -1114,10 +1109,7 @@ async fn pr_cleanup_skips_a_base_whose_stacked_workspace_elsewhere_stalled() {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                rusqlite::params![id, registration.to_string()],
-            )?;
+            shoal_links::pr::record::put_json(db, &id, registration)?;
             Ok(())
         })
         .await
@@ -1127,12 +1119,7 @@ async fn pr_cleanup_skips_a_base_whose_stacked_workspace_elsewhere_stalled() {
     manager.sweep_prs().await.unwrap();
 
     // Restacking never looked the PR up, so no lookup failure is recorded.
-    let registration = manager
-        .links
-        .pr_registration(&base.id)
-        .await
-        .unwrap()
-        .unwrap();
+    let registration = manager.links.pr_registration(&base.id).unwrap().unwrap();
     assert_eq!(registration.error, None);
 }
 
@@ -1311,28 +1298,17 @@ async fn completion_cleanup_removes_a_done_chat_whatever_prs_it_watches() {
         "kind": "watch",
         "urls": ["https://github.com/team/repo/pull/1"],
         "error": null,
-    })
-    .to_string();
+    });
     let id = chat.id.clone();
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                rusqlite::params![id, record],
-            )?;
+            shoal_links::pr::record::put_json(db, &id, record)?;
             Ok(())
         })
         .await
         .unwrap();
-    assert!(
-        manager
-            .links
-            .pr_registration(&chat.id)
-            .await
-            .unwrap()
-            .is_some()
-    );
+    assert!(manager.links.pr_registration(&chat.id).unwrap().is_some());
     manager
         .spaces
         .mark_space_done(
@@ -1437,10 +1413,7 @@ async fn a_link_made_while_idle_cleanup_starts_keeps_the_chat_and_its_workspaces
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO space_issue(space_id,url) VALUES (?1,'https://forge/o/r/issues/1')",
-                [id],
-            )?;
+            shoal_links::issue::details::link(db, &id, "https://forge/o/r/issues/1");
             Ok(())
         })
         .await

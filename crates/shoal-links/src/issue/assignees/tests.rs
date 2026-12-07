@@ -15,6 +15,14 @@ use crate::{
     stand_in::{StandIn, StandInRecords, ready_marks::Unmarked, record, service_over},
 };
 
+/// Shoal's assignments as records keep them.
+pub(super) fn assignments() -> Vec<super::StoredAssignment> {
+    vec![super::StoredAssignment {
+        url: "https://forge.example/team/repo/issues/12".to_owned(),
+        login: "Octocat".to_owned(),
+    }]
+}
+
 /// The config that assigns the user's own login.
 const USER: &str = "[issue]\nassign = \"user\"\n";
 

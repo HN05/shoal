@@ -5,6 +5,9 @@
     },
     "ItemRef": {
       "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -35,6 +38,9 @@
         }
       ]
     },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
     "urls": {
       "items": {
         "$ref": "#/$defs/ItemRef"
@@ -46,6 +52,7 @@
     }
   },
   "required": [
+    "space_id",
     "head",
     "error"
   ],

@@ -87,10 +87,7 @@ impl Links {
     /// Read each item the space `id` follows, for its watch to start again
     /// from.
     async fn read_followed(&self, id: &SpaceId) -> Result<StartRead> {
-        let owned = id.to_owned();
-        let items = (self.store)
-            .read(move |db| followed_items(db, &owned, None))
-            .await?;
+        let items = followed_items(&self.store.state(), id, None)?;
         Ok(self.read_for_start(items).await)
     }
 
@@ -162,7 +159,7 @@ fn start_followed(
     records.spaces().ensure_accepts_links(tx, id)?;
     let (mut started, mut queued) = (Started::default(), false);
     for (url, snapshot) in reads {
-        if !follows(tx, id, &url)? {
+        if !follows(&tx.state(), id, &url)? {
             continue;
         }
         // Before the skip: a watch of the item before it was linked, such
@@ -170,7 +167,7 @@ fn start_followed(
         if super::background::start_baseline(tx, id, &url, &snapshot)? {
             started.baselines.push(url.clone());
         }
-        let mut record = cursor_record(tx, id, &url)?.unwrap_or_default();
+        let mut record = cursor_record(&tx.state(), id, &url).unwrap_or_default();
         if matches!(starting.start, Start::Unread) && record.has_read() {
             continue;
         }

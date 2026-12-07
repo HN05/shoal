@@ -42,7 +42,7 @@ impl Manager {
         // Most workspaces register no PR, and a sweep claims nothing for
         // those: a registration recorded after this read waits for the next
         // sweep. A failed read goes on to report its failure under the claim.
-        if matches!(self.links.pr_registration(&listed.id).await, Ok(None)) {
+        if matches!(self.links.pr_registration(&listed.id), Ok(None)) {
             return Ok(());
         }
         match self.claim_for_pr_sweep(listed).await? {
@@ -111,7 +111,7 @@ impl Manager {
     /// complete. The caller holds its item claim and those of the workspaces
     /// stacked on it.
     async fn sweep_workspace_prs(&self, workspace: &Workspace) -> Result<()> {
-        let mut registration = match self.links.pr_registration(&workspace.id).await {
+        let mut registration = match self.links.pr_registration(&workspace.id) {
             Ok(Some(registration)) => registration,
             Ok(None) => return Ok(()),
             Err(error) => {
@@ -207,7 +207,10 @@ impl Manager {
     async fn save_registration(&self, id: &SpaceId, registration: &Registration) -> Result<()> {
         let (id, registration) = (id.to_owned(), registration.clone());
         self.store
-            .write(move |db| shoal_links::pr::update_registration(db, &id, &registration))
+            .write(move |db| {
+                shoal_links::pr::update_registration(db, &id, &registration);
+                Ok(())
+            })
             .await
     }
 

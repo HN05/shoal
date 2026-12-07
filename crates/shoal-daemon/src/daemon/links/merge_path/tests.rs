@@ -75,11 +75,7 @@ impl Fixture {
             format!(r#"{{"urls":["{url}"]}}"#),
         );
         let link = move |tx: &shoal_store::Write<'_>| {
-            tx.execute(
-                "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                [id.as_str(), record.as_str()],
-            )?;
-            Ok(())
+            shoal_links::pr::record::put_json(tx, &id, serde_json::from_str(&record)?)
         };
         self.manager.store.write(link).await.unwrap();
     }

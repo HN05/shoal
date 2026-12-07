@@ -1,0 +1,66 @@
+{
+  "$defs": {
+    "LinkKind": {
+      "enum": [
+        "issue",
+        "pr",
+        "ci"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StoredRelation": {
+      "enum": [
+        "opened",
+        "related"
+      ],
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "kind": {
+      "$ref": "#/$defs/LinkKind"
+    },
+    "position": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "relation": {
+      "$ref": "#/$defs/StoredRelation"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "url": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "space_id",
+    "relation",
+    "kind",
+    "url",
+    "position",
+    "title",
+    "created_at"
+  ],
+  "title": "StoredItem",
+  "type": "object"
+}

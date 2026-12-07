@@ -129,18 +129,8 @@ shoal-leases = [
     "simulators",
 ]
 shoal-links = [
-    "agent_assigned_issues",
-    "issue_assignments",
-    "merge_runs",
-    "pending_updates",
-    "pr_activity",
-    "pr_cleanup",
     "space_issue",
-    "space_issue_details",
-    "space_item_activity",
-    "space_item_details",
     "space_items",
-    "space_pr_titles",
 ]
 shoal-repositories = [
     "contribution_grace",

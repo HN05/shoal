@@ -2,10 +2,9 @@
 #[cfg(test)]
 pub(crate) use crate::model::Actor;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use anyhow::Result;
-use rusqlite::Connection;
 
 mod agents;
 mod assignees;
@@ -19,14 +18,15 @@ use shoal_links::issue::{
 
 /// The user's assignees the space `id` stands for on every issue it links
 /// as assigned, which its removal drops.
-pub(crate) fn removed_assignees(db: &Connection, id: &SpaceId) -> Result<Vec<Dropped>> {
-    assignee_records::dropped(db, id, &shoal_links::linked::assigned_urls(db, id)?)
+pub(crate) fn removed_assignees(state: &State, id: &SpaceId) -> Result<Vec<Dropped>> {
+    let issues = shoal_links::linked::assigned_urls(state, id)?;
+    Ok(assignee_records::dropped(state, id, &issues))
 }
 
 /// The issues the space `id` links as assigned whose agent account its
 /// removal settles: all but those it handed to the machine it moved to.
-pub(crate) fn removed_issues(db: &Connection, id: &SpaceId) -> Result<Vec<ItemRef>> {
-    agent_records::settled_here(db, id)
+pub(crate) fn removed_issues(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {
+    agent_records::settled_here(state, id)
 }
 
 /// Record that an agent of the space `id` ended, within the caller's

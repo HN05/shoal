@@ -14,9 +14,9 @@ use shoal_forge_types::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
-use shoal_store::Write;
 use shoal_store::spaces::{self, Work};
 use shoal_store::tree::OwnAgents;
+use shoal_store::{Read, Write};
 
 use super::{
     branch_report::{BranchReport, branch_report, watches_branch},
@@ -138,11 +138,7 @@ impl Links {
     }
 
     pub async fn pending_activity(&self, id: &SpaceId, urls: &[String]) -> Result<Vec<Update>> {
-        let urls = urls.to_vec();
-        let id = id.to_owned();
-        self.store
-            .read(move |db| pending_on_cursor(db, &id, &urls))
-            .await
+        Ok(pending_on_cursor(&self.store.state(), id, urls))
     }
 
     pub async fn acknowledge_pr_updates(
@@ -244,7 +240,7 @@ fn record_observations(
             continue;
         }
         let observed_at = (poll.taken.get(&url).copied()).unwrap_or(poll.observed_at);
-        let mut record = cursor_record(tx, id, &url)?.unwrap_or_default();
+        let mut record = cursor_record(&tx.state(), id, &url).unwrap_or_default();
         // Recorded as the spaces' own once changed.
         if super::start::shoal_changing(tx, &url)? {
             record.own_change_running(observed_at);
@@ -288,7 +284,7 @@ fn recorded_urls(
     agents: &OwnAgents,
 ) -> Result<Option<Vec<String>>> {
     let selection = &poll.selection;
-    let Some(items) = selected_items(records, db, id, selection, agents)? else {
+    let Some(items) = selected_items(records, &db.read(), id, selection, agents)? else {
         return Ok(None);
     };
     // A PR linked or unlinked since the poll changes what the branch
@@ -314,7 +310,7 @@ fn recorded_urls(
 /// links.
 fn selected_items(
     records: &dyn Records,
-    db: &rusqlite::Connection,
+    read: &Read,
     id: &SpaceId,
     selection: &Selection,
     agents: &OwnAgents,
@@ -322,10 +318,10 @@ fn selected_items(
     if selection.input.is_some() {
         return Ok(None);
     }
-    let items = followed_items(db, id, selection.kind)?;
+    let items = followed_items(read.state(), id, selection.kind)?;
     if items.is_empty() {
         ensure!(
-            links_kind(records, db, id, selection.kind, agents)?,
+            links_kind(records, read, id, selection.kind, agents)?,
             "{NO_LINKED_ITEMS}"
         );
     }
@@ -355,7 +351,7 @@ pub(crate) fn record_received_change(
     agents: &OwnAgents,
 ) -> Result<()> {
     for child in records.tree().delegated(db, id, agents)? {
-        if follows(db, &child.id, change.url)? {
+        if follows(&db.state(), &child.id, change.url)? {
             record_own_change(db, &child.id, change.clone())?;
         }
     }
@@ -366,16 +362,16 @@ pub(crate) fn record_received_change(
 /// receives, links an item of `kind`; every workspace has items of no kind.
 pub(crate) fn links_kind(
     records: &dyn Records,
-    db: &rusqlite::Connection,
+    read: &Read,
     id: &SpaceId,
     kind: Option<LinkKind>,
     agents: &OwnAgents,
 ) -> Result<bool> {
-    if kind.is_none() || !followed_items(db, id, kind)?.is_empty() {
+    if kind.is_none() || !followed_items(read.state(), id, kind)?.is_empty() {
         return Ok(true);
     }
-    for child in records.tree().delegated(db, id, agents)? {
-        if !followed_items(db, &child.id, kind)?.is_empty() {
+    for child in records.tree().delegated(read, id, agents)? {
+        if !followed_items(read.state(), &child.id, kind)?.is_empty() {
             return Ok(true);
         }
     }

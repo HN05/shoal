@@ -103,7 +103,7 @@ impl Links {
             return Ok(pending);
         }
         let start = self.poll_start();
-        let items = (self.items_to_look_up(&space, items, Follower::Watch)).await?;
+        let items = self.items_to_look_up(&space, items, Follower::Watch);
         let items = self.item_activity(items, selection).await;
         let mut observations = Vec::new();
         if let Some(branch) = branch {
@@ -206,26 +206,22 @@ impl Links {
     /// space's assignment is done neither has an item seen closed nor a run
     /// seen finished, so a forge that cannot be reached fails no poll for
     /// them, as [`Follower::looks_up`] decides for `follower`.
-    pub async fn items_to_look_up(
+    pub fn items_to_look_up(
         &self,
         space: &LinkSpace,
         items: Vec<ItemRef>,
         follower: Follower,
-    ) -> Result<Vec<Lookup>> {
-        let (id, done) = (space.id.to_owned(), space.done());
-        self.store
-            .read(move |db| {
-                let mut open = Vec::new();
-                for item in items {
-                    let known = recorded_activity(db, &id, item.url())?;
-                    let baseline = observed_item(db, &id, item.url())?;
-                    if follower.looks_up(known.as_ref(), baseline.as_ref(), done) {
-                        open.push(Lookup { item, known });
-                    }
-                }
-                Ok(open)
-            })
-            .await
+    ) -> Vec<Lookup> {
+        let (state, done) = (self.store.state(), space.done());
+        let mut open = Vec::new();
+        for item in items {
+            let known = recorded_activity(&state, &space.id, item.url());
+            let baseline = observed_item(&state, &space.id, item.url());
+            if follower.looks_up(known.as_ref(), baseline.as_ref(), done) {
+                open.push(Lookup { item, known });
+            }
+        }
+        open
     }
 }
 

@@ -193,10 +193,7 @@ async fn issue_blockers_wait_for_closure_or_a_done_workspace_linking_them() {
         manager
             .store
             .write(move |db| {
-                db.execute(
-                    "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
-                    rusqlite::params![id, url],
-                )?;
+                shoal_links::issue::details::link(db, &id, &url);
                 Ok(())
             })
             .await

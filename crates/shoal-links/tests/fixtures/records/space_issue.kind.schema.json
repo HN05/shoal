@@ -6,6 +6,9 @@
         "agent"
       ],
       "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -32,19 +35,33 @@
         }
       ]
     },
+    "position": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
     "title": {
       "type": [
         "string",
         "null"
       ]
+    },
+    "url": {
+      "type": "string"
     }
   },
   "required": [
+    "space_id",
+    "url",
+    "position",
     "title",
     "error",
     "assignee",
     "linked_by"
   ],
-  "title": "Details",
+  "title": "StoredIssue",
   "type": "object"
 }

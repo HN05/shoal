@@ -106,7 +106,7 @@ impl Links {
     ) -> Result<Vec<Worker>> {
         let (url, owned, line) = (url.clone(), Owned::of(claimant), line.clone());
         self.store
-            .read(move |db| workers::workers(db, url.url(), owned.claimant(), &line))
+            .read(move |read| workers::workers(read, url.url(), owned.claimant(), &line))
             .await
     }
 

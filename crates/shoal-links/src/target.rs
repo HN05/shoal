@@ -206,10 +206,7 @@ impl Links {
         match (named, space) {
             (Some(named), _) => ItemRef::in_repository(forge, kind.into(), &named),
             (None, Some(id)) => {
-                let id = id.to_owned();
-                let assigned = (self.store)
-                    .read(move |db| crate::linked::assigned_items(db, &id, Some(kind)))
-                    .await?;
+                let assigned = crate::linked::assigned_items(&self.store.state(), id, Some(kind))?;
                 let linked = only_assigned(kind, assigned)?;
                 linked.belongs_to(forge)?;
                 Ok(linked)

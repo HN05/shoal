@@ -290,12 +290,7 @@ impl Links {
     ) -> Result<Batch> {
         let mut updates = Vec::new();
         for child in children {
-            let child_id = child.id.clone();
-            let keys = self
-                .store
-                .read(move |db| followed_items(db, &child_id, kind))
-                .await?
-                .into_iter()
+            let keys = (followed_items(&self.store.state(), &child.id, kind)?.into_iter())
                 .map(|url| url.to_string())
                 .chain(
                     (child.branch())
@@ -320,11 +315,7 @@ impl Links {
         space: &Space,
         kind: Option<LinkKind>,
     ) -> Result<Vec<Update>> {
-        let id = space.id.clone();
-        let items = self
-            .store
-            .read(move |db| followed_items(db, &id, kind))
-            .await?;
+        let items = followed_items(&self.store.state(), &space.id, kind)?;
         let branch = (space.worktree())
             .filter(|_| kind.is_none())
             .and_then(|workspace| workspace.branch().cloned());

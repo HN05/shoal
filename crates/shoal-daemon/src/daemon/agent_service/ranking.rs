@@ -6,13 +6,13 @@ use crate::{
 };
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_agents::daemon::Ranking;
 use shoal_agents::queue::state::WaitingOneShot;
 use shoal_forge_types::ci::runner::JobRun;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
 use shoal_schedule::snapshot::Snapshot;
+use shoal_store::{Read, State};
 use std::collections::{HashMap, hash_map};
 
 mod areas;
@@ -72,12 +72,12 @@ type Settings = HashMap<RepositoryId, Option<Effective>>;
 /// its entry's ID in `jobs`, the `oneshots` waiting for admission and the
 /// spaces waiting for the `leases` they queue for.
 fn snapshot(
-    tx: &Connection,
+    tx: &Read,
     jobs: &HashMap<QueueEntryId, Vec<SpaceId>>,
     oneshots: &[WaitingOneShot],
     leases: &[(Target, SpaceId)],
 ) -> Result<Snapshot> {
-    let conflicting = |run: &JobRun| conflicting(tx, run);
+    let conflicting = |run: &JobRun| conflicting(tx.state(), run);
     Ok(Snapshot {
         entries: shoal_agents::queue::ranking::entries::waiting(tx, jobs, &conflicting, oneshots)?,
         spaces: spaces::ranked(tx)?,
@@ -90,11 +90,15 @@ fn snapshot(
 
 /// Whether `run` is on a PR head that a space's poll reported conflicting
 /// with its base.
-fn conflicting(tx: &Connection, run: &JobRun) -> Result<bool> {
+fn conflicting(state: &State, run: &JobRun) -> Result<bool> {
     let Some(pull) = run.pull_item()? else {
         return Ok(false);
     };
-    shoal_links::wait::followed::conflict_reported(tx, &pull, &run.commit)
+    Ok(shoal_links::wait::followed::conflict_reported(
+        state,
+        &pull,
+        &run.commit,
+    ))
 }
 
 impl Ranking for Manager {

@@ -1,13 +1,12 @@
 //! The stored lookups of the default branch's CI runs for the merges a
 //! space follows.
-use shoal_store::Write;
 use shoal_store::among::Among;
-use shoal_store::records::Json;
+use shoal_store::kinds::{Index, Lifecycle, OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 use std::collections::HashSet;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use rusqlite::{OptionalExtension, params};
 use shoal_core::git::{self, default_branch::DefaultBranchLookup};
 use shoal_daemon_base::events;
 use shoal_forge::updates::{Snapshot, WatchRecord};
@@ -29,39 +28,136 @@ use super::{cursor::cursor_record, followed::observed_item};
 use crate::{Links, daemon::Daemon};
 
 shoal_store::stored_record! {
-    /// A merge's lookup beside its space, its merge, its commit and its
-    /// lifecycle: the branch, the time of the merge and the default
-    /// branch's runs the lookup found.
-    LookupRecord(StoredLookup) in merge_runs.record;
+    /// A space's lookup of the default branch's runs for one merge, which
+    /// goes with the space.
+    pub(crate) LookupKind(StoredLookup) kind merge_runs {
+        const REFERENCES: &'static [Reference<StoredLookup>] = &[Reference::table(
+            "space",
+            ("spaces", "id"),
+            |lookup| Some(Key::new(lookup.space_id.as_str())),
+            OnRemove::Cascade,
+        )];
+        const INDEXES: &'static [Index<StoredLookup>] = &[BY_SPACE];
+        const LIFECYCLE: Option<Lifecycle<StoredLookup>> = Some(Lifecycle {
+            field: "state",
+            state: |lookup| lookup.state.as_str(),
+            // An ended lookup stays ended, and one that stopped listing
+            // lists no more.
+            moves: &[
+                (LookupState::Looking.as_str(), LookupState::Following.as_str()),
+                (LookupState::Looking.as_str(), LookupState::Ended.as_str()),
+                (LookupState::Following.as_str(), LookupState::Ended.as_str()),
+            ],
+        });
+
+        fn key(lookup: &StoredLookup) -> Key {
+            lookup_key(&lookup.space_id, &lookup.merge_commit)
+        }
+
+        fn space(lookup: &StoredLookup) -> Option<SpaceId> {
+            Some(lookup.space_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
-    samples = vec![
-        StoredLookup {
-            branch: BranchName::from("main"),
-            merged_at: UnixTime::from_seconds(1),
-            runs: vec!["https://forge.example/team/repo/actions/runs/3".parse().unwrap()],
-        },
-        StoredLookup {
-            branch: BranchName::from("main"),
-            merged_at: UnixTime::from_seconds(1),
-            runs: Vec::new(),
-        },
-    ];
+    writer = LookupWriter;
+    samples = tests::lookups();
 }
 
-#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
-struct StoredLookup {
+/// The lookups of each space.
+const BY_SPACE: Index<StoredLookup> = Index {
+    name: "by_space",
+    key: |lookup| Some(Key::new(lookup.space_id.as_str())),
+};
+
+/// The key of the space `id`'s lookup of the merge `commit`.
+fn lookup_key(id: &SpaceId, commit: &CommitId) -> Key {
+    Key::of(&[id.as_str(), commit.as_str()])
+}
+
+/// A merge's lookup with its space, its merge, its commit and where it
+/// stands: the branch, the time of the merge and the default branch's
+/// runs the lookup found.
+#[derive(Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub(crate) struct StoredLookup {
+    space_id: SpaceId,
+    merged: StoredMerged,
+    merge_commit: CommitId,
+    state: LookupState,
     branch: BranchName,
     merged_at: UnixTime,
     runs: Vec<ItemRef>,
 }
 
+/// What a stored lookup follows the merge of.
+#[derive(Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum StoredMerged {
+    Pr(ItemRef),
+    /// The remote's URL.
+    Push(String),
+}
+
+/// Where a lookup stands.
+#[derive(
+    Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+enum LookupState {
+    /// It lists the default branch's runs for the merge.
+    Looking,
+    /// It no longer lists, and follows the runs it linked until they
+    /// finish.
+    Following,
+    /// It is over, and stays so that a later read of the merge starts no
+    /// other.
+    Ended,
+}
+
+impl LookupState {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Looking => "looking",
+            Self::Following => "following",
+            Self::Ended => "ended",
+        }
+    }
+}
+
 impl StoredLookup {
-    fn of(lookup: &MergeLookup) -> Json<LookupRecord> {
-        Json::new(Self {
+    /// The record of the space `id`'s `lookup`.
+    fn of(id: &SpaceId, lookup: &MergeLookup) -> Self {
+        let merged = match &lookup.merged {
+            Merged::Pr(pr) => StoredMerged::Pr(pr.clone()),
+            Merged::Push(remote) => StoredMerged::Push(remote.clone()),
+        };
+        Self {
+            space_id: id.clone(),
+            merged,
+            merge_commit: lookup.commit.clone(),
+            state: match lookup.looking {
+                true => LookupState::Looking,
+                false => LookupState::Following,
+            },
             branch: lookup.branch.clone(),
             merged_at: lookup.merged_at,
             runs: lookup.runs.clone(),
-        })
+        }
+    }
+
+    /// The lookup the record holds.
+    fn lookup(&self) -> MergeLookup {
+        let merged = match &self.merged {
+            StoredMerged::Pr(pr) => Merged::Pr(pr.clone()),
+            StoredMerged::Push(remote) => Merged::Push(remote.clone()),
+        };
+        MergeLookup {
+            merged,
+            commit: self.merge_commit.clone(),
+            branch: self.branch.clone(),
+            merged_at: self.merged_at,
+            looking: self.state == LookupState::Looking,
+            runs: self.runs.clone(),
+        }
     }
 }
 
@@ -113,11 +209,11 @@ pub enum Merged {
 }
 
 impl Merged {
-    /// The PR's URL and the remote's, as the store records them.
-    pub(crate) fn columns(&self) -> (Option<&str>, Option<&str>) {
+    /// The merged PR's URL, none for a push.
+    pub(crate) fn pr(&self) -> Option<&str> {
         match self {
-            Self::Pr(pr) => (Some(pr.url()), None),
-            Self::Push(remote) => (None, Some(remote)),
+            Self::Pr(pr) => Some(pr.url()),
+            Self::Push(_) => None,
         }
     }
 }
@@ -228,25 +324,21 @@ pub fn follow_merge(
     if snapshot.base_branch() != Some(&target.default_branch) {
         return Ok(Following::Not);
     }
-    let Some(pr) = followed_pr(db, id, url)? else {
+    let Some(pr) = followed_pr(&db.state(), id, url)? else {
         return Ok(Following::Not);
     };
     let Some(commit) = snapshot.merge_commit() else {
         return Ok(Following::NoMergeCommit);
     };
     let merged = Merged::Pr(pr);
-    start_lookup(db, id, &merged, commit, &target.default_branch, now)?;
+    start_lookup(db, id, &merged, commit, &target.default_branch, now);
     Ok(Following::Runs)
 }
 
 /// The PR at `url`, when the space `id` watches it or links it as opened.
-pub(crate) fn followed_pr(
-    db: &rusqlite::Connection,
-    id: &SpaceId,
-    url: &str,
-) -> Result<Option<ItemRef>> {
-    let watched = crate::linked::assigned_items(db, id, Some(ItemKind::Pr))?;
-    let opened = crate::linked::recorded_items(db, id, Relation::Opened)?;
+pub(crate) fn followed_pr(state: &State, id: &SpaceId, url: &str) -> Result<Option<ItemRef>> {
+    let watched = crate::linked::assigned_items(state, id, Some(ItemKind::Pr))?;
+    let opened = crate::linked::recorded_items(state, id, Relation::Opened)?;
     let opened = opened.into_iter().map(|item| item.url);
     Ok(watched
         .into_iter()
@@ -257,64 +349,63 @@ pub(crate) fn followed_pr(
 /// Look up the runs of `commit` on `branch`, which `merged` left there at
 /// `now`, for the space `id`, unless a lookup of that commit already does.
 pub fn start_lookup(
-    db: &Write<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     merged: &Merged,
     commit: &CommitId,
     branch: &BranchName,
     now: UnixTime,
-) -> Result<()> {
-    let (pr, remote) = merged.columns();
-    let record = Json::<LookupRecord>::new(StoredLookup {
+) {
+    if tx
+        .state()
+        .get::<LookupKind>(&lookup_key(id, commit))
+        .is_some()
+    {
+        return;
+    }
+    let lookup = MergeLookup {
+        merged: match merged {
+            Merged::Pr(pr) => Merged::Pr(pr.clone()),
+            Merged::Push(remote) => Merged::Push(remote.clone()),
+        },
+        commit: commit.clone(),
         branch: branch.clone(),
         merged_at: now,
+        looking: true,
         runs: Vec::new(),
-    });
-    db.execute(
-        "INSERT INTO merge_runs(space_id,pr_url,remote_url,merge_commit,record)
-         VALUES (?1,?2,?3,?4,?5) ON CONFLICT DO NOTHING",
-        params![id, pr, remote, commit, record],
-    )?;
-    Ok(())
+    };
+    tx.put(&LookupWriter::new(), StoredLookup::of(id, &lookup));
 }
 
 /// Whether the space `id` looks for the runs of a merge or follows one it
 /// linked that has not finished.
-pub fn awaits_merge_runs(db: &rusqlite::Connection, id: &SpaceId) -> Result<bool> {
-    for lookup in merge_lookups(db, id)? {
-        if lookup.looking || any_running(db, id, &lookup.runs)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+pub fn awaits_merge_runs(state: &State, id: &SpaceId) -> bool {
+    (merge_lookups(state, id).iter())
+        .any(|lookup| lookup.looking || any_running(state, id, &lookup.runs))
 }
 
 /// The spaces `among` covers for which [`awaits_merge_runs`] holds.
-pub fn awaiting_merge_runs(db: &rusqlite::Connection, among: &Among) -> Result<HashSet<SpaceId>> {
-    let sql = format!(
-        "SELECT DISTINCT space_id FROM merge_runs WHERE NOT ended AND {}",
-        Among::condition("space_id")
-    );
-    let looking: Vec<SpaceId> = db
-        .prepare_cached(&sql)?
-        .query_map([among], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    let mut awaiting = HashSet::new();
-    for id in looking {
-        if awaits_merge_runs(db, &id)? {
-            awaiting.insert(id);
-        }
-    }
-    Ok(awaiting)
+pub fn awaiting_merge_runs(state: &State, among: &Among) -> HashSet<SpaceId> {
+    (among.ids().iter())
+        .filter(|id| awaits_merge_runs(state, id))
+        .cloned()
+        .collect()
+}
+
+/// The spaces with a lookup that has not ended.
+pub(crate) fn looking_spaces(state: &State) -> impl Iterator<Item = SpaceId> {
+    (state.all::<LookupKind>())
+        .filter(|lookup| lookup.state != LookupState::Ended)
+        .map(|lookup| lookup.space_id.clone())
 }
 
 /// The PRs the space `id` watches that neither the background poll's
 /// baseline nor its watch cursor shows merged or closed.
-pub fn unseen_prs(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<ItemRef>> {
+pub fn unseen_prs(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {
     let mut unseen = Vec::new();
-    for pull in crate::linked::assigned_items(db, id, Some(ItemKind::Pr))? {
-        let polled = observed_item(db, id, pull.url())?;
-        let watched = cursor_record(db, id, pull.url())?;
+    for pull in crate::linked::assigned_items(state, id, Some(ItemKind::Pr))? {
+        let polled = observed_item(state, id, pull.url());
+        let watched = cursor_record(state, id, pull.url());
         if !polled.is_some_and(|read| read.concluded())
             && !watched.is_some_and(|record| record.snapshot.concluded())
         {
@@ -344,12 +435,14 @@ pub fn record_merge_runs(
         return Ok(());
     }
     link_new_runs(links, tx, id, &mut lookup, &listed.runs)?;
+    let state = tx.state();
     let looked = lookup.looking;
     let open = now < lookup.merged_at + LOOKUP_WINDOW;
     let fetching = listed.unfetched && now < lookup.merged_at + UNFETCHED_WAIT;
-    lookup.looking &= open || (superseded && (fetching || any_running(tx, id, &lookup.runs)?));
-    if lookup.looking || any_running(tx, id, &lookup.runs)? {
-        return save_lookup(tx, id, &lookup);
+    lookup.looking &= open || (superseded && (fetching || any_running(&state, id, &lookup.runs)));
+    if lookup.looking || any_running(&state, id, &lookup.runs) {
+        save_lookup(tx, id, &lookup);
+        return Ok(());
     }
     end_lookup(tx, id, &lookup, looked && lookup.runs.is_empty())
 }
@@ -379,18 +472,19 @@ fn link_new_runs(
 /// merge when it `found_none`. The ended lookup stays, so a read that sees
 /// the merge later, such as a cursor that held older updates back, starts
 /// none again.
-fn end_lookup(db: &Write<'_>, id: &SpaceId, lookup: &MergeLookup, found_none: bool) -> Result<()> {
+fn end_lookup(tx: &Write<'_>, id: &SpaceId, lookup: &MergeLookup, found_none: bool) -> Result<()> {
     if found_none {
         let merge = MergeEvent {
-            pr: (lookup.merged.columns().0).map(str::to_owned),
+            pr: lookup.merged.pr().map(str::to_owned),
             commit: lookup.commit.clone(),
         };
-        events::record_no_merge_runs(db, id, &merge)?;
+        events::record_no_merge_runs(tx, id, &merge)?;
     }
-    db.execute(
-        "UPDATE merge_runs SET looking=0, ended=1 WHERE space_id=?1 AND merge_commit=?2",
-        params![id, lookup.commit],
-    )?;
+    let ended = StoredLookup {
+        state: LookupState::Ended,
+        ..StoredLookup::of(id, lookup)
+    };
+    tx.put(&LookupWriter::new(), ended);
     Ok(())
 }
 
@@ -398,71 +492,45 @@ fn end_lookup(db: &Write<'_>, id: &SpaceId, lookup: &MergeLookup, found_none: bo
 /// it links the run already.
 fn link_merge_run(
     service: &Links,
-    db: &Write<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     url: &ItemRef,
     workflow: Option<&str>,
 ) -> Result<()> {
-    if !links(db, id, url)? {
-        service.record(db, id, Relation::Related, LinkKind::Ci, url.url(), workflow)?;
+    if !crate::records::items::records_url(&tx.state(), id, url.url()) {
+        service.record(tx, id, Relation::Related, LinkKind::Ci, url.url(), workflow)?;
     }
     Ok(())
 }
 
-fn links(db: &rusqlite::Connection, id: &SpaceId, url: &ItemRef) -> Result<bool> {
-    Ok(db
-        .query_row(
-            "SELECT 1 FROM space_items WHERE space_id=?1 AND url=?2",
-            params![id, url],
-            |_| Ok(()),
-        )
-        .optional()?
-        .is_some())
-}
-
 /// Whether the space `id` still links one of `runs` that it has not seen
 /// finish.
-fn any_running(db: &rusqlite::Connection, id: &SpaceId, runs: &[ItemRef]) -> Result<bool> {
-    for run in runs {
-        if !run_finished(db, id, run)? && links(db, id, run)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+fn any_running(state: &State, id: &SpaceId, runs: &[ItemRef]) -> bool {
+    (runs.iter()).any(|run| {
+        !run_finished(state, id, run) && crate::records::items::records_url(state, id, run.url())
+    })
 }
 
 /// Whether a read of the space `id` saw the run at `url` finish: its watch
 /// cursor's, or the background poll's own, which no delivery the agent has
 /// not taken holds back.
-fn run_finished(db: &rusqlite::Connection, id: &SpaceId, run: &ItemRef) -> Result<bool> {
-    let watched = cursor_record(db, id, run.url())?;
+fn run_finished(state: &State, id: &SpaceId, run: &ItemRef) -> bool {
+    let watched = cursor_record(state, id, run.url());
     if watched.is_some_and(|record| record.snapshot.run_finished()) {
-        return Ok(true);
+        return true;
     }
-    let polled = observed_item(db, id, run.url())?;
-    Ok(polled.is_some_and(|read| read.run_finished()))
+    let polled = observed_item(state, id, run.url());
+    polled.is_some_and(|read| read.run_finished())
 }
 
 /// The lookups of the space `id` that have not ended, oldest merge first.
-pub fn merge_lookups(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<MergeLookup>> {
-    let mut statement = db.prepare(
-        "SELECT pr_url, remote_url, merge_commit, looking, record
-         FROM merge_runs WHERE space_id=?1 AND NOT ended",
-    )?;
-    let rows = statement.query_map([id], |row| {
-        let stored = row.get::<_, Json<LookupRecord>>(4)?.into_inner();
-        Ok(MergeLookup {
-            merged: merged(row)?,
-            commit: row.get(2)?,
-            branch: stored.branch,
-            merged_at: stored.merged_at,
-            looking: row.get(3)?,
-            runs: stored.runs,
-        })
-    })?;
-    let mut lookups = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+pub fn merge_lookups(state: &State, id: &SpaceId) -> Vec<MergeLookup> {
+    let mut lookups: Vec<_> = (state.find::<LookupKind>(&BY_SPACE, &Key::new(id.as_str())))
+        .filter(|lookup| lookup.state != LookupState::Ended)
+        .map(StoredLookup::lookup)
+        .collect();
     in_merge_order(&mut lookups);
-    Ok(lookups)
+    lookups
 }
 
 /// Order `lookups` by their merges' times, then by their commits.
@@ -472,31 +540,17 @@ fn in_merge_order(lookups: &mut [MergeLookup]) {
     });
 }
 
-/// What the lookup in `row` follows the merge of, from its `pr_url` and
-/// `remote_url`, of which the store holds exactly one.
-fn merged(row: &rusqlite::Row<'_>) -> rusqlite::Result<Merged> {
-    match row.get::<_, Option<ItemRef>>("pr_url")? {
-        Some(pr) => Ok(Merged::Pr(pr)),
-        None => Ok(Merged::Push(row.get("remote_url")?)),
-    }
-}
-
-fn save_lookup(db: &Write<'_>, id: &SpaceId, lookup: &MergeLookup) -> Result<()> {
-    db.execute(
-        "UPDATE merge_runs SET looking=?3, record=?4 WHERE space_id=?1 AND merge_commit=?2",
-        params![id, lookup.commit, lookup.looking, StoredLookup::of(lookup)],
-    )?;
-    Ok(())
+fn save_lookup(tx: &Write<'_>, id: &SpaceId, lookup: &MergeLookup) {
+    tx.put(&LookupWriter::new(), StoredLookup::of(id, lookup));
 }
 
 /// Move the start of each lookup of the space `id` to `merged_at`.
 #[cfg(any(test, feature = "test-support"))]
-pub fn backdate_lookups(db: &Write<'_>, id: &SpaceId, merged_at: UnixTime) -> Result<()> {
-    for mut lookup in merge_lookups(db, id)? {
+pub fn backdate_lookups(tx: &Write<'_>, id: &SpaceId, merged_at: UnixTime) {
+    for mut lookup in merge_lookups(&tx.state(), id) {
         lookup.merged_at = merged_at;
-        save_lookup(db, id, &lookup)?;
+        save_lookup(tx, id, &lookup);
     }
-    Ok(())
 }
 
 #[cfg(test)]

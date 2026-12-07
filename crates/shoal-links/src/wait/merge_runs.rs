@@ -62,7 +62,8 @@ impl Links {
             .write(move |tx| {
                 let merged = Merged::Push(remote);
                 let (id, commit, branch) = (&pushed.space, &pushed.commit, &pushed.branch);
-                start_lookup(tx, id, &merged, commit, branch, now)
+                start_lookup(tx, id, &merged, commit, branch, now);
+                Ok(())
             })
             .await
     }
@@ -76,8 +77,7 @@ impl Links {
         daemon: &dyn Daemon,
         space: &LinkSpace,
     ) -> Result<()> {
-        let id = space.id.to_owned();
-        let lookups = self.store.read(move |db| merge_lookups(db, &id)).await?;
+        let lookups = merge_lookups(&self.store.state(), &space.id);
         if lookups.is_empty() {
             return Ok(());
         }
@@ -167,10 +167,7 @@ impl Links {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<Vec<ItemRef>> {
-        let space = id.to_owned();
-        let opened = (self.store)
-            .read(move |db| opened_open_prs(db, &space))
-            .await?;
+        let opened = opened_open_prs(&self.store.state(), id)?;
         if opened.is_empty() {
             return Ok(Vec::new());
         }
@@ -214,22 +211,17 @@ impl Links {
         if (self.configured_merge_target(daemon, id).await?).is_none() {
             return Ok(UnseenPrs::default());
         }
-        let id = id.to_owned();
-        self.store
-            .read(move |db| {
-                Ok(UnseenPrs {
-                    watched: unseen_prs(db, &id)?,
-                    opened: opened_open_prs(db, &id)?,
-                })
-            })
-            .await
+        let state = self.store.state();
+        Ok(UnseenPrs {
+            watched: unseen_prs(&state, id)?,
+            opened: opened_open_prs(&state, id)?,
+        })
     }
 
     /// Whether the space `id` looks for the runs of a merge or follows one
     /// it linked that has not finished.
-    pub async fn awaits_merge_runs(&self, id: &SpaceId) -> Result<bool> {
-        let id = id.to_owned();
-        self.store.read(move |db| awaits_merge_runs(db, &id)).await
+    pub fn awaits_merge_runs(&self, id: &SpaceId) -> bool {
+        awaits_merge_runs(&self.store.state(), id)
     }
 }
 

@@ -33,8 +33,7 @@ async fn unwatch_removes_only_the_selected_pr_even_when_cleanup_is_disabled() {
         .unwrap();
     let id = workspace.id.clone();
     manager.store.write(move |db| {
-            db.execute("INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                rusqlite::params![id, json!({"urls":["https://github.com/team/repo/pull/1", "https://github.com/team/repo/pull/2"]}).to_string()])?;
+            shoal_links::pr::record::put_json(db, &id, json!({"urls":["https://github.com/team/repo/pull/1", "https://github.com/team/repo/pull/2"]}))?;
             Ok(())
         }).await.unwrap();
     assert!(
@@ -62,7 +61,7 @@ async fn unwatch_removes_only_the_selected_pr_even_when_cleanup_is_disabled() {
         .await
         .unwrap();
     assert!(
-        matches!(manager.links.pr_registration(&workspace.id).await.unwrap().unwrap().kind,
+        matches!(manager.links.pr_registration(&workspace.id).unwrap().unwrap().kind,
             RegistrationKind::Watch { urls, .. }
                 if urls.iter().map(|url| url.url()).eq(["https://github.com/team/repo/pull/2"]))
     );
@@ -81,7 +80,6 @@ async fn unwatch_removes_only_the_selected_pr_even_when_cleanup_is_disabled() {
         manager
             .links
             .pr_registration(&workspace.id)
-            .await
             .unwrap()
             .is_none()
     );
@@ -122,7 +120,6 @@ async fn a_chat_removed_before_its_pr_link_is_written_keeps_none() {
         manager
             .links
             .pr_registration(&SpaceId::from("removed-chat"))
-            .await
             .unwrap()
             .is_none()
     );

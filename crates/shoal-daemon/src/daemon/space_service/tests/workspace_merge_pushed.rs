@@ -179,6 +179,5 @@ async fn a_push_to_a_repository_on_no_forge_follows_no_runs() {
         .spaces
         .follow_pushed_merge_runs(&*f.manager, &change)
         .await;
-    let awaits = f.manager.links.awaits_merge_runs(&f.workspace.id).await;
-    assert!(!awaits.unwrap());
+    assert!(!f.manager.links.awaits_merge_runs(&f.workspace.id));
 }

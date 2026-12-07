@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Read;
 use shoal_store::tree::OwnAgents;
 
 use crate::Agents;
@@ -52,7 +53,7 @@ struct Below<'a> {
 /// Whether what the store records keeps the space `id` waiting, the spaces
 /// `own` having agents of their own.
 fn recorded_waits(
-    db: &Connection,
+    db: &Read,
     records: &dyn Records,
     id: &SpaceId,
     own: &OwnAgents,

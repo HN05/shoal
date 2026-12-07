@@ -1,6 +1,5 @@
 //! Whether `shoal merge` merges a space's work through its PR or locally.
 use anyhow::{Result, bail};
-use rusqlite::Connection;
 use shoal_forge::items::item::ItemRequests;
 use shoal_forge_types::items::{item::ItemState, link::ItemKind, reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
@@ -8,6 +7,7 @@ use shoal_protocol::{
     model::{MergePath, Relation},
     space_names::SpaceSelector,
 };
+use shoal_store::State;
 
 use crate::{Links, daemon::Daemon, forges, space::LinkSpace};
 
@@ -37,8 +37,7 @@ impl Links {
     /// open; one outside its repository, as after its `origin` changed, is
     /// refused, since its state there says nothing of the PR.
     async fn open_own_pulls(&self, space: LinkSpace) -> Result<Vec<ItemRef>> {
-        let id = space.id.clone();
-        let linked = self.store.read(move |db| own_pulls(db, &id)).await?;
+        let linked = own_pulls(&self.store.state(), &space.id)?;
         // Without one, the space needs no forge.
         if linked.is_empty() {
             return Ok(linked);
@@ -60,9 +59,9 @@ impl Links {
 }
 
 /// The PRs the space `id` links as assigned or opened, each once.
-fn own_pulls(db: &Connection, id: &SpaceId) -> Result<Vec<ItemRef>> {
-    let mut pulls = crate::linked::assigned_items(db, id, Some(ItemKind::Pr))?;
-    let opened = (crate::linked::recorded_items(db, id, Relation::Opened)?.into_iter())
+fn own_pulls(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {
+    let mut pulls = crate::linked::assigned_items(state, id, Some(ItemKind::Pr))?;
+    let opened = (crate::linked::recorded_items(state, id, Relation::Opened)?.into_iter())
         .filter(|item| item.kind() == ItemKind::Pr.into())
         .map(|item| item.url);
     for pull in opened {

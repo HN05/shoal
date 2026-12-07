@@ -51,7 +51,7 @@ async fn last_read_after(
                     },
                     error: None,
                 };
-                crate::pr::store_registration(tx, &id, Some(&registration))?;
+                crate::pr::store_registration(tx, &id, Some(&registration));
             }
             _ => links.record(tx, &id, relation, LinkKind::Pr, PR, Some("Fix"))?,
         }
@@ -183,13 +183,13 @@ fn fix_ended(end: PrEnd) -> crate::wait::pr_ends::PrEnded {
 fn a_watch_start_leaves_a_pr_merged_before_its_link_to_the_first_background_read() {
     // That read follows the merge's runs, which a merged baseline would hide.
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = &shoal_store::test_support::write(&mut db).unwrap();
+    let tx = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     seeds::ready_workspace(tx, "repo", fix().as_str(), "fix").unwrap();
     let merged = pr().with_state(Some(SnapshotState::Merged));
     assert!(!start_baseline(tx, &fix(), PR, &merged).unwrap());
-    assert!(observed_item(tx, &fix(), PR).unwrap().is_none());
+    assert!(observed_item(&tx.state(), &fix(), PR).is_none());
     assert!(start_baseline(tx, &fix(), PR, &pr()).unwrap());
-    let baseline = observed_item(tx, &fix(), PR).unwrap();
+    let baseline = observed_item(&tx.state(), &fix(), PR);
     assert_eq!(
         baseline.and_then(|baseline| baseline.state()),
         Some(SnapshotState::Open)
@@ -214,7 +214,7 @@ async fn a_taken_read_older_than_a_baseline_a_watch_start_set_up_leaves_it() {
         linking.record(tx, &fix(), Relation::Opened, LinkKind::Pr, PR, Some("Fix"))?;
         // A watch start sets up a newer baseline of the PR meanwhile.
         start_baseline(tx, &fix(), PR, &detailed(false, &["dev"]))?;
-        observed_item(tx, &fix(), PR)
+        Ok(observed_item(&tx.state(), &fix(), PR))
     });
     let baseline = serde_json::to_value(baseline.await.unwrap()).unwrap();
     let urls = [PR.to_owned()];
@@ -226,9 +226,6 @@ async fn a_taken_read_older_than_a_baseline_a_watch_start_set_up_leaves_it() {
     let id = fix();
     let recorded = links.record_polled_baseline(&daemon, &id, older, &taken);
     assert_eq!(recorded.await.unwrap(), FollowUps::default());
-    let after = store
-        .read(|db| observed_item(db, &fix(), PR))
-        .await
-        .unwrap();
+    let after = observed_item(&store.state(), &fix(), PR);
     assert_eq!(serde_json::to_value(after).unwrap(), baseline);
 }

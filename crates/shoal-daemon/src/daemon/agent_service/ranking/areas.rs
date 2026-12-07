@@ -3,6 +3,7 @@
 //! launch starts on, under its repository's `[issue] area_prefix`.
 use anyhow::Result;
 use rusqlite::Connection;
+use shoal_store::Read;
 
 use super::{
     Settings,
@@ -31,7 +32,7 @@ impl Labels {
 
 /// The labels of every workspace, in the order of their numbers, and of
 /// each waiting launch.
-pub(super) fn labels(db: &Connection) -> Result<Labels> {
+pub(super) fn labels(db: &Read) -> Result<Labels> {
     Ok(Labels {
         workspaces: workspaces(db)?,
         launches: launches(db)?,
@@ -39,7 +40,7 @@ pub(super) fn labels(db: &Connection) -> Result<Labels> {
 }
 
 /// Every workspace with the labels of its assigned issues and PRs.
-fn workspaces(db: &Connection) -> Result<Vec<Labelled<SpaceId>>> {
+fn workspaces(db: &Read) -> Result<Vec<Labelled<SpaceId>>> {
     let rows = db
         .prepare(
             "SELECT id,repository_id FROM spaces JOIN workspaces USING(id)
@@ -50,7 +51,7 @@ fn workspaces(db: &Connection) -> Result<Vec<Labelled<SpaceId>>> {
     (rows.into_iter())
         .map(|(id, repository)| {
             Ok(Labelled {
-                labels: labels::of_issues_and_prs(db, &id)?,
+                labels: labels::of_issues_and_prs(db.state(), &id)?,
                 id,
                 repository,
             })

@@ -41,6 +41,21 @@ impl Fixture {
         Self::with_config(None)
     }
 
+    /// Record `registration`, a PR registration's JSON, as the space `id`'s,
+    /// such as one no release writes. The daemon reads its records only as
+    /// it starts, so it starts again with the daemon stopped meanwhile.
+    pub(crate) fn put_registration(&mut self, id: &str, mut registration: Value) {
+        self.daemon.kill();
+        registration["space_id"] = Value::from(id);
+        let db = shoal_store::test_support::open_database(self.root.path().join("state/state.db"))
+            .unwrap();
+        let space = serde_json::from_value(Value::from(id)).unwrap();
+        let key = shoal_store::Key::new(id);
+        shoal_store::kinds::put_moved(&db, "pr_cleanup", &key, Some(&space), &registration)
+            .unwrap();
+        self.restart();
+    }
+
     pub(crate) fn with_config(config: Option<&str>) -> Self {
         Self::with_tools(config, false)
     }

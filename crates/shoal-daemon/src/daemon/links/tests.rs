@@ -489,9 +489,12 @@ async fn an_assigned_pr_keeps_its_title_until_it_is_unlinked() {
         None,
     );
     unlink.await.unwrap();
-    let recorded: i64 = (manager.store)
-        .read(|tx| Ok(tx.query_row("SELECT COUNT(*) FROM space_pr_titles", [], |row| row.get(0))?))
-        .await
-        .unwrap();
-    assert_eq!(recorded, 0);
+    let state = manager.store.state();
+    let recorded = state.dump().unwrap().into_iter();
+    assert_eq!(
+        recorded
+            .filter(|(kind, ..)| *kind == "space_pr_titles")
+            .count(),
+        0
+    );
 }

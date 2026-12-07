@@ -8,7 +8,7 @@ use shoal_forge_types::{
     updates::Update,
 };
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use super::cursor::{
     all_pending, cursor_record, item_cursors, pending_updates, save_cursor_record, save_pending,
@@ -34,7 +34,7 @@ pub fn record_own_change(
     workspace_id: &SpaceId,
     change: OwnChange<'_>,
 ) -> Result<()> {
-    let mut record = cursor_record(db, workspace_id, change.url)?.unwrap_or_default();
+    let mut record = cursor_record(&db.state(), workspace_id, change.url).unwrap_or_default();
     record.adopt_own_change(change.authored, change.state, &change.edited);
     save_cursor_record(db, workspace_id, change.url, &record)
 }
@@ -67,7 +67,7 @@ pub fn record_shoal_change(db: &Write<'_>, url: &str, edited: &Edited) -> Result
     if edited.is_empty() {
         return Ok(());
     }
-    for (id, url) in item_cursors(db, url)? {
+    for (id, url) in item_cursors(&db.state(), url) {
         let change = OwnChange {
             url: &url,
             authored: Vec::new(),
@@ -82,10 +82,10 @@ pub fn record_shoal_change(db: &Write<'_>, url: &str, edited: &Edited) -> Result
 /// Queue an update for the workspace's next watch of `update.url`, ahead of
 /// newly observed activity, waking the watches that wait for it.
 pub fn queue_update(db: &Write<'_>, workspace_id: &SpaceId, update: Update) -> Result<FollowUps> {
-    let mut pending = pending_updates(db, workspace_id, &update.url)?;
+    let mut pending = pending_updates(&db.state(), workspace_id, &update.url);
     let url = update.url.clone();
     pending.push(update);
-    save_pending(db, workspace_id, &url, &pending)?;
+    save_pending(db, workspace_id, &url, &pending);
     Ok(FollowUps::wake(Wake::ItemUpdates))
 }
 
@@ -97,11 +97,11 @@ pub fn acknowledge_deliveries(
     ids: &[SpaceId],
     deliveries: &[String],
 ) -> Result<FollowUps> {
-    for (id, url, mut pending) in all_pending(db, ids)? {
+    for (id, url, mut pending) in all_pending(&db.state(), ids) {
         let count = pending.len();
         pending.retain(|update| !deliveries.contains(&update.delivery));
         if pending.len() != count {
-            save_pending(db, &id, &url, &pending)?;
+            save_pending(db, &id, &url, &pending);
         }
     }
     Ok(FollowUps::wake(Wake::Agents))
@@ -109,16 +109,11 @@ pub fn acknowledge_deliveries(
 
 /// The updates pending on the cursor of the space `id` for the items at
 /// `urls`.
-pub fn pending_on_cursor(
-    db: &rusqlite::Connection,
-    id: &SpaceId,
-    urls: &[String],
-) -> Result<Vec<Update>> {
-    Ok(all_pending(db, std::slice::from_ref(id))?
-        .into_iter()
+pub fn pending_on_cursor(state: &State, id: &SpaceId, urls: &[String]) -> Vec<Update> {
+    (all_pending(state, std::slice::from_ref(id)).into_iter())
         .filter(|(_, url, _)| urls.contains(url))
         .flat_map(|(_, _, pending)| pending)
-        .collect())
+        .collect()
 }
 
 #[cfg(test)]

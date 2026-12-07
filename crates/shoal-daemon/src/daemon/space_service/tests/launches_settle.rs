@@ -701,11 +701,9 @@ async fn a_start_in_a_workspace_on_an_issue_queues_whatever_its_caller_answers()
     let id = workspace.id.clone();
     (manager.store)
         .write(move |tx| {
-            shoal_store::test_support::seeds::assigned_issue(
-                tx,
-                &id,
-                "https://forge.example/team/repo/issues/1",
-            )
+            let url = "https://forge.example/team/repo/issues/1";
+            shoal_links::issue::details::link(tx, &id, url);
+            Ok(())
         })
         .await
         .unwrap();

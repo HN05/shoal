@@ -1,7 +1,10 @@
 use serde_json::{Map, Value, json};
 use shoal_forge::updates::{Snapshot, WatchRecord};
 use shoal_forge_types::ci::check_state::CheckState;
-use shoal_forge_types::updates::Update;
+use shoal_forge_types::updates::SnapshotState;
+use shoal_ids::space_ids::SpaceId;
+
+use super::{StoredCursor, StoredObserved, StoredPending};
 
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -59,7 +62,7 @@ fn snapshot_values() -> Vec<Value> {
     ]
 }
 
-pub(super) fn snapshots() -> Vec<Snapshot> {
+fn snapshots() -> Vec<Snapshot> {
     (snapshot_values().into_iter())
         .map(|snapshot| serde_json::from_value(snapshot).unwrap())
         .collect()
@@ -94,7 +97,7 @@ fn update_values() -> Vec<Value> {
 
 /// Watch records as cursors keep them, which take every part of their
 /// shape.
-pub(super) fn watch_records() -> Vec<WatchRecord> {
+fn watch_records() -> Vec<WatchRecord> {
     let mut full = full_snapshot();
     let watched = json!({
         "authored": ["discussion/2"], "own_change_at": 3,
@@ -109,7 +112,72 @@ pub(super) fn watch_records() -> Vec<WatchRecord> {
         .collect()
 }
 
+/// The space whose records the samples are.
+fn work() -> SpaceId {
+    SpaceId::from("work")
+}
+
+/// The URL of the item of the `at`th sample.
+fn pull(at: usize) -> String {
+    format!("https://forge.example/team/repo/pulls/{at}")
+}
+
+/// The state of the item of the `at`th sample of a cursor or observation:
+/// those of the first three samples, none for the next three, and each other
+/// state for a bare record after them.
+fn state(at: usize) -> Option<SnapshotState> {
+    let states = [
+        SnapshotState::Open,
+        SnapshotState::Closed,
+        SnapshotState::Failed,
+    ];
+    let bare = [
+        SnapshotState::Merged,
+        SnapshotState::Waiting,
+        SnapshotState::Running,
+        SnapshotState::Finished,
+        SnapshotState::Cancelled,
+    ];
+    (states.get(at).copied()).or_else(|| bare.get(at.checked_sub(6)?).copied())
+}
+
+/// A bare record in each state [`state`] gives the samples after the first
+/// six.
+fn bare<T: serde::de::DeserializeOwned>() -> impl Iterator<Item = T> {
+    let bare = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {}});
+    std::iter::repeat_with(move || serde_json::from_value(bare.clone()).unwrap()).take(5)
+}
+
+/// Cursors' records, which take every part of their shape.
+pub(super) fn cursors() -> Vec<StoredCursor> {
+    (watch_records().into_iter().chain(bare()).enumerate())
+        .map(|(at, record)| StoredCursor {
+            space_id: work(),
+            url: pull(at),
+            state: state(at),
+            record,
+        })
+        .collect()
+}
+
+/// The background poll's observations, which take every part of their
+/// shape.
+pub(super) fn observed() -> Vec<StoredObserved> {
+    (snapshots().into_iter().chain(bare()).enumerate())
+        .map(|(at, snapshot)| StoredObserved {
+            space_id: work(),
+            url: pull(at),
+            state: state(at),
+            snapshot,
+        })
+        .collect()
+}
+
 /// Updates as watches keep them, which take every part of their shape.
-pub(super) fn pending_updates() -> Vec<Vec<Update>> {
-    vec![serde_json::from_value(Value::Array(update_values())).unwrap()]
+pub(super) fn pending() -> Vec<StoredPending> {
+    vec![StoredPending {
+        space_id: work(),
+        url: pull(0),
+        updates: serde_json::from_value(Value::Array(update_values())).unwrap(),
+    }]
 }

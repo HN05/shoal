@@ -82,7 +82,7 @@ async fn sharing_an_issue_another_space_works_tells_both_sides() {
             };
             let (_, follow_ups) =
                 links.assign(tx, &claimer, &issue(), (&shared, &HashSet::new()))?;
-            Ok((follow_ups, workers::space_worker(tx, &other)?))
+            Ok((follow_ups, workers::space_worker(&tx.read(), &other)?))
         })
         .await
         .unwrap();

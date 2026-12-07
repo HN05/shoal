@@ -22,21 +22,6 @@
       ],
       "type": "object"
     },
-    "CheckResult": {
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "result": {
-          "$ref": "#/$defs/CheckState"
-        }
-      },
-      "required": [
-        "name",
-        "result"
-      ],
-      "type": "object"
-    },
     "CheckState": {
       "enum": [
         "pending",
@@ -91,24 +76,6 @@
       },
       "required": [
         "name"
-      ],
-      "type": "object"
-    },
-    "HeldPasses": {
-      "properties": {
-        "head": {
-          "type": "string"
-        },
-        "updates": {
-          "items": {
-            "$ref": "#/$defs/Update"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "head",
-        "updates"
       ],
       "type": "object"
     },
@@ -211,72 +178,29 @@
       ],
       "type": "string"
     },
+    "SnapshotState": {
+      "enum": [
+        "open",
+        "closed",
+        "merged",
+        "waiting",
+        "running",
+        "failed",
+        "finished",
+        "cancelled"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
-    },
-    "Update": {
-      "properties": {
-        "check": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CheckResult"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "delivery": {
-          "type": "string"
-        },
-        "kind": {
-          "$ref": "#/$defs/UpdateKind"
-        },
-        "message": {
-          "type": "string"
-        },
-        "url": {
-          "type": "string"
-        },
-        "workspace": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "url",
-        "kind",
-        "message"
-      ],
-      "type": "object"
-    },
-    "UpdateKind": {
-      "enum": [
-        "comment",
-        "ci_completed",
-        "merge_conflict",
-        "closed",
-        "merged",
-        "reopened",
-        "edited",
-        "lookup_failed",
-        "base_merged"
-      ],
-      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "authored": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array",
-      "uniqueItems": true
-    },
     "base": {
       "type": [
         "string",
@@ -348,9 +272,6 @@
         "null"
       ]
     },
-    "held": {
-      "$ref": "#/$defs/HeldPasses"
-    },
     "kind": {
       "anyOf": [
         {
@@ -365,16 +286,6 @@
       "anyOf": [
         {
           "$ref": "#/$defs/CommitId"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "own_change_at": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/UnixTime"
         },
         {
           "type": "null"
@@ -397,9 +308,27 @@
           "type": "null"
         }
       ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "state": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SnapshotState"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "url": {
+      "type": "string"
     }
   },
   "required": [
+    "space_id",
+    "url",
     "comments",
     "checks",
     "conflict",
@@ -407,6 +336,6 @@
     "errors",
     "reported"
   ],
-  "title": "WatchRecord",
+  "title": "StoredObserved",
   "type": "object"
 }

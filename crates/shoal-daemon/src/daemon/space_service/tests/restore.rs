@@ -62,10 +62,7 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO space_issue(space_id,url) VALUES (?1,'https://forge/team/repo/issues/1')",
-                [id],
-            )?;
+            shoal_links::issue::details::link(db, &id, "https://forge/team/repo/issues/1");
             Ok(())
         })
         .await
@@ -223,7 +220,7 @@ async fn restore_reopens_the_branch_with_its_files_and_issue() {
         .write(move |db| {
             use shoal_links::issue::details::{self, Details};
             let issue = "https://github.com/acme/repo/issues/1";
-            details::link(db, &id, issue)?;
+            details::link(db, &id, issue);
             let title = Some("Fix it".to_owned());
             details::keep(
                 db,

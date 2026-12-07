@@ -3,12 +3,14 @@
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use shoal_core::refusal::{Reason, Refusal};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::links::issue::{Claim, Worker};
-use shoal_store::tree;
+use shoal_store::{Read, tree};
+
+use super::details;
 
 /// Who claims an issue, whose ancestor line holds no other worker.
 #[derive(Debug, Clone, Copy)]
@@ -24,17 +26,17 @@ pub enum Claimant<'a> {
 /// on the ancestor line of `claimant` and those of `beyond`, the line's
 /// spaces only the hub's directory shows, by number.
 pub fn workers(
-    db: &Connection,
+    read: &Read,
     url: &str,
     claimant: Claimant<'_>,
     beyond: &HashSet<SpaceId>,
 ) -> Result<Vec<Worker>> {
-    let mut line = ancestor_line(db, claimant)?;
+    let mut line = ancestor_line(read, claimant)?;
     line.extend(beyond.iter().cloned());
     let mut workers = Vec::new();
-    for worker in assigned_to(db, url)? {
+    for worker in assigned_to(read, url)? {
         if !line.contains(&worker.id) {
-            let prs = crate::pr::watched_prs(db, &worker.id)?;
+            let prs = crate::pr::watched_prs(read.state(), &worker.id);
             workers.push(Worker { prs, ..worker });
         }
     }
@@ -45,12 +47,12 @@ pub fn workers(
 /// machine work, besides those of `beyond`, unless it is shared; returns
 /// the workers it shares the issue with.
 pub fn check_claim(
-    db: &Connection,
+    read: &Read,
     url: &ItemRef,
     (claimant, beyond): (Claimant<'_>, &HashSet<SpaceId>),
     claim: Claim,
 ) -> Result<Vec<Worker>> {
-    let workers = workers(db, url.url(), claimant, beyond)?;
+    let workers = workers(read, url.url(), claimant, beyond)?;
     if claim.is_sole() && !workers.is_empty() {
         return Err(refusal(url, &workers).into());
     }
@@ -85,29 +87,30 @@ fn ancestor_line(db: &Connection, claimant: Claimant<'_>) -> Result<HashSet<Spac
 }
 
 /// The space `id` as the workers of an issue name it, with its PRs.
-pub fn space_worker(db: &Connection, id: &SpaceId) -> Result<Worker> {
-    let worker = db.query_row(
+pub fn space_worker(read: &Read, id: &SpaceId) -> Result<Worker> {
+    let worker = read.query_row(
         "SELECT id,number,record AS space_record FROM spaces WHERE id=?1",
         [id],
         unlinked_worker,
     )?;
-    let prs = crate::pr::watched_prs(db, id)?;
+    let prs = crate::pr::watched_prs(read.state(), id);
     Ok(Worker { prs, ..worker })
 }
 
 /// The spaces that link `url` as assigned and are not done, without their
-/// PRs.
-fn assigned_to(db: &Connection, url: &str) -> Result<Vec<Worker>> {
-    Ok(db
-        .prepare_cached(
-            "SELECT s.id,s.number,s.record AS space_record FROM space_issue i
-                JOIN spaces s ON s.id=i.space_id
-             WHERE i.url=?1
-                AND NOT EXISTS (SELECT 1 FROM space_completion c WHERE c.space_id=s.id)
-             ORDER BY s.number,s.id",
-        )?
-        .query_map([url], unlinked_worker)?
-        .collect::<rusqlite::Result<_>>()?)
+/// PRs, by number.
+fn assigned_to(read: &Read, url: &str) -> Result<Vec<Worker>> {
+    let mut statement = read.prepare_cached(
+        "SELECT s.id,s.number,s.record AS space_record FROM spaces s
+         WHERE s.id=?1 AND NOT EXISTS (SELECT 1 FROM space_completion c WHERE c.space_id=s.id)",
+    )?;
+    let mut workers = Vec::new();
+    for linked in details::of_issue(read.state(), url) {
+        let worker = statement.query_row([&linked.key], unlinked_worker);
+        workers.extend(worker.optional()?);
+    }
+    workers.sort_by(|a, b| (a.number, &a.id).cmp(&(b.number, &b.id)));
+    Ok(workers)
 }
 
 /// A worker of this machine from its space's ID, number and name, before

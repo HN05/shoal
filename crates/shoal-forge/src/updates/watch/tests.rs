@@ -173,7 +173,11 @@ fn a_start_keeps_the_own_change_its_read_may_predate() {
 fn a_kept_record_holds_only_what_its_json_does() {
     let mut record = WatchRecord::default();
     record.observe(snapshot(json!({}), "open"), "pr", UnixTime::EPOCH);
-    record.observe(snapshot(json!({"discussion:1": "one"}), "open"), "pr", UnixTime::EPOCH);
+    record.observe(
+        snapshot(json!({"discussion:1": "one"}), "open"),
+        "pr",
+        UnixTime::EPOCH,
+    );
     record.snapshot.conflict_exact = true;
     record.snapshot.unread = true;
     record.snapshot.limited = Some(crate::transport::limits::RateLimited {

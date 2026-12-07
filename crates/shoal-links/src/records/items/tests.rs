@@ -1,16 +1,56 @@
 use super::*;
 
-pub(super) fn details() -> Vec<Details> {
+pub(super) fn items() -> Vec<StoredItem> {
     vec![
-        Details {
-            title: Some("Follow-up".to_owned()),
-            created_at: UnixTime::from_seconds(1_700_000_000),
+        StoredItem {
+            space_id: SpaceId::from("work"),
+            relation: StoredRelation::Opened,
+            kind: LinkKind::Issue,
+            url: "https://forge.example/team/repo/issues/2".to_owned(),
+            position: 1,
+            details: Details {
+                title: Some("Follow-up".to_owned()),
+                created_at: UnixTime::from_seconds(1_700_000_000),
+            },
         },
-        Details {
-            title: None,
-            created_at: UnixTime::from_seconds(1_700_000_100),
+        StoredItem {
+            space_id: SpaceId::from("work"),
+            relation: StoredRelation::Related,
+            kind: LinkKind::Ci,
+            url: "https://forge.example/team/repo/actions/runs/3".to_owned(),
+            position: 2,
+            details: Details {
+                title: None,
+                created_at: UnixTime::from_seconds(1_700_000_100),
+            },
+        },
+        StoredItem {
+            space_id: SpaceId::from("work"),
+            relation: StoredRelation::Opened,
+            kind: LinkKind::Pr,
+            url: "https://forge.example/team/repo/pulls/4".to_owned(),
+            position: 3,
+            details: Details {
+                title: Some("Fix".to_owned()),
+                created_at: UnixTime::from_seconds(1_700_000_200),
+            },
         },
     ]
+}
+
+/// A run's record at `position`, recorded at `created_at`.
+fn stored(run: u64, created_at: UnixTime, position: u64) -> StoredItem {
+    StoredItem {
+        space_id: SpaceId::from("work"),
+        relation: StoredRelation::Related,
+        kind: LinkKind::Ci,
+        url: format!("https://forge.example/team/repo/actions/runs/{run}"),
+        position,
+        details: Details {
+            title: None,
+            created_at,
+        },
+    }
 }
 
 fn item(run: u64) -> Recorded {
@@ -25,15 +65,15 @@ fn item(run: u64) -> Recorded {
 }
 
 #[test]
-fn items_go_in_the_order_they_were_recorded_then_by_row() {
+fn items_go_in_the_order_they_were_recorded_then_by_position() {
     let at = UnixTime::from_seconds;
-    let rows = vec![
-        ((at(2), 1), item(3)),
-        ((at(1), 3), item(2)),
-        ((at(1), 2), item(1)),
+    let items = [
+        stored(3, at(2), 1),
+        stored(2, at(1), 3),
+        stored(1, at(1), 2),
     ];
-    let runs: Vec<_> = (in_order(rows).into_iter())
-        .map(|item| item.url.url().rsplit('/').next().unwrap().to_owned())
+    let runs: Vec<_> = (in_order(items.iter()).into_iter())
+        .map(|item| item.url.rsplit('/').next().unwrap().to_owned())
         .collect();
     assert_eq!(runs, ["1", "2", "3"]);
 }

@@ -1,5 +1,5 @@
 use shoal_forge_types::updates::UpdateKind;
-use shoal_store::test_support::{migrated_with, seeds, write};
+use shoal_store::test_support::{migrated_with, seeds, write_with};
 
 use super::*;
 use crate::{stand_in::StandInRecords, wait::changes::queue_update};
@@ -10,10 +10,10 @@ const ISSUE: &str = "https://forge.example/team/repo/issues/3";
 /// workspace that links it did, with an update for it `pending` or not.
 fn record(delivery: Delivery, pending: bool) -> (Recorded, FollowUps) {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = &write(&mut db).unwrap();
+    let tx = &write_with(&mut db, crate::migrations::TESTED).unwrap();
     let id = SpaceId::from("workspace");
     seeds::ready_workspace(tx, "repo", id.as_str(), "fix").unwrap();
-    crate::issue::details::link(tx, &id, ISSUE).unwrap();
+    crate::issue::details::link(tx, &id, ISSUE);
     if pending {
         drop(queue_update(tx, &id, conflict()).unwrap());
     }

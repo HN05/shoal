@@ -3,7 +3,7 @@
 use shoal_core::execution::recovery::{Carried, LastSession, SavedEntry, StoppedAgent};
 use shoal_protocol::agent_ends::EndCause;
 use shoal_store::among::Among;
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -1214,18 +1214,18 @@ pub trait Records: Send + Sync {
 /// The issues, PRs and CI runs each space links.
 #[interface]
 pub trait LinkRecords: Send + Sync {
-    fn space_links(&self, db: &Read<'_>, id: &SpaceId) -> Result<SpaceLinks>;
+    fn space_links(&self, state: &State, id: &SpaceId) -> Result<SpaceLinks>;
 
     fn assigned_items(
         &self,
-        db: &Read<'_>,
+        state: &State,
         id: &SpaceId,
         kind: Option<shoal_forge_types::items::link::ItemKind>,
     ) -> Result<Vec<ItemRef>>;
 
     fn recorded_items(
         &self,
-        db: &Read<'_>,
+        state: &State,
         id: &SpaceId,
         relation: Relation,
     ) -> Result<Vec<LinkedItem>>;
@@ -1234,21 +1234,21 @@ pub trait LinkRecords: Send + Sync {
     fn relate_assigned_prs(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
     /// The spaces `among` covers that are assigned an issue.
-    fn with_assigned_issues(&self, db: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>>;
+    fn with_assigned_issues(&self, state: &State, among: &Among) -> Result<HashSet<SpaceId>>;
 
     /// The spaces `among` covers that look for the CI runs of a merge, or
     /// follow one that has not finished.
-    fn awaiting_merge_runs(&self, db: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>>;
+    fn awaiting_merge_runs(&self, state: &State, among: &Among) -> Result<HashSet<SpaceId>>;
 
     /// The spaces `among` covers whose cleanup waits for the PRs they
     /// watch.
-    fn watching_prs(&self, db: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>>;
+    fn watching_prs(&self, state: &State, among: &Among) -> Result<HashSet<SpaceId>>;
 
     /// Forgets the logins the removed space stood for on its issues, and its
     /// issue links, and returns them.
     fn remove_issue_links(
         &self,
-        tx: &Connection,
+        state: &State,
         id: &SpaceId,
     ) -> Result<(Vec<Dropped>, Vec<ItemRef>)>;
 }

@@ -8,7 +8,6 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_schedule::rank::Tier;
 use std::sync::{Arc, Mutex};
 
-use rusqlite::params;
 use serde_json::{Value, json};
 
 use super::*;
@@ -136,10 +135,7 @@ async fn waiting_jobs_join_the_queue_linked_to_their_workspace_until_the_forge_d
                     }),
                 },
             )?;
-            db.execute(
-                "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                params![pull_id, json!({"urls": [url]}).to_string()],
-            )?;
+            shoal_links::pr::record::put_json(db, &pull_id, json!({"urls": [url]}))?;
             Ok(())
         })
         .await
@@ -411,10 +407,7 @@ async fn a_waiting_job_serves_the_workspace_that_links_its_pr_after_it_queued() 
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                params![pull_id, json!({"urls": [url]}).to_string()],
-            )?;
+            shoal_links::pr::record::put_json(db, &pull_id, json!({"urls": [url]}))?;
             Ok(())
         })
         .await

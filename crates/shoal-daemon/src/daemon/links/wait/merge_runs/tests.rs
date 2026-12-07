@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use rusqlite::params;
 use serde_json::{Value, json};
 
 use crate::forge::updates::SnapshotState;
@@ -112,7 +111,10 @@ impl Following {
         let id = self.workspace.id.clone();
         let started = UnixTime::now() - LOOKUP_WINDOW - Duration::from_secs(60);
         (self.manager.store)
-            .write(move |tx| merge_lookups::backdate_lookups(tx, &id, started))
+            .write(move |tx| {
+                merge_lookups::backdate_lookups(tx, &id, started);
+                Ok(())
+            })
             .await
             .unwrap();
     }
@@ -126,7 +128,7 @@ async fn completion_cleanup_waits_for_the_runs_of_a_merge() {
     let (id, pr) = (workspace.id.clone(), following.pr.clone());
     (manager.store)
         .write(move |db| {
-            db.execute("DELETE FROM pr_cleanup WHERE space_id=?1", [&id])?;
+            shoal_links::pr::store_registration(db, &id, None);
             merge_lookups::start_lookup(
                 db,
                 &id,
@@ -134,7 +136,7 @@ async fn completion_cleanup_waits_for_the_runs_of_a_merge() {
                 &MERGED.into(),
                 &"main".into(),
                 UnixTime::now(),
-            )?;
+            );
             Ok(())
         })
         .await
@@ -188,10 +190,7 @@ async fn pr_cleanup_waits_for_a_poll_to_see_the_merge() {
     let id = workspace.id.clone();
     (manager.store)
         .write(move |db| {
-            db.execute(
-                "UPDATE pr_cleanup SET record=?2 WHERE space_id=?1",
-                params![id, serde_json::to_string(&registration)?],
-            )?;
+            shoal_links::pr::update_registration(db, &id, &registration);
             Ok(())
         })
         .await
@@ -277,7 +276,10 @@ async fn completion_cleanup_waits_for_a_poll_to_see_a_done_chats_merge() {
     let id = chat.id.clone();
     let started = UnixTime::now() - LOOKUP_WINDOW - Duration::from_secs(60);
     (manager.store)
-        .write(move |tx| merge_lookups::backdate_lookups(tx, &id, started))
+        .write(move |tx| {
+            merge_lookups::backdate_lookups(tx, &id, started);
+            Ok(())
+        })
         .await
         .unwrap();
     manager
@@ -297,7 +299,7 @@ async fn opening(watch: bool, runs: Value) -> Following {
     let links = following.manager.links.clone();
     (following.manager.store)
         .write(move |db| {
-            db.execute("DELETE FROM pr_cleanup WHERE space_id=?1", [&id])?;
+            shoal_links::pr::store_registration(db, &id, None);
             links.record(db, &id, Relation::Opened, LinkKind::Pr, &pr, Some("Fix"))
         })
         .await

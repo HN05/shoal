@@ -3,8 +3,8 @@ use crate::daemon::scope::Access;
 use crate::forge::items::link::LinkKind;
 use crate::forge::items::link::Selection;
 use crate::model::ReadyMarks;
-use rusqlite::params;
 use shoal_daemon_base::workspace_heads::current_head;
+use shoal_ids::space_ids::SpaceId;
 
 use crate::{
     daemon::{
@@ -59,21 +59,15 @@ async fn review_events(manager: &Manager) -> Vec<(String, Option<String>)> {
 
 /// Link the `pr`, and the `issue` if given, to the space `id`.
 async fn link(manager: &Manager, id: &str, pr: &str, issue: Option<&str>) {
-    let id = id.to_owned();
+    let id = SpaceId::from(id);
     let registration = serde_json::json!({ "urls": [pr] });
     let issue = issue.map(str::to_owned);
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                params![id, registration.to_string()],
-            )?;
+            shoal_links::pr::record::put_json(db, &id, registration)?;
             if let Some(issue) = issue {
-                db.execute(
-                    "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
-                    params![id, issue],
-                )?;
+                shoal_links::issue::details::link(db, &id, &issue);
             }
             Ok(())
         })

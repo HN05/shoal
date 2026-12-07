@@ -9,8 +9,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::time::Instant;
 
-use rusqlite::params;
-
 use crate::{
     daemon::test_support::{configure, git, manager, repository},
     forge::{ForgeRepo, items::link::Selection},
@@ -165,10 +163,7 @@ impl Assigned {
         manager
             .store
             .write(move |db| {
-                db.execute(
-                    "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                    params![id, registration.to_string()],
-                )?;
+                shoal_links::pr::record::put_json(db, &id, registration)?;
                 Ok(())
             })
             .await

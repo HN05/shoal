@@ -293,8 +293,7 @@ impl Links {
         let space = self.link_space(daemon, selector).await?;
         let id = &space.id;
         let issue = kind != Some(ItemKind::Pr) && !self.issue_registrations(id).await?.is_empty();
-        let pr =
-            kind != Some(ItemKind::Issue) && !matches!(self.pr_registration(id).await, Ok(None));
+        let pr = kind != Some(ItemKind::Issue) && !matches!(self.pr_registration(id), Ok(None));
         ensure!(
             issue || pr,
             Refusal::new(

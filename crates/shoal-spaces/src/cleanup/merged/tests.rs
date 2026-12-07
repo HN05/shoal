@@ -25,7 +25,11 @@ impl Fixture {
     /// A workspace with two commits and a linked issue, which keeps it from
     /// idle cleanup, in a repository with merged cleanup on.
     async fn new() -> Self {
-        let manager = stand_in::Fixture::new().await;
+        let manager = stand_in::Fixture::supplying(stand_in::CONFIG, |daemon| {
+            daemon.alone();
+            daemon.link_records = Box::new(stand_in::link_records::AssignedIssue);
+        })
+        .await;
         let checkout = repository(manager.root.path(), "repo");
         let repo = manager
             .register_repository(checkout.to_str().unwrap().into(), None, None)
@@ -42,16 +46,6 @@ impl Fixture {
             fs::write(workspace.path.join(file), format!("{file}\n")).unwrap();
             commit(&workspace.path, file);
         }
-        let id = workspace.id.clone();
-        (manager.store.write(move |db| {
-            db.execute(
-                "INSERT INTO space_issue(space_id,url) VALUES (?1,'http://127.0.0.1:1/team/repo/issues/1')",
-                [id],
-            )?;
-            Ok(())
-        }))
-        .await
-        .unwrap();
         Self {
             manager,
             checkout,

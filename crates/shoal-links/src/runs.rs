@@ -272,10 +272,7 @@ impl Links {
 
     /// The one PR linked to the space `id`, if any, refusing several.
     async fn linked_pr(&self, id: &SpaceId) -> Result<Option<ItemRef>> {
-        let id = id.to_owned();
-        let prs = (self.store)
-            .read(move |db| crate::linked::assigned_items(db, &id, Some(ItemKind::Pr)))
-            .await?;
+        let prs = crate::linked::assigned_items(&self.store.state(), id, Some(ItemKind::Pr))?;
         match prs.as_slice() {
             [] => Ok(None),
             [pull] => Ok(Some(pull.clone())),

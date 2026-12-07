@@ -3,6 +3,7 @@
     "error": "the forge could not be reached",
     "head": null,
     "merged_head": "0123456789abcdef0123456789abcdef01234567",
+    "space_id": "space-0",
     "urls": [
       "https://forge.example/team/repo/pulls/12"
     ]
@@ -10,12 +11,14 @@
   {
     "error": null,
     "head": null,
+    "space_id": "space-1",
     "urls": [
       "https://forge.example/team/repo/pulls/13"
     ]
   },
   {
     "error": null,
-    "head": "0123456789abcdef0123456789abcdef01234567"
+    "head": "0123456789abcdef0123456789abcdef01234567",
+    "space_id": "space-2"
   }
 ]

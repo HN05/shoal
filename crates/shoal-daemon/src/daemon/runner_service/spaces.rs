@@ -34,10 +34,7 @@ impl Spaces for Manager {
 
 impl Assignments for Manager {
     fn assigned_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>> {
-        Box::pin(
-            self.store
-                .read(|db| shoal_links::linked::issues_in_work(db)),
-        )
+        Box::pin(self.store.read(shoal_links::linked::issues_in_work))
     }
 }
 

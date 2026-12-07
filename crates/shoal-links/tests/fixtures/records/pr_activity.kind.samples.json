@@ -368,7 +368,10 @@
     "reported_conflict": {
       "base": "",
       "head": "0123456789abcdef0123456789abcdef01234567"
-    }
+    },
+    "space_id": "work",
+    "state": "open",
+    "url": "https://forge.example/team/repo/pulls/0"
   },
   {
     "checks": {},
@@ -386,7 +389,10 @@
     },
     "errors": {},
     "kind": "issue",
-    "reported": {}
+    "reported": {},
+    "space_id": "work",
+    "state": "closed",
+    "url": "https://forge.example/team/repo/pulls/1"
   },
   {
     "checks": {},
@@ -407,7 +413,10 @@
     },
     "errors": {},
     "kind": "issue",
-    "reported": {}
+    "reported": {},
+    "space_id": "work",
+    "state": "failed",
+    "url": "https://forge.example/team/repo/pulls/2"
   },
   {
     "checks": {},
@@ -419,7 +428,9 @@
     },
     "errors": {},
     "kind": "run",
-    "reported": {}
+    "reported": {},
+    "space_id": "work",
+    "url": "https://forge.example/team/repo/pulls/3"
   },
   {
     "checks": {},
@@ -431,7 +442,9 @@
     },
     "errors": {},
     "kind": "branch",
-    "reported": {}
+    "reported": {},
+    "space_id": "work",
+    "url": "https://forge.example/team/repo/pulls/4"
   },
   {
     "checks": {},
@@ -442,6 +455,78 @@
       "head": ""
     },
     "errors": {},
-    "reported": {}
+    "reported": {},
+    "space_id": "work",
+    "url": "https://forge.example/team/repo/pulls/5"
+  },
+  {
+    "checks": {},
+    "comments": {},
+    "conflict": null,
+    "conflict_at": {
+      "base": "",
+      "head": ""
+    },
+    "errors": {},
+    "reported": {},
+    "space_id": "work",
+    "state": "merged",
+    "url": "https://forge.example/team/repo/pulls/6"
+  },
+  {
+    "checks": {},
+    "comments": {},
+    "conflict": null,
+    "conflict_at": {
+      "base": "",
+      "head": ""
+    },
+    "errors": {},
+    "reported": {},
+    "space_id": "work",
+    "state": "waiting",
+    "url": "https://forge.example/team/repo/pulls/7"
+  },
+  {
+    "checks": {},
+    "comments": {},
+    "conflict": null,
+    "conflict_at": {
+      "base": "",
+      "head": ""
+    },
+    "errors": {},
+    "reported": {},
+    "space_id": "work",
+    "state": "running",
+    "url": "https://forge.example/team/repo/pulls/8"
+  },
+  {
+    "checks": {},
+    "comments": {},
+    "conflict": null,
+    "conflict_at": {
+      "base": "",
+      "head": ""
+    },
+    "errors": {},
+    "reported": {},
+    "space_id": "work",
+    "state": "finished",
+    "url": "https://forge.example/team/repo/pulls/9"
+  },
+  {
+    "checks": {},
+    "comments": {},
+    "conflict": null,
+    "conflict_at": {
+      "base": "",
+      "head": ""
+    },
+    "errors": {},
+    "reported": {},
+    "space_id": "work",
+    "state": "cancelled",
+    "url": "https://forge.example/team/repo/pulls/10"
   }
 ]

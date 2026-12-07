@@ -5,8 +5,6 @@
 # Columns that hold an observation, which code recomputes rather than moves,
 # and writes freely.
 observations = [
-    "pr_activity.state",
     "space_agent_state.state",
-    "space_item_activity.state",
     "thread_code.state",
 ]

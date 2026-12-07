@@ -2,6 +2,8 @@
 //! the queue's ranking.
 use anyhow::Result;
 use rusqlite::{Connection, params};
+use shoal_store::{Read, State};
+use std::collections::BTreeSet;
 
 use crate::{
     daemon::{
@@ -20,7 +22,7 @@ use shoal_schedule::{
 };
 
 /// Every edge, with the spaces queued for `leases`.
-pub(super) fn waits(db: &Connection, leases: &[(Target, SpaceId)]) -> Result<Vec<Edge>> {
+pub(super) fn waits(db: &Read, leases: &[(Target, SpaceId)]) -> Result<Vec<Edge>> {
     let blocking = Blocking::read(db)?;
     let mut edges = queue_blockers(db, &blocking)?;
     edges.extend(progress_blockers(db, &blocking)?);
@@ -49,14 +51,14 @@ impl Blocking {
     }
 
     /// The nodes the blocker `target` of `kind` stands for.
-    fn nodes(&self, db: &Connection, kind: BlockerKind, target: &str) -> Result<Vec<Node>> {
+    fn nodes(&self, state: &State, kind: BlockerKind, target: &str) -> Result<Vec<Node>> {
         Ok(match kind {
             BlockerKind::Space => vec![Node::Space(target.to_owned().into())],
             BlockerKind::Launch => vec![Node::Entry(target.to_owned().into())],
-            BlockerKind::Issue => (issue_spaces(db, target)?.into_iter())
+            BlockerKind::Issue => (issue_spaces(state, target).into_iter())
                 .map(Node::Space)
                 .collect(),
-            BlockerKind::Pr => (pr_spaces(db, target)?.into_iter())
+            BlockerKind::Pr => (pr_spaces(state, target)?.into_iter())
                 .map(Node::Space)
                 .collect(),
             BlockerKind::CiRun => self.run_jobs(target),
@@ -85,12 +87,12 @@ impl Blocking {
     /// An edge for each node `target` of `kind` stands for, from `waiting`.
     fn edges(
         &self,
-        db: &Connection,
+        state: &State,
         waiting: &Node,
         kind: BlockerKind,
         target: &str,
     ) -> Result<Vec<Edge>> {
-        Ok((self.nodes(db, kind, target)?.into_iter())
+        Ok((self.nodes(state, kind, target)?.into_iter())
             .map(|on| Edge {
                 waiting: waiting.clone(),
                 on,
@@ -102,22 +104,19 @@ impl Blocking {
 }
 
 /// The spaces that link the issue at `url`.
-fn issue_spaces(db: &Connection, url: &str) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare("SELECT space_id FROM space_issue WHERE url=?1")?
-        .query_map([url], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+fn issue_spaces(state: &State, url: &str) -> Vec<SpaceId> {
+    let linked = shoal_links::issue::details::of_issue(state, url).into_iter();
+    linked.map(|linked| linked.key).collect()
 }
 
 /// The spaces assigned the PR at `url`, or that opened it.
-fn pr_spaces(db: &Connection, url: &str) -> Result<Vec<SpaceId>> {
-    let ids: Vec<SpaceId> = db
-        .prepare("SELECT space_id FROM pr_cleanup UNION SELECT space_id FROM space_items WHERE kind='pr'")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+fn pr_spaces(state: &State, url: &str) -> Result<Vec<SpaceId>> {
+    let ids: BTreeSet<SpaceId> = (shoal_links::pr::registered(state))
+        .chain(shoal_links::records::items::spaces(state))
+        .collect();
     let mut spaces = Vec::new();
     for id in ids {
-        let links = shoal_links::linked::space_links(db, &id)?;
+        let links = shoal_links::linked::space_links(state, &id)?;
         if (links.prs.iter().chain(&links.opened)).any(|linked| linked.url.url() == url) {
             spaces.push(id);
         }
@@ -127,20 +126,20 @@ fn pr_spaces(db: &Connection, url: &str) -> Result<Vec<SpaceId>> {
 
 /// Queued launches on what blocks them, from their space once they opened
 /// one.
-fn queue_blockers(db: &Connection, blocking: &Blocking) -> Result<Vec<Edge>> {
+fn queue_blockers(db: &Read, blocking: &Blocking) -> Result<Vec<Edge>> {
     let mut edges = Vec::new();
     for blocker in agent_queue::blockers::waiting_on(db)? {
         let waiting = blocker
             .space
             .map_or(Node::Entry(blocker.entry), Node::Space);
-        edges.extend(blocking.edges(db, &waiting, blocker.kind, &blocker.target)?);
+        edges.extend(blocking.edges(db.state(), &waiting, blocker.kind, &blocker.target)?);
     }
     Ok(edges)
 }
 
 /// Spaces on the blockers of their progress, those of steps not done among
 /// them.
-fn progress_blockers(db: &Connection, blocking: &Blocking) -> Result<Vec<Edge>> {
+fn progress_blockers(db: &Read, blocking: &Blocking) -> Result<Vec<Edge>> {
     let ids: Vec<SpaceId> = db
         .prepare("SELECT space_id FROM space_progress")?
         .query_map([], |row| row.get(0))?
@@ -155,7 +154,7 @@ fn progress_blockers(db: &Connection, blocking: &Blocking) -> Result<Vec<Edge>> 
             if step.is_some_and(|step| step.done) {
                 continue;
             }
-            edges.extend(blocking.edges(db, &waiting, blocker.kind, &blocker.target)?);
+            edges.extend(blocking.edges(db.state(), &waiting, blocker.kind, &blocker.target)?);
         }
     }
     Ok(edges)

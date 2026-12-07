@@ -134,10 +134,7 @@ async fn waits_come_from_blockers_threads_stacks_and_leases() {
                     VALUES (1,'opener','space',?1,'{\"created_at\":1,\"text\":\"Which?\"}')",
                 [asking],
             )?;
-            db.execute(
-                "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
-                params![holder, issue],
-            )?;
+            shoal_links::issue::details::link(db, holder, issue);
             db.execute(
                 "INSERT INTO resource_pools VALUES (?1,'devices','{}')",
                 params![Scope::Global],
@@ -262,11 +259,11 @@ async fn a_space_with_a_pr_it_opened_finishes_until_the_pr_merges() {
         manager.store.write(move |tx| {
             let opened = (Relation::Opened, LinkKind::Pr, pr);
             shoal_links::records::items::record(tx, &id, opened, None, UnixTime::now())?;
-            shoal_links::records::forget_activity(tx, &id, &[pr.to_owned()])?;
+            shoal_links::records::forget_activity(tx, &id, &[pr.to_owned()]);
             if state.is_some() {
                 save_cursor_record(tx, &id, pr, &watched(state))?;
             }
-            Ok(spaces::ranked(tx)?[&id].tier)
+            Ok(spaces::ranked(&tx.read())?[&id].tier)
         })
     };
     // No watch has read the PR yet, so it counts as open.
@@ -282,7 +279,7 @@ async fn a_space_with_a_pr_it_opened_finishes_until_the_pr_merges() {
         let merged = watched(Some(SnapshotState::Merged)).snapshot;
         save_observation(tx, &id, pr, &merged)?;
         save_cursor_record(tx, &id, pr, &watched(Some(SnapshotState::Open)))?;
-        Ok(spaces::ranked(tx)?[&id].tier)
+        Ok(spaces::ranked(&tx.read())?[&id].tier)
     });
     assert_eq!(tier.await.unwrap(), Tier::New);
 }
@@ -351,10 +348,7 @@ async fn queue_labelled(
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
-                params![id, url],
-            )?;
+            shoal_links::issue::details::link(db, &id, &url);
             record_labels(db, seen, (&id, &url), &["later", "urgent", "bug"])
         })
         .await
@@ -422,10 +416,7 @@ async fn a_space_with_several_issues_takes_the_highest_any_of_their_labels_maps_
         .write(move |db| {
             for (number, label) in [(1, "urgent"), (2, "later")] {
                 let url = format!("https://forge.example/team/repo/issues/{number}");
-                db.execute(
-                    "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
-                    params![id, url],
-                )?;
+                shoal_links::issue::details::link(db, &id, &url);
                 record_labels(db, Seen::Polled, (&id, &url), &[label])?;
             }
             Ok(())
@@ -532,14 +523,8 @@ async fn assign_labelled(
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
-                params![id, issue_url],
-            )?;
-            db.execute(
-                "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                params![id, serde_json::json!({"urls": [pr_url]}).to_string()],
-            )?;
+            shoal_links::issue::details::link(db, &id, &issue_url);
+            shoal_links::pr::record::put_json(db, &id, serde_json::json!({"urls": [pr_url]}))?;
             for (url, labels) in records {
                 let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
                 record_labels(db, Seen::Polled, (&id, &url), &labels)?;
@@ -603,10 +588,7 @@ async fn a_launch_shares_the_areas_of_existing_workspaces_issues_and_prs() {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
-                params![chat_id, chat_issue],
-            )?;
+            shoal_links::issue::details::link(db, &chat_id, chat_issue);
             record_labels(db, Seen::Polled, (&chat_id, chat_issue), &["area/docs"])?;
             Ok(())
         })

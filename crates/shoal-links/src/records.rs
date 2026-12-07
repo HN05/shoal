@@ -1,6 +1,5 @@
 //! The stored links of a space beyond its assignments.
 use anyhow::{Result, bail, ensure};
-use rusqlite::Connection;
 use shoal_daemon_base::events::{self, EventKind};
 use shoal_forge_types::items::{
     link::{ItemKind, LinkKind},
@@ -8,7 +7,7 @@ use shoal_forge_types::items::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{model::Relation, time::UnixTime};
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use crate::Links;
 pub use items::{Recorded, retitle};
@@ -16,11 +15,11 @@ pub use items::{Recorded, retitle};
 pub mod items;
 
 /// Refuse to record another relation of an item the space assigns.
-fn ensure_unassigned(db: &Connection, id: &SpaceId, kind: LinkKind, url: &str) -> Result<()> {
+fn ensure_unassigned(state: &State, id: &SpaceId, kind: LinkKind, url: &str) -> Result<()> {
     let Some(kind) = kind.item() else {
         return Ok(());
     };
-    let assigned = crate::linked::assigned_items(db, id, Some(kind))?;
+    let assigned = crate::linked::assigned_items(state, id, Some(kind))?;
     ensure!(
         !assigned.iter().any(|item| item.url() == url),
         "{url} is linked as {}",
@@ -33,16 +32,10 @@ fn ensure_unassigned(db: &Connection, id: &SpaceId, kind: LinkKind, url: &str) -
 /// unlinked. What they kept stays, so the relation that replaces them
 /// carries on from it.
 fn drop_recorded(db: &Write<'_>, id: &SpaceId, url: &str, kept: Option<Relation>) -> Result<()> {
-    let dropped = db
-        .prepare(
-            "DELETE FROM space_items WHERE space_id=?1 AND url=?2 AND relation IS NOT ?3
-             RETURNING relation,kind",
-        )?
-        .query_map(rusqlite::params![id, url, kept], |row| {
-            Ok((row.get::<_, Relation>(0)?, row.get::<_, LinkKind>(1)?))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    for (relation, kind) in dropped {
+    let dropped = items::remove(db, id, |relation, _, recorded| {
+        recorded == url && Some(relation) != kept
+    });
+    for (relation, kind, _) in dropped {
         events::record_link(db, id, EventKind::Unlinked, relation, kind, url)?;
     }
     Ok(())
@@ -66,18 +59,11 @@ pub(crate) fn insert_recorded(
 }
 
 /// Drop the replay cursors of items that are no longer linked.
-pub fn forget_activity(db: &Write<'_>, id: &SpaceId, urls: &[String]) -> Result<()> {
-    let urls = serde_json::to_string(urls)?;
-    for table in ["pr_activity", "pending_updates", "space_item_activity"] {
-        db.execute(
-            &format!(
-                "DELETE FROM {table} WHERE space_id=?1
-                 AND url IN (SELECT value FROM json_each(?2))"
-            ),
-            rusqlite::params![id, urls],
-        )?;
+pub fn forget_activity(tx: &Write<'_>, id: &SpaceId, urls: &[String]) {
+    for url in urls {
+        crate::wait::cursor::forget_cursor(tx, id, url);
+        crate::wait::background::forget_observation(tx, id, url);
     }
-    Ok(())
 }
 
 impl Links {
@@ -98,7 +84,7 @@ impl Links {
             bail!("assigned items are linked through their issue or PR watch");
         }
         self.records.spaces().ensure_accepts_links(db, id)?;
-        ensure_unassigned(db, id, kind, url)?;
+        ensure_unassigned(&db.state(), id, kind, url)?;
         insert_recorded(db, id, relation, kind, url, title)
     }
 
@@ -113,20 +99,16 @@ impl Links {
         url: Option<&str>,
     ) -> Result<usize> {
         self.records.spaces().ensure_accepts_links(db, id)?;
-        let removed = db
-            .prepare(
-                "DELETE FROM space_items WHERE space_id=?1 AND relation=?2
-                 AND (?3 IS NULL OR kind=?3) AND (?4 IS NULL OR url=?4) RETURNING kind,url",
-            )?
-            .query_map(rusqlite::params![id, relation, kind, url], |row| {
-                Ok((row.get::<_, LinkKind>(0)?, row.get::<_, String>(1)?))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        for (kind, url) in &removed {
+        let removed = items::remove(db, id, |recorded, recorded_kind, recorded_url| {
+            recorded == relation
+                && kind.is_none_or(|kind| kind == recorded_kind)
+                && url.is_none_or(|url| url == recorded_url)
+        });
+        for (_, kind, url) in &removed {
             events::record_link(db, id, EventKind::Unlinked, relation, *kind, url)?;
         }
-        let urls: Vec<String> = removed.into_iter().map(|(_, url)| url).collect();
-        forget_activity(db, id, &urls)?;
+        let urls: Vec<String> = removed.into_iter().map(|(_, _, url)| url).collect();
+        forget_activity(db, id, &urls);
         Ok(urls.len())
     }
 
@@ -151,7 +133,7 @@ impl Links {
         urls: &[ItemRef],
     ) -> Result<()> {
         let urls: Vec<String> = urls.iter().map(ToString::to_string).collect();
-        forget_activity(db, id, &urls)?;
+        forget_activity(db, id, &urls);
         self.records
             .ready_marks()
             .forget_ready_marks(db, id, &urls)?;

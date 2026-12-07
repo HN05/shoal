@@ -157,7 +157,7 @@ async fn space_records(manager: &Manager, spaces: &[Space]) -> Result<Vec<Record
 }
 
 async fn links(manager: &Manager, spaces: &[Space]) -> Result<Vec<Record>> {
-    let mut activity = item_activity(manager).await?;
+    let mut activity = item_activity(manager);
     Ok(spaces
         .iter()
         .flat_map(|space| {
@@ -305,13 +305,11 @@ async fn alerts(manager: &Manager, caller: &Caller, visible: &Visible) -> Result
 
 /// What the daemon last observed of each linked item on its forge, by space
 /// ID and URL.
-async fn item_activity(manager: &Manager) -> Result<HashMap<SpaceId, HashMap<String, Snapshot>>> {
-    let rows = (manager.store)
-        .read(|db| shoal_links::wait::followed::observed_items(db))
-        .await?;
+fn item_activity(manager: &Manager) -> HashMap<SpaceId, HashMap<String, Snapshot>> {
+    let rows = shoal_links::wait::followed::observed_items(&manager.store.state());
     let mut activity: HashMap<SpaceId, HashMap<String, Snapshot>> = HashMap::new();
     for (space, url, snapshot) in rows {
         activity.entry(space).or_default().insert(url, snapshot);
     }
-    Ok(activity)
+    activity
 }

@@ -37,7 +37,10 @@ pub(crate) async fn register_watch(manager: &Manager, id: &SpaceId, url: &str) {
     };
     manager
         .store
-        .write(move |db| shoal_links::pr::store_registration(db, &id, Some(&registration)))
+        .write(move |db| {
+            shoal_links::pr::store_registration(db, &id, Some(&registration));
+            Ok(())
+        })
         .await
         .unwrap();
 }

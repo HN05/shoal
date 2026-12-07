@@ -8,7 +8,6 @@ use std::{
 };
 
 use anyhow::Result;
-use rusqlite::params;
 use serde_json::{Value, json};
 use shoal_links::follow_ups::{FollowUp, FollowUps};
 use shoal_links::wait::changes::{OwnChange, queue_update, record_own_change};
@@ -103,17 +102,19 @@ impl Manager {
 
     async fn pending_pr_activity(&self, id: &SpaceId) -> Result<Vec<Update>> {
         let id_owned = id.to_owned();
-        let urls = self
-            .store
-            .write(move |db| {
-                Ok(
-                    shoal_links::linked::assigned_items(db, &id_owned, Some(ItemKind::Pr))?
-                        .into_iter()
-                        .map(|url| url.to_string())
-                        .collect::<Vec<_>>(),
-                )
-            })
-            .await?;
+        let urls =
+            self.store
+                .write(move |db| {
+                    Ok(shoal_links::linked::assigned_items(
+                        &db.state(),
+                        &id_owned,
+                        Some(ItemKind::Pr),
+                    )?
+                    .into_iter()
+                    .map(|url| url.to_string())
+                    .collect::<Vec<_>>())
+                })
+                .await?;
         self.links.pending_activity(id, &urls).await
     }
 }
@@ -292,7 +293,7 @@ async fn a_linked_item_takes_the_title_the_forge_reports() {
         .write(move |tx| {
             let (id, issue) = assigned;
             use shoal_links::issue::details::{self, Details};
-            details::link(tx, &id, &issue)?;
+            details::link(tx, &id, &issue);
             let title = Some("Before".to_owned());
             details::keep(
                 tx,
@@ -685,10 +686,7 @@ async fn chat_above_linked_workspace(manager: &Arc<Manager>, root: &std::path::P
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
-                params![id, ISSUE.as_str()],
-            )?;
+            shoal_links::issue::details::link(db, &id, ISSUE.as_str());
             Ok(())
         })
         .await
@@ -2298,10 +2296,7 @@ async fn polls_stop_looking_up_items_whose_activity_ended() {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
-                params![id, ISSUE.as_str()],
-            )?;
+            shoal_links::issue::details::link(db, &id, ISSUE.as_str());
             Ok(())
         })
         .await
@@ -2549,10 +2544,7 @@ async fn linked_filters_preserve_other_cursors_and_unlink_drops_inflight_activit
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
-                params![id, ISSUE.as_str()],
-            )?;
+            shoal_links::issue::details::link(db, &id, ISSUE.as_str());
             Ok(())
         })
         .await
@@ -2663,7 +2655,6 @@ async fn linked_filters_preserve_other_cursors_and_unlink_drops_inflight_activit
         manager
             .links
             .pr_registration(&workspace.id)
-            .await
             .unwrap()
             .is_none()
     );
@@ -2870,17 +2861,13 @@ async fn cursors_survive_restart_are_workspace_owned_and_clear_on_unwatch() {
         )
         .await
         .unwrap();
-    let id = workspace.id.clone();
+    let state = restarted.store.state();
+    let cursors = state.dump().unwrap().into_iter();
     assert_eq!(
-        restarted
-            .store
-            .read(move |db| Ok(db.query_row(
-                "SELECT COUNT(*) FROM pr_activity WHERE space_id=?1",
-                [id],
-                |row| row.get::<_, i64>(0)
-            )?))
-            .await
-            .unwrap(),
+        cursors
+            .filter(|(kind, _, cursor)| *kind == "pr_activity"
+                && cursor["space_id"] == workspace.id.as_str())
+            .count(),
         0
     );
     assert!(
@@ -3039,10 +3026,7 @@ async fn unfiltered_waits_without_a_pr_report_new_branch_conflicts() {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
-                params![id, ISSUE.as_str()],
-            )?;
+            shoal_links::issue::details::link(db, &id, ISSUE.as_str());
             Ok(())
         })
         .await

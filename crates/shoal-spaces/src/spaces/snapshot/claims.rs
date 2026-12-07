@@ -1,6 +1,5 @@
 //! The records that claim several spaces, read at once: those of the spaces
 //! themselves, and of other subsystems through `Records`.
-use shoal_store::Read;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
@@ -8,6 +7,7 @@ use rusqlite::Connection;
 use shoal_coordination::approvals::proposals;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_state::{ClaimRecords, HeldLeases};
+use shoal_store::Read;
 use shoal_store::among::Among;
 
 use crate::daemon::Records;
@@ -41,10 +41,10 @@ impl Claims {
             pr_proposal: proposals::pull_pending_among(db, among)?,
             push_request: proposals::push_pending_among(db, among)?,
             converting: converting(db)?,
-            merge_runs: links.awaiting_merge_runs(db, among)?,
+            merge_runs: links.awaiting_merge_runs(db.state(), among)?,
             queued_launch: records.queue().queued_launches(db, among)?,
-            pr_watch: links.watching_prs(db, among)?,
-            issue: links.with_assigned_issues(db, among)?,
+            pr_watch: links.watching_prs(db.state(), among)?,
+            issue: links.with_assigned_issues(db.state(), among)?,
             leases: records.leases().held_leases(db, among)?,
             running_commands: running_commands(db, among)?,
         })

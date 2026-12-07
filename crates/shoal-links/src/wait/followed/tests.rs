@@ -47,7 +47,11 @@ async fn reported_as(asked: &'static str, reads: Vec<(&'static str, Snapshot)>) 
                 shoal_store::test_support::seeds::bare_space(tx, &(*space).into())?;
                 save_observation(tx, &(*space).into(), PR, read)?;
             }
-            conflict_reported(tx, &asked.parse()?, &CommitId::from(HEAD))
+            Ok(conflict_reported(
+                &tx.state(),
+                &asked.parse()?,
+                &CommitId::from(HEAD),
+            ))
         })
         .await
         .unwrap()
@@ -104,7 +108,7 @@ async fn unfinished(linked: bool, read: Option<Snapshot>) -> bool {
             if let Some(read) = &read {
                 save_observation(tx, &space, RUN, read)?;
             }
-            watches_unfinished_run(tx, &space)
+            watches_unfinished_run(&tx.state(), &space)
         })
         .await
         .unwrap()
@@ -152,7 +156,7 @@ async fn the_spaces_awaiting_activity_are_those_with_an_unfinished_run() {
                 shoal_store::test_support::seeds::bare_space(tx, &space.into())?;
             }
             related_run(tx, &"waiting".into())?;
-            awaiting_activity(tx)
+            awaiting_activity(&tx.state())
         })
         .await
         .unwrap();
@@ -172,7 +176,7 @@ async fn a_space_awaits_a_merge_lookup_that_found_no_run_yet() {
         .write(move |tx| {
             let space = "merged".into();
             shoal_store::test_support::seeds::bare_space(tx, &space)?;
-            let before = awaits_activity(tx, &space)?;
+            let before = awaits_activity(&tx.state(), &space)?;
             let merged = crate::wait::merge_lookups::Merged::Push("origin".into());
             let commit = CommitId::from(HEAD);
             let branch = "main".parse()?;
@@ -183,8 +187,8 @@ async fn a_space_awaits_a_merge_lookup_that_found_no_run_yet() {
                 &commit,
                 &branch,
                 shoal_protocol::time::UnixTime::now(),
-            )?;
-            Ok((before, awaits_activity(tx, &space)?))
+            );
+            Ok((before, awaits_activity(&tx.state(), &space)?))
         })
         .await
         .unwrap();

@@ -1,0 +1,29 @@
+[
+  {
+    "created_at": 1700000000,
+    "kind": "issue",
+    "position": 1,
+    "relation": "opened",
+    "space_id": "work",
+    "title": "Follow-up",
+    "url": "https://forge.example/team/repo/issues/2"
+  },
+  {
+    "created_at": 1700000100,
+    "kind": "ci",
+    "position": 2,
+    "relation": "related",
+    "space_id": "work",
+    "title": null,
+    "url": "https://forge.example/team/repo/actions/runs/3"
+  },
+  {
+    "created_at": 1700000200,
+    "kind": "pr",
+    "position": 3,
+    "relation": "opened",
+    "space_id": "work",
+    "title": "Fix",
+    "url": "https://forge.example/team/repo/pulls/4"
+  }
+]

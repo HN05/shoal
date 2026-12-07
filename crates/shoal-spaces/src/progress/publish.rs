@@ -15,7 +15,7 @@ use std::{
 };
 
 use anyhow::Result;
-use shoal_store::Read;
+use shoal_store::State;
 use tokio::{sync::Notify, time::Instant};
 
 use super::{mark_published, section, stored};
@@ -148,14 +148,14 @@ pub async fn run(daemon: Arc<dyn Daemon>) {
 }
 
 /// They show the progress while they are open drafts.
-fn publishing_pulls(db: &Read<'_>, records: &dyn Records, id: &SpaceId) -> Result<Vec<ItemRef>> {
+fn publishing_pulls(state: &State, records: &dyn Records, id: &SpaceId) -> Result<Vec<ItemRef>> {
     let assigned = records
         .links()
-        .assigned_items(db, id, Some(ItemKind::Pr))?
+        .assigned_items(state, id, Some(ItemKind::Pr))?
         .into_iter();
     let opened = (records
         .links()
-        .recorded_items(db, id, Relation::Opened)?
+        .recorded_items(state, id, Relation::Opened)?
         .into_iter())
     .filter(|item| item.kind() == ItemKind::Pr.into())
     .map(|item| item.url);
@@ -183,7 +183,7 @@ impl Spaces {
             .read(move |db| {
                 Ok((
                     stored(db, &query)?,
-                    publishing_pulls(db, &*records, &query)?,
+                    publishing_pulls(db.state(), &*records, &query)?,
                 ))
             })
             .await?;

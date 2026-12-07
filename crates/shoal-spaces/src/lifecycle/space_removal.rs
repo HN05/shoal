@@ -373,7 +373,7 @@ fn delete_record(
     workspace_files::keep_removed(tx, id, expires_at)?;
     // In the same transaction, so no request is left with a removed decider.
     let released = release_decided_by(tx, id)?;
-    let (assignees, issues) = records.links().remove_issue_links(tx, id)?;
+    let (assignees, issues) = records.links().remove_issue_links(&tx.state(), id)?;
     records.reviews().drop_pending_reviews(tx, id)?;
     let (_, threads) = threads::close(tx, records.coordination(), id, CloseCause::Removal)?;
     let reads_ended = crate::reads::records::end(tx, id)?;

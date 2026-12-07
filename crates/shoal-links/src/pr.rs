@@ -1,6 +1,6 @@
 //! The PRs a space assigns, as its PR watch record names them.
-use shoal_store::Write;
 use shoal_store::among::Among;
+use shoal_store::{Key, State, Write};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -11,7 +11,6 @@ use crate::{
     space::LinkSpace,
 };
 use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, OptionalExtension};
 use shoal_core::refusal::{Reason, Refusal};
 use shoal_daemon_base::events::{self, EventKind};
 use shoal_daemon_base::signals::Wake;
@@ -31,38 +30,33 @@ use shoal_protocol::{
 pub mod record;
 pub mod titles;
 
+use record::{RegistrationWriter, StoredRegistration};
+
 /// The PRs the space `id` watches; an unreadable registration watches none.
-pub fn watched_prs(db: &Connection, id: &SpaceId) -> rusqlite::Result<Vec<ItemRef>> {
-    let registration = stored(db, id)?.and_then(|text| record::read(&text).ok());
-    Ok(watched_urls(registration.as_ref()).to_vec())
+pub fn watched_prs(state: &State, id: &SpaceId) -> Vec<ItemRef> {
+    let registration = record::stored(state, id).and_then(|stored| stored.read().ok());
+    watched_urls(registration.as_ref()).to_vec()
 }
 
 /// Refuses an unreadable registration.
-pub fn registration(db: &Connection, id: &SpaceId) -> anyhow::Result<Option<Registration>> {
-    stored(db, id)?.map(|text| record::read(&text)).transpose()
+pub fn registration(state: &State, id: &SpaceId) -> anyhow::Result<Option<Registration>> {
+    record::stored(state, id)
+        .map(StoredRegistration::read)
+        .transpose()
+}
+
+/// The spaces that record a PR registration, readable or not.
+pub fn registered(state: &State) -> impl Iterator<Item = SpaceId> {
+    record::all(state).map(|stored| stored.space_id().clone())
 }
 
 /// The spaces `among` covers that record a PR registration, readable or
 /// not.
-pub fn registered_among(db: &Connection, among: &Among) -> rusqlite::Result<HashSet<SpaceId>> {
-    let sql = format!(
-        "SELECT space_id FROM pr_cleanup WHERE {}",
-        Among::condition("space_id")
-    );
-    db.prepare_cached(&sql)?
-        .query_map([among], |row| row.get(0))?
+pub fn registered_among(state: &State, among: &Among) -> HashSet<SpaceId> {
+    (among.ids().iter())
+        .filter(|id| record::stored(state, id).is_some())
+        .cloned()
         .collect()
-}
-
-/// The PR registration of the space `id` as stored, which each reader
-/// parses as it must take an unreadable one.
-fn stored(db: &Connection, id: &SpaceId) -> rusqlite::Result<Option<String>> {
-    db.query_row(
-        "SELECT record FROM pr_cleanup WHERE space_id=?1",
-        [id],
-        |row| row.get(0),
-    )
-    .optional()
 }
 
 /// The PRs `registration` watches, none without one.
@@ -128,8 +122,8 @@ impl RegistrationChange {
     /// knows replaces the recorded one.
     fn apply(&self, links: &Links, db: &Write<'_>, id: &SpaceId) -> anyhow::Result<()> {
         links.forget_assigned(db, id, ItemKind::Pr, &self.removed)?;
-        titles::forget(db, id, &self.removed)?;
-        store_registration(db, id, self.registration.as_ref())?;
+        titles::forget(db, id, &self.removed);
+        store_registration(db, id, self.registration.as_ref());
         for url in &self.added {
             links.drop_recorded_for_assignment(db, id, url.url())?;
             events::record_link(
@@ -142,27 +136,21 @@ impl RegistrationChange {
             )?;
         }
         if let Some((url, title)) = &self.title {
-            titles::record(db, id, url.url(), title)?;
+            titles::record(db, id, url.url(), title);
         }
         Ok(())
     }
 }
 
 /// Keep `registration` as the space's PR registration, or none.
-pub fn store_registration(
-    db: &Write<'_>,
-    id: &SpaceId,
-    registration: Option<&Registration>,
-) -> anyhow::Result<()> {
+pub fn store_registration(tx: &Write<'_>, id: &SpaceId, registration: Option<&Registration>) {
+    let writer = RegistrationWriter::new();
     match registration {
-        Some(registration) => db.execute(
-            "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)
-             ON CONFLICT(space_id) DO UPDATE SET record=excluded.record",
-            rusqlite::params![id, record::column(registration)],
-        )?,
-        None => db.execute("DELETE FROM pr_cleanup WHERE space_id=?1", [id])?,
-    };
-    Ok(())
+        Some(registration) => tx.put(&writer, StoredRegistration::of(id, registration)),
+        None => {
+            tx.remove(&writer, &Key::new(id.as_str()));
+        }
+    }
 }
 
 /// Link each PR the space `id` assigns as related instead, in the caller's
@@ -174,13 +162,14 @@ pub fn relate_assigned(
     db: &Write<'_>,
     id: &SpaceId,
 ) -> anyhow::Result<()> {
-    let urls = watched_urls(registration(db, id)?.as_ref()).to_vec();
+    let state = db.state();
+    let urls = watched_urls(registration(&state, id)?.as_ref()).to_vec();
     if urls.is_empty() {
         return Ok(());
     }
-    let mut titles = titles::of_space(db, id)?;
-    store_registration(db, id, None)?;
-    titles::forget(db, id, &urls)?;
+    let mut titles = titles::of_space(&state, id);
+    store_registration(db, id, None);
+    titles::forget(db, id, &urls);
     let strings: Vec<String> = urls.iter().map(ToString::to_string).collect();
     records.ready_marks().forget_ready_marks(db, id, &strings)?;
     for url in &urls {
@@ -202,16 +191,10 @@ pub fn relate_assigned(
 
 /// Replace the space's PR registration with `registration`, if it still
 /// has one.
-pub fn update_registration(
-    db: &Write<'_>,
-    id: &SpaceId,
-    registration: &Registration,
-) -> anyhow::Result<()> {
-    db.execute(
-        "UPDATE pr_cleanup SET record=?2 WHERE space_id=?1",
-        rusqlite::params![id, record::column(registration)],
-    )?;
-    Ok(())
+pub fn update_registration(tx: &Write<'_>, id: &SpaceId, registration: &Registration) {
+    if record::stored(&tx.state(), id).is_some() {
+        store_registration(tx, id, Some(registration));
+    }
 }
 
 impl Links {
@@ -242,7 +225,7 @@ impl Links {
         if !matches!(action, Action::Clear | Action::Unwatch { .. }) {
             daemon.spaces().verify_space(space).await?;
         }
-        let previous = match self.pr_registration(&space.id).await {
+        let previous = match self.pr_registration(&space.id) {
             Ok(previous) => previous,
             Err(_) if matches!(action, Action::Clear) => None,
             Err(error) => return Err(error),
@@ -320,7 +303,7 @@ impl Links {
 
     /// The PR watches of the space `id` with `url` among them.
     async fn adding_pr_watch(&self, id: &SpaceId, url: ItemRef) -> Result<RegistrationKind> {
-        let (mut urls, mut merged_head) = match self.pr_registration(id).await? {
+        let (mut urls, mut merged_head) = match self.pr_registration(id)? {
             Some(Registration {
                 kind: RegistrationKind::Watch { urls, merged_head },
                 ..
@@ -350,7 +333,7 @@ impl Links {
                     merged_head,
                 },
             ..
-        }) = self.pr_registration(id).await?
+        }) = self.pr_registration(id)?
         else {
             return Err(Refusal::new(Reason::NotFound, format!("PR is not watched: {url}")).into());
         };
@@ -363,9 +346,8 @@ impl Links {
     }
 
     /// Refuses an unreadable registration.
-    pub async fn pr_registration(&self, id: &SpaceId) -> anyhow::Result<Option<Registration>> {
-        let id = id.to_owned();
-        self.store.read(move |tx| registration(tx, &id)).await
+    pub fn pr_registration(&self, id: &SpaceId) -> anyhow::Result<Option<Registration>> {
+        registration(&self.store.state(), id)
     }
 
     /// Apply `change` to the PR registration of the space `id` in a transaction

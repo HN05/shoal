@@ -136,10 +136,8 @@ impl Daemon for Manager {
 
 impl Links for Manager {
     fn awaiting_activity(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
-        Box::pin(
-            self.store
-                .read(|db| shoal_links::wait::followed::awaiting_activity(db)),
-        )
+        let awaiting = shoal_links::wait::followed::awaiting_activity(&self.store.state());
+        Box::pin(std::future::ready(awaiting))
     }
 }
 

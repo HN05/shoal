@@ -3,7 +3,6 @@ use std::{
     time::Duration,
 };
 
-use rusqlite::params;
 use serde_json::{Value, json};
 use shoal_core::test_support::{commit, git, global_config, repository};
 use shoal_forge::test_support::Server;
@@ -148,10 +147,7 @@ impl Following {
             error: None,
         };
         let watched = self.store.write(move |db| {
-            db.execute(
-                "INSERT OR REPLACE INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                params![id, crate::pr::record::column(&registration)],
-            )?;
+            crate::pr::store_registration(db, &id, Some(&registration));
             Ok(())
         });
         watched.await.unwrap();
@@ -217,18 +213,17 @@ impl Following {
     }
 
     async fn awaits(&self) -> bool {
-        self.links
-            .awaits_merge_runs(&self.workspace.id)
-            .await
-            .unwrap()
+        self.links.awaits_merge_runs(&self.workspace.id)
     }
 
     /// Move the lookup's start back past its window.
     async fn end_window(&self) {
         let id = self.workspace.id.clone();
         let started = UnixTime::now() - LOOKUP_WINDOW - Duration::from_secs(60);
-        let moved = (self.store)
-            .write(move |tx| crate::wait::merge_lookups::backdate_lookups(tx, &id, started));
+        let moved = (self.store).write(move |tx| {
+            crate::wait::merge_lookups::backdate_lookups(tx, &id, started);
+            Ok(())
+        });
         moved.await.unwrap();
     }
 
@@ -278,7 +273,7 @@ impl Following {
         let id = self.workspace.id.clone();
         let links = self
             .store
-            .write(move |db| Ok(crate::linked::space_links(db, &id)?));
+            .write(move |db| crate::linked::space_links(&db.state(), &id));
         let links = links.await.unwrap();
         (links.related.iter())
             .map(|item| item.url.to_string())
@@ -465,7 +460,7 @@ async fn opening(watch: bool, runs: Value) -> Following {
     let (id, pr) = (following.workspace.id.clone(), following.pr.clone());
     let links = following.links.clone();
     let opened = following.store.write(move |db| {
-        db.execute("DELETE FROM pr_cleanup WHERE space_id=?1", [&id])?;
+        crate::pr::store_registration(db, &id, None);
         links.record(db, &id, Relation::Opened, LinkKind::Pr, &pr, Some("Fix"))
     });
     opened.await.unwrap();

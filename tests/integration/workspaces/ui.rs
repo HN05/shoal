@@ -454,8 +454,14 @@ fn workspace_context_adapters_preserve_directory_scope_and_picker_policy() {
 #[test]
 fn status_summarizes_current_workspace_work_and_supports_json() {
     let config = format!("{RESOURCE_CONFIG}\n[cleanup.pr]\nenabled=false\n");
-    let fixture = Fixture::with_config(Some(&config));
+    let mut fixture = Fixture::with_config(Some(&config));
     let workspace = fixture.add("summary");
+    let watch = serde_json::json!({
+        "urls": ["https://forge.example/team/repo/pulls/7"],
+        "head": null,
+        "error": null
+    });
+    fixture.put_registration(workspace["id"].as_str().unwrap(), watch);
     let path = Path::new(workspace["path"].as_str().unwrap());
     fs::write(path.join("tracked"), "changed\nagain\n").unwrap();
     fs::write(path.join("added"), "new\n").unwrap();
@@ -491,21 +497,6 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
             .code(),
         Some(2)
     );
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
-    db.execute(
-        "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-        rusqlite::params![
-            workspace["id"].as_str().unwrap(),
-            serde_json::json!({
-                "urls": ["https://forge.example/team/repo/pulls/7"],
-                "head": null,
-                "error": null
-            })
-            .to_string()
-        ],
-    )
-    .unwrap();
 
     let started = fixture.root.path().join("status-started");
     let finish = fixture.root.path().join("status-finish");

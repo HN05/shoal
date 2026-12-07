@@ -150,10 +150,7 @@ impl Links {
         } = *restack;
         let workspace = daemon.spaces().workspace_by_id(&stacked.id).await?;
         self.verify_checked(daemon, &workspace).await?;
-        let id = workspace.id.clone();
-        let items = (self.store)
-            .read(move |db| crate::linked::assigned_items(db, &id, None))
-            .await?;
+        let items = crate::linked::assigned_items(&self.store.state(), &workspace.id, None)?;
         let mut updates = Vec::new();
         let mut retargeted = Vec::new();
         for url in items {

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use anyhow::Result;
 use rusqlite::Connection;
+use shoal_store::{Read, State};
 
 use super::{
     Settings,
@@ -36,7 +37,7 @@ struct Row {
 }
 
 /// Every space, by ID.
-pub(super) fn ranked(db: &Connection) -> Result<HashMap<SpaceId, Space>> {
+pub(super) fn ranked(db: &Read) -> Result<HashMap<SpaceId, Space>> {
     let mut spaces = HashMap::new();
     for row in rows(db)? {
         let space = space(db, &row)?;
@@ -73,8 +74,8 @@ fn rows(db: &Connection) -> Result<Vec<Row>> {
 }
 
 /// The space `row` records, with its open PRs and plan steps.
-fn space(db: &Connection, row: &Row) -> Result<Space> {
-    let tier = if row.ready || has_open_pr(db, &row.id)? {
+fn space(db: &Read, row: &Row) -> Result<Space> {
+    let tier = if row.ready || has_open_pr(db.state(), &row.id)? {
         Tier::Finishing
     } else if row.started {
         Tier::Started
@@ -98,19 +99,18 @@ fn space(db: &Connection, row: &Row) -> Result<Space> {
 
 /// The spaces without a priority set whose issues have labels, each with
 /// the labels of all its issues.
-pub(super) fn labelled(db: &Connection) -> Result<Vec<Labelled<SpaceId>>> {
+pub(super) fn labelled(db: &Read) -> Result<Vec<Labelled<SpaceId>>> {
     let rows = db
         .prepare(
             "SELECT id,repository_id FROM spaces s
              WHERE repository_id IS NOT NULL
-                AND id NOT IN (SELECT space_id FROM space_priority)
-                AND EXISTS(SELECT 1 FROM space_issue WHERE space_id=s.id)",
+                AND id NOT IN (SELECT space_id FROM space_priority)",
         )?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<Vec<(SpaceId, RepositoryId)>>>()?;
     let mut labelled = Vec::new();
     for (id, repository) in rows {
-        let labels = labels::of_issues(db, &id)?;
+        let labels = labels::of_issues(db.state(), &id)?;
         if !labels.is_empty() {
             labelled.push(Labelled {
                 id,
@@ -154,11 +154,11 @@ pub(super) fn prioritize(
 
 /// Whether the space `id` has a PR it opened or was assigned that is open,
 /// or that no watch has read yet.
-fn has_open_pr(db: &Connection, id: &SpaceId) -> Result<bool> {
-    let links = shoal_links::linked::space_links(db, id)?;
+fn has_open_pr(records: &State, id: &SpaceId) -> Result<bool> {
+    let links = shoal_links::linked::space_links(records, id)?;
     let opened = (links.opened.iter()).filter(|item| item.kind() == LinkKind::Pr);
     for url in links.prs.iter().chain(opened).map(|item| &item.url) {
-        let state = shoal_links::wait::followed::seen_state(db, id, url.url())?;
+        let state = shoal_links::wait::followed::seen_state(records, id, url.url());
         if !matches!(state, Some(SnapshotState::Merged | SnapshotState::Closed)) {
             return Ok(true);
         }

@@ -80,8 +80,8 @@ pub struct Snapshot {
     #[serde(skip)]
     pub(crate) conflict_exact: bool,
     /// The item's or run's state; `None` for a branch, and before a first
-    /// observation. A store keeps it apart from the record, in a column its
-    /// queries read, as [`Snapshot::with_state`] takes it.
+    /// observation. A store keeps it in a field of its own record, apart
+    /// from the snapshot, as [`Snapshot::with_state`] takes it.
     #[serde(skip)]
     pub(crate) state: Option<SnapshotState>,
     /// What people edit of an issue or PR; `None` for a CI run or branch.

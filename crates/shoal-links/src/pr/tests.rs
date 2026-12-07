@@ -41,10 +41,8 @@ async fn watching_a_related_pr_replaces_its_link_and_keeps_its_cursor() {
         .write(move |tx| {
             seeds::ready_workspace(tx, "repo", id.as_str(), "watch")?;
             service.record(tx, &id, Relation::Related, LinkKind::Pr, url, None)?;
-            tx.execute(
-                "INSERT INTO pr_activity(space_id,url,record) VALUES (?1,?2,'{}')",
-                rusqlite::params![id, url],
-            )?;
+            let cursor = shoal_forge::updates::WatchRecord::default();
+            crate::wait::cursor::save_cursor_record(tx, &id, url, &cursor)?;
             let watch = Registration {
                 kind: RegistrationKind::Watch {
                     urls: vec![url.parse()?],
@@ -54,17 +52,16 @@ async fn watching_a_related_pr_replaces_its_link_and_keeps_its_cursor() {
             };
             let change = RegistrationChange::new(None, Some(watch), None);
             let follow_ups = service.record_change(tx, &id, change)?;
-            let count = |table: &str| -> rusqlite::Result<i64> {
-                let query = format!("SELECT COUNT(*) FROM {table} WHERE space_id=?1");
-                tx.query_row(&query, [&id], |row| row.get(0))
-            };
-            Ok((count("space_items")?, count("pr_activity")?, follow_ups))
+            let state = tx.state();
+            let items = crate::records::items::of_space(&state, &id)?.len();
+            let cursor = crate::wait::cursor::cursor_record(&state, &id, url);
+            Ok((items, cursor.is_some(), follow_ups))
         })
         .await
         .unwrap();
     let started = FollowUp::StartWatches(SpaceId::from("workspace"), vec![url.parse().unwrap()]);
     let follow_ups = FollowUps::wake(Wake::Cleanup).then(started);
-    assert_eq!(recorded, (0, 1, follow_ups));
+    assert_eq!(recorded, (0, true, follow_ups));
 }
 
 #[tokio::test]
@@ -79,10 +76,8 @@ async fn relating_assigned_prs_keeps_their_titles_and_cursors() {
     let (related, registered, cursors) = (links.store)
         .write(move |tx| {
             seeds::ready_workspace(tx, "repo", id.as_str(), "at-pr")?;
-            tx.execute(
-                "INSERT INTO pr_activity(space_id,url,record) VALUES (?1,?2,'{}')",
-                rusqlite::params![id, url],
-            )?;
+            let cursor = shoal_forge::updates::WatchRecord::default();
+            crate::wait::cursor::save_cursor_record(tx, &id, url, &cursor)?;
             let watch = Registration {
                 kind: RegistrationKind::Watch {
                     urls: vec![url.parse()?],
@@ -96,12 +91,10 @@ async fn relating_assigned_prs_keeps_their_titles_and_cursors() {
 
             relate_assigned(&*service.records, tx, &id)?;
 
-            let count = |table: &str| -> rusqlite::Result<i64> {
-                let query = format!("SELECT COUNT(*) FROM {table} WHERE space_id=?1");
-                tx.query_row(&query, [&id], |row| row.get(0))
-            };
-            let related = crate::linked::recorded_items(tx, &id, Relation::Related)?;
-            Ok((related, registration(tx, &id)?, count("pr_activity")?))
+            let state = tx.state();
+            let related = crate::linked::recorded_items(&state, &id, Relation::Related)?;
+            let cursor = crate::wait::cursor::cursor_record(&state, &id, url);
+            Ok((related, registration(&state, &id)?, cursor.is_some()))
         })
         .await
         .unwrap();
@@ -110,5 +103,5 @@ async fn relating_assigned_prs_keeps_their_titles_and_cursors() {
         .collect();
     assert_eq!(related, [(url, Some("Fork's fix"))]);
     assert!(registered.is_none());
-    assert_eq!(cursors, 1);
+    assert!(cursors, "the PR keeps its cursor");
 }

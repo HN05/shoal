@@ -121,10 +121,7 @@ async fn a_space_above_a_remote_parent_never_counts_against_a_new_space_below_it
     // another machine; the new space goes below `middle`.
     (store.write(|db| {
         shoal_store::test_support::seeds::ready_workspace(db, "repo", "top", "top")?;
-        db.execute(
-            "INSERT INTO space_issue(space_id,url) VALUES ('top',?1)",
-            [ISSUE],
-        )?;
+        crate::issue::details::link(db, &SpaceId::from("top"), ISSUE);
         Ok(())
     }))
     .await
@@ -156,10 +153,7 @@ async fn a_restored_space_below_a_remote_parent_shares_the_issue_with_no_space_a
     let seeded = bottom.clone();
     (store.write(move |db| {
         shoal_store::test_support::seeds::ready_workspace(db, "repo", "top", "top")?;
-        db.execute(
-            "INSERT INTO space_issue(space_id,url) VALUES ('top',?1)",
-            [ISSUE],
-        )?;
+        crate::issue::details::link(db, &SpaceId::from("top"), ISSUE);
         shoal_store::test_support::seeds::ready_workspace(db, "repo", "bottom", "bottom")?;
         let middle = SpaceId::from("middle".to_owned());
         shoal_store::test_support::seeds::parent(db, &seeded, &middle)?;
@@ -205,10 +199,7 @@ async fn an_issue_s_workers_span_machines_besides_the_viewer_s_line() {
     let seeded = viewer.clone();
     (store.write(move |db| {
         shoal_store::test_support::seeds::ready_workspace(db, "repo", "here", "here")?;
-        db.execute(
-            "INSERT INTO space_issue(space_id,url) VALUES ('here',?1)",
-            [ISSUE],
-        )?;
+        crate::issue::details::link(db, &SpaceId::from("here"), ISSUE);
         shoal_store::test_support::seeds::ready_workspace(db, "repo", "viewer", "viewer")?;
         let lead = SpaceId::from("lead".to_owned());
         shoal_store::test_support::seeds::parent(db, &seeded, &lead)?;

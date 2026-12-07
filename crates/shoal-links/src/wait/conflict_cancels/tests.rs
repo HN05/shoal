@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use rusqlite::params;
 use serde_json::json;
 use shoal_core::test_support::{global_config, repository};
 use shoal_forge::test_support::Server;
@@ -126,10 +125,7 @@ impl Conflicting {
             error: None,
         };
         let assigned = self.store.write(move |db| {
-            db.execute(
-                "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                params![id, crate::pr::record::column(&registration)],
-            )?;
+            crate::pr::store_registration(db, &id, Some(&registration));
             Ok(())
         });
         assigned.await.unwrap();

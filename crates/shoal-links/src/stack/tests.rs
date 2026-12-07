@@ -48,7 +48,7 @@ fn restack(moved: bool, tell: Tell) -> FollowUps {
         ..StandInRecords::default()
     };
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = &shoal_store::test_support::write(&mut db).unwrap();
+    let tx = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let stacked = Stacked {
         id: SpaceId::from("stacked"),
         base: SpaceId::from("base"),

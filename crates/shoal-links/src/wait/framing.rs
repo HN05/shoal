@@ -111,7 +111,7 @@ pub fn frame_cut(batch: &Batch, limit: usize) -> Cut {
 fn redeliver_after(db: &Write<'_>, workspace: &SpaceId, delivery: &str, kept: usize) -> Result<()> {
     let next = uuid::Uuid::new_v4().to_string();
     let mut seen = 0;
-    for (id, url, mut pending) in all_pending(db, std::slice::from_ref(workspace))? {
+    for (id, url, mut pending) in all_pending(&db.state(), std::slice::from_ref(workspace)) {
         let mut moved = false;
         for update in &mut pending {
             if update.delivery == delivery {
@@ -123,7 +123,7 @@ fn redeliver_after(db: &Write<'_>, workspace: &SpaceId, delivery: &str, kept: us
             }
         }
         if moved {
-            save_pending(db, &id, &url, &pending)?;
+            save_pending(db, &id, &url, &pending);
         }
     }
     Ok(())

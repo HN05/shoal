@@ -148,9 +148,9 @@ impl Links {
             .line;
         let (owned_url, owned_parent) = (url.clone(), parent.cloned());
         self.store
-            .read(move |db| {
+            .read(move |read| {
                 let claimant = Claimant::Below(owned_parent.as_ref());
-                workers::check_claim(db, &owned_url, (claimant, &line), claim).map(drop)
+                workers::check_claim(read, &owned_url, (claimant, &line), claim).map(drop)
             })
             .await
     }
@@ -175,10 +175,7 @@ impl Links {
                 });
             }
         };
-        let owned = id.to_owned();
-        let assigned = (self.store)
-            .read(move |db| Ok(crate::linked::assigned_urls(db, &owned)?))
-            .await?;
+        let assigned = crate::linked::assigned_urls(&self.store.state(), id)?;
         if assigned.contains(url) {
             return Ok(Elsewhere::default());
         }
@@ -262,12 +259,12 @@ impl Links {
     pub async fn issue_registrations(&self, id: &SpaceId) -> Result<Vec<Registration>> {
         let id = id.to_owned();
         self.store
-            .read(move |tx| {
-                let issues = crate::linked::assigned_issues(tx, &id)?.into_iter();
+            .read(move |read| {
+                let issues = crate::linked::assigned_issues(read.state(), &id)?.into_iter();
                 let beyond = HashSet::new();
                 (issues.map(|issue| {
                     let claimant = Claimant::Space(&id);
-                    let workers = workers::workers(tx, issue.url.url(), claimant, &beyond)?;
+                    let workers = workers::workers(read, issue.url.url(), claimant, &beyond)?;
                     Ok(Registration {
                         url: issue.url,
                         error: issue.error,
@@ -297,11 +294,11 @@ impl Links {
         (assignment, line): (&Assignment, &HashSet<SpaceId>),
     ) -> Result<(bool, FollowUps)> {
         self.records.spaces().ensure_accepts_links(db, id)?;
-        let new = !crate::linked::assigned_urls(db, id)?.contains(issue);
+        let new = !crate::linked::assigned_urls(&db.state(), id)?.contains(issue);
         let shared = match new {
             true => {
                 let claim = assignment.sharing.claim();
-                workers::check_claim(db, issue, (Claimant::Space(id), line), claim)?
+                workers::check_claim(&db.read(), issue, (Claimant::Space(id), line), claim)?
             }
             false => Vec::new(),
         };
@@ -332,9 +329,11 @@ impl Links {
         new: bool,
     ) -> Result<bool> {
         let (title, assigner) = (assignment.title.clone(), assignment.assigner);
-        let recorded = match details::link(db, id, url)? {
+        let recorded = match details::link(db, id, url) {
             true => Details::assigned(title, assigner),
-            false => (details::get(db, id, url)?.unwrap_or_default()).reassigned(title, assigner),
+            false => {
+                (details::get(&db.state(), id, url).unwrap_or_default()).reassigned(title, assigner)
+            }
         };
         let assignee = recorded.assignee.clone();
         details::keep(db, id, url, recorded)?;
@@ -362,7 +361,7 @@ impl Links {
         selected: Option<&str>,
     ) -> Result<(Unlinked, FollowUps)> {
         self.records.spaces().ensure_accepts_links(db, id)?;
-        let mut removed = crate::linked::assigned_urls(db, id)?;
+        let mut removed = crate::linked::assigned_urls(&db.state(), id)?;
         if let Some(url) = selected {
             removed.retain(|issue| issue.url() == url);
             ensure!(
@@ -371,9 +370,9 @@ impl Links {
             );
         }
         self.forget_assigned(db, id, ItemKind::Issue, &removed)?;
-        let dropped = assignees::dropped(db, id, &removed)?;
+        let dropped = assignees::dropped(&db.state(), id, &removed);
         for url in &removed {
-            details::unlink(db, id, url.url())?;
+            details::unlink(db, id, url.url());
         }
         let unlinked = Unlinked { removed, dropped };
         Ok((unlinked, FollowUps::wake(Wake::Cleanup)))

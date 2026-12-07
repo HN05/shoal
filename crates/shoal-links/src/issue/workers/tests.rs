@@ -6,7 +6,8 @@ use shoal_core::refusal::Reason;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{links::issue::Claim, test_support};
-use shoal_store::test_support::{migrated_with, seeds};
+use shoal_store::Write;
+use shoal_store::test_support::{migrated_with, seeds, write_with};
 
 use super::{Claimant, check_claim, workers};
 
@@ -17,7 +18,7 @@ fn issue() -> ItemRef {
 }
 
 /// A ready workspace `id` in repository `repo`, which assigns issue 7.
-fn worker(db: &Connection, id: &str) -> SpaceId {
+fn worker(db: &Write<'_>, id: &str) -> SpaceId {
     let workspace = seeds::ready_workspace(db, "repo", id, id).unwrap();
     assign(db, &workspace.id);
     workspace.id
@@ -28,16 +29,12 @@ fn bystander(db: &Connection, id: &str) -> SpaceId {
     seeds::ready_workspace(db, "repo", id, id).unwrap().id
 }
 
-fn assign(db: &Connection, id: &SpaceId) {
-    db.execute(
-        "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
-        rusqlite::params![id, ISSUE],
-    )
-    .unwrap();
+fn assign(db: &Write<'_>, id: &SpaceId) {
+    crate::issue::details::link(db, id, ISSUE);
 }
 
-fn names(db: &Connection, claimant: Claimant<'_>) -> Vec<String> {
-    let found = workers(db, ISSUE, claimant, &HashSet::new()).unwrap();
+fn names(db: &Write<'_>, claimant: Claimant<'_>) -> Vec<String> {
+    let found = workers(&db.read(), ISSUE, claimant, &HashSet::new()).unwrap();
     found
         .into_iter()
         .map(|worker| worker.id.to_string())
@@ -46,12 +43,13 @@ fn names(db: &Connection, claimant: Claimant<'_>) -> Vec<String> {
 
 #[test]
 fn another_space_refuses_a_sole_claim_and_names_its_number() {
-    let db = migrated_with(crate::migrations::TESTED).unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let db = write_with(&mut db, crate::migrations::TESTED).unwrap();
     let other = worker(&db, "other");
     let claimant = bystander(&db, "claimant");
 
     let refused = check_claim(
-        &db,
+        &db.read(),
         &issue(),
         (Claimant::Space(&claimant), &HashSet::new()),
         Claim::Sole,
@@ -74,12 +72,13 @@ fn another_space_refuses_a_sole_claim_and_names_its_number() {
 
 #[test]
 fn a_shared_claim_returns_the_other_workers() {
-    let db = migrated_with(crate::migrations::TESTED).unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let db = write_with(&mut db, crate::migrations::TESTED).unwrap();
     let other = worker(&db, "other");
     let claimant = bystander(&db, "claimant");
 
     let shared = check_claim(
-        &db,
+        &db.read(),
         &issue(),
         (Claimant::Space(&claimant), &HashSet::new()),
         Claim::Shared,
@@ -92,7 +91,8 @@ fn a_shared_claim_returns_the_other_workers() {
 
 #[test]
 fn spaces_above_and_below_never_count() {
-    let db = migrated_with(crate::migrations::TESTED).unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let db = write_with(&mut db, crate::migrations::TESTED).unwrap();
     let top = worker(&db, "top");
     let middle = bystander(&db, "middle");
     let below = worker(&db, "below");
@@ -106,7 +106,8 @@ fn spaces_above_and_below_never_count() {
 
 #[test]
 fn a_new_space_counts_its_siblings() {
-    let db = migrated_with(crate::migrations::TESTED).unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let db = write_with(&mut db, crate::migrations::TESTED).unwrap();
     let parent = bystander(&db, "parent");
     let sibling = worker(&db, "sibling");
     seeds::parent(&db, &sibling, &parent).unwrap();
@@ -117,7 +118,8 @@ fn a_new_space_counts_its_siblings() {
 
 #[test]
 fn a_done_space_never_counts() {
-    let db = migrated_with(crate::migrations::TESTED).unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let db = write_with(&mut db, crate::migrations::TESTED).unwrap();
     let finished = worker(&db, "finished");
     seeds::done(&db, &finished).unwrap();
 
@@ -126,7 +128,8 @@ fn a_done_space_never_counts() {
 
 #[test]
 fn a_chat_counts_as_a_workspace_does() {
-    let db = migrated_with(crate::migrations::TESTED).unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let db = write_with(&mut db, crate::migrations::TESTED).unwrap();
     let chat = test_support::chat("chat", None, "chat", Path::new("/"));
     seeds::chat(&db, &chat).unwrap();
     assign(&db, &chat.id);

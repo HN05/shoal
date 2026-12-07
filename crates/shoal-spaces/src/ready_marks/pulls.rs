@@ -70,11 +70,9 @@ impl Spaces {
         if selected == Some(ItemKind::Issue) {
             return Ok(Vec::new());
         }
-        let (id, records) = (space.id.to_owned(), self.records.clone());
-        let linked = self
-            .store
-            .read(move |db| records.links().assigned_items(db, &id, Some(ItemKind::Pr)));
-        let mut urls = linked.await?;
+        let state = self.store.state();
+        let mut urls =
+            (self.records.links()).assigned_items(&state, &space.id, Some(ItemKind::Pr))?;
         if let Some(url) = explicit {
             urls.retain(|linked| linked == url);
         }

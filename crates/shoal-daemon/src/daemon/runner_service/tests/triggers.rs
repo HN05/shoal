@@ -14,7 +14,6 @@ use shoal_protocol::{
     triggers::{Fired, RunOrigin, RunOutcome},
 };
 use shoal_runner::daemon::{Assignments, Blockers, Daemon};
-use shoal_store::test_support::seeds;
 
 use crate::{
     daemon::{
@@ -128,7 +127,7 @@ async fn an_issue_is_worked_on_until_its_space_is_done_and_waited_for_by_blocker
     (manager.store)
         .write(move |tx| {
             for (space, url) in &assigned {
-                seeds::assigned_issue(tx, space, url)?;
+                shoal_links::issue::details::link(tx, space, url);
             }
             Ok(())
         })

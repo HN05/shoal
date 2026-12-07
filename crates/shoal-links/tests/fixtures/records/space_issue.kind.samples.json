@@ -1,0 +1,38 @@
+[
+  {
+    "assignee": "octocat",
+    "error": "the forge refused the issue",
+    "linked_by": "agent",
+    "position": 1,
+    "space_id": "work",
+    "title": "Fix the login",
+    "url": "https://forge.example/team/repo/issues/12"
+  },
+  {
+    "assignee": null,
+    "error": null,
+    "linked_by": "user",
+    "position": 2,
+    "space_id": "work",
+    "title": null,
+    "url": "https://forge.example/team/repo/issues/13"
+  },
+  {
+    "assignee": null,
+    "error": null,
+    "linked_by": null,
+    "position": 3,
+    "space_id": "work",
+    "title": null,
+    "url": "https://forge.example/team/repo/issues/14"
+  },
+  {
+    "assignee": null,
+    "error": null,
+    "linked_by": null,
+    "position": 4,
+    "space_id": "work",
+    "title": null,
+    "url": "https://forge.example/team/repo/issues/15"
+  }
+]

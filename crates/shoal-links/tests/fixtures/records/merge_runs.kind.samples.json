@@ -1,0 +1,50 @@
+[
+  {
+    "branch": "main",
+    "merge_commit": "commit-0",
+    "merged": {
+      "pr": "https://forge.example/team/repo/pulls/12"
+    },
+    "merged_at": 1,
+    "runs": [
+      "https://forge.example/team/repo/actions/runs/3"
+    ],
+    "space_id": "work",
+    "state": "looking"
+  },
+  {
+    "branch": "main",
+    "merge_commit": "commit-1",
+    "merged": {
+      "pr": "https://forge.example/team/repo/pulls/12"
+    },
+    "merged_at": 1,
+    "runs": [],
+    "space_id": "work",
+    "state": "looking"
+  },
+  {
+    "branch": "main",
+    "merge_commit": "commit-2",
+    "merged": {
+      "push": "https://forge.example/team/repo.git"
+    },
+    "merged_at": 2,
+    "runs": [
+      "https://forge.example/team/repo/actions/runs/4"
+    ],
+    "space_id": "work",
+    "state": "following"
+  },
+  {
+    "branch": "main",
+    "merge_commit": "commit-3",
+    "merged": {
+      "pr": "https://forge.example/team/repo/pulls/13"
+    },
+    "merged_at": 3,
+    "runs": [],
+    "space_id": "work",
+    "state": "ended"
+  }
+]

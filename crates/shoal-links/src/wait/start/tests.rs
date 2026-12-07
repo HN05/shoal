@@ -4,7 +4,6 @@ use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
-use rusqlite::params;
 use serde_json::json;
 use shoal_core::test_support::{git, global_config, repository};
 use shoal_forge::test_support::Server;
@@ -142,8 +141,7 @@ impl Served {
     async fn link_in_store(&self) {
         let (id, url) = (self.workspace.clone(), self.issue.to_string());
         let linked = self.store.write(move |db| {
-            let sql = "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)";
-            db.execute(sql, params![id, url])?;
+            crate::issue::details::link(db, &id, &url);
             Ok(())
         });
         linked.await.unwrap();
@@ -337,10 +335,10 @@ async fn restart_read_arrived(hold: Arc<(Mutex<Hold>, Condvar)>) {
 /// from a read of it, with `queued` already queued on its cursor.
 fn start_after(queued: Option<Update>) -> crate::follow_ups::FollowUps {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = &shoal_store::test_support::write(&mut db).unwrap();
+    let tx = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let (id, url) = (SpaceId::from("workspace"), ISSUE.to_owned());
     shoal_store::test_support::seeds::ready_workspace(tx, "repo", id.as_str(), "fix").unwrap();
-    crate::issue::details::link(tx, &id, &url).unwrap();
+    crate::issue::details::link(tx, &id, &url);
     if let Some(update) = queued {
         drop(crate::wait::changes::queue_update(tx, &id, update).unwrap());
     }
@@ -380,10 +378,10 @@ fn a_watch_start_that_queues_nothing_wakes_nothing() {
 #[test]
 fn a_skipped_start_of_an_item_watched_before_its_link_starts_its_baseline() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = &shoal_store::test_support::write(&mut db).unwrap();
+    let tx = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let (id, url) = (SpaceId::from("workspace"), ISSUE.to_owned());
     shoal_store::test_support::seeds::ready_workspace(tx, "repo", id.as_str(), "fix").unwrap();
-    crate::issue::details::link(tx, &id, &url).unwrap();
+    crate::issue::details::link(tx, &id, &url);
     let open = serde_json::from_value::<shoal_forge::updates::Snapshot>(json!({
         "kind": "issue", "comments": {}, "checks": {}, "conflict": null, "errors": {},
     }))
@@ -407,7 +405,7 @@ fn a_skipped_start_of_an_item_watched_before_its_link_starts_its_baseline() {
         std::slice::from_ref(&url),
         "its baseline is guarded"
     );
-    let baseline = crate::wait::followed::observed_item(tx, &id, &url).unwrap();
+    let baseline = crate::wait::followed::observed_item(&tx.state(), &id, &url);
     assert_eq!(
         baseline.and_then(|baseline| baseline.state()),
         Some(SnapshotState::Open)

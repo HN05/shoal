@@ -2,13 +2,12 @@
 //! on each space's watch cursor.
 mod seen;
 
-use shoal_store::records::Json;
 use shoal_store::{Write, spaces};
 use std::{collections::HashMap, sync::Arc};
 
 use anyhow::{Context, Result};
 use futures_util::{StreamExt, stream};
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use shoal_daemon_base::events;
 use shoal_forge::updates::Snapshot;
 use shoal_forge_types::{
@@ -32,6 +31,7 @@ use super::{
     merge_lookups::{MergeTarget, follow_merge, followed_pr},
     pr_ends::PrEnd,
     reads::Lookup,
+    records::{ObservedWriter, StoredObserved},
     sharing::{self, Record},
     starts::PollStart,
 };
@@ -119,17 +119,13 @@ impl Links {
     /// whose activity is still to come, and the opened PRs whose merges it
     /// follows.
     async fn space_lookups(&self, daemon: &dyn Daemon, space: &LinkSpace) -> Result<SpaceLookups> {
-        let id = space.id.to_owned();
-        let followed = self
-            .store
-            .read(move |db| followed_items(db, &id, None))
-            .await?;
+        let followed = followed_items(&self.store.state(), &space.id, None)?;
         let opened = self.opened_prs_to_follow(daemon, &space.id).await?;
         let any = !followed.is_empty() || !opened.is_empty();
         // The poll begins before it reads what the space knows of each item.
         let start = self.poll_start();
         let report = branch_report(&followed);
-        let mut items = (self.items_to_look_up(space, followed, Follower::Background)).await?;
+        let mut items = self.items_to_look_up(space, followed, Follower::Background);
         items.extend(opened.into_iter().map(Lookup::from));
         Ok(SpaceLookups {
             items,
@@ -314,8 +310,9 @@ fn record_baseline(
     agents: &OwnAgents,
 ) -> Result<FollowUps> {
     shoal_store::require_ready_space(tx, id)?;
-    let linked = followed_items(tx, id, None)?;
-    let opened = opened_open_prs(tx, id)?;
+    let state = tx.state();
+    let linked = followed_items(&state, id, None)?;
+    let opened = opened_open_prs(&state, id)?;
     let mut seen = Seen::default();
     for (url, snapshot) in observations {
         let Some((kind, followed)) = polled_kind(&linked, &opened, &url) else {
@@ -378,7 +375,7 @@ fn record_baseline_item(
     seen: &mut Seen,
 ) -> Result<()> {
     let (url, mut snapshot) = (observed.url, observed.snapshot);
-    let previous = observed_item(tx, id, url)?;
+    let previous = observed_item(&tx.state(), id, url);
     if previous.is_none() && snapshot.unread() {
         return Ok(());
     }
@@ -398,7 +395,7 @@ fn record_baseline_item(
             seen.merged |= update.kind == UpdateKind::Merged;
             if update.kind == UpdateKind::MergeConflict {
                 seen.conflicts
-                    .extend(owned_conflict(tx, id, url, &snapshot)?);
+                    .extend(owned_conflict(&tx.state(), id, url, &snapshot)?);
             }
             if observed.followed {
                 events::record_item_activity(tx, id, observed.kind, url, &update)?;
@@ -413,7 +410,7 @@ fn record_baseline_item(
 /// The conflict of the PR at `url` at the head `snapshot` shows, when the
 /// space `id` is assigned the PR or opened it, and so owns it.
 fn owned_conflict(
-    db: &rusqlite::Connection,
+    state: &shoal_store::State,
     id: &SpaceId,
     url: &str,
     snapshot: &Snapshot,
@@ -424,7 +421,7 @@ fn owned_conflict(
     else {
         return Ok(None);
     };
-    let pr = followed_pr(db, id, url)?;
+    let pr = followed_pr(state, id, url)?;
     Ok(pr.map(|pr| Conflict {
         pr,
         head: head.clone(),
@@ -449,7 +446,7 @@ pub fn start_baseline(
     url: &str,
     snapshot: &Snapshot,
 ) -> Result<bool> {
-    if snapshot.unread() || snapshot.concluded() || observed_item(db, id, url)?.is_some() {
+    if snapshot.unread() || snapshot.concluded() || observed_item(&db.state(), id, url).is_some() {
         return Ok(false);
     }
     let mut snapshot = snapshot.clone();
@@ -461,25 +458,28 @@ pub fn start_baseline(
 /// Store `snapshot` as the background poll's observation of the item at
 /// `url` for the space `id`, taking the title it shows as the item's.
 pub fn save_observation(
-    db: &Write<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     url: &str,
     snapshot: &Snapshot,
 ) -> Result<()> {
-    db.execute(
-        "INSERT INTO space_item_activity(space_id,url,state,record) VALUES (?1,?2,?3,?4)
-         ON CONFLICT(space_id,url) DO UPDATE SET state=excluded.state,record=excluded.record",
-        params![
-            id,
-            url,
-            snapshot.state(),
-            Json::<super::records::ObservedItem>::new(snapshot.clone())
-        ],
-    )?;
+    let observed = StoredObserved {
+        space_id: id.clone(),
+        url: url.to_owned(),
+        state: snapshot.state(),
+        snapshot: snapshot.kept(),
+    };
+    tx.put(&ObservedWriter::new(), observed);
     if let Some(title) = snapshot.title() {
-        crate::linked::refresh_titles(db, id, url, title)?;
+        crate::linked::refresh_titles(tx, id, url, title)?;
     }
     Ok(())
+}
+
+/// Forget the background poll's observation of the item at `url` for the
+/// space `id`.
+pub(crate) fn forget_observation(tx: &Write<'_>, id: &SpaceId, url: &str) {
+    tx.remove(&ObservedWriter::new(), &super::records::key(id, url));
 }
 
 #[cfg(test)]

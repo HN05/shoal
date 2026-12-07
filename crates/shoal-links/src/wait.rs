@@ -15,7 +15,7 @@ mod merge_runs;
 pub mod poll;
 pub mod pr_ends;
 pub mod reads;
-mod records;
+pub(crate) mod records;
 pub mod selection;
 pub mod sharing;
 pub mod start;
