@@ -223,6 +223,30 @@ async fn protection_stops_an_admitted_command_through_its_link() {
 }
 
 #[tokio::test]
+async fn a_command_admission_grants_holds_the_displacement_it_was_among() {
+    let fixture = fixture().await;
+    let workspace = fixture.workspace("api").await;
+    // A suspended queue admits nothing, so the command waits.
+    fixture.agents.suspend_queue(true).await;
+    let mut wrapper = admit(&fixture, &workspace, false).await;
+    let daemon = &*fixture.daemon;
+    let id = loop {
+        let entries = fixture.agents.queue_entries(daemon).await.unwrap();
+        if let Some(entry) = entries.first() {
+            break entry.id.clone();
+        }
+        tokio::task::yield_now().await;
+    };
+    let queue = &fixture.agents.agent_queue;
+    queue.displace_agents([("idle".into(), vec![id.clone()])].into());
+    fixture.agents.suspend_queue(false).await;
+    crate::queue::tests::dispatch(&fixture).await;
+    assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+    // The run never claims again, so it holds the agent's displacement.
+    assert_eq!(queue.take_displaced_agents().admitted, [id].into());
+}
+
+#[tokio::test]
 async fn a_waiting_command_is_listed_and_cancelled_in_the_queue() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;

@@ -235,7 +235,6 @@ impl Agents {
         else {
             return Ok(false);
         };
-        self.agent_queue.claims_admitted(&admitted);
         let starts = self.mark_starting(admitted, bases).await?;
         self.start_launches(daemon, starts, caller).await
     }
@@ -379,8 +378,8 @@ impl Agents {
     }
 
     /// Grant the `admitted` entries of `work` their start: wake the runners for
-    /// a CI job, let each restore's waiting wrapper go and admit one-shot runs.
-    /// Those that waited for healthy readings use up the recovery epoch
+    /// a CI job, let each restore's waiting wrapper go and admit one-shot runs,
+    /// and record each grant for the displacements it holds. Those that waited for healthy readings use up the recovery epoch
     /// `published`, which a restore the daemon starts keeps for its agent to
     /// check. Returns the entries left to mark starting, or none when a stop,
     /// reload or unsafe reading withdrew the readings since; the pass it wakes
@@ -410,6 +409,8 @@ impl Agents {
                 (Carrier::Daemon, _) | (Carrier::Wrapper, None) => {}
             }
         }
+        // Before the one-shot runs leave: each is granted too.
+        self.agent_queue.claims_admitted(&admitted);
         Some(
             admitted
                 .into_iter()
