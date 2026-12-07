@@ -1,5 +1,6 @@
 use super::*;
 use crate::leads::{LongestChain, Nothing, WarmCache};
+use crate::snapshot::PINNED;
 
 const BALANCED: Ranking<Nothing> = Ranking::new(Nothing);
 const SPEED: Ranking<LongestChain> = Ranking::new(LongestChain);
@@ -36,6 +37,7 @@ fn entry(snapshot: &mut Snapshot, id: &str, work: Work) {
         prompt_cache_until: None,
         repository: None,
         areas: Vec::new(),
+        scarcity: PINNED,
     });
 }
 
@@ -861,4 +863,52 @@ fn an_entry_keeps_the_tier_it_waits_from_beside_its_rank() {
             ("conflicting".into(), Tier::Conflicting, Tier::Conflicting),
         ]
     );
+}
+
+/// A pooled start's entry: a launch of a space no machine records yet,
+/// which `scarcity` machines could start, queued with `priority`.
+fn pooled(snapshot: &mut Snapshot, id: &str, scarcity: u32, priority: Option<Priority>) {
+    entry(snapshot, id, launch(Some(id)));
+    let pooled = snapshot.entries.last_mut().unwrap();
+    pooled.scarcity = scarcity;
+    pooled.priority = priority;
+}
+
+#[test]
+fn within_a_priority_work_fewer_machines_could_start_goes_first() {
+    let mut snapshot = snapshot();
+    pooled(&mut snapshot, "anywhere", 3, None);
+    pooled(&mut snapshot, "two", 2, None);
+    entry(&mut snapshot, "own", launch(None));
+    assert_eq!(order(&snapshot), ["own", "two", "anywhere"]);
+}
+
+#[test]
+fn scarcity_goes_before_the_tier_and_the_schedules_lead() {
+    let mut snapshot = snapshot();
+    space(&mut snapshot, "worked", Tier::Finishing, 1);
+    entry(&mut snapshot, "worked", restore("worked"));
+    snapshot.entries[0].prompt_cache_until = Some(at(NOW + 600));
+    snapshot.entries[0].scarcity = 2;
+    pooled(&mut snapshot, "only-here", PINNED, None);
+    assert_eq!(order(&snapshot), ["only-here", "worked"]);
+    assert_eq!(order_by(&CACHE, &snapshot), ["only-here", "worked"]);
+}
+
+#[test]
+fn priority_goes_before_scarcity() {
+    let mut snapshot = snapshot();
+    space(&mut snapshot, "worked", Tier::Started, 1);
+    entry(&mut snapshot, "worked", restore("worked"));
+    pooled(&mut snapshot, "urgent", 4, Some(Priority::URGENT));
+    assert_eq!(order(&snapshot), ["urgent", "worked"]);
+}
+
+#[test]
+fn equal_scarcity_leaves_the_usual_order() {
+    let mut snapshot = snapshot();
+    pooled(&mut snapshot, "new", PINNED, None);
+    space(&mut snapshot, "worked", Tier::Started, 1);
+    entry(&mut snapshot, "worked", restore("worked"));
+    assert_eq!(order(&snapshot), ["worked", "new"]);
 }

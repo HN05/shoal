@@ -19,7 +19,7 @@ use shoal_protocol::time::UnixTime;
 use shoal_schedule::{
     priority::Priority,
     rank::Tier,
-    snapshot::{Entry, Work},
+    snapshot::{Entry, PINNED, Work},
 };
 
 /// Whether a waiting job's run is on a PR head that Shoal recorded
@@ -96,6 +96,7 @@ fn queued(
             prompt_cache_until,
             repository,
             areas: Vec::new(),
+            scarcity: PINNED,
         };
         entries.push(((seq, false), entry));
     }
@@ -124,6 +125,7 @@ fn oneshot(oneshot: &WaitingOneShot) -> (Arrived, Entry) {
         prompt_cache_until: None,
         repository: None,
         areas: Vec::new(),
+        scarcity: PINNED,
     };
     ((after, true), entry)
 }

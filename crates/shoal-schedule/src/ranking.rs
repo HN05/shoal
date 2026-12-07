@@ -304,6 +304,7 @@ struct Placed<K> {
     lead: K,
     /// Whether it has waited long enough to rise a tier.
     overdue: bool,
+    scarcity: u32,
     shared: usize,
     steps: Steps,
     started: UnixTime,
@@ -324,9 +325,12 @@ impl<K: Ord> Placed<K> {
         }
     }
 
-    /// The order of two entries that no kind puts first.
+    /// The order of two entries that no kind puts first. Within a
+    /// priority, work fewer machines could start goes first, so a machine
+    /// takes what only it can run before what another could take.
     fn by_rank(&self, other: &Self) -> Ordering {
         (other.rank.priority.cmp(&self.rank.priority))
+            .then_with(|| self.scarcity.cmp(&other.scarcity))
             .then_with(|| self.conflicting().cmp(&other.conflicting()))
             .then_with(|| other.checking().cmp(&self.checking()))
             .then_with(|| other.lead.cmp(&self.lead))
@@ -393,6 +397,7 @@ fn place<K>(entry: &Entry, lead: K, standing: &Standing, snapshot: &Snapshot) ->
         base: if conflicting { Tier::Conflicting } else { base },
         lead,
         overdue: snapshot.now.duration_since(entry.queued_at) >= RISE_AFTER,
+        scarcity: entry.scarcity,
         shared: rank.shared_areas.len(),
         rank,
         steps: space.map(|space| space.steps).unwrap_or_default(),

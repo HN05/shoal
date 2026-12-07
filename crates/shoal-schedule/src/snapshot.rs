@@ -45,7 +45,14 @@ pub struct Entry {
     pub repository: Option<RepositoryId>,
     /// The areas of the issue a launch starts on.
     pub areas: Vec<String>,
+    /// How many machines of the hub could start it: [`PINNED`] for this
+    /// machine's own entry, and for a pooled start how many joined
+    /// machines fit it.
+    pub scarcity: u32,
 }
+
+/// The scarcity of an entry only its own machine starts.
+pub const PINNED: u32 = 1;
 
 impl Entry {
     /// The node of an agent's entry: its space, or the launch itself.

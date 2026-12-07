@@ -314,6 +314,8 @@ impl Machine {
                     prompt_cache_until: None,
                     repository: None,
                     areas: Vec::new(),
+                    // The replay runs one machine's recorded work.
+                    scarcity: snapshot::PINNED,
                 })
             })
             .collect();
