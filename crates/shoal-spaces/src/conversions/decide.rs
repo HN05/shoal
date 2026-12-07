@@ -168,14 +168,20 @@ fn to_workspace(state: ToWorkspaceState, to: &ToWorkspace, event: &Event<'_>) ->
         (Creating | Preparing | Prepared | HandingOver | Repairing, Event::Proceed) => {
             Decision::to(moved(HandingOver), Some(Effect::HandOver))
         }
-        (HandingOver, Event::HandedOver(Some(restart))) => Decision {
-            record: Some(Pending::Workspace(ToWorkspace {
-                restart: Some(Box::new((*restart).clone())),
-                ..to.clone()
-            })),
-            ..Decision::to(moved(Restarting), Some(Effect::Restart))
-        },
-        (HandingOver, Event::HandedOver(None)) => Decision::finish(),
+        // A stop that held the agent keeps it stopped, unless its post-setup
+        // hook failed, which the restart's step tells the user of.
+        (HandingOver, Event::HandedOver(Some(restart)))
+            if !to.held || to.hook_failure.is_some() =>
+        {
+            Decision {
+                record: Some(Pending::Workspace(ToWorkspace {
+                    restart: Some(Box::new((*restart).clone())),
+                    ..to.clone()
+                })),
+                ..Decision::to(moved(Restarting), Some(Effect::Restart))
+            }
+        }
+        (HandingOver, Event::HandedOver(_)) => Decision::finish(),
         (Restarting, Event::Proceed) => Decision::to(moved(Restarting), Some(Effect::Restart)),
         (_, Event::Held) => Decision::recording(Pending::Workspace(ToWorkspace {
             held: true,
@@ -243,7 +249,9 @@ fn to_chat(state: HandoffState, to: &ToChat, event: &Event<'_>) -> Decision {
 fn to_agent(state: HandoffState, to: &ToAgent, event: &Event<'_>) -> Decision {
     let moved = Step::ToAgent;
     match (state, event) {
-        (HandoffState::Waiting | HandoffState::HandingOff, Event::HandedOver(Some(restart))) => {
+        (HandoffState::Waiting | HandoffState::HandingOff, Event::HandedOver(Some(restart)))
+            if !to.held =>
+        {
             Decision {
                 record: Some(Pending::Agent(ToAgent {
                     restart: Some(Box::new((*restart).clone())),
@@ -252,7 +260,7 @@ fn to_agent(state: HandoffState, to: &ToAgent, event: &Event<'_>) -> Decision {
                 ..Decision::to(moved(HandoffState::Restarting), Some(Effect::Restart))
             }
         }
-        (HandoffState::Waiting | HandoffState::HandingOff, Event::HandedOver(None)) => {
+        (HandoffState::Waiting | HandoffState::HandingOff, Event::HandedOver(_)) => {
             Decision::finish()
         }
         _ => {
