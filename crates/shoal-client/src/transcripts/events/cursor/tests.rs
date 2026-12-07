@@ -102,3 +102,19 @@ fn a_file_sent_again_as_another_file_comes_as_a_reset() {
 
     assert!(again.reset && again.events.len() == 2, "{again:?}");
 }
+
+#[test]
+fn a_file_sent_again_ending_before_where_the_follow_read_it_comes_as_a_reset() {
+    let file = "p/s1/subagents/agent-a.jsonl";
+    let read = EventsRead {
+        identity: identity(1),
+        to: 200,
+    };
+    let mut cursor = Cursor::holding(BTreeMap::from([(file.into(), read)]));
+    cursor.replaying = cursor.read.clone().into_iter().collect();
+
+    // Written again in place, shorter, with its first record kept.
+    let again = cursor.take(events(file, identity(1), 0, &[0, 50])).unwrap();
+
+    assert!(again.reset && again.events.len() == 2, "{again:?}");
+}

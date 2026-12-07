@@ -54,13 +54,16 @@ impl Cursor {
 
     /// What of `events` the follow has not read, keeping where it read
     /// their file to; none once it read them all before. A file that comes
-    /// again as another file, or as a reset, comes as a reset, since what
-    /// the follow read of it no longer holds.
+    /// again as another file, as a reset, or ending before where the follow
+    /// read it to, comes as a reset, since what the follow read of it no
+    /// longer holds: the records of a file that only grows never end before
+    /// where they ended.
     pub(super) fn take(&mut self, mut events: SessionEvents) -> Option<SessionEvents> {
         if let Some(seen) = self.replaying.get(&events.file) {
-            let same_file = !events.reset && seen.identity == events.identity;
+            let same_file =
+                !events.reset && seen.identity == events.identity && events.to >= seen.to;
             match same_file {
-                true if events.to <= seen.to => return None,
+                true if events.to == seen.to => return None,
                 true => {
                     let seen = seen.to;
                     events.events.retain(|event| event.offset >= seen);
