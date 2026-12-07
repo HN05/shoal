@@ -122,7 +122,7 @@ impl Repositories {
         let claim = registry.id();
         self.store
             .write(move |tx| {
-                if crate::uses::in_use(tx, &*records, &id)? {
+                if crate::uses::in_use(&tx.read(), &*records, &id)? {
                     return Ok(false);
                 }
                 crate::removal::begin(tx, &id, directory.as_deref(), claim)?;

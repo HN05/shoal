@@ -1,6 +1,6 @@
 //! What the repositories need of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -349,15 +349,15 @@ pub trait SpaceRecords: Send + Sync {
 pub trait LeaseRecords: Send + Sync {
     /// Refuse while another repository's workspace borrows the checkout of
     /// the repository `id` as a resource.
-    fn ensure_no_external_leases(&self, db: &Connection, id: &RepositoryId) -> Result<()>;
+    fn ensure_no_external_leases(&self, db: &Read<'_>, id: &RepositoryId) -> Result<()>;
 
     /// Whether another repository's workspace borrows the checkout of the
     /// repository `id` as a resource.
-    fn borrowed(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+    fn borrowed(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool>;
 
     /// Whether a lease handed the checkout of the repository `id` to a
     /// caller.
-    fn checkout_leased(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+    fn checkout_leased(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool>;
 
     /// Forget the resource pools of the repository `id`, which goes.
     fn forget_repository_pools(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;

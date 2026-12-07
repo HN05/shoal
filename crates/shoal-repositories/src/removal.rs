@@ -468,7 +468,9 @@ impl Repositories {
         let (claim, unattended) = (run.registry.id(), run.unattended);
         self.store
             .write(move |tx| {
-                records.leases().ensure_no_external_leases(tx, &id)?;
+                records
+                    .leases()
+                    .ensure_no_external_leases(&tx.read(), &id)?;
                 let checked = Event::Checked {
                     directory_id: identity.as_deref(),
                     workspace_paths: &workspace_paths,

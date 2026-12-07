@@ -28,7 +28,7 @@ use shoal_protocol::{
 };
 use shoal_store::operations::{self, Operation, OperationId};
 use shoal_store::transitions::Transition;
-use shoal_store::{self as store, Write};
+use shoal_store::{self as store, Read, Write};
 
 use super::Running;
 use super::decide::{self, Change, Decision, Effect, Event, Found, Next};
@@ -137,7 +137,7 @@ impl Repositories {
         let claim = registry.id();
         self.store
             .write(move |tx| {
-                let states = movable_records(tx, &*records, &id, Running::Refused)?;
+                let states = movable_records(&tx.read(), &*records, &id, Running::Refused)?;
                 // A workspace recorded there since the reservation would be
                 // deleted with the destination if the move failed.
                 store::ensure_path_unrecorded(tx, &destination)
@@ -416,7 +416,7 @@ fn rebase_recorded_paths(
 /// stop it, a chat, a queued launch or a starting CI job, or a workspace in
 /// another lifecycle operation. Returns each workspace's state.
 fn movable_records(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     id: &RepositoryId,
     running: Running,

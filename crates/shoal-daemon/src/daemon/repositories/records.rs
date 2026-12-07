@@ -1,6 +1,6 @@
 //! The records of other subsystems the repositories read and write in
 //! their own transactions.
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 use anyhow::Result;
@@ -124,7 +124,7 @@ impl SpaceRecords for RepositoryRecords {
 }
 
 impl LeaseRecords for RepositoryRecords {
-    fn ensure_no_external_leases(&self, db: &Connection, id: &RepositoryId) -> Result<()> {
+    fn ensure_no_external_leases(&self, db: &Read<'_>, id: &RepositoryId) -> Result<()> {
         resources::ensure_no_external_leases(db, &DaemonRecords, id)
     }
 
@@ -132,11 +132,11 @@ impl LeaseRecords for RepositoryRecords {
         resources::forget_repository_pools(tx, id)
     }
 
-    fn borrowed(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
+    fn borrowed(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
         resources::borrowed(db, &DaemonRecords, id)
     }
 
-    fn checkout_leased(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
+    fn checkout_leased(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
         let leased = "SELECT 1 FROM repository_resource_leases WHERE repository_id=?1";
         store::exists(db, leased, [id])
     }

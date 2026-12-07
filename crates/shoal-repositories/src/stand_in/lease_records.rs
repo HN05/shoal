@@ -1,8 +1,7 @@
 //! No lease of a repository's checkout or pools.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 
 use crate::daemon::LeaseRecords;
 
@@ -10,15 +9,15 @@ use crate::daemon::LeaseRecords;
 pub(super) struct NoLeases;
 
 impl LeaseRecords for NoLeases {
-    fn ensure_no_external_leases(&self, _: &Connection, _: &RepositoryId) -> Result<()> {
+    fn ensure_no_external_leases(&self, _: &Read<'_>, _: &RepositoryId) -> Result<()> {
         Ok(())
     }
 
-    fn borrowed(&self, _: &Connection, _: &RepositoryId) -> Result<bool> {
+    fn borrowed(&self, _: &Read<'_>, _: &RepositoryId) -> Result<bool> {
         Ok(false)
     }
 
-    fn checkout_leased(&self, _: &Connection, _: &RepositoryId) -> Result<bool> {
+    fn checkout_leased(&self, _: &Read<'_>, _: &RepositoryId) -> Result<bool> {
         Ok(false)
     }
 

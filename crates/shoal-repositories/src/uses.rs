@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::state::WorkspaceState;
+use shoal_store::Read;
 
 use crate::daemon::Records;
 
@@ -13,7 +13,7 @@ use crate::daemon::Records;
 /// or job, a space, a kept branch, an unexpired checkpoint, removal record
 /// or removed space's files, a pending issue proposal, a job waiting to
 /// rerun, or a resource another repository's workspace borrows.
-pub(crate) fn in_use(db: &Connection, records: &dyn Records, id: &RepositoryId) -> Result<bool> {
+pub(crate) fn in_use(db: &Read<'_>, records: &dyn Records, id: &RepositoryId) -> Result<bool> {
     Ok(records.queue().queues_in(db, id)?
         || records.spaces().spaces_kept(db, id)?
         || records.approvals().requests_in(db, id)?
@@ -37,7 +37,7 @@ pub(crate) struct Activity {
 
 /// The [`Activity`] other subsystems record of the repository `id`.
 pub(crate) fn activity(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     id: &RepositoryId,
 ) -> Result<Activity> {
