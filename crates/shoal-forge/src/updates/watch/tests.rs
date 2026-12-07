@@ -168,3 +168,27 @@ fn a_start_keeps_the_own_change_its_read_may_predate() {
     let closed = snapshot(json!({}), "closed");
     assert!(record.observe(closed, "pr", UnixTime::MAX).is_empty());
 }
+
+#[test]
+fn a_kept_record_holds_only_what_its_json_does() {
+    let mut record = WatchRecord::default();
+    record.observe(snapshot(json!({}), "open"), "pr", UnixTime::EPOCH);
+    record.observe(snapshot(json!({"discussion:1": "one"}), "open"), "pr", UnixTime::EPOCH);
+    record.snapshot.conflict_exact = true;
+    record.snapshot.unread = true;
+    record.snapshot.limited = Some(crate::transport::limits::RateLimited {
+        host: "forge.example".into(),
+        limit: None,
+        until: UnixTime::EPOCH,
+    });
+    assert!(!record.pending.is_empty());
+    let kept = record.kept();
+    assert!(kept.pending.is_empty());
+    assert_eq!(kept.snapshot.state(), None);
+    assert!(!kept.snapshot.conflict_exact && !kept.snapshot.unread);
+    assert!(kept.snapshot.limited.is_none());
+    assert_eq!(
+        serde_json::to_value(&kept).unwrap(),
+        serde_json::to_value(&record).unwrap()
+    );
+}

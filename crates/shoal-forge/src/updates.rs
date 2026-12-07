@@ -421,6 +421,20 @@ impl Snapshot {
         self
     }
 
+    /// The snapshot as a store keeps it: without its state, which the store
+    /// keeps apart, and without what only the lookup's caller reads. A store
+    /// that holds it in memory thus reads back what it reads after a
+    /// restart.
+    pub fn kept(&self) -> Self {
+        Self {
+            conflict_exact: false,
+            state: None,
+            limited: None,
+            unread: false,
+            ..self.clone()
+        }
+    }
+
     /// Whether the snapshot holds no read of the item yet, as a watch's
     /// does before its first observation.
     pub(crate) fn before_first_read(&self) -> bool {

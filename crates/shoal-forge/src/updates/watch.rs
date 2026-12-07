@@ -37,6 +37,17 @@ impl WatchRecord {
         self
     }
 
+    /// The record as a store keeps it: without its pending updates, which
+    /// the store keeps apart, and its snapshot as [`Snapshot::kept`] gives
+    /// it.
+    pub fn kept(&self) -> Self {
+        Self {
+            snapshot: self.snapshot.kept(),
+            pending: Vec::new(),
+            ..self.clone()
+        }
+    }
+
     /// Start the watch from `snapshot` of the item at `url`, read by a
     /// lookup that began at `read_at`, as when its space links the item or
     /// an agent begins a new session there. What the item's discussion and
