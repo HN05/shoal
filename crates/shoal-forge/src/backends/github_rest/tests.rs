@@ -1,5 +1,5 @@
 use super::*;
-use shoal_forge_types::backends::{forgejo::Forgejo, github::GitHub};
+use shoal_forge_types::backends::{ForgeKind, forgejo::Forgejo, github::GitHub};
 
 #[test]
 fn statuses_report_failed_running_and_waiting_checks() {
@@ -87,4 +87,16 @@ fn forgejo_keeps_inline_comments_and_their_reactions_with_issue_comments() {
         ("eyes", "ann")
     );
     assert!(GitHub.listed_reaction(&json!({"user": null})).is_err());
+}
+
+#[test]
+fn a_pr_read_names_the_users_and_teams_it_requests_a_review_from() {
+    let mut repo = ForgeRepo::host("git.example", "https", ForgeKind::Forgejo);
+    repo.path = "team/repo".into();
+    let pull = json!({"number": 7, "title": "Fix", "state": "open",
+            "head": {"ref": "topic", "sha": "abc"}, "base": {"ref": "main"}, "draft": false,
+            "requested_reviewers": [{"login": "kim"}],
+            "requested_reviewers_teams": [{"name": "core"}]});
+    let current = Forgejo.current(&repo, ItemKind::Pr, 7, &pull).unwrap();
+    assert_eq!(current.reviewers, ["kim", "team/core"]);
 }

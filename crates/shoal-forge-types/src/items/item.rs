@@ -87,8 +87,9 @@ pub struct Current {
     /// Whether GitHub would merge the open PR now. GitHub then refuses an
     /// automatic merge.
     pub merges_now: bool,
-    /// A GitLab merge request's reviewers by username, or a Bitbucket pull
-    /// request's by account ID.
+    /// A PR's reviewers: on GitHub the users and teams with a review
+    /// request, on Forgejo also those with a verdict, on GitLab its
+    /// reviewers by username and on Bitbucket by account ID.
     pub reviewers: Vec<String>,
     /// GitLab user IDs by username, which its reviewer and assignee changes
     /// take: the reviewers' and assignees', and those of the users an edit

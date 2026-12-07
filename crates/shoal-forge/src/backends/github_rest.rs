@@ -159,7 +159,7 @@ impl<T: GitHubShapes> ItemShapes for T {
                 value["mergeable_state"].as_str(),
                 Some("clean" | "has_hooks" | "unstable")
             ),
-            reviewers: Vec::new(),
+            reviewers: reviewers(value, repo.owner()),
             user_ids: Default::default(),
             milestone_id: None,
             merge_style: None,
