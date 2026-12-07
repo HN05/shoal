@@ -3,6 +3,12 @@
 // cleanup sweep, which nests every subsystem's futures, can pass the
 // default limit of 128 depending on the order rustc evaluates the types in.
 #![recursion_limit = "256"]
+// Each function with drop cleanup names Rust's personality routine, which
+// compact unwind cannot encode, so its unwind info stays in __eh_frame. This
+// crate's test binary, which holds every subsystem and its tests, outgrows
+// the 16 MB compact unwind can point into, and ld warns that unwinding past
+// it is slower. `.cargo/config.toml` keeps the rest of __eh_frame small.
+#![cfg_attr(all(test, target_vendor = "apple"), allow(linker_messages))]
 
 mod daemon;
 
