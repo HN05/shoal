@@ -259,3 +259,24 @@ fn a_grant_a_lost_reply_left_waits_again_once_its_machine_holds_it_no_more() {
         "a machine that claims it records it anew"
     );
 }
+
+#[test]
+fn a_report_forgets_a_pooled_job_whose_task_another_release_wrote() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    merge_report(&tx, &member("desk"), &report(10, vec![job("h1")]), at(11)).unwrap();
+    let space = space_of(&tx, "h1");
+    // The hub's upgrade leaves the task an older release wrote.
+    let task = pool::entries(&tx).unwrap().remove(0).task;
+    let older = crate::kept_messages::of_release(Some("0.1.0"), &task);
+    tx.execute(
+        "UPDATE hub_pool SET task=?1 WHERE space_id=?2",
+        rusqlite::params![older, space],
+    )
+    .unwrap();
+
+    merge_report(&tx, &member("desk"), &report(20, vec![job("h1")]), at(21)).unwrap();
+    let rows = records::all(&tx).unwrap();
+    assert_eq!(rows.len(), 1, "the job is pooled once, anew");
+    assert_ne!(rows[0].space, space);
+}

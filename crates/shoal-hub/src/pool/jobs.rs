@@ -193,7 +193,7 @@ fn merge_report(
     let origin = (report.repository.origin.as_deref())
         .context("a repository whose jobs the pool keeps has an origin")?;
     let entries = super::records::entries(tx)?;
-    let rows = records::of_origin(tx, origin)?;
+    let rows = forget_unreadable(tx, records::of_origin(tx, origin)?, &entries)?;
     let kept: Vec<decide::Kept> = (rows.iter())
         .filter_map(|row| {
             let entry = entries.iter().find(|entry| entry.task.space == row.space)?;
@@ -228,6 +228,23 @@ fn merge_report(
         add(tx, sender, (report, reported), now)?;
     }
     Ok(merge.dropped)
+}
+
+/// The jobs of `rows` whose pooled task `entries` holds, after taking out of
+/// the pool those whose task another release wrote, which reads leave out:
+/// the next report adds such a job again, in place of keeping a row that
+/// would refuse it.
+fn forget_unreadable(
+    tx: &Write<'_>,
+    rows: Vec<records::JobRow>,
+    entries: &[PoolEntry],
+) -> Result<Vec<records::JobRow>> {
+    let (readable, unreadable): (Vec<_>, Vec<_>) = (rows.into_iter())
+        .partition(|row| entries.iter().any(|entry| entry.task.space == row.space));
+    for row in unreadable {
+        records::replace(tx, &row.space)?;
+    }
+    Ok(readable)
 }
 
 /// Record what `merge` saw of the kept jobs of `rows` at `polled_at`: when
