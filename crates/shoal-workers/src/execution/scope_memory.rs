@@ -146,20 +146,18 @@ struct Reclaim {
     bytes: u64,
     /// The pause it serves, which a later pause or thaw outdates.
     pause: u64,
-    /// The holder's pause it serves, which a reconnect outdates too.
-    served: u64,
-    /// Why the scope froze, which its stop names should the reclaim fail.
-    reason: String,
+    /// The holder's pause it serves, which a reconnect outdates too, with
+    /// why the scope froze, which its stop names should the reclaim fail.
+    asked: PauseRequest,
 }
 
 impl Reclaim {
     /// Push the memory to swap, off the runtime since it takes as long as
     /// the writes. A reclaim that fails, or frees less than half of what
     /// the scope held, as locked pages or full swap leave it, frees too
-    /// little, so the scope thaws and its command stops instead, as
-    /// `pausing` stops it.
+    /// little, so the holder thaws the scope and stops its command instead.
     /// A reclaim whose pause a thaw or a later pause outdated changes
-    /// nothing.
+    /// nothing, and the holder drops one a reconnect outdated.
     async fn run(self, reading: Arc<Mutex<Read>>, pausing: Pausing) {
         let (scope, bytes) = (self.scope, self.bytes);
         let reclaimed = tokio::task::spawn_blocking(move || {
@@ -174,19 +172,14 @@ impl Reclaim {
             }
             _ => None,
         };
-        let mut read = reading.lock().expect("scope reads do not panic");
-        // A thaw, a later pause or a reconnect outdates the reclaim, whose
-        // failure then stops nothing.
-        let current = read.paused && read.pause == self.pause && pausing.pause() == self.served;
-        if !current {
+        let read = reading.lock().expect("scope reads do not panic");
+        if !(read.paused && read.pause == self.pause) {
             return;
         }
-        let Some((resident, swapped)) = left else {
-            read.pause(None, &pausing);
-            pausing.stop_instead(self.reason);
-            return;
-        };
-        pausing.reclaimed(resident, swapped, self.served);
+        match left {
+            Some((resident, swapped)) => pausing.reclaimed(resident, swapped, self.asked.pause),
+            None => pausing.stop_instead(self.asked),
+        }
     }
 }
 
@@ -243,7 +236,7 @@ impl Read {
     /// does not freeze, stops instead.
     fn pause(&mut self, asked: Option<PauseRequest>, pausing: &Pausing) -> Option<Reclaim> {
         self.pause += 1;
-        let Some(PauseRequest { reason, pause }) = asked else {
+        let Some(asked) = asked else {
             if let Some(scope) = self.scope.as_ref().filter(|_| self.paused) {
                 let _ = control_group::freeze(scope, false);
             }
@@ -254,7 +247,7 @@ impl Read {
             .filter(|_| !pausing.stops())
             .filter(|scope| control_group::freeze(scope, true).unwrap_or(false));
         let Some(scope) = frozen.cloned() else {
-            pausing.stop_instead(reason);
+            pausing.stop_instead(asked);
             return None;
         };
         self.paused = true;
@@ -262,8 +255,7 @@ impl Read {
             scope,
             bytes: self.held,
             pause: self.pause,
-            served: pause,
-            reason,
+            asked,
         })
     }
 

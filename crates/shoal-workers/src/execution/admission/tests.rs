@@ -82,14 +82,13 @@ fn a_run_that_fails_after_a_pause_counts_as_stopped() {
 fn a_reclaim_updates_the_readings_before_it_reports_its_end() {
     let (using, using_now) = watch::channel(6 << 30);
     let (swapped, swapped_now) = watch::channel(0);
-    let (reclaims, reclaimed) = watch::channel(Reclaimed::default());
+    let (reports, reported) = watch::channel(None);
     let pausing = Pausing {
         paused: watch::channel(None).1,
         using,
         swapped,
-        reclaims,
+        reports,
         pauses: Arc::new(AtomicU64::new(3)),
-        stopped: watch::channel(None).0,
         stops: false,
     };
     pausing.reclaimed(1 << 30, 5 << 30, pausing.pause());
@@ -97,12 +96,31 @@ fn a_reclaim_updates_the_readings_before_it_reports_its_end() {
     // readings, and the report names the pause it served.
     assert_eq!(*using_now.borrow(), 1 << 30);
     assert_eq!(*swapped_now.borrow(), 5 << 30);
-    let expected = Reclaimed {
-        memory: 1 << 30,
-        swapped: 5 << 30,
+    let expected = PauseReport {
         pause: 3,
+        outcome: PauseOutcome::Reclaimed {
+            memory: 1 << 30,
+            swapped: 5 << 30,
+        },
     };
-    assert_eq!(*reclaimed.borrow(), expected);
+    assert_eq!(*reported.borrow(), Some(expected));
+}
+
+#[test]
+fn a_pause_report_counts_only_for_the_pause_the_run_is_in() {
+    let stops = PauseOutcome::Stops {
+        reason: "a job".into(),
+    };
+    let report = PauseReport {
+        pause: 4,
+        outcome: stops.clone(),
+    };
+    assert_eq!(current_outcome(Some(report.clone()), Some(4)), Some(stops));
+    // A reconnect counted a pause after it before the holder read it, so
+    // the failed reclaim stops nothing the new daemon admitted.
+    assert_eq!(current_outcome(Some(report.clone()), Some(5)), None);
+    assert_eq!(current_outcome(Some(report), None), None, "the run ended");
+    assert_eq!(current_outcome(None, Some(4)), None);
 }
 
 #[test]

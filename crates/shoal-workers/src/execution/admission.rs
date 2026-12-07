@@ -60,9 +60,8 @@ struct Shared {
     using: watch::Sender<u64>,
     /// What the paused command holds in swap, which `using` leaves out.
     swapped: watch::Sender<u64>,
-    /// What the command held in RAM and in swap as each pause's reclaim
-    /// ended, with the pause it served.
-    reclaims: watch::Sender<Reclaimed>,
+    /// How the command's scope carried out each pause.
+    reports: watch::Sender<Option<PauseReport>>,
     /// Counts each pause, thaw and reconnect, which outdate the reclaims
     /// of the pauses before them.
     pauses: Arc<AtomicU64>,
@@ -133,13 +132,13 @@ impl Admission {
         }
         let (using, using_now) = watch::channel(0);
         let (swapped, swapped_now) = watch::channel(0);
-        let (reclaims, reclaimed) = watch::channel(Reclaimed::default());
+        let (reports, reported) = watch::channel(None);
         let (stopped, _) = watch::channel(None);
         let (ended, end) = oneshot::channel();
         let shared = Arc::new(Shared {
             using,
             swapped,
-            reclaims,
+            reports,
             pauses: Arc::new(AtomicU64::new(0)),
             stopped,
             paused: watch::channel(None).0,
@@ -161,7 +160,7 @@ impl Admission {
         let reads = Reads {
             using: using_now,
             swapped: swapped_now,
-            reclaimed,
+            reported,
             registered,
         };
         let holder = tokio::spawn(holding.hold(link, reads, end));
@@ -200,9 +199,8 @@ impl Admission {
             paused,
             using: self.0.using.clone(),
             swapped: self.0.swapped.clone(),
-            reclaims: self.0.reclaims.clone(),
+            reports: self.0.reports.clone(),
             pauses: self.0.pauses.clone(),
-            stopped: self.0.stopped.clone(),
             stops: false,
         }
     }
@@ -283,9 +281,8 @@ pub(super) struct Pausing {
     paused: watch::Receiver<Option<PauseRequest>>,
     using: watch::Sender<u64>,
     swapped: watch::Sender<u64>,
-    reclaims: watch::Sender<Reclaimed>,
+    reports: watch::Sender<Option<PauseReport>>,
     pauses: Arc<AtomicU64>,
-    stopped: watch::Sender<Option<String>>,
     /// Whether every pause stops the command instead.
     stops: bool,
 }
@@ -317,10 +314,14 @@ impl Pausing {
         }
     }
 
-    /// Stop the command for `reason` where it cannot pause, as protection
-    /// stops it.
-    pub(super) fn stop_instead(&self, reason: String) {
-        self.stopped.send_replace(Some(reason));
+    /// Have the holder stop the command where it cannot carry out the
+    /// pause `asked` for, as protection stops it, unless a reconnect
+    /// outdated that pause.
+    pub(super) fn stop_instead(&self, asked: PauseRequest) {
+        let PauseRequest { reason, pause } = asked;
+        let outcome = PauseOutcome::Stops { reason };
+        self.reports
+            .send_replace(Some(PauseReport { pause, outcome }));
     }
 
     /// Report that the paused command holds `bytes` in swap.
@@ -340,30 +341,45 @@ impl Pausing {
     pub(super) fn reclaimed(&self, memory: u64, swapped: u64, pause: u64) {
         self.using.send_replace(memory);
         self.swapped.send_replace(swapped);
-        self.reclaims.send_replace(Reclaimed {
-            memory,
-            swapped,
-            pause,
-        });
+        let outcome = PauseOutcome::Reclaimed { memory, swapped };
+        self.reports
+            .send_replace(Some(PauseReport { pause, outcome }));
     }
 }
 
-/// A reclaim that ended: what the command held in RAM and in swap then, and
-/// the pause it served.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(super) struct Reclaimed {
-    memory: u64,
-    swapped: u64,
+/// How the scope carried out a pause, and which pause it served.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct PauseReport {
     pause: u64,
+    outcome: PauseOutcome,
 }
 
-/// What a run's holder reports to the daemon as it changes: what the run
-/// holds and swapped out, each reclaim of a pause, and the execution it
-/// registered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PauseOutcome {
+    /// The reclaim left the command `memory` bytes in RAM and `swapped` in
+    /// swap.
+    Reclaimed { memory: u64, swapped: u64 },
+    /// The pause freed too little, or none could start, so the command
+    /// stops for `reason`.
+    Stops { reason: String },
+}
+
+/// What the holder does with `report`, while the run is in the pause
+/// `current`: nothing for a pause a thaw, a later pause or a reconnect
+/// outdated. The holder reads it in the task that takes reconnects, so
+/// none outdates the pause between this check and what follows.
+fn current_outcome(report: Option<PauseReport>, current: Option<u64>) -> Option<PauseOutcome> {
+    let report = report.filter(|report| Some(report.pause) == current)?;
+    Some(report.outcome)
+}
+
+/// What a run's holder reports to the daemon or acts on as it changes:
+/// what the run holds and swapped out, how its scope carried out each
+/// pause, and the execution it registered.
 struct Reads {
     using: watch::Receiver<u64>,
     swapped: watch::Receiver<u64>,
-    reclaimed: watch::Receiver<Reclaimed>,
+    reported: watch::Receiver<Option<PauseReport>>,
     registered: watch::Receiver<Option<ExecutionId>>,
 }
 
@@ -507,13 +523,14 @@ impl Holding {
                         let _ = link.report(RunReport::Using { memory, swapped }).await;
                     }
                 }
-                Ok(()) = reads.reclaimed.changed() => {
-                    let reclaimed = *reads.reclaimed.borrow_and_update();
-                    // A reclaim of an earlier pause, outdated by a thaw, a
-                    // reconnect or a later pause, tells the daemon nothing.
-                    if self.current_pause() == Some(reclaimed.pause) {
-                        let Reclaimed { memory, swapped, .. } = reclaimed;
-                        let _ = link.report(RunReport::Reclaimed { memory, swapped }).await;
+                Ok(()) = reads.reported.changed() => {
+                    let report = reads.reported.borrow_and_update().clone();
+                    match current_outcome(report, self.current_pause()) {
+                        Some(PauseOutcome::Reclaimed { memory, swapped }) => {
+                            let _ = link.report(RunReport::Reclaimed { memory, swapped }).await;
+                        }
+                        Some(PauseOutcome::Stops { reason }) => self.stop(reason),
+                        None => {}
                     }
                 }
                 Ok(()) = reads.registered.changed() => {
