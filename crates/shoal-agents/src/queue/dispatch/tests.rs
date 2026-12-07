@@ -90,13 +90,3 @@ fn a_requested_start_of_a_launch_whose_space_a_move_took_is_refused() {
     );
     assert_eq!(state(&db, "a"), QueueState::Queued);
 }
-
-#[test]
-fn only_eligible_swap_takes_a_paused_command() {
-    const GIB: u64 = 1 << 30;
-    assert!(swap_takes(4 * GIB, 6 * GIB));
-    assert!(!swap_takes(8 * GIB, 6 * GIB), "too little room");
-    assert!(!swap_takes(0, 0), "no eligible swap, and nothing reported");
-    assert!(!swap_takes(0, 6 * GIB), "nothing reported yet");
-    assert!(!swap_takes(GIB, 0), "no eligible swap");
-}

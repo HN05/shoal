@@ -13,6 +13,7 @@ use std::{
 use tokio::sync::{Notify, futures::Notified, watch};
 
 use super::Grant;
+use super::target::CommandHold;
 use crate::model::HeldBy;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
@@ -746,8 +747,9 @@ impl AgentQueue {
     }
 
     /// What of the admitted command or seed build `id` stays in RAM, which
-    /// a pause would push to swap.
-    pub fn measured_resident(&self, id: &QueueEntryId) -> Option<u64> {
+    /// a pause would push to swap, and whether it can pause now: it runs,
+    /// and its wrapper takes pauses.
+    pub fn measured_hold(&self, id: &QueueEntryId) -> Option<CommandHold> {
         let number = oneshot_number(id)?;
         let oneshots = self.oneshots.lock().unwrap();
         let run = oneshots.runs.get(&number)?;
@@ -755,7 +757,9 @@ impl AgentQueue {
             true => run.using,
             false => run.using.saturating_sub(run.swapped),
         };
-        run.admitted.borrow().is_some().then_some(resident)
+        let pausable = run.pause.is_some() && run.stop.is_some() && !run.pause_state.paused();
+        let hold = CommandHold { resident, pausable };
+        run.admitted.borrow().is_some().then_some(hold)
     }
 
     /// Stop the admitted command or seed build `id` for protection, which

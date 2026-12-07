@@ -4,6 +4,7 @@
 //! `docs/design/queue.md` gives the rules and why.
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
 use shoal_schedule::rank::Band;
+use std::collections::HashMap;
 
 /// Running work that gives its memory back when it falls out of the target
 /// set.
@@ -20,7 +21,8 @@ pub struct Giver {
 pub enum Giving {
     /// An idle agent, which goes to sleep.
     Agent(ExecutionId),
-    /// A `shoal run` command, which stops until it fits again.
+    /// A `shoal run` command, which pauses, or stops where a pause frees
+    /// no memory, until it fits again.
     Run(QueueEntryId),
 }
 
@@ -150,6 +152,66 @@ impl Budget {
             }
         }
     }
+}
+
+/// What a displaced command holds in RAM, which a pause pushes to swap,
+/// and whether it can pause.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommandHold {
+    pub resident: u64,
+    pub pausable: bool,
+}
+
+/// How the displaced givers give their memory back.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct GiveBack {
+    pub pauses: Vec<QueueEntryId>,
+    pub stops: Vec<QueueEntryId>,
+    /// Each idle agent, with the claimants of a higher band that displaced
+    /// it, for the idle sweep to put to sleep.
+    pub sleeps: HashMap<ExecutionId, Vec<QueueEntryId>>,
+}
+
+/// How the `displaced` givers give their memory back, as admission granted
+/// the `claimants`: each command pauses, in the order displaced, where it
+/// can and swap on disk, `swap` bytes free, still has room for what it
+/// holds in RAM, as `holds` reads it, and stops otherwise; each idle agent
+/// sleeps.
+pub fn give_back(
+    displaced: &[Giver],
+    holds: &HashMap<QueueEntryId, CommandHold>,
+    mut swap: u64,
+    claimants: &[(QueueEntryId, Band)],
+) -> GiveBack {
+    let mut plan = GiveBack::default();
+    for giver in displaced {
+        match &giver.work {
+            Giving::Run(id) => {
+                let hold = holds.get(id).filter(|hold| hold.pausable);
+                match hold.filter(|hold| swap_takes(hold.resident, swap)) {
+                    Some(hold) => {
+                        swap -= hold.resident;
+                        plan.pauses.push(id.clone());
+                    }
+                    None => plan.stops.push(id.clone()),
+                }
+            }
+            // Only work of a higher band takes an agent's memory, so its
+            // displacement stands while such work lives.
+            Giving::Agent(execution) => {
+                let above = claimants_above(claimants, giver.band);
+                plan.sleeps.insert(execution.clone(), above);
+            }
+        }
+    }
+    plan
+}
+
+/// Whether swap on disk with `swap` bytes free takes a command that holds
+/// `holds` bytes in RAM. None does without eligible swap, as beside zram, or
+/// before the command reported what it holds, which a pause might not free.
+pub fn swap_takes(holds: u64, swap: u64) -> bool {
+    swap > 0 && holds > 0 && holds <= swap
 }
 
 /// The `claimants`, each with its band, that rank above `band`: those a

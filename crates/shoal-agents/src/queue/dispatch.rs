@@ -10,7 +10,7 @@ use std::{
 use anyhow::{Context, Result};
 
 use super::store::QueueLifecycle;
-use super::target::{Giver, Giving, claimants_above};
+use super::target::{CommandHold, GiveBack, Giver, Giving, give_back};
 use super::{
     Grant, blockers,
     carrier::Carrier,
@@ -160,13 +160,6 @@ impl WaitingWork {
     }
 }
 
-/// Whether swap on disk with `swap` bytes free takes a command that holds
-/// `holds` bytes in RAM. None does without eligible swap, as beside zram, or
-/// before the command reported what it holds, which a pause might not free.
-fn swap_takes(holds: u64, swap: u64) -> bool {
-    swap > 0 && holds > 0 && holds <= swap
-}
-
 /// What admission weighs for a one-shot run of `work`, which waits for
 /// healthy readings `after_stop`.
 fn oneshot_work(work: OneShotWork, after_stop: bool) -> Work {
@@ -293,37 +286,37 @@ impl Agents {
     }
 
     /// Have the running work that fell out of the target set give its
-    /// memory back: pause each command where swap on disk has room for
-    /// what it holds, else stop it until it fits again, and leave each idle
-    /// agent for the idle sweep to put to sleep.
+    /// memory back, as admission granted the `claimants`: [`give_back`]
+    /// decides how, from what each displaced command holds and the swap on
+    /// disk free.
     fn give_memory_back(&self, displaced: &[Giver], claimants: &[(QueueEntryId, Band)]) {
-        let mut agents = HashMap::new();
-        let mut swap = match displaced.is_empty() {
+        let holds: HashMap<QueueEntryId, CommandHold> = (displaced.iter())
+            .filter_map(|giver| match &giver.work {
+                Giving::Run(id) => Some((id.clone(), self.agent_queue.measured_hold(id)?)),
+                Giving::Agent(_) => None,
+            })
+            .collect();
+        let swap = match holds.is_empty() {
             true => 0,
             false => crate::process::load::disk_swap_free().unwrap_or(0),
         };
-        for giver in displaced {
-            match &giver.work {
-                Giving::Run(id) => {
-                    // What goes to swap is what the command holds in RAM.
-                    let holds = self.agent_queue.measured_resident(id).unwrap_or(giver.cost);
-                    let pauses =
-                        swap_takes(holds, swap) && self.agent_queue.pause_measured(id, DISPLACED);
-                    if pauses {
-                        swap -= holds;
-                        crate::log!("{DISPLACED}: paused {id}");
-                    } else if self.agent_queue.stop_measured(id, DISPLACED) {
-                        crate::log!("{DISPLACED}: stopped {id}");
-                    }
-                }
-                // Only work of a higher band takes an agent's memory, so its
-                // displacement stands while such work lives.
-                Giving::Agent(execution) => {
-                    agents.insert(execution.clone(), claimants_above(claimants, giver.band));
-                }
+        self.apply_give_back(give_back(displaced, &holds, swap, claimants));
+    }
+
+    /// Pause and stop the commands `plan` names, and hand its idle agents
+    /// to the idle sweep.
+    fn apply_give_back(&self, plan: GiveBack) {
+        for id in plan.pauses {
+            if self.agent_queue.pause_measured(&id, DISPLACED) {
+                crate::log!("{DISPLACED}: paused {id}");
             }
         }
-        self.agent_queue.displace_agents(agents);
+        for id in plan.stops {
+            if self.agent_queue.stop_measured(&id, DISPLACED) {
+                crate::log!("{DISPLACED}: stopped {id}");
+            }
+        }
+        self.agent_queue.displace_agents(plan.sleeps);
     }
 
     /// The entries of `work` that fit beside the slots in use, and what holds

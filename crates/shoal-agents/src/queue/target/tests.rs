@@ -101,6 +101,75 @@ fn the_first_start_takes_back_what_a_lower_claim_left_placed() {
 }
 
 #[test]
+fn only_eligible_swap_takes_a_paused_command() {
+    assert!(swap_takes(4 * GIB, 6 * GIB));
+    assert!(!swap_takes(8 * GIB, 6 * GIB), "too little room");
+    assert!(!swap_takes(0, 0), "no eligible swap, and nothing reported");
+    assert!(!swap_takes(0, 6 * GIB), "nothing reported yet");
+    assert!(!swap_takes(GIB, 0), "no eligible swap");
+}
+
+fn hold(resident: u64) -> CommandHold {
+    CommandHold {
+        resident,
+        pausable: true,
+    }
+}
+
+#[test]
+fn displaced_commands_pause_while_swap_has_room_and_stop_after() {
+    let displaced = [
+        run("build", finishing(), 6 * GIB),
+        run("test", finishing(), 4 * GIB),
+        run("lint", finishing(), GIB),
+    ];
+    let holds = HashMap::from([
+        ("build".into(), hold(4 * GIB)),
+        ("test".into(), hold(3 * GIB)),
+        ("lint".into(), hold(GIB)),
+    ]);
+    // The build's pause leaves 2 GiB of the 6, too little for the test.
+    let plan = give_back(&displaced, &holds, 6 * GIB, &[]);
+    let ids = |ids: &[&str]| -> Vec<QueueEntryId> { ids.iter().map(|id| (*id).into()).collect() };
+    assert_eq!(plan.pauses, ids(&["build", "lint"]));
+    assert_eq!(plan.stops, ids(&["test"]));
+    // Without eligible swap, every command stops.
+    let plan = give_back(&displaced, &holds, 0, &[]);
+    assert_eq!(plan.stops, ids(&["build", "test", "lint"]));
+}
+
+#[test]
+fn a_command_that_cannot_pause_stops() {
+    let displaced = [
+        run("build", finishing(), 4 * GIB),
+        run("gone", finishing(), GIB),
+    ];
+    let holds = HashMap::from([(
+        "build".into(),
+        CommandHold {
+            resident: GIB,
+            pausable: false,
+        },
+    )]);
+    let plan = give_back(&displaced, &holds, 8 * GIB, &[]);
+    assert!(plan.pauses.is_empty());
+    assert_eq!(plan.stops, [QueueEntryId::from("build"), "gone".into()]);
+}
+
+#[test]
+fn a_displaced_idle_agent_sleeps_for_the_claims_above_it() {
+    let displaced = [agent("idle", finishing(), 2 * GIB)];
+    let claimants = [
+        (QueueEntryId::from("job"), checking()),
+        (QueueEntryId::from("build"), finishing()),
+    ];
+    let plan = give_back(&displaced, &HashMap::new(), 0, &claimants);
+    let expected = HashMap::from([("idle".into(), vec![QueueEntryId::from("job")])]);
+    assert_eq!(plan.sleeps, expected);
+    assert!(plan.pauses.is_empty() && plan.stops.is_empty());
+}
+
+#[test]
 fn a_displacement_answers_only_to_claims_of_a_higher_band() {
     let claimants = [
         (QueueEntryId::from("job"), checking()),
