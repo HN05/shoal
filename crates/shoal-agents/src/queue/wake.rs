@@ -138,7 +138,7 @@ impl Agents {
             .collect();
         if !idle.is_empty()
             && (daemon.links().agent_updates_recorded(workspace_id).await?
-                || self.wake_timer_set(workspace_id).await?
+                || self.wake_timer_set(workspace_id)
                 || self.waiting_turn_retry(workspace_id).await?.is_some())
         {
             idle.clear();

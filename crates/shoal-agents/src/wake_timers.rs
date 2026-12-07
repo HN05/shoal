@@ -1,15 +1,15 @@
 //! The timer `shoal sleep --for` or `--until` sets for a space, which sends the
 //! space's agent its message when due. `docs/design/agent-lifecycle.md` says
 //! how long it lasts.
-use shoal_store::Write;
+use crate::kind_references::{self, OfSpace};
+use shoal_store::kinds::Reference;
+use shoal_store::{Key, State, Write};
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::signals::Wake;
-use shoal_store::records::Json;
 
 use crate::time::UnixTime;
 use crate::{Agents, daemon::Records, follow_ups::FollowUps, log, messages};
@@ -24,117 +24,113 @@ const MAX_WAIT: Duration = Duration::from_secs(60);
 const RETRY_DELAY: Duration = Duration::from_secs(60);
 
 shoal_store::stored_record! {
-    /// When a space's timer fires, and the message it sends then.
-    pub TimerRecord(StoredTimer) in space_wake_timers.record;
+    /// When a space's timer fires, and the message it sends then. It goes
+    /// with the space.
+    pub(crate) TimerKind(StoredTimer) kind space_wake_timers {
+        const REFERENCES: &'static [Reference<StoredTimer>] = &[kind_references::space()];
+
+        fn key(timer: &StoredTimer) -> Key {
+            Key::new(timer.space_id.as_str())
+        }
+
+        fn space(timer: &StoredTimer) -> Option<SpaceId> {
+            Some(timer.space_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = TimerWriter;
     samples = vec![
         StoredTimer {
+            space_id: SpaceId::from("space-0"),
             due_at: UnixTime::from_seconds(1_795_721_037),
             message: Some("Check whether CI finished".into()),
         },
         StoredTimer {
+            space_id: SpaceId::from("space-1"),
             due_at: UnixTime::from_seconds(1_795_721_037),
             message: None,
         },
     ];
 }
 
-/// What a timer's row keeps.
+/// A space's timer.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
-pub struct StoredTimer {
+pub(crate) struct StoredTimer {
+    space_id: SpaceId,
     due_at: UnixTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     message: Option<String>,
 }
 
+impl OfSpace for StoredTimer {
+    fn space_id(&self) -> &SpaceId {
+        &self.space_id
+    }
+}
+
 /// Give the space `id` `timer`, replacing the one it had; the timers' loop
 /// then reads when it fires.
-pub fn set(db: &Write<'_>, id: &SpaceId, timer: &WakeTimer) -> Result<FollowUps> {
+pub fn set(tx: &Write<'_>, id: &SpaceId, timer: &WakeTimer) -> FollowUps {
     let timer = StoredTimer {
+        space_id: id.clone(),
         due_at: timer.at,
         message: timer.message.clone(),
     };
-    put(db, id, timer)?;
-    Ok(FollowUps::wake(Wake::WakeTimers))
-}
-
-fn put(db: &Write<'_>, id: &SpaceId, timer: StoredTimer) -> Result<()> {
-    db.execute(
-        "INSERT INTO space_wake_timers(space_id,record) VALUES (?1,?2)
-         ON CONFLICT(space_id) DO UPDATE SET record=excluded.record",
-        params![id, Json::<TimerRecord>::new(timer)],
-    )?;
-    Ok(())
+    tx.put(&TimerWriter::new(), timer);
+    FollowUps::wake(Wake::WakeTimers)
 }
 
 /// Cancel the timer of the space `id`, if it has one.
-pub fn cancel(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    db.execute("DELETE FROM space_wake_timers WHERE space_id=?1", [id])?;
-    Ok(())
+pub fn cancel(tx: &Write<'_>, id: &SpaceId) {
+    tx.remove(&TimerWriter::new(), &Key::new(id.as_str()));
 }
 
 /// The timer of the space `id`, if it has one.
-fn timer(db: &Connection, id: &SpaceId) -> Result<Option<StoredTimer>> {
-    let record = db
-        .prepare_cached("SELECT record FROM space_wake_timers WHERE space_id=?1")?
-        .query_row([id], |row| row.get::<_, Json<TimerRecord>>(0))
-        .optional()?;
-    Ok(record.map(Json::into_inner))
-}
-
-/// Every space's timer.
-fn timers(db: &Connection) -> Result<Vec<(SpaceId, StoredTimer)>> {
-    let mut statement = db.prepare("SELECT space_id,record FROM space_wake_timers")?;
-    let rows = statement.query_map([], |row| {
-        let record: Json<TimerRecord> = row.get(1)?;
-        Ok((row.get(0)?, record.into_inner()))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+fn timer<'s>(state: &'s State, id: &SpaceId) -> Option<&'s StoredTimer> {
+    state.get::<TimerKind>(&Key::new(id.as_str()))
 }
 
 /// When the timer of the space `id` fires, if it has one.
-pub fn due_at(db: &Connection, id: &SpaceId) -> Result<Option<UnixTime>> {
-    Ok(timer(db, id)?.map(|timer| timer.due_at))
+pub fn due_at(state: &State, id: &SpaceId) -> Option<UnixTime> {
+    timer(state, id).map(|timer| timer.due_at)
 }
 
 /// The spaces whose timer is due at `now`.
-fn due_spaces(db: &Connection, now: UnixTime) -> Result<Vec<SpaceId>> {
-    Ok((timers(db)?.into_iter())
-        .filter(|(_, timer)| timer.due_at <= now)
-        .map(|(space, _)| space)
-        .collect())
+fn due_spaces(state: &State, now: UnixTime) -> Vec<SpaceId> {
+    (state.all::<TimerKind>())
+        .filter(|timer| timer.due_at <= now)
+        .map(|timer| timer.space_id.clone())
+        .collect()
 }
 
 /// When the next timer fires.
-fn next_due(db: &Connection) -> Result<Option<UnixTime>> {
-    Ok(timers(db)?.into_iter().map(|(_, timer)| timer.due_at).min())
+fn next_due(state: &State) -> Option<UnixTime> {
+    state.all::<TimerKind>().map(|timer| timer.due_at).min()
 }
 
 /// Fire the timer of the space `id` when it is still due at `now`: queue
 /// its message and delete it together, so a timer set meanwhile is kept.
 fn fire(tx: &Write<'_>, records: &dyn Records, id: &SpaceId, now: UnixTime) -> Result<FollowUps> {
-    let Some(timer) = timer(tx, id)?.filter(|timer| timer.due_at <= now) else {
+    let state = tx.state();
+    let Some(timer) = timer(&state, id).filter(|timer| timer.due_at <= now) else {
         return Ok(FollowUps::default());
     };
-    cancel(tx, id)?;
+    cancel(tx, id);
     let kind = shoal_daemon_base::alerts::AlertKind::WakeTimer;
     messages::queue_shoal_message(tx, records, id, kind, &delivery(timer.message.as_deref()))
 }
 
 /// Hold the timer of the space `id` that failed to fire at `now` back
 /// until `later`. A timer set since, which is not yet due, is left alone.
-fn postpone(db: &Write<'_>, id: &SpaceId, now: UnixTime, later: UnixTime) -> Result<()> {
-    if let Some(timer) = timer(db, id)?.filter(|timer| timer.due_at <= now) {
-        put(
-            db,
-            id,
-            StoredTimer {
-                due_at: later,
-                ..timer
-            },
-        )?;
+fn postpone(tx: &Write<'_>, id: &SpaceId, now: UnixTime, later: UnixTime) {
+    let state = tx.state();
+    if let Some(timer) = timer(&state, id).filter(|timer| timer.due_at <= now) {
+        let postponed = StoredTimer {
+            due_at: later,
+            ..timer.clone()
+        };
+        tx.put(&TimerWriter::new(), postponed);
     }
-    Ok(())
 }
 
 /// What the agent receives when its timer fires with `message`.
@@ -147,19 +143,17 @@ fn delivery(message: Option<&str>) -> String {
 
 impl Agents {
     /// Whether the space `id` has a timer.
-    pub async fn wake_timer_set(&self, id: &SpaceId) -> Result<bool> {
-        let id = id.to_owned();
-        let due_at = self.store.read(move |tx| due_at(tx, &id)).await?;
-        Ok(due_at.is_some())
+    pub fn wake_timer_set(&self, id: &SpaceId) -> bool {
+        due_at(&self.store.state(), id).is_some()
     }
 
     /// Fire the timers due at `now`, each on its own; when the next one is
     /// due.
     pub async fn fire_wake_timers(&self, now: UnixTime) -> Result<Option<UnixTime>> {
-        for id in self.store.read(move |db| due_spaces(db, now)).await? {
+        for id in due_spaces(&self.store.state(), now) {
             self.fire_wake_timer(id, now).await?;
         }
-        self.store.read(|db| next_due(db)).await
+        Ok(next_due(&self.store.state()))
     }
 
     /// Fire the timer of the space `id` due at `now`, or hold it back
@@ -178,7 +172,10 @@ impl Agents {
                 log!("wake timer of space {id}: {error:#}");
                 let later = now + RETRY_DELAY;
                 (self.store)
-                    .write(move |tx| postpone(tx, &id, now, later))
+                    .write(move |tx| {
+                        postpone(tx, &id, now, later);
+                        Ok(())
+                    })
                     .await?;
             }
         }

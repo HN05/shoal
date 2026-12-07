@@ -1,0 +1,342 @@
+[
+  {
+    "cause": {
+      "kind": "user_stop"
+    },
+    "execution_id": "stop-0",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "repair"
+    },
+    "execution_id": "stop-1",
+    "handovers_held": true,
+    "save": "nothing"
+  },
+  {
+    "cause": {
+      "kind": "removal"
+    },
+    "execution_id": "stop-2",
+    "save": "removed_agents"
+  },
+  {
+    "cause": {
+      "kind": "daemon_stop"
+    },
+    "execution_id": "stop-3",
+    "save": "shutdown"
+  },
+  {
+    "cause": {
+      "kind": "conversion"
+    },
+    "execution_id": "stop-4",
+    "handovers_held": true,
+    "keeps_place": true,
+    "save": "nothing"
+  },
+  {
+    "cause": {
+      "kind": "idle_sleep"
+    },
+    "execution_id": "stop-5",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "making_room"
+    },
+    "execution_id": "stop-6",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "blocked"
+    },
+    "execution_id": "stop-7",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "rate_limited"
+    },
+    "execution_id": "stop-8",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "turn_retry"
+    },
+    "execution_id": "stop-9",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "pressure",
+      "load": "memory"
+    },
+    "execution_id": "stop-10",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "pressure",
+      "load": "cpu"
+    },
+    "execution_id": "stop-11",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "free_bytes": 1073741824,
+      "kind": "disk_space",
+      "path": "/home",
+      "resume_gib": 5,
+      "stop_gib": 2
+    },
+    "execution_id": "stop-12",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "restart"
+    },
+    "execution_id": "stop-13",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "cause": {
+        "kind": "pressure",
+        "load": "memory"
+      },
+      "kind": "unrecorded"
+    },
+    "execution_id": "stop-14",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "user_stop"
+    },
+    "execution_id": "stop-15",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "restore_cancelled"
+    },
+    "execution_id": "stop-16",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "moving"
+    },
+    "execution_id": "stop-17",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "taken_over"
+    },
+    "execution_id": "stop-18",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "repair"
+    },
+    "execution_id": "stop-19",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "conversion"
+    },
+    "execution_id": "stop-20",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "handoff"
+    },
+    "execution_id": "stop-21",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "removal"
+    },
+    "execution_id": "stop-22",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "shutdown"
+    },
+    "execution_id": "stop-23",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "daemon_stop"
+    },
+    "execution_id": "stop-24",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "walked_away"
+    },
+    "execution_id": "stop-25",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "machine_sleep"
+    },
+    "execution_id": "stop-26",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "machine_pause"
+    },
+    "execution_id": "stop-27",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "machine_down"
+    },
+    "execution_id": "stop-28",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "unreported"
+    },
+    "execution_id": "stop-29",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "signal",
+      "reached": "wrapper",
+      "signal": "SIGHUP"
+    },
+    "execution_id": "stop-30",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "signal",
+      "reached": "agent",
+      "signal": "SIGTERM"
+    },
+    "execution_id": "stop-31",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "signal",
+      "reached": "agent",
+      "signal": "SIGKILL"
+    },
+    "execution_id": "stop-32",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "oom_kill"
+    },
+    "execution_id": "stop-33",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "error": "execution run-1 is unknown",
+      "kind": "refused"
+    },
+    "execution_id": "stop-34",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "recovery_disabled"
+    },
+    "execution_id": "stop-35",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "error": "the session is gone",
+      "kind": "restore_failed"
+    },
+    "execution_id": "stop-36",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "work_done"
+    },
+    "execution_id": "stop-37",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "restarts_elsewhere"
+    },
+    "execution_id": "stop-38",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "demo_stop"
+    },
+    "execution_id": "stop-39",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "demo_replaced",
+      "name": "web"
+    },
+    "execution_id": "stop-40",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "job_run_finished"
+    },
+    "execution_id": "stop-41",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "job_untaken"
+    },
+    "execution_id": "stop-42",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "cause": {
+        "kind": "user_stop"
+      },
+      "kind": "job_rerun"
+    },
+    "execution_id": "stop-43",
+    "save": "everything"
+  },
+  {
+    "cause": {
+      "kind": "unknown"
+    },
+    "execution_id": "stop-44",
+    "save": "everything"
+  }
+]

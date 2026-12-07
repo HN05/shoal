@@ -1,16 +1,16 @@
 //! The user's interactions with each space's agent: whether they are engaged
 //! with it, and how long they take to come back to it after a turn, which sets
 //! how long it waits for them before it sleeps.
+use crate::kind_references::{self, OfSpace};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_store::Write;
+use shoal_store::kinds::{Index, Reference};
+use shoal_store::{Key, State, Write};
 use std::{collections::HashMap, time::Duration};
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_store::records::Json;
 
 use shoal_daemon_base::callers::{Caller, Requester};
 
@@ -25,14 +25,14 @@ pub const FLOOR: Duration = Duration::from_secs(10);
 const MARGIN: u32 = 2;
 
 /// How many of a space's latest reply times make its own average.
-const SPACE_REPLIES: i64 = 10;
+const SPACE_REPLIES: usize = 10;
 
 /// How many of the latest reply times over every space make the user's
 /// average, which a space without its own takes.
-const USER_REPLIES: i64 = 50;
+const USER_REPLIES: usize = 50;
 
 /// How many reply times the store keeps, the latest.
-const KEPT_REPLIES: i64 = 500;
+const KEPT_REPLIES: usize = 500;
 
 /// What the store knows of the user's interactions with a space's agent.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -103,16 +103,29 @@ impl Engagement {
 
 shoal_store::stored_record! {
     /// When the user last interacted with a space's agent and when its last
-    /// turns ended.
-    pub EngagementRecord(StoredEngagement) in space_engagement.record;
+    /// turns ended, which goes with the space.
+    pub(crate) EngagementKind(StoredEngagement) kind space_engagement {
+        const REFERENCES: &'static [Reference<StoredEngagement>] = &[kind_references::space()];
+
+        fn key(engagement: &StoredEngagement) -> Key {
+            Key::new(engagement.space_id.as_str())
+        }
+
+        fn space(engagement: &StoredEngagement) -> Option<SpaceId> {
+            Some(engagement.space_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = EngagementWriter;
     samples = vec![
         StoredEngagement {
+            space_id: SpaceId::from("space-0"),
             interacted_at: Some(UnixTime::from_seconds(1_795_721_037)),
             turn_ended_at: Some(UnixTime::from_seconds(1_795_721_000)),
             previous_turn_ended_at: Some(UnixTime::from_seconds(1_795_720_000)),
         },
         StoredEngagement {
+            space_id: SpaceId::from("space-1"),
             interacted_at: None,
             turn_ended_at: None,
             previous_turn_ended_at: None,
@@ -120,9 +133,10 @@ shoal_store::stored_record! {
     ];
 }
 
-/// What a space's engagement row keeps of its [`Engagement`].
+/// A space's engagement record: its [`Engagement`].
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredEngagement {
+pub(crate) struct StoredEngagement {
+    space_id: SpaceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     interacted_at: Option<UnixTime>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -131,133 +145,162 @@ pub struct StoredEngagement {
     previous_turn_ended_at: Option<UnixTime>,
 }
 
+impl OfSpace for StoredEngagement {
+    fn space_id(&self) -> &SpaceId {
+        &self.space_id
+    }
+}
+
 impl StoredEngagement {
-    fn of(engagement: Engagement) -> Json<EngagementRecord> {
+    fn of(space_id: &SpaceId, engagement: Engagement) -> Self {
         let Engagement {
             interacted_at,
             turn_ended_at,
             previous_turn_ended_at,
         } = engagement;
-        Json::new(Self {
-            interacted_at,
-            turn_ended_at,
-            previous_turn_ended_at,
-        })
-    }
-
-    fn engagement(self) -> Engagement {
-        let Self {
-            interacted_at,
-            turn_ended_at,
-            previous_turn_ended_at,
-        } = self;
-        Engagement {
+        Self {
+            space_id: space_id.clone(),
             interacted_at,
             turn_ended_at,
             previous_turn_ended_at,
         }
     }
+
+    fn engagement(&self) -> Engagement {
+        Engagement {
+            interacted_at: self.interacted_at,
+            turn_ended_at: self.turn_ended_at,
+            previous_turn_ended_at: self.previous_turn_ended_at,
+        }
+    }
 }
 
 shoal_store::stored_record! {
-    /// How long the user took to come back to an agent after its turn.
-    pub ReplyRecord(StoredReply) in reply_times.record;
+    /// How long the user took to come back to an agent after its turn. A
+    /// reply time outlives its space, since it counts towards the user's
+    /// own average.
+    pub(crate) ReplyKind(StoredReply) kind reply_times {
+        const INDEXES: &'static [Index<StoredReply>] = &[REPLIES_BY_SPACE];
+
+        fn key(reply: &StoredReply) -> Key {
+            reply_key(reply.number)
+        }
+    }
     schema = crate::SCHEMA;
-    samples = vec![StoredReply { seconds: 90 }];
+    writer = ReplyWriter;
+    samples = vec![StoredReply {
+        number: 1,
+        space_id: SpaceId::from("space-0"),
+        seconds: 90,
+    }];
 }
 
-/// What a reply time's row keeps.
+/// The reply times of each space.
+const REPLIES_BY_SPACE: Index<StoredReply> = Index {
+    name: "by_space",
+    key: |reply| Some(Key::new(reply.space_id.as_str())),
+};
+
+/// A reply time's record: when it came among the others, the space it
+/// came back to, and how long it took.
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredReply {
+pub(crate) struct StoredReply {
+    /// Its place in the order reply times are recorded, from 1.
+    number: u64,
+    space_id: SpaceId,
     seconds: u64,
 }
 
+/// The key of the reply time `number`, padded so that keys sort as the
+/// numbers do.
+fn reply_key(number: u64) -> Key {
+    Key::new(format!("{number:020}"))
+}
+
 /// The engagement recorded for the space `id`.
-pub fn get(db: &Connection, id: &SpaceId) -> Result<Engagement> {
-    let record = db
-        .query_row(
-            "SELECT record FROM space_engagement WHERE space_id=?1",
-            [id],
-            |row| row.get::<_, Json<EngagementRecord>>(0),
-        )
-        .optional()?;
-    Ok(record.map_or_else(Engagement::default, |record| {
-        record.into_inner().engagement()
-    }))
+pub fn get(state: &State, id: &SpaceId) -> Engagement {
+    (state.get::<EngagementKind>(&Key::new(id.as_str())))
+        .map_or_else(Engagement::default, StoredEngagement::engagement)
 }
 
 /// Record `engagement` for the space `id`.
-fn put(db: &Write<'_>, id: &SpaceId, engagement: Engagement) -> Result<()> {
-    db.execute(
-        "INSERT INTO space_engagement(space_id,record) VALUES (?1,?2)
-         ON CONFLICT(space_id) DO UPDATE SET record=excluded.record",
-        params![id, StoredEngagement::of(engagement)],
-    )?;
-    Ok(())
+fn put(tx: &Write<'_>, id: &SpaceId, engagement: Engagement) {
+    tx.put(
+        &EngagementWriter::new(),
+        StoredEngagement::of(id, engagement),
+    );
 }
 
 /// Record the turn that a report of `state` after `previous` ends at `at`
 /// for the agent of the space `id`: one that leaves working or waiting for
 /// idle. A session that starts idle ends none.
 pub fn follow_state(
-    db: &Write<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     previous: Option<AgentState>,
     state: AgentState,
     at: UnixTime,
-) -> Result<()> {
+) {
     let ends_turn = state == AgentState::Idle
         && matches!(previous, Some(AgentState::Working | AgentState::Waiting));
     if ends_turn {
-        put(db, id, get(db, id)?.turn_ended(at))?;
+        put(tx, id, get(&tx.state(), id).turn_ended(at));
     }
-    Ok(())
 }
 
 /// Record that the user interacted with the agent of the space `id` at
 /// `at`, with the reply time it gives.
-fn interact(db: &Write<'_>, id: &SpaceId, at: UnixTime) -> Result<()> {
-    let engagement = get(db, id)?;
+fn interact(tx: &Write<'_>, id: &SpaceId, at: UnixTime) {
+    let engagement = get(&tx.state(), id);
     if let Some(reply) = engagement.reply(at) {
-        let reply = StoredReply {
-            seconds: reply.as_secs(),
-        };
-        db.execute(
-            "INSERT INTO reply_times(space_id,record) VALUES (?1,?2)",
-            params![id, Json::<ReplyRecord>::new(reply)],
-        )?;
-        db.execute(
-            "DELETE FROM reply_times WHERE id <=
-                 (SELECT id FROM reply_times ORDER BY id DESC LIMIT 1 OFFSET ?1)",
-            [KEPT_REPLIES],
-        )?;
+        record_reply(tx, id, reply);
     }
-    put(db, id, engagement.interacted(at))
+    put(tx, id, engagement.interacted(at));
+}
+
+/// Record that the user took `reply` to come back to the agent of the
+/// space `id`, keeping the latest [`KEPT_REPLIES`].
+fn record_reply(tx: &Write<'_>, id: &SpaceId, reply: Duration) {
+    let state = tx.state();
+    let numbers: Vec<u64> = state.all::<ReplyKind>().map(|kept| kept.number).collect();
+    let number = numbers.last().map_or(1, |last| last + 1);
+    let writer = ReplyWriter::new();
+    let reply = StoredReply {
+        number,
+        space_id: id.clone(),
+        seconds: reply.as_secs(),
+    };
+    tx.put(&writer, reply);
+    let surplus = (numbers.len() + 1).saturating_sub(KEPT_REPLIES);
+    for old in &numbers[..surplus] {
+        tx.remove(&writer, &reply_key(*old));
+    }
 }
 
 /// How long the user takes to come back to the agent of the space `id`
 /// after a turn: the average of the space's latest reply times, else of
 /// the user's over every space, each counted at most `cap`; none without
 /// any.
-fn reply_time(db: &Connection, id: &SpaceId, cap: Duration) -> Result<Option<Duration>> {
-    let average = |space: Option<&SpaceId>, count: i64| -> Result<Option<Duration>> {
-        let mut statement = db.prepare_cached(
-            "SELECT record FROM reply_times WHERE ?1 IS NULL OR space_id=?1
-             ORDER BY id DESC LIMIT ?2",
-        )?;
-        let replies = statement.query_map(params![space, count], |row| {
-            let record: Json<ReplyRecord> = row.get(0)?;
-            Ok(Duration::from_secs(record.into_inner().seconds))
-        })?;
-        Ok(average_reply(
-            &replies.collect::<rusqlite::Result<Vec<_>>>()?,
-            cap,
-        ))
+fn reply_time(state: &State, id: &SpaceId, cap: Duration) -> Option<Duration> {
+    let own: Vec<&StoredReply> =
+        (state.find::<ReplyKind>(&REPLIES_BY_SPACE, &Key::new(id.as_str()))).collect();
+    let every: Vec<&StoredReply>;
+    let replies = if own.is_empty() {
+        every = state.all::<ReplyKind>().collect();
+        latest(&every, USER_REPLIES)
+    } else {
+        latest(&own, SPACE_REPLIES)
     };
-    match average(Some(id), SPACE_REPLIES)? {
-        Some(average) => Ok(Some(average)),
-        None => average(None, USER_REPLIES),
-    }
+    average_reply(&replies, cap)
+}
+
+/// The durations of the latest `count` of `replies`, which are in the order
+/// they were recorded.
+fn latest(replies: &[&StoredReply], count: usize) -> Vec<Duration> {
+    let from = replies.len().saturating_sub(count);
+    (replies[from..].iter())
+        .map(|reply| Duration::from_secs(reply.seconds))
+        .collect()
 }
 
 /// The average of `replies`, each counted at most `cap`; none without any.
@@ -270,16 +313,10 @@ fn average_reply(replies: &[Duration], cap: Duration) -> Option<Duration> {
 }
 
 /// When the user last interacted with the agent of each space.
-fn interactions(db: &Connection) -> Result<HashMap<SpaceId, UnixTime>> {
-    let mut statement = db.prepare("SELECT space_id,record FROM space_engagement")?;
-    let rows = statement.query_map([], |row| {
-        let record: Json<EngagementRecord> = row.get(1)?;
-        Ok((row.get(0)?, record.into_inner().interacted_at))
-    })?;
-    let rows = rows.collect::<rusqlite::Result<Vec<(SpaceId, Option<UnixTime>)>>>()?;
-    Ok((rows.into_iter())
-        .filter_map(|(space, at)| Some((space, at?)))
-        .collect())
+fn interactions(state: &State) -> HashMap<SpaceId, UnixTime> {
+    (state.all::<EngagementKind>())
+        .filter_map(|engagement| Some((engagement.space_id.clone(), engagement.interacted_at?)))
+        .collect()
 }
 
 impl Agents {
@@ -287,7 +324,12 @@ impl Agents {
     /// `at`.
     pub async fn record_interaction(&self, id: &SpaceId, at: UnixTime) -> Result<()> {
         let id = id.to_owned();
-        self.store.write(move |tx| interact(tx, &id, at)).await
+        self.store
+            .write(move |tx| {
+                interact(tx, &id, at);
+                Ok(())
+            })
+            .await
     }
 
     /// When the idle agent of the space `id`, idle since `idle_since`, goes
@@ -310,22 +352,19 @@ impl Agents {
             return Ok(None);
         }
         let max_wait = Duration::from_secs(sleep.max_wait_minutes.saturating_mul(60));
-        let id = id.to_owned();
-        let (engagement, reply) = (self.store)
-            .read(move |db| Ok((get(db, &id)?, reply_time(db, &id, max_wait)?)))
-            .await?;
+        let state = self.store.state();
+        let (engagement, reply) = (get(&state, id), reply_time(&state, id, max_wait));
         Ok(Some(engagement.wait_ends(idle_since, reply, max_wait)))
     }
 
     /// Whether the user is engaged with the agent of the space `id`.
-    pub async fn engaged(&self, id: &SpaceId) -> Result<bool> {
-        let id = id.to_owned();
-        Ok(self.store.read(move |db| get(db, &id)).await?.engaged())
+    pub fn engaged(&self, id: &SpaceId) -> bool {
+        get(&self.store.state(), id).engaged()
     }
 
     /// When the user last interacted with the agent of each space.
-    pub async fn interactions(&self) -> Result<HashMap<SpaceId, UnixTime>> {
-        self.store.read(|db| interactions(db)).await
+    pub fn interactions(&self) -> HashMap<SpaceId, UnixTime> {
+        interactions(&self.store.state())
     }
 
     /// Record that the user interacted with the agent of the space
@@ -382,7 +421,8 @@ impl Agents {
             let Some(execution) = shoal_store::find_execution(tx, &id)? else {
                 return Ok(());
             };
-            interact(tx, &execution.space_id, UnixTime::now())
+            interact(tx, &execution.space_id, UnixTime::now());
+            Ok(())
         });
         if let Err(error) = recorded.await {
             log!("interaction with execution {execution} not recorded: {error:#}");

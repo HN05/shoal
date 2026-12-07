@@ -2,99 +2,98 @@
 //! the execution that runs each, beside the turn state the agent reports;
 //! the tracked agent only carries a stop to its wrapper.
 use anyhow::{Context, Result};
-use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent_ends::EndCause;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::Reference;
+use shoal_store::{Key, Read, State, Write};
 use std::collections::HashMap;
 
 use super::{Protection, ProtectionExt};
 use crate::Agents;
 use crate::execution::recovery::{Record, RecordExt as _, Stage};
 use crate::executions::stop_requests;
+use crate::kind_references::{self, OfExecution};
 use crate::log;
 use crate::saved_agents::rows;
 use crate::state::AgentState;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// Why protection stopped an agent, which its restore follows.
-    pub StopRecord(StoredStop) in agent_stops.record;
+    /// Why protection stopped an execution's agent, which its restore
+    /// follows.
+    pub(crate) StopKind(StoredStop) kind agent_stops {
+        const REFERENCES: &'static [Reference<StoredStop>] = &[kind_references::execution()];
+
+        fn key(stop: &StoredStop) -> Key {
+            Key::new(stop.execution_id.as_str())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = StopWriter;
     samples = tests::samples();
 }
 
-/// What a stop's row keeps of its [`Protection`].
+/// A stop's record: its execution and its [`Protection`].
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredStop {
+pub(crate) struct StoredStop {
+    execution_id: ExecutionId,
     cause: EndCause,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     between_turns: bool,
 }
 
+impl OfExecution for StoredStop {
+    fn execution_id(&self) -> &ExecutionId {
+        &self.execution_id
+    }
+}
+
 impl StoredStop {
-    fn of(protection: &Protection) -> Json<StopRecord> {
+    fn of(execution_id: &ExecutionId, protection: &Protection) -> Self {
         let Protection {
             cause,
             between_turns,
         } = protection.clone();
-        Json::new(Self {
+        Self {
+            execution_id: execution_id.clone(),
             cause,
             between_turns,
-        })
+        }
     }
 
-    fn protection(self) -> Protection {
-        let Self {
-            cause,
-            between_turns,
-        } = self;
+    fn protection(&self) -> Protection {
         Protection {
-            cause,
-            between_turns,
+            cause: self.cause.clone(),
+            between_turns: self.between_turns,
         }
     }
 }
 
 /// The stop recorded for execution `id`.
-pub fn get(db: &Connection, id: &ExecutionId) -> Result<Option<Protection>> {
-    Ok(of_executions(db, std::slice::from_ref(id))?.remove(id))
+pub fn get(state: &State, id: &ExecutionId) -> Option<Protection> {
+    state
+        .get::<StopKind>(&Key::new(id.as_str()))
+        .map(StoredStop::protection)
 }
 
 /// The stop recorded for each of `executions` that has one.
 pub fn of_executions(
-    db: &Connection,
+    state: &State,
     executions: &[ExecutionId],
-) -> Result<HashMap<ExecutionId, Protection>> {
-    let ids = executions
-        .iter()
-        .map(ExecutionId::as_str)
-        .collect::<Vec<_>>();
-    Ok(db
-        .prepare_cached(
-            "SELECT execution_id,record FROM agent_stops
-                WHERE execution_id IN (SELECT value FROM json_each(?1))",
-        )?
-        .query_map([serde_json::to_string(&ids)?], |row| {
-            let record: Json<StopRecord> = row.get(1)?;
-            Ok((row.get(0)?, record.into_inner().protection()))
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+) -> HashMap<ExecutionId, Protection> {
+    (executions.iter())
+        .filter_map(|id| Some((id.clone(), get(state, id)?)))
+        .collect()
 }
 
 /// Every recorded stop, by execution.
-pub fn all(db: &Connection) -> Result<HashMap<ExecutionId, Protection>> {
-    Ok(db
-        .prepare("SELECT execution_id,record FROM agent_stops")?
-        .query_map([], |row| {
-            let record: Json<StopRecord> = row.get(1)?;
-            Ok((row.get(0)?, record.into_inner().protection()))
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn all(state: &State) -> HashMap<ExecutionId, Protection> {
+    (state.all::<StopKind>())
+        .map(|stop| (stop.execution_id.clone(), stop.protection()))
+        .collect()
 }
 
 /// The store could not record a stop, as on a full disk.
@@ -145,9 +144,9 @@ pub struct Interacted(pub Option<UnixTime>);
 /// Whether the agent of execution `id` is still `between` turns: a turn
 /// that started since, a subagent that started, or the user's interaction
 /// with it where that keeps it, keeps it.
-fn still_between(db: &Connection, id: &ExecutionId, between: Between) -> Result<bool> {
+fn still_between(db: &Read<'_>, id: &ExecutionId, between: Between) -> Result<bool> {
     Ok(idle_in_turn(db, id, between)?
-        && !crate::subagents::runs_one(db, id, UnixTime::now())?
+        && !crate::subagents::runs_one(db.state(), id, UnixTime::now())
         && match between.interacted {
             Some(interacted) => interacted_with(db, id)? == interacted,
             None => true,
@@ -155,14 +154,10 @@ fn still_between(db: &Connection, id: &ExecutionId, between: Between) -> Result<
 }
 
 /// When the user last interacted with the agent of execution `id`.
-fn interacted_with(db: &Connection, id: &ExecutionId) -> Result<Interacted> {
-    let space: Option<SpaceId> = db
-        .query_row("SELECT space_id FROM executions WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?;
+fn interacted_with(db: &Read<'_>, id: &ExecutionId) -> Result<Interacted> {
+    let space: Option<SpaceId> = shoal_store::find_execution(db, id)?.map(|e| e.space_id);
     let interacted = match space {
-        Some(space) => crate::engagement::get(db, &space)?.interacted_at,
+        Some(space) => crate::engagement::get(db.state(), &space).interacted_at,
         None => None,
     };
     Ok(Interacted(interacted))
@@ -170,7 +165,7 @@ fn interacted_with(db: &Connection, id: &ExecutionId) -> Result<Interacted> {
 
 /// Whether the agent of execution `id` is still idle in the turn
 /// generation `between` names.
-fn idle_in_turn(db: &Connection, id: &ExecutionId, between: Between) -> Result<bool> {
+fn idle_in_turn(db: &Read<'_>, id: &ExecutionId, between: Between) -> Result<bool> {
     let Some((space, recorded)) = crate::turn_state::store::reported_by(db, id)? else {
         return Ok(false);
     };
@@ -189,33 +184,26 @@ pub fn insert(
     between: Option<Between>,
 ) -> Result<bool> {
     if let Some(between) = between
-        && !still_between(db, id, between)?
+        && !still_between(&db.read(), id, between)?
     {
         return Ok(false);
     }
-    let inserted = db.execute(
-        "INSERT INTO agent_stops(execution_id,record) VALUES (?1,?2)
-         ON CONFLICT(execution_id) DO NOTHING",
-        params![id, StoredStop::of(protection)],
-    )?;
-    Ok(inserted > 0)
+    if recorded(&db.state(), id) {
+        return Ok(false);
+    }
+    db.put(&StopWriter::new(), StoredStop::of(id, protection));
+    Ok(true)
 }
 
 /// Record that `protection` stopped the agent of execution `id`, as its
 /// reattaching wrapper reports it, in place of the stop recorded before.
-fn set(db: &Write<'_>, id: &ExecutionId, protection: &Protection) -> Result<()> {
-    db.execute(
-        "INSERT INTO agent_stops(execution_id,record) VALUES (?1,?2)
-         ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
-        params![id, StoredStop::of(protection)],
-    )?;
-    Ok(())
+fn set(tx: &Write<'_>, id: &ExecutionId, protection: &Protection) {
+    tx.put(&StopWriter::new(), StoredStop::of(id, protection));
 }
 
 /// Forget the stop recorded for execution `id`.
-pub fn delete(db: &Write<'_>, id: &ExecutionId) -> Result<()> {
-    db.execute("DELETE FROM agent_stops WHERE execution_id=?1", [id])?;
-    Ok(())
+pub fn delete(tx: &Write<'_>, id: &ExecutionId) {
+    tx.remove(&StopWriter::new(), &Key::new(id.as_str()));
 }
 
 /// Forget the stop of the agent of execution `id` as it runs again, with
@@ -223,19 +211,15 @@ pub fn delete(db: &Write<'_>, id: &ExecutionId) -> Result<()> {
 /// it ended before its stop until it reports its own; its space's turn
 /// count continues.
 fn resume(db: &Write<'_>, id: &ExecutionId) -> Result<()> {
-    delete(db, id)?;
+    delete(db, id);
     db.execute("DELETE FROM space_agent_state WHERE execution_id=?1", [id])?;
     Ok(())
 }
 
 /// Whether a stop is recorded for execution `id`, which a report from it
 /// that starts a turn defers to.
-pub fn recorded(db: &Connection, id: &ExecutionId) -> Result<bool> {
-    Ok(db.query_row(
-        "SELECT EXISTS (SELECT 1 FROM agent_stops WHERE execution_id=?1)",
-        [id],
-        |row| row.get(0),
-    )?)
+pub fn recorded(state: &State, id: &ExecutionId) -> bool {
+    state.get::<StopKind>(&Key::new(id.as_str())).is_some()
 }
 
 /// The protection stop whose restore a tracked agent awaits, of the one
@@ -269,8 +253,8 @@ impl Agents {
             .store
             .read(move |db| {
                 let restarting = crate::restarts::record::under_way(db, &execution)?.is_some();
-                let stopped = stop_requests::get(db, &execution)?.is_some();
-                Ok(awaited(get(db, &execution)?, stopped, restarting))
+                let stopped = stop_requests::get(db.state(), &execution).is_some();
+                Ok(awaited(get(db.state(), &execution), stopped, restarting))
             })
             .await;
         recorded.unwrap_or_else(|error| {
@@ -333,7 +317,14 @@ impl Agents {
     /// restore is cancelled.
     pub async fn forget_agent_stop(&self, id: &ExecutionId) {
         let execution = id.to_owned();
-        if let Err(error) = self.store.write(move |db| delete(db, &execution)).await {
+        if let Err(error) = self
+            .store
+            .write(move |tx| {
+                delete(tx, &execution);
+                Ok(())
+            })
+            .await
+        {
             log!("stop of execution {id} not forgotten: {error:#}");
         }
     }
@@ -429,7 +420,10 @@ impl Agents {
         }
         let execution = id.to_owned();
         let recorded = (self.store)
-            .write(move |db| set(db, &execution, &protection))
+            .write(move |tx| {
+                set(tx, &execution, &protection);
+                Ok(())
+            })
             .await;
         if let Err(error) = recorded {
             log!("stop of reattached execution {id} not recorded: {error:#}");

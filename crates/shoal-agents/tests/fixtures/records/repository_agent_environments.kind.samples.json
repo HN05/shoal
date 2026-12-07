@@ -1,0 +1,8 @@
+[
+  {
+    "environment": {
+      "CLAUDE_CONFIG_DIR": "/home/user/.claude-work"
+    },
+    "repository_id": "repo"
+  }
+]

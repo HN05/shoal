@@ -170,15 +170,10 @@ async fn an_agents_files_name_its_kind_and_session() {
     let nested = command_caller(&manager, &workspace, &command).await;
     assert_eq!(manager.spaces.attacher(&*manager, &nested).await, attacher);
     // A reattaching command keeps the agent it runs under.
-    let id = nested.execution_id().unwrap().to_owned();
-    let recorded: Option<ExecutionId> = manager
-        .store
-        .read(move |db| {
-            let registration = shoal_agents::executions::registrations::get(db, &id)?;
-            Ok(registration.agent_execution)
-        })
-        .await
-        .unwrap();
+    let id = nested.execution_id().unwrap();
+    let state = manager.store.state();
+    let registration = shoal_agents::executions::registrations::get(&state, id);
+    let recorded: Option<ExecutionId> = registration.agent_execution;
     assert_eq!(recorded, Some(execution.clone()));
     // A command reattaching after a restart before its agent, and one it
     // runs then.

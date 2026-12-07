@@ -1,0 +1,18 @@
+[
+  {
+    "execution_id": "agent-0",
+    "failure": "rate_limited"
+  },
+  {
+    "execution_id": "agent-1",
+    "failure": "overloaded"
+  },
+  {
+    "execution_id": "agent-2",
+    "failure": "server_error"
+  },
+  {
+    "execution_id": "agent-3",
+    "failure": "other"
+  }
+]

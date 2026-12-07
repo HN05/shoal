@@ -72,10 +72,7 @@ impl Agents {
             log!("agent weights unavailable to the stop order: {error:#}");
             Default::default()
         });
-        let interactions = self.interactions().await.unwrap_or_else(|error| {
-            log!("interactions unavailable to the stop order: {error:#}");
-            Default::default()
-        });
+        let interactions = self.interactions();
         self.executions
             .with_agents(|agents| {
                 (agents.iter())
@@ -101,7 +98,7 @@ impl Agents {
     async fn unreachable_agent_spaces(&self) -> HashSet<SpaceId> {
         let recorded = (self.store)
             .read(|db| {
-                let stopped = crate::control::stops::all(db)?;
+                let stopped = crate::control::stops::all(db.state());
                 Ok((crate::executions::agent_executions(db)?.into_iter())
                     .filter(|execution| !stopped.contains_key(&execution.id))
                     .map(|execution| (execution.id, execution.space_id))

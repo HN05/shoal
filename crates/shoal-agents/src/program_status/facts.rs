@@ -55,7 +55,7 @@ pub fn read(
         name,
         thread,
         approval,
-        turn_failure: turn_retry::unretried::failure(db, execution)?,
+        turn_failure: turn_retry::unretried::failure(db.state(), execution),
         done,
         ready,
         // Its reason is the same whether readings are on or off.

@@ -1,0 +1,30 @@
+{
+  "$defs": {
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "number": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "seconds": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "number",
+    "space_id",
+    "seconds"
+  ],
+  "title": "StoredReply",
+  "type": "object"
+}

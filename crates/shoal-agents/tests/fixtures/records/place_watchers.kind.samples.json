@@ -1,0 +1,55 @@
+[
+  {
+    "env": {
+      "ZMX_SESSION": "demo"
+    },
+    "host": "zmx",
+    "instance": "16435:1795721037",
+    "kept_at": "abc123",
+    "place": "demo",
+    "server": "default",
+    "space_id": "space-0",
+    "watcher_birth": "1795721037",
+    "watcher_pid": 4242
+  },
+  {
+    "host": "tmux",
+    "place": "demo",
+    "server": "default",
+    "space_id": "space-0",
+    "watcher_birth": "1795721038",
+    "watcher_pid": 4243
+  },
+  {
+    "host": "herdr",
+    "place": "demo",
+    "server": "default",
+    "space_id": "space-0",
+    "watcher_birth": "1795721038",
+    "watcher_pid": 4244
+  },
+  {
+    "host": "rex",
+    "place": "demo",
+    "server": "default",
+    "space_id": "space-0",
+    "watcher_birth": "1795721038",
+    "watcher_pid": 4245
+  },
+  {
+    "host": "zellij",
+    "place": "demo",
+    "server": "default",
+    "space_id": "space-0",
+    "watcher_birth": "1795721038",
+    "watcher_pid": 4246
+  },
+  {
+    "host": "terminal",
+    "place": "demo",
+    "server": "default",
+    "space_id": "space-0",
+    "watcher_birth": "1795721038",
+    "watcher_pid": 4247
+  }
+]

@@ -156,7 +156,7 @@ impl Agents {
             let stop =
                 (order.stops().iter()).find(|stop| stop.agent() == Some(&candidate.execution));
             let alone = stop.is_some_and(|stop| order.with_agents_below(stop).len() == 1);
-            if alone && !self.engaged(&candidate.workspace_id).await? {
+            if alone && !self.engaged(&candidate.workspace_id) {
                 room.insert(candidate.execution.clone(), making_room(candidate));
             }
         }
@@ -214,7 +214,7 @@ impl Agents {
             if taken.contains(&candidate.execution) || candidate.light || settling || below {
                 continue;
             }
-            if !self.engaged(&candidate.workspace_id).await? {
+            if !self.engaged(&candidate.workspace_id) {
                 eligible.push(candidate);
             }
         }

@@ -8,21 +8,49 @@ use std::{
 };
 
 use anyhow::{Result, ensure};
-use rusqlite::params;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::space_names::SpaceSelector;
 
 use shoal_daemon_base::alerts::AlertKind;
 
 use crate::{Agents, daemon::Daemon, log, model::Repository};
-use shoal_store::records::Json;
+use shoal_store::Key;
+use shoal_store::kinds::{Index, Kind};
 
 shoal_store::stored_record! {
     /// The environment an agent of a repository ran in, whose locations the
-    /// daemon keeps trust entries in.
-    AgentEnvironment(BTreeMap<String, String>) in repository_agent_environments.environment;
+    /// daemon keeps trust entries in. It outlives the repository until its
+    /// removal has edited them.
+    pub(crate) EnvironmentKind(StoredEnvironment) kind repository_agent_environments {
+        const INDEXES: &'static [Index<StoredEnvironment>] = &[BY_REPOSITORY];
+
+        fn key(kept: &StoredEnvironment) -> Key {
+            let environment = serde_json::to_string(&kept.environment).expect("strings serialize");
+            Key::of(&[kept.repository_id.as_str(), &environment])
+        }
+    }
     schema = crate::SCHEMA;
-    samples = vec![[("CLAUDE_CONFIG_DIR".to_owned(), "/home/user/.claude-work".to_owned())].into()];
+    writer = EnvironmentWriter;
+    samples = vec![StoredEnvironment {
+        repository_id: "repo".into(),
+        environment: [("CLAUDE_CONFIG_DIR".to_owned(), "/home/user/.claude-work".to_owned())]
+            .into(),
+    }];
+}
+
+/// The environments kept for each repository.
+const BY_REPOSITORY: Index<StoredEnvironment> = Index {
+    name: "by_repository",
+    key: |kept| Some(Key::new(kept.repository_id.as_str())),
+};
+
+/// An environment kept for a repository.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredEnvironment {
+    repository_id: RepositoryId,
+    environment: BTreeMap<String, String>,
 }
 
 /// What happened to a repository's directories.
@@ -160,7 +188,7 @@ impl Agents {
     }
 
     /// [`Self::forget_agent_environments`] for the unregistered
-    /// `repository`, logging a failure, which only keeps rows no agent adds
+    /// `repository`, logging a failure, which only keeps records no agent adds
     /// to again.
     pub async fn forget_agent_environments_logged(&self, repository: &Repository) {
         if let Err(error) = self.forget_agent_environments(&repository.id).await {
@@ -215,16 +243,13 @@ impl Agents {
         repository_id: &RepositoryId,
         environment: &BTreeMap<String, String>,
     ) -> Result<()> {
-        let (repository_id, environment) = (
-            repository_id.to_owned(),
-            Json::<AgentEnvironment>::new(environment.clone()),
-        );
+        let kept = StoredEnvironment {
+            repository_id: repository_id.to_owned(),
+            environment: environment.clone(),
+        };
         self.store
             .write(move |tx| {
-                tx.execute(
-                    "INSERT OR IGNORE INTO repository_agent_environments(repository_id,environment) VALUES (?1,?2)",
-                    params![repository_id, environment],
-                )?;
+                tx.put(&EnvironmentWriter::new(), kept);
                 Ok(())
             })
             .await
@@ -236,17 +261,9 @@ impl Agents {
         &self,
         id: &RepositoryId,
     ) -> Result<Vec<BTreeMap<String, String>>> {
-        let id = id.to_owned();
-        self.store
-            .read(move |tx| {
-                let mut statement = tx.prepare(
-                    "SELECT environment FROM repository_agent_environments WHERE repository_id=?1 ORDER BY environment",
-                )?;
-                let rows = statement.query_map([id], |row| row.get::<_, Json<AgentEnvironment>>(0))?;
-                rows.map(|environment| Ok(environment?.into_inner()))
-                    .collect()
-            })
-            .await
+        let state = self.store.state();
+        let kept = state.find::<EnvironmentKind>(&BY_REPOSITORY, &Key::new(id.as_str()));
+        Ok(kept.map(|kept| kept.environment.clone()).collect())
     }
 
     /// Forget what [`Self::keep_agent_environment`] kept for the removed
@@ -259,10 +276,11 @@ impl Agents {
                     shoal_store::repository(&tx.state(), &id).is_none(),
                     "the repository is still registered"
                 );
-                tx.execute(
-                    "DELETE FROM repository_agent_environments WHERE repository_id=?1",
-                    [id],
-                )?;
+                let state = tx.state();
+                let kept = state.find::<EnvironmentKind>(&BY_REPOSITORY, &Key::new(id.as_str()));
+                for kept in kept {
+                    tx.remove(&EnvironmentWriter::new(), &EnvironmentKind::key(kept));
+                }
                 Ok(())
             })
             .await

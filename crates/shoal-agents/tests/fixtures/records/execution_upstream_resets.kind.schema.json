@@ -1,0 +1,26 @@
+{
+  "$defs": {
+    "ExecutionId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "execution_id": {
+      "$ref": "#/$defs/ExecutionId"
+    },
+    "resets_at": {
+      "$ref": "#/$defs/UnixTime"
+    }
+  },
+  "required": [
+    "execution_id",
+    "resets_at"
+  ],
+  "title": "StoredReset",
+  "type": "object"
+}

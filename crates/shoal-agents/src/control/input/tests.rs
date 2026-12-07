@@ -41,7 +41,7 @@ async fn agent(fixture: &Arc<Fixture>) -> (Workspace, Workspace, ExecutionId) {
 }
 
 async fn interacted_at(fixture: &Arc<Fixture>, workspace: &Workspace) -> Option<UnixTime> {
-    let interactions = fixture.agents.interactions().await.unwrap();
+    let interactions = fixture.agents.interactions();
     interactions.get(&workspace.id).copied()
 }
 

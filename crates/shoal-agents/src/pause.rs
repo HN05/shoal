@@ -1,11 +1,9 @@
 //! The user pausing this machine until they unpause it. `docs/design/hub.md`
 //! says what a pause stops and hands over.
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::{Key, State, Write};
 use std::time::Duration;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension as _, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted, records};
@@ -26,8 +24,7 @@ impl Agents {
     /// Hold admission while the store records a pause, as the daemon
     /// starts.
     pub async fn keep_pause(&self) -> Result<()> {
-        let since = self.store.read(|db| paused_at(db)).await?;
-        self.agent_queue.pause(since);
+        self.agent_queue.pause(paused_at(&self.store.state()));
         Ok(())
     }
 
@@ -91,36 +88,40 @@ pub struct PauseStop {
 }
 
 shoal_store::stored_record! {
-    /// Since when this machine is paused.
-    pub PauseRecord(StoredPause) in machine_pause.record;
+    /// Since when this machine is paused, of which it keeps one at most.
+    pub(crate) PauseKind(StoredPause) kind machine_pause {
+        fn key(_pause: &StoredPause) -> Key {
+            Key::new(THE_PAUSE)
+        }
+    }
     schema = crate::SCHEMA;
+    writer = PauseWriter;
     samples = vec![StoredPause { paused_at: UnixTime::from_seconds(1_795_721_037) }];
 }
 
-/// What the pause's row keeps.
+/// The key of the machine's one pause.
+const THE_PAUSE: &str = "machine";
+
+/// What the pause's record keeps.
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredPause {
+pub(crate) struct StoredPause {
     paused_at: UnixTime,
 }
 
 /// Since when the store records this machine paused.
-fn paused_at(tx: &Connection) -> Result<Option<UnixTime>> {
-    let since = tx.query_row("SELECT record FROM machine_pause", [], |row| {
-        row.get::<_, Json<PauseRecord>>(0)
-    });
-    Ok(since
-        .optional()?
-        .map(|record| record.into_inner().paused_at))
+fn paused_at(state: &State) -> Option<UnixTime> {
+    let pause = state.get::<PauseKind>(&Key::new(THE_PAUSE))?;
+    Some(pause.paused_at)
 }
 
 /// Record this machine paused from `now`, unless it already is; since when
 /// it is.
 fn record_pause(tx: &Write<'_>, now: UnixTime) -> Result<UnixTime> {
-    tx.execute(
-        "INSERT OR IGNORE INTO machine_pause(id,record) VALUES (1,?1)",
-        params![Json::<PauseRecord>::new(StoredPause { paused_at: now })],
-    )?;
-    Ok(paused_at(tx)?.unwrap_or(now))
+    if let Some(since) = paused_at(&tx.state()) {
+        return Ok(since);
+    }
+    tx.put(&PauseWriter::new(), StoredPause { paused_at: now });
+    Ok(now)
 }
 
 /// Forget this machine's pause, refused while its stop still claims this
@@ -138,8 +139,8 @@ fn clear_stopped_pause(tx: &Write<'_>) -> Result<Option<UnixTime>> {
 
 /// Forget this machine's pause; since when it was paused.
 fn clear_pause(tx: &Write<'_>) -> Result<Option<UnixTime>> {
-    let was = paused_at(tx)?;
-    tx.execute("DELETE FROM machine_pause", [])?;
+    let was = paused_at(&tx.state());
+    tx.remove(&PauseWriter::new(), &Key::new(THE_PAUSE));
     Ok(was)
 }
 

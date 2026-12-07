@@ -32,7 +32,7 @@ shoal_store::lifecycle! {
 /// in. Returns that phase.
 pub fn mark_reattached(tx: &Write<'_>, id: &ExecutionId) -> Result<ExecutionState> {
     use ExecutionState::Unknown;
-    let phase = decide::reattached(stop_requests::get(tx, id)?.is_some());
+    let phase = decide::reattached(stop_requests::get(&tx.state(), id).is_some());
     match ExecutionLifecycle::transition(tx, id, &[Unknown], phase)? {
         Transition::Moved => Ok(phase),
         Transition::Stale(Unknown) => bail!("execution {id} is unknown"),
@@ -56,7 +56,7 @@ pub fn record_stop(tx: &Write<'_>, id: &ExecutionId, request: &StopRequest) -> R
             {
                 bail!("execution {id} left running during its stop");
             }
-            stop_requests::put(tx, id, request)?;
+            stop_requests::put(tx, id, request);
             Ok(true)
         }
         Stop::AwaitEnd => Ok(true),

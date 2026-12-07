@@ -19,7 +19,7 @@ impl Agents {
     /// whose agent can still report on its own. Below it on another
     /// machine, a space whose items' activity reaches its agent counts too.
     pub async fn space_waits(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
-        if self.wake_timer_set(id).await? || self.waiting_turn_retry(id).await?.is_some() {
+        if self.wake_timer_set(id) || self.waiting_turn_retry(id).await?.is_some() {
             return Ok(true);
         }
         let elsewhere = daemon.elsewhere();

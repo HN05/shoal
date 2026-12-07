@@ -4,7 +4,6 @@
 use std::time::Duration;
 
 use anyhow::{Result, bail};
-use rusqlite::{Connection, OptionalExtension as _, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::{
@@ -12,8 +11,7 @@ use shoal_protocol::{
     keep_awake::KeepAwake,
     time::UnixTime,
 };
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::{Key, State, Write};
 use tokio::sync::{Mutex, watch};
 
 use crate::{Agents, log};
@@ -59,7 +57,7 @@ impl Agents {
     /// Follow the caffeine the store records, as the daemon starts.
     pub async fn keep_caffeine(&self) -> Result<()> {
         let mut next = self.caffeine.changes.lock().await;
-        let recorded = self.store.read(|db| recorded(db)).await?;
+        let recorded = recorded(&self.store.state());
         let standing = recorded.map(|caffeine| Standing {
             generation: take(&mut next),
             caffeine,
@@ -99,7 +97,12 @@ impl Agents {
             level,
             until,
         };
-        self.store.write(move |tx| record(tx, caffeine)).await?;
+        self.store
+            .write(move |tx| {
+                record(tx, caffeine);
+                Ok(())
+            })
+            .await?;
         let standing = Standing {
             generation: take(&mut next),
             caffeine,
@@ -144,7 +147,11 @@ impl Agents {
         if *self.caffeine.standing.borrow() != Some(spent) {
             return;
         }
-        if let Err(error) = self.store.write(clear).await {
+        let cleared = self.store.write(|tx| {
+            clear(tx);
+            Ok(())
+        });
+        if let Err(error) = cleared.await {
             log!("caffeine: could not end it: {error:#}");
             return;
         }
@@ -207,59 +214,81 @@ impl Following {
 }
 
 shoal_store::stored_record! {
-    /// When the machine's caffeine began and ends.
-    pub CaffeineRecord(StoredCaffeine) in machine_caffeine.record;
+    /// The machine's caffeine, of which it keeps one at most.
+    pub(crate) CaffeineKind(StoredCaffeine) kind machine_caffeine {
+        fn key(_caffeine: &StoredCaffeine) -> Key {
+            Key::new(THE_CAFFEINE)
+        }
+    }
     schema = crate::SCHEMA;
+    writer = CaffeineWriter;
     samples = vec![
-        StoredCaffeine { since: UnixTime::from_seconds(1_795_721_037), until: None },
         StoredCaffeine {
+            level: KeepAwake::On,
+            since: UnixTime::from_seconds(1_795_721_037),
+            until: None,
+        },
+        StoredCaffeine {
+            level: KeepAwake::Finish,
             since: UnixTime::from_seconds(1_795_721_037),
             until: Some(UnixTime::from_seconds(1_795_724_637)),
+        },
+        StoredCaffeine {
+            level: KeepAwake::Handover,
+            since: UnixTime::from_seconds(1_795_721_037),
+            until: None,
+        },
+        StoredCaffeine {
+            level: KeepAwake::Off,
+            since: UnixTime::from_seconds(1_795_721_037),
+            until: None,
         },
     ];
 }
 
-/// What the caffeine's row keeps beside its level.
-#[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredCaffeine {
+/// The key of the machine's one caffeine.
+const THE_CAFFEINE: &str = "machine";
+
+/// What the caffeine's record keeps: its level, when it began and when it
+/// ends.
+#[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredCaffeine {
+    level: KeepAwake,
     since: UnixTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     until: Option<UnixTime>,
 }
 
 /// The caffeine the store records.
-fn recorded(db: &Connection) -> Result<Option<Caffeine>> {
-    let query = "SELECT level, record FROM machine_caffeine";
-    let recorded = db.query_row(query, [], |row| {
-        let StoredCaffeine { since, until } = row.get::<_, Json<CaffeineRecord>>(1)?.into_inner();
-        Ok(Caffeine {
-            since,
-            level: row.get(0)?,
-            until,
-        })
-    });
-    Ok(recorded.optional()?)
+fn recorded(state: &State) -> Option<Caffeine> {
+    let StoredCaffeine {
+        level,
+        since,
+        until,
+    } = *state.get::<CaffeineKind>(&Key::new(THE_CAFFEINE))?;
+    Some(Caffeine {
+        since,
+        level,
+        until,
+    })
 }
 
-fn record(tx: &Write, caffeine: Caffeine) -> Result<()> {
+fn record(tx: &Write, caffeine: Caffeine) {
     let Caffeine {
         since,
         level,
         until,
     } = caffeine;
-    tx.execute(
-        "INSERT OR REPLACE INTO machine_caffeine(id,level,record) VALUES (1,?1,?2)",
-        params![
-            level,
-            Json::<CaffeineRecord>::new(StoredCaffeine { since, until })
-        ],
-    )?;
-    Ok(())
+    let stored = StoredCaffeine {
+        level,
+        since,
+        until,
+    };
+    tx.put(&CaffeineWriter::new(), stored);
 }
 
-fn clear(tx: &Write) -> Result<()> {
-    tx.execute("DELETE FROM machine_caffeine", [])?;
-    Ok(())
+fn clear(tx: &Write) {
+    tx.remove(&CaffeineWriter::new(), &Key::new(THE_CAFFEINE));
 }
 
 #[cfg(test)]

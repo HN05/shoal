@@ -1,0 +1,26 @@
+{
+  "$defs": {
+    "ExecutionId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "execution_id": {
+      "$ref": "#/$defs/ExecutionId"
+    }
+  },
+  "required": [
+    "execution_id",
+    "at"
+  ],
+  "title": "StoredRequest",
+  "type": "object"
+}

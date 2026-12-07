@@ -1,0 +1,141 @@
+{
+  "$defs": {
+    "HostName": {
+      "enum": [
+        "herdr",
+        "rex",
+        "zmx",
+        "tmux",
+        "zellij",
+        "terminal"
+      ],
+      "type": "string"
+    },
+    "Origin": {
+      "properties": {
+        "data": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host": {
+          "$ref": "#/$defs/HostName"
+        },
+        "instance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nested": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "owned": {
+          "type": "boolean"
+        },
+        "place": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StoredOrigin": {
+      "properties": {
+        "data": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host": {
+          "$ref": "#/$defs/HostName"
+        },
+        "instance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nested": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "owned": {
+          "type": "boolean"
+        },
+        "place": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "origin": {
+      "$ref": "#/$defs/StoredOrigin"
+    },
+    "origin_host": {
+      "$ref": "#/$defs/HostName"
+    },
+    "origin_place": {
+      "type": "string"
+    },
+    "server": {
+      "type": "string"
+    },
+    "space": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "origin_host",
+    "server",
+    "origin_place",
+    "space",
+    "origin"
+  ],
+  "title": "StoredOwned",
+  "type": "object"
+}

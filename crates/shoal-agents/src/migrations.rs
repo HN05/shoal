@@ -1,21 +1,61 @@
-//! The agents schema: the tables of `shoal-agents` that only it and the
-//! daemon use, with the migrations that bring an older database to this
-//! build's version. They live apart from the rest of the subsystem so
+//! The agents schema: the record kinds and tables of `shoal-agents` that
+//! only it and the daemon use, with the migrations that bring an older
+//! database to this build's version. They live apart from the rest of the subsystem so
 //! that two changes that each add a migration conflict here.
 use shoal_store::kinds::OnRemove::Cascade;
 use shoal_store::repositories::table_reference;
 use shoal_store::schema::{FieldEdit, Migration, Schema, Step, TableReference};
 
+use crate::caffeine::CaffeineKind;
+use crate::control::stops::StopKind;
+use crate::engagement::{EngagementKind, ReplyKind};
+use crate::executions::registrations::RegistrationKind;
+use crate::executions::stop_requests::StopRequestKind;
+use crate::idle_wakes::sleep::SleepKind;
+use crate::oom_kills::KillKind;
+use crate::pause::PauseKind;
+use crate::place_watchers::WatchKind;
+use crate::places::OwnedKind;
+use crate::queue::started::StartedKind;
+use crate::sessions::pending::CloseKind;
+use crate::subagents::{RequestKind, SubagentKind};
+use crate::trust::EnvironmentKind;
+use crate::turn_retry::ResetKind;
+use crate::turn_retry::unretried::UnretriedKind;
+use crate::wake_timers::TimerKind;
+
+mod records;
+
 /// The agents schema.
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 19,
+    version: 22,
     floor: 11,
     migrations: MIGRATIONS,
     rebuilds: &[19],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[],
+    kinds: &[
+        PauseKind::INFO,
+        CaffeineKind::INFO,
+        StartedKind::INFO,
+        CloseKind::INFO,
+        EnvironmentKind::INFO,
+        SleepKind::INFO,
+        TimerKind::INFO,
+        EngagementKind::INFO,
+        ReplyKind::INFO,
+        KillKind::INFO,
+        OwnedKind::INFO,
+        WatchKind::INFO,
+        RegistrationKind::INFO,
+        StopRequestKind::INFO,
+        StopKind::INFO,
+        SubagentKind::INFO,
+        RequestKind::INFO,
+        ResetKind::INFO,
+        UnretriedKind::INFO,
+    ],
     table_references: TABLE_REFERENCES,
 };
 
@@ -96,6 +136,21 @@ const MIGRATIONS: &[Migration] = &[
         19,
         include_str!("migrations/0019_repository_references.sql"),
         None,
+    ),
+    (
+        20,
+        include_str!("migrations/0020_machine_records.sql"),
+        Some(Step::Before(records::machine::move_into_records)),
+    ),
+    (
+        21,
+        include_str!("migrations/0021_space_records.sql"),
+        Some(Step::Before(records::spaces::move_into_records)),
+    ),
+    (
+        22,
+        include_str!("migrations/0022_execution_records.sql"),
+        Some(Step::Before(records::executions::move_into_records)),
     ),
 ];
 

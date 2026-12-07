@@ -11,11 +11,8 @@ async fn workspace(fixture: &Fixture, name: &str) -> SpaceSelector {
 
 /// When the timer of the space `selector` names fires.
 async fn wake_at(fixture: &Fixture, selector: &SpaceSelector) -> Option<UnixTime> {
-    let id = selector.given_id().unwrap().clone();
-    (fixture.agents.store)
-        .read(move |db| due_at(db, &id))
-        .await
-        .unwrap()
+    let id = selector.given_id().unwrap();
+    due_at(&fixture.agents.store.state(), id)
 }
 
 /// A timer `minutes` from now with `message`.
@@ -113,10 +110,10 @@ async fn a_failed_firing_holds_back_only_the_timer_that_failed() {
     let later = now + MINUTE;
     for selector in [&failed, &replaced] {
         let id = selector.given_id().unwrap().clone();
-        (fixture
-            .agents
-            .store
-            .write(move |tx| postpone(tx, &id, now, later)))
+        (fixture.agents.store.write(move |tx| {
+            postpone(tx, &id, now, later);
+            Ok(())
+        }))
         .await
         .unwrap();
     }
@@ -151,7 +148,7 @@ async fn setting_a_timer_wakes_the_timers_and_firing_it_the_messages() {
     let records = fixture.agents.records.clone();
     let follow_ups = (fixture.agents.store)
         .write(move |tx| {
-            let set = set(tx, &id, &timer(20, None))?;
+            let set = set(tx, &id, &timer(20, None));
             let early = fire(tx, &*records, &id, UnixTime::now())?;
             let due = fire(tx, &*records, &id, UnixTime::now() + MINUTE * 20)?;
             Ok((set, early, due))

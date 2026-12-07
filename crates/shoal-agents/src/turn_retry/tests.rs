@@ -326,13 +326,7 @@ async fn a_failed_turn_with_retry_off_is_told_once_until_a_turn_goes_through() {
     fail(&fixture, &workspace, execution.as_str(), TurnFailure::Other).await;
     assert_eq!(turn_failures(&fixture).await, Vec::<String>::new());
     // The space's status names the latest failure of the run.
-    let id = execution.clone();
-    let failure = fixture
-        .agents
-        .store
-        .write(move |db| super::unretried::failure(db, &id))
-        .await
-        .unwrap();
+    let failure = super::unretried::failure(&fixture.agents.store.state(), &execution);
     assert_eq!(failure, Some(TurnFailure::Other));
 
     // Once a turn ends normally, the next failed one is told again.
@@ -610,11 +604,7 @@ async fn rerun(fixture: &Fixture, workspace: &Workspace) -> (ExecutionId, Receiv
 
 /// The reset `execution`'s proxy reported, as the daemon keeps it.
 async fn stored_reset(fixture: &Fixture, execution: &ExecutionId) -> Option<UnixTime> {
-    let execution = execution.to_owned();
-    (fixture.agents.store)
-        .write(move |db| upstream_reset(db, &execution))
-        .await
-        .unwrap()
+    upstream_reset(&fixture.agents.store.state(), execution)
 }
 
 /// Report that the proxy of `execution` in `workspace` found its upstream

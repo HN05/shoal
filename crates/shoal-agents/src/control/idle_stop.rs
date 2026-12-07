@@ -98,7 +98,7 @@ impl Agents {
         turns: &HashMap<ExecutionId, Turn>,
     ) -> Result<Vec<Candidate>> {
         let light = self.light(daemon).await?;
-        let interactions = self.interactions().await?;
+        let interactions = self.interactions();
         Ok(self
             .executions
             .with_agents(|agents| {

@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "ExecutionId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "agent_id": {
+      "type": "string"
+    },
+    "execution_id": {
+      "$ref": "#/$defs/ExecutionId"
+    },
+    "started_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "starts": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "stops": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "execution_id",
+    "agent_id",
+    "started_at",
+    "starts",
+    "stops"
+  ],
+  "title": "StoredSubagent",
+  "type": "object"
+}

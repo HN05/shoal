@@ -4,8 +4,9 @@
 //! one, or tells of a turn Shoal does not retry.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::kinds::Reference;
 use shoal_store::{
-    Write,
+    Key, State, Write,
     spaces::{self, Work},
 };
 use std::{
@@ -16,13 +17,13 @@ use std::{
 use anyhow::Result;
 use shoal_daemon_base::signals::Wake;
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 pub use shoal_protocol::executions::{FailedTurn, TurnRetry};
-use shoal_store::records::Json;
 
 use self::unretried::Unretried;
+use crate::kind_references::{self, OfExecution};
 use crate::{
     Agents,
     daemon::{Daemon, Records},
@@ -44,15 +45,32 @@ use self::store::StoredRetry;
 
 shoal_store::stored_record! {
     /// When the upstream of an execution's proxy accepts requests again.
-    pub ResetRecord(StoredReset) in execution_upstream_resets.record;
+    pub(crate) ResetKind(StoredReset) kind execution_upstream_resets {
+        const REFERENCES: &'static [Reference<StoredReset>] = &[kind_references::execution()];
+
+        fn key(reset: &StoredReset) -> Key {
+            Key::new(reset.execution_id.as_str())
+        }
+    }
     schema = crate::SCHEMA;
-    samples = vec![StoredReset { resets_at: UnixTime::from_seconds(1_795_721_037) }];
+    writer = ResetWriter;
+    samples = vec![StoredReset {
+        execution_id: "agent".into(),
+        resets_at: UnixTime::from_seconds(1_795_721_037),
+    }];
 }
 
-/// What the row of an upstream reset keeps.
+/// An upstream reset's record.
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredReset {
+pub(crate) struct StoredReset {
+    execution_id: ExecutionId,
     resets_at: UnixTime,
+}
+
+impl OfExecution for StoredReset {
+    fn execution_id(&self) -> &ExecutionId {
+        &self.execution_id
+    }
 }
 
 /// The wait before the first attempt, doubling for each later one.
@@ -129,7 +147,7 @@ fn record_failure(
         failed.failure,
         attempt.now,
     );
-    let reset = known_reset(tx, execution, failed, attempt.now)?;
+    let reset = known_reset(&tx.state(), execution, failed, attempt.now);
     let previous = previous_attempt(tx, space_id)?;
     let retry = next_retry(previous, execution, failed.failure, attempt, waited, reset);
     store::put(tx, space_id, execution, retry)?;
@@ -169,15 +187,15 @@ struct Attempt {
 /// its proxy last reported and, for a rate limit, what the turn's error
 /// states, unless that is more than [`MAX_STATED_RESET`] away.
 fn known_reset(
-    db: &Connection,
+    state: &State,
     execution: &ExecutionId,
     failed: FailedTurn,
     now: UnixTime,
-) -> Result<Option<UnixTime>> {
+) -> Option<UnixTime> {
     let stated = (failed.resets_at).filter(|reset| {
         failed.failure == TurnFailure::RateLimited && *reset <= now + MAX_STATED_RESET
     });
-    Ok(upstream_reset(db, execution)?.max(stated))
+    upstream_reset(state, execution).max(stated)
 }
 
 /// Keep `reset`, when the upstream of `execution`'s proxy refuses requests
@@ -190,17 +208,15 @@ fn record_reset(
     reset: Option<UnixTime>,
 ) -> Result<FollowUps> {
     let Some(reset) = reset else {
-        forget_upstream_reset(tx, execution)?;
+        tx.remove(&ResetWriter::new(), &Key::new(execution.as_str()));
         return Ok(FollowUps::default());
     };
-    tx.execute(
-        "INSERT INTO execution_upstream_resets(execution_id,record) VALUES (?1,?2)
-         ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
-        params![
-            execution,
-            Json::<ResetRecord>::new(StoredReset { resets_at: reset })
-        ],
-    )?;
+    let execution_id = execution.clone();
+    let reset_record = StoredReset {
+        execution_id,
+        resets_at: reset,
+    };
+    tx.put(&ResetWriter::new(), reset_record);
     let pending = store::pending(tx, Some(execution))?;
     for recorded in &pending {
         store::set(tx, &recorded.space, recorded.retry.clone().held_past(reset))?;
@@ -210,24 +226,9 @@ fn record_reset(
 
 /// When the upstream of `execution`'s proxy last said it refuses requests
 /// until.
-pub fn upstream_reset(db: &Connection, execution: &ExecutionId) -> Result<Option<UnixTime>> {
-    let record = db
-        .query_row(
-            "SELECT record FROM execution_upstream_resets WHERE execution_id=?1",
-            [execution],
-            |row| row.get::<_, Json<ResetRecord>>(0),
-        )
-        .optional()?;
-    Ok(record.map(|record| record.into_inner().resets_at))
-}
-
-/// Forget the reset `execution`'s proxy reported.
-fn forget_upstream_reset(db: &Write<'_>, execution: &ExecutionId) -> Result<()> {
-    db.execute(
-        "DELETE FROM execution_upstream_resets WHERE execution_id=?1",
-        [execution],
-    )?;
-    Ok(())
+pub fn upstream_reset(state: &State, execution: &ExecutionId) -> Option<UnixTime> {
+    let reset = state.get::<ResetKind>(&Key::new(execution.as_str()))?;
+    Some(reset.resets_at)
 }
 
 /// The persisted attempt whose execution and policy determine its successor.

@@ -6,6 +6,7 @@ use super::*;
 fn a_started_launch_is_kept_until_its_time_has_passed() {
     let started_at = UnixTime::from_seconds(1_000);
     let start = StoredStart {
+        entry_id: "entry".into(),
         workspace: "work".into(),
         started_at,
     };

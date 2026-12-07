@@ -82,7 +82,7 @@ async fn started_by(daemon: &TestDaemon, launched: &Launched) -> (Option<LaunchS
     let space = &launched.space.id;
     let entry = launched.entry.as_ref().expect("the agent's queue entry");
     let source = manager.agents.consume_queue_entry(&entry.id, space).await;
-    let engaged = manager.agents.interactions().await.unwrap();
+    let engaged = manager.agents.interactions();
     (source, engaged.contains_key(space))
 }
 

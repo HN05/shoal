@@ -1,0 +1,161 @@
+{
+  "$defs": {
+    "HostName": {
+      "enum": [
+        "herdr",
+        "rex",
+        "zmx",
+        "tmux",
+        "zellij",
+        "terminal"
+      ],
+      "type": "string"
+    },
+    "Origin": {
+      "properties": {
+        "data": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host": {
+          "$ref": "#/$defs/HostName"
+        },
+        "instance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nested": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "owned": {
+          "type": "boolean"
+        },
+        "place": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StoredOrigin": {
+      "properties": {
+        "data": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host": {
+          "$ref": "#/$defs/HostName"
+        },
+        "instance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nested": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "owned": {
+          "type": "boolean"
+        },
+        "place": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
+    "StoredOwner": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "space": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "space"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "demo": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "demo"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "origin": {
+      "$ref": "#/$defs/StoredOrigin"
+    },
+    "owner": {
+      "$ref": "#/$defs/StoredOwner"
+    }
+  },
+  "required": [
+    "id",
+    "owner",
+    "origin"
+  ],
+  "title": "StoredClose",
+  "type": "object"
+}

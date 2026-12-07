@@ -1,0 +1,31 @@
+{
+  "$defs": {
+    "ExecutionId": {
+      "type": "string"
+    },
+    "TurnFailure": {
+      "enum": [
+        "rate_limited",
+        "overloaded",
+        "server_error",
+        "other"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "execution_id": {
+      "$ref": "#/$defs/ExecutionId"
+    },
+    "failure": {
+      "$ref": "#/$defs/TurnFailure"
+    }
+  },
+  "required": [
+    "execution_id",
+    "failure"
+  ],
+  "title": "StoredUnretried",
+  "type": "object"
+}

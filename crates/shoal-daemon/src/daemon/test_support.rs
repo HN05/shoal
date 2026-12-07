@@ -202,7 +202,8 @@ pub(crate) async fn stopping_with_daemon(manager: &Manager, id: &str, space: &Sp
                 stops_with_daemon: true,
                 ..Registration::default()
             };
-            registrations::record(tx, &id.as_str().into(), registration)
+            registrations::record(tx, &id.as_str().into(), registration);
+            Ok(())
         })
         .await
         .unwrap();

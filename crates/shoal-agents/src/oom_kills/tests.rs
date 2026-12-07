@@ -18,21 +18,21 @@ fn a_finished_turn_forgets_the_kills() {
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     let id = SpaceId::from("space");
     let at = UnixTime::from_seconds(1_000_000);
-    assert!(record(db, &id, &"first".into(), at).unwrap());
+    assert!(record(db, &id, &"first".into(), at));
     // A kill counts once, whether reported or named by its record.
-    assert!(!record(db, &id, &"first".into(), at).unwrap());
-    assert!(record(db, &id, &"second".into(), at).unwrap());
+    assert!(!record(db, &id, &"first".into(), at));
+    assert!(record(db, &id, &"second".into(), at));
     let counted = Some(OomKills {
         kills: 2,
         killed_at: at,
     });
-    assert_eq!(get(db, &id).unwrap(), counted);
+    assert_eq!(get(&db.state(), &id), counted);
     // A failed turn and a report that ends none keep them.
-    follow_state(db, &id, Some(AgentState::Working), AgentState::Idle, true).unwrap();
-    follow_state(db, &id, Some(AgentState::Idle), AgentState::Idle, false).unwrap();
-    assert_eq!(get(db, &id).unwrap(), counted);
-    follow_state(db, &id, Some(AgentState::Working), AgentState::Idle, false).unwrap();
-    assert_eq!(get(db, &id).unwrap(), None);
+    follow_state(db, &id, Some(AgentState::Working), AgentState::Idle, true);
+    follow_state(db, &id, Some(AgentState::Idle), AgentState::Idle, false);
+    assert_eq!(get(&db.state(), &id), counted);
+    follow_state(db, &id, Some(AgentState::Working), AgentState::Idle, false);
+    assert_eq!(get(&db.state(), &id), None);
 }
 
 /// An agent the OOM killer ended counts its kills, and waits out its
@@ -64,8 +64,11 @@ fn an_asleep_agent_carries_its_kills_and_backoff() {
     );
 }
 
-fn kill_of(execution: &str) -> StoredKill {
-    StoredKill {
+/// Two kills, the last of which ended `execution`.
+fn two_kills_ending(execution: &str) -> StoredKills {
+    StoredKills {
+        space_id: "space".into(),
+        kills: 2,
         killed_at: UnixTime::from_seconds(1),
         execution: execution.into(),
     }
@@ -76,6 +79,6 @@ fn kill_of(execution: &str) -> StoredKill {
 fn a_kill_counts_once_for_the_execution_it_ended() {
     let agent: ExecutionId = "agent".into();
     assert_eq!(counted(None, &agent), Some(1));
-    assert_eq!(counted(Some((2, kill_of("agent"))), &agent), None);
-    assert_eq!(counted(Some((2, kill_of("earlier"))), &agent), Some(3));
+    assert_eq!(counted(Some(&two_kills_ending("agent")), &agent), None);
+    assert_eq!(counted(Some(&two_kills_ending("earlier")), &agent), Some(3));
 }

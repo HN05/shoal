@@ -655,7 +655,7 @@ pub fn registered(tx: &Write<'_>, entry: &QueueEntryId, to: &ExecutionId) -> Res
     let followed = change_of_execution(tx, &renewal.execution, &Event::Followed(to))?;
     let mut restarted_from = renewal.earlier;
     restarted_from.push(renewal.execution);
-    crate::executions::registrations::record_restarted_from(tx, to, restarted_from)?;
+    crate::executions::registrations::record_restarted_from(tx, to, restarted_from);
     Ok(registered.and(followed))
 }
 

@@ -2,15 +2,15 @@
 //! its agent ends a turn normally, so a run of failed turns adds one
 //! notification rather than one each.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension as _};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::Reference;
+use shoal_store::{Key, State, Write};
 
 use super::cancel;
+use crate::kind_references::{self, OfExecution};
 use crate::{
     Agents,
     daemon::Daemon,
@@ -20,22 +20,38 @@ use crate::{
 
 shoal_store::stored_record! {
     /// The failure that ended an execution's turn Shoal did not retry.
-    pub UnretriedRecord(StoredUnretried) in execution_unretried_turns.record;
+    pub(crate) UnretriedKind(StoredUnretried) kind execution_unretried_turns {
+        const REFERENCES: &'static [Reference<StoredUnretried>] = &[kind_references::execution()];
+
+        fn key(unretried: &StoredUnretried) -> Key {
+            Key::new(unretried.execution_id.as_str())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = UnretriedWriter;
     samples = [
         TurnFailure::RateLimited,
         TurnFailure::Overloaded,
         TurnFailure::ServerError,
         TurnFailure::Other,
     ]
-    .map(|failure| StoredUnretried { failure })
-    .into();
+    .into_iter()
+    .enumerate()
+    .map(|(at, failure)| StoredUnretried { execution_id: format!("agent-{at}").into(), failure })
+    .collect();
 }
 
-/// What the row of an unretried turn keeps.
+/// An unretried turn's record.
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredUnretried {
+pub(crate) struct StoredUnretried {
+    execution_id: ExecutionId,
     failure: TurnFailure,
+}
+
+impl OfExecution for StoredUnretried {
+    fn execution_id(&self) -> &ExecutionId {
+        &self.execution_id
+    }
 }
 
 /// Why Shoal does not retry a failed turn.
@@ -83,49 +99,39 @@ fn record(
     failure: TurnFailure,
 ) -> Result<bool> {
     cancel(tx, space_id)?;
-    let noted = self::failure(tx, execution)?.is_some();
-    tx.execute(
-        "INSERT INTO execution_unretried_turns(execution_id,record) VALUES (?1,?2)
-         ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
-        rusqlite::params![
-            execution,
-            Json::<UnretriedRecord>::new(StoredUnretried { failure })
-        ],
-    )?;
+    let noted = self::failure(&tx.state(), execution).is_some();
+    let execution_id = execution.clone();
+    tx.put(
+        &UnretriedWriter::new(),
+        StoredUnretried {
+            execution_id,
+            failure,
+        },
+    );
     Ok(!noted)
 }
 
 /// The failure that ended the unretried turn of `execution`, until its agent
 /// ends a turn normally.
-pub fn failure(db: &Connection, execution: &ExecutionId) -> Result<Option<TurnFailure>> {
-    let record = db
-        .query_row(
-            "SELECT record FROM execution_unretried_turns WHERE execution_id=?1",
-            [execution],
-            |row| row.get::<_, Json<UnretriedRecord>>(0),
-        )
-        .optional()?;
-    Ok(record.map(|record| record.into_inner().failure))
+pub fn failure(state: &State, execution: &ExecutionId) -> Option<TurnFailure> {
+    let unretried = state.get::<UnretriedKind>(&Key::new(execution.as_str()))?;
+    Some(unretried.failure)
 }
 
 /// Follow a report of `state` after `previous` from `execution`, for a turn
 /// no failure ended: the agent going idle from a turn ended one that went
 /// through, so the next failed turn is told again.
 pub fn follow_state(
-    db: &Write<'_>,
+    tx: &Write<'_>,
     execution: Option<&ExecutionId>,
     previous: Option<AgentState>,
     state: AgentState,
-) -> Result<()> {
+) {
     let went_through =
         state == AgentState::Idle && previous.is_some_and(|previous| previous != state);
     if let (true, Some(execution)) = (went_through, execution) {
-        db.execute(
-            "DELETE FROM execution_unretried_turns WHERE execution_id=?1",
-            [execution],
-        )?;
+        tx.remove(&UnretriedWriter::new(), &Key::new(execution.as_str()));
     }
-    Ok(())
 }
 
 impl Agents {

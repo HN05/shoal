@@ -3,8 +3,8 @@
 //! wrapper's restore reads it from the agent's recorded stop.
 use anyhow::Result;
 use rusqlite::Connection;
-use shoal_store::Write;
 use shoal_store::among::Among;
+use shoal_store::{Read, Write};
 use std::collections::{HashMap, HashSet};
 
 use super::store::QueuedRestore;
@@ -19,18 +19,18 @@ use shoal_protocol::agent_ends::EndCause;
 
 /// Why the agent of the space `id` is asleep, while a restore Shoal queued on
 /// its own waits for it, with recovery's healthy `readings` on or off.
-pub fn current(db: &Connection, id: &SpaceId, readings: bool) -> Result<Option<Asleep>> {
+pub fn current(db: &Read<'_>, id: &SpaceId, readings: bool) -> Result<Option<Asleep>> {
     Ok(among(db, &Among::new([id]), readings)?.remove(id))
 }
 
 /// What [`current`] says of each space `among` covers whose agent is asleep.
-pub fn among(db: &Connection, among: &Among, readings: bool) -> Result<HashMap<SpaceId, Asleep>> {
+pub fn among(db: &Read<'_>, among: &Among, readings: bool) -> Result<HashMap<SpaceId, Asleep>> {
     let restores = automatic_restores(db, among)?;
     let executions: Vec<ExecutionId> = (restores.iter())
         .map(|queued| queued.execution.clone())
         .collect();
-    let mut stops = crate::control::stops::of_executions(db, &executions)?;
-    let kills = crate::oom_kills::among(db, among)?;
+    let mut stops = crate::control::stops::of_executions(db.state(), &executions);
+    let kills = crate::oom_kills::among(db.state(), among);
     let now = crate::time::UnixTime::now();
     Ok((restores.into_iter())
         .map(|queued| {

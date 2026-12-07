@@ -166,9 +166,9 @@ async fn a_session_start_forgets_the_requests_its_proxy_passed_before() {
 
 fn subagent(started_at: i64, starts: u32, stops: u32) -> StoredSubagent {
     StoredSubagent {
-        started_at: UnixTime::from_seconds(started_at),
         starts,
         stops,
+        ..StoredSubagent::unseen(&"agent".into(), "sub", UnixTime::from_seconds(started_at))
     }
 }
 
@@ -178,9 +178,13 @@ fn subagent(started_at: i64, starts: u32, stops: u32) -> StoredSubagent {
 fn starts_and_stops_count_whichever_arrives_first() {
     let at = |seconds| UnixTime::from_seconds(seconds);
     let (start, stop) = (started("sub"), stopped("sub"));
-    let first_stop = counted(None, &stop, at(10));
+    let first_stop = counted(
+        StoredSubagent::unseen(&"agent".into(), "sub", at(10)),
+        &stop,
+        at(10),
+    );
     assert_eq!((first_stop.starts, first_stop.stops), (0, 1));
-    let then_started = counted(Some(first_stop), &start, at(20));
+    let then_started = counted(first_stop, &start, at(20));
     assert_eq!(
         (
             then_started.started_at,
@@ -189,7 +193,7 @@ fn starts_and_stops_count_whichever_arrives_first() {
         ),
         (at(20), 1, 1)
     );
-    let late_report = counted(Some(subagent(30, 1, 0)), &start, at(25));
+    let late_report = counted(subagent(30, 1, 0), &start, at(25));
     assert_eq!((late_report.started_at, late_report.starts), (at(30), 2));
 }
 

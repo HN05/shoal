@@ -180,19 +180,10 @@ impl Agents {
     }
 
     async fn retry_session_closes(&self, daemon: &dyn Daemon, id: Option<String>) {
-        let pending = self
-            .store
-            .read(move |db| pending::list(db, id.as_deref()))
-            .await;
-        match pending {
-            Ok(pending) => {
-                for close in pending {
-                    if let Err(error) = self.close_pending_session(close).await {
-                        self.session_cleanup_failed(daemon, None, &error).await;
-                    }
-                }
+        for close in pending::list(&self.store.state(), id.as_deref()) {
+            if let Err(error) = self.close_pending_session(close).await {
+                self.session_cleanup_failed(daemon, None, &error).await;
             }
-            Err(error) => self.session_cleanup_failed(daemon, None, &error).await,
         }
     }
 
@@ -214,7 +205,10 @@ impl Agents {
             .await?;
         }
         self.store
-            .write(move |db| pending::forget(db, &close.id))
+            .write(move |tx| {
+                pending::forget(tx, &close.id);
+                Ok(())
+            })
             .await
     }
 

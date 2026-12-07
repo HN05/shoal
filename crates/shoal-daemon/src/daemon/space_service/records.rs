@@ -165,8 +165,8 @@ impl TurnRecords for SpaceRecords {
     fn agent_record(&self, db: &Read<'_>, id: &SpaceId) -> Result<AgentRecord> {
         Ok(AgentRecord {
             state: turn_state::current(db, id)?,
-            sleep: idle_wakes::sleep::current(db, id)?,
-            wake_at: wake_timers::due_at(db, id)?,
+            sleep: idle_wakes::sleep::current(db.state(), id),
+            wake_at: wake_timers::due_at(db.state(), id),
             asleep: crate::daemon::agent_queue::asleep::current(db, id, self.readings())?,
             restart: restarts::record::current(db, id)?,
             restarting: restarts::record::restarting(db, id)?,
@@ -196,7 +196,8 @@ impl TurnRecords for SpaceRecords {
 impl WakeRecords for SpaceRecords {
     fn cancel_wake(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         turn_retry::cancel(tx, id)?;
-        wake_timers::cancel(tx, id)
+        wake_timers::cancel(tx, id);
+        Ok(())
     }
 
     fn turn_retry(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<TurnRetry>> {

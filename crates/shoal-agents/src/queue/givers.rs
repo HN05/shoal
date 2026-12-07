@@ -87,7 +87,7 @@ impl Agents {
             settling: candidate.turn.since + FLOOR > now,
             below: order.with_agents_below(stop).len() > 1,
             beside: self.agents_running_in(space).await > 1,
-            engaged: self.engaged(space).await?,
+            engaged: self.engaged(space),
             holds_slot: !daemon.spaces().space_by_id(space).await?.done(),
             warming: (self.agent_age(&candidate.execution).await)
                 .is_some_and(|age| age < crate::capacity::WARM_UP),

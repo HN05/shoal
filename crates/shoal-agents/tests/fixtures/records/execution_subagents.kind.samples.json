@@ -1,0 +1,9 @@
+[
+  {
+    "agent_id": "subagent-1",
+    "execution_id": "agent",
+    "started_at": 1795721037,
+    "starts": 2,
+    "stops": 1
+  }
+]

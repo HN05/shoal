@@ -23,7 +23,8 @@ async fn end_turn(fixture: &Fixture, id: &SpaceId, seconds: i64) {
         .store
         .write(move |tx| {
             let working = Some(AgentState::Working);
-            follow_state(tx, &id, working, AgentState::Idle, at(seconds))
+            follow_state(tx, &id, working, AgentState::Idle, at(seconds));
+            Ok(())
         })
         .await
         .unwrap();
@@ -38,29 +39,16 @@ async fn interact_at(fixture: &Fixture, id: &SpaceId, seconds: i64) {
 }
 
 async fn engagement(fixture: &Fixture, id: &SpaceId) -> Engagement {
-    let id = id.to_owned();
-    fixture
-        .agents
-        .store
-        .read(move |db| get(db, &id))
-        .await
-        .unwrap()
+    get(&fixture.agents.store.state(), id)
 }
 
+/// The reply times the store keeps, in the order they were recorded.
 async fn replies(fixture: &Fixture) -> Vec<u64> {
-    fixture
-        .agents
-        .store
-        .read(|db| {
-            Ok(db
-                .prepare("SELECT record FROM reply_times ORDER BY id")?
-                .query_map([], |row| {
-                    Ok(row.get::<_, Json<ReplyRecord>>(0)?.into_inner().seconds)
-                })?
-                .collect::<rusqlite::Result<_>>()?)
-        })
-        .await
-        .unwrap()
+    let state = fixture.agents.store.state();
+    state
+        .all::<ReplyKind>()
+        .map(|reply| reply.seconds)
+        .collect()
 }
 
 #[tokio::test]
@@ -195,24 +183,21 @@ async fn a_space_without_reply_times_takes_the_users_capped_average() {
         .store
         .write(|tx| {
             for seconds in [30, 90] {
-                tx.execute(
-                    "INSERT INTO reply_times(space_id,record) VALUES ('other',?1)",
-                    [Json::<ReplyRecord>::new(StoredReply { seconds })],
-                )?;
+                record_reply(tx, &"other".into(), Duration::from_secs(seconds));
             }
             Ok(())
         })
         .await
         .unwrap();
-    let reply = async |space: &SpaceId, cap: u64| {
-        let (space, cap) = (space.to_owned(), Duration::from_secs(cap));
-        (fixture.agents.store)
-            .read(move |db| reply_time(db, &space, cap))
-            .await
-            .unwrap()
+    let reply = |space: &SpaceId, cap: u64| {
+        reply_time(
+            &fixture.agents.store.state(),
+            space,
+            Duration::from_secs(cap),
+        )
     };
-    assert_eq!(reply(&id, 600).await, Some(Duration::from_secs(60)));
-    assert_eq!(reply(&id, 40).await, Some(Duration::from_secs(35)));
+    assert_eq!(reply(&id, 600), Some(Duration::from_secs(60)));
+    assert_eq!(reply(&id, 40), Some(Duration::from_secs(35)));
 }
 
 #[tokio::test]

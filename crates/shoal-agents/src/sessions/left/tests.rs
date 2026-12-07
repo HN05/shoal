@@ -70,8 +70,9 @@ async fn a_restore_that_runs_elsewhere_closes_the_blocks_its_records_left() {
         .owned_places(Some(workspace.id.clone()))
         .await
         .unwrap();
-    let owned: Vec<_> = (owned.into_iter())
+    let mut owned: Vec<_> = (owned.into_iter())
         .map(|(_, place)| place.id().to_owned())
         .collect();
-    assert_eq!(owned, ["busy", "waiting", "resumed"]);
+    owned.sort();
+    assert_eq!(owned, ["busy", "resumed", "waiting"]);
 }

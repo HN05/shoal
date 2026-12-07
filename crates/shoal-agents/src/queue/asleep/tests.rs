@@ -1,5 +1,6 @@
 use rusqlite::Connection;
 use shoal_store::test_support::queries::statements_run;
+use shoal_store::test_support::read_with;
 use shoal_store::test_support::seeds;
 
 use super::*;
@@ -33,10 +34,12 @@ fn reading_more_asleep_agents_runs_no_more_statements() {
         asleep(&db, space);
     }
     let (one, alone) = statements_run(&mut db, |db| {
-        among(db, &Among::new(&spaces[..1]), false).unwrap()
+        let read = read_with(db, crate::migrations::TESTED).unwrap();
+        among(&read, &Among::new(&spaces[..1]), false).unwrap()
     });
     let (all, together) = statements_run(&mut db, |db| {
-        among(db, &Among::new(&spaces), false).unwrap()
+        let read = read_with(db, crate::migrations::TESTED).unwrap();
+        among(&read, &Among::new(&spaces), false).unwrap()
     });
     assert_eq!((one.len(), all.len()), (1, 3));
     assert_eq!(together, alone);

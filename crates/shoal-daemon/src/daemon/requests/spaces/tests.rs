@@ -42,7 +42,7 @@ async fn follow_engages(again: bool) -> bool {
         .await
         .map(drop)
         .unwrap();
-    let interactions = manager.agents.interactions().await.unwrap();
+    let interactions = manager.agents.interactions();
     interactions.contains_key(&workspace.id)
 }
 

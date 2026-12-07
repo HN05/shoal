@@ -127,7 +127,9 @@ impl Agents {
 /// generation `turn`, neither sleeping nor in a space whose work is done.
 fn still_idle(db: &Write<'_>, id: &SpaceId, turn: i64) -> Result<bool> {
     let idle = turn_state::idle_in(db, id, turn)?;
-    Ok(idle && sleep::current(db, id)?.is_none() && spaces::work(db, id)? == Work::Unfinished)
+    Ok(idle
+        && sleep::current(&db.state(), id).is_none()
+        && spaces::work(db, id)? == Work::Unfinished)
 }
 
 /// What a wake tells an agent idle for `minutes`.

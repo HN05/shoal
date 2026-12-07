@@ -147,11 +147,7 @@ async fn a_sleep_lasts_through_its_turn_and_a_wait_for_the_user() {
     report(&fixture, &workspace.id, AgentState::Waiting).await;
     report(&fixture, &workspace.id, AgentState::Working).await;
     report(&fixture, &workspace.id, AgentState::Idle).await;
-    let id = workspace.id.clone();
-    let recorded = (fixture.agents.store)
-        .read(move |db| sleep::current(db, &id))
-        .await
-        .unwrap();
+    let recorded = sleep::current(&fixture.agents.store.state(), &workspace.id);
     assert_eq!(recorded, Some(Sleep::Turn));
 }
 

@@ -1,0 +1,25 @@
+{
+  "$defs": {
+    "RepositoryId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "environment": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
+    }
+  },
+  "required": [
+    "repository_id",
+    "environment"
+  ],
+  "title": "StoredEnvironment",
+  "type": "object"
+}

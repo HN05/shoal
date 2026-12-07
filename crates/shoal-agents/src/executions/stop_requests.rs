@@ -1,26 +1,35 @@
 //! The stop the daemon asked of an execution, recorded with its stopping
 //! phase so that a daemon restart reads it, and kept until the execution's
 //! record goes.
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::stops::{HandoverHold, Save, StopRequest};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::agent_ends::EndCause;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::Reference;
+use shoal_store::{Key, State, Write};
+
+use crate::kind_references::{self, OfExecution};
 
 shoal_store::stored_record! {
     /// Why the daemon asked an execution to stop, and what the stop saves.
-    pub StopRequestRecord(StoredStopRequest) in execution_stop_requests.record;
+    pub(crate) StopRequestKind(StoredStopRequest) kind execution_stop_requests {
+        const REFERENCES: &'static [Reference<StoredStopRequest>] =
+            &[kind_references::execution()];
+
+        fn key(request: &StoredStopRequest) -> Key {
+            Key::new(request.execution_id.as_str())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = StopRequestWriter;
     samples = tests::samples();
 }
 
-/// What a stop request's row keeps of its [`StopRequest`].
+/// A stop request's record: its execution and its [`StopRequest`].
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredStopRequest {
+pub(crate) struct StoredStopRequest {
+    execution_id: ExecutionId,
     cause: EndCause,
     save: StoredSave,
     /// The stop runs within a hold of the conversions' hand-overs.
@@ -40,8 +49,14 @@ enum StoredSave {
     Shutdown,
 }
 
+impl OfExecution for StoredStopRequest {
+    fn execution_id(&self) -> &ExecutionId {
+        &self.execution_id
+    }
+}
+
 impl StoredStopRequest {
-    fn of(request: &StopRequest) -> Json<StopRequestRecord> {
+    fn of(execution_id: &ExecutionId, request: &StopRequest) -> Self {
         let StopRequest {
             cause,
             save,
@@ -54,60 +69,47 @@ impl StoredStopRequest {
             Save::RemovedAgents => StoredSave::RemovedAgents,
             Save::Shutdown => StoredSave::Shutdown,
         };
-        Json::new(Self {
+        Self {
+            execution_id: execution_id.clone(),
             cause,
             save,
             handovers_held: handovers == HandoverHold::Held,
             keeps_place,
-        })
+        }
     }
 
-    fn request(self) -> StopRequest {
-        let Self {
-            cause,
-            save,
-            handovers_held,
-            keeps_place,
-        } = self;
-        let save = match save {
+    fn request(&self) -> StopRequest {
+        let save = match self.save {
             StoredSave::Nothing => Save::Nothing,
             StoredSave::Everything => Save::Everything,
             StoredSave::RemovedAgents => Save::RemovedAgents,
             StoredSave::Shutdown => Save::Shutdown,
         };
         StopRequest {
-            cause,
+            cause: self.cause.clone(),
             save,
-            handovers: match handovers_held {
+            handovers: match self.handovers_held {
                 true => HandoverHold::Held,
                 false => HandoverHold::Free,
             },
-            keeps_place,
+            keeps_place: self.keeps_place,
         }
     }
 }
 
 /// Record `request` as the stop asked of execution `id`, replacing an
 /// earlier one.
-pub(super) fn put(tx: &Write<'_>, id: &ExecutionId, request: &StopRequest) -> Result<()> {
-    tx.execute(
-        "INSERT INTO execution_stop_requests(execution_id,record) VALUES (?1,?2)
-            ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
-        params![id, StoredStopRequest::of(request)],
-    )?;
-    Ok(())
+pub(super) fn put(tx: &Write<'_>, id: &ExecutionId, request: &StopRequest) {
+    tx.put(
+        &StopRequestWriter::new(),
+        StoredStopRequest::of(id, request),
+    );
 }
 
 /// The stop the daemon asked of execution `id`, if it asked one.
-pub fn get(db: &Connection, id: &ExecutionId) -> Result<Option<StopRequest>> {
-    let record = db
-        .query_row(
-            "SELECT record FROM execution_stop_requests WHERE execution_id=?1",
-            [id],
-            |row| row.get::<_, Json<StopRequestRecord>>(0),
-        )
-        .optional()?;
-    Ok(record.map(|record| record.into_inner().request()))
+pub fn get(state: &State, id: &ExecutionId) -> Option<StopRequest> {
+    let request = state.get::<StopRequestKind>(&Key::new(id.as_str()))?;
+    Some(request.request())
 }
 
 #[cfg(test)]

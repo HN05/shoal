@@ -666,7 +666,7 @@ impl Agents {
                     stops_with_daemon,
                     restarted_from: Vec::new(),
                 };
-                registrations::record(tx, &id, registration)?;
+                registrations::record(tx, &id, registration);
                 if let Some(demo) = &demo {
                     records.demos().record_demo(tx, &id, space_id, demo)?;
                 }
@@ -1134,7 +1134,7 @@ impl Agents {
                     scope_token: token,
                     agent_execution,
                     ..
-                } = registrations::get(tx, &request.execution)?;
+                } = registrations::get(&tx.state(), &request.execution);
                 ensure!(
                     token.as_ref() == Some(&request.scope_token),
                     "execution scope token does not match"
@@ -1235,9 +1235,8 @@ impl Agents {
 
     /// The scope token the commands of the execution `id` act under.
     pub async fn execution_scope_token(&self, id: &ExecutionId) -> Result<ScopeToken> {
-        let id = id.to_owned();
-        let registration = (self.store).read(move |db| registrations::get(db, &id));
-        (registration.await?.scope_token).context("the execution has no scope token")
+        let registration = registrations::get(&self.store.state(), id);
+        (registration.scope_token).context("the execution has no scope token")
     }
 
     /// Combine the process evidence of `execution` from `scan`.

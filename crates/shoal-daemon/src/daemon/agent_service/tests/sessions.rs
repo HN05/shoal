@@ -505,7 +505,7 @@ async fn failed_demo_closes_survive_restart_and_retry_without_removing_the_works
         assert_eq!(
             manager
                 .store
-                .read(|db| Ok(pending::list(db, None)?.len()))
+                .read(|db| Ok(pending::list(db.state(), None).len()))
                 .await?,
             1
         );
@@ -526,7 +526,7 @@ async fn failed_demo_closes_survive_restart_and_retry_without_removing_the_works
         assert_eq!(
             reopened
                 .store
-                .read(|db| Ok(pending::list(db, None)?.len()))
+                .read(|db| Ok(pending::list(db.state(), None).len()))
                 .await?,
             1
         );
@@ -542,7 +542,7 @@ async fn failed_demo_closes_survive_restart_and_retry_without_removing_the_works
         assert!(
             reopened
                 .store
-                .read(|db| pending::list(db, None))
+                .read(|db| Ok(pending::list(db.state(), None)))
                 .await?
                 .is_empty()
         );
@@ -613,7 +613,7 @@ async fn failed_execution_deletion_does_not_commit_a_pending_close() -> Result<(
     assert!(
         manager
             .store
-            .read(|db| pending::list(db, None))
+            .read(|db| Ok(pending::list(db.state(), None)))
             .await?
             .is_empty()
     );

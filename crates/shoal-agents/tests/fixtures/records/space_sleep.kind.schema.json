@@ -1,0 +1,29 @@
+{
+  "$defs": {
+    "Sleep": {
+      "enum": [
+        "turn",
+        "permanent"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "sleep": {
+      "$ref": "#/$defs/Sleep"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "space_id",
+    "sleep"
+  ],
+  "title": "StoredSleep",
+  "type": "object"
+}

@@ -1,0 +1,33 @@
+{
+  "$defs": {
+    "QueueEntryId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "entry_id": {
+      "$ref": "#/$defs/QueueEntryId"
+    },
+    "started_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "workspace": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "entry_id",
+    "workspace",
+    "started_at"
+  ],
+  "title": "StoredStart",
+  "type": "object"
+}

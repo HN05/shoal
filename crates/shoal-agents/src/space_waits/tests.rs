@@ -36,7 +36,7 @@ async fn a_space_waits_for_its_timer() {
         },
     );
     let _timer_set = (fixture.agents.store)
-        .write(move |tx| crate::wake_timers::set(tx, &space, &timer))
+        .write(move |tx| Ok(crate::wake_timers::set(tx, &space, &timer)))
         .await
         .unwrap();
     assert!(waits(&fixture, &id).await);

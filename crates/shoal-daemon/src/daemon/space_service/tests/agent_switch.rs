@@ -38,16 +38,10 @@ async fn repository_with_sessions(root: &Path, manager: &Manager) -> crate::mode
         .register(path.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    let environment = serde_json::json!({ "CLAUDE_CONFIG_DIR": root.join("claude") }).to_string();
-    let id = repo.id.clone();
-    (manager.store)
-        .write(move |tx| {
-            tx.execute(
-                "INSERT INTO repository_agent_environments(repository_id,environment) VALUES (?1,?2)",
-                rusqlite::params![id, environment],
-            )?;
-            Ok(())
-        })
+    let claude = root.join("claude").to_string_lossy().into_owned();
+    let environment = [("CLAUDE_CONFIG_DIR".to_owned(), claude)].into();
+    (manager.agents)
+        .keep_repository_agent_environment(manager, &repo.id, environment)
         .await
         .unwrap();
     repo

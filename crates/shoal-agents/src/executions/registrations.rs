@@ -5,22 +5,55 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::Reference;
+use shoal_store::{Key, Read, State, Write};
 
+use crate::kind_references::{self, OfExecution};
 use crate::state::ExecutionState;
 
 shoal_store::stored_record! {
-    /// The scope token and agent execution an execution registered with.
-    pub RegistrationRecord(Registration) in execution_registrations.record;
+    /// What an execution registered with, kept while it is recorded.
+    pub(crate) RegistrationKind(StoredRegistration) kind execution_registrations {
+        const REFERENCES: &'static [Reference<StoredRegistration>] =
+            &[kind_references::execution()];
+
+        fn key(registration: &StoredRegistration) -> Key {
+            Key::new(registration.execution_id.as_str())
+        }
+    }
     schema = crate::SCHEMA;
-    samples = vec![
+    writer = RegistrationWriter;
+    samples = (["command", "agent", "setup", "restarted"].into_iter().zip(registrations()))
+        .map(|(execution, registration)| StoredRegistration {
+            execution_id: execution.into(),
+            registration,
+        })
+        .collect();
+}
+
+/// A registration's record: its execution and what it registered with.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredRegistration {
+    execution_id: ExecutionId,
+    #[serde(flatten)]
+    registration: Registration,
+}
+
+impl OfExecution for StoredRegistration {
+    fn execution_id(&self) -> &ExecutionId {
+        &self.execution_id
+    }
+}
+
+/// Registrations that take every part of their shape.
+#[cfg(test)]
+fn registrations() -> Vec<Registration> {
+    vec![
         Registration {
             scope_token: Some("token".into()),
             agent_execution: Some("agent".into()),
@@ -39,7 +72,7 @@ shoal_store::stored_record! {
             restarted_from: vec!["first".into(), "second".into()],
             ..Registration::default()
         },
-    ];
+    ]
 }
 
 /// What an execution registered with beside its record.
@@ -63,83 +96,59 @@ pub struct Registration {
 }
 
 /// Record `registration` for the execution `id`, unless it keeps nothing.
-pub fn record(tx: &Write<'_>, id: &ExecutionId, registration: Registration) -> Result<()> {
+pub fn record(tx: &Write<'_>, id: &ExecutionId, registration: Registration) {
     if registration != Registration::default() {
-        tx.execute(
-            "INSERT INTO execution_registrations(execution_id,record) VALUES (?1,?2)",
-            params![id, Json::<RegistrationRecord>::new(registration)],
-        )?;
+        put(tx, id, registration);
     }
-    Ok(())
 }
 
 /// Record that the agent of the execution `id` ran as `restarted_from`
 /// before restarts started it in new wrappers.
-pub fn record_restarted_from(
-    tx: &Write<'_>,
-    id: &ExecutionId,
-    restarted_from: Vec<ExecutionId>,
-) -> Result<()> {
+pub fn record_restarted_from(tx: &Write<'_>, id: &ExecutionId, restarted_from: Vec<ExecutionId>) {
     let registration = Registration {
         restarted_from,
-        ..get(tx, id)?
+        ..get(&tx.state(), id)
     };
-    tx.execute(
-        "INSERT INTO execution_registrations(execution_id,record) VALUES (?1,?2)
-            ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
-        params![id, Json::<RegistrationRecord>::new(registration)],
-    )?;
-    Ok(())
+    put(tx, id, registration);
+}
+
+fn put(tx: &Write<'_>, id: &ExecutionId, registration: Registration) {
+    let execution_id = id.clone();
+    let stored = StoredRegistration {
+        execution_id,
+        registration,
+    };
+    tx.put(&RegistrationWriter::new(), stored);
 }
 
 /// The executions each recorded agent execution ran as before restarts
 /// started its agent in new wrappers, for those a restart started.
-pub fn restarted_from(db: &Connection) -> Result<HashMap<ExecutionId, Vec<ExecutionId>>> {
-    let mut statement =
-        db.prepare_cached("SELECT execution_id,record FROM execution_registrations")?;
-    let rows = statement.query_map([], |row| {
-        let registration = row.get::<_, Json<RegistrationRecord>>(1)?.into_inner();
-        Ok((row.get(0)?, registration.restarted_from))
-    })?;
-    let mut restarted = HashMap::new();
-    for row in rows {
-        let (id, from): (ExecutionId, Vec<ExecutionId>) = row?;
-        if !from.is_empty() {
-            restarted.insert(id, from);
-        }
-    }
-    Ok(restarted)
+pub fn restarted_from(state: &State) -> HashMap<ExecutionId, Vec<ExecutionId>> {
+    (state.all::<RegistrationKind>())
+        .filter(|stored| !stored.registration.restarted_from.is_empty())
+        .map(|stored| {
+            let from = stored.registration.restarted_from.clone();
+            (stored.execution_id.clone(), from)
+        })
+        .collect()
 }
 
 /// What the execution `id` registered with.
-pub fn get(db: &Connection, id: &ExecutionId) -> Result<Registration> {
-    let record = db
-        .query_row(
-            "SELECT record FROM execution_registrations WHERE execution_id=?1",
-            [id],
-            |row| row.get::<_, Json<RegistrationRecord>>(0),
-        )
-        .optional()?;
-    Ok(record.map(Json::into_inner).unwrap_or_default())
+pub fn get(state: &State, id: &ExecutionId) -> Registration {
+    (state.get::<RegistrationKind>(&Key::new(id.as_str())))
+        .map(|stored| stored.registration.clone())
+        .unwrap_or_default()
 }
 
 /// The executions in a connected phase whose wrapper stops with the
 /// daemon, with their spaces.
-pub fn stopping_with_daemon(db: &Connection) -> Result<HashMap<ExecutionId, SpaceId>> {
-    let mut statement = db.prepare_cached(
-        "SELECT e.id,e.space_id,r.record FROM executions e
-            JOIN execution_registrations r ON r.execution_id=e.id
-            WHERE e.state<>?1",
-    )?;
-    let rows = statement.query_map([ExecutionState::Unknown], |row| {
-        let registration = row.get::<_, Json<RegistrationRecord>>(2)?.into_inner();
-        Ok((row.get(0)?, row.get(1)?, registration.stops_with_daemon))
-    })?;
+pub fn stopping_with_daemon(db: &Read<'_>) -> Result<HashMap<ExecutionId, SpaceId>> {
     let mut stopping = HashMap::new();
-    for row in rows {
-        let (id, space, stops) = row?;
-        if stops {
-            stopping.insert(id, space);
+    let registered = db.state().all::<RegistrationKind>();
+    for stored in registered.filter(|stored| stored.registration.stops_with_daemon) {
+        let execution = shoal_store::find_execution(db, &stored.execution_id)?;
+        if let Some(execution) = execution.filter(|e| e.state != ExecutionState::Unknown) {
+            stopping.insert(execution.id, execution.space_id);
         }
     }
     Ok(stopping)

@@ -1128,7 +1128,7 @@ async fn an_agents_pause_after_an_oom_kill_counts_the_kill() {
     let ends = run.finish(&manager).await;
     let cause = serde_json::json!({"kind":"oom_kill"});
     assert_eq!(ends, [("agent_stopped".to_owned(), Some(1), Some(cause))]);
-    let kills = manager.agents.counted_oom_kills(&id).await.unwrap();
+    let kills = manager.agents.counted_oom_kills(&id);
     assert_eq!(kills.map(|kills| kills.kills), Some(1));
     assert_eq!(recovery.published(), None);
 }
@@ -1143,11 +1143,7 @@ async fn a_restore_from_an_uncounted_oom_kill_counts_it_as_it_starts() {
         "cause":{"kind":"oom_kill"}}"#;
     let run = running_agent_from(&manager, root.path(), Some(record), true).await;
 
-    let kills = manager
-        .agents
-        .counted_oom_kills(&run.workspace.id)
-        .await
-        .unwrap();
+    let kills = manager.agents.counted_oom_kills(&run.workspace.id);
     assert_eq!(kills.map(|kills| kills.kills), Some(1));
 }
 

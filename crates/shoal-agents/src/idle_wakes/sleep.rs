@@ -1,8 +1,11 @@
 //! The sleep `shoal sleep` sets. `docs/design/agent-lifecycle.md` says what it
 //! ends and what wakes the agent.
+use crate::kind_references::{self, OfSpace};
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
-use shoal_store::Write;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use shoal_store::kinds::Reference;
+use shoal_store::{Key, State, Write};
 
 use crate::{
     Agents,
@@ -18,46 +21,71 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
+shoal_store::stored_record! {
+    /// How long a space's agent sleeps, which goes with the space.
+    pub(crate) SleepKind(StoredSleep) kind space_sleep {
+        const REFERENCES: &'static [Reference<StoredSleep>] = &[kind_references::space()];
+
+        fn key(sleep: &StoredSleep) -> Key {
+            Key::new(sleep.space_id.as_str())
+        }
+
+        fn space(sleep: &StoredSleep) -> Option<SpaceId> {
+            Some(sleep.space_id.clone())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = SleepWriter;
+    samples = vec![
+        StoredSleep { space_id: SpaceId::from("space-0"), sleep: Sleep::Turn },
+        StoredSleep { space_id: SpaceId::from("space-1"), sleep: Sleep::Permanent },
+    ];
+}
+
+/// A space's sleep.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredSleep {
+    space_id: SpaceId,
+    sleep: Sleep,
+}
+
+impl OfSpace for StoredSleep {
+    fn space_id(&self) -> &SpaceId {
+        &self.space_id
+    }
+}
+
 /// How long the agent of the space `id` sleeps.
-pub fn current(db: &Connection, id: &SpaceId) -> Result<Option<Sleep>> {
-    Ok(db
-        .prepare_cached("SELECT sleep FROM space_sleep WHERE space_id=?1")?
-        .query_row([id], |row| row.get(0))
-        .optional()?)
+pub fn current(state: &State, id: &SpaceId) -> Option<Sleep> {
+    let sleep = state.get::<SleepKind>(&Key::new(id.as_str()))?;
+    Some(sleep.sleep)
 }
 
 /// Record that the agent of the space `id` sleeps as `sleep` says, or
 /// wakes with none.
-fn set(db: &Write<'_>, id: &SpaceId, sleep: Option<Sleep>) -> Result<()> {
+fn set(tx: &Write<'_>, id: &SpaceId, sleep: Option<Sleep>) {
+    let writer = SleepWriter::new();
     match sleep {
-        Some(sleep) => db.execute(
-            "INSERT INTO space_sleep(space_id,sleep) VALUES (?1,?2)
-             ON CONFLICT(space_id) DO UPDATE SET sleep=excluded.sleep",
-            params![id, sleep],
-        )?,
-        None => db.execute("DELETE FROM space_sleep WHERE space_id=?1", [id])?,
-    };
-    Ok(())
+        Some(sleep) => {
+            let space_id = id.clone();
+            tx.put(&writer, StoredSleep { space_id, sleep });
+        }
+        None => {
+            tx.remove(&writer, &Key::new(id.as_str()));
+        }
+    }
 }
 
 /// End the sleep that lasts until the next turn of the agent of the space
 /// `id`, in the transaction that records its state going from `previous`
 /// to `state`: a turn starts when an agent that was idle, or had reported
 /// nothing, works.
-pub fn follow_state(
-    db: &Write<'_>,
-    id: &SpaceId,
-    previous: Option<AgentState>,
-    state: AgentState,
-) -> Result<()> {
-    if state == AgentState::Working && previous.is_none_or(|previous| previous == AgentState::Idle)
-    {
-        db.execute(
-            "DELETE FROM space_sleep WHERE space_id=?1 AND sleep=?2",
-            params![id, Sleep::Turn],
-        )?;
+pub fn follow_state(tx: &Write<'_>, id: &SpaceId, previous: Option<AgentState>, state: AgentState) {
+    let starts_turn = state == AgentState::Working
+        && previous.is_none_or(|previous| previous == AgentState::Idle);
+    if starts_turn && current(&tx.state(), id) == Some(Sleep::Turn) {
+        set(tx, id, None);
     }
-    Ok(())
 }
 
 /// Refuse a timer without a sleep, since waking the agent cancels its
@@ -82,19 +110,24 @@ fn record(
     sleep: Option<Sleep>,
     timer: Option<WakeTimer>,
 ) -> Result<(Option<Sleep>, Option<UnixTime>, FollowUps)> {
-    set(tx, id, sleep)?;
+    set(tx, id, sleep);
     let follow_ups = match (sleep, timer) {
         (None, _) => {
-            wake_timers::cancel(tx, id)?;
+            wake_timers::cancel(tx, id);
             crate::queue::asleep::wake(tx, id)?;
             FollowUps::default()
         }
-        (Some(_), Some(timer)) => wake_timers::set(tx, id, &timer)?,
+        (Some(_), Some(timer)) => wake_timers::set(tx, id, &timer),
         (Some(_), None) => FollowUps::default(),
     };
     // A sleeping agent leaves its slot, and a woken one may take one.
     let follow_ups = follow_ups.and(FollowUps::wake_queue());
-    Ok((current(tx, id)?, wake_timers::due_at(tx, id)?, follow_ups))
+    let state = tx.state();
+    Ok((
+        current(&state, id),
+        wake_timers::due_at(&state, id),
+        follow_ups,
+    ))
 }
 
 impl Agents {

@@ -200,10 +200,10 @@ async fn a_replaced_watcher_keeps_what_its_record_holds_now() -> Result<()> {
     let started = this_process();
     let (id, replacement) = (workspace.clone(), started.clone());
     let kept = (fixture.agents.store)
-        .write(move |db| {
-            super::record(db, &id, &changed)?;
-            super::replace_watcher(db, &id, &read, &replacement)?;
-            super::watches(db)
+        .write(move |tx| {
+            super::record(tx, &id, &changed);
+            super::replace_watcher(tx, &id, &read, &replacement);
+            Ok(super::watches(&tx.state()))
         })
         .await?;
 

@@ -1,0 +1,69 @@
+{
+  "$defs": {
+    "HostName": {
+      "enum": [
+        "herdr",
+        "rex",
+        "zmx",
+        "tmux",
+        "zellij",
+        "terminal"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "env": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "host": {
+      "$ref": "#/$defs/HostName"
+    },
+    "instance": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kept_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "place": {
+      "type": "string"
+    },
+    "server": {
+      "type": "string"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "watcher_birth": {
+      "type": "string"
+    },
+    "watcher_pid": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "space_id",
+    "host",
+    "server",
+    "place",
+    "watcher_pid",
+    "watcher_birth"
+  ],
+  "title": "StoredWatch",
+  "type": "object"
+}

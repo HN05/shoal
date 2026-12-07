@@ -511,11 +511,7 @@ impl Agents {
     /// stop to resume. Returns the spaces of those that stop.
     async fn ask_to_stop_for_shutdown(&self, request: &StopRequest) -> HashSet<SpaceId> {
         let connections = self.executions.shut_down().await;
-        let stopping = match self
-            .store
-            .read(|db| registrations::stopping_with_daemon(db))
-            .await
-        {
+        let stopping = match self.store.read(registrations::stopping_with_daemon).await {
             Ok(stopping) => stopping,
             Err(error) => {
                 log!("executions that stop with the daemon unreadable: {error:#}");
@@ -580,17 +576,9 @@ impl Agents {
 
     /// The stop the daemon asked of execution `id`, if it asked one: the
     /// one recorded, else one its agent keeps since the store could not
-    /// record it. One the store cannot read is logged, and reads as none.
+    /// record it.
     pub async fn stop_request(&self, id: &ExecutionId) -> Option<StopRequest> {
-        let execution = id.to_owned();
-        let request = (self.store)
-            .read(move |db| stop_requests::get(db, &execution))
-            .await;
-        let recorded = request.unwrap_or_else(|error| {
-            log!("stop request of execution {id} unreadable: {error:#}");
-            None
-        });
-        match recorded {
+        match stop_requests::get(&self.store.state(), id) {
             Some(request) => Some(request),
             None => (self.executions)
                 .with_agent(id, |agent| agent.unrecorded_stop.clone())

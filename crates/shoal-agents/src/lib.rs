@@ -37,6 +37,7 @@ pub mod executions;
 pub mod follow_ups;
 pub mod idle_wakes;
 pub mod keep_awake;
+mod kind_references;
 pub mod lease_holders;
 pub mod lost_reports;
 pub mod machine_sleep;

@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use rusqlite::Connection;
+use shoal_store::Read;
 
 use crate::{
     Agents, model::Execution, model::RunningAgent, process::execution::Processes,
@@ -31,12 +32,9 @@ impl Turn {
 
 /// The turn each execution last reported, an idle one working while it
 /// runs a subagent at `now`, with the records of the idle ones.
-fn reported(
-    db: &Connection,
-    now: UnixTime,
-) -> Result<(HashMap<ExecutionId, Turn>, Vec<Execution>)> {
+fn reported(db: &Read<'_>, now: UnixTime) -> Result<(HashMap<ExecutionId, Turn>, Vec<Execution>)> {
     let mut turns = last_turns(db)?;
-    count_subagents(&mut turns, subagents::running(db, now)?);
+    count_subagents(&mut turns, subagents::running(db.state(), now));
     let mut idle = Vec::new();
     for (id, _) in turns.iter().filter(|(_, turn)| turn.idle()) {
         idle.extend(shoal_store::find_execution(db, id)?);

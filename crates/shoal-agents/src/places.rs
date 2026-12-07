@@ -2,16 +2,16 @@
 //! the places Shoal created for spaces, workspaces and chats alike, which it
 //! closes with them.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_core::sessions::OriginExt;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_protocol::sessions::HostName;
 use shoal_store::origins::StoredOrigin;
-use shoal_store::records::Json;
+use shoal_store::{Key, State, Write};
 
 use crate::Agents;
 use crate::daemon::Daemon;
@@ -50,7 +50,7 @@ pub fn record_execution_place(
         record.origin = Some(StoredOrigin::of(&place.origin));
     })?;
     if place.agent {
-        take_over(tx, workspace, &place.origin)?;
+        take_over(tx, workspace, &place.origin);
     }
     Ok(())
 }
@@ -62,9 +62,10 @@ pub fn record_execution_place(
 /// the chat's removal closes either.
 pub fn record_chat_place(db: &Write<'_>, chat: &SpaceId, place: &Origin) -> Result<()> {
     if place.owned && place.place.is_some() {
-        insert_owned(db, chat, place)?;
+        insert_owned(db, chat, place);
     }
-    take_over(db, chat, place)
+    take_over(db, chat, place);
+    Ok(())
 }
 
 /// Whether an agent of a space other than `space` is recorded at `place`,
@@ -99,11 +100,10 @@ fn same_place(origin: &Origin, place: &Origin) -> bool {
 }
 
 /// Make `space` the owner of `place` when the daemon records it.
-fn take_over(db: &Write<'_>, space: &SpaceId, place: &Origin) -> Result<()> {
-    if let Some((_, origin)) = owner(db, place)? {
-        put_owned(db, space, &origin)?;
+fn take_over(tx: &Write<'_>, space: &SpaceId, place: &Origin) {
+    if let Some((_, origin)) = owner(&tx.state(), place) {
+        put_owned(tx, space, &origin);
     }
-    Ok(())
 }
 
 impl Agents {
@@ -126,8 +126,9 @@ impl Agents {
         // A record that replaces an earlier instance's waits for the
         // place's close.
         (self.claims)
-            .write_unclaimed(place_claim([&origin]), move |db| {
-                insert_owned(db, &id, &origin)
+            .write_unclaimed(place_claim([&origin]), move |tx| {
+                insert_owned(tx, &id, &origin);
+                Ok(())
             })
             .await
     }
@@ -191,7 +192,7 @@ impl Agents {
     /// The places Shoal created for `space`, or for every space, with the
     /// space each belongs to.
     pub async fn owned_places(&self, space: Option<SpaceId>) -> Result<Vec<(SpaceId, Origin)>> {
-        self.store.read(move |db| owned(db, space.as_ref())).await
+        Ok(owned(&self.store.state(), space.as_ref()))
     }
 
     /// Whose `place` is for the space `selector` names: the record's owner
@@ -223,102 +224,101 @@ impl Agents {
 
     /// The record of `place`, with the space it names its owner.
     pub async fn place_owner(&self, place: &Origin) -> Result<Option<(SpaceId, Origin)>> {
-        let place = place.clone();
-        self.store.read(move |db| owner(db, &place)).await
+        Ok(owner(&self.store.state(), place))
     }
 
     /// Forget `place` once it is closed.
     pub async fn forget_owned_place(&self, place: Origin) -> Result<()> {
-        self.store.write(move |db| forget_owned(db, &place)).await
+        self.store
+            .write(move |tx| {
+                forget_owned(tx, &place);
+                Ok(())
+            })
+            .await
     }
 }
 
 /// Forget the record of `place`, the instance it names: a later instance
 /// under its ID keeps its own record.
-fn forget_owned(db: &Write<'_>, place: &Origin) -> Result<()> {
-    if owner(db, place)?.is_some_and(|(_, recorded)| recorded.instance == place.instance) {
-        db.execute(
-            "DELETE FROM owned_places WHERE origin_host=?1 AND server=?2 AND origin_place=?3",
-            params![place.host, place.server(), place.id()],
-        )?;
+fn forget_owned(tx: &Write<'_>, place: &Origin) {
+    let recorded = owner(&tx.state(), place);
+    if recorded.is_some_and(|(_, recorded)| recorded.instance == place.instance) {
+        tx.remove(&OwnedWriter::new(), &place_key(place));
     }
-    Ok(())
 }
 
 /// Record `origin` as owned by `space` unless that place is recorded
 /// already. A record of an earlier instance under the same ID, which a host
 /// that reuses IDs left, gives way to it.
-fn insert_owned(db: &Write<'_>, space: &SpaceId, origin: &Origin) -> Result<()> {
+fn insert_owned(tx: &Write<'_>, space: &SpaceId, origin: &Origin) {
     let replaces = |(_, recorded): (SpaceId, Origin)| {
         origin.instance.is_some() && recorded.instance != origin.instance
     };
-    if owner(db, origin)?.is_none_or(replaces) {
-        put_owned(db, space, origin)?;
+    if owner(&tx.state(), origin).is_none_or(replaces) {
+        put_owned(tx, space, origin);
     }
-    Ok(())
 }
 
 /// Record `origin` as owned by `space`, in place of the record of its place.
-pub(crate) fn put_owned(db: &Write<'_>, space: &SpaceId, origin: &Origin) -> Result<()> {
+pub(crate) fn put_owned(tx: &Write<'_>, space: &SpaceId, origin: &Origin) {
     let owned = StoredOwned {
+        origin_host: origin.host,
+        server: origin.server(),
+        origin_place: origin.id().to_owned(),
         space: space.clone(),
         origin: StoredOrigin::of(origin),
     };
-    db.execute(
-        "INSERT INTO owned_places(origin_host,server,origin_place,record) VALUES (?1,?2,?3,?4)
-         ON CONFLICT(origin_host,server,origin_place) DO UPDATE SET record=excluded.record",
-        params![
-            origin.host,
-            origin.server(),
-            origin.id(),
-            Json::<OwnedRecord>::new(owned)
-        ],
-    )?;
-    Ok(())
+    tx.put(&OwnedWriter::new(), owned);
+}
+
+/// The key of the record of `place`: its host, server and ID.
+fn place_key(place: &Origin) -> Key {
+    let host = place.host.to_string();
+    Key::of(&[&host, &place.server(), place.id()])
 }
 
 /// The record of `place`, with the space it names its owner.
-fn owner(db: &Connection, place: &Origin) -> Result<Option<(SpaceId, Origin)>> {
-    let record = db
-        .query_row(
-            "SELECT record FROM owned_places
-             WHERE origin_host=?1 AND server=?2 AND origin_place=?3",
-            params![place.host, place.server(), place.id()],
-            |row| row.get::<_, Json<OwnedRecord>>(0),
-        )
-        .optional()?;
-    Ok(record.map(|record| record.into_inner().owned()))
+fn owner(state: &State, place: &Origin) -> Option<(SpaceId, Origin)> {
+    (state.get::<OwnedKind>(&place_key(place))).map(StoredOwned::owned)
 }
 
 /// The places Shoal created for `space`, or for every space, with the space
-/// each belongs to, in the order they were recorded.
-pub fn owned(db: &Connection, space: Option<&SpaceId>) -> Result<Vec<(SpaceId, Origin)>> {
-    let mut statement = db.prepare("SELECT record FROM owned_places ORDER BY rowid")?;
-    let rows = statement.query_map([], |row| row.get::<_, Json<OwnedRecord>>(0))?;
-    let owned = rows.map(|row| row.map(|record| record.into_inner().owned()));
-    let owned = owned.collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok((owned.into_iter())
-        .filter(|(owner, _)| space.is_none_or(|space| owner == space))
-        .collect())
+/// each belongs to, by host, server and ID.
+pub fn owned(state: &State, space: Option<&SpaceId>) -> Vec<(SpaceId, Origin)> {
+    (state.all::<OwnedKind>())
+        .filter(|owned| space.is_none_or(|space| owned.space == *space))
+        .map(StoredOwned::owned)
+        .collect()
 }
 
 shoal_store::stored_record! {
-    /// A place Shoal created, with the space it belongs to.
-    pub OwnedRecord(StoredOwned) in owned_places.record;
+    /// A place Shoal created, with the space it belongs to. It outlives the
+    /// space until the place is closed.
+    pub(crate) OwnedKind(StoredOwned) kind owned_places {
+        fn key(owned: &StoredOwned) -> Key {
+            let host = owned.origin_host.to_string();
+            Key::of(&[&host, &owned.server, &owned.origin_place])
+        }
+    }
     schema = crate::SCHEMA;
+    writer = OwnedWriter;
     samples = tests::owned();
 }
 
-/// What an owned place's row keeps beside its host, server and ID.
+/// An owned place's record: its host, server and ID, which key it, the
+/// space it belongs to and the place itself.
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredOwned {
+pub(crate) struct StoredOwned {
+    origin_host: HostName,
+    server: String,
+    origin_place: String,
     space: SpaceId,
     origin: StoredOrigin,
 }
 
 impl StoredOwned {
-    fn owned(self) -> (SpaceId, Origin) {
-        (self.space, self.origin.origin())
+    fn owned(&self) -> (SpaceId, Origin) {
+        (self.space.clone(), self.origin.clone().origin())
     }
 }
 

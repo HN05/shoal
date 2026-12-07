@@ -1,0 +1,10 @@
+[
+  {
+    "sleep": "turn",
+    "space_id": "space-0"
+  },
+  {
+    "sleep": "permanent",
+    "space_id": "space-1"
+  }
+]

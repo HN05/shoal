@@ -2,13 +2,10 @@
 //! for a while for a client waiting to attach to it.
 use std::time::Duration;
 
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::{Key, State, Write};
 
 use crate::time::UnixTime;
 
@@ -17,18 +14,26 @@ use crate::time::UnixTime;
 const KEPT: Duration = Duration::from_secs(15 * 60);
 
 shoal_store::stored_record! {
-    /// Where and when a launch started its agent.
-    pub StartedRecord(StoredStart) in started_launches.record;
+    /// Where and when a launch started its agent. It outlives the queue
+    /// entry and the workspace, until it expires.
+    pub(crate) StartedKind(StoredStart) kind started_launches {
+        fn key(start: &StoredStart) -> Key {
+            Key::new(start.entry_id.as_str())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = StartedWriter;
     samples = vec![StoredStart {
+        entry_id: "entry-0".into(),
         workspace: "work".into(),
         started_at: UnixTime::from_seconds(1_795_721_037),
     }];
 }
 
-/// What a started launch's row keeps.
+/// A started launch's record.
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredStart {
+pub(crate) struct StoredStart {
+    entry_id: QueueEntryId,
     workspace: SpaceId,
     started_at: UnixTime,
 }
@@ -43,58 +48,26 @@ impl StoredStart {
 /// Record that the launch `entry` started its agent in `workspace` at
 /// `now`, in the transaction that takes it out of the queue, forgetting
 /// launches that started long ago.
-pub(super) fn record(
-    tx: &Write<'_>,
-    entry: &QueueEntryId,
-    workspace: &SpaceId,
-    now: UnixTime,
-) -> Result<()> {
-    let expired: Vec<QueueEntryId> = (all(tx)?.into_iter())
-        .filter(|(_, start)| !start.kept(now))
-        .map(|(entry, _)| entry)
-        .collect();
+pub(super) fn record(tx: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId, now: UnixTime) {
+    let writer = StartedWriter::new();
+    let state = tx.state();
+    let expired = state.all::<StartedKind>().filter(|start| !start.kept(now));
     for expired in expired {
-        tx.execute("DELETE FROM started_launches WHERE entry_id=?1", [expired])?;
+        tx.remove(&writer, &Key::new(expired.entry_id.as_str()));
     }
     let start = StoredStart {
+        entry_id: entry.clone(),
         workspace: workspace.clone(),
         started_at: now,
     };
-    tx.execute(
-        "INSERT OR REPLACE INTO started_launches(entry_id,record) VALUES (?1,?2)",
-        params![entry, Json::<StartedRecord>::new(start)],
-    )?;
-    Ok(())
+    tx.put(&writer, start);
 }
 
 /// The workspace the launch `entry` started its agent in, while it is kept
 /// at `now`.
-pub(super) fn workspace(
-    db: &Connection,
-    entry: &QueueEntryId,
-    now: UnixTime,
-) -> Result<Option<SpaceId>> {
-    let record = db
-        .query_row(
-            "SELECT record FROM started_launches WHERE entry_id=?1",
-            [entry],
-            |row| row.get::<_, Json<StartedRecord>>(0),
-        )
-        .optional()?;
-    let start = record.map(Json::into_inner);
-    Ok(start
-        .filter(|start| start.kept(now))
-        .map(|start| start.workspace))
-}
-
-/// Every started launch, by its entry.
-fn all(db: &Connection) -> Result<Vec<(QueueEntryId, StoredStart)>> {
-    let mut statement = db.prepare("SELECT entry_id,record FROM started_launches")?;
-    let rows = statement.query_map([], |row| {
-        let record: Json<StartedRecord> = row.get(1)?;
-        Ok((row.get(0)?, record.into_inner()))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+pub(super) fn workspace(state: &State, entry: &QueueEntryId, now: UnixTime) -> Option<SpaceId> {
+    let start = state.get::<StartedKind>(&Key::new(entry.as_str()))?;
+    start.kept(now).then(|| start.workspace.clone())
 }
 
 #[cfg(test)]

@@ -278,7 +278,7 @@ async fn oom_killed_as(
                     true => execution.clone(),
                     false => format!("{execution}-{kill}"),
                 };
-                crate::oom_kills::record(tx, &id, &ended.into(), at)?;
+                crate::oom_kills::record(tx, &id, &ended.into(), at);
             }
             Ok(())
         })
@@ -315,7 +315,7 @@ async fn a_restore_after_an_uncounted_oom_kill_waits_for_healthy_readings() {
 
     dispatch(&fixture).await;
     assert!(!started(&entry(&fixture, "killed-agent").await.id));
-    let counted = fixture.agents.counted_oom_kills(&killed.id).await.unwrap();
+    let counted = fixture.agents.counted_oom_kills(&killed.id);
     assert_eq!(counted.map(|counted| counted.kills), Some(1));
     publish_recovery(&fixture);
     dispatch(&fixture).await;
@@ -334,14 +334,15 @@ async fn an_uncounted_oom_kill_after_a_counted_one_backs_off() {
     (fixture.agents.store)
         .write(move |tx| {
             let earlier = "killed-agent-earlier".into();
-            crate::oom_kills::record(tx, &id, &earlier, crate::time::UnixTime::now())
+            crate::oom_kills::record(tx, &id, &earlier, crate::time::UnixTime::now());
+            Ok(())
         })
         .await
         .unwrap();
 
     publish_recovery(&fixture);
     dispatch(&fixture).await;
-    let counted = fixture.agents.counted_oom_kills(&killed.id).await.unwrap();
+    let counted = fixture.agents.counted_oom_kills(&killed.id);
     assert_eq!(counted.map(|counted| counted.kills), Some(2));
     publish_recovery(&fixture);
     dispatch(&fixture).await;

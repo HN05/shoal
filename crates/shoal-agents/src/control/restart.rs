@@ -46,9 +46,9 @@ impl Agents {
                 Ok((
                     shoal_store::all_executions(db)?,
                     turn_state::reported_turns(db)?,
-                    stops::all(db)?,
+                    stops::all(db.state()),
                     record::renewals(db)?,
-                    crate::executions::registrations::restarted_from(db)?,
+                    crate::executions::registrations::restarted_from(db.state()),
                 ))
             })
             .await?;
@@ -433,7 +433,7 @@ impl Agents {
         let execution = id.to_owned();
         let follow_ups = (self.store)
             .write(move |tx| {
-                let mut earlier = crate::executions::registrations::get(tx, &execution)?;
+                let mut earlier = crate::executions::registrations::get(&tx.state(), &execution);
                 let earlier = std::mem::take(&mut earlier.restarted_from);
                 record::step(tx, &execution, &Event::HandOver(&agent, &earlier))
             })

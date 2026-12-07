@@ -53,13 +53,20 @@ async fn idle_agent(fixture: &Arc<Fixture>) -> StartedExecution {
 
 /// The stop the store records for execution `id`.
 async fn recorded(fixture: &Arc<Fixture>, id: &ExecutionId) -> Option<Protection> {
-    let id = id.clone();
-    fixture
-        .agents
-        .store
-        .read(move |db| get(db, &id))
+    get(&fixture.agents.store.state(), id)
+}
+
+/// Make the store refuse every change to a record of `kinds`, as a full
+/// disk refuses a write.
+async fn refuse_records(fixture: &Fixture, kinds: &'static str) {
+    let refuse = format!(
+        "CREATE TRIGGER refuse_records BEFORE INSERT ON log WHEN NEW.kind IN ({kinds})
+         BEGIN SELECT RAISE(ABORT, 'disk full'); END"
+    );
+    (fixture.agents.store)
+        .write(move |db| Ok(db.execute_batch(&refuse)?))
         .await
-        .unwrap()
+        .unwrap();
 }
 
 #[tokio::test]
@@ -200,15 +207,7 @@ async fn a_load_stop_the_store_cannot_record_still_stops_the_agent() {
     let execution = idle_agent(&fixture).await;
     let id = &execution.plan.id;
     // The store refuses every stop record, as on a full disk.
-    fixture
-        .agents
-        .store
-        .write(|db| {
-            db.execute_batch("DROP TABLE agent_stops")?;
-            Ok(())
-        })
-        .await
-        .unwrap();
+    refuse_records(&fixture, "'agent_stops'").await;
     assert!(
         fixture
             .agents
@@ -227,15 +226,7 @@ async fn a_load_stop_the_store_cannot_record_at_all_still_stops_the_agent() {
     let id = &execution.plan.id;
     // The store refuses the stop's record and its request, as on a full
     // disk.
-    fixture
-        .agents
-        .store
-        .write(|db| {
-            db.execute_batch("DROP TABLE agent_stops; DROP TABLE execution_stop_requests")?;
-            Ok(())
-        })
-        .await
-        .unwrap();
+    refuse_records(&fixture, "'agent_stops','execution_stop_requests'").await;
     assert!(
         fixture
             .agents
@@ -279,15 +270,21 @@ async fn a_stop_recorded_beside_a_restart_leaves_the_restart_its_stop() {
 /// one of each cause.
 pub(super) fn samples() -> Vec<StoredStop> {
     let mut samples = vec![StoredStop {
+        execution_id: "agent".into(),
         cause: EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
         },
         between_turns: true,
     }];
     let causes = shoal_protocol::test_support::end_causes::samples();
-    samples.extend(causes.into_iter().map(|cause| StoredStop {
-        cause,
-        between_turns: false,
-    }));
+    let stops = causes
+        .into_iter()
+        .enumerate()
+        .map(|(at, cause)| StoredStop {
+            execution_id: format!("cause-{at}").into(),
+            cause,
+            between_turns: false,
+        });
+    samples.extend(stops);
     samples
 }

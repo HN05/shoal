@@ -67,7 +67,7 @@ async fn a_restore_the_user_runs_here_engages_them() {
     .map(drop)
     .unwrap();
 
-    let interactions = manager.agents.interactions().await.unwrap();
+    let interactions = manager.agents.interactions();
     assert!(interactions.contains_key(&focused));
     assert!(!interactions.contains_key(&other));
 }

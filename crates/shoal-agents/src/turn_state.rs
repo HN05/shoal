@@ -3,8 +3,8 @@
 use shoal_daemon_base::{claims::Claim, signals::Wake};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
-use shoal_store::Write;
 use shoal_store::among::Among;
+use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
@@ -197,20 +197,20 @@ impl StoppedTurn {
 /// saved, before the state goes with the execution's record, unjudged by a
 /// scan of its processes.
 pub fn keep_reported_turn(tx: &Write<'_>, id: &ExecutionId) -> Result<FollowUps> {
-    let Some(turn) = reported_by(tx, id)? else {
+    let Some(turn) = reported_by(&tx.read(), id)? else {
         return Ok(FollowUps::default());
     };
     crate::saved_agents::rows::keep_turn(tx, id, turn.kept(None))
 }
 
-fn reported_by(db: &Connection, id: &ExecutionId) -> Result<Option<StoppedTurn>> {
+fn reported_by(db: &Read<'_>, id: &ExecutionId) -> Result<Option<StoppedTurn>> {
     let Some((_, recorded)) = store::reported_by(db, id)? else {
         return Ok(None);
     };
     Ok(Some(StoppedTurn {
         state: recorded.state,
         execution: shoal_store::find_execution(db, id)?,
-        subagent: crate::subagents::runs_one(db, id, UnixTime::now())?,
+        subagent: crate::subagents::runs_one(db.state(), id, UnixTime::now()),
     }))
 }
 
@@ -764,22 +764,22 @@ fn save(
     }
     let recorded = store::recorded(tx, &report.space)?;
     let starts = report.starts_turn(recorded.as_ref());
-    if starts && report.state == AgentState::Working && stopped(tx, report)? {
+    if starts && report.state == AgentState::Working && stopped(&tx.state(), report) {
         return Ok((None, FollowUps::default()));
     }
     let changed = write_state(tx, report, recorded.as_ref(), starts)?;
     let previous = recorded.map(|recorded| recorded.state);
     crate::turn_retry::follow_state(tx, &report.space, report.state)?;
-    crate::idle_wakes::sleep::follow_state(tx, &report.space, previous, report.state)?;
-    crate::engagement::follow_state(tx, &report.space, previous, report.state, report.at)?;
-    crate::oom_kills::follow_state(tx, &report.space, previous, report.state, report.failed)?;
+    crate::idle_wakes::sleep::follow_state(tx, &report.space, previous, report.state);
+    crate::engagement::follow_state(tx, &report.space, previous, report.state, report.at);
+    crate::oom_kills::follow_state(tx, &report.space, previous, report.state, report.failed);
     if report.state == AgentState::Idle {
         // No hook reports the end of a command an idle agent left.
         records.edits().end_commands(tx, &report.space)?;
     }
     if !report.failed {
         let execution = report.execution.as_ref();
-        crate::turn_retry::unretried::follow_state(tx, execution, previous, report.state)?;
+        crate::turn_retry::unretried::follow_state(tx, execution, previous, report.state);
     }
     let status = get(tx, &report.space)?.expect("agent state was just recorded");
     Ok((Some(status), FollowUps::wake_if(changed, Wake::Agents)))
@@ -799,10 +799,10 @@ fn record_handoff_session(
 
 /// Whether Shoal decided to stop the agent `report` comes from, whose turn
 /// then waits for its restore.
-fn stopped(db: &Connection, report: &Report) -> Result<bool> {
+fn stopped(state: &State, report: &Report) -> bool {
     match &report.execution {
-        Some(execution) => crate::control::stop_recorded(db, execution),
-        None => Ok(false),
+        Some(execution) => crate::control::stop_recorded(state, execution),
+        None => false,
     }
 }
 

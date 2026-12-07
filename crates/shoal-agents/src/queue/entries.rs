@@ -593,7 +593,7 @@ impl Agents {
                 let Some(record) = record.filter(|_| deleted == 1) else {
                     return Ok(None);
                 };
-                super::started::record(tx, &entry, &workspace, crate::time::UnixTime::now())?;
+                super::started::record(tx, &entry, &workspace, crate::time::UnixTime::now());
                 Ok(Some(record))
             })
             .await;
@@ -623,10 +623,12 @@ impl Agents {
     /// The workspace the launch `entry`, which left the queue, started its
     /// agent in, while it is recorded.
     pub async fn started_launch(&self, entry: &QueueEntryId) -> Result<Option<SpaceId>> {
-        let entry = entry.to_owned();
-        self.store
-            .read(move |db| super::started::workspace(db, &entry, crate::time::UnixTime::now()))
-            .await
+        let state = self.store.state();
+        Ok(super::started::workspace(
+            &state,
+            entry,
+            crate::time::UnixTime::now(),
+        ))
     }
 }
 

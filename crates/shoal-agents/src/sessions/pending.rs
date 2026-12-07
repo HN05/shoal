@@ -1,35 +1,40 @@
 //! Durable terminal cleanup requests, committed before a demo record disappears.
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
-use shoal_store::Write;
 use shoal_store::origins::StoredOrigin;
-use shoal_store::records::Json;
+use shoal_store::{Key, State, Write};
 
 use crate::daemon::Records;
 use shoal_core::sessions::{Origin, Owner};
 
 shoal_store::stored_record! {
-    /// What a queued close's session must still be owned by.
-    pub OwnerRecord(StoredOwner) in session_cleanup.owner;
+    /// A queued close of a session: the place it closes, and what that
+    /// session must still be owned by.
+    pub(crate) CloseKind(StoredClose) kind session_cleanup {
+        fn key(close: &StoredClose) -> Key {
+            Key::new(close.id.as_str())
+        }
+    }
     schema = crate::SCHEMA;
-    samples = vec![StoredOwner::Space("work".into()), StoredOwner::Demo("launch-1".into())];
+    writer = CloseWriter;
+    samples = tests::closes();
 }
 
-shoal_store::stored_record! {
-    /// The place a queued close closes.
-    pub PlaceRecord(StoredOrigin) in session_cleanup.origin;
-    schema = crate::SCHEMA;
-    samples = tests::places();
-}
-
-/// What a close's row keeps of its [`Owner`].
+/// A queued close's record.
 #[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredClose {
+    id: String,
+    owner: StoredOwner,
+    origin: StoredOrigin,
+}
+
+/// What a close's record keeps of its [`Owner`].
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum StoredOwner {
+pub(crate) enum StoredOwner {
     Space(SpaceId),
     Demo(String),
 }
@@ -70,34 +75,35 @@ pub fn record_demo(
     if !hosts.contains(&launch.origin.host) {
         return Ok(None);
     }
-    tx.execute(
-        "INSERT OR IGNORE INTO session_cleanup(id,owner,origin) VALUES (?1,?2,?3)",
-        params![
-            launch.id,
-            Json::<OwnerRecord>::new(StoredOwner::of(&Owner::Demo(launch.id.clone()))),
-            Json::<PlaceRecord>::new(StoredOrigin::of(&launch.origin))
-        ],
-    )?;
+    if tx
+        .state()
+        .get::<CloseKind>(&Key::new(launch.id.as_str()))
+        .is_none()
+    {
+        let close = StoredClose {
+            id: launch.id.clone(),
+            owner: StoredOwner::of(&Owner::Demo(launch.id.clone())),
+            origin: StoredOrigin::of(&launch.origin),
+        };
+        tx.put(&CloseWriter::new(), close);
+    }
     Ok(Some(launch.id))
 }
 
-pub fn list(db: &Connection, id: Option<&str>) -> Result<Vec<Close>> {
-    let mut statement = db.prepare(
-        "SELECT id,owner,origin FROM session_cleanup WHERE ?1 IS NULL OR id=?1 ORDER BY id",
-    )?;
-    let rows = statement.query_map([id], |row| {
-        Ok(Close {
-            id: row.get(0)?,
-            owner: row.get::<_, Json<OwnerRecord>>(1)?.into_inner().owner(),
-            place: row.get::<_, Json<PlaceRecord>>(2)?.into_inner().origin(),
+/// The queued closes, or the one `id` names, by ID.
+pub fn list(state: &State, id: Option<&str>) -> Vec<Close> {
+    (state.all::<CloseKind>())
+        .filter(|close| id.is_none_or(|id| close.id == id))
+        .map(|close| Close {
+            id: close.id.clone(),
+            owner: close.owner.clone().owner(),
+            place: close.origin.clone().origin(),
         })
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+        .collect()
 }
 
-pub fn forget(db: &Write<'_>, id: &str) -> Result<()> {
-    db.execute("DELETE FROM session_cleanup WHERE id=?1", [id])?;
-    Ok(())
+pub fn forget(tx: &Write<'_>, id: &str) {
+    tx.remove(&CloseWriter::new(), &Key::new(id));
 }
 
 #[cfg(test)]

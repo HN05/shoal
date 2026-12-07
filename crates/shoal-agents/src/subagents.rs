@@ -3,15 +3,15 @@
 //! starts again or its execution ends. Once the proxy of its execution has
 //! passed a request of its subagents in the current session, it counts only
 //! until none has for [`LOST_AFTER`].
+use crate::kind_references::{self, OfExecution};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::{Index, Reference};
+use shoal_store::{Key, State, Write};
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -74,41 +74,32 @@ fn check(change: &SubagentChange) -> Result<()> {
 /// Record `change` to the subagents of `execution` at `now`: a start or a
 /// stop counts one more, and a session start stops every one that runs and
 /// forgets the requests the proxy passed before it, since a restore that
-/// starts it may run the agent without that proxy.
+/// starts it may run the agent without that proxy. A change of an execution
+/// no longer recorded records nothing.
 fn record(
-    db: &Write<'_>,
+    tx: &Write<'_>,
     execution: &ExecutionId,
     change: &SubagentChange,
     now: UnixTime,
 ) -> Result<()> {
+    if shoal_store::find_execution(tx, execution)?.is_none() {
+        return Ok(());
+    }
+    let state = tx.state();
     match change {
         SubagentChange::Started { agent_id } | SubagentChange::Stopped { agent_id } => {
-            let counted = counted(subagent(db, execution, agent_id)?, change, now);
-            db.execute(
-                "INSERT INTO execution_subagents(execution_id,agent_id,record)
-                 SELECT id,?2,?3 FROM executions WHERE id=?1
-                 ON CONFLICT(execution_id,agent_id) DO UPDATE SET record=excluded.record",
-                params![execution, agent_id, Json::<SubagentRecord>::new(counted)],
-            )?;
+            let previous = state.get::<SubagentKind>(&subagent_key(execution, agent_id));
+            let previous = (previous.cloned())
+                .unwrap_or_else(|| StoredSubagent::unseen(execution, agent_id, now));
+            tx.put(&SubagentWriter::new(), counted(previous, change, now));
         }
         SubagentChange::SessionStarted => {
-            for ((_, agent_id), subagent) in subagents(db, Some(execution))? {
+            for subagent in subagents(&state, Some(execution)) {
                 if subagent.runs() {
-                    db.execute(
-                        "UPDATE execution_subagents SET record=?3
-                         WHERE execution_id=?1 AND agent_id=?2",
-                        params![
-                            execution,
-                            agent_id,
-                            Json::<SubagentRecord>::new(subagent.stopped())
-                        ],
-                    )?;
+                    tx.put(&SubagentWriter::new(), subagent.stopped());
                 }
             }
-            db.execute(
-                "DELETE FROM execution_subagent_requests WHERE execution_id=?1",
-                [execution],
-            )?;
+            tx.remove(&RequestWriter::new(), &Key::new(execution.as_str()));
         }
     }
     Ok(())
@@ -116,16 +107,7 @@ fn record(
 
 /// What the subagent counts after `change` at `now`: a start counts one
 /// more and keeps the latest start, and a stop counts one more.
-fn counted(
-    previous: Option<StoredSubagent>,
-    change: &SubagentChange,
-    now: UnixTime,
-) -> StoredSubagent {
-    let previous = previous.unwrap_or(StoredSubagent {
-        started_at: now,
-        starts: 0,
-        stops: 0,
-    });
+fn counted(previous: StoredSubagent, change: &SubagentChange, now: UnixTime) -> StoredSubagent {
     match change {
         SubagentChange::Started { .. } => StoredSubagent {
             started_at: previous.started_at.max(now),
@@ -143,87 +125,139 @@ fn counted(
 /// Record that a request of the subagents of `execution`, an execution of
 /// the space `space`, passed its proxy at `at`, unless a later one did.
 fn record_request(
-    db: &Write<'_>,
+    tx: &Write<'_>,
     space: &SpaceId,
     execution: &ExecutionId,
     at: UnixTime,
 ) -> Result<()> {
-    let requests = requests(db, Some(execution))?;
+    let recorded = shoal_store::find_execution(tx, execution)?;
+    if recorded.is_none_or(|recorded| recorded.space_id != *space) {
+        return Ok(());
+    }
+    let requests = requests(&tx.state(), Some(execution));
     let at = requests.get(execution).map_or(at, |last| at.max(*last));
-    db.execute(
-        "INSERT INTO execution_subagent_requests(execution_id,record)
-         SELECT id,?2 FROM executions WHERE id=?1 AND space_id=?3
-         ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
-        params![
-            execution,
-            Json::<RequestRecord>::new(StoredRequest { at }),
-            space
-        ],
-    )?;
+    let request = StoredRequest {
+        execution_id: execution.clone(),
+        at,
+    };
+    tx.put(&RequestWriter::new(), request);
     Ok(())
 }
 
 /// The executions whose agent runs a subagent at `now`.
-pub fn running(db: &Connection, now: UnixTime) -> Result<HashSet<ExecutionId>> {
-    running_of(db, None, now)
+pub fn running(state: &State, now: UnixTime) -> HashSet<ExecutionId> {
+    running_of(state, None, now)
 }
 
 /// Whether the agent of execution `id` runs a subagent at `now`.
-pub fn runs_one(db: &Connection, id: &ExecutionId, now: UnixTime) -> Result<bool> {
-    Ok(running_of(db, Some(id), now)?.contains(id))
+pub fn runs_one(state: &State, id: &ExecutionId, now: UnixTime) -> bool {
+    running_of(state, Some(id), now).contains(id)
 }
 
 /// The executions, of all or only `execution`, whose agent runs a subagent
 /// at `now`.
 fn running_of(
-    db: &Connection,
+    state: &State,
     execution: Option<&ExecutionId>,
     now: UnixTime,
-) -> Result<HashSet<ExecutionId>> {
-    let requests = requests(db, execution)?;
+) -> HashSet<ExecutionId> {
+    let requests = requests(state, execution);
     let since = now - LOST_AFTER;
-    Ok((subagents(db, execution)?.into_iter())
-        .filter(|((execution, _), subagent)| {
-            subagent.counts(requests.get(execution).copied(), since)
-        })
-        .map(|((execution, _), _)| execution)
-        .collect())
+    (subagents(state, execution).into_iter())
+        .filter(|subagent| subagent.counts(requests.get(&subagent.execution_id).copied(), since))
+        .map(|subagent| subagent.execution_id.clone())
+        .collect()
 }
 
 shoal_store::stored_record! {
-    /// How often a subagent started and stopped, and when it last started.
-    pub SubagentRecord(StoredSubagent) in execution_subagents.record;
+    /// How often a subagent of an execution's agent started and stopped,
+    /// and when it last started.
+    pub(crate) SubagentKind(StoredSubagent) kind execution_subagents {
+        const REFERENCES: &'static [Reference<StoredSubagent>] = &[kind_references::execution()];
+        const INDEXES: &'static [Index<StoredSubagent>] = &[SUBAGENTS_BY_EXECUTION];
+
+        fn key(subagent: &StoredSubagent) -> Key {
+            subagent_key(&subagent.execution_id, &subagent.agent_id)
+        }
+    }
     schema = crate::SCHEMA;
-    samples = vec![StoredSubagent { started_at: UnixTime::from_seconds(1_795_721_037), starts: 2, stops: 1 }];
+    writer = SubagentWriter;
+    samples = vec![StoredSubagent {
+        execution_id: "agent".into(),
+        agent_id: "subagent-1".into(),
+        started_at: UnixTime::from_seconds(1_795_721_037),
+        starts: 2,
+        stops: 1,
+    }];
+}
+
+/// The subagents of each execution.
+const SUBAGENTS_BY_EXECUTION: Index<StoredSubagent> = Index {
+    name: "by_execution",
+    key: |subagent| Some(Key::new(subagent.execution_id.as_str())),
+};
+
+fn subagent_key(execution: &ExecutionId, agent_id: &str) -> Key {
+    Key::of(&[execution.as_str(), agent_id])
 }
 
 shoal_store::stored_record! {
     /// When the proxy of an execution last passed a request of its agent's
     /// subagents.
-    pub RequestRecord(StoredRequest) in execution_subagent_requests.record;
+    pub(crate) RequestKind(StoredRequest) kind execution_subagent_requests {
+        const REFERENCES: &'static [Reference<StoredRequest>] = &[kind_references::execution()];
+
+        fn key(request: &StoredRequest) -> Key {
+            Key::new(request.execution_id.as_str())
+        }
+    }
     schema = crate::SCHEMA;
-    samples = vec![StoredRequest { at: UnixTime::from_seconds(1_795_721_037) }];
+    writer = RequestWriter;
+    samples = vec![StoredRequest {
+        execution_id: "agent".into(),
+        at: UnixTime::from_seconds(1_795_721_037),
+    }];
 }
 
-/// What a subagent's row keeps.
-#[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
-pub struct StoredSubagent {
+/// A subagent's record.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredSubagent {
+    execution_id: ExecutionId,
+    agent_id: String,
     started_at: UnixTime,
     starts: u32,
     stops: u32,
 }
 
+impl OfExecution for StoredSubagent {
+    fn execution_id(&self) -> &ExecutionId {
+        &self.execution_id
+    }
+}
+
 impl StoredSubagent {
+    /// The subagent `agent_id` of `execution` before its first start or
+    /// stop, reported at `now`.
+    fn unseen(execution: &ExecutionId, agent_id: &str, now: UnixTime) -> Self {
+        Self {
+            execution_id: execution.clone(),
+            agent_id: agent_id.to_owned(),
+            started_at: now,
+            starts: 0,
+            stops: 0,
+        }
+    }
+
     /// Whether it started more often than it stopped.
     fn runs(&self) -> bool {
         self.starts > self.stops
     }
 
     /// It, with every start stopped.
-    fn stopped(self) -> Self {
+    fn stopped(&self) -> Self {
         Self {
             stops: self.starts,
-            ..self
+            ..self.clone()
         }
     }
 
@@ -235,60 +269,39 @@ impl StoredSubagent {
     }
 }
 
-/// What a request's row keeps.
+/// A request's record.
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredRequest {
+pub(crate) struct StoredRequest {
+    execution_id: ExecutionId,
     at: UnixTime,
 }
 
-/// The subagent `agent_id` of `execution`, if it is recorded.
-fn subagent(
-    db: &Connection,
-    execution: &ExecutionId,
-    agent_id: &str,
-) -> Result<Option<StoredSubagent>> {
-    let record = db
-        .query_row(
-            "SELECT record FROM execution_subagents WHERE execution_id=?1 AND agent_id=?2",
-            params![execution, agent_id],
-            |row| row.get::<_, Json<SubagentRecord>>(0),
-        )
-        .optional()?;
-    Ok(record.map(Json::into_inner))
+impl OfExecution for StoredRequest {
+    fn execution_id(&self) -> &ExecutionId {
+        &self.execution_id
+    }
 }
 
-/// The recorded subagents, of every execution or only `execution`, by
-/// execution and subagent ID.
-fn subagents(
-    db: &Connection,
-    execution: Option<&ExecutionId>,
-) -> Result<Vec<((ExecutionId, String), StoredSubagent)>> {
-    let mut statement = db.prepare_cached(
-        "SELECT execution_id,agent_id,record FROM execution_subagents
-         WHERE ?1 IS NULL OR execution_id=?1",
-    )?;
-    let rows = statement.query_map([execution], |row| {
-        let record: Json<SubagentRecord> = row.get(2)?;
-        Ok(((row.get(0)?, row.get(1)?), record.into_inner()))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+/// The recorded subagents, of every execution or only `execution`.
+fn subagents<'s>(state: &'s State, execution: Option<&ExecutionId>) -> Vec<&'s StoredSubagent> {
+    match execution {
+        Some(execution) => {
+            let key = Key::new(execution.as_str());
+            state
+                .find::<SubagentKind>(&SUBAGENTS_BY_EXECUTION, &key)
+                .collect()
+        }
+        None => state.all::<SubagentKind>().collect(),
+    }
 }
 
 /// When the proxy last passed a request of each execution's subagents, of
 /// every execution or only `execution`.
-fn requests(
-    db: &Connection,
-    execution: Option<&ExecutionId>,
-) -> Result<HashMap<ExecutionId, UnixTime>> {
-    let mut statement = db.prepare_cached(
-        "SELECT execution_id,record FROM execution_subagent_requests
-         WHERE ?1 IS NULL OR execution_id=?1",
-    )?;
-    let rows = statement.query_map([execution], |row| {
-        let record: Json<RequestRecord> = row.get(1)?;
-        Ok((row.get(0)?, record.into_inner().at))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+fn requests(state: &State, execution: Option<&ExecutionId>) -> HashMap<ExecutionId, UnixTime> {
+    (state.all::<RequestKind>())
+        .filter(|request| execution.is_none_or(|execution| request.execution_id == *execution))
+        .map(|request| (request.execution_id.clone(), request.at))
+        .collect()
 }
 
 #[cfg(test)]

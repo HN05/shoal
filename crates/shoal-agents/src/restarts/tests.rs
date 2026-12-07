@@ -837,7 +837,7 @@ async fn a_restart_follows_its_agent_to_the_new_wrapper_with_the_restart_kept_fo
             let _ = record::step(tx, &old.execution, &Event::Starts(&entry))?;
             let _ = record::keep(tx, &kept)?;
             let registered = record::registered(tx, &entry, &"new".into())?;
-            let registration = crate::executions::registrations::get(tx, &"new".into())?;
+            let registration = crate::executions::registrations::get(&tx.state(), &"new".into());
             Ok((registration.restarted_from, registered))
         })
         .await

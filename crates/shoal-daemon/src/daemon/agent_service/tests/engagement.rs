@@ -38,6 +38,6 @@ async fn a_prompt_the_user_submits_counts_as_interaction() {
         .reply_in_chat(&*manager, &SpaceSelector::id(&id), Some(&execution), None))
     .await
     .unwrap();
-    let engagement = manager.store.read(move |db| engagement::get(db, &id));
-    assert!(engagement.await.unwrap().interacted_at.is_some());
+    let engagement = engagement::get(&manager.store.state(), &id);
+    assert!(engagement.interacted_at.is_some());
 }

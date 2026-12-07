@@ -399,6 +399,15 @@ queue's among them. It:
 - keeps the agents' tools' trust in a repository's paths as it moves or goes,
 - holds the machine awake while agents have work.
 
+The crate keeps its records as record kinds of the agents schema, held in the
+store's [live state](daemon.md#live-state). A record that belongs to a space
+or an execution, such as a sleep, a timer, a protection stop or a subagent,
+is keyed on it and goes with it. A record of the machine, such as its pause or
+caffeine, is the one of its kind. A record that must outlive its space, such
+as a place Shoal created or a reply time, refers to nothing and goes as its
+own rule says. Each change of a kind is small, so the log keeps little for
+the changes hooks report most often.
+
 The crate's interface reaches what stays with the daemon: the spaces agents run
 in, with their lifecycles and settings, and the alerts that tell of them. So do
 the leases, CI jobs, demos, merges, links and conversions that end or wait with

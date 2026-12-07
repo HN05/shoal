@@ -1,0 +1,23 @@
+[
+  {
+    "agent_execution": "agent",
+    "execution_id": "command",
+    "scope_token": "token"
+  },
+  {
+    "execution_id": "agent"
+  },
+  {
+    "execution_id": "setup",
+    "scope_token": "token",
+    "stops_with_daemon": true
+  },
+  {
+    "execution_id": "restarted",
+    "restarted_from": [
+      "first",
+      "second"
+    ],
+    "scope_token": "token"
+  }
+]

@@ -1,0 +1,98 @@
+[
+  {
+    "id": "close-0",
+    "origin": {
+      "data": {
+        "socket": "/run/zmx"
+      },
+      "group": "shoal",
+      "host": "zmx",
+      "instance": "16435:1795721037",
+      "nested": {
+        "data": {
+          "socket": "/run/herdr"
+        },
+        "group": "shoal",
+        "host": "herdr",
+        "instance": "1",
+        "nested": {
+          "host": "rex"
+        },
+        "owned": true,
+        "place": "pane-1"
+      },
+      "owned": true,
+      "place": "demo"
+    },
+    "owner": {
+      "demo": "launch-1"
+    }
+  },
+  {
+    "id": "close-1",
+    "origin": {
+      "host": "rex"
+    },
+    "owner": {
+      "demo": "launch-1"
+    }
+  },
+  {
+    "id": "close-2",
+    "origin": {
+      "host": "tmux"
+    },
+    "owner": {
+      "demo": "launch-1"
+    }
+  },
+  {
+    "id": "close-3",
+    "origin": {
+      "host": "zellij"
+    },
+    "owner": {
+      "demo": "launch-1"
+    }
+  },
+  {
+    "id": "close-4",
+    "origin": {
+      "host": "terminal"
+    },
+    "owner": {
+      "demo": "launch-1"
+    }
+  },
+  {
+    "id": "close-5",
+    "origin": {
+      "host": "herdr"
+    },
+    "owner": {
+      "demo": "launch-1"
+    }
+  },
+  {
+    "id": "close-6",
+    "origin": {
+      "host": "tmux",
+      "owned": true,
+      "place": "demo"
+    },
+    "owner": {
+      "demo": "launch-1"
+    }
+  },
+  {
+    "id": "close-space",
+    "origin": {
+      "host": "zmx",
+      "owned": true,
+      "place": "demo"
+    },
+    "owner": {
+      "space": "work"
+    }
+  }
+]

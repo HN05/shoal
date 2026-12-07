@@ -1,0 +1,272 @@
+[
+  {
+    "between_turns": true,
+    "cause": {
+      "kind": "pressure",
+      "load": "memory"
+    },
+    "execution_id": "agent"
+  },
+  {
+    "cause": {
+      "kind": "idle_sleep"
+    },
+    "execution_id": "cause-0"
+  },
+  {
+    "cause": {
+      "kind": "making_room"
+    },
+    "execution_id": "cause-1"
+  },
+  {
+    "cause": {
+      "kind": "blocked"
+    },
+    "execution_id": "cause-2"
+  },
+  {
+    "cause": {
+      "kind": "rate_limited"
+    },
+    "execution_id": "cause-3"
+  },
+  {
+    "cause": {
+      "kind": "turn_retry"
+    },
+    "execution_id": "cause-4"
+  },
+  {
+    "cause": {
+      "kind": "pressure",
+      "load": "memory"
+    },
+    "execution_id": "cause-5"
+  },
+  {
+    "cause": {
+      "kind": "pressure",
+      "load": "cpu"
+    },
+    "execution_id": "cause-6"
+  },
+  {
+    "cause": {
+      "free_bytes": 1073741824,
+      "kind": "disk_space",
+      "path": "/home",
+      "resume_gib": 5,
+      "stop_gib": 2
+    },
+    "execution_id": "cause-7"
+  },
+  {
+    "cause": {
+      "kind": "restart"
+    },
+    "execution_id": "cause-8"
+  },
+  {
+    "cause": {
+      "cause": {
+        "kind": "pressure",
+        "load": "memory"
+      },
+      "kind": "unrecorded"
+    },
+    "execution_id": "cause-9"
+  },
+  {
+    "cause": {
+      "kind": "user_stop"
+    },
+    "execution_id": "cause-10"
+  },
+  {
+    "cause": {
+      "kind": "restore_cancelled"
+    },
+    "execution_id": "cause-11"
+  },
+  {
+    "cause": {
+      "kind": "moving"
+    },
+    "execution_id": "cause-12"
+  },
+  {
+    "cause": {
+      "kind": "taken_over"
+    },
+    "execution_id": "cause-13"
+  },
+  {
+    "cause": {
+      "kind": "repair"
+    },
+    "execution_id": "cause-14"
+  },
+  {
+    "cause": {
+      "kind": "conversion"
+    },
+    "execution_id": "cause-15"
+  },
+  {
+    "cause": {
+      "kind": "handoff"
+    },
+    "execution_id": "cause-16"
+  },
+  {
+    "cause": {
+      "kind": "removal"
+    },
+    "execution_id": "cause-17"
+  },
+  {
+    "cause": {
+      "kind": "shutdown"
+    },
+    "execution_id": "cause-18"
+  },
+  {
+    "cause": {
+      "kind": "daemon_stop"
+    },
+    "execution_id": "cause-19"
+  },
+  {
+    "cause": {
+      "kind": "walked_away"
+    },
+    "execution_id": "cause-20"
+  },
+  {
+    "cause": {
+      "kind": "machine_sleep"
+    },
+    "execution_id": "cause-21"
+  },
+  {
+    "cause": {
+      "kind": "machine_pause"
+    },
+    "execution_id": "cause-22"
+  },
+  {
+    "cause": {
+      "kind": "machine_down"
+    },
+    "execution_id": "cause-23"
+  },
+  {
+    "cause": {
+      "kind": "unreported"
+    },
+    "execution_id": "cause-24"
+  },
+  {
+    "cause": {
+      "kind": "signal",
+      "reached": "wrapper",
+      "signal": "SIGHUP"
+    },
+    "execution_id": "cause-25"
+  },
+  {
+    "cause": {
+      "kind": "signal",
+      "reached": "agent",
+      "signal": "SIGTERM"
+    },
+    "execution_id": "cause-26"
+  },
+  {
+    "cause": {
+      "kind": "signal",
+      "reached": "agent",
+      "signal": "SIGKILL"
+    },
+    "execution_id": "cause-27"
+  },
+  {
+    "cause": {
+      "kind": "oom_kill"
+    },
+    "execution_id": "cause-28"
+  },
+  {
+    "cause": {
+      "error": "execution run-1 is unknown",
+      "kind": "refused"
+    },
+    "execution_id": "cause-29"
+  },
+  {
+    "cause": {
+      "kind": "recovery_disabled"
+    },
+    "execution_id": "cause-30"
+  },
+  {
+    "cause": {
+      "error": "the session is gone",
+      "kind": "restore_failed"
+    },
+    "execution_id": "cause-31"
+  },
+  {
+    "cause": {
+      "kind": "work_done"
+    },
+    "execution_id": "cause-32"
+  },
+  {
+    "cause": {
+      "kind": "restarts_elsewhere"
+    },
+    "execution_id": "cause-33"
+  },
+  {
+    "cause": {
+      "kind": "demo_stop"
+    },
+    "execution_id": "cause-34"
+  },
+  {
+    "cause": {
+      "kind": "demo_replaced",
+      "name": "web"
+    },
+    "execution_id": "cause-35"
+  },
+  {
+    "cause": {
+      "kind": "job_run_finished"
+    },
+    "execution_id": "cause-36"
+  },
+  {
+    "cause": {
+      "kind": "job_untaken"
+    },
+    "execution_id": "cause-37"
+  },
+  {
+    "cause": {
+      "cause": {
+        "kind": "user_stop"
+      },
+      "kind": "job_rerun"
+    },
+    "execution_id": "cause-38"
+  },
+  {
+    "cause": {
+      "kind": "unknown"
+    },
+    "execution_id": "cause-39"
+  }
+]

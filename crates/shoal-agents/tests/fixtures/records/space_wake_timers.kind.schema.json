@@ -1,0 +1,32 @@
+{
+  "$defs": {
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "due_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "message": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "space_id",
+    "due_at"
+  ],
+  "title": "StoredTimer",
+  "type": "object"
+}
