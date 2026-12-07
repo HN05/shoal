@@ -132,6 +132,15 @@ impl PauseState {
 }
 
 impl OneShot {
+    /// Whether higher-ranked work may pause it now: it runs on its
+    /// admission, unpaused, and its wrapper takes pauses.
+    fn pausable(&self) -> bool {
+        self.admitted.borrow().is_some()
+            && self.stop.is_some()
+            && self.pause.is_some()
+            && !self.pause_state.paused()
+    }
+
     /// Whether it still waits for admission. Cancelling a waiting run takes
     /// its stop, which keeps admission from starting it before its
     /// connection learns of the cancel.
@@ -754,8 +763,10 @@ impl AgentQueue {
             true => run.using,
             false => run.using.saturating_sub(run.swapped),
         };
-        let pausable = run.pause.is_some() && run.stop.is_some() && !run.pause_state.paused();
-        let hold = CommandHold { resident, pausable };
+        let hold = CommandHold {
+            resident,
+            pausable: run.pausable(),
+        };
         run.admitted.borrow().is_some().then_some(hold)
     }
 
@@ -799,9 +810,7 @@ impl AgentQueue {
             return false;
         };
         let mut oneshots = self.oneshots.lock().unwrap();
-        let Some(run) = (oneshots.runs.get_mut(&number)).filter(|run| {
-            run.admitted.borrow().is_some() && run.stop.is_some() && !run.pause_state.paused()
-        }) else {
+        let Some(run) = (oneshots.runs.get_mut(&number)).filter(|run| run.pausable()) else {
             return false;
         };
         let Some(pause) = &run.pause else {

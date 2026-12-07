@@ -191,7 +191,7 @@ fn a_sweep_acknowledges_only_the_displacements_it_read() {
 }
 
 #[test]
-fn a_pause_waits_for_its_reclaim_before_it_can_resume() {
+fn a_pause_leaves_its_reclaim_only_on_the_report() {
     let since = Instant::now();
     let reclaiming = PauseState::Reclaiming { since };
     assert!(reclaiming.paused());
