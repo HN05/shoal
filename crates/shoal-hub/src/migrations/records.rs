@@ -2,7 +2,7 @@
 //! records. Each builds its records as JSON in the shape the kinds had at
 //! that migration, which later changes to the kinds' types leave alone.
 use anyhow::{Result, bail};
-use rusqlite::{Connection, Row};
+use rusqlite::{Connection, OptionalExtension as _, Row};
 use serde_json::{Map, Value};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::{Key, kinds::put_moved};
@@ -308,6 +308,33 @@ pub(super) fn move_presence_and_fetches(db: &Connection) -> Result<()> {
         record.insert("machine".into(), Value::from(machine));
         record.insert("setting".into(), Value::from(setting));
         put_moved(db, "hub_value_fetches", &key, None, &record)?;
+    }
+    Ok(())
+}
+
+/// Append a record for each machine's claim of a space ID and of the last
+/// revision the hub took, before their tables go.
+pub(super) fn move_space_claims(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT space_id,member_id,record FROM hub_space_claims")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (space, member): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut record = object(row, 2)?;
+        let key = Key::new(space.as_str());
+        record.insert("space_id".into(), Value::from(space.as_str()));
+        record.insert("member_id".into(), Value::from(member));
+        put_moved(db, "hub_space_claims", &key, Some(&SpaceId::from(space)), &record)?;
+    }
+    let last: Option<i64> = db
+        .query_row(
+            "SELECT seq FROM sqlite_sequence WHERE name='hub_revisions'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(revision) = last {
+        let record = serde_json::json!({ "revision": revision });
+        put_moved(db, "hub_revisions", &Key::new("latest"), None, &record)?;
     }
     Ok(())
 }

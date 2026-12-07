@@ -7,7 +7,7 @@ use shoal_ids::{
     member_ids::MemberId,
     space_ids::{SpaceId, SpaceNumber},
 };
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 
 use super::{numbers, records, space_claims};
 use crate::members;
@@ -40,7 +40,7 @@ pub(super) fn claim(
     member: &MemberId,
     id: &SpaceId,
 ) -> Result<Option<SpaceNumber>> {
-    match refusal(member, &held(tx, id)?) {
+    match refusal(member, &held(&tx.read(), id)?) {
         Some(Refused::Runs(owner)) => bail!("machine {} runs the space", name(tx, &owner)?),
         Some(Refused::Claims(claimant)) => {
             bail!("machine {} claims the space", name(tx, &claimant)?)
@@ -53,14 +53,14 @@ pub(super) fn claim(
 }
 
 /// What the directory holds of the space `id`.
-fn held(tx: &Connection, id: &SpaceId) -> Result<Held> {
-    let listed = match records::owner(tx, id)? {
-        Some(owner) => Some((owner, records::listed_moved_away(tx, id)?)),
+fn held(read: &Read<'_>, id: &SpaceId) -> Result<Held> {
+    let listed = match records::owner(read, id)? {
+        Some(owner) => Some((owner, records::listed_moved_away(read, id)?)),
         None => None,
     };
     Ok(Held {
         listed,
-        claimant: space_claims::claimant(tx, id)?,
+        claimant: space_claims::claimant(read.state(), id),
     })
 }
 

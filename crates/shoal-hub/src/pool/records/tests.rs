@@ -1,4 +1,4 @@
-use rusqlite::{Connection, OptionalExtension as _};
+use rusqlite::Connection;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{hub::pool::PooledTask, test_support::pooled_task};
 
@@ -172,14 +172,9 @@ fn a_refused_start_leaves_no_number_kept_for_its_claimer() {
 fn a_grant_hands_the_space_to_its_claimer_and_a_refusal_takes_it_back() {
     let mut db = database();
     let tx = crate::test_support::write(&mut db).unwrap();
-    let claimer = |tx: &rusqlite::Connection| -> Option<String> {
-        tx.query_row(
-            "SELECT member_id FROM hub_space_claims WHERE space_id=?1",
-            [&task().space],
-            |row| row.get(0),
-        )
-        .optional()
-        .unwrap()
+    let claimer = |tx: &shoal_store::Write<'_>| -> Option<String> {
+        let claimant = crate::directory::space_claims::claimant(&tx.state(), &task().space);
+        claimant.map(|claimant| claimant.to_string())
     };
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     claim(&tx, &task().space, &member("server"), at(30)).unwrap();

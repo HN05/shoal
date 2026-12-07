@@ -40,6 +40,11 @@ impl Revision {
     pub fn new(revision: u64) -> Self {
         Self(revision)
     }
+
+    /// The revision after this one.
+    pub fn next(self) -> Self {
+        Self(self.0 + 1)
+    }
 }
 
 /// The number the hub gives the machine's repository `repository`.

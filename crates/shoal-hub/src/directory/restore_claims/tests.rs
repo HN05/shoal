@@ -47,7 +47,7 @@ fn a_restore_claims_a_space_its_listed_machine_moved_away() {
     let tx = crate::test_support::write(&mut db).unwrap();
     let a = SpaceId::from("a".to_owned());
     assert_eq!(
-        space_claims::claimant(&tx, &a).unwrap(),
+        space_claims::claimant(&tx.state(), &a),
         Some(member("laptop"))
     );
 }

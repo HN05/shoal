@@ -1,6 +1,6 @@
 //! The hub's records of its machines' spaces: one owner per space ID, and
 //! the copies other machines report under it.
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
@@ -197,7 +197,7 @@ fn record(
                 since: now,
             }))
         }
-        None if handed_over(tx, &space.id, member)? && !claimed_by(tx, &space.id, member)? => {
+        None if handed_over(tx, &space.id, member)? && !claimed_by(&tx.state(), &space.id, member) => {
             keep_copy(tx, member, &space.id, &summary, now)?;
             Ok(None)
         }
@@ -308,13 +308,13 @@ fn upsert_listing(
 /// The machine that owns the space `id`, as `asker` sees it: none while
 /// `asker` claims it.
 pub(super) fn owner_seen_by(
-    tx: &Connection,
+    read: &Read<'_>,
     id: &SpaceId,
     asker: &MemberId,
 ) -> Result<Option<MemberId>> {
-    match claimed_by(tx, id, asker)? {
+    match claimed_by(read.state(), id, asker) {
         true => Ok(None),
-        false => owner(tx, id),
+        false => owner(read, id),
     }
 }
 

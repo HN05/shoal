@@ -10,6 +10,7 @@ use crate::alerts::{
 use crate::app_servers::NonceKind;
 use crate::cut_off_jobs::records::HeldJobKind;
 use crate::directory::overlaps::records::{DeliveryKind, OverlapKind};
+use crate::directory::space_claims::{RevisionKind, SpaceClaimKind};
 use crate::escalation::EscalationKind;
 use crate::identity::HubKeyKind;
 use crate::known_tree::KnownTree;
@@ -28,7 +29,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 40,
+    version: 41,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -58,6 +59,8 @@ pub static SCHEMA: Schema = Schema {
         HeldKind::INFO,
         SpanKind::INFO,
         FetchKind::INFO,
+        SpaceClaimKind::INFO,
+        RevisionKind::INFO,
     ],
     table_references: &[],
 };
@@ -149,6 +152,11 @@ const MIGRATIONS: &[Migration] = &[
         40,
         include_str!("migrations/0040_presence_and_fetches_in_records.sql"),
         Some(Step::Before(records::move_presence_and_fetches)),
+    ),
+    (
+        41,
+        include_str!("migrations/0041_space_claims_in_records.sql"),
+        Some(Step::Before(records::move_space_claims)),
     ),
 ];
 

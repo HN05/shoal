@@ -1,0 +1,34 @@
+{
+  "$defs": {
+    "MemberId": {
+      "type": "string"
+    },
+    "Revision": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "claimed_in": {
+      "$ref": "#/$defs/Revision"
+    },
+    "member_id": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "space_id",
+    "member_id",
+    "claimed_in"
+  ],
+  "title": "StoredClaim",
+  "type": "object"
+}

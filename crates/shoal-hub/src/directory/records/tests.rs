@@ -143,7 +143,7 @@ fn a_moved_space_its_new_machine_ended_has_no_owner_before_the_old_one_ends_it()
     let tx = crate::test_support::write(&mut db).unwrap();
     let laptop = MemberId::from("laptop".to_owned());
     assert_eq!(
-        owner_seen_by(&tx, &"a".to_owned().into(), &laptop).unwrap(),
+        owner_seen_by(&tx.read(), &"a".to_owned().into(), &laptop).unwrap(),
         None
     );
 }
@@ -174,12 +174,12 @@ fn a_machine_that_claims_a_space_sees_no_other_owner() {
     let id = SpaceId::from("a".to_owned());
     let tx = crate::test_support::write(&mut db).unwrap();
     assert_eq!(
-        owner_seen_by(&tx, &id, &laptop).unwrap(),
+        owner_seen_by(&tx.read(), &id, &laptop).unwrap(),
         Some(desk.clone())
     );
     claim(&tx, &laptop, &id).unwrap();
-    assert_eq!(owner_seen_by(&tx, &id, &laptop).unwrap(), None);
-    assert_eq!(owner_seen_by(&tx, &id, &desk).unwrap(), Some(desk));
+    assert_eq!(owner_seen_by(&tx.read(), &id, &laptop).unwrap(), None);
+    assert_eq!(owner_seen_by(&tx.read(), &id, &desk).unwrap(), Some(desk));
 }
 
 #[test]
@@ -200,7 +200,7 @@ fn a_claim_is_spent_when_its_space_ended_at_the_source_first() {
     report(&mut db, "laptop", Report::Whole(Vec::new()));
     report(&mut db, "desk", Report::Whole(vec![space("a", "back")]));
     let tx = crate::test_support::write(&mut db).unwrap();
-    assert_eq!(owner_seen_by(&tx, &id, &laptop).unwrap(), Some(desk));
+    assert_eq!(owner_seen_by(&tx.read(), &id, &laptop).unwrap(), Some(desk));
 }
 
 #[test]

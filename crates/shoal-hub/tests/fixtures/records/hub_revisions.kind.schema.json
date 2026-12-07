@@ -8,13 +8,13 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "claimed_in": {
+    "revision": {
       "$ref": "#/$defs/Revision"
     }
   },
   "required": [
-    "claimed_in"
+    "revision"
   ],
-  "title": "StoredClaim",
+  "title": "LastRevision",
   "type": "object"
 }

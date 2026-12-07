@@ -90,7 +90,7 @@ fn kept_for_laptop(db: &mut Connection) -> (bool, Vec<SpaceId>) {
     let tx = crate::test_support::write(db).unwrap();
     let numbering = super::super::numbers::kept_for(&tx, &laptop, Revision::default()).unwrap();
     let renumbered = numbering.renumbered.into_iter().map(|kept| kept.space);
-    (claimed_by(&tx, &id, &laptop).unwrap(), renumbered.collect())
+    (claimed_by(&tx.state(), &id, &laptop), renumbered.collect())
 }
 
 #[test]
@@ -120,8 +120,8 @@ fn a_confirmation_leaves_the_claim_of_a_machine_the_space_moved_to() {
     claim(&tx, &desk, &id).unwrap();
     crate::directory::keep_number_for_claim(&tx, &laptop, &id, SpaceNumber::new(4)).unwrap();
     let claimers = (
-        claimed_by(&tx, &id, &desk).unwrap(),
-        claimed_by(&tx, &id, &laptop).unwrap(),
+        claimed_by(&tx.state(), &id, &desk),
+        claimed_by(&tx.state(), &id, &laptop),
     );
     assert_eq!(claimers, (true, false));
 }

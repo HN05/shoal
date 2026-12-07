@@ -3,28 +3,76 @@
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension as _, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::numbering::Revision;
-use shoal_store::{Write, records::Json};
+use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 
 use super::{numbers, records::ensure_admitted};
 
 shoal_store::stored_record! {
-    /// The revision in which the hub took a claim.
-    pub(super) ClaimRecord(StoredClaim) in hub_space_claims.record;
+    /// A machine's claim of a space ID, with the revision the hub took it
+    /// in.
+    pub(crate) SpaceClaimKind(StoredClaim) kind hub_space_claims {
+        const REFERENCES: &'static [Reference<StoredClaim>] = &[Reference::table(
+            "member",
+            ("hub_members", "id"),
+            |claim| Some(Key::new(claim.member_id.as_str())),
+            OnRemove::Refuse,
+        )];
+        const INDEXES: &'static [Index<StoredClaim>] = &[BY_MEMBER];
+
+        fn key(claim: &StoredClaim) -> Key {
+            Key::new(claim.space_id.as_str())
+        }
+
+        fn space(claim: &StoredClaim) -> Option<SpaceId> {
+            Some(claim.space_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = SpaceClaimWriter;
     samples = vec![StoredClaim {
+        space_id: SpaceId::from("space-0".to_owned()),
+        member_id: MemberId::from("laptop".to_owned()),
         claimed_in: Revision::new(0),
     }];
 }
 
-/// What the hub keeps of a claim in its record.
+shoal_store::stored_record! {
+    /// The last revision the hub took, which no later one repeats.
+    pub(crate) RevisionKind(LastRevision) kind hub_revisions {
+        fn key(_: &LastRevision) -> Key {
+            Key::new(LATEST)
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = RevisionWriter;
+    samples = vec![LastRevision { revision: Revision::new(4) }];
+}
+
+/// The key of the one record of [`RevisionKind`].
+const LATEST: &str = "latest";
+
+/// The claims of each machine.
+const BY_MEMBER: Index<StoredClaim> = Index {
+    name: "by_member",
+    key: |claim| Some(Key::new(claim.member_id.as_str())),
+};
+
+/// What the hub keeps of a claim.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredClaim {
+    space_id: SpaceId,
+    member_id: MemberId,
+    claimed_in: Revision,
+}
+
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub(super) struct StoredClaim {
-    pub(super) claimed_in: Revision,
+pub(crate) struct LastRevision {
+    revision: Revision,
 }
 
 /// A claim of `member`, with the revision the hub took it in.
@@ -50,15 +98,12 @@ pub(super) struct Kept<'a> {
 /// the hub revoked it meanwhile. A claim taken again counts from this one.
 pub(super) fn claim(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
     ensure_admitted(tx, member)?;
-    let record = StoredClaim {
+    let claim = StoredClaim {
+        space_id: id.clone(),
+        member_id: member.clone(),
         claimed_in: next_revision(tx)?,
     };
-    tx.execute(
-        "INSERT INTO hub_space_claims(space_id, member_id, record) VALUES (?1,?2,?3)
-         ON CONFLICT(space_id) DO UPDATE
-            SET member_id=excluded.member_id, record=excluded.record",
-        params![id, member, Json::<ClaimRecord>::new(record)],
-    )?;
+    tx.put(&SpaceClaimWriter::new(), claim);
     Ok(())
 }
 
@@ -66,48 +111,49 @@ pub(super) fn claim(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<(
 /// still holds one: another machine may have claimed the space since, or a
 /// report of `member` spent the claim as it listed the space.
 pub(super) fn refresh(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
-    let record = StoredClaim {
-        claimed_in: next_revision(tx)?,
+    let claimed_in = next_revision(tx)?;
+    let state = tx.state();
+    let Some(claim) = claim_of(&state, id, member) else {
+        return Ok(());
     };
-    tx.execute(
-        "UPDATE hub_space_claims SET record=?3 WHERE space_id=?1 AND member_id=?2",
-        params![id, member, Json::<ClaimRecord>::new(record)],
-    )?;
+    let claim = StoredClaim {
+        claimed_in,
+        ..claim.clone()
+    };
+    tx.put(&SpaceClaimWriter::new(), claim);
     Ok(())
 }
 
+/// `member`'s claim of the space `id`, while it holds one.
+fn claim_of<'s>(state: &'s State, id: &SpaceId, member: &MemberId) -> Option<&'s StoredClaim> {
+    let claim = state.get::<SpaceClaimKind>(&Key::new(id.as_str()))?;
+    (&claim.member_id == member).then_some(claim)
+}
+
 /// Whether `member` claims the space `id`.
-pub(super) fn claimed_by(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {
-    Ok(tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM hub_space_claims WHERE space_id=?1 AND member_id=?2)",
-        params![id, member],
-        |row| row.get(0),
-    )?)
+pub(super) fn claimed_by(state: &State, id: &SpaceId, member: &MemberId) -> bool {
+    claim_of(state, id, member).is_some()
 }
 
 /// The machine that claims the space `id`, if any.
-pub(super) fn claimant(tx: &Connection, id: &SpaceId) -> Result<Option<MemberId>> {
-    Ok(tx
-        .query_row(
-            "SELECT member_id FROM hub_space_claims WHERE space_id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?)
+pub(crate) fn claimant(state: &State, id: &SpaceId) -> Option<MemberId> {
+    let claim = state.get::<SpaceClaimKind>(&Key::new(id.as_str()))?;
+    Some(claim.member_id.clone())
 }
 
 /// Whether `member` claimed the space `id`, a claim this spends.
 pub(super) fn take_claim(tx: &Write<'_>, id: &SpaceId, member: &MemberId) -> Result<bool> {
-    let taken = tx.execute(
-        "DELETE FROM hub_space_claims WHERE space_id=?1 AND member_id=?2",
-        params![id, member],
-    )?;
-    Ok(taken > 0)
+    if !claimed_by(&tx.state(), id, member) {
+        return Ok(false);
+    }
+    Ok(tx.remove(&SpaceClaimWriter::new(), &Key::new(id.as_str())))
 }
 
 /// Drop every claim of `member`, as once the hub revoked it.
 pub(super) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    tx.execute("DELETE FROM hub_space_claims WHERE member_id=?1", [member])?;
+    for claim in claims_of(&tx.state(), member) {
+        tx.remove(&SpaceClaimWriter::new(), &Key::new(claim.space.as_str()));
+    }
     Ok(())
 }
 
@@ -115,7 +161,7 @@ pub(super) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
 /// transaction, shows it no longer needs, with the number the hub keeps for
 /// that space, as [`abandoned`] decides.
 pub(super) fn release_abandoned(tx: &Write<'_>, member: &MemberId, kept: &Kept<'_>) -> Result<()> {
-    for space in abandoned(claims_of(tx, member)?, kept) {
+    for space in abandoned(claims_of(&tx.state(), member), kept) {
         take_claim(tx, &space, member)?;
         numbers::release(tx, member, &space)?;
     }
@@ -138,27 +184,21 @@ pub(super) fn abandoned(claims: Vec<Claim>, kept: &Kept<'_>) -> Vec<SpaceId> {
 }
 
 /// The next revision, later than every one taken before it committed.
-/// `AUTOINCREMENT` never hands a revision out twice, though only the latest
-/// row stays.
 pub(super) fn next_revision(tx: &Write<'_>) -> Result<Revision> {
-    tx.execute("INSERT INTO hub_revisions DEFAULT VALUES", [])?;
-    let revision = tx.last_insert_rowid();
-    tx.execute("DELETE FROM hub_revisions WHERE revision < ?1", [revision])?;
-    Ok(Revision::new(u64::try_from(revision)?))
+    let latest = tx.state().get::<RevisionKind>(&Key::new(LATEST)).map(|last| last.revision);
+    let revision = latest.unwrap_or_default().next();
+    tx.put(&RevisionWriter::new(), LastRevision { revision });
+    Ok(revision)
 }
 
 /// The claims of `member`.
-fn claims_of(tx: &Connection, member: &MemberId) -> Result<Vec<Claim>> {
-    let mut statement =
-        tx.prepare("SELECT space_id, record FROM hub_space_claims WHERE member_id=?1")?;
-    let claims = statement.query_map([member], |row| {
-        let record = row.get::<_, Json<ClaimRecord>>(1)?.into_inner();
-        Ok(Claim {
-            space: row.get(0)?,
-            claimed_in: record.claimed_in,
+fn claims_of(state: &State, member: &MemberId) -> Vec<Claim> {
+    (state.find::<SpaceClaimKind>(&BY_MEMBER, &Key::new(member.as_str())))
+        .map(|claim| Claim {
+            space: claim.space_id.clone(),
+            claimed_in: claim.claimed_in,
         })
-    })?;
-    Ok(claims.collect::<rusqlite::Result<_>>()?)
+        .collect()
 }
 
 #[cfg(test)]

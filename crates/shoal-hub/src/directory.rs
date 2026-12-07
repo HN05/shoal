@@ -26,7 +26,7 @@ mod records;
 pub(crate) use records::seed_listed;
 mod repositories;
 mod restore_claims;
-mod space_claims;
+pub(crate) mod space_claims;
 mod stored;
 pub(crate) mod takeovers;
 mod tickets;
