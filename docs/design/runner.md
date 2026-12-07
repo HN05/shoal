@@ -97,8 +97,10 @@ A consumed label is one request each time it is added. The firing is
 recorded and its launch queued before the label goes, so a crash in between
 leaves the label, which the next pass fires again. The default key is then
 the PR's URL alone, so that firing is a duplicate within the key window, and
-removing the label ends it. A run that fails leaves the label, so the
-request stays visible on the PR and the next pass retries it.
+removing the label ends it. Once the label is gone, Shoal forgets the key, so
+the next addition is a request of its own whenever it comes. A run that fails
+leaves the label, so the request stays visible on the PR and the next pass
+retries it.
 
 Shoal removes the label as the agent account, which the forge shows as
 Shoal's change, not the user's.

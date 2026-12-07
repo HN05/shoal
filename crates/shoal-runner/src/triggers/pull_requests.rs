@@ -23,7 +23,10 @@ use shoal_forge_types::{
 };
 use shoal_protocol::triggers::{Fired, RunOrigin, RunOutcome};
 
-use super::{Configured, firing::Firing};
+use super::{
+    Configured,
+    firing::{Firing, firing_key},
+};
 use crate::{Runner, daemon::Daemon, log, time::UnixTime};
 
 /// A `pull_request` trigger with the forge repository whose PRs it matches.
@@ -110,11 +113,11 @@ impl Runner {
         })
     }
 
-    /// Fire the trigger for the PR `matched` names, then remove the label
-    /// it consumes once a run took the request. The source skips a PR whose
-    /// key a run holds, unless the trigger consumes its label: a label left
-    /// after a crash then fires a duplicate run, which removes it. None for
-    /// a firing the source skipped.
+    /// Fire the trigger for the PR `matched` names, then consume its label
+    /// once a run took the request. The source skips a PR whose key a run
+    /// holds, unless the trigger consumes its label: a label left after a
+    /// crash then fires a duplicate run, which removes it. None for a
+    /// firing the source skipped.
     async fn fire_pull(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -125,8 +128,13 @@ impl Runner {
     ) -> Result<Option<Fired>> {
         let (trigger, source) = (polled.trigger, polled.source);
         let input = pull_request::input(&trigger.name, source, &pull);
+        // A key that fails to render fails the firing, which records why.
+        let key = firing_key(trigger, &input).ok().flatten();
         let held = origin == RunOrigin::Source && !source.consume;
-        if held && self.input_key_is_live(trigger, &input, now).await? {
+        if held
+            && let Some(key) = &key
+            && self.key_is_live(trigger, key, now).await?
+        {
             return Ok(None);
         }
         let firing = Firing {
@@ -140,7 +148,9 @@ impl Runner {
             .consumed_label(&pull)
             .filter(|_| took_request(&fired));
         if let Some(label) = consumed
-            && let Err(error) = self.remove_label(&polled.forge, pull.number, label).await
+            && let Err(error) = self
+                .consume(polled, pull.number, label, key.as_deref())
+                .await
         {
             log!(
                 "{} did not remove {label} from {item}: {error:#}",
@@ -180,6 +190,24 @@ impl Runner {
         // Oldest first, so the pass fires in the same order each time.
         matched.sort_by_key(|matched| matched.pull.number);
         Ok(matched)
+    }
+
+    /// Remove `label` from the PR `number`, then forget the firing's `key`,
+    /// so the label's next addition is a request of its own. A crash
+    /// before the label goes keeps the key, so the next pass's firing is a
+    /// duplicate that only removes it.
+    async fn consume(
+        &self,
+        polled: &Polled<'_>,
+        number: u64,
+        label: &str,
+        key: Option<&str>,
+    ) -> Result<()> {
+        self.remove_label(&polled.forge, number, label).await?;
+        match key {
+            Some(key) => self.forget_trigger_key(polled.trigger, key).await,
+            None => Ok(()),
+        }
     }
 
     /// Remove `label` from the PR `number` as the agent account.

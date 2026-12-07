@@ -214,7 +214,7 @@ pub fn key_is_live(
 ) -> Result<bool> {
     let kept = records::keys(db)?;
     for expired in keys::expired(&kept, now) {
-        records::forget_key(db, expired)?;
+        records::forget_key(db, &expired.scope, &expired.name, &expired.key)?;
     }
     Ok(keys::is_live(&kept, (scope, name, key), now))
 }
@@ -228,6 +228,11 @@ pub fn keep_key(
     expires_at: UnixTime,
 ) -> Result<()> {
     records::keep_key(db, scope, name, key, expires_at)
+}
+
+/// Forget `key`, so the trigger's next firing with it runs.
+pub fn forget_key(db: &Write<'_>, scope: &str, name: &str, key: &str) -> Result<()> {
+    records::forget_key(db, scope, name, key)
 }
 
 /// The spaces the trigger last started for each subject, by the subject's

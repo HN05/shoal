@@ -144,8 +144,9 @@ async fn a_consumed_label_starts_one_reviewer_per_addition_and_goes() {
     pass(fixture, start).await;
     assert!(!forge.labelled());
     pass(fixture, start + MINUTE).await;
+    // Added again within the key window, for the same head.
     forge.change(|pull| pull.labelled = true);
-    pass(fixture, start + 20 * MINUTE).await;
+    pass(fixture, start + 2 * MINUTE).await;
 
     let runs = runs(fixture, "review").await;
     assert_eq!(outcomes(&runs), [RunOutcome::Started, RunOutcome::Started]);
@@ -221,7 +222,7 @@ async fn a_continuing_trigger_wakes_the_reviewer_it_started_for_the_pr() {
     fixture.recorded.spaces.lock().unwrap().push(chat);
 
     forge.change(|pull| pull.labelled = true);
-    pass(fixture, start + 20 * MINUTE).await;
+    pass(fixture, start + 2 * MINUTE).await;
 
     let runs = runs(fixture, "review").await;
     assert_eq!(

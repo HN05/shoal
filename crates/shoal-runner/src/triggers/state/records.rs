@@ -277,10 +277,10 @@ pub fn keep_key(
     Ok(())
 }
 
-pub fn forget_key(db: &Write<'_>, kept: &KeptKey) -> Result<()> {
+pub fn forget_key(db: &Write<'_>, scope: &str, name: &str, key: &str) -> Result<()> {
     db.execute(
         "DELETE FROM trigger_keys WHERE scope=?1 AND name=?2 AND key=?3",
-        params![kept.scope, kept.name, kept.key],
+        params![scope, name, key],
     )?;
     Ok(())
 }

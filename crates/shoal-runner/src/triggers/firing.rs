@@ -270,24 +270,22 @@ impl Runner {
             .await
     }
 
-    /// Whether a run of the trigger started within its key window had the
-    /// key `input` gives; false when it gives none, or one that fails to
-    /// render, which the firing then records.
-    pub(super) async fn input_key_is_live(
-        &self,
-        trigger: &Configured,
-        input: &Input,
-        now: UnixTime,
-    ) -> Result<bool> {
-        match firing_key(trigger, input) {
-            Ok(Some(key)) => self.key_is_live(trigger, &key, now).await,
-            Ok(None) | Err(_) => Ok(false),
-        }
+    /// Forget the trigger's `key`, so its next firing with it runs.
+    pub(super) async fn forget_trigger_key(&self, trigger: &Configured, key: &str) -> Result<()> {
+        let (scope, name, key) = (trigger.scope(), trigger.name.clone(), key.to_owned());
+        self.store
+            .write(move |tx| state::forget_key(tx, &scope, &name, &key))
+            .await
     }
 
     /// Whether a run of the trigger started within its key window had
     /// `key`.
-    async fn key_is_live(&self, trigger: &Configured, key: &str, now: UnixTime) -> Result<bool> {
+    pub(super) async fn key_is_live(
+        &self,
+        trigger: &Configured,
+        key: &str,
+        now: UnixTime,
+    ) -> Result<bool> {
         let (scope, name, key) = (trigger.scope(), trigger.name.clone(), key.to_owned());
         self.store
             .write(move |tx| state::key_is_live(tx, &scope, &name, &key, now))
@@ -319,7 +317,7 @@ impl Runner {
 
 /// The key of a firing of `trigger` with `input`: its `key` rendered, else
 /// the source's default.
-fn firing_key(trigger: &Configured, input: &Input) -> Result<Option<String>> {
+pub(super) fn firing_key(trigger: &Configured, input: &Input) -> Result<Option<String>> {
     match &trigger.trigger.key {
         Some(key) => Ok(Some(key.render(input).context("key")?)),
         None => Ok(input.default_key.clone()),
