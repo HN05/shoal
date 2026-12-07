@@ -426,14 +426,12 @@ impl Target {
         // A start that takes memory, or the exception, uses up the exceptions
         // of an idle machine; one that does neither leaves them to the next.
         // Only a command or job uses up the commands' own, which holds while
-        // no command or job runs, beside agents too.
+        // no command or job runs, beside agents too. Either is a claimant.
         if claimed.is_ok() || first {
             (self.first_job, self.first_agent) = (false, false);
             if matches!(entry.work, Work::Measured { .. } | Work::Job { .. }) {
                 self.first_measured = false;
             }
-        }
-        if claimed.is_ok() || first {
             self.claimants.push((entry.id.clone(), entry.band));
         }
         let left = claimed.err()?;
