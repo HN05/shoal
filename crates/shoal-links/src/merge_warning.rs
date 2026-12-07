@@ -134,7 +134,7 @@ impl Links {
         (self.store)
             .read(move |read| {
                 let mut found = Vec::new();
-                for (id, record) in records.conflicts().changed_on_both_sides(read)? {
+                for (id, record) in records.conflicts().changed_on_both_sides(read.state()) {
                     if links_pull(read.state(), &id, &url)? {
                         found.push(record);
                     }

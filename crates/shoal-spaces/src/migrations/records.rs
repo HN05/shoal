@@ -18,7 +18,8 @@ pub(super) fn move_first_records(db: &Connection) -> Result<()> {
     move_pair_checks(db)?;
     move_priorities(db)?;
     move_holds(db)?;
-    move_kept_branches(db)
+    move_kept_branches(db)?;
+    move_conflict_checks(db)
 }
 
 /// Each grace period. Whether a pass claimed it stays behind: the pass
@@ -139,6 +140,19 @@ fn move_kept_branches(db: &Connection) -> Result<()> {
         kept.insert("branch".into(), Value::from(branch.as_str()));
         let key = Key::of(&[&repository, &branch]);
         put_moved(db, "kept_branches", &key, None, &kept)?;
+    }
+    Ok(())
+}
+
+/// Each workspace's last check against its default conflict target.
+fn move_conflict_checks(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT workspace_id,record FROM changed_on_both_sides")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let workspace: String = row.get(0)?;
+        let mut check = object(row, 1)?;
+        check.insert("workspace_id".into(), Value::from(workspace.as_str()));
+        put_space(db, "changed_on_both_sides", workspace, &check)?;
     }
     Ok(())
 }

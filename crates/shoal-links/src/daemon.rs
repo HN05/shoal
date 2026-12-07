@@ -34,7 +34,7 @@ use shoal_protocol::{
 };
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::{
-    Write,
+    State, Write,
     tree::{OwnAgents, Receiver},
 };
 
@@ -462,7 +462,7 @@ pub trait BaseRecords: Send + Sync {
 pub trait ConflictRecords: Send + Sync {
     /// Each workspace's last conflict check that lists files changed on
     /// both sides.
-    fn changed_on_both_sides(&self, db: &Connection) -> Result<Vec<(SpaceId, ChangedOnBothSides)>>;
+    fn changed_on_both_sides(&self, state: &State) -> Vec<(SpaceId, ChangedOnBothSides)>;
 }
 
 /// The tree of spaces, as their activity goes up it.

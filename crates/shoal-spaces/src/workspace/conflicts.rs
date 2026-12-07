@@ -46,12 +46,11 @@ impl Spaces {
         Ok(!settings.conflicts.sensitive.is_empty())
     }
 
-    pub async fn recorded_changed_on_both_sides(
+    pub fn recorded_changed_on_both_sides(
         &self,
         workspace_id: &SpaceId,
-    ) -> Result<Option<ChangedOnBothSides>> {
-        let id = workspace_id.to_owned();
-        self.store.read(move |db| recorded::get(db, &id)).await
+    ) -> Option<ChangedOnBothSides> {
+        recorded::get(&self.store.state(), workspace_id)
     }
 
     /// None unless the last check covered the committed HEAD.
@@ -59,7 +58,7 @@ impl Spaces {
         &self,
         workspace: &Workspace,
     ) -> Result<Option<ChangedOnBothSides>> {
-        let Some(recorded) = self.recorded_changed_on_both_sides(&workspace.id).await? else {
+        let Some(recorded) = self.recorded_changed_on_both_sides(&workspace.id) else {
             return Ok(None);
         };
         let head = git::resolve_commit(&workspace.path, "HEAD", git::run_isolated).await?;

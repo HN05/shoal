@@ -10,7 +10,7 @@ use shoal_links::daemon::{
     Records, SpaceRecords, TreeRecords,
 };
 use shoal_protocol::model::{ChangedOnBothSides, SpaceRef};
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use crate::daemon::{
     agent_service::AgentRecords,
@@ -98,8 +98,8 @@ impl BaseRecords for LinkRecords {
 }
 
 impl ConflictRecords for LinkRecords {
-    fn changed_on_both_sides(&self, db: &Connection) -> Result<Vec<(SpaceId, ChangedOnBothSides)>> {
-        crate::daemon::workspace::conflicts::recorded::listing_files(db)
+    fn changed_on_both_sides(&self, state: &State) -> Vec<(SpaceId, ChangedOnBothSides)> {
+        crate::daemon::workspace::conflicts::recorded::listing_files(state)
     }
 }
 

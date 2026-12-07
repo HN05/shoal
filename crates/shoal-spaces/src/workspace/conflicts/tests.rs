@@ -152,8 +152,6 @@ async fn sensitive_paths_changed_on_both_sides_are_listed_until_the_target_has_h
     let recorded = manager
         .spaces
         .recorded_changed_on_both_sides(&workspace.id)
-        .await
-        .unwrap()
         .unwrap();
     assert_eq!(
         (recorded.head, recorded.target_commit, recorded.files),
@@ -171,7 +169,7 @@ async fn sensitive_paths_changed_on_both_sides_are_listed_until_the_target_has_h
         .await
         .unwrap();
     let recorded = manager.spaces.recorded_changed_on_both_sides(&workspace.id);
-    assert_eq!(recorded.await.unwrap().unwrap().target, "main");
+    assert_eq!(recorded.unwrap().target, "main");
 
     change(&repo, &["mine", "feature"]);
     let check = manager
@@ -181,5 +179,5 @@ async fn sensitive_paths_changed_on_both_sides_are_listed_until_the_target_has_h
         .unwrap();
     assert!(check.clean(), "the target has HEAD's changes");
     let recorded = manager.spaces.recorded_changed_on_both_sides(&workspace.id);
-    assert!(recorded.await.unwrap().unwrap().files.is_empty());
+    assert!(recorded.unwrap().files.is_empty());
 }

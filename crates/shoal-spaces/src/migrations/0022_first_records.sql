@@ -8,3 +8,4 @@ DROP TABLE conflicts_between_spaces;
 DROP TABLE space_priority;
 DROP TABLE space_holds;
 DROP TABLE kept_branches;
+DROP TABLE changed_on_both_sides;

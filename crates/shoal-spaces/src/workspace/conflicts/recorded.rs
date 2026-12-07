@@ -1,27 +1,43 @@
 //! The last check of each workspace against its default conflict target,
 //! which merging reads instead of checking again.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 
 use crate::model::{ChangedOnBothSides, ConflictCheck};
 
 shoal_store::stored_record! {
-    /// A workspace's last check against its default conflict target, as its
-    /// row keeps it.
-    CheckRecord(StoredCheck) in changed_on_both_sides.record;
+    /// A workspace's last check against its default conflict target, which
+    /// goes with the workspace.
+    pub(crate) CheckKind(StoredCheck) kind changed_on_both_sides {
+        const REFERENCES: &'static [Reference<StoredCheck>] = &[Reference::table(
+            "workspace",
+            ("workspaces", "id"),
+            |check| Some(Key::new(check.workspace_id.as_str())),
+            OnRemove::Cascade,
+        )];
+
+        fn key(check: &StoredCheck) -> Key {
+            Key::new(check.workspace_id.as_str())
+        }
+
+        fn space(check: &StoredCheck) -> Option<SpaceId> {
+            Some(check.workspace_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = CheckWriter;
     samples = tests::checks();
 }
 
-/// What a check's record holds.
+/// A workspace's check.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-struct StoredCheck {
+pub(crate) struct StoredCheck {
+    workspace_id: SpaceId,
     target: String,
     target_commit: CommitId,
     head: CommitId,
@@ -32,6 +48,7 @@ struct StoredCheck {
 impl From<StoredCheck> for ChangedOnBothSides {
     fn from(stored: StoredCheck) -> Self {
         let StoredCheck {
+            workspace_id: _,
             target,
             target_commit,
             head,
@@ -49,36 +66,34 @@ impl From<StoredCheck> for ChangedOnBothSides {
 /// Does nothing once the workspace is gone.
 pub(super) fn save(db: &Write<'_>, check: &ConflictCheck) -> Result<()> {
     let stored = StoredCheck {
+        workspace_id: check.workspace_id.clone(),
         target: check.target.clone(),
         target_commit: check.target_commit.clone(),
         head: check.head.clone(),
         files: check.changed_on_both_sides.clone(),
     };
-    db.execute(
-        "INSERT OR REPLACE INTO changed_on_both_sides(workspace_id,record)
-            SELECT ?1,?2 WHERE EXISTS (SELECT 1 FROM workspaces WHERE id=?1)",
-        params![check.workspace_id, Json::<CheckRecord>::new(stored)],
-    )?;
+    if shoal_store::exists(
+        db,
+        "SELECT 1 FROM workspaces WHERE id=?1",
+        [&check.workspace_id],
+    )? {
+        db.put(&CheckWriter::new(), stored);
+    }
     Ok(())
 }
 
-pub fn get(db: &Connection, workspace_id: &SpaceId) -> Result<Option<ChangedOnBothSides>> {
-    let found = db
-        .query_row(
-            "SELECT workspace_id,record FROM changed_on_both_sides WHERE workspace_id=?1",
-            [workspace_id],
-            checked,
-        )
-        .optional()?;
-    Ok(found.map(|(_, check)| check))
+pub fn get(state: &State, workspace_id: &SpaceId) -> Option<ChangedOnBothSides> {
+    let check = state.get::<CheckKind>(&Key::new(workspace_id.as_str()))?;
+    Some(check.clone().into())
 }
 
 /// The checks that found files changed on both sides, by workspace ID.
-pub fn listing_files(db: &Connection) -> Result<Vec<(SpaceId, ChangedOnBothSides)>> {
-    let mut statement =
-        db.prepare("SELECT workspace_id,record FROM changed_on_both_sides ORDER BY workspace_id")?;
-    let rows = statement.query_map([], checked)?;
-    Ok(finding_files(rows.collect::<rusqlite::Result<_>>()?))
+pub fn listing_files(state: &State) -> Vec<(SpaceId, ChangedOnBothSides)> {
+    let mut checks: Vec<_> = (state.all::<CheckKind>())
+        .map(|check| (check.workspace_id.clone(), check.clone().into()))
+        .collect();
+    checks.sort_by(|(a, _), (b, _)| a.cmp(b));
+    finding_files(checks)
 }
 
 /// Of `checks`, those that found files changed on both sides.
@@ -86,12 +101,6 @@ fn finding_files(checks: Vec<(SpaceId, ChangedOnBothSides)>) -> Vec<(SpaceId, Ch
     (checks.into_iter())
         .filter(|(_, check)| !check.files.is_empty())
         .collect()
-}
-
-/// The workspace and the check its row keeps.
-fn checked(row: &rusqlite::Row<'_>) -> rusqlite::Result<(SpaceId, ChangedOnBothSides)> {
-    let check = row.get::<_, Json<CheckRecord>>("record")?.into_inner();
-    Ok((row.get("workspace_id")?, check.into()))
 }
 
 #[cfg(test)]

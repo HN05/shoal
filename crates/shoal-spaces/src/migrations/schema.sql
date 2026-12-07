@@ -58,11 +58,6 @@ CREATE TABLE "merges" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE "changed_on_both_sides" (
-    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
 CREATE TABLE removed_space_operations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     subject TEXT NOT NULL REFERENCES removed_spaces(space_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
