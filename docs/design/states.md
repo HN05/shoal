@@ -137,6 +137,16 @@ turn. Its invariants keep the space one kind or the other, its agent running
 where the space now is, and a workspace without its worktree waiting for
 repair.
 
+`crates/shoal-spaces/specs/lifecycle.qnt` models a workspace's
+[lifecycle](spaces.md#ending-a-lifecycle-operation) on one machine: the
+transient states that the operations' reservations, its setup and a
+repository's move hold it in, and the errors, early ends and daemon
+restarts that arrive between their steps. It names a preparation's stages
+and the state a removal replaced as presence does. Its invariants keep the
+workspace held by at most one operation, in the state that operation
+reserved, and each transient state but a waiting preparation with the
+holder that leaves it, which a daemon restart leaves none of.
+
 `crates/shoal-daemon/specs/machines.qnt` composes the operations that carry a
 space between machines: moves, packages on the hub, hand-overs and takeovers.
 It models one space on two machines and the hub, through link drops, daemon
