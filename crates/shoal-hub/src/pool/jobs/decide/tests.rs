@@ -340,3 +340,5 @@ fn a_job_listed_without_its_run_confirms_none_of_its_machines_links() {
         BTreeMap::from([(desk(), links(10, &[])), (laptop, links(5, &["there"]))])
     );
 }
+
+mod properties;
