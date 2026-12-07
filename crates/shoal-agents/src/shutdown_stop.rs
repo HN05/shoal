@@ -172,6 +172,9 @@ impl Agents {
         }
         // A CI job's runner stops with its job, which ends apart.
         let left = daemon.jobs().job_workspaces().await;
+        // Held before the plan reads the spaces, so no launch it finds
+        // waiting starts here before the hand-over sends it.
+        self.suspend_queue(true).await;
         let leave = self.plan_leaving(daemon, shutdown).await;
         let stops = |space: &Space| {
             !left.contains(&space.id) && (shutdown.stops_every_space() || leave.hands_over(space))
