@@ -1,5 +1,5 @@
 //! The recorded waits of the entries admission started, kept as long as
-//! the runs table keeps every run.
+//! the records of runs keep every run.
 use anyhow::Result;
 use rusqlite::{Connection, params};
 use shoal_protocol::{placement::snapshot::DEMAND_WINDOW, time::UnixTime};
@@ -16,7 +16,8 @@ shoal_store::stored_record! {
 }
 
 /// Record that admission started the entries of `waits` at `at`, and
-/// forget the waits of entries started before the runs table's window.
+/// forget the waits of entries started before the window the
+/// records of runs keep every run of.
 pub fn record_waits(
     tx: &Write<'_>,
     at: UnixTime,

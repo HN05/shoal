@@ -25,11 +25,6 @@ CREATE TABLE claim_states (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE "forge_hosts" (
-    host TEXT PRIMARY KEY,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
 CREATE TABLE "hub_alert_numbering" (
     id INTEGER PRIMARY KEY CHECK(id = 1),
     record TEXT NOT NULL CHECK (json_valid(record))
@@ -57,23 +52,10 @@ CREATE TABLE "alert_sequence" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE started_spaces (space_id TEXT PRIMARY KEY) WITHOUT ROWID;
-
 CREATE TABLE alert_deliveries (
     delivery TEXT PRIMARY KEY,
     alert_id INTEGER NOT NULL REFERENCES alerts(id) ON DELETE CASCADE ON UPDATE CASCADE
 ) WITHOUT ROWID;
-
-CREATE TABLE "run_usage" (
-    repository_id TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK(kind IN ('ci_job','command','seed_build')),
-    key TEXT NOT NULL CHECK (json_valid(key)),
-    family TEXT CHECK (json_valid(family)),
-    ended_at INTEGER NOT NULL,
-    whole INTEGER NOT NULL CHECK(whole IN (0,1)),
-    oom_killed INTEGER NOT NULL CHECK(oom_killed IN (0,1)),
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
 
 CREATE INDEX alert_attachments_path ON alert_attachments(path);
 
@@ -86,9 +68,5 @@ CREATE UNIQUE INDEX alerts_by_seq ON alerts(seq);
 CREATE INDEX alerts_created ON alerts(recipient_id, created_at);
 
 CREATE INDEX alert_deliveries_alert ON alert_deliveries(alert_id);
-
-CREATE INDEX run_usage_runs ON run_usage(repository_id, kind, key, ended_at);
-
-CREATE INDEX run_usage_families ON run_usage(repository_id, family, ended_at);
 
 INSERT INTO "alert_sequence" VALUES (1, '{"last":0}');

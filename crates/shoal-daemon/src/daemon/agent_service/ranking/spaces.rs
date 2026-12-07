@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
+use shoal_daemon_base::events::started;
 use shoal_store::{Read, State};
 
 use super::{
@@ -33,7 +34,8 @@ struct Row {
 /// Every space, by ID.
 pub(super) fn ranked(db: &Read) -> Result<HashMap<SpaceId, Space>> {
     let mut spaces = HashMap::new();
-    for row in rows(db)? {
+    for mut row in rows(db)? {
+        row.started |= started::agent_started(db.state(), &row.id);
         let space = space(db, &row)?;
         spaces.insert(row.id, space);
     }
@@ -46,7 +48,6 @@ fn rows(db: &Read) -> Result<Vec<Row>> {
             "SELECT s.id,s.number,s.record AS space_record,
                 s.id NOT IN (SELECT id FROM workspaces)
                     OR EXISTS(SELECT 1 FROM space_agent_state WHERE space_id=s.id)
-                    OR EXISTS(SELECT 1 FROM started_spaces WHERE space_id=s.id)
              FROM spaces s WHERE NOT {}",
             shoal_store::spaces::built_in("s.id")
         ))?

@@ -8,6 +8,9 @@ use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use shoal_agents::queue::replay::{self, Report, Waits, recording};
 
+/// The schemas whose records the recording reads.
+const RECORDED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA];
+
 /// What the command line asks for.
 struct Options {
     store: PathBuf,
@@ -32,6 +35,7 @@ fn main() -> Result<()> {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
     let db = Connection::open_with_flags(&options.store, flags)
         .with_context(|| format!("open {}", options.store.display()))?;
+    let db = shoal_store::test_support::read_with(&db, RECORDED)?;
     let recorded = recording::read(&db, options.window)?;
     let waits = Waits::recorded(&recorded.waits);
     let (recording, left_out) = recording::recording(recorded, options.memory);

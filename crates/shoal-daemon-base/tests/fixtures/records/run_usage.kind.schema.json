@@ -1,0 +1,197 @@
+{
+  "$defs": {
+    "CommandKey": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "named": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "named"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "argv": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "argv"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "RunKind": {
+      "enum": [
+        "ci_job",
+        "command",
+        "seed_build"
+      ],
+      "type": "string"
+    },
+    "RunStop": {
+      "oneOf": [
+        {
+          "const": "protection",
+          "type": "string"
+        },
+        {
+          "const": "displaced",
+          "type": "string"
+        },
+        {
+          "const": "long_pause",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "type": "string"
+        }
+      ]
+    },
+    "Seed": {
+      "enum": [
+        "seed"
+      ],
+      "type": "string"
+    },
+    "StoredKey": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "$ref": "#/$defs/CommandKey"
+        },
+        {
+          "$ref": "#/$defs/Seed"
+        }
+      ]
+    },
+    "StoredRun": {
+      "properties": {
+        "duration": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ended_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "estimate": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "oom_killed": {
+          "type": "boolean"
+        },
+        "pauses": {
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "peak_memory": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunStop"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "whole": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ended_at",
+        "peak_memory",
+        "duration",
+        "whole",
+        "oom_killed",
+        "estimate",
+        "pauses",
+        "stop"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "family": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "key": {
+      "$ref": "#/$defs/StoredKey"
+    },
+    "kind": {
+      "$ref": "#/$defs/RunKind"
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
+    },
+    "runs": {
+      "items": {
+        "$ref": "#/$defs/StoredRun"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "repository_id",
+    "kind",
+    "key",
+    "runs"
+  ],
+  "title": "StoredRuns",
+  "type": "object"
+}

@@ -10,6 +10,7 @@ pub(super) fn hosts() -> Vec<StoredHost> {
     ]
     .into_iter()
     .map(|kind| StoredHost {
+        host: format!("{kind}.example"),
         kind,
         scheme: "https".into(),
     })

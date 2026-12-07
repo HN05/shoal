@@ -1,4 +1,5 @@
 use super::*;
+use rusqlite::Connection;
 use shoal_protocol::runs::{Estimate, EstimateSource, Margin};
 use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;
@@ -42,15 +43,15 @@ fn run(ended_at: i64, peak: u64) -> RunUsage {
 /// Keep `runs` of the job `rust`, the last one latest.
 fn record(db: &shoal_store::Write<'_>, runs: impl IntoIterator<Item = RunUsage>) {
     for run in runs {
-        record_run(db, &repository(), &job("rust"), &run).unwrap();
+        record_run(db, &repository(), &job("rust"), &run);
     }
 }
 
-fn estimate(db: &Connection) -> Option<Estimate> {
-    expected_memory(db, &repository(), &job("rust")).unwrap()
+fn estimate(db: &shoal_store::Write<'_>) -> Option<Estimate> {
+    expected_memory(&db.state(), &repository(), &job("rust"))
 }
 
-fn memory(db: &Connection) -> Option<u64> {
+fn memory(db: &shoal_store::Write<'_>) -> Option<u64> {
     estimate(db).map(|estimate| estimate.memory)
 }
 
@@ -60,8 +61,8 @@ fn window() -> i64 {
     DEMAND_WINDOW.as_secs() as i64
 }
 
-fn kept_runs(db: &Connection) -> i64 {
-    (db.query_row("SELECT count(*) FROM run_usage", [], |row| row.get(0))).unwrap()
+fn kept_runs(db: &shoal_store::Write<'_>) -> usize {
+    super::kept_runs(&db.state())
 }
 
 /// A run that ended at `ended_at` seconds, reaching `peak` bytes, which
@@ -77,7 +78,7 @@ fn stopped(ended_at: i64, peak: u64) -> RunUsage {
 #[test]
 fn a_key_is_unknown_until_its_runs_make_a_prediction_error() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     assert_eq!(estimate(db), None);
 
     record(db, [run(1, 10 * GIB)]);
@@ -99,7 +100,7 @@ fn a_key_is_unknown_until_its_runs_make_a_prediction_error() {
 #[test]
 fn a_key_with_its_own_errors_sets_its_margin_by_them() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let peaks = [10, 12, 10, 12, 10, 12, 10, 12, 10, 12, 10, 12];
     record(db, (0..).zip(peaks).map(|(at, peak)| run(at, peak * GIB)));
 
@@ -114,10 +115,10 @@ fn a_key_with_its_own_errors_sets_its_margin_by_them() {
 #[test]
 fn a_key_with_few_errors_borrows_its_repository_s() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let docs = (0..12).map(|at| run(at, if at % 2 == 0 { GIB } else { 2 * GIB }));
     for run in docs {
-        record_run(db, &repository(), &job("docs"), &run).unwrap();
+        record_run(db, &repository(), &job("docs"), &run);
     }
     record(db, [run(20, 10 * GIB), run(21, 10 * GIB)]);
 
@@ -131,7 +132,7 @@ fn a_key_with_few_errors_borrows_its_repository_s() {
 #[test]
 fn a_protection_stop_raises_the_estimate_above_its_peak() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     record(db, (0..4).map(|at| run(at, 8 * GIB)));
     assert_eq!(memory(db), Some(8 * GIB));
 
@@ -149,7 +150,7 @@ fn a_protection_stop_raises_the_estimate_above_its_peak() {
 #[test]
 fn a_run_the_oom_killer_hit_bounds_the_estimate_from_below() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     record(db, (0..3).map(|at| run(at, 4 * GIB)));
     let oom_killed = RunUsage {
         whole: false,
@@ -163,7 +164,7 @@ fn a_run_the_oom_killer_hit_bounds_the_estimate_from_below() {
 #[test]
 fn a_run_another_stop_cut_short_counts_for_nothing() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     record(db, (0..3).map(|at| run(at, 4 * GIB)));
     let cut_short = RunUsage {
         whole: false,
@@ -177,23 +178,23 @@ fn a_run_another_stop_cut_short_counts_for_nothing() {
 #[test]
 fn only_the_latest_runs_an_estimate_reads_are_kept_whatever_their_age() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     record(db, [run(1, 40 * GIB)]);
     // After the window a median reads, so only an estimate could read it.
     let later = MEDIAN_WINDOW.as_secs() as i64;
     let runs = OBSERVED_RUNS as i64;
     record(db, (2..=runs + 1).map(|n| run(later + n, 10 * GIB)));
     assert_eq!(memory(db), Some(10 * GIB));
-    assert_eq!(kept_runs(db), runs);
+    assert_eq!(kept_runs(db), OBSERVED_RUNS);
 }
 
 #[test]
 fn a_key_that_has_not_run_for_the_kept_period_is_forgotten() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     record(db, [run(1, 10 * GIB), run(2, 10 * GIB)]);
     let later = 3 + i64::try_from(KEPT_FOR.as_secs()).unwrap();
-    record_run(db, &repository(), &job("docs"), &run(later, GIB)).unwrap();
+    record_run(db, &repository(), &job("docs"), &run(later, GIB));
     assert_eq!(estimate(db), None);
     assert_eq!(kept_runs(db), 1);
 }
@@ -201,16 +202,16 @@ fn a_key_that_has_not_run_for_the_kept_period_is_forgotten() {
 #[test]
 fn a_command_by_name_and_one_by_arguments_keep_their_own_estimates() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let named = RunKey::Command(CommandKey::Named("test".into()));
     let argv = RunKey::Command(CommandKey::Argv(vec!["test".into()]));
     for at in [1, 2] {
-        record_run(db, &repository(), &named, &run(at, 8 * GIB)).unwrap();
-        record_run(db, &repository(), &argv, &run(at, GIB)).unwrap();
-        record_run(db, &repository(), &RunKey::SeedBuild, &run(at, 12 * GIB)).unwrap();
+        record_run(db, &repository(), &named, &run(at, 8 * GIB));
+        record_run(db, &repository(), &argv, &run(at, GIB));
+        record_run(db, &repository(), &RunKey::SeedBuild, &run(at, 12 * GIB));
     }
     let central = |key| {
-        let estimate = expected_memory(db, &repository(), key).unwrap();
+        let estimate = expected_memory(&db.state(), &repository(), key);
         estimate.map(|estimate| estimate.central())
     };
     assert_eq!(central(&named), Some(8 * GIB));
@@ -229,7 +230,7 @@ fn lasting(ended_at: i64, seconds: u64) -> RunUsage {
 #[test]
 fn a_keys_median_reads_its_whole_runs_since_the_window_began() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let cut_short = RunUsage {
         whole: false,
         ..lasting(20, 1)
@@ -245,9 +246,9 @@ fn a_keys_median_reads_its_whole_runs_since_the_window_began() {
         db,
         [cut_short, oom_killed, lasting(12, 200), lasting(13, 600)],
     );
-    record_run(db, &repository(), &RunKey::SeedBuild, &lasting(14, 90)).unwrap();
+    record_run(db, &repository(), &RunKey::SeedBuild, &lasting(14, 90));
     let now = UnixTime::from_seconds(10) + MEDIAN_WINDOW;
-    let medians = median_durations(db, now).unwrap();
+    let medians = median_durations(&db.state(), now);
     let medians: Vec<(&str, u64)> = (medians.iter())
         .map(|median| (median.run.as_str(), median.seconds))
         .collect();
@@ -263,7 +264,7 @@ fn a_keys_median_reads_its_whole_runs_since_the_window_began() {
 #[test]
 fn a_keys_median_reads_every_whole_run_of_the_window_beyond_those_an_estimate_reads() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let window = MEDIAN_WINDOW.as_secs() as i64;
     // Long runs well before the window, then many short runs across it.
     record(db, (0..20).map(|at| lasting(at, 1000)));
@@ -271,7 +272,7 @@ fn a_keys_median_reads_every_whole_run_of_the_window_beyond_those_an_estimate_re
     record(db, (0..70).map(|at| lasting(start + at, 600)));
     record(db, (70..100).map(|at| lasting(start + at, 100)));
     let now = UnixTime::from_seconds(start + 100);
-    let medians = median_durations(db, now).unwrap();
+    let medians = median_durations(&db.state(), now);
     assert_eq!(medians[0].seconds, 600);
     // Runs before the window go once an estimate reads them no more.
     assert_eq!(kept_runs(db), 100);
@@ -280,66 +281,65 @@ fn a_keys_median_reads_every_whole_run_of_the_window_beyond_those_an_estimate_re
 #[test]
 fn placement_reads_every_run_of_its_window_beside_the_estimate_s() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     record(db, (1..=40).map(|n| run(n, GIB)));
     assert_eq!(kept_runs(db), 40);
-    record_run(db, &repository(), &RunKey::SeedBuild, &run(41, GIB)).unwrap();
+    record_run(db, &repository(), &RunKey::SeedBuild, &run(41, GIB));
 
-    let busy = busy_since(db, UnixTime::from_seconds(11)).unwrap();
+    let busy = busy_since(&db.state(), UnixTime::from_seconds(11));
     assert_eq!(
         busy.get(&repository()),
         Some(&Duration::from_secs(30 * 600))
     );
 }
 
-/// Keys as the runs table keeps them, one of each kind.
-pub(super) fn keys() -> Vec<StoredKey> {
-    let keys = serde_json::json!([
-        ["ci.yml", "rust"],
-        {"named": "test"},
-        {"argv": ["cargo", "nextest", "run", "-E", "test(a)"]},
-        "seed",
+/// The runs of keys as their records keep them, one key of each kind.
+pub(super) fn runs() -> Vec<StoredRuns> {
+    let runs = serde_json::json!([
+        {
+            "repository_id": "repo", "kind": "ci_job", "key": ["ci.yml", "rust"],
+            "runs": [
+                {"ended_at": 2, "peak_memory": 900, "duration": null, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null},
+                {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": false, "oom_killed": true, "estimate": null, "pauses": [], "stop": null},
+            ],
+        },
+        {
+            "repository_id": "repo", "kind": "command", "key": {"named": "test"},
+            "runs": [
+                {"ended_at": 6, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "other"},
+                {"ended_at": 5, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "long_pause"},
+                {"ended_at": 4, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "displaced"},
+                {"ended_at": 3, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "protection"},
+                {"ended_at": 2, "peak_memory": 1500, "duration": 600, "whole": true, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": null},
+                {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null},
+            ],
+        },
+        {
+            "repository_id": "repo", "kind": "command",
+            "key": {"argv": ["cargo", "nextest", "run", "-E", "test(a)"]},
+            "family": ["cargo", "nextest", "run"],
+            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null}],
+        },
+        {
+            "repository_id": "repo", "kind": "seed_build", "key": "seed",
+            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null}],
+        },
     ]);
-    serde_json::from_value(keys).unwrap()
+    serde_json::from_value(runs).unwrap()
 }
 
-/// Families as the runs table keeps them.
-pub(super) fn families() -> Vec<Vec<String>> {
-    vec![vec!["cargo".into(), "nextest".into(), "run".into()]]
-}
-
-/// What runs used, as the runs table keeps it.
-pub(super) fn runs() -> Vec<StoredRun> {
-    let earlier = |peak_memory, duration| StoredRun {
-        peak_memory,
-        duration,
+/// A run that ended at `ended_at` seconds, which an estimate reads when
+/// `observed`, as a whole run, and a median when `timed` too.
+fn kept(ended_at: i64, observed: bool, timed: bool) -> StoredRun {
+    StoredRun {
+        ended_at: UnixTime::from_seconds(ended_at),
+        peak_memory: GIB,
+        duration: timed.then_some(1),
+        whole: observed,
+        oom_killed: false,
         estimate: None,
         pauses: Vec::new(),
         stop: None,
-    };
-    let mut runs = vec![earlier(100, Some(10)), earlier(900, None)];
-    let stops = [
-        None,
-        Some(RunStop::Protection),
-        Some(RunStop::Displaced),
-        Some(RunStop::LongPause),
-        Some(RunStop::Other),
-    ];
-    runs.extend(stops.into_iter().map(|stop| StoredRun {
-        estimate: Some(2000),
-        pauses: vec![30, 45],
-        stop,
-        ..earlier(1500, Some(600))
-    }));
-    runs
-}
-
-fn kept(row: i64, ended_at: i64, observed: bool, timed: bool) -> KeptRun {
-    KeptRun {
-        row,
-        ended_at: UnixTime::from_seconds(ended_at),
-        observed,
-        timed: observed && timed,
     }
 }
 
@@ -349,30 +349,29 @@ fn runs_no_estimate_median_or_demand_reads_are_unread() {
     // Latest first: a recent whole run, a short one before the demand
     // window, an untimed whole run in the median's window and an old one.
     let mut runs = vec![
-        kept(1, 200, true, true),
-        kept(2, 90, false, true),
-        kept(3, 60, true, false),
-        kept(4, 10, true, true),
+        kept(200, true, true),
+        kept(90, false, true),
+        kept(60, true, false),
+        kept(10, true, true),
     ];
-    let observed = OBSERVED_RUNS as i64;
-    runs.extend((5..5 + observed).map(|row| kept(row, 5, true, true)));
+    runs.extend((0..OBSERVED_RUNS).map(|_| kept(5, true, true)));
     let unread = unread(&runs, median_since, demand_since);
-    let mut expected = vec![2];
-    expected.extend(5 + observed - 3..5 + observed);
+    let mut expected = vec![1];
+    expected.extend(4 + OBSERVED_RUNS - 3..4 + OBSERVED_RUNS);
     assert_eq!(unread, expected);
 }
 
 #[test]
 fn a_key_without_a_run_an_estimate_reads_keeps_its_other_runs() {
-    let runs = [kept(1, 10, false, true), kept(2, 5, false, true)];
+    let runs = [kept(10, false, true), kept(5, false, true)];
     let since = UnixTime::from_seconds(100);
-    assert_eq!(unread(&runs, since, since), Vec::<i64>::new());
+    assert_eq!(unread(&runs, since, since), Vec::<usize>::new());
 }
 
 #[test]
 fn runs_read_back_with_their_key_estimate_pauses_and_stop() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let stopped = RunUsage {
         whole: false,
         estimate: Some(4 * GIB),
@@ -382,9 +381,9 @@ fn runs_read_back_with_their_key_estimate_pauses_and_stop() {
     };
     let command = RunKey::Command(CommandKey::Named("test".into()));
     record(db, [run(10, GIB)]);
-    record_run(db, &repository(), &command, &stopped).unwrap();
+    record_run(db, &repository(), &command, &stopped);
 
-    let runs = runs_since(db, UnixTime::from_seconds(15)).unwrap();
+    let runs = runs_since(&db.state(), UnixTime::from_seconds(15)).unwrap();
 
     let expected = RecordedRun {
         repository: repository(),

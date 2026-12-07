@@ -130,9 +130,7 @@ impl Hub {
     async fn measure_medians(&self, daemon: &dyn Daemon, origins: &mut Origins) -> Result<Medians> {
         let origins = by_origin(&daemon.registrations().repositories().await?, origins).await;
         let now = UnixTime::now();
-        let medians = (self.store)
-            .read(move |db| median_durations(db, now))
-            .await?;
+        let medians = median_durations(&self.store.state(), now);
         Ok(by_repository(medians, &origins))
     }
 

@@ -1,0 +1,163 @@
+[
+  {
+    "key": [
+      "ci.yml",
+      "rust"
+    ],
+    "kind": "ci_job",
+    "repository_id": "repo",
+    "runs": [
+      {
+        "duration": null,
+        "ended_at": 2,
+        "estimate": null,
+        "oom_killed": false,
+        "pauses": [],
+        "peak_memory": 900,
+        "stop": null,
+        "whole": true
+      },
+      {
+        "duration": 10,
+        "ended_at": 1,
+        "estimate": null,
+        "oom_killed": true,
+        "pauses": [],
+        "peak_memory": 100,
+        "stop": null,
+        "whole": false
+      }
+    ]
+  },
+  {
+    "key": {
+      "named": "test"
+    },
+    "kind": "command",
+    "repository_id": "repo",
+    "runs": [
+      {
+        "duration": 600,
+        "ended_at": 6,
+        "estimate": 2000,
+        "oom_killed": false,
+        "pauses": [
+          30,
+          45
+        ],
+        "peak_memory": 1500,
+        "stop": "other",
+        "whole": false
+      },
+      {
+        "duration": 600,
+        "ended_at": 5,
+        "estimate": 2000,
+        "oom_killed": false,
+        "pauses": [
+          30,
+          45
+        ],
+        "peak_memory": 1500,
+        "stop": "long_pause",
+        "whole": false
+      },
+      {
+        "duration": 600,
+        "ended_at": 4,
+        "estimate": 2000,
+        "oom_killed": false,
+        "pauses": [
+          30,
+          45
+        ],
+        "peak_memory": 1500,
+        "stop": "displaced",
+        "whole": false
+      },
+      {
+        "duration": 600,
+        "ended_at": 3,
+        "estimate": 2000,
+        "oom_killed": false,
+        "pauses": [
+          30,
+          45
+        ],
+        "peak_memory": 1500,
+        "stop": "protection",
+        "whole": false
+      },
+      {
+        "duration": 600,
+        "ended_at": 2,
+        "estimate": 2000,
+        "oom_killed": false,
+        "pauses": [
+          30,
+          45
+        ],
+        "peak_memory": 1500,
+        "stop": null,
+        "whole": true
+      },
+      {
+        "duration": 10,
+        "ended_at": 1,
+        "estimate": null,
+        "oom_killed": false,
+        "pauses": [],
+        "peak_memory": 100,
+        "stop": null,
+        "whole": true
+      }
+    ]
+  },
+  {
+    "family": [
+      "cargo",
+      "nextest",
+      "run"
+    ],
+    "key": {
+      "argv": [
+        "cargo",
+        "nextest",
+        "run",
+        "-E",
+        "test(a)"
+      ]
+    },
+    "kind": "command",
+    "repository_id": "repo",
+    "runs": [
+      {
+        "duration": 10,
+        "ended_at": 1,
+        "estimate": null,
+        "oom_killed": false,
+        "pauses": [],
+        "peak_memory": 100,
+        "stop": null,
+        "whole": true
+      }
+    ]
+  },
+  {
+    "key": "seed",
+    "kind": "seed_build",
+    "repository_id": "repo",
+    "runs": [
+      {
+        "duration": 10,
+        "ended_at": 1,
+        "estimate": null,
+        "oom_killed": false,
+        "pauses": [],
+        "peak_memory": 100,
+        "stop": null,
+        "whole": true
+      }
+    ]
+  }
+]

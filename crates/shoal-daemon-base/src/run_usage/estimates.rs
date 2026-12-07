@@ -1,14 +1,13 @@
 use std::collections::BTreeMap;
 
-use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::runs::{Estimate, EstimateSource};
-use shoal_store::records::Json;
+use shoal_store::{Key, State};
 
 use super::{
-    FamilyRecord, RunKey, RunRecord,
+    BY_FAMILY, BY_REPOSITORY, RunKey, RunKind, RunsKind, StoredRuns, UnixTime,
     calibration::{self, ENOUGH_ERRORS, Errors, History, Observation},
+    family_key,
 };
 
 /// What a run of `key` in `repository` is expected to use: the central
@@ -16,75 +15,57 @@ use super::{
 /// set, or else its family's or its repository's. None while it is
 /// unknown: before it has run, or while no run of its repository has a
 /// prediction error.
-pub fn expected_memory(
-    db: &Connection,
-    repository: &RepositoryId,
-    key: &RunKey,
-) -> Result<Option<Estimate>> {
-    let own = key_history(db, repository, key)?;
-    let Some(central) = own.central() else {
-        return Ok(None);
-    };
-    estimated(db, repository, key, &own, (central, EstimateSource::Own))
+pub fn expected_memory(state: &State, repository: &RepositoryId, key: &RunKey) -> Option<Estimate> {
+    let own = key_history(state, repository, key);
+    let central = own.central()?;
+    estimated(state, repository, key, &own, (central, EstimateSource::Own))
 }
 
 /// The estimate of a run of `key`, whose own runs tell `own`, predicted at
 /// `central` from its source's runs.
 pub(super) fn estimated(
-    db: &Connection,
+    state: &State,
     repository: &RepositoryId,
     key: &RunKey,
     own: &History,
     (central, source): (f64, EstimateSource),
-) -> Result<Option<Estimate>> {
-    let Some(errors) = errors(db, repository, key, own)? else {
-        return Ok(None);
-    };
-    Ok(calibration::estimate(
-        central,
-        source,
-        &errors,
-        own.stopped_share(),
-    ))
+) -> Option<Estimate> {
+    let errors = errors(state, repository, key, own)?;
+    calibration::estimate(central, source, &errors, own.stopped_share())
 }
 
 /// The prediction errors that set the margin of `key`, whose own runs tell
 /// `own`: its own once it has [`ENOUGH_ERRORS`], else its family's, else
 /// its repository's; none while its repository has none.
-fn errors(
-    db: &Connection,
-    repository: &RepositoryId,
-    key: &RunKey,
-    own: &History,
-) -> Result<Option<Errors>> {
+fn errors(state: &State, repository: &RepositoryId, key: &RunKey, own: &History) -> Option<Errors> {
     let errors = own.errors();
     if errors.len() >= ENOUGH_ERRORS {
-        return Ok(Some(Errors {
+        return Some(Errors {
             errors,
             source: EstimateSource::Own,
-        }));
+        });
     }
     if let Some(family) = key.family() {
-        let errors = pooled_errors(&observed(db, repository, Scope::Family(family))?);
+        let errors = pooled_errors(&observed(state, repository, Scope::Family(family)));
         if errors.len() >= ENOUGH_ERRORS {
-            return Ok(Some(Errors {
+            return Some(Errors {
                 errors,
                 source: EstimateSource::Family,
-            }));
+            });
         }
     }
-    let errors = pooled_errors(&observed(db, repository, Scope::Repository)?);
-    Ok((!errors.is_empty()).then_some(Errors {
+    let errors = pooled_errors(&observed(state, repository, Scope::Repository));
+    (!errors.is_empty()).then_some(Errors {
         errors,
         source: EstimateSource::Repository,
-    }))
+    })
 }
 
 /// Which runs of a repository an estimate reads.
 pub(super) enum Scope<'a> {
     Key(&'a RunKey),
     /// The commands of a family.
-    Family(Json<FamilyRecord>),
+    Family(Vec<String>),
     /// Its commands.
     Commands,
     /// All of them.
@@ -100,51 +81,44 @@ pub(super) struct Observed {
 
 /// What the runs of `repository` within `scope` tell, the earliest first.
 pub(super) fn observed(
-    db: &Connection,
+    state: &State,
     repository: &RepositoryId,
     scope: Scope<'_>,
-) -> Result<Vec<Observed>> {
-    let (stored, kind);
-    let (filter, parameters): (&str, Vec<&dyn rusqlite::ToSql>) = match &scope {
-        Scope::Key(key) => {
-            (stored, kind) = (key.stored(), key.kind());
-            ("AND kind=?2 AND key=?3", vec![repository, &kind, &stored])
+) -> Vec<Observed> {
+    let of_repository = || state.find::<RunsKind>(&BY_REPOSITORY, &Key::new(repository.as_str()));
+    let keys: Vec<&StoredRuns> = match &scope {
+        Scope::Key(key) => key.runs(state, repository).into_iter().collect(),
+        Scope::Family(family) => {
+            (state.find::<RunsKind>(&BY_FAMILY, &family_key(repository, family))).collect()
         }
-        Scope::Family(family) => ("AND family=?2", vec![repository, family]),
-        Scope::Commands => ("AND kind='command'", vec![repository]),
-        Scope::Repository => ("", vec![repository]),
+        Scope::Commands => of_repository()
+            .filter(|runs| runs.kind == RunKind::Command)
+            .collect(),
+        Scope::Repository => of_repository().collect(),
     };
-    let mut statement = db.prepare(&format!(
-        "SELECT kind, key, whole, oom_killed, record FROM run_usage
-         WHERE repository_id=?1 {filter} ORDER BY ended_at, rowid"
-    ))?;
-    let rows = statement.query_map(&*parameters, |row| {
-        let run = row.get::<_, Json<RunRecord>>(4)?.into_inner();
-        let observation = Observation::of(run.peak_memory, row.get(2)?, row.get(3)?, run.stop);
-        Ok((row.get(0)?, row.get(1)?, observation))
-    })?;
-    let mut observed = Vec::new();
-    for row in rows {
-        if let (kind, key, Some(observation)) = row? {
-            observed.push(Observed {
-                key: (kind, key),
-                observation,
-            });
-        }
+    let mut observed: Vec<(UnixTime, Observed)> = Vec::new();
+    for runs in keys {
+        let key = (runs.kind.as_str().to_owned(), runs.key.text());
+        let earliest_first = runs.runs.iter().rev();
+        observed.extend(earliest_first.filter_map(|run| {
+            let observation = run.observation()?;
+            Some((
+                run.ended_at,
+                Observed {
+                    key: key.clone(),
+                    observation,
+                },
+            ))
+        }));
     }
-    Ok(observed)
+    observed.sort_by_key(|(ended_at, _)| *ended_at);
+    observed.into_iter().map(|(_, run)| run).collect()
 }
 
 /// What the runs of `key` in `repository` tell.
-pub(super) fn key_history(
-    db: &Connection,
-    repository: &RepositoryId,
-    key: &RunKey,
-) -> Result<History> {
-    let runs = observed(db, repository, Scope::Key(key))?;
-    Ok(History::latest(
-        runs.into_iter().map(|run| run.observation).collect(),
-    ))
+pub(super) fn key_history(state: &State, repository: &RepositoryId, key: &RunKey) -> History {
+    let runs = observed(state, repository, Scope::Key(key));
+    History::latest(runs.into_iter().map(|run| run.observation).collect())
 }
 
 /// The history of each key of `runs`.

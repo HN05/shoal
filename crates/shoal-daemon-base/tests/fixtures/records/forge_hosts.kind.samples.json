@@ -1,17 +1,21 @@
 [
   {
+    "host": "github.example",
     "kind": "github",
     "scheme": "https"
   },
   {
+    "host": "forgejo.example",
     "kind": "forgejo",
     "scheme": "https"
   },
   {
+    "host": "gitlab.example",
     "kind": "gitlab",
     "scheme": "https"
   },
   {
+    "host": "bitbucket.example",
     "kind": "bitbucket",
     "scheme": "https"
   }

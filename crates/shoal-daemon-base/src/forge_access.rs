@@ -2,7 +2,7 @@
 mod accounts;
 mod blockers;
 mod git_logins;
-mod hosts;
+pub(crate) mod hosts;
 mod memories;
 
 use std::sync::Arc;

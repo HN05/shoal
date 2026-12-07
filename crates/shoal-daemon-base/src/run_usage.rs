@@ -7,14 +7,15 @@ use std::{collections::HashMap, time::Duration};
 
 use crate::jobs::JobStop;
 use anyhow::Result;
-use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::QueuedJob;
 use shoal_protocol::placement::snapshot::DEMAND_WINDOW;
 use shoal_protocol::runs::CommandKey;
-use shoal_store::records::Json;
+use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::repositories::RepositoryKind;
+use shoal_store::{Key, State};
 
 use crate::time::UnixTime;
 
@@ -33,38 +34,96 @@ pub const MEDIAN_WINDOW: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const KEPT_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 shoal_store::stored_record! {
-    /// A run's key as the runs table keeps it, within the kind its row
-    /// names.
-    KeyRecord(StoredKey) in run_usage.key;
-    schema = crate::SCHEMA;
-    samples = tests::keys();
-}
+    /// The kept runs of one key of a repository, which go with the
+    /// repository.
+    pub(crate) RunsKind(StoredRuns) kind run_usage {
+        const REFERENCES: &'static [Reference<StoredRuns>] = &[Reference::kind::<RepositoryKind>(
+            "repository",
+            |runs| Some(Key::new(runs.repository_id.as_str())),
+            OnRemove::Cascade,
+        )];
+        const INDEXES: &'static [Index<StoredRuns>] = &[BY_REPOSITORY, BY_FAMILY];
 
-shoal_store::stored_record! {
-    /// What a run used, beside its key and how it ended.
-    RunRecord(StoredRun) in run_usage.record;
+        fn key(runs: &StoredRuns) -> Key {
+            runs_key(&runs.repository_id, runs.kind, &runs.key)
+        }
+    }
     schema = crate::SCHEMA;
+    writer = RunsWriter;
     samples = tests::runs();
 }
 
-/// What a run used: the most memory it held, and how long it ran, which a
-/// run recorded before Shoal measured that lacks; with what admission
-/// counted it at, the seconds of each of its pauses and what Shoal stopped
-/// it for, which a run recorded before Shoal kept them lacks.
+/// The keys of each repository.
+const BY_REPOSITORY: Index<StoredRuns> = Index {
+    name: "by_repository",
+    key: |runs| Some(Key::new(runs.repository_id.as_str())),
+};
+
+/// The command keys of each family of a repository.
+const BY_FAMILY: Index<StoredRuns> = Index {
+    name: "by_family",
+    key: |runs| Some(family_key(&runs.repository_id, runs.family.as_ref()?)),
+};
+
+fn runs_key(repository: &RepositoryId, kind: RunKind, key: &StoredKey) -> Key {
+    Key::of(&[repository.as_str(), kind.as_str(), &key.text()])
+}
+
+fn family_key(repository: &RepositoryId, family: &[String]) -> Key {
+    let family = serde_json::to_string(family).expect("strings serialize");
+    Key::of(&[repository.as_str(), &family])
+}
+
+shoal_states::states! {
+    /// What kind of run a key names.
+    RunKind {
+        CiJob => "ci_job",
+        Command => "command",
+        SeedBuild => "seed_build",
+    }
+}
+
+/// The runs of one key of a repository, the latest first, and the family
+/// of a `shoal run` command's key, the words its runs share.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredRuns {
+    repository_id: RepositoryId,
+    kind: RunKind,
+    key: StoredKey,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    family: Option<Vec<String>>,
+    runs: Vec<StoredRun>,
+}
+
+/// What a run used and how it ended: the most memory it held, and how long
+/// it ran, which a run recorded before Shoal measured that lacks; with what
+/// admission counted it at, the seconds of each of its pauses and what
+/// Shoal stopped it for, which a run recorded before Shoal kept them lacks.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredRun {
+    ended_at: UnixTime,
     peak_memory: u64,
     duration: Option<u64>,
+    whole: bool,
+    oom_killed: bool,
     estimate: Option<u64>,
     pauses: Vec<u64>,
     stop: Option<RunStop>,
 }
 
-shoal_store::stored_record! {
-    /// The family of a `shoal run` command's key, the words its runs share.
-    FamilyRecord(Vec<String>) in run_usage.family;
-    schema = crate::SCHEMA;
-    samples = tests::families();
+impl StoredRun {
+    /// What it tells its key's estimate, none where an estimate reads it
+    /// not.
+    fn observation(&self) -> Option<Observation> {
+        Observation::of(self.peak_memory, self.whole, self.oom_killed, self.stop)
+    }
+
+    /// The duration a median reads of it, of those in its window: none
+    /// where it ran short of whole, the OOM killer hit it or it recorded
+    /// none.
+    fn timed(&self) -> Option<u64> {
+        (self.whole && !self.oom_killed).then_some(self.duration)?
+    }
 }
 
 /// What tells runs apart whose peaks one estimate reads.
@@ -88,46 +147,53 @@ impl RunKey {
         }
     }
 
-    /// The key the runs table keeps as `stored` within `kind`.
-    fn of(stored: StoredKey, kind: &str) -> Result<Self> {
+    /// The key a record of `kind` keeps as `stored`.
+    fn of(kind: RunKind, stored: &StoredKey) -> Result<Self> {
         Ok(match (kind, stored) {
-            ("ci_job", StoredKey::CiJob(workflow, name)) => Self::CiJob { workflow, name },
-            ("command", StoredKey::Command(key)) => Self::Command(key),
-            ("seed_build", StoredKey::SeedBuild(Seed::Seed)) => Self::SeedBuild,
+            (RunKind::CiJob, StoredKey::CiJob(workflow, name)) => Self::CiJob {
+                workflow: workflow.clone(),
+                name: name.clone(),
+            },
+            (RunKind::Command, StoredKey::Command(key)) => Self::Command(key.clone()),
+            (RunKind::SeedBuild, StoredKey::SeedBuild(Seed::Seed)) => Self::SeedBuild,
             (kind, _) => anyhow::bail!("a run of kind {kind} keeps a key of another kind"),
         })
     }
 
-    /// The kind the runs table records it as.
-    fn kind(&self) -> &'static str {
+    fn kind(&self) -> RunKind {
         match self {
-            Self::CiJob { .. } => "ci_job",
-            Self::Command(_) => "command",
-            Self::SeedBuild => "seed_build",
+            Self::CiJob { .. } => RunKind::CiJob,
+            Self::Command(_) => RunKind::Command,
+            Self::SeedBuild => RunKind::SeedBuild,
         }
     }
 
-    /// The key the runs table records it as, within its kind.
-    fn stored(&self) -> Json<KeyRecord> {
-        Json::new(match self {
+    /// The key as its record keeps it, within its kind.
+    fn stored(&self) -> StoredKey {
+        match self {
             Self::CiJob { workflow, name } => StoredKey::CiJob(workflow.clone(), name.clone()),
             Self::Command(key) => StoredKey::Command(key.clone()),
             Self::SeedBuild => StoredKey::SeedBuild(Seed::Seed),
-        })
+        }
     }
 
-    /// The family the runs table records a command as, none for other keys
-    /// and configured commands.
-    fn family(&self) -> Option<Json<FamilyRecord>> {
+    /// The family of a command, none for other keys and configured
+    /// commands.
+    fn family(&self) -> Option<Vec<String>> {
         let Self::Command(key) = self else {
             return None;
         };
-        Some(Json::new(key.family()?.to_vec()))
+        Some(key.family()?.to_vec())
+    }
+
+    /// The record of this key's runs in `repository`.
+    fn runs<'s>(&self, state: &'s State, repository: &RepositoryId) -> Option<&'s StoredRuns> {
+        state.get::<RunsKind>(&runs_key(repository, self.kind(), &self.stored()))
     }
 }
 
-/// A [`RunKey`] as the runs table keeps it, without the kind its row names.
-#[derive(Serialize, Deserialize, JsonSchema)]
+/// A [`RunKey`] as its record keeps it, without its kind.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 enum StoredKey {
     /// A CI job's workflow and name.
@@ -136,8 +202,15 @@ enum StoredKey {
     SeedBuild(Seed),
 }
 
+impl StoredKey {
+    /// The key as JSON, which tells it from other keys on every machine.
+    fn text(&self) -> String {
+        serde_json::to_string(self).expect("a run key serializes")
+    }
+}
+
 /// The one key of the seed build.
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum Seed {
     Seed,
@@ -197,35 +270,42 @@ impl RunStop {
 }
 
 impl RunUsage {
-    /// The record the runs table keeps of it.
+    /// The record its key's record keeps of it.
     fn stored(&self) -> StoredRun {
         StoredRun {
+            ended_at: self.ended_at,
             peak_memory: self.peak_memory,
             duration: Some(self.duration.as_secs()),
+            whole: self.whole,
+            oom_killed: self.oom_killed,
             estimate: self.estimate,
             pauses: self.pauses.iter().map(Duration::as_secs).collect(),
             stop: self.stop,
         }
     }
 
-    /// The run a row ended at `ended_at` with `whole` and `oom_killed`
-    /// keeps as `stored`, which counts a duration it did not record as
+    /// The run `stored` keeps, which counts a duration it did not record as
     /// none.
-    fn of(stored: StoredRun, ended_at: UnixTime, whole: bool, oom_killed: bool) -> Self {
+    fn of(stored: &StoredRun) -> Self {
         Self {
-            ended_at,
+            ended_at: stored.ended_at,
             peak_memory: stored.peak_memory,
             duration: Duration::from_secs(stored.duration.unwrap_or(0)),
-            whole,
-            oom_killed,
+            whole: stored.whole,
+            oom_killed: stored.oom_killed,
             estimate: stored.estimate,
-            pauses: stored.pauses.into_iter().map(Duration::from_secs).collect(),
+            pauses: stored
+                .pauses
+                .iter()
+                .copied()
+                .map(Duration::from_secs)
+                .collect(),
             stop: stored.stop,
         }
     }
 }
 
-/// A run the runs table keeps, with its repository and key.
+/// A run a key's record keeps, with its repository and key.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RecordedRun {
     pub repository: RepositoryId,
@@ -235,85 +315,61 @@ pub struct RecordedRun {
 
 /// Keep `run` as the latest run of `key` in `repository`, forgetting the
 /// runs no estimate reads any more.
-pub fn record_run(
-    db: &Write<'_>,
-    repository: &RepositoryId,
-    key: &RunKey,
-    run: &RunUsage,
-) -> Result<()> {
-    let record = Json::<RunRecord>::new(run.stored());
-    db.execute(
-        "INSERT INTO run_usage(repository_id,kind,key,family,ended_at,whole,oom_killed,record)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
-        params![
-            repository,
-            key.kind(),
-            key.stored(),
-            key.family(),
-            run.ended_at,
-            run.whole,
-            run.oom_killed,
-            record,
-        ],
-    )?;
+pub fn record_run(db: &Write<'_>, repository: &RepositoryId, key: &RunKey, run: &RunUsage) {
+    let state = db.state();
+    let mut runs = key
+        .runs(&state, repository)
+        .cloned()
+        .unwrap_or_else(|| StoredRuns {
+            repository_id: repository.clone(),
+            kind: key.kind(),
+            key: key.stored(),
+            family: key.family(),
+            runs: Vec::new(),
+        });
+    let stored = run.stored();
+    // A run ending with an earlier one counts as the later.
+    let at = (runs.runs.iter()).position(|kept| kept.ended_at <= run.ended_at);
+    runs.runs.insert(at.unwrap_or(runs.runs.len()), stored);
     let ended = run.ended_at;
-    forget_unread_runs(
-        db,
-        repository,
-        key,
-        ended - MEDIAN_WINDOW,
-        ended - DEMAND_WINDOW,
-    )?;
-    forget_idle_keys(db, run.ended_at - KEPT_FOR)
+    let gone = unread(&runs.runs, ended - MEDIAN_WINDOW, ended - DEMAND_WINDOW);
+    runs.runs = (runs.runs.into_iter().enumerate())
+        .filter(|(at, _)| !gone.contains(at))
+        .map(|(_, run)| run)
+        .collect();
+    db.put(&RunsWriter::new(), runs);
+    forget_idle_keys(db, ended - KEPT_FOR);
 }
 
 /// The runs of every key that ended since `since`, the earliest first.
-pub fn runs_since(db: &Connection, since: UnixTime) -> Result<Vec<RecordedRun>> {
-    let mut statement = db.prepare(
-        "SELECT repository_id, key, kind, ended_at, whole, oom_killed, record FROM run_usage
-         WHERE ended_at>=?1 ORDER BY ended_at, rowid",
-    )?;
-    let rows = statement.query_map([since], |row| {
-        let stored = row.get::<_, Json<KeyRecord>>(1)?.into_inner();
-        let kind: String = row.get(2)?;
-        let run = row.get::<_, Json<RunRecord>>(6)?.into_inner();
-        Ok((
-            row.get::<_, RepositoryId>(0)?,
-            stored,
-            kind,
-            RunUsage::of(run, row.get(3)?, row.get(4)?, row.get(5)?),
-        ))
-    })?;
-    let mut runs = Vec::new();
-    for row in rows {
-        let (repository, stored, kind, usage) = row?;
-        runs.push(RecordedRun {
-            repository,
-            key: RunKey::of(stored, &kind)?,
-            usage,
-        });
+pub fn runs_since(state: &State, since: UnixTime) -> Result<Vec<RecordedRun>> {
+    let mut recorded = Vec::new();
+    for runs in state.all::<RunsKind>() {
+        let key = RunKey::of(runs.kind, &runs.key)?;
+        let ended = (runs.runs.iter().rev()).filter(|run| run.ended_at >= since);
+        recorded.extend(ended.map(|run| RecordedRun {
+            repository: runs.repository_id.clone(),
+            key: key.clone(),
+            usage: RunUsage::of(run),
+        }));
     }
-    Ok(runs)
+    recorded.sort_by_key(|run| run.usage.ended_at);
+    Ok(recorded)
 }
 
 /// How long the CI jobs and commands of each repository ran, of those that
 /// ended since `since`, which placement reads as the repository's demand.
-pub fn busy_since(db: &Connection, since: UnixTime) -> Result<HashMap<RepositoryId, Duration>> {
-    let mut statement = db.prepare(
-        "SELECT repository_id, record FROM run_usage
-         WHERE ended_at>=?1 AND kind IN ('ci_job','command')",
-    )?;
-    let rows = statement.query_map([since], |row| {
-        let run = row.get::<_, Json<RunRecord>>(1)?.into_inner();
-        Ok((row.get::<_, RepositoryId>(0)?, run.duration))
-    })?;
+pub fn busy_since(state: &State, since: UnixTime) -> HashMap<RepositoryId, Duration> {
     let mut busy: HashMap<RepositoryId, Duration> = HashMap::new();
-    for row in rows {
-        if let (repository, Some(seconds)) = row? {
-            *busy.entry(repository).or_default() += Duration::from_secs(seconds);
+    let demanding = (state.all::<RunsKind>())
+        .filter(|runs| matches!(runs.kind, RunKind::CiJob | RunKind::Command));
+    for runs in demanding {
+        let ended = (runs.runs.iter()).filter(|run| run.ended_at >= since);
+        for seconds in ended.filter_map(|run| run.duration) {
+            *busy.entry(runs.repository_id.clone()).or_default() += Duration::from_secs(seconds);
         }
     }
-    Ok(busy)
+    busy
 }
 
 /// The median duration of a key's runs, which the hub compares machines'
@@ -321,58 +377,35 @@ pub fn busy_since(db: &Connection, since: UnixTime) -> Result<HashMap<Repository
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MedianDuration {
     pub repository: RepositoryId,
-    /// The key's kind and text as the runs table records them, which tell
-    /// it from other keys on every machine.
+    /// The key's kind and text as its record keeps them, which tell it from
+    /// other keys on every machine.
     pub run: String,
     pub seconds: u64,
 }
 
 /// The median duration of each key's whole runs that ended in the
 /// [`MEDIAN_WINDOW`] before `now`, leaving out those the OOM killer hit,
-/// which ran short of memory rather than at the machine's speed.
-pub fn median_durations(db: &Connection, now: UnixTime) -> Result<Vec<MedianDuration>> {
+/// which ran short of memory rather than at the machine's speed, by
+/// repository and key.
+pub fn median_durations(state: &State, now: UnixTime) -> Vec<MedianDuration> {
     let since = now - MEDIAN_WINDOW;
-    let medians = (durations_by_key(db, since)?.into_iter())
-        .map(|((repository, run), durations)| MedianDuration {
-            repository,
-            run,
-            seconds: median(&durations),
+    let mut medians: Vec<MedianDuration> = (state.all::<RunsKind>())
+        .filter_map(|runs| {
+            let in_window = (runs.runs.iter()).filter(|run| run.ended_at >= since);
+            let mut durations: Vec<u64> = in_window.filter_map(StoredRun::timed).collect();
+            if durations.is_empty() {
+                return None;
+            }
+            durations.sort_unstable();
+            Some(MedianDuration {
+                repository: runs.repository_id.clone(),
+                run: format!("{} {}", runs.kind, runs.key.text()),
+                seconds: median(&durations),
+            })
         })
         .collect();
-    Ok(medians)
-}
-
-/// Which repository a key's runs are of, and the key as a
-/// [`MedianDuration`] names it.
-type Keyed = (RepositoryId, String);
-
-/// The durations of the runs [`median_durations`] reads, by key, each
-/// key's in order.
-fn durations_by_key(db: &Connection, since: UnixTime) -> Result<Vec<(Keyed, Vec<u64>)>> {
-    let mut statement = db.prepare(&format!(
-        "SELECT repository_id, kind, key, record FROM run_usage
-         WHERE {TIMED} AND ended_at>=?1
-         ORDER BY repository_id, kind, key"
-    ))?;
-    let rows = statement.query_map([since], |row| {
-        let (kind, key): (String, String) = (row.get(1)?, row.get(2)?);
-        let run = row.get::<_, Json<RunRecord>>(3)?.into_inner();
-        Ok(((row.get(0)?, format!("{kind} {key}")), run.duration))
-    })?;
-    let mut keys: Vec<(Keyed, Vec<u64>)> = Vec::new();
-    for row in rows {
-        let (key, Some(seconds)) = row? else {
-            continue;
-        };
-        match keys.last_mut() {
-            Some((last, durations)) if *last == key => durations.push(seconds),
-            _ => keys.push((key, vec![seconds])),
-        }
-    }
-    for (_, durations) in &mut keys {
-        durations.sort_unstable();
-    }
-    Ok(keys)
+    medians.sort_by(|a, b| (&a.repository, &a.run).cmp(&(&b.repository, &b.run)));
+    medians
 }
 
 /// The median of `sorted`, which holds at least one duration.
@@ -384,99 +417,44 @@ fn median(sorted: &[u64]) -> u64 {
     }
 }
 
-/// The condition that selects the runs a median reads, of those in its
-/// window, once those without a recorded duration are left out.
-const TIMED: &str = "(whole AND NOT oom_killed)";
-
-/// Forget the runs of `key` an estimate reads before its latest
-/// [`OBSERVED_RUNS`], unless a median from `median_since` reads them, and
-/// those it does not read once it has one, among those that ended before
-/// `demand_since`, from which placement reads every run as its
-/// repository's demand.
-fn forget_unread_runs(
-    db: &Write<'_>,
-    repository: &RepositoryId,
-    key: &RunKey,
-    median_since: UnixTime,
-    demand_since: UnixTime,
-) -> Result<()> {
-    let runs = key_runs(db, repository, key)?;
-    let mut delete = db.prepare_cached("DELETE FROM run_usage WHERE rowid=?1")?;
-    for row in unread(&runs, median_since, demand_since) {
-        delete.execute([row])?;
-    }
-    Ok(())
-}
-
-/// A kept run of one key, as [`unread`] decides over it.
-#[derive(Debug, Clone, Copy)]
-struct KeptRun {
-    row: i64,
-    ended_at: UnixTime,
-    /// Whether an estimate reads it.
-    observed: bool,
-    /// Whether a median reads it in its window: it ran whole, was not OOM
-    /// killed and recorded its duration.
-    timed: bool,
-}
-
-impl KeptRun {
-    /// Whether a median from `since` reads it.
-    fn read_by_median(&self, since: UnixTime) -> bool {
-        self.timed && self.ended_at >= since
-    }
-}
-
-/// The runs of `key` in `repository`, the latest first.
-fn key_runs(db: &Connection, repository: &RepositoryId, key: &RunKey) -> Result<Vec<KeptRun>> {
-    let mut statement = db.prepare(
-        "SELECT rowid, ended_at, whole, oom_killed, record FROM run_usage
-         WHERE repository_id=?1 AND kind=?2 AND key=?3
-         ORDER BY ended_at DESC, rowid DESC",
-    )?;
-    let runs = statement.query_map(params![repository, key.kind(), key.stored()], |row| {
-        let run = row.get::<_, Json<RunRecord>>(4)?.into_inner();
-        let (whole, oom_killed): (bool, bool) = (row.get(2)?, row.get(3)?);
-        let observation = Observation::of(run.peak_memory, whole, oom_killed, run.stop);
-        Ok(KeptRun {
-            row: row.get(0)?,
-            ended_at: row.get(1)?,
-            observed: observation.is_some(),
-            timed: whole && !oom_killed && run.duration.is_some(),
-        })
-    })?;
-    Ok(runs.collect::<rusqlite::Result<_>>()?)
-}
-
-/// The rows of `runs`, one key's latest first, that neither an estimate,
-/// nor a median from `median_since`, nor placement's demand from
-/// `demand_since` reads: runs an estimate reads before the latest
+/// The places in `runs`, one key's latest first, of the runs that neither
+/// an estimate, nor a median from `median_since`, nor placement's demand
+/// from `demand_since` reads: runs an estimate reads before the latest
 /// [`OBSERVED_RUNS`], and the others once the key has one it reads.
-fn unread(runs: &[KeptRun], median_since: UnixTime, demand_since: UnixTime) -> Vec<i64> {
-    let estimated: Vec<i64> = (runs.iter())
-        .filter(|run| run.observed)
+fn unread(runs: &[StoredRun], median_since: UnixTime, demand_since: UnixTime) -> Vec<usize> {
+    let estimated: Vec<usize> = (runs.iter().enumerate())
+        .filter(|(_, run)| run.observation().is_some())
         .take(OBSERVED_RUNS)
-        .map(|run| run.row)
+        .map(|(at, _)| at)
         .collect();
     let has_observed = !estimated.is_empty();
-    (runs.iter())
-        .filter(|run| run.ended_at < demand_since)
-        .filter(|run| !estimated.contains(&run.row))
-        .filter(|run| !run.read_by_median(median_since))
-        .filter(|run| run.observed || has_observed)
-        .map(|run| run.row)
+    let read_by_median = |run: &StoredRun| run.timed().is_some() && run.ended_at >= median_since;
+    (runs.iter().enumerate())
+        .filter(|(_, run)| run.ended_at < demand_since)
+        .filter(|(at, _)| !estimated.contains(at))
+        .filter(|(_, run)| !read_by_median(run))
+        .filter(|(_, run)| run.observation().is_some() || has_observed)
+        .map(|(at, _)| at)
         .collect()
 }
 
+/// How many runs every key keeps, which tests of the subsystems that
+/// record them read.
+#[cfg(any(test, feature = "test-support"))]
+pub fn kept_runs(state: &State) -> usize {
+    (state.all::<RunsKind>()).map(|runs| runs.runs.len()).sum()
+}
+
 /// Forget every key whose latest run ended before `before`.
-fn forget_idle_keys(db: &Write<'_>, before: UnixTime) -> Result<()> {
-    db.execute(
-        "DELETE FROM run_usage WHERE (repository_id,kind,key) IN (
-             SELECT repository_id,kind,key FROM run_usage
-             GROUP BY repository_id,kind,key HAVING max(ended_at)<?1)",
-        [before],
-    )?;
-    Ok(())
+fn forget_idle_keys(db: &Write<'_>, before: UnixTime) {
+    let state = db.state();
+    for runs in state.all::<RunsKind>() {
+        let latest = runs.runs.iter().map(|run| run.ended_at).max();
+        if latest.is_none_or(|latest| latest < before) {
+            let key = runs_key(&runs.repository_id, runs.kind, &runs.key);
+            db.remove(&RunsWriter::new(), &key);
+        }
+    }
 }
 
 #[cfg(test)]

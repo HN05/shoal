@@ -4,10 +4,10 @@
 use std::{collections::HashMap, time::Duration};
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_daemon_base::run_usage::{RecordedRun, runs_since};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
+use shoal_store::Read;
 
 use super::{Arrival, Recording};
 use crate::queue::waits::{Started, WaitKind, store::waits_since};
@@ -28,7 +28,7 @@ pub struct Recorded {
 
 /// What `db` holds of the work that started in the `window` before the
 /// latest start it recorded.
-pub fn read(db: &Connection, window: Duration) -> Result<Recorded> {
+pub fn read(db: &Read<'_>, window: Duration) -> Result<Recorded> {
     let mut waits = waits_since(db, UnixTime::EPOCH)?;
     let since = waits
         .last()
@@ -36,14 +36,14 @@ pub fn read(db: &Connection, window: Duration) -> Result<Recorded> {
     waits.retain(|started| started.at >= since);
     Ok(Recorded {
         waits,
-        runs: runs_since(db, since)?,
+        runs: runs_since(db.state(), since)?,
         agent_ends: shoal_daemon_base::events::agent_ends(db, since)?,
     })
 }
 
 /// The recording of the work `recorded` holds, on a machine whose work may
 /// use `memory` bytes, and how many waits it leaves out: those of a run the
-/// runs table no longer holds.
+/// store no longer keeps.
 pub fn recording(recorded: Recorded, memory: u64) -> (Recording, usize) {
     let Recorded {
         waits,

@@ -2237,12 +2237,8 @@ pub(super) async fn cut_short(manager: &Manager) -> Vec<bool> {
 }
 
 /// How many runs of jobs the costs keep.
-pub(super) async fn usage_runs(manager: &Manager) -> i64 {
-    manager
-        .store
-        .read(|db| Ok(db.query_row("SELECT count(*) FROM run_usage", [], |row| row.get(0))?))
-        .await
-        .unwrap()
+pub(super) async fn usage_runs(manager: &Manager) -> usize {
+    shoal_daemon_base::run_usage::kept_runs(&manager.store.state())
 }
 
 /// End the runner launched in `workspace` on its own, as it exits.

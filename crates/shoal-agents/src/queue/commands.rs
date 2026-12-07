@@ -1,7 +1,7 @@
 //! The admission of `shoal run` commands: each waits in the agent queue at
 //! the memory its earlier runs estimate, holds its admission while it runs,
 //! reports what it holds, and once it ends reports what it used, which the
-//! runs table keeps and the space's log shows. The daemon acknowledges that
+//! records of runs keep and the space's log shows. The daemon acknowledges that
 //! last report once it has recorded it.
 use std::{sync::Arc, time::Duration};
 
@@ -235,10 +235,8 @@ impl Agents {
         }
         let repository = (space.repository_id().cloned())
             .with_context(|| format!("{} belongs to no repository", space.name))?;
-        let (estimated, command) = (repository.clone(), request.command.clone());
-        let estimate = (self.store)
-            .read(move |tx| expected_command_memory(tx, &estimated, &command))
-            .await?;
+        let state = self.store.state();
+        let estimate = expected_command_memory(&state, &repository, &request.command);
         Ok(Admitting {
             space: space.id,
             repository,
@@ -358,7 +356,7 @@ impl Agents {
         };
         let (space, repository) = (admitting.space.clone(), admitting.repository.clone());
         let record = move |tx: &shoal_store::Write<'_>| {
-            record_run(tx, &repository, &RunKey::Command(command), &run)?;
+            record_run(tx, &repository, &RunKey::Command(command), &run);
             record_command_ran(tx, &space, &event)
         };
         let recorded = (self.store)

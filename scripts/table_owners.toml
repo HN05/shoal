@@ -52,12 +52,9 @@ shoal-daemon-base = [
     "claim_states",
     "claim_subjects",
     "claims",
-    "forge_hosts",
     "hub_alert_numbering",
     "hub_alert_numbering_spares",
     "hub_unconfirmed_alerts",
-    "run_usage",
-    "started_spaces",
 ]
 shoal-demos = [
     "demos",

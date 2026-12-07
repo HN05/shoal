@@ -57,11 +57,8 @@ async fn cost(fixture: &Fixture, job: &QueuedJob) -> Option<u64> {
         .memory()
 }
 
-async fn kept_runs(fixture: &Fixture) -> i64 {
-    (fixture.runner.store)
-        .read(|db| Ok(db.query_row("SELECT count(*) FROM run_usage", [], |row| row.get(0))?))
-        .await
-        .unwrap()
+async fn kept_runs(fixture: &Fixture) -> usize {
+    shoal_daemon_base::run_usage::kept_runs(&fixture.runner.store.state())
 }
 
 #[tokio::test]

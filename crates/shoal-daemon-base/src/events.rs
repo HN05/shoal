@@ -329,7 +329,7 @@ fn insert_agent(db: &Write<'_>, id: &SpaceId, kind: EventKind, agent: AgentEvent
         return Ok(());
     }
     if kind == EventKind::AgentStarted {
-        mark_started(db, id)?;
+        started::mark(db, id);
     }
     let agent = Box::new(agent);
     let event = match kind {
@@ -339,28 +339,6 @@ fn insert_agent(db: &Write<'_>, id: &SpaceId, kind: EventKind, agent: AgentEvent
         other => bail!("{other} records no agent"),
     };
     journal::append(db, id, event)
-}
-
-/// Record that an agent started in the space `id`, which the agent queue's
-/// ranking reads.
-fn mark_started(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    db.execute(
-        "INSERT OR IGNORE INTO started_spaces(space_id) VALUES (?1)",
-        [id],
-    )?;
-    Ok(())
-}
-
-/// Forget that an agent started in the gone space `id`, as its events are
-/// forgotten, unless it came back since.
-fn forget_started(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    tx.execute(
-        "DELETE FROM started_spaces WHERE space_id=?1
-            AND ?1 NOT IN (SELECT id FROM spaces)
-            AND ?1 NOT IN (SELECT space_id FROM removed_spaces)",
-        [id],
-    )?;
-    Ok(())
 }
 
 /// When the agent of the space `id` last stopped or exited, as its log
@@ -622,6 +600,7 @@ mod log_reader;
 pub mod retention;
 pub mod shoal_log;
 pub mod space_log;
+pub mod started;
 
 #[cfg(test)]
 mod tests;

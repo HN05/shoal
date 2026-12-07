@@ -1,5 +1,6 @@
 use std::{path::Path, time::Duration};
 
+use rusqlite::Connection;
 use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;
 
@@ -39,20 +40,20 @@ fn record(db: &shoal_store::Write<'_>, command: &CommandKey, ended_at: i64, peak
         stop: None,
     };
     let key = RunKey::Command(command.clone());
-    record_run(db, &repository(), &key, &run).unwrap();
+    record_run(db, &repository(), &key, &run);
 }
 
-fn estimate(db: &Connection, command: &CommandKey) -> Option<Estimate> {
-    expected_command_memory(db, &repository(), command).unwrap()
+fn estimate(db: &shoal_store::Write<'_>, command: &CommandKey) -> Option<Estimate> {
+    expected_command_memory(&db.state(), &repository(), command)
 }
 
 /// The central prediction of `command` and whose runs made it.
-fn central(db: &Connection, command: &CommandKey) -> Option<(u64, EstimateSource)> {
+fn central(db: &shoal_store::Write<'_>, command: &CommandKey) -> Option<(u64, EstimateSource)> {
     estimate(db, command).map(|estimate| (estimate.central(), estimate.source))
 }
 
 /// Whose errors set the margin of `command`.
-fn errors(db: &Connection, command: &CommandKey) -> Option<EstimateSource> {
+fn errors(db: &shoal_store::Write<'_>, command: &CommandKey) -> Option<EstimateSource> {
     let margin = estimate(db, command)?.margin?;
     Some(margin.errors)
 }
@@ -60,7 +61,7 @@ fn errors(db: &Connection, command: &CommandKey) -> Option<EstimateSource> {
 #[test]
 fn new_arguments_take_the_median_of_their_family_s_runs() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     record(db, &argv("cargo nextest run -E test(a)"), 1, 2 * GIB);
     record(db, &argv("cargo nextest run -E test(b)"), 2, 7 * GIB);
     record(db, &argv("cargo nextest run"), 3, 6 * GIB);
@@ -75,7 +76,7 @@ fn new_arguments_take_the_median_of_their_family_s_runs() {
 #[test]
 fn arguments_with_whole_runs_keep_their_own_estimate() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let narrow = argv("cargo nextest run -E test(a)");
     record(db, &narrow, 1, GIB);
     record(db, &narrow, 2, GIB);
@@ -87,7 +88,7 @@ fn arguments_with_whole_runs_keep_their_own_estimate() {
 #[test]
 fn a_new_family_takes_the_median_of_the_repository_s_command_predictions() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     assert_eq!(estimate(db, &argv("cargo build")), None);
     // Each command counts once, at its own prediction, however often it
     // ran.
@@ -107,7 +108,7 @@ fn a_new_family_takes_the_median_of_the_repository_s_command_predictions() {
 #[test]
 fn arguments_with_few_errors_borrow_their_family_s() {
     let mut db = database();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     for ended_at in 0..12 {
         let filter = format!("cargo nextest run -E test(t{ended_at})");
         record(db, &argv(&filter), 2 * ended_at, 4 * GIB);

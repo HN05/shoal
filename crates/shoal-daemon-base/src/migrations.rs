@@ -3,30 +3,30 @@
 //! migrations that bring an older database to this build's version. They
 //! live apart from the rest of the crate so that two changes that each add
 //! a migration conflict here.
-use shoal_store::kinds::OnRemove::Cascade;
-use shoal_store::repositories::table_reference;
-use shoal_store::schema::{Migration, Schema, TableReference};
+use shoal_store::schema::{Migration, Schema, Step};
+
+use crate::events::started::StartedKind;
+use crate::forge_access::hosts::HostKind;
+use crate::run_usage::RunsKind;
+
+mod records;
 
 /// The daemon base's schema.
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
-    version: 8,
+    version: 11,
     floor: 3,
     migrations: MIGRATIONS,
     rebuilds: &[8],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[],
-    table_references: TABLE_REFERENCES,
+    kinds: &[HostKind::INFO, StartedKind::INFO, RunsKind::INFO],
+    table_references: &[],
 };
 
 /// The schemas beside core that the stores of the crate's tests keep.
 #[cfg(test)]
 pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA];
-
-/// The columns of the schema's tables that name a repository's record.
-const TABLE_REFERENCES: &[TableReference] =
-    &[table_reference("run_usage", "repository_id", Cascade)];
 
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`.
@@ -51,6 +51,21 @@ const MIGRATIONS: &[Migration] = &[
         8,
         include_str!("migrations/0008_repository_references.sql"),
         None,
+    ),
+    (
+        9,
+        include_str!("migrations/0009_forge_hosts_in_records.sql"),
+        Some(Step::Before(records::move_forge_hosts)),
+    ),
+    (
+        10,
+        include_str!("migrations/0010_started_spaces_in_records.sql"),
+        Some(Step::Before(records::move_started_spaces)),
+    ),
+    (
+        11,
+        include_str!("migrations/0011_run_usage_in_records.sql"),
+        Some(Step::Before(records::move_run_usage)),
     ),
 ];
 

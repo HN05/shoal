@@ -43,10 +43,8 @@ impl Queue for Manager {
         after_stop: bool,
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>> {
         Box::pin(async move {
-            let estimated = repository.clone();
-            let estimate = (self.store)
-                .read(move |tx| expected_memory(tx, &estimated, &RunKey::SeedBuild))
-                .await?;
+            let state = self.store.state();
+            let estimate = expected_memory(&state, repository, &RunKey::SeedBuild);
             // Recorded before the entry, which names it.
             let space = (self.spaces)
                 .record_task(repository, SpaceTask::SeedBuild)
@@ -119,7 +117,10 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
             };
             let repository = self.repository.clone();
             let recorded = (self.manager.store)
-                .write(move |tx| record_run(tx, &repository, &RunKey::SeedBuild, &run))
+                .write(move |tx| {
+                    record_run(tx, &repository, &RunKey::SeedBuild, &run);
+                    Ok(())
+                })
                 .await;
             if let Err(error) = recorded {
                 log!("seed build of {} not recorded: {error:#}", self.repository);

@@ -133,10 +133,7 @@ async fn a_command_runs_once_admitted_and_its_run_estimates_the_next() {
     }
     let key = RunKey::Command(CommandKey::Named("test".into()));
     let repository = workspace.repository_id().clone();
-    let expected = (fixture.agents.store)
-        .read(move |tx| expected_memory(tx, &repository, &key))
-        .await
-        .unwrap();
+    let expected = expected_memory(&fixture.agents.store.state(), &repository, &key);
     assert_eq!(expected.map(|estimate| estimate.memory), Some(3 * GIB));
 }
 

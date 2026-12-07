@@ -40,7 +40,7 @@ pub async fn expire(store: &Store, retention: &dyn Retention) -> Result<()> {
             }
         }
         store
-            .write(move |tx| super::forget_started(tx, &id))
+            .write(move |tx| super::started::forget(tx, &id))
             .await?;
     }
     while (store)

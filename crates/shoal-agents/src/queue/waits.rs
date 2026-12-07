@@ -175,8 +175,8 @@ pub struct Waiter {
     pub kind: WaitKind,
     pub repository: Option<RepositoryId>,
     pub space: Option<SpaceId>,
-    /// The run a CI job, command or seed build starts, by its key in the
-    /// runs table.
+    /// The run a CI job, command or seed build starts, by the key its
+    /// runs are kept under.
     pub run: Option<RunKey>,
     pub queued_at: UnixTime,
     /// Whether it starts a light agent.

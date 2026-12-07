@@ -31,7 +31,7 @@ impl Agents {
             .read(move |tx| {
                 Ok((
                     agent_time::running_since(tx, since, now)?,
-                    run_usage::busy_since(tx, since)?,
+                    run_usage::busy_since(tx.state(), since),
                     queued_rows(tx)?,
                 ))
             })

@@ -3,7 +3,6 @@
 use std::{future::Future, path::Path};
 
 use anyhow::{Context, Result, anyhow};
-use rusqlite::{OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_core::config::forges;
@@ -14,7 +13,7 @@ use shoal_forge::{
     items::reference::ReferenceRequests,
 };
 use shoal_protocol::model::Repository;
-use shoal_store::records::Json;
+use shoal_store::Key;
 
 use super::ForgeAccess;
 use crate::{
@@ -39,15 +38,21 @@ impl HostTypes for ForgeHosts<'_> {
 type Recorded = (String, ForgeKind, String);
 
 shoal_store::stored_record! {
-    /// What a host answered, beside the host.
-    HostRecord(StoredHost) in forge_hosts.record;
+    /// What a host answered, by the host.
+    pub(crate) HostKind(StoredHost) kind forge_hosts {
+        fn key(host: &StoredHost) -> Key {
+            Key::new(host.host.as_str())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = HostWriter;
     samples = tests::hosts();
 }
 
-/// The forge a host serves, and the scheme it was asked over.
+/// A host, the forge it serves, and the scheme it was asked over.
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredHost {
+pub(crate) struct StoredHost {
+    host: String,
     kind: ForgeKind,
     scheme: String,
 }
@@ -114,12 +119,12 @@ impl ForgeAccess {
         if let Some(kind) = self.config.current().machine.forges.settled(host) {
             return Ok(kind);
         }
-        if let Some(kind) = self.recorded_forge_type(host).await? {
+        if let Some(kind) = self.recorded_forge_type(host) {
             return Ok(kind);
         }
         // Another lookup may have asked the host while this one waited.
         let _gate = self.gates.lock_forge_host(host).await;
-        if let Some(kind) = self.recorded_forge_type(host).await? {
+        if let Some(kind) = self.recorded_forge_type(host) {
             return Ok(kind);
         }
         self.ask_forge_type(host, scheme).await
@@ -140,34 +145,18 @@ impl ForgeAccess {
         Ok(kind)
     }
 
-    async fn recorded_forge_type(&self, host: &str) -> Result<Option<ForgeKind>> {
-        let host = host.to_owned();
-        self.store
-            .read(move |db| {
-                let stored = db
-                    .query_row(
-                        "SELECT record FROM forge_hosts WHERE host=?1",
-                        [host],
-                        |row| row.get::<_, Json<HostRecord>>(0),
-                    )
-                    .optional()?;
-                Ok(stored.map(|stored| stored.into_inner().kind))
-            })
-            .await
+    fn recorded_forge_type(&self, host: &str) -> Option<ForgeKind> {
+        let state = self.store.state();
+        state
+            .get::<HostKind>(&Key::new(host))
+            .map(|stored| stored.kind)
     }
 
-    async fn recorded_forge_hosts(&self) -> Result<Vec<Recorded>> {
-        self.store
-            .read(|db| {
-                Ok(db
-                    .prepare("SELECT host,record FROM forge_hosts ORDER BY host")?
-                    .query_map([], |row| {
-                        let stored = row.get::<_, Json<HostRecord>>(1)?.into_inner();
-                        Ok((row.get(0)?, stored.kind, stored.scheme))
-                    })?
-                    .collect::<rusqlite::Result<_>>()?)
-            })
-            .await
+    /// The recorded hosts, by host.
+    fn recorded_forge_hosts(&self) -> Vec<Recorded> {
+        (self.store.state().all::<HostKind>())
+            .map(|stored| (stored.host.clone(), stored.kind, stored.scheme.clone()))
+            .collect()
     }
 
     pub(super) async fn record_forge_host(
@@ -176,18 +165,14 @@ impl ForgeAccess {
         kind: ForgeKind,
         scheme: &str,
     ) -> Result<()> {
-        let host = host.to_owned();
-        let record = Json::<HostRecord>::new(StoredHost {
+        let stored = StoredHost {
+            host: host.to_owned(),
             kind,
             scheme: scheme.to_owned(),
-        });
+        };
         self.store
-            .write(move |db| {
-                db.execute(
-                    "INSERT INTO forge_hosts(host,record) VALUES (?1,?2)
-                        ON CONFLICT(host) DO UPDATE SET record=excluded.record",
-                    params![host, record],
-                )?;
+            .write(move |tx| {
+                tx.put(&HostWriter::new(), stored);
                 Ok(())
             })
             .await
@@ -196,7 +181,7 @@ impl ForgeAccess {
     /// Ask every recorded host again, recording each new answer, and return
     /// the hosts whose forge changed; a pinned host is not asked.
     pub async fn recheck_forge_hosts(&self) -> Result<Vec<(String, Change)>> {
-        let recorded = self.recorded_forge_hosts().await?;
+        let recorded = self.recorded_forge_hosts();
         let rechecked = futures_util::future::join_all(recorded.into_iter().map(
             |(host, kind, scheme)| async move {
                 let change = self.recheck_forge_host(&host, kind, &scheme).await;

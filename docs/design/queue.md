@@ -446,14 +446,15 @@ and counting it would size a job by every file it read once.
 A runner that ended without taking its job keeps no run, since it measured
 nothing of the job.
 
-One table keeps the runs of every kind Shoal measures, by repository, kind and
-key. A CI job's key is its workflow and job name. The table keeps a key's
-latest 40 runs that its estimate reads, so the oldest errors still have runs
-before them, and forgets a key that has not run for 30 days. It also keeps a
-key's whole runs of the last 7 days beyond those, for the medians the hub
-compares machines' [speeds](hub.md#capacity-reports) by. It keeps every other
-run of the last week too, which [placement](hub.md#policies) reads as each
-repository's demand.
+One record kind keeps the runs of every kind Shoal measures, a record for each
+repository, kind and key, with that key's runs. A CI job's key is its workflow
+and job name. The store keeps a key's latest 40 runs that its estimate reads,
+so the oldest errors still have runs before them, and forgets a key that has
+not run for 30 days. It also keeps a key's whole runs of the last 7 days
+beyond those, for the medians the hub compares machines'
+[speeds](hub.md#capacity-reports) by. It keeps every other run of the last
+week too, which [placement](hub.md#policies) reads as each repository's
+demand.
 
 ### Reservation
 
@@ -891,17 +892,17 @@ reasons cover the wait from the first pass the daemon saw it in. A paused
 command's resume records no wait, since its run records its pauses. Entries
 that leave the queue unstarted, and starts the user forces, record none.
 
-The table keeps the waits of the last week, as long as the runs table keeps
-every run, so the two cover the same work.
+The table keeps the waits of the last week, as long as the records of runs
+keep every run, so the two cover the same work.
 
 ### Runs
 
-Each run the [runs table](#expected-memory) keeps also records the memory
-admission counted it at, how long each of its pauses for higher-ranked work
-lasted, and what Shoal stopped it for: protection, higher-ranked work where a
-pause frees nothing, a pause that outlasted its limit, or anything else, such
-as `shoal stop`. Beside its peak and duration, the estimate shows how far
-each prediction missed. A CI job records the estimate its job had as it
+Each run a key's [record of runs](#expected-memory) keeps also records the
+memory admission counted it at, how long each of its pauses for higher-ranked
+work lasted, and what Shoal stopped it for: protection, higher-ranked work
+where a pause frees nothing, a pause that outlasted its limit, or anything
+else, such as `shoal stop`. Beside its peak and duration, the estimate shows
+how far each prediction missed. A CI job records the estimate its job had as it
 ended, before its own run counts, which is the one admission read unless
 another run of the job ended in between.
 
