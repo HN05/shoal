@@ -3,15 +3,11 @@
 use crate::Spaces;
 
 use anyhow::{Context as _, Result};
-use shoal_protocol::{
-    files::{AttachedFile, FileBytes},
-    protocol::Body,
-    space_names::SpaceSelector,
-};
-use std::{fs::File, io::Read as _};
-use tokio::{net::UnixStream, sync::mpsc};
+use shoal_protocol::{files::AttachedFile, space_names::SpaceSelector};
+use std::fs::File;
+use tokio::net::UnixStream;
 
-use crate::frames::{self, OperationGuard};
+use crate::{byte_streams::stream_bytes, frames::OperationGuard};
 
 pub struct OpenedCopy(File);
 
@@ -47,40 +43,6 @@ impl Spaces {
         OpenedCopy(copy): OpenedCopy,
         startup: OperationGuard,
     ) -> Result<()> {
-        let (mut reader, writer) = stream.into_split();
-        let mut client = frames::Frames::new(&self.gates, writer, id);
-        drop(startup);
-        let mut frames = read_frames(copy);
-        loop {
-            let frame = tokio::select! {
-                frame = frames.recv() => frame.context("the attached file's reader ended")??,
-                () = frames::hangup(&mut reader) => return Ok(()),
-            };
-            let end = frame == FileBytes::End;
-            if !client.send(Body::FileBytes(frame)).await? || end {
-                return Ok(());
-            }
-        }
+        stream_bytes(&self.gates, stream, id, copy, startup).await
     }
-}
-
-/// Reads on the blocking pool one frame ahead of the reader, until the
-/// reader drops them.
-fn read_frames(mut copy: File) -> mpsc::Receiver<Result<FileBytes>> {
-    let (sender, frames) = mpsc::channel(1);
-    tokio::task::spawn_blocking(move || {
-        let mut buffer = vec![0; frames::CHUNK];
-        loop {
-            let frame = match copy.read(&mut buffer) {
-                Ok(0) => Ok(FileBytes::End),
-                Ok(read) => Ok(FileBytes::data(&buffer[..read])),
-                Err(error) => Err(anyhow::Error::from(error).context("read an attached file")),
-            };
-            let last = !matches!(frame, Ok(FileBytes::Data(_)));
-            if sender.blocking_send(frame).is_err() || last {
-                return;
-            }
-        }
-    });
-    frames
 }
