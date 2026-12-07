@@ -428,15 +428,17 @@ fn failed_launch(row: &rusqlite::Row<'_>) -> rusqlite::Result<Launch> {
     })
 }
 
-/// The start a hand-over set aside as the failed launch of `space` as the
-/// space left this machine, which each later package of the space carries
+/// The start of a launch kept as the failed launch of `space` while its
+/// space moves between machines: one a hand-over set aside as the space
+/// left this machine, or one another machine carried with the space that
+/// waits for its resume here. Each later package of the space carries it,
 /// as the first did.
-pub fn left_launch(db: &rusqlite::Connection, space: &SpaceId) -> Result<Option<QueuedStart>> {
+pub fn kept_launch(db: &rusqlite::Connection, space: &SpaceId) -> Result<Option<QueuedStart>> {
     let mut statement = db.prepare("SELECT * FROM failed_launches WHERE space_id=?1")?;
     let rows = statement.query_map([space], failed_start)?;
     for row in rows {
         let (failure, start) = row?;
-        if failure.error == LEFT {
+        if [LEFT, CARRIED].contains(&failure.error.as_str()) {
             return Ok(Some(start));
         }
     }

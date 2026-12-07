@@ -61,7 +61,7 @@ fn a_launch_set_aside_as_its_space_leaves_stays_carried() {
     let _wakes = set_waiting_aside(&db, &chat).unwrap();
 
     assert_eq!(state(&db, "a"), None);
-    assert_eq!(left_launch(&db, &chat).unwrap(), carried);
+    assert_eq!(kept_launch(&db, &chat).unwrap(), carried);
 }
 
 #[test]
@@ -72,5 +72,23 @@ fn a_launch_that_failed_is_no_launch_a_package_carries() {
 
     let (_, _wakes) = end_waiting(&db, &"a".into(), "never").unwrap();
 
-    assert_eq!(left_launch(&db, &chat).unwrap(), None);
+    assert_eq!(kept_launch(&db, &chat).unwrap(), None);
+}
+
+/// A launch another machine carried with its space waits for its resume
+/// here, and the space's next package carries it on.
+#[test]
+fn a_carried_launch_waiting_for_its_resume_stays_carried() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let chat = waiting_in_chat(&db);
+    let carried = crate::queue::store::carried_launches(&db)
+        .unwrap()
+        .remove(&chat)
+        .unwrap();
+    let _wakes = set_waiting_aside(&db, &chat).unwrap();
+
+    keep_carried(&db, &chat, &carried, Default::default()).unwrap();
+
+    assert_eq!(kept_launch(&db, &chat).unwrap(), Some(carried));
 }
