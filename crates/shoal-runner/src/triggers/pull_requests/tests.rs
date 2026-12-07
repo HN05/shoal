@@ -1,6 +1,6 @@
 //! `pull_request` triggers firing through the daemon's launch for the PRs a
 //! stand-in forge lists, and removing the label they consume.
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, atomic::Ordering};
 use std::time::Duration;
 
 use serde_json::json;
@@ -356,6 +356,28 @@ async fn a_continuing_trigger_wakes_the_reviewer_it_started_for_the_pr() {
     assert_eq!(runs[1].space_id.as_ref(), Some(&space));
     assert!(!forge.labelled());
     assert_eq!(fixture.recorded.messages.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_error_before_the_launch_gives_the_request_back() {
+    let forge = Forge::new(&format!("{CONSUMED}continue = true\n")).await;
+    let fixture = &forge.fixture;
+    let start = UnixTime::now();
+    pass(fixture, start).await;
+    forge.change(|pull| pull.labelled = true);
+
+    // Whether the trigger's space lives cannot be read, so the firing
+    // stops short of its launch.
+    fixture.recorded.spaces_fail.store(true, Ordering::SeqCst);
+    pass(fixture, start + MINUTE).await;
+    assert!(forge.labelled());
+    fixture.recorded.spaces_fail.store(false, Ordering::SeqCst);
+    pass(fixture, start + 2 * MINUTE).await;
+
+    let runs = runs(fixture, "review").await;
+    let retried = [RunOutcome::Started, RunOutcome::Failed, RunOutcome::Started];
+    assert_eq!(outcomes(&runs), retried);
+    assert!(!forge.labelled());
 }
 
 #[tokio::test]

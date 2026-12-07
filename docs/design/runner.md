@@ -98,7 +98,8 @@ Consuming takes steps that a crash can split, and Shoal records each before
 its effect. The firing takes the PR's request in the transaction that
 records the firing, before it launches. The run that follows gives the
 request back when it fails or is skipped, in the transaction that records
-the run, so the next pass fires again. Otherwise the label goes, and Shoal
+the run, so the next pass fires again. An error before the launch ends in
+such a failed run too. Otherwise the label goes, and Shoal
 forgets the PR. A pass that finds a taken PR's label still there only
 removes it, so a crash or a failed removal never launches the request twice.
 A crash between the firing's record and its launch therefore loses that one

@@ -1,4 +1,6 @@
 //! The spaces a test records.
+use std::sync::atomic::Ordering;
+
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -13,6 +15,9 @@ use crate::daemon::Spaces;
 
 impl Spaces for Recorded {
     fn present_spaces(&self) -> BoxFuture<'_, Result<Vec<Space>>> {
+        if self.spaces_fail.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(anyhow::anyhow!("the spaces cannot be read")) });
+        }
         let spaces = self.spaces.lock().unwrap().clone();
         Box::pin(async move { Ok(spaces) })
     }

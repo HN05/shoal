@@ -96,7 +96,8 @@ module consumptions {
     dropped' = dropped,
   }
 
-  // The launch, which starts a reviewer or fails.
+  // `dispatch`: the launch starts a reviewer, or fails. An error before it,
+  // such as a read of the spaces that fails, ends in a failed run too.
   action launch(took: bool): bool = all {
     phase == Launching,
     launches' = (if (took) launches + 1 else launches),

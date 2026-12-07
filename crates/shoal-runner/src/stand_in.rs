@@ -108,6 +108,7 @@ impl Fixture {
             opened: Mutex::default(),
             forgotten: Mutex::default(),
             spaces: Mutex::default(),
+            spaces_fail: AtomicBool::new(false),
             could_start: AtomicBool::new(true),
             admitted: Mutex::default(),
             executions: Mutex::default(),
@@ -253,6 +254,8 @@ pub(crate) struct State {
     /// The repositories whose job entries left the queue, in order.
     pub(crate) forgotten: Mutex<Vec<RepositoryId>>,
     pub(crate) spaces: Mutex<Vec<Space>>,
+    /// Whether reading the spaces fails.
+    pub(crate) spaces_fail: AtomicBool,
     /// Whether a job could start beside those in use.
     pub(crate) could_start: AtomicBool,
     pub(crate) admitted: Mutex<Vec<(QueueEntryId, RepositoryId, QueuedJob)>>,

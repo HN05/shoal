@@ -71,13 +71,33 @@ impl Runner {
                 }
             })
             .await?;
-        let ran = match self.prepared_launch(trigger, &firing).await? {
-            Ok(waiting) => self.run_prepared(daemon, trigger, &firing, waiting).await?,
-            Err(run) => run.into(),
+        let ran = match self.dispatch(daemon, trigger, &firing).await {
+            Ok(ran) => ran,
+            // The firing took its PR's request, which only the record of a
+            // run that failed gives back for the next pass to fire again.
+            Err(error) if firing.consumes => {
+                run(&firing, RunOutcome::Failed, Some(format!("{error:#}"))).into()
+            }
+            Err(error) => return Err(error),
         };
         self.record_trigger_run(trigger, &ran, firing.consumes)
             .await?;
         Ok(Fired::Ran { run: ran.run })
+    }
+
+    /// Launch what `firing` asks of `trigger`, or continue the space it
+    /// started for the subject: the run, unless an error kept it from
+    /// ending in one.
+    async fn dispatch(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        trigger: &Configured,
+        firing: &Firing,
+    ) -> Result<Ran> {
+        match self.prepared_launch(trigger, firing).await? {
+            Ok(waiting) => self.run_prepared(daemon, trigger, firing, waiting).await,
+            Err(run) => Ok(run.into()),
+        }
     }
 
     /// The launch `firing` asks of `trigger`, and its key, or the run that
