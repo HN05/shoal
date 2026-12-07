@@ -8,7 +8,13 @@
 // crate's test binary, which holds every subsystem and its tests, outgrows
 // the 16 MB compact unwind can point into, and ld warns that unwinding past
 // it is slower. `.cargo/config.toml` keeps the rest of __eh_frame small.
-#![cfg_attr(all(test, target_vendor = "apple"), allow(linker_messages))]
+#![cfg_attr(
+    all(test, target_vendor = "apple"),
+    allow(
+        linker_messages,
+        reason = "ld warns about unwind info outside compact unwind's reach"
+    )
+)]
 
 mod daemon;
 
