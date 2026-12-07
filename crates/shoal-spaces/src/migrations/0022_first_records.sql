@@ -2,3 +2,4 @@
 -- appended before this drops them.
 DROP TABLE cleanup_grace;
 DROP TABLE checkpoint_numbers;
+DROP TABLE chat_marks;

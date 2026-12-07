@@ -4,8 +4,10 @@
 //! submits answers the turn instead and drops the mark.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Result, bail, ensure};
-use rusqlite::{Connection, OptionalExtension as _, params};
+use anyhow::{Result, ensure};
+use rusqlite::Connection;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -13,8 +15,8 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     threads::ThreadNumber,
 };
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::{Key, Write};
 
 use crate::{
     follow_ups::{FollowUp, FollowUps},
@@ -33,13 +35,47 @@ use alerts::MarkedAlert;
 use unsent::unsent;
 
 shoal_store::stored_record! {
-    /// The alert a turn's mark sends, as the mark's row keeps it.
-    MarkedAlertRecord(MarkedAlert) in chat_marks.alert;
+    /// The mark on a turn, which goes with the execution that runs the
+    /// turn, and with the thread it posts in.
+    pub(crate) MarkKind(StoredMark) kind chat_marks {
+        const REFERENCES: &'static [Reference<StoredMark>] = &[
+            Reference::table(
+                "execution",
+                ("executions", "id"),
+                |marked| Some(Key::new(marked.execution_id.as_str())),
+                OnRemove::Cascade,
+            ),
+            Reference::table(
+                "thread",
+                ("threads", "id"),
+                |marked| match marked.mark {
+                    Mark::Post(thread) => Some(Key::new(thread.to_string())),
+                    Mark::Alert(_) => None,
+                },
+                OnRemove::Cascade,
+            ),
+        ];
+
+        fn key(marked: &StoredMark) -> Key {
+            Key::new(marked.execution_id.as_str())
+        }
+    }
     schema = crate::SCHEMA;
-    samples = tests::marked_alerts();
+    writer = MarkWriter;
+    samples = tests::marks();
 }
 
-enum Mark {
+/// A turn's mark.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredMark {
+    execution_id: ExecutionId,
+    #[serde(flatten)]
+    mark: Mark,
+}
+
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Mark {
     /// A post in the thread of this record ID.
     Post(i64),
     Alert(MarkedAlert),
@@ -47,41 +83,26 @@ enum Mark {
 
 /// Returns what the replaced mark showed.
 fn put(tx: &Write<'_>, execution: &ExecutionId, mark: &Mark) -> Result<Option<ChatMark>> {
-    let replaced = match take(tx, execution)? {
+    let replaced = match take(tx, execution) {
         Some(replaced) => Some(shown(tx, &replaced)?),
         None => None,
     };
-    let (thread, alert) = match mark {
-        Mark::Post(thread) => (Some(*thread), None),
-        Mark::Alert(alert) => (None, Some(Json::<MarkedAlertRecord>::new(alert.clone()))),
-    };
-    tx.execute(
-        "INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES (?1,?2,?3)",
-        params![execution, thread, alert],
-    )?;
+    let execution_id = execution.clone();
+    let mark = mark.clone();
+    tx.put(&MarkWriter::new(), StoredMark { execution_id, mark });
     Ok(replaced)
 }
 
-fn take(tx: &Write<'_>, execution: &ExecutionId) -> Result<Option<Mark>> {
-    let row: Option<(Option<i64>, Option<Json<MarkedAlertRecord>>)> = tx
-        .query_row(
-            "SELECT thread_id,alert FROM chat_marks WHERE execution_id=?1",
-            [execution],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
-    tx.execute("DELETE FROM chat_marks WHERE execution_id=?1", [execution])?;
-    Ok(match row {
-        None => None,
-        Some((Some(thread), _)) => Some(Mark::Post(thread)),
-        Some((None, Some(alert))) => Some(Mark::Alert(alert.into_inner())),
-        Some((None, None)) => bail!("a turn's mark names neither a thread nor an alert"),
-    })
+fn take(tx: &Write<'_>, execution: &ExecutionId) -> Option<Mark> {
+    let key = Key::new(execution.as_str());
+    let marked = tx.state().get::<MarkKind>(&key)?.mark.clone();
+    tx.remove(&MarkWriter::new(), &key);
+    Some(marked)
 }
 
 /// Also returns what the mark shows the agent.
 fn taken(tx: &Write<'_>, execution: &ExecutionId) -> Result<Option<(Mark, ChatMark)>> {
-    let Some(mark) = take(tx, execution)? else {
+    let Some(mark) = take(tx, execution) else {
         return Ok(None);
     };
     let shown = shown(tx, &mark)?;

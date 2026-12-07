@@ -12,7 +12,8 @@ use shoal_store::{Key, kinds::put_moved};
 /// before those tables go.
 pub(super) fn move_first_records(db: &Connection) -> Result<()> {
     move_graces(db)?;
-    move_numberings(db)
+    move_numberings(db)?;
+    move_marks(db)
 }
 
 /// Each grace period. Whether a pass claimed it stays behind: the pass
@@ -38,6 +39,23 @@ fn move_numberings(db: &Connection) -> Result<()> {
         let mut numbering = object(row, 1)?;
         numbering.insert("workspace_id".into(), Value::from(workspace.as_str()));
         put_space(db, "checkpoint_numbers", workspace, &numbering)?;
+    }
+    Ok(())
+}
+
+/// Each turn's mark: a post in its thread, or its alert.
+fn move_marks(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT execution_id,thread_id,alert FROM chat_marks")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let execution: String = row.get(0)?;
+        let mut mark = Map::new();
+        mark.insert("execution_id".into(), Value::from(execution.as_str()));
+        match row.get::<_, Option<i64>>(1)? {
+            Some(thread) => mark.insert("post".into(), Value::from(thread)),
+            None => mark.insert("alert".into(), Value::Object(object(row, 2)?)),
+        };
+        put_moved(db, "chat_marks", &Key::new(execution), None, &mark)?;
     }
     Ok(())
 }

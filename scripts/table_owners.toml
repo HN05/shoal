@@ -118,7 +118,6 @@ shoal-spaces = [
     "blocker_dependency_writes",
     "blocker_section_items",
     "changed_on_both_sides",
-    "chat_marks",
     "checkpoints",
     "conflicts_between_spaces",
     "kept_branches",

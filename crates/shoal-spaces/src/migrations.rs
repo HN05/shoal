@@ -4,6 +4,7 @@
 //! that two changes that each add a migration conflict here.
 use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
+use crate::chat_marks::MarkKind;
 use crate::cleanup::grace::GraceKind;
 use crate::workspace::checkpoints::numbers::NumberingKind;
 
@@ -18,7 +19,7 @@ pub static SCHEMA: Schema = Schema {
     migrations: MIGRATIONS,
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[GraceKind::INFO, NumberingKind::INFO],
+    kinds: &[GraceKind::INFO, NumberingKind::INFO, MarkKind::INFO],
     table_references: &[],
 };
 

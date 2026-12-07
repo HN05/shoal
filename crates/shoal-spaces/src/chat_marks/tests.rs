@@ -2,26 +2,32 @@ use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_protocol::protocol::AlertTarget;
 
-use super::MarkedAlert;
+use super::{Mark, StoredMark};
 
-/// Alerts as turns' marks keep them, which take every part of their shape.
-pub(super) fn marked_alerts() -> Vec<MarkedAlert> {
+/// Marks as their records keep them, a post's and each shape of an
+/// alert's.
+pub(super) fn marks() -> Vec<StoredMark> {
     let samples = serde_json::json!([
-        {"to": "up", "recipients": {"kind": "user"},
-            "attachments": [{"path": "/work/report.md", "title": "Report"}, {"path": "/work/b"}]},
-        {"to": "up", "recipients": {"kind": "coordinator",
-            "space": {"number": 2, "id": "parent", "name": "parent"}}},
-        {"to": "up", "recipients": {"kind": "above"}},
-        {"to": {"space": {"space": "child"}}, "recipients": {"kind": "space",
-            "space": {"number": 3, "id": "child", "name": "child"}, "machine": "laptop"}},
-        {"to": {"space": {"space": "child"}}, "recipients": {"kind": "space",
-            "space": {"number": 3, "id": "child", "name": "child"}}},
-        {"to": {"all": {"repository": {"id": "repo"}}},
-            "recipients": {"kind": "all", "repository": "repo"}},
-        {"to": {"all": {"repository": "shoal"}}, "recipients": {"kind": "all"}},
-        {"to": {"all": {"repository": {"value": "../shoal", "path": "/work/shoal"}}},
-            "recipients": {"kind": "all"}},
-        {"to": {"all": {}}, "recipients": {"kind": "all"}},
+        {"execution_id": "run-0", "alert": {"to": "up", "recipients": {"kind": "user"},
+            "attachments": [{"path": "/work/report.md", "title": "Report"}, {"path": "/work/b"}]}},
+        {"execution_id": "run-1", "alert": {"to": "up", "recipients": {"kind": "coordinator",
+            "space": {"number": 2, "id": "parent", "name": "parent"}}}},
+        {"execution_id": "run-2", "alert": {"to": "up", "recipients": {"kind": "above"}}},
+        {"execution_id": "run-3", "alert": {"to": {"space": {"space": "child"}},
+            "recipients": {"kind": "space",
+                "space": {"number": 3, "id": "child", "name": "child"}, "machine": "laptop"}}},
+        {"execution_id": "run-4", "alert": {"to": {"space": {"space": "child"}},
+            "recipients": {"kind": "space",
+                "space": {"number": 3, "id": "child", "name": "child"}}}},
+        {"execution_id": "run-5", "alert": {"to": {"all": {"repository": {"id": "repo"}}},
+            "recipients": {"kind": "all", "repository": "repo"}}},
+        {"execution_id": "run-6", "alert": {"to": {"all": {"repository": "shoal"}},
+            "recipients": {"kind": "all"}}},
+        {"execution_id": "run-7",
+            "alert": {"to": {"all": {"repository": {"value": "../shoal", "path": "/work/shoal"}}},
+            "recipients": {"kind": "all"}}},
+        {"execution_id": "run-8", "alert": {"to": {"all": {}}, "recipients": {"kind": "all"}}},
+        {"execution_id": "run-9", "post": 1},
     ]);
     serde_json::from_value(samples).unwrap()
 }
@@ -118,7 +124,9 @@ async fn a_prompt_that_drops_an_alert_mark_tells_the_agent_it_went_unsent() {
     use shoal_store::test_support::seeds;
     let manager = Fixture::new().await;
     let id = SpaceId::from("c");
-    let alert = marked_alerts().remove(0);
+    let Mark::Alert(alert) = marks().remove(0).mark else {
+        panic!("the first sample marks an alert");
+    };
     let shown = shoal_protocol::chat_marks::ChatMark::Alert {
         to: alert.recipients.clone(),
     };

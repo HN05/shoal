@@ -30,7 +30,7 @@ use crate::{
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub(super) struct MarkedAlert {
+pub(crate) struct MarkedAlert {
     /// A space by its ID.
     pub(super) to: AlertTarget,
     /// By absolute path. Shoal copies them once the turn ends.

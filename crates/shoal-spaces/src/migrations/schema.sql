@@ -2,13 +2,6 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-spaces -E 'test(a_new_database_takes)'
 
-CREATE TABLE "chat_marks" (
-    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
-    thread_id INTEGER REFERENCES threads(id) ON DELETE CASCADE,
-    alert TEXT CHECK (json_valid(alert)),
-    CHECK((thread_id IS NULL) <> (alert IS NULL))
-);
-
 CREATE TABLE "checkpoints" (
     workspace_id TEXT NOT NULL,
     number INTEGER NOT NULL,

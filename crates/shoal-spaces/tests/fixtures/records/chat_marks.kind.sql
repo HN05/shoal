@@ -11,6 +11,8 @@ INSERT INTO executions(id,space_id,state,record) VALUES ('run-5','chat','running
 INSERT INTO executions(id,space_id,state,record) VALUES ('run-6','chat','running','{}');
 INSERT INTO executions(id,space_id,state,record) VALUES ('run-7','chat','running','{}');
 INSERT INTO executions(id,space_id,state,record) VALUES ('run-8','chat','running','{}');
+INSERT INTO executions(id,space_id,state,record) VALUES ('run-9','chat','running','{}');
+INSERT INTO threads(id,space_number,number) VALUES (1,1,1);
 INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-0',NULL,'{"attachments":[{"path":"/work/report.md","title":"Report"},{"path":"/work/b"}],"recipients":{"kind":"user"},"to":"up"}');
 INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-1',NULL,'{"recipients":{"kind":"coordinator","space":{"id":"parent","name":"parent","number":2}},"to":"up"}');
 INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-2',NULL,'{"recipients":{"kind":"above"},"to":"up"}');
@@ -20,4 +22,5 @@ INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-5',NULL,'{"rec
 INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-6',NULL,'{"recipients":{"kind":"all"},"to":{"all":{"repository":"shoal"}}}');
 INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-7',NULL,'{"recipients":{"kind":"all"},"to":{"all":{"repository":{"path":"/work/shoal","value":"../shoal"}}}}');
 INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-8',NULL,'{"recipients":{"kind":"all"},"to":{"all":{}}}');
+INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-9',1,NULL);
 COMMIT;

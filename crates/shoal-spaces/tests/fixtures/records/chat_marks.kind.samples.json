@@ -1,0 +1,140 @@
+[
+  {
+    "alert": {
+      "attachments": [
+        {
+          "path": "/work/report.md",
+          "title": "Report"
+        },
+        {
+          "path": "/work/b"
+        }
+      ],
+      "recipients": {
+        "kind": "user"
+      },
+      "to": "up"
+    },
+    "execution_id": "run-0"
+  },
+  {
+    "alert": {
+      "recipients": {
+        "kind": "coordinator",
+        "space": {
+          "id": "parent",
+          "name": "parent",
+          "number": 2
+        }
+      },
+      "to": "up"
+    },
+    "execution_id": "run-1"
+  },
+  {
+    "alert": {
+      "recipients": {
+        "kind": "above"
+      },
+      "to": "up"
+    },
+    "execution_id": "run-2"
+  },
+  {
+    "alert": {
+      "recipients": {
+        "kind": "space",
+        "machine": "laptop",
+        "space": {
+          "id": "child",
+          "name": "child",
+          "number": 3
+        }
+      },
+      "to": {
+        "space": {
+          "space": "child"
+        }
+      }
+    },
+    "execution_id": "run-3"
+  },
+  {
+    "alert": {
+      "recipients": {
+        "kind": "space",
+        "space": {
+          "id": "child",
+          "name": "child",
+          "number": 3
+        }
+      },
+      "to": {
+        "space": {
+          "space": "child"
+        }
+      }
+    },
+    "execution_id": "run-4"
+  },
+  {
+    "alert": {
+      "recipients": {
+        "kind": "all",
+        "repository": "repo"
+      },
+      "to": {
+        "all": {
+          "repository": {
+            "id": "repo"
+          }
+        }
+      }
+    },
+    "execution_id": "run-5"
+  },
+  {
+    "alert": {
+      "recipients": {
+        "kind": "all"
+      },
+      "to": {
+        "all": {
+          "repository": "shoal"
+        }
+      }
+    },
+    "execution_id": "run-6"
+  },
+  {
+    "alert": {
+      "recipients": {
+        "kind": "all"
+      },
+      "to": {
+        "all": {
+          "repository": {
+            "path": "/work/shoal",
+            "value": "../shoal"
+          }
+        }
+      }
+    },
+    "execution_id": "run-7"
+  },
+  {
+    "alert": {
+      "recipients": {
+        "kind": "all"
+      },
+      "to": {
+        "all": {}
+      }
+    },
+    "execution_id": "run-8"
+  },
+  {
+    "execution_id": "run-9",
+    "post": 1
+  }
+]

@@ -52,6 +52,30 @@
         }
       ]
     },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "MarkedAlert": {
+      "properties": {
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/NewFile"
+          },
+          "type": "array"
+        },
+        "recipients": {
+          "$ref": "#/$defs/MarkedRecipients"
+        },
+        "to": {
+          "$ref": "#/$defs/AlertTarget"
+        }
+      },
+      "required": [
+        "to",
+        "recipients"
+      ],
+      "type": "object"
+    },
     "MarkedRecipients": {
       "oneOf": [
         {
@@ -225,24 +249,39 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {
-    "attachments": {
-      "items": {
-        "$ref": "#/$defs/NewFile"
+  "oneOf": [
+    {
+      "properties": {
+        "post": {
+          "format": "int64",
+          "type": "integer"
+        }
       },
-      "type": "array"
+      "required": [
+        "post"
+      ],
+      "type": "object"
     },
-    "recipients": {
-      "$ref": "#/$defs/MarkedRecipients"
-    },
-    "to": {
-      "$ref": "#/$defs/AlertTarget"
+    {
+      "properties": {
+        "alert": {
+          "$ref": "#/$defs/MarkedAlert"
+        }
+      },
+      "required": [
+        "alert"
+      ],
+      "type": "object"
+    }
+  ],
+  "properties": {
+    "execution_id": {
+      "$ref": "#/$defs/ExecutionId"
     }
   },
   "required": [
-    "to",
-    "recipients"
+    "execution_id"
   ],
-  "title": "MarkedAlert",
+  "title": "StoredMark",
   "type": "object"
 }
