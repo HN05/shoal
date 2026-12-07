@@ -7,6 +7,7 @@ mod codex;
 mod events;
 mod files;
 mod json;
+mod pages;
 mod session;
 #[cfg(test)]
 mod test_support;
@@ -17,6 +18,7 @@ pub use body::{Body, INLINE, output_text};
 pub use claude::ClaudeCode;
 pub use codex::Codex;
 pub use events::{Event, EventKind, TokenUsage};
+pub use pages::{PAGE, Page, PageRecords};
 pub use session::Session;
 
 /// An agent tool's format: how it writes each file of a session, and what

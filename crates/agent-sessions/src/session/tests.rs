@@ -114,3 +114,29 @@ fn each_event_names_where_its_record_starts_and_whole_records_end() {
         Some(second_at + second.len() as u64 + 1)
     );
 }
+
+#[test]
+fn a_page_s_events_come_newest_first_with_each_response_s_latest_usage() {
+    let usage = |output: u64| {
+        format!(
+            r#"{{"type":"assistant","message":{{"id":"m","content":[],"usage":{{"output_tokens":{output}}}}}}}"#
+        )
+    };
+    let user = r#"{"type":"user","message":{"content":"hi"}}"#;
+    let file = format!("{user}\n{}\n{}\n", usage(1), usage(2));
+
+    let records = crate::Page(0).records(0, file.as_bytes(), true).unwrap();
+    let events: Vec<_> = Session::new(ClaudeCode::default())
+        .page(Path::new("t.jsonl"), records)
+        .iter()
+        .map(summary)
+        .collect();
+
+    assert_eq!(
+        events,
+        [
+            "t.jsonl: usage Some(\"m\"): in 0 read 0 written 0 out 2 reasoning 0",
+            "t.jsonl: user: hi",
+        ]
+    );
+}

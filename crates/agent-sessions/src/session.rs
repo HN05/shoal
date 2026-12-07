@@ -1,12 +1,12 @@
 //! A session's files, read as a follow delivers their bytes.
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
 use crate::{
-    Event, EventKind, Tool,
-    files::{FileRead, Line},
+    Event, EventKind, Framing, PageRecords, Tool,
+    files::{FileRead, Line, split_lines},
     json::Json,
 };
 
@@ -38,11 +38,33 @@ impl Session {
             .collect()
     }
 
+    /// Whether the records of `file` make events: a file its tool keeps
+    /// apart, such as a large output, makes none.
+    pub fn makes_events(&self, file: &Path) -> bool {
+        self.tool.framing(file) != Framing::Ignored
+    }
+
     /// Where the whole records it read of `file` end, which the start of a
     /// record cut off at the end of what it read marks; none for a file it
     /// has not read.
     pub fn whole_to(&self, file: &Path) -> Option<u64> {
         self.files.get(file).map(FileRead::whole_to)
+    }
+
+    /// The events of the records `records`, which a page of `file` holds,
+    /// newest first. Of the usages of one response, it keeps the latest in
+    /// file order, as a follow's reader keeps it. Each page's events stand
+    /// alone, so it takes a session that read nothing.
+    pub fn page(mut self, file: &Path, records: PageRecords) -> Vec<Event> {
+        let lines = match self.tool.framing(file) {
+            Framing::Lines => split_lines(records.at, records.bytes),
+            Framing::Document | Framing::Ignored => {
+                let mut whole = FileRead::new(self.tool.framing(file));
+                whole.take(records.at, records.bytes)
+            }
+        };
+        let events = lines.into_iter().flat_map(|line| self.events(file, line));
+        newest_first(events.collect())
     }
 
     /// Forget what it read of `file`, whose tool wrote it anew. A follow
@@ -91,6 +113,23 @@ impl Session {
             })
             .collect()
     }
+}
+
+/// `events`, in file order, newest first, without the usages of a response
+/// that a later usage of it replaces.
+fn newest_first(events: Vec<Event>) -> Vec<Event> {
+    let mut responses = HashSet::new();
+    events
+        .into_iter()
+        .rev()
+        .filter(|event| match &event.kind {
+            EventKind::Usage(usage) => usage
+                .response
+                .as_ref()
+                .is_none_or(|response| responses.insert(response.clone())),
+            _ => true,
+        })
+        .collect()
 }
 
 #[cfg(test)]
