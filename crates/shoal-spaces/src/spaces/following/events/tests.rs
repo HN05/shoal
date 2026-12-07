@@ -110,7 +110,7 @@ fn a_client_resuming_between_two_reports_of_one_total_gets_no_usage_again() {
     let path = dir.path().join("r.jsonl");
     let count = r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":5},"last_token_usage":{"input_tokens":5}}}}"#;
     // As Codex reports usage again when only its rate limits changed.
-    fs::write(&path, format!("{FILLER}{count}\n{count}\n")).unwrap();
+    fs::write(&path, format!("{count}\n{count}\n")).unwrap();
     let whole_to = 2 * (count.len() as u64 + 1);
     let end = FileEnd {
         file: "r.jsonl".into(),

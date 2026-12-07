@@ -103,7 +103,9 @@ order, by response ID, reading forwards or a page at a time. Codex reports its
 session's total again when only its rate limits changed: the parser skips a
 total its neighbour reported. A reader that starts at a page, as a page
 request, a catch-up and a feed do, first reads the page before for what it
-leaves, so a repeat across the page's start is not told again.
+leaves, so a repeat across the page's start is not told again. A repeat more
+than a page after the report it repeats, past a large tool output, is told
+again there.
 
 ## The daemon's reading
 
