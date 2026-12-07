@@ -11,14 +11,18 @@ fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(seconds)
 }
 
+fn rev(revision: u64) -> Revision {
+    Revision::new(revision)
+}
+
 fn labels(labels: &[&str]) -> Vec<String> {
     labels.iter().map(|label| (*label).to_owned()).collect()
 }
 
-/// A report polled after its machine heard the hub's time `after`, with the
-/// labels `polled`, listing a job
+/// A report polled after its machine heard of the pool's revision `after`,
+/// with the labels `polled`, listing a job
 /// for each of `handles`, each on the label `shoal`.
-fn report(after: i64, polled: &[&str], handles: &[&str]) -> JobReport {
+fn report(after: u64, polled: &[&str], handles: &[&str]) -> JobReport {
     let jobs = (handles.iter())
         .map(|handle| ReportedJob {
             job: serde_json::from_value(json!({
@@ -35,8 +39,7 @@ fn report(after: i64, polled: &[&str], handles: &[&str]) -> JobReport {
             url: None,
             name: "repo".into(),
         },
-        polled_at: at(after),
-        polled_after: Some(at(after)),
+        polled_after: Some(rev(after)),
         labels: labels(polled),
         listed: handles.iter().map(|handle| (*handle).to_owned()).collect(),
         jobs,
@@ -44,14 +47,14 @@ fn report(after: i64, polled: &[&str], handles: &[&str]) -> JobReport {
     }
 }
 
-fn kept(handle: &str, last_seen: i64) -> Kept {
+fn kept(handle: &str, seen_in: u64) -> Kept {
     Kept {
         space: SpaceId::from(format!("space-{handle}")),
         handle: handle.to_owned(),
         labels: labels(&["shoal"]),
-        last_seen: at(last_seen),
+        seen_in: rev(seen_in),
         claimer: None,
-        recorded_at: None,
+        recorded_in: None,
         links: BTreeMap::new(),
     }
 }
@@ -224,18 +227,18 @@ fn a_machine_drops_its_copy_of_a_job_another_claims_or_the_pool_removed() {
     assert!(removed.added.is_empty(), "{removed:?}");
 }
 
-/// A report of the job `pr`, polled at `polled_at`, whose run `desk` links
+/// A report of the job `pr`, polled after `after`, whose run `desk` links
 /// to `spaces`.
-fn linking(polled_at: i64, spaces: &[&str]) -> JobReport {
-    let mut report = report(polled_at, &["shoal"], &["pr"]);
+fn linking(after: u64, spaces: &[&str]) -> JobReport {
+    let mut report = report(after, &["shoal"], &["pr"]);
     report.jobs[0].job.space_ids = spaces.iter().map(|space| (*space).into()).collect();
     report
 }
 
-/// The links of a run a report polled at `polled_at` gave to `spaces`.
-fn links(polled_at: i64, spaces: &[&str]) -> RunLinks {
+/// The links of a run a report polled after `after` gave to `spaces`.
+fn links(after: u64, spaces: &[&str]) -> RunLinks {
     RunLinks {
-        polled_at: at(polled_at),
+        polled_after: Some(rev(after)),
         spaces: spaces.iter().map(|space| (*space).into()).collect(),
     }
 }
@@ -264,8 +267,8 @@ fn a_report_replaces_its_machines_run_links_and_keeps_the_others() {
 
 #[test]
 fn an_older_report_of_a_machine_changes_none_of_its_run_links() {
-    // Desk's report polled at 20 unlinked the run before its report polled
-    // at 10 arrived.
+    // Desk's report polled after revision 20 unlinked the run before its
+    // report polled after revision 10 arrived.
     let mut pooled = kept("pr", 5);
     pooled.links = BTreeMap::from([(desk(), links(20, &[]))]);
     let older = merge(&linking(10, &["here"]), &[pooled], &HashSet::new());
@@ -276,7 +279,7 @@ fn an_older_report_of_a_machine_changes_none_of_its_run_links() {
 fn a_report_releases_a_recorded_grant_it_holds_neither_as_a_job_nor_a_claim() {
     let mut granted = kept("lost", 5);
     granted.claimer = Some(desk());
-    granted.recorded_at = Some(at(5));
+    granted.recorded_in = Some(rev(5));
     let lost = merge(
         &report(40, &["shoal"], &["lost"]),
         &[granted.clone()],
@@ -301,7 +304,7 @@ fn a_report_releases_a_lost_grant_its_poll_could_not_list() {
     // so its poll no longer lists it, and its copy went with that poll.
     let mut granted = kept("relabelled", 5);
     granted.claimer = Some(desk());
-    granted.recorded_at = Some(at(5));
+    granted.recorded_in = Some(rev(5));
     granted.labels = labels(&["gpu"]);
     let relabelled = merge(&report(40, &["shoal"], &[]), &[granted], &HashSet::new());
     assert_eq!(relabelled.released, spaces(&["relabelled"]));
@@ -314,7 +317,7 @@ fn a_report_polled_before_a_grant_was_recorded_leaves_it() {
     // no earlier than the latest time the machine had heard from it.
     let mut granted = kept("claimed-since", 5);
     granted.claimer = Some(desk());
-    granted.recorded_at = Some(at(40));
+    granted.recorded_in = Some(rev(40));
     let older = merge(
         &report(40, &["shoal"], &["claimed-since"]),
         &[granted],

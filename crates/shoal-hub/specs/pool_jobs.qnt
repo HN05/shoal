@@ -48,7 +48,7 @@ module pool_jobs {
     paused: str -> bool,
     // The runners that started the job.
     started: Set[str],
-    // A logical clock, which dates reads and grants.
+    // The pool's revisions, which order reads and grants.
     clock: int,
     // When the hub recorded the row's claimer, as `PooledJob::recorded_at`.
     recordedAt: int,
@@ -97,8 +97,8 @@ module pool_jobs {
   // claims. One `m` admitted stays its claim. A row `m` recorded before the
   // report read its claims, which it then held neither as an entry nor as a
   // claim, waits again, as when the reply that granted it never came. The
-  // code dates both by the hub's clock, the read by the latest merge its
-  // machine heard of before it polled.
+  // code orders both by the pool's revisions, the read by the latest one
+  // its machine heard of before it polled.
   action reportListed(m: str): bool = all {
     st.hubUp,
     st.forge == Listed,

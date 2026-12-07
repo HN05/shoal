@@ -1,9 +1,21 @@
 {
   "$defs": {
+    "Revision": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
     "RunLinks": {
       "properties": {
-        "polled_at": {
-          "$ref": "#/$defs/UnixTime"
+        "polled_after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Revision"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "spaces": {
           "items": {
@@ -12,43 +24,36 @@
           "type": "array"
         }
       },
-      "required": [
-        "polled_at"
-      ],
       "type": "object"
     },
     "SpaceId": {
       "type": "string"
-    },
-    "UnixTime": {
-      "format": "int64",
-      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "last_seen": {
-      "$ref": "#/$defs/UnixTime"
-    },
     "links": {
       "additionalProperties": {
         "$ref": "#/$defs/RunLinks"
       },
       "type": "object"
     },
-    "recorded_at": {
+    "recorded_in": {
       "anyOf": [
         {
-          "$ref": "#/$defs/UnixTime"
+          "$ref": "#/$defs/Revision"
         },
         {
           "type": "null"
         }
       ]
+    },
+    "seen_in": {
+      "$ref": "#/$defs/Revision"
     }
   },
   "required": [
-    "last_seen"
+    "seen_in"
   ],
   "title": "PooledJob",
   "type": "object"

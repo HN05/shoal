@@ -197,12 +197,12 @@ keeps filling while any machine with the repository is up.
 The hub records a job's space, numbered from its sequence, when a report first
 lists the job. It removes the job and its space once a report whose poll began
 after the job's last sighting leaves it out, as when another runner took it or
-its run was cancelled. The hub dates a sighting by its own clock when it merges
-the report. Each reply to a report carries that time, and a machine's report
-names the latest such time it heard before its poll began. Only a report whose
-machine heard of a merge later than the sighting removes the job, so neither
-the machines' clocks nor a report's delivery delay can make an older poll
-remove a job. Only a report whose poll asked for the job's labels could list
+its run was cancelled. Each merge of a report takes a revision of the pool,
+which only grows, and the hub records a sighting in it. Each reply to a report
+carries that revision, and a machine's report names the latest one it heard
+before its poll began. Only a report whose machine heard of a revision later
+than the sighting's removes the job, so neither a clock nor a report's delivery
+delay can make an older poll remove a job. Only a report whose poll asked for the job's labels could list
 it, so another removes nothing. The hub remembers a removed job for an hour, so
 a report polled before its removal does not add it back.
 
@@ -244,8 +244,8 @@ A report also names the pooled spaces its machine claims. The hub puts back in
 the pool a job it granted that machine which the report holds neither as a job
 nor as a claim, as when the reply that granted the job never came and its start
 then failed. The job then waits for a machine again, with its space and number.
-Only a report whose machine heard of a merge later than when the hub recorded
-the grant puts its job back. An older report, which a timeout may have left in
+Only a report whose machine heard of a revision later than the one that
+recorded the grant puts its job back. An older report, which a timeout may have left in
 flight, read the machine's claims before the grant.
 
 `crates/shoal-hub/specs/pool_jobs.qnt` models one job's row in the pool and

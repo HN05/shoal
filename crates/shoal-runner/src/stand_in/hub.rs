@@ -3,7 +3,7 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::{pool::JobReport, reruns::CutOffJob};
+use shoal_protocol::hub::{numbering::Revision, pool::JobReport, reruns::CutOffJob};
 
 use super::Recorded;
 use crate::daemon::Hub;
@@ -19,5 +19,9 @@ impl Hub for Recorded {
         self.reports.lock().unwrap().push(report);
         let pooled = self.pooled.lock().unwrap().clone();
         Box::pin(async move { pooled.map_err(anyhow::Error::msg) })
+    }
+
+    fn pool_revision_heard(&self) -> Option<Revision> {
+        None
     }
 }

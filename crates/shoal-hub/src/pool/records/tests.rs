@@ -63,9 +63,9 @@ fn a_confirmation_drops_the_task_only_for_its_claimer() {
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     claim(&tx, &task().space, &member("server"), at(30)).unwrap();
-    confirm(&tx, &task().space, &member("desk"), true, at(40)).unwrap();
+    confirm(&tx, &task().space, &member("desk"), true).unwrap();
     assert_eq!(entries(&tx).unwrap().len(), 1);
-    confirm(&tx, &task().space, &member("server"), true, at(40)).unwrap();
+    confirm(&tx, &task().space, &member("server"), true).unwrap();
     assert!(entries(&tx).unwrap().is_empty());
 }
 
@@ -121,7 +121,7 @@ fn a_send_its_caller_retries_after_a_claim_adds_nothing() {
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     claim(&tx, &task().space, &member("server"), at(30)).unwrap();
-    confirm(&tx, &task().space, &member("server"), true, at(40)).unwrap();
+    confirm(&tx, &task().space, &member("server"), true).unwrap();
     let again = put(&tx, &member("laptop"), &task(), at(40)).unwrap();
     assert_eq!(again, Put::Repeated, "the server records the space now");
     assert!(entries(&tx).unwrap().is_empty());
@@ -151,7 +151,7 @@ fn a_send_of_a_space_another_machine_records_adds_nothing() {
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     claim(&tx, &task().space, &member("desk"), at(30)).unwrap();
-    confirm(&tx, &task().space, &member("desk"), true, at(40)).unwrap();
+    confirm(&tx, &task().space, &member("desk"), true).unwrap();
     let late = put(&tx, &member("server"), &task(), at(40)).unwrap();
     assert_eq!(late, Put::Granted, "the desk keeps the space's number");
 }
@@ -162,7 +162,7 @@ fn a_refused_start_leaves_no_number_kept_for_its_claimer() {
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     claim(&tx, &task().space, &member("server"), at(30)).unwrap();
-    confirm(&tx, &task().space, &member("server"), false, at(40)).unwrap();
+    confirm(&tx, &task().space, &member("server"), false).unwrap();
     assert!(entries(&tx).unwrap().is_empty());
     let kept = crate::directory::recorded_elsewhere(&tx, &member("desk"), &task().space).unwrap();
     assert!(!kept, "no number stays kept for a space nobody records");
@@ -188,7 +188,7 @@ fn a_grant_hands_the_space_to_its_claimer_and_a_refusal_takes_it_back() {
         Some("server"),
         "the directory follows the claimer before its first report"
     );
-    confirm(&tx, &task().space, &member("server"), false, at(40)).unwrap();
+    confirm(&tx, &task().space, &member("server"), false).unwrap();
     assert_eq!(claimer(&tx), None, "a refused start claims nothing");
 }
 

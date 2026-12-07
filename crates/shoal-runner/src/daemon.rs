@@ -25,7 +25,7 @@ use shoal_interface_derive::interface;
 use shoal_protocol::{
     config::permissions::PermissionKey,
     events::StoppedProcess,
-    hub::{pool::JobReport, reruns::CutOffJob},
+    hub::{numbering::Revision, pool::JobReport, reruns::CutOffJob},
     launches::{Launch, LaunchSource},
     model::{QueueEntry, QueuedJob, Repository, Space, Workspace, WorkspaceUsage},
     protocol::ItemContext,
@@ -342,6 +342,11 @@ pub trait Hub: Send + Sync {
     /// that it drops, as another machine claims each; the rest stay its
     /// claims. None in no hub. It fails while the hub cannot be asked.
     fn report_jobs(&self, report: JobReport) -> BoxFuture<'_, Result<Option<Vec<SpaceId>>>>;
+
+    /// The pool's latest revision this machine heard in a reply to its job
+    /// reports, none before the first. A poll reads it before it lists the
+    /// forge's jobs, as its report's `polled_after`.
+    fn pool_revision_heard(&self) -> Option<Revision>;
 }
 
 /// The executions the daemon records: their IDs and the spaces they run in.

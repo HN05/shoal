@@ -1,25 +1,23 @@
 [
   {
-    "last_seen": 1700000000
+    "seen_in": 1
   },
   {
-    "last_seen": 1700000000,
     "links": {
-      "laptop": {
-        "polled_at": 1700000000
-      }
-    }
+      "laptop": {}
+    },
+    "seen_in": 1
   },
   {
-    "last_seen": 1700000000,
     "links": {
       "desk": {
-        "polled_at": 1700000005,
+        "polled_after": 2,
         "spaces": [
           "work"
         ]
       }
     },
-    "recorded_at": 1700000010
+    "recorded_in": 3,
+    "seen_in": 2
   }
 ]

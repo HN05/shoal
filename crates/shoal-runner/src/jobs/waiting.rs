@@ -22,7 +22,7 @@ use super::{
     Registration, host_labels,
     reports::{Poll, Reported},
 };
-use crate::{Runner, daemon::Daemon, log, time::UnixTime};
+use crate::{Runner, daemon::Daemon, log};
 
 impl Runner {
     /// Read the forge's waiting jobs while one could start, and every
@@ -74,7 +74,7 @@ impl Runner {
     ) -> Result<()> {
         let forge = self.forges.forge(&registration.forge_repository).await?;
         let account = self.forges.user_account();
-        let polled_at = UnixTime::now();
+        let polled_after = daemon.hub().pool_revision_heard();
         let waiting = forge.waiting_jobs(&account, labels).await?;
         let listed: HashSet<String> = waiting.iter().map(|job| job.handle.clone()).collect();
         let known = self.forget_unlisted(&repository.id, &listed).await?;
@@ -91,7 +91,7 @@ impl Runner {
         let poll = Poll {
             repository,
             forge: &forge,
-            polled_at,
+            polled_after,
             labels,
             listed: &listed,
         };

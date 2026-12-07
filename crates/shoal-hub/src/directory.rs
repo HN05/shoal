@@ -76,6 +76,12 @@ pub(crate) fn recorded_elsewhere(
     numbers::recorded_elsewhere(tx, member, id)
 }
 
+/// The hub's next revision, later than every one taken before it
+/// committed, whatever its clock does.
+pub(crate) fn next_revision(tx: &shoal_store::Write<'_>) -> Result<Revision> {
+    space_claims::next_revision(tx)
+}
+
 /// The number the pooled space `id` keeps, which `member` sends to the
 /// pool numbered `number`.
 pub(crate) fn take_number_for_pool(

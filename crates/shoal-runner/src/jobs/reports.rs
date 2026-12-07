@@ -12,6 +12,7 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     hub::{
         directory::RepositoryOrigin,
+        numbering::Revision,
         pool::{JobReport, LocalJob, ReportedJob},
     },
     model::{QueuedJob, Repository},
@@ -21,7 +22,7 @@ use shoal_forge::ci::runner::RunnerRequests;
 use shoal_forge_types::{ForgeRepo, ci::runner::WaitingJob};
 
 use super::lock;
-use crate::{Runner, daemon::Daemon, log, time::UnixTime};
+use crate::{Runner, daemon::Daemon, log};
 
 /// How long a poll waits for the hub to take its report before it queues
 /// its new jobs here, so a hub that stops answering holds no poll up.
@@ -32,8 +33,9 @@ pub(super) struct Poll<'a> {
     pub(super) repository: &'a Repository,
     /// The forge it read, whose label matching the report keeps.
     pub(super) forge: &'a ForgeRepo,
-    /// When it began to read the forge's list.
-    pub(super) polled_at: UnixTime,
+    /// The pool's latest revision this machine heard before it began to
+    /// read the forge's list.
+    pub(super) polled_after: Option<Revision>,
     /// The labels it asked for.
     pub(super) labels: &'a [String],
     /// The handles the forge listed.
@@ -177,8 +179,7 @@ impl Runner {
         };
         Ok(JobReport {
             repository,
-            polled_at: poll.polled_at,
-            polled_after: None,
+            polled_after: poll.polled_after,
             labels: labels_as_matched(poll.forge, poll.labels),
             listed: poll.listed.iter().cloned().collect(),
             jobs,

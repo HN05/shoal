@@ -8,42 +8,42 @@ use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::pool::JobKey;
+use shoal_protocol::hub::{numbering::Revision, pool::JobKey};
 use shoal_store::{Write, records::Json};
 
 use super::decide;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// When a report last listed a pooled job, when its claimer recorded
-    /// its space, which keeps the row while the forge lists it, and the
-    /// spaces each reporting machine links its run to.
+    /// Which revision of the pool last listed a pooled job, which recorded
+    /// that its claimer holds it, which keeps the row while the forge lists
+    /// it, and the spaces each reporting machine links its run to.
     PooledJobRecord(PooledJob) in hub_pool_jobs.record;
     schema = crate::SCHEMA;
     samples = vec![
         PooledJob {
-            last_seen: UnixTime::from_seconds(1_700_000_000),
-            recorded_at: None,
+            seen_in: Revision::new(1),
+            recorded_in: None,
             links: BTreeMap::new(),
         },
         PooledJob {
-            last_seen: UnixTime::from_seconds(1_700_000_000),
-            recorded_at: None,
+            seen_in: Revision::new(1),
+            recorded_in: None,
             links: BTreeMap::from([(
                 "laptop".to_owned().into(),
                 RunLinks {
-                    polled_at: UnixTime::from_seconds(1_700_000_000),
+                    polled_after: None,
                     spaces: Vec::new(),
                 },
             )]),
         },
         PooledJob {
-            last_seen: UnixTime::from_seconds(1_700_000_000),
-            recorded_at: Some(UnixTime::from_seconds(1_700_000_010)),
+            seen_in: Revision::new(2),
+            recorded_in: Some(Revision::new(3)),
             links: BTreeMap::from([(
                 "desk".to_owned().into(),
                 RunLinks {
-                    polled_at: UnixTime::from_seconds(1_700_000_005),
+                    polled_after: Some(Revision::new(2)),
                     spaces: vec!["work".into()],
                 },
             )]),
@@ -53,10 +53,9 @@ shoal_store::stored_record! {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct PooledJob {
-    pub(crate) last_seen: UnixTime,
-    /// When the hub recorded that its claimer holds it, by the hub's clock.
+    pub(crate) seen_in: Revision,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) recorded_at: Option<UnixTime>,
+    pub(crate) recorded_in: Option<Revision>,
     /// The spaces each machine's latest report links the job's run to,
     /// whose union reaches the job.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -66,9 +65,10 @@ pub(crate) struct PooledJob {
 /// The spaces a machine's latest report links a job's run to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct RunLinks {
-    /// When that report's poll began, by the machine's clock, so an older
-    /// report of the machine, delivered later, changes nothing.
-    pub(crate) polled_at: UnixTime,
+    /// The `polled_after` of that report, so an older report of the
+    /// machine, delivered later, changes nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) polled_after: Option<Revision>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) spaces: Vec<SpaceId>,
 }

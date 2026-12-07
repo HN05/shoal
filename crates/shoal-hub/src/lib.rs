@@ -179,8 +179,9 @@ pub struct Hub {
     /// Keeps a look at the pool apart from holding this machine's claims
     /// before it goes dark, so the look lets no held launch go meanwhile.
     pool_turn: tokio::sync::Mutex<()>,
-    /// The hub times this machine heard in the replies to its job reports.
-    heard_times: std::sync::Mutex<pool::HeardTimes>,
+    /// The pool's latest revision this machine heard in a reply to its job
+    /// reports.
+    pool_revision_heard: std::sync::Mutex<Option<shoal_protocol::hub::numbering::Revision>>,
 }
 
 impl Hub {
@@ -239,7 +240,7 @@ impl Hub {
             shared_polls,
             poll_relay: Default::default(),
             pool_turn: Default::default(),
-            heard_times: Default::default(),
+            pool_revision_heard: Default::default(),
         }
     }
 }

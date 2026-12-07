@@ -14,6 +14,7 @@ use shoal_schedule::{placement::snapshot::Request, priority::Priority};
 
 use super::{
     directory::{Listed, RepositoryOrigin, SpaceSummary},
+    numbering::Revision,
     routing::Vouched,
 };
 use crate::{
@@ -175,15 +176,12 @@ pub struct JobKey {
 pub struct JobReport {
     /// The repository, by its origin, with the name its machine shows.
     pub repository: RepositoryOrigin,
-    /// When the poll began to read the forge's list, by the reporting
-    /// machine's clock, which orders that machine's reports.
-    pub polled_at: UnixTime,
-    /// The latest time the hub's replies to the machine's job reports gave
-    /// before the poll began, by the hub's clock: the pool's sightings and
-    /// grants up to then came before the poll, so the report undoes only
-    /// those. None until the machine has heard one.
+    /// The pool's latest revision the machine heard in a reply to its job
+    /// reports before the poll began: the pool's sightings and grants up to
+    /// it came before the poll, so the report undoes only those. None until
+    /// the machine has heard one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub polled_after: Option<UnixTime>,
+    pub polled_after: Option<Revision>,
     /// The labels the poll asked for, so the list holds every waiting job
     /// whose labels are among them and no other.
     pub labels: Vec<String>,
@@ -204,8 +202,8 @@ pub struct MergedJobs {
     /// The spaces of the jobs the machine queued itself that it drops, as
     /// the pool took them over or holds them in other spaces.
     pub dropped: Vec<SpaceId>,
-    /// When the hub merged the report, by its clock.
-    pub merged_at: UnixTime,
+    /// The pool's revision of the merge.
+    pub merged_in: Revision,
 }
 
 /// A job the forge lists, with the space the reporting machine queued it

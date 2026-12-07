@@ -14,6 +14,7 @@ use shoal_ids::{
 use shoal_protocol::{
     hub::{
         link::{Call, Reply},
+        numbering::Revision,
         pool::{JobKey, JobReport, MergedJobs, PoolEntry, PooledTask, PooledWork, ReportedJob},
     },
     space_names::SpaceName,
@@ -23,7 +24,6 @@ use shoal_store::Write;
 use crate::{Hub, daemon::Daemon, time::UnixTime};
 
 mod decide;
-pub(crate) mod heard;
 pub(crate) mod records;
 
 use records::{PooledJob, RunLinks};
@@ -46,7 +46,6 @@ impl Hub {
         report.claimed = (self.store.read(super::claims::all).await?.into_iter())
             .map(|claimed| claimed.space)
             .collect();
-        report.polled_after = self.heard_times().before(report.polled_at);
         let own: Vec<SpaceId> = (report.jobs.iter())
             .filter_map(|reported| reported.local.as_ref())
             .map(|local| local.space.clone())
@@ -54,15 +53,24 @@ impl Hub {
         let Some(merged) = self.send_job_report(daemon, report).await? else {
             return Ok(None);
         };
-        (self.heard_times()).heard(UnixTime::now(), merged.merged_at);
+        self.hear_pool_revision(merged.merged_in);
         let dropped = merged.dropped;
         let kept = own.into_iter().filter(|space| !dropped.contains(space));
         self.keep_queued_claims(kept.collect()).await?;
         Ok(Some(dropped))
     }
 
-    fn heard_times(&self) -> std::sync::MutexGuard<'_, heard::HeardTimes> {
-        (self.heard_times.lock()).unwrap_or_else(|poison| poison.into_inner())
+    /// The pool's latest revision this machine heard in a reply to its job
+    /// reports, none before the first.
+    pub fn pool_revision_heard(&self) -> Option<Revision> {
+        *(self.pool_revision_heard.lock()).unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    /// Keep `revision`, of a reply this machine heard, if it is the latest.
+    fn hear_pool_revision(&self, revision: Revision) {
+        let mut heard =
+            (self.pool_revision_heard.lock()).unwrap_or_else(|poison| poison.into_inner());
+        *heard = (*heard).max(Some(revision));
     }
 
     /// Send `report` to the hub, or merge it here on the hub. Returns what
@@ -161,13 +169,9 @@ impl Hub {
     ) -> Result<MergedJobs> {
         let sender = sender.clone();
         let now = UnixTime::now();
-        let dropped = (self.store)
+        (self.store)
             .write(move |tx| merge_report(tx, &sender, &report, now))
-            .await?;
-        Ok(MergedJobs {
-            dropped,
-            merged_at: now,
-        })
+            .await
     }
 
     /// As the hub: put the job of `space`, which `machine` claimed, back
@@ -181,15 +185,16 @@ impl Hub {
     }
 }
 
-/// Merge `sender`'s `report` into the pool at `now`: remove the jobs it
-/// leaves out, note the sighting of those it lists, and add those the pool
-/// lacks. Returns the spaces of `sender`'s own jobs it drops.
+/// Merge `sender`'s `report` into the pool at `now`, in a revision of its
+/// own: remove the jobs it leaves out, note the sighting of those it lists,
+/// and add those the pool lacks.
 fn merge_report(
     tx: &Write<'_>,
     sender: &MemberId,
     report: &JobReport,
     now: UnixTime,
-) -> Result<Vec<SpaceId>> {
+) -> Result<MergedJobs> {
+    let revision = crate::directory::next_revision(tx)?;
     let origin = (report.repository.origin.as_deref())
         .context("a repository whose jobs the pool keeps has an origin")?;
     let entries = super::records::entries(tx)?;
@@ -201,9 +206,9 @@ fn merge_report(
                 space: row.space.clone(),
                 handle: row.key.handle.clone(),
                 labels: entry.task.job()?.job.labels.clone(),
-                last_seen: row.job.last_seen,
+                seen_in: row.job.seen_in,
                 claimer: entry.grant.as_ref().map(|grant| grant.machine.clone()),
-                recorded_at: row.job.recorded_at,
+                recorded_in: row.job.recorded_in,
                 links: row.job.links.clone(),
             })
         })
@@ -216,7 +221,7 @@ fn merge_report(
     for space in &merge.replaced {
         records::replace(tx, space)?;
     }
-    record_sightings(tx, &rows, &merge, now)?;
+    record_sightings(tx, &rows, &merge, revision)?;
     // After the sightings, which write the records as this read them.
     for space in &merge.released {
         unclaim(tx, sender, space)?;
@@ -225,9 +230,12 @@ fn merge_report(
         let reported = (report.jobs.iter())
             .find(|reported| &reported.job.job.handle == handle)
             .context("the report lists the job it adds")?;
-        add(tx, sender, (report, reported), now)?;
+        add(tx, sender, (report, reported), (now, revision))?;
     }
-    Ok(merge.dropped)
+    Ok(MergedJobs {
+        dropped: merge.dropped,
+        merged_in: revision,
+    })
 }
 
 /// The jobs of `rows` whose pooled task `entries` holds, after taking out of
@@ -247,14 +255,14 @@ fn forget_unreadable(
     Ok(readable)
 }
 
-/// Record what `merge` saw of the kept jobs of `rows`, merged at `now`: when
-/// a report last listed each, and the spaces each machine links its run to,
-/// writing each job's record once.
+/// Record what `merge`, of the pool's revision `revision`, saw of the kept
+/// jobs of `rows`: which revision last listed each, and the spaces each
+/// machine links its run to, writing each job's record once.
 fn record_sightings(
     tx: &Write<'_>,
     rows: &[records::JobRow],
     merge: &decide::Merge,
-    now: UnixTime,
+    revision: Revision,
 ) -> Result<()> {
     for row in rows {
         let seen = merge.seen.contains(&row.space);
@@ -264,7 +272,7 @@ fn record_sightings(
         }
         let mut job = row.job.clone();
         if seen {
-            job.last_seen = now;
+            job.seen_in = revision;
         }
         if let Some(linked) = linked {
             job.links = linked.links.clone();
@@ -291,14 +299,15 @@ fn link_run_spaces(tx: &Write<'_>, space: &SpaceId, spaces: Vec<SpaceId>) -> Res
 }
 
 /// Add `reported`, which `sender`'s `report` lists, to the pool at `now`,
-/// in the space `sender` queued it in, if any, else in a new one. A job
+/// in the pool's revision `revision`, in the space `sender` queued it in, if
+/// any, else in a new one. A job
 /// `sender` queued itself stays its claim, so no other machine claims it
 /// while it waits there.
 fn add(
     tx: &Write<'_>,
     sender: &MemberId,
     (report, reported): (&JobReport, &ReportedJob),
-    now: UnixTime,
+    (now, revision): (UnixTime, Revision),
 ) -> Result<()> {
     let origin = (report.repository.origin.clone())
         .context("a repository whose jobs the pool keeps has an origin")?;
@@ -329,12 +338,12 @@ fn add(
     };
     let own = reported.local.is_some();
     let links = RunLinks {
-        polled_at: report.polled_at,
+        polled_after: report.polled_after,
         spaces: job.space_ids.clone(),
     };
     let pooled = PooledJob {
-        last_seen: now,
-        recorded_at: own.then_some(now),
+        seen_in: revision,
+        recorded_in: own.then_some(revision),
         links: BTreeMap::from([(sender.clone(), links)]),
     };
     records::add(tx, &task.space, &key, pooled)?;
@@ -356,7 +365,7 @@ fn unclaim(tx: &Write<'_>, machine: &MemberId, space: &SpaceId) -> Result<()> {
     // Links a report changed while the job was granted reach its task now.
     link_run_spaces(tx, space, decide::run_spaces(&row.job.links))?;
     let waiting = PooledJob {
-        recorded_at: None,
+        recorded_in: None,
         ..row.job
     };
     records::set(tx, space, waiting)?;
@@ -371,7 +380,6 @@ pub(super) fn confirm(
     row: records::JobRow,
     machine: &MemberId,
     recorded: bool,
-    now: UnixTime,
 ) -> Result<()> {
     if !recorded {
         return unclaim(tx, machine, &row.space);
@@ -382,7 +390,7 @@ pub(super) fn confirm(
         return Ok(());
     }
     let recorded = PooledJob {
-        recorded_at: Some(now),
+        recorded_in: Some(crate::directory::next_revision(tx)?),
         ..row.job
     };
     records::set(tx, &row.space, recorded)?;
@@ -396,7 +404,7 @@ pub(super) fn unsettled(
     entries: Vec<PoolEntry>,
 ) -> Result<Vec<PoolEntry>> {
     let recorded: std::collections::HashSet<SpaceId> = (records::all(tx)?.into_iter())
-        .filter(|row| row.job.recorded_at.is_some())
+        .filter(|row| row.job.recorded_in.is_some())
         .map(|row| row.space)
         .collect();
     Ok((entries.into_iter())

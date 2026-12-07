@@ -8,7 +8,7 @@ use std::{
 };
 
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::pool::JobReport;
+use shoal_protocol::hub::{numbering::Revision, pool::JobReport};
 
 use super::records::RunLinks;
 use crate::time::UnixTime;
@@ -25,12 +25,12 @@ pub(crate) struct Kept {
     pub(crate) handle: String,
     /// The labels it runs on.
     pub(crate) labels: Vec<String>,
-    /// When the hub merged the latest report that listed it.
-    pub(crate) last_seen: UnixTime,
+    /// The pool's revision of the latest report that listed it.
+    pub(crate) seen_in: Revision,
     /// The machine it is granted to, if any.
     pub(crate) claimer: Option<MemberId>,
-    /// When the hub recorded that its claimer holds it.
-    pub(crate) recorded_at: Option<UnixTime>,
+    /// The pool's revision that recorded its claimer holds it.
+    pub(crate) recorded_in: Option<Revision>,
     /// The spaces each machine's latest report links its run to.
     pub(crate) links: BTreeMap<MemberId, RunLinks>,
 }
@@ -80,9 +80,9 @@ pub(crate) struct Merge {
 
 /// What `sender`'s `report` changes in the pool, which keeps `kept` of its
 /// repository and removed the jobs of `gone`'s handles lately. A report
-/// undoes only what the hub recorded before the time its machine last
-/// heard from the hub before it polled, which came before its poll whatever
-/// the machines' clocks and the report's delivery. A report whose poll
+/// undoes only what the pool recorded up to the revision its machine last
+/// heard of before it polled, which came before its poll whatever the
+/// clocks and the report's delivery. A report whose poll
 /// asked for other labels than a job's could not list it, so it removes it
 /// neither.
 pub(crate) fn merge(
@@ -95,7 +95,7 @@ pub(crate) fn merge(
     for job in kept {
         if listed.contains(job.handle.as_str()) {
             merge.seen.push(job.space.clone());
-        } else if polled_after(report, job.last_seen) && lists(&report.labels, &job.labels) {
+        } else if polled_after(report, job.seen_in) && lists(&report.labels, &job.labels) {
             merge.removed.push(job.space.clone());
         }
     }
@@ -130,7 +130,7 @@ fn lost_grants(
         .collect();
     (kept.iter())
         .filter(|job| job.claimer.as_ref() == Some(sender))
-        .filter(|job| (job.recorded_at).is_some_and(|at| polled_after(report, at)))
+        .filter(|job| (job.recorded_in).is_some_and(|revision| polled_after(report, revision)))
         .filter(|job| listed.contains(job.handle.as_str()) || !lists(&report.labels, &job.labels))
         .filter(|job| !held.contains(&job.space))
         .map(|job| job.space.clone())
@@ -139,9 +139,9 @@ fn lost_grants(
 
 /// The kept jobs whose run links `sender`'s `report` gives, each with
 /// `sender`'s links replaced by the report's, so a space that no longer
-/// links the run reaches the job no more. A report that polled no later
-/// than the one that set `sender`'s links is older news, so it changes
-/// none.
+/// links the run reaches the job no more. A report whose machine had heard
+/// of no later revision than the one that set `sender`'s links may be older
+/// news, so it changes none.
 fn linked_spaces((sender, report): (&MemberId, &JobReport), kept: &[Kept]) -> Vec<Linked> {
     let mut linked = Vec::new();
     for job in kept {
@@ -154,7 +154,7 @@ fn linked_spaces((sender, report): (&MemberId, &JobReport), kept: &[Kept]) -> Ve
             None if listed => Vec::new(),
             None => continue,
         };
-        let newer = |links: &RunLinks| links.polled_at < report.polled_at;
+        let newer = |links: &RunLinks| links.polled_after < report.polled_after;
         if !job.links.get(sender).is_none_or(newer) {
             continue;
         }
@@ -162,7 +162,7 @@ fn linked_spaces((sender, report): (&MemberId, &JobReport), kept: &[Kept]) -> Ve
         // An entry without spaces stays, so an older report links the run
         // no more.
         let reported = RunLinks {
-            polled_at: report.polled_at,
+            polled_after: report.polled_after,
             spaces: reported_spaces,
         };
         links.insert(sender.clone(), reported);
@@ -246,10 +246,10 @@ pub(crate) fn lists(polled: &[String], labels: &[String]) -> bool {
     labels.iter().all(|label| polled.contains(label))
 }
 
-/// Whether `report`'s poll began after the hub recorded what it did at
-/// `at`, as its machine had heard a later time from the hub by then.
-fn polled_after(report: &JobReport, at: UnixTime) -> bool {
-    report.polled_after.is_some_and(|after| after > at)
+/// Whether `report`'s poll began after the pool's revision `revision`, as
+/// its machine had heard of a later one by then.
+fn polled_after(report: &JobReport, revision: Revision) -> bool {
+    report.polled_after.is_some_and(|after| after > revision)
 }
 
 /// Whether the pool still remembers a job it removed at `removed_at`, at

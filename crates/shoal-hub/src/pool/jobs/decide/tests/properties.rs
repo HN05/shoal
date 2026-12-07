@@ -7,7 +7,7 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::pool::{JobReport, LocalJob};
 
 use super::super::{Kept, lists, merge};
-use super::{at, desk, kept, labels, report};
+use super::{desk, kept, labels, report, rev};
 use crate::pool::jobs::records::RunLinks;
 
 const HANDLES: [&str; 4] = ["a", "b", "c", "d"];
@@ -24,14 +24,14 @@ fn handles() -> impl Strategy<Value = Vec<&'static str>> {
     sample::subsequence(HANDLES.to_vec(), 0..=HANDLES.len())
 }
 
-fn time() -> impl Strategy<Value = i64> {
-    0..60_i64
+fn revision() -> impl Strategy<Value = u64> {
+    1..20_u64
 }
 
 fn run_links() -> impl Strategy<Value = RunLinks> {
     let spaces = sample::subsequence(vec!["x", "y"], 0..=2);
-    (time(), spaces).prop_map(|(polled_at, spaces)| RunLinks {
-        polled_at: at(polled_at),
+    (option::of(revision()), spaces).prop_map(|(after, spaces)| RunLinks {
+        polled_after: after.map(rev),
         spaces: spaces.into_iter().map(SpaceId::from).collect(),
     })
 }
@@ -39,18 +39,18 @@ fn run_links() -> impl Strategy<Value = RunLinks> {
 /// The pool's jobs of the report's repository, one per handle it keeps.
 fn pool() -> impl Strategy<Value = Vec<Kept>> {
     let job = (
-        time(),
+        revision(),
         option::of(machine()),
-        option::of(time()),
+        option::of(revision()),
         collection::btree_map(machine(), run_links(), 0..=2),
         any::<bool>(),
     );
     (handles(), collection::vec(job, HANDLES.len())).prop_map(|(handles, jobs)| {
         (handles.into_iter().zip(jobs))
-            .map(|(handle, (last_seen, claimer, recorded_at, links, gpu))| {
-                let mut job = kept(handle, last_seen);
+            .map(|(handle, (seen_in, claimer, recorded_in, links, gpu))| {
+                let mut job = kept(handle, seen_in);
                 job.claimer = claimer;
-                job.recorded_at = recorded_at.map(at);
+                job.recorded_in = recorded_in.map(rev);
                 job.links = links;
                 if gpu {
                     job.labels = labels(&["gpu"]);
@@ -71,17 +71,15 @@ fn job_report() -> impl Strategy<Value = JobReport> {
     (
         handles(),
         handles(),
-        option::of(time()),
-        time(),
+        option::of(revision()),
         collection::vec(job, HANDLES.len()),
         sample::subsequence(HANDLES.to_vec(), 0..=HANDLES.len()),
     )
-        .prop_map(|(listed, known, after, polled_at, jobs, claimed)| {
+        .prop_map(|(listed, known, after, jobs, claimed)| {
             let known: Vec<&str> = known.into_iter().filter(|h| listed.contains(h)).collect();
             let mut report = report(0, &["shoal"], &known);
             report.listed = listed.iter().map(|handle| (*handle).to_owned()).collect();
-            report.polled_after = after.map(at);
-            report.polled_at = at(polled_at);
+            report.polled_after = after.map(rev);
             for (reported, (spaces, local)) in report.jobs.iter_mut().zip(jobs) {
                 reported.job.space_ids = spaces.into_iter().map(SpaceId::from).collect();
                 reported.local = local.map(|admitted| LocalJob {
@@ -141,7 +139,7 @@ proptest! {
             let could_list = lists(&report.labels, &job.labels);
             prop_assert!(report.listed.contains(&job.handle) || !could_list);
             prop_assert_eq!(job.claimer.as_ref(), Some(&desk()));
-            let recorded = job.recorded_at.unwrap();
+            let recorded = job.recorded_in.unwrap();
             prop_assert!(report.polled_after.is_some_and(|after| after > recorded));
         }
     }
@@ -158,7 +156,7 @@ proptest! {
         for space in &merged.removed {
             let job = find(&pool, space);
             prop_assert!(!report.listed.contains(&job.handle));
-            prop_assert!(report.polled_after.is_some_and(|after| after > job.last_seen));
+            prop_assert!(report.polled_after.is_some_and(|after| after > job.seen_in));
             prop_assert!(!merged.seen.contains(space));
         }
     }
@@ -180,8 +178,8 @@ proptest! {
             };
             prop_assert_eq!(others(&linked.links), others(&job.links));
             let earlier = job.links.get(&desk());
-            prop_assert!(earlier.is_none_or(|links| links.polled_at < report.polled_at));
-            prop_assert_eq!(linked.links[&desk()].polled_at, report.polled_at);
+            prop_assert!(earlier.is_none_or(|links| links.polled_after < report.polled_after));
+            prop_assert_eq!(linked.links[&desk()].polled_after, report.polled_after);
         }
     }
 
