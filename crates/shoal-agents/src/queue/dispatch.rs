@@ -214,7 +214,8 @@ impl Agents {
     ) -> Result<bool> {
         if self.agent_queue.holds_admission() {
             // Nothing starts, so nothing needs the memory of an idle agent.
-            self.agent_queue.set_displaced_agents(Default::default());
+            self.agent_queue
+                .set_displaced_agents(Default::default(), Vec::new());
             return Ok(false);
         }
         let mut work = self.waiting_work(daemon, caller).await?;
@@ -227,7 +228,7 @@ impl Agents {
         self.fail_unadmittable(daemon, &admission.unadmittable)
             .await?;
         self.record_held_back(&admission);
-        self.give_memory_back(&admission.displaced);
+        self.give_memory_back(&admission.displaced, &admission.claimants);
         if admission.admitted.is_empty() {
             return Ok(false);
         }
@@ -298,7 +299,7 @@ impl Agents {
     /// memory back: pause each command where swap on disk has room for
     /// what it holds, else stop it until it fits again, and leave each idle
     /// agent for the idle sweep to put to sleep.
-    fn give_memory_back(&self, displaced: &[Giver]) {
+    fn give_memory_back(&self, displaced: &[Giver], claimants: &[QueueEntryId]) {
         let mut agents = HashSet::new();
         let mut swap = match displaced.is_empty() {
             true => 0,
@@ -323,7 +324,8 @@ impl Agents {
                 }
             }
         }
-        self.agent_queue.set_displaced_agents(agents);
+        self.agent_queue
+            .set_displaced_agents(agents, claimants.to_vec());
     }
 
     /// The entries of `work` that fit beside the slots in use, and what holds

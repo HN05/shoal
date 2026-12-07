@@ -146,6 +146,8 @@ struct Reclaim {
     bytes: u64,
     /// The pause it serves, which a later pause or thaw outdates.
     pause: u64,
+    /// The holder's pause it serves, which a reconnect outdates too.
+    served: u64,
     /// Why the scope froze, which its stop names should the reclaim fail.
     reason: String,
 }
@@ -181,7 +183,7 @@ impl Reclaim {
             pausing.stop_instead(self.reason);
             return;
         };
-        pausing.reclaimed(resident, swapped);
+        pausing.reclaimed(resident, swapped, self.served);
     }
 }
 
@@ -257,6 +259,7 @@ impl Read {
             scope,
             bytes: self.held,
             pause: self.pause,
+            served: pausing.pause(),
             reason,
         })
     }

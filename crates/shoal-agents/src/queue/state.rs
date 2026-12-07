@@ -43,8 +43,9 @@ pub struct AgentQueue {
     /// the hub, which wait until it does.
     hub_waits: StdMutex<HashSet<QueueEntryId>>,
     /// The idle agents the last admission pass found outside the target
-    /// set, which the idle sweep puts to sleep.
-    displaced_agents: StdMutex<HashSet<ExecutionId>>,
+    /// set, which the idle sweep puts to sleep, with the entries whose
+    /// claims displaced them.
+    displaced_agents: StdMutex<(HashSet<ExecutionId>, Vec<QueueEntryId>)>,
     wake: Notify,
     /// Admission waits while the system shuts down.
     suspended: AtomicBool,
@@ -321,14 +322,30 @@ impl AgentQueue {
     }
 
     /// Replace the idle agents the last admission pass displaced.
-    pub fn set_displaced_agents(&self, agents: HashSet<ExecutionId>) {
-        *self.displaced_agents.lock().unwrap() = agents;
+    /// The entries whose claims displaced them, `claimants`, come with
+    /// them: a displacement stands while any of them lives.
+    pub fn set_displaced_agents(&self, agents: HashSet<ExecutionId>, claimants: Vec<QueueEntryId>) {
+        *self.displaced_agents.lock().unwrap() = (agents, claimants);
+    }
+
+    /// The entries whose claims displaced the marked agents.
+    pub fn displacement_claimants(&self) -> Vec<QueueEntryId> {
+        self.displaced_agents.lock().unwrap().1.clone()
+    }
+
+    /// Whether the one-shot run `id`, waiting or admitted, still holds its
+    /// request.
+    pub fn oneshot_lives(&self, id: &QueueEntryId) -> bool {
+        let Some(number) = oneshot_number(id) else {
+            return false;
+        };
+        self.oneshots.lock().unwrap().runs.contains_key(&number)
     }
 
     /// Whether the last admission pass displaced the idle agent of
     /// `execution`, which then sleeps to give its memory back.
     pub fn displaced_agent(&self, execution: &ExecutionId) -> bool {
-        self.displaced_agents.lock().unwrap().contains(execution)
+        self.displaced_agents.lock().unwrap().0.contains(execution)
     }
 
     /// What held back the entry `id` at the last admission pass.
@@ -746,7 +763,7 @@ impl AgentQueue {
     /// next pass confirms or clears, as the work it made room for may be
     /// gone.
     pub fn any_displaced(&self) -> bool {
-        !self.displaced_agents.lock().unwrap().is_empty()
+        !self.displaced_agents.lock().unwrap().0.is_empty()
     }
 
     /// Whether a command is paused, which the dispatcher's passes end once

@@ -9,7 +9,7 @@
 use std::{
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -61,8 +61,11 @@ struct Shared {
     /// What the paused command holds in swap, which `using` leaves out.
     swapped: watch::Sender<u64>,
     /// What the command held in RAM and in swap as each pause's reclaim
-    /// ended.
-    reclaims: watch::Sender<(u64, u64)>,
+    /// ended, with the pause it served.
+    reclaims: watch::Sender<Reclaimed>,
+    /// Counts each pause, thaw and reconnect, which outdate the reclaims
+    /// of the pauses before them.
+    pauses: Arc<AtomicU64>,
     /// Why protection stopped the command, once it did.
     stopped: watch::Sender<Option<String>>,
     /// Why higher-ranked work paused the command, while it is paused.
@@ -130,13 +133,14 @@ impl Admission {
         }
         let (using, using_now) = watch::channel(0);
         let (swapped, swapped_now) = watch::channel(0);
-        let (reclaims, reclaimed) = watch::channel((0, 0));
+        let (reclaims, reclaimed) = watch::channel(Reclaimed::default());
         let (stopped, _) = watch::channel(None);
         let (ended, end) = oneshot::channel();
         let shared = Arc::new(Shared {
             using,
             swapped,
             reclaims,
+            pauses: Arc::new(AtomicU64::new(0)),
             stopped,
             paused: watch::channel(None).0,
             was_paused: AtomicBool::new(false),
@@ -197,6 +201,7 @@ impl Admission {
             using: self.0.using.clone(),
             swapped: self.0.swapped.clone(),
             reclaims: self.0.reclaims.clone(),
+            pauses: self.0.pauses.clone(),
             stopped: self.0.stopped.clone(),
             stops: false,
         }
@@ -263,7 +268,8 @@ pub(super) struct Pausing {
     paused: watch::Receiver<Option<String>>,
     using: watch::Sender<u64>,
     swapped: watch::Sender<u64>,
-    reclaims: watch::Sender<(u64, u64)>,
+    reclaims: watch::Sender<Reclaimed>,
+    pauses: Arc<AtomicU64>,
     stopped: watch::Sender<Option<String>>,
     /// Whether every pause stops the command instead.
     stops: bool,
@@ -301,14 +307,33 @@ impl Pausing {
         self.swapped.send_replace(bytes);
     }
 
-    /// Report that a pause pushed the command's memory to swap, leaving it
-    /// `memory` bytes in RAM and `swapped` in swap. The readings change
-    /// first, so no usage report after the reclaim's carries older ones.
-    pub(super) fn reclaimed(&self, memory: u64, swapped: u64) {
+    /// The pause the command is in now, which a reclaim serves.
+    pub(super) fn pause(&self) -> u64 {
+        self.pauses.load(Ordering::SeqCst)
+    }
+
+    /// Report that the reclaim of `pause` pushed the command's memory to
+    /// swap, leaving it `memory` bytes in RAM and `swapped` in swap. The
+    /// readings change first, so no usage report after the reclaim's
+    /// carries older ones.
+    pub(super) fn reclaimed(&self, memory: u64, swapped: u64, pause: u64) {
         self.using.send_replace(memory);
         self.swapped.send_replace(swapped);
-        self.reclaims.send_replace((memory, swapped));
+        self.reclaims.send_replace(Reclaimed {
+            memory,
+            swapped,
+            pause,
+        });
     }
+}
+
+/// A reclaim that ended: what the command held in RAM and in swap then, and
+/// the pause it served.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Reclaimed {
+    memory: u64,
+    swapped: u64,
+    pause: u64,
 }
 
 /// What a run's holder reports to the daemon as it changes: what the run
@@ -317,7 +342,7 @@ impl Pausing {
 struct Reads {
     using: watch::Receiver<u64>,
     swapped: watch::Receiver<u64>,
-    reclaimed: watch::Receiver<(u64, u64)>,
+    reclaimed: watch::Receiver<Reclaimed>,
     registered: watch::Receiver<Option<ExecutionId>>,
 }
 
@@ -436,19 +461,14 @@ impl Holding {
                 }
                 frame = link.frame() => match frame {
                     Ok(AdmissionFrame::Stop { reason }) => self.stop(reason),
-                    Ok(AdmissionFrame::Pause { reason }) => {
-                        // A reclaim reported to an earlier daemon belongs to
-                        // an earlier pause.
-                        reads.reclaimed.borrow_and_update();
-                        self.pause(Some(reason));
-                    }
+                    Ok(AdmissionFrame::Pause { reason }) => self.pause(Some(reason)),
                     Ok(AdmissionFrame::Resume) => self.pause(None),
                     Ok(AdmissionFrame::Cancel { reason }) => self.cancel(reason),
                     Ok(_) => {}
                     Err(_) => match self.again(&mut end).await {
                         Again::Held(again) => {
                             link = again;
-                            reads.reclaimed.borrow_and_update();
+                            self.outdate_pauses();
                             self.resume_lost_pause();
                         }
                         Again::Ended(ran) => {
@@ -467,8 +487,13 @@ impl Holding {
                     }
                 }
                 Ok(()) = reads.reclaimed.changed() => {
-                    let (memory, swapped) = *reads.reclaimed.borrow_and_update();
-                    let _ = link.report(RunReport::Reclaimed { memory, swapped }).await;
+                    let reclaimed = *reads.reclaimed.borrow_and_update();
+                    // A reclaim of an earlier pause, outdated by a thaw, a
+                    // reconnect or a later pause, tells the daemon nothing.
+                    if self.current_pause() == Some(reclaimed.pause) {
+                        let Reclaimed { memory, swapped, .. } = reclaimed;
+                        let _ = link.report(RunReport::Reclaimed { memory, swapped }).await;
+                    }
                 }
                 Ok(()) = reads.registered.changed() => {
                     let execution = reads.registered.borrow_and_update().clone();
@@ -486,6 +511,20 @@ impl Holding {
         if let Some(shared) = self.shared.upgrade() {
             shared.paused.send_replace(None);
             shared.stopped.send_replace(Some(reason));
+        }
+    }
+
+    /// The pause the run is in now; none once it ended.
+    fn current_pause(&self) -> Option<u64> {
+        let shared = self.shared.upgrade()?;
+        Some(shared.pauses.load(Ordering::SeqCst))
+    }
+
+    /// Outdate the reclaims of every pause before now, as a reconnect does:
+    /// the new daemon knows none of them.
+    fn outdate_pauses(&self) {
+        if let Some(shared) = self.shared.upgrade() {
+            shared.pauses.fetch_add(1, Ordering::SeqCst);
         }
     }
 
@@ -514,6 +553,7 @@ impl Holding {
         let Some(shared) = self.shared.upgrade() else {
             return;
         };
+        shared.pauses.fetch_add(1, Ordering::SeqCst);
         match &reason {
             Some(reason) => {
                 shared.was_paused.store(true, Ordering::Relaxed);

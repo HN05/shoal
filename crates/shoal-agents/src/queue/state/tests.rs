@@ -147,9 +147,9 @@ fn a_command_paused_past_the_limit_stops() {
 fn a_displacement_is_work_for_the_next_pass_until_it_clears() {
     let queue = AgentQueue::default();
     assert!(!queue.any_displaced());
-    queue.set_displaced_agents([ExecutionId::from("idle")].into());
+    queue.set_displaced_agents([ExecutionId::from("idle")].into(), Vec::new());
     assert!(queue.any_displaced());
     // A pass that finds no waiting work displaces nothing.
-    queue.set_displaced_agents(Default::default());
+    queue.set_displaced_agents(Default::default(), Vec::new());
     assert!(!queue.any_displaced());
 }

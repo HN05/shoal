@@ -3,7 +3,10 @@
 //! free a slot. `docs/design/agent-lifecycle.md` says which agents go. A woken agent reports
 //! no idle turn until it has worked one, so it finishes that turn before it can
 //! sleep for room again.
-use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{
+    execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
+    space_ids::SpaceId,
+};
 use shoal_protocol::agent_ends::EndCause;
 use shoal_schedule::priority::Priority;
 use std::collections::{HashMap, HashSet};
@@ -65,10 +68,12 @@ impl Agents {
         now: UnixTime,
     ) -> Result<HashMap<ExecutionId, Chosen>> {
         let entries = self.queue_entries(daemon).await?;
-        let held = (entries.iter()).map(|entry| (entry.state, entry.held_by.as_ref()));
         // The pass that displaced an agent may be older than a cancel of
         // the work it made room for, which the dispatcher clears only later.
-        let mut room = match waits_for_memory(held) {
+        let live: HashSet<&QueueEntryId> = entries.iter().map(|entry| &entry.id).collect();
+        let claimants = self.agent_queue.displacement_claimants();
+        let lives = |id: &QueueEntryId| live.contains(id) || self.agent_queue.oneshot_lives(id);
+        let mut room = match claim_stands(&claimants, lives) {
             true => self.displaced_sleepers(daemon, candidates, chosen).await?,
             false => HashMap::new(),
         };
@@ -198,12 +203,10 @@ impl Agents {
     }
 }
 
-/// Whether a queued entry, as each entry's state and what `held` it back
-/// say, waits for memory, which a displaced agent's sleep gives it.
-fn waits_for_memory<'a>(held: impl IntoIterator<Item = (QueueState, Option<&'a HeldBy>)>) -> bool {
-    (held.into_iter()).any(|(state, held)| {
-        state == QueueState::Queued && matches!(held, Some(HeldBy::Memory { .. }))
-    })
+/// Whether a displacement still stands: any of the `claimants` it made
+/// room for still `lives`, waiting, starting or running on its admission.
+fn claim_stands(claimants: &[QueueEntryId], lives: impl Fn(&QueueEntryId) -> bool) -> bool {
+    claimants.iter().any(lives)
 }
 
 /// The sleep of `candidate` to make room for queued work.
