@@ -105,8 +105,8 @@ impl Spaces {
         self.restored(place, restored).await
     }
 
-    /// Keep the launch of its agent that `removed` carried from the machine
-    /// its package came from as the space's failed launch, which the resume
+    /// Keep the launch of its agent that `removed` kept as the space's
+    /// failed launch, which the resume
     /// of its agents queues once the space is prepared, or `shoal resume`
     /// does. A launch not kept fails the restore before its record goes, so
     /// the record keeps it.

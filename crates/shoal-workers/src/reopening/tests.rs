@@ -1,7 +1,7 @@
 use super::*;
 
-/// The removal record of a chat that kept a last session, and `launch`, a
-/// launch another machine carried with it.
+/// The removal record of a chat that kept a last session, and `launch`,
+/// a launch it kept.
 fn removed(launch: Option<serde_json::Value>) -> RemovedSpace {
     let mut record = serde_json::json!({
         "workspace_id": "talk", "repository_id": null, "name": "talk",

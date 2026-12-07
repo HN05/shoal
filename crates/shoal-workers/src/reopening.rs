@@ -151,7 +151,7 @@ async fn prepare_reopened(
 
 /// Queue what [`resumed`] says of `reopened`: the restores of the agents
 /// its removal stopped and of the last sessions it kept, or the launch its
-/// record carried from another machine, warning when that fails, since
+/// record kept, warning when that fails, since
 /// `shoal resume` still resumes them.
 pub async fn queue_agents(caller: Caller<'_>, reopening: &impl Reopening, reopened: &mut Reopened) {
     match resumed(&reopened.removed) {
@@ -165,13 +165,13 @@ pub async fn queue_agents(caller: Caller<'_>, reopening: &impl Reopening, reopen
 enum Resumed {
     /// The restores of its stopped agents and last sessions.
     SavedAgents,
-    /// The launch another machine carried, a new agent, which takes the
-    /// place of the space's older sessions.
+    /// The launch its record kept, a new agent, which takes the place of the
+    /// space's older sessions.
     CarriedLaunch,
 }
 
 /// What the resume of the space `removed` reopens queues: the launch it
-/// carried, when it carried one, else its saved agents.
+/// kept, when it kept one, else its saved agents.
 fn resumed(removed: &RemovedSpace) -> Resumed {
     match removed.launch {
         Some(_) => Resumed::CarriedLaunch,
@@ -179,8 +179,8 @@ fn resumed(removed: &RemovedSpace) -> Resumed {
     }
 }
 
-/// Queue the launch `reopened` carried from another machine, which the
-/// daemon kept as its failed launch until now, when its space is prepared.
+/// Queue the launch the record of `reopened` kept, which the daemon kept as
+/// its failed launch until now, when its space is prepared.
 /// A failure is told as `reopening` tells one, and `shoal resume` still
 /// queues it.
 async fn queue_carried_launch(
@@ -221,8 +221,7 @@ async fn queue_restores(caller: Caller<'_>, reopening: &impl Reopening, reopened
 }
 
 /// Whether `removed` keeps an agent for a resume: a stopped one, a last
-/// session, or the launch of one that had yet to start, which another
-/// machine handed over with the space.
+/// session, or the launch of one that had yet to start.
 pub fn saves_agents(removed: &RemovedSpace) -> bool {
     !(removed.agents.is_empty() && removed.last_sessions.is_empty()) || removed.launch.is_some()
 }
