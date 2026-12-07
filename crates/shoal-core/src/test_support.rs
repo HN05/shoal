@@ -351,14 +351,8 @@ pub fn make_fifo(path: &Path) {
     let output = Command::new("mkfifo")
         .args(["-m", "600"])
         .arg(path)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "mkfifo {}: {}",
-        path.display(),
-        printed(&output)
-    );
+        .output();
+    shoal_subprocess::checked_output("mkfifo", output).unwrap();
 }
 
 /// Whether the filesystem holding `dir` clones files without copying them.
