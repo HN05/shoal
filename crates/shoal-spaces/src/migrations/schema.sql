@@ -80,14 +80,6 @@ CREATE TABLE "conflicts_between_spaces" (
     PRIMARY KEY(workspace_id, other_id)
 );
 
-CREATE TABLE "cleanup_grace" (
-    space_id TEXT PRIMARY KEY,
-    claimed INTEGER NOT NULL CHECK(claimed IN (0, 1)),
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "kept_branches" (
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
     branch TEXT NOT NULL,

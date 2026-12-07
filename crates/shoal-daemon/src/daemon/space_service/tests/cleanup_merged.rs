@@ -259,14 +259,7 @@ async fn merged_cleanup_waits_for_grace_and_keeps_saved_agents_for_restore() {
         .unwrap();
 
     assert!(f.kept_after(5).await);
-    assert!(
-        f.manager
-            .spaces
-            .cleanup_at(&f.workspace.id)
-            .await
-            .unwrap()
-            .is_some()
-    );
+    assert!(f.manager.spaces.cleanup_at(&f.workspace.id).is_some());
     assert!(f.manager.agents.saved_record(&execution).await.is_some());
     assert!(
         f.manager

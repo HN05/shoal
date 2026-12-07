@@ -53,18 +53,10 @@ async fn completion_cleanup_starts_the_grace_period_only_once_eligible() {
         .unwrap()
         .unwrap();
     assert!(completion.error.is_some());
-    assert_eq!(
-        manager.spaces.cleanup_at(&workspace.id).await.unwrap(),
-        None
-    );
+    assert_eq!(manager.spaces.cleanup_at(&workspace.id), None);
     fs::remove_file(&file).unwrap();
     manager.spaces.sweep_completed(&*manager).await.unwrap();
-    let cleanup_at = manager
-        .spaces
-        .cleanup_at(&workspace.id)
-        .await
-        .unwrap()
-        .unwrap();
+    let cleanup_at = manager.spaces.cleanup_at(&workspace.id).unwrap();
     assert!(cleanup_at >= UnixTime::now() + std::time::Duration::from_secs(599 * 60));
     let status = manager
         .spaces
@@ -74,10 +66,7 @@ async fn completion_cleanup_starts_the_grace_period_only_once_eligible() {
     assert_eq!(status.cleanup_at, Some(cleanup_at));
     // Later attempts keep the deadline the first one set.
     manager.spaces.sweep_completed(&*manager).await.unwrap();
-    assert_eq!(
-        manager.spaces.cleanup_at(&workspace.id).await.unwrap(),
-        Some(cleanup_at)
-    );
+    assert_eq!(manager.spaces.cleanup_at(&workspace.id), Some(cleanup_at));
     assert!(workspace.path.exists());
     end_grace(&manager, &workspace).await;
     manager.spaces.sweep_completed(&*manager).await.unwrap();
@@ -98,24 +87,14 @@ async fn a_pass_that_no_longer_removes_the_workspace_ends_its_grace_period() {
         .await
         .unwrap();
     manager.sweep(&mut Default::default()).await.unwrap();
-    assert!(
-        manager
-            .spaces
-            .cleanup_at(&workspace.id)
-            .await
-            .unwrap()
-            .is_some()
-    );
+    assert!(manager.spaces.cleanup_at(&workspace.id).is_some());
     manager
         .spaces
         .undo_space_done(&*manager, &SpaceSelector::id(&workspace.id))
         .await
         .unwrap();
     manager.sweep(&mut Default::default()).await.unwrap();
-    assert_eq!(
-        manager.spaces.cleanup_at(&workspace.id).await.unwrap(),
-        None
-    );
+    assert_eq!(manager.spaces.cleanup_at(&workspace.id), None);
     assert!(workspace.path.exists());
     // A later completion starts a new grace period rather than inheriting one.
     manager
@@ -129,15 +108,7 @@ async fn a_pass_that_no_longer_removes_the_workspace_ends_its_grace_period() {
         .await
         .unwrap();
     manager.sweep(&mut Default::default()).await.unwrap();
-    assert!(
-        manager
-            .spaces
-            .cleanup_at(&workspace.id)
-            .await
-            .unwrap()
-            .unwrap()
-            > UnixTime::now()
-    );
+    assert!(manager.spaces.cleanup_at(&workspace.id).unwrap() > UnixTime::now());
     assert!(workspace.path.exists());
 }
 
@@ -157,14 +128,7 @@ async fn idle_removal_waits_and_requests_and_disk_space_do_not() {
             .await
             .unwrap()
     );
-    assert!(
-        manager
-            .spaces
-            .cleanup_at(&workspace.id)
-            .await
-            .unwrap()
-            .is_some()
-    );
+    assert!(manager.spaces.cleanup_at(&workspace.id).is_some());
     assert!(workspace.path.exists());
     manager
         .spaces
@@ -192,8 +156,11 @@ async fn idle_removal_waits_and_requests_and_disk_space_do_not() {
     assert!(!other.path.exists());
 }
 
+/// Grace periods as their records keep them.
 pub(super) fn graces() -> Vec<super::Grace> {
-    vec![super::Grace {
-        cleanup_at: UnixTime::from_seconds(1),
-    }]
+    let graces = serde_json::json!([
+        {"space_id": "space-0", "cleanup_at": 1},
+        {"space_id": "space-1", "cleanup_at": 2},
+    ]);
+    serde_json::from_value(graces).unwrap()
 }

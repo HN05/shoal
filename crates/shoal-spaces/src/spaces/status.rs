@@ -40,7 +40,7 @@ impl Spaces {
             Err(error) => (None, Some(format!("{error:#}"))),
         };
         let cleanup_reason = self.cleanup_reason(daemon, &space).await;
-        let cleanup_at = self.cleanup_at(&space.id).await?;
+        let cleanup_at = self.cleanup_at(&space.id);
         let records = self.space_records(daemon, &space.id).await?;
         let (space, origin) = self.space_detail(daemon, space).await?;
         let (prs, issue_states) = self.linked_states(daemon, &origin, &records).await;

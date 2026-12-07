@@ -1,0 +1,10 @@
+[
+  {
+    "cleanup_at": 1,
+    "space_id": "space-0"
+  },
+  {
+    "cleanup_at": 2,
+    "space_id": "space-1"
+  }
+]

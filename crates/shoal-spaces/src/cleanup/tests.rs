@@ -356,7 +356,7 @@ async fn a_stalled_directory_below_a_done_chat_starts_no_grace_period() {
         .remove_completed_by(&*manager, &chat.id, &completion)
         .await;
     assert!(removed.is_err());
-    assert_eq!(manager.spaces.cleanup_at(&chat.id).await.unwrap(), None);
+    assert_eq!(manager.spaces.cleanup_at(&chat.id), None);
     // Once access recovers, the grace period starts, and only then runs.
     manager.spaces.file_access.recover_at(&opened.path);
     assert!(
@@ -366,7 +366,7 @@ async fn a_stalled_directory_below_a_done_chat_starts_no_grace_period() {
             .await
             .unwrap()
     );
-    assert!(manager.spaces.cleanup_at(&chat.id).await.unwrap().is_some());
+    assert!(manager.spaces.cleanup_at(&chat.id).is_some());
     assert!(manager.spaces.workspace_by_id(&opened.id).await.is_ok());
 }
 

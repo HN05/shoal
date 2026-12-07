@@ -1,0 +1,49 @@
+//! The Rust of the migrations that move the spaces schema's tables into
+//! the store's records. Each builds its records as JSON in the shape the
+//! kinds had at that migration, which later changes to the kinds' types
+//! leave alone.
+use anyhow::{Result, bail};
+use rusqlite::{Connection, Row};
+use serde_json::{Map, Value};
+use shoal_ids::space_ids::SpaceId;
+use shoal_store::{Key, kinds::put_moved};
+
+/// Append a record for each row of the first tables to move into records,
+/// before those tables go.
+pub(super) fn move_first_records(db: &Connection) -> Result<()> {
+    move_graces(db)
+}
+
+/// Each grace period. Whether a pass claimed it stays behind: the pass
+/// after the upgrade claims it again.
+fn move_graces(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT space_id,record FROM cleanup_grace")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let space: String = row.get(0)?;
+        let mut grace = object(row, 1)?;
+        grace.insert("space_id".into(), Value::from(space.as_str()));
+        put_space(db, "cleanup_grace", space, &grace)?;
+    }
+    Ok(())
+}
+
+/// Append `record` as the record of `kind` that the space `space` keys.
+fn put_space(
+    db: &Connection,
+    kind: &str,
+    space: String,
+    record: &Map<String, Value>,
+) -> Result<()> {
+    let key = Key::new(space.as_str());
+    put_moved(db, kind, &key, Some(&SpaceId::from(space)), record)
+}
+
+/// The JSON object column `at` of `row` holds.
+fn object(row: &Row<'_>, at: usize) -> Result<Map<String, Value>> {
+    let value: Value = serde_json::from_str(&row.get::<_, String>(at)?)?;
+    let Value::Object(object) = value else {
+        bail!("a record that is no JSON object");
+    };
+    Ok(object)
+}

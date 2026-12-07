@@ -4,16 +4,20 @@
 //! that two changes that each add a migration conflict here.
 use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
+use crate::cleanup::grace::GraceKind;
+
+mod records;
+
 /// The spaces schema.
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 21,
+    version: 22,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[],
+    kinds: &[GraceKind::INFO],
     table_references: &[],
 };
 
@@ -54,6 +58,11 @@ const MIGRATIONS: &[Migration] = &[
                 "skip_queue",
             ),
         ])),
+    ),
+    (
+        22,
+        include_str!("migrations/0022_first_records.sql"),
+        Some(Step::Before(records::move_first_records)),
     ),
 ];
 

@@ -38,7 +38,7 @@ pub async fn sweep(manager: &Manager, timers: &mut Timers) -> Result<(), SweepFa
         "asleep agents' running leases",
         manager.leases.stop_leases_of_long_sleepers(manager).await,
     );
-    step("grace periods", spaces.begin_grace_pass().await);
+    spaces.begin_grace_pass();
     step("branch observation", observe_branches(manager).await);
     step("completion cleanup", spaces.sweep_completed(manager).await);
     step("PR cleanup", manager.sweep_prs().await);

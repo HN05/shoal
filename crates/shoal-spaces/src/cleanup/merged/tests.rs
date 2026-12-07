@@ -151,10 +151,7 @@ async fn saved_agents_do_not_hide_active_commands_from_merged_cleanup() {
             .unwrap()
             .is_none()
     );
-    assert_eq!(
-        f.manager.spaces.cleanup_at(&f.workspace.id).await.unwrap(),
-        None
-    );
+    assert_eq!(f.manager.spaces.cleanup_at(&f.workspace.id), None);
 }
 
 #[tokio::test]

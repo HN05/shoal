@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "SpaceId": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -9,9 +12,13 @@
   "properties": {
     "cleanup_at": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
     }
   },
   "required": [
+    "space_id",
     "cleanup_at"
   ],
   "title": "Grace",

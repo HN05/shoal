@@ -121,7 +121,6 @@ shoal-spaces = [
     "chat_marks",
     "checkpoint_numbers",
     "checkpoints",
-    "cleanup_grace",
     "conflicts_between_spaces",
     "kept_branches",
     "merges",

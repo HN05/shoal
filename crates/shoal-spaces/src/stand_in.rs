@@ -395,7 +395,7 @@ impl StandIn {
             "ownership recheck",
             spaces.recheck_startup_failures(self).await,
         );
-        step("grace periods", spaces.begin_grace_pass().await);
+        spaces.begin_grace_pass();
         step("branch observation", observe_branches(self).await);
         step("completion cleanup", spaces.sweep_completed(self).await);
         let users = shoal_core::process::DirectoryUsers::default();

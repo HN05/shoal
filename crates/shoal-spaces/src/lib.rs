@@ -111,6 +111,8 @@ pub struct Spaces {
     pub relocating: conversions::Relocating,
     pub space_removals: removing::Removing,
     pub completed_owners: removing::Removing,
+    /// The spaces whose grace periods the cleanup pass under way claimed.
+    grace_pass: Arc<cleanup::grace::GracePass>,
     /// The commits workspaces carry for another, held until they land.
     pub carried_holds: carried_commits::CarriedHolds,
     /// The files each unfinished branch head changed, which conflicts
@@ -171,6 +173,7 @@ impl Spaces {
             relocating: Default::default(),
             space_removals,
             completed_owners: Default::default(),
+            grace_pass: Default::default(),
             carried_holds: Default::default(),
             changed_files: Default::default(),
             receiving: Default::default(),

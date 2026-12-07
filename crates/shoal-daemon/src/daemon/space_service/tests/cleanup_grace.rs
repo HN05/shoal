@@ -59,14 +59,7 @@ async fn pr_cleanup_waits_for_the_grace_period() {
         .await
         .unwrap();
     manager.sweep_prs().await.unwrap();
-    assert!(
-        manager
-            .spaces
-            .cleanup_at(&workspace.id)
-            .await
-            .unwrap()
-            .is_some()
-    );
+    assert!(manager.spaces.cleanup_at(&workspace.id).is_some());
     assert!(workspace.path.exists());
     end_grace(&manager, &workspace).await;
     manager.sweep_prs().await.unwrap();
