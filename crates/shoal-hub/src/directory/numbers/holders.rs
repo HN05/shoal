@@ -2,13 +2,11 @@
 //! decisions the numbering makes over it.
 use std::collections::BTreeSet;
 
-use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::{
     member_ids::MemberId,
     space_ids::{SpaceId, SpaceNumber},
 };
-use shoal_store::{Read, State};
+use shoal_store::State;
 
 use super::super::stored::{CopyKind, ListingKind};
 use super::{NumberKind, ReservedKind};
@@ -47,8 +45,7 @@ pub(super) struct Holders {
 }
 
 impl Holders {
-    pub fn read(read: &Read<'_>) -> Result<Self> {
-        let state = read.state();
+    pub fn read(state: &State) -> Self {
         let listed = (state.all::<ListingKind>()).map(|listing| Holding {
             member: listing.member_id.clone(),
             space: listing.space_id.clone(),
@@ -59,13 +56,16 @@ impl Holders {
             space: copy.space_id.clone(),
             number: copy.number,
         });
-        Ok(Self {
+        let pooled = crate::pool::numbers(state);
+        Self {
             listed: listed.collect(),
             copies: copies.collect(),
             kept: kept(state),
             reserved: reserved(state),
-            pooled: pooled(read)?,
-        })
+            pooled: pooled
+                .map(|(space, number)| (space.clone(), number))
+                .collect(),
+        }
     }
 
     /// What a machine holds without a listed space of its own: each number
@@ -191,12 +191,6 @@ fn reserved(state: &State) -> Vec<(MemberId, SpaceNumber)> {
     (state.all::<ReservedKind>())
         .map(|reserved| (reserved.member_id.clone(), reserved.number))
         .collect()
-}
-
-fn pooled(tx: &Connection) -> Result<Vec<(SpaceId, SpaceNumber)>> {
-    let mut statement = tx.prepare("SELECT space_id, number FROM hub_pool")?;
-    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 #[cfg(test)]

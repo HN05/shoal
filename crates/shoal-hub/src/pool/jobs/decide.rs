@@ -224,7 +224,7 @@ enum OwnCopy {
     /// It stays `sender`'s claim: the pool adds the job, or grants it to
     /// `sender` there already.
     Stays,
-    /// It replaces the pool's row of the job in this space, which no machine
+    /// It replaces the pool's record of the job in this space, which no machine
     /// claims.
     Replaces(SpaceId),
     /// `sender` drops it, as another machine claims the job or another

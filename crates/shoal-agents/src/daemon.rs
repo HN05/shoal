@@ -858,7 +858,7 @@ pub trait Records: Send + Sync {
 #[interface]
 pub trait PoolRecords: Send + Sync {
     /// Every claim of a pooled start this machine holds.
-    fn pool_claims(&self, db: &Connection) -> Result<Vec<PoolClaim>>;
+    fn pool_claims(&self, state: &shoal_store::State) -> Vec<PoolClaim>;
 }
 
 /// The spaces' records.

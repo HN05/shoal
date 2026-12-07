@@ -1,0 +1,19 @@
+[
+  {
+    "repository_id": "repo",
+    "space_id": "space-0",
+    "step": "bidding"
+  },
+  {
+    "space_id": "space-1",
+    "step": "claimed"
+  },
+  {
+    "space_id": "space-2",
+    "step": "recorded"
+  },
+  {
+    "space_id": "space-3",
+    "step": "queued"
+  }
+]

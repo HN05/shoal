@@ -98,7 +98,7 @@ fn keep(tx: &shoal_store::Write<'_>, task: &PooledTask) {
         recorded_in: None,
         links: Default::default(),
     };
-    jobs::add(tx, &task.space, &key, pooled).unwrap();
+    jobs::add(tx, &task.space, &key, pooled);
 }
 
 fn remove() -> Command {
@@ -111,7 +111,7 @@ fn remove() -> Command {
 #[test]
 fn a_pooled_ci_job_takes_its_status_and_removal_but_no_rename() {
     let mut db = crate::test_support::with_machines(&["desk", "laptop"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     keep(&tx, &job());
     let space = &job().space;
 
@@ -137,8 +137,8 @@ fn a_pooled_ci_job_takes_its_status_and_removal_but_no_rename() {
 
     let removed = answer(&tx, &hub(), space, remove()).unwrap();
     assert!(matches!(removed, Body::RemovalResult(result) if result.removed));
-    assert!(entries(&tx).unwrap().is_empty());
-    let gone = jobs::gone(&tx, "forge.example/team/repo", UnixTime::from_seconds(20)).unwrap();
+    assert!(entries(&tx.state()).is_empty());
+    let gone = jobs::gone(&tx, "forge.example/team/repo", UnixTime::from_seconds(20));
     assert!(
         gone.contains("h1"),
         "the pool remembers the job it took out"
@@ -148,13 +148,13 @@ fn a_pooled_ci_job_takes_its_status_and_removal_but_no_rename() {
 #[test]
 fn a_pooled_ci_job_a_machine_claimed_stays_on_removal() {
     let mut db = crate::test_support::with_machines(&["desk", "laptop"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     keep(&tx, &job());
     let laptop = MemberId::from("laptop".to_owned());
     claim(&tx, &job().space, &laptop, UnixTime::from_seconds(20)).unwrap();
 
     assert!(answer(&tx, &hub(), &job().space, remove()).is_err());
-    assert_eq!(entries(&tx).unwrap().len(), 1);
+    assert_eq!(entries(&tx.state()).len(), 1);
 }
 
 #[test]
@@ -273,7 +273,7 @@ fn a_rename_changes_the_pooled_record_and_gives_the_name_before() {
         panic!("a rename answers with the pooled space");
     };
     assert_eq!(answer.previous_name.unwrap().as_str(), "pooled");
-    let entries = entries(&tx).unwrap();
+    let entries = entries(&tx.state());
     assert_eq!(entries[0].task.name.as_str(), "renamed");
     let shoal_protocol::hub::pool::PooledWork::Start { launch, .. } = &entries[0].task.work else {
         panic!("the pooled task is a start");
@@ -316,7 +316,7 @@ fn a_removal_takes_the_start_out_of_the_pool_unless_a_machine_records_it() {
     )
     .unwrap();
     assert!(matches!(removed, Body::RemovalResult(result) if result.removed));
-    assert!(entries(&tx).unwrap().is_empty());
+    assert!(entries(&tx.state()).is_empty());
 }
 
 #[test]

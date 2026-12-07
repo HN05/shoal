@@ -130,7 +130,7 @@ pub(super) fn kept_for(
 ) -> Result<Numbering> {
     let mut spares = spares(&tx.state(), member);
     while spares.len() < SPARES {
-        let number = Holders::read(&tx.read())?.smallest_free();
+        let number = Holders::read(&tx.state()).smallest_free();
         reserve(tx, member, None, number);
         spares.push(number);
     }
@@ -156,7 +156,7 @@ pub(super) fn settle(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<
         // space and gives it a spare instead.
         return release(tx, member, id);
     }
-    let holders = Holders::read(&tx.read())?;
+    let holders = Holders::read(&tx.state());
     if renumbering(&tx.state(), id).is_some() || !holders.held_elsewhere(member, id, number) {
         return Ok(());
     }
@@ -218,7 +218,7 @@ pub(super) fn take_for_pool(
     id: &SpaceId,
     number: SpaceNumber,
 ) -> Result<SpaceNumber> {
-    let holders = Holders::read(&tx.read())?;
+    let holders = Holders::read(&tx.state());
     // A machine that has yet to hear its spares numbers nothing itself,
     // and space 0 is the user's.
     let unnumbered = number == SpaceNumber::default();
@@ -284,8 +284,8 @@ fn forget_reserved(tx: &Write<'_>, member: &MemberId) {
 /// the new numbers of those it no longer reserves.
 pub(super) fn settle_reserved(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     drop_ended_reservations(tx, member);
-    for reserved in Holders::read(&tx.read())?.reserved_held_elsewhere(member) {
-        let new = Holders::read(&tx.read())?.smallest_free();
+    for reserved in Holders::read(&tx.state()).reserved_held_elsewhere(member) {
+        let new = Holders::read(&tx.state()).smallest_free();
         reserve_in_place_of(tx, member, reserved, new);
     }
     Ok(())
@@ -296,10 +296,10 @@ pub(super) fn settle_reserved(tx: &Write<'_>, member: &MemberId) -> Result<()> {
 /// copy's number. A spare goes, and a space's new number gives way to
 /// another.
 pub(super) fn replace_held(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    for kept in Holders::read(&tx.read())?.replaced_for(member) {
+    for kept in Holders::read(&tx.state()).replaced_for(member) {
         forget_kept(tx, kept.number);
         if let Some(space) = kept.space {
-            let new = Holders::read(&tx.read())?.smallest_free();
+            let new = Holders::read(&tx.state()).smallest_free();
             reserve(tx, member, Some(&space), new);
         }
     }

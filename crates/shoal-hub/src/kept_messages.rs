@@ -5,14 +5,6 @@ use anyhow::{Context as _, Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
-use shoal_store::records::Json;
-
-shoal_store::stored_record! {
-    /// A link message the hub or a machine keeps as it was sent.
-    pub KeptMessage(Kept) in hub_pool.task;
-    schema = crate::SCHEMA;
-    samples = tests::kept();
-}
 
 /// The release that writes what this machine keeps.
 const RELEASE: &str = env!("CARGO_PKG_VERSION");
@@ -44,24 +36,6 @@ pub fn take<T: DeserializeOwned>(kept: &Kept) -> Result<T> {
         Some(other) => bail!("Shoal {other} wrote it, and this is Shoal {RELEASE}"),
         None => bail!("a release before Shoal recorded releases wrote it"),
     }
-}
-
-/// The column of `message`, as this release writes it.
-pub fn column<T: Serialize>(message: &T) -> Result<Json<KeptMessage>> {
-    Ok(Json::new(keep(message)?))
-}
-
-/// The message the column `kept` holds; refused when another release
-/// wrote it.
-pub fn read<T: DeserializeOwned>(kept: Json<KeptMessage>) -> Result<T> {
-    take(&kept.into_inner())
-}
-
-/// `message` kept as `release` wrote it, or as a row written before
-/// releases were recorded without one.
-#[cfg(test)]
-pub fn of_release<T: Serialize>(release: Option<&str>, message: &T) -> Json<KeptMessage> {
-    Json::new(kept_by(release, message))
 }
 
 /// `message` kept as `release` wrote it, or as one written before releases

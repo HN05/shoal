@@ -32,11 +32,17 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "handle": {
+      "type": "string"
+    },
     "links": {
       "additionalProperties": {
         "$ref": "#/$defs/RunLinks"
       },
       "type": "object"
+    },
+    "origin": {
+      "type": "string"
     },
     "recorded_in": {
       "anyOf": [
@@ -50,11 +56,17 @@
     },
     "seen_in": {
       "$ref": "#/$defs/Revision"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
     }
   },
   "required": [
+    "space_id",
+    "origin",
+    "handle",
     "seen_in"
   ],
-  "title": "PooledJob",
+  "title": "StoredJob",
   "type": "object"
 }

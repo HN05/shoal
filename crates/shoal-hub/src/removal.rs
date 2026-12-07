@@ -213,7 +213,7 @@ impl Hub {
     }
 
     /// The frames of the removal `request` of the pooled space `id`, which
-    /// the hub answers from its pool's row.
+    /// the hub answers from its pool's record.
     async fn removed_from_pool(
         &self,
         daemon: &dyn Daemon,

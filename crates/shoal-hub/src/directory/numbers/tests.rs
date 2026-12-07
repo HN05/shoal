@@ -117,7 +117,7 @@ fn a_space_that_ends_frees_the_number_kept_for_it() {
     let laptop = MemberId::from("laptop".to_owned());
     super::super::records::apply(&tx, &laptop, removed).unwrap();
     assert_eq!(
-        Holders::read(&tx.read()).unwrap().smallest_free(),
+        Holders::read(&tx.state()).smallest_free(),
         SpaceNumber::new(5)
     );
     tx.commit().unwrap();
@@ -270,7 +270,7 @@ fn a_reservation_that_ends_frees_the_number_kept_for_it() {
     assert_eq!(laptop.reserved, []);
     let tx = crate::test_support::write(&mut db).unwrap();
     assert_eq!(
-        Holders::read(&tx.read()).unwrap().smallest_free(),
+        Holders::read(&tx.state()).smallest_free(),
         SpaceNumber::new(5)
     );
 }
@@ -282,7 +282,7 @@ fn a_pooled_task_sent_before_its_machine_heard_its_spares_takes_a_free_number() 
     let tx = crate::test_support::write(&mut db).unwrap();
     let laptop = MemberId::from("laptop".to_owned());
     let pooled = SpaceId::from("pooled".to_owned());
-    let free = Holders::read(&tx.read()).unwrap().smallest_free();
+    let free = Holders::read(&tx.state()).smallest_free();
     let number = take_for_pool(&tx, &laptop, &pooled, SpaceNumber::default()).unwrap();
     assert_eq!(number, free, "space 0 is the user's");
 }
@@ -294,5 +294,9 @@ pub(super) fn kept_numbers() -> Vec<KeptNumber> {
         space_id: space.map(|space| SpaceId::from(space.to_owned())),
         reserved: reserved.map(SpaceNumber::new),
     };
-    vec![kept(7, None, None), kept(8, Some("space-0"), None), kept(9, None, Some(5))]
+    vec![
+        kept(7, None, None),
+        kept(8, Some("space-0"), None),
+        kept(9, None, Some(5)),
+    ]
 }

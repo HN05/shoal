@@ -142,7 +142,7 @@ impl Hub {
     /// capacity it has now: record the starts it won, and free the slots
     /// of those it lost.
     async fn settle_bids(&self, daemon: &dyn Daemon) -> Result<()> {
-        let bidding = self.store.read(|db| claims::bidding(db)).await?;
+        let bidding = claims::bidding(&self.store.state());
         if bidding.is_empty() {
             return Ok(());
         }
@@ -192,7 +192,9 @@ impl Hub {
     /// Forget every bid of this machine, which is in no hub to grant them,
     /// freeing the slots they held.
     async fn drop_bids(&self, daemon: &dyn Daemon) -> Result<()> {
-        let dropped = self.store.write(claims::forget_bidding).await?;
+        let dropped = (self.store)
+            .write(|tx| Ok(claims::forget_bidding(tx)))
+            .await?;
         if dropped {
             daemon.queue().wake_admission();
         }
@@ -203,9 +205,11 @@ impl Hub {
     async fn drop_bid(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
         let space = space.clone();
         (self.store)
-            .write(move |tx| match claims::step_of(tx, &space)? {
-                Some(Step::Bidding) => claims::forget(tx, &space),
-                _ => Ok(()),
+            .write(move |tx| {
+                if claims::step_of(&tx.state(), &space) == Some(Step::Bidding) {
+                    claims::forget(tx, &space);
+                }
+                Ok(())
             })
             .await?;
         daemon.queue().wake_admission();
@@ -215,7 +219,7 @@ impl Hub {
     /// Do what each claim this machine records needs, where the hub holds
     /// `grants`.
     async fn settle_claims(&self, daemon: &dyn Daemon, grants: &Grants) -> Result<()> {
-        for claimed in self.store.read(|db| claims::all(db)).await? {
+        for claimed in claims::all(&self.store.state()) {
             // A queued job's claim settles as `settle_jobs` decides.
             if claimed.step == Step::Queued {
                 continue;
@@ -296,7 +300,7 @@ impl Hub {
         admitting: bool,
         jobs: &mut JobTimes,
     ) -> Result<()> {
-        let queued: Vec<SpaceId> = (self.store.read(|db| claims::all(db)).await?.into_iter())
+        let queued: Vec<SpaceId> = (claims::all(&self.store.state()).into_iter())
             .filter(|claimed| claimed.step == Step::Queued)
             .map(|claimed| claimed.space)
             .collect();
@@ -499,12 +503,19 @@ impl Hub {
     async fn claim_step(&self, task: &PooledTask) -> Result<Step> {
         let granted = task.clone();
         (self.store)
-            .write(move |tx| match claims::step_of(tx, &granted.space)? {
-                Some(Step::Bidding) => {
-                    claims::set(tx, &granted.space, Step::Claimed).map(|()| Step::Claimed)
-                }
-                Some(step) => Ok(step),
-                None => claims::claim(tx, &granted.space).map(|()| Step::Claimed),
+            .write(move |tx| {
+                let step = match claims::step_of(&tx.state(), &granted.space) {
+                    Some(Step::Bidding) => {
+                        claims::set(tx, &granted.space, Step::Claimed);
+                        Step::Claimed
+                    }
+                    Some(step) => step,
+                    None => {
+                        claims::claim(tx, &granted.space);
+                        Step::Claimed
+                    }
+                };
+                Ok(step)
             })
             .await
     }
@@ -586,7 +597,7 @@ impl Hub {
 
     /// The pooled spaces this machine claims, which it records here.
     pub(super) async fn claimed_spaces(&self) -> Result<Vec<SpaceId>> {
-        Ok((self.store.read(|db| claims::all(db)).await?.into_iter())
+        Ok((claims::all(&self.store.state()).into_iter())
             .map(|claimed| claimed.space)
             .collect())
     }
@@ -594,7 +605,10 @@ impl Hub {
     async fn set_claim_step(&self, task: &PooledTask, step: Step) -> Result<()> {
         let task = task.clone();
         (self.store)
-            .write(move |tx| claims::set(tx, &task.space, step))
+            .write(move |tx| {
+                claims::set(tx, &task.space, step);
+                Ok(())
+            })
             .await
     }
 
@@ -618,7 +632,12 @@ impl Hub {
 
     async fn forget_claim(&self, space: &SpaceId) -> Result<()> {
         let space = space.clone();
-        self.store.write(move |tx| claims::forget(tx, &space)).await
+        (self.store)
+            .write(move |tx| {
+                claims::forget(tx, &space);
+                Ok(())
+            })
+            .await
     }
 
     /// Run the start of `task`, which this machine claimed, here as its

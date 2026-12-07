@@ -1,0 +1,27 @@
+[
+  {
+    "grant": {
+      "at": 1700000060,
+      "machine": "laptop"
+    },
+    "number": 1,
+    "pooled_at": 1700000000,
+    "space_id": "space-0",
+    "task": {
+      "message": {
+        "name": "repo"
+      },
+      "release": "0.22.1"
+    }
+  },
+  {
+    "number": 2,
+    "pooled_at": 1700000000,
+    "space_id": "space-1",
+    "task": {
+      "message": {
+        "name": "repo"
+      }
+    }
+  }
+]

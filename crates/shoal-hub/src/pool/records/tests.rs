@@ -1,12 +1,32 @@
 use rusqlite::Connection;
-use shoal_ids::member_ids::MemberId;
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceNumber};
 use shoal_protocol::{hub::pool::PooledTask, test_support::pooled_task};
+use shoal_store::State;
 
 use super::{
-    Found, Put, change, claim, confirm, entries, forget, forget_receipt, granted, oldest_first,
-    put, take,
+    Found, Granted, Pooled, Put, change, claim, confirm, entries, forget, forget_receipt, granted,
+    oldest_first, put, take,
 };
-use crate::time::UnixTime;
+use crate::{kept_messages, time::UnixTime};
+
+pub(super) fn pooled() -> Vec<Pooled> {
+    let message = serde_json::json!({"name": "repo"});
+    let pooled = |space: &str, number, release, grant| Pooled {
+        space_id: space.to_owned().into(),
+        number: SpaceNumber::new(number),
+        grant,
+        task: kept_messages::kept_by(release, &message),
+        pooled_at: UnixTime::from_seconds(1_700_000_000),
+    };
+    let granted = Granted {
+        machine: member("laptop"),
+        at: UnixTime::from_seconds(1_700_000_060),
+    };
+    vec![
+        pooled("space-0", 1, Some("0.22.1"), Some(granted)),
+        pooled("space-1", 2, None, None),
+    ]
+}
 
 fn database() -> Connection {
     crate::test_support::with_machines(&["desk", "laptop", "server"])
@@ -24,8 +44,8 @@ fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(seconds)
 }
 
-fn granted_to(db: &Connection) -> Option<MemberId> {
-    let entries = entries(db).unwrap();
+fn granted_to(state: &State) -> Option<MemberId> {
+    let entries = entries(state);
     entries[0].grant.as_ref().map(|grant| grant.machine.clone())
 }
 
@@ -38,8 +58,7 @@ fn one_machine_is_granted_a_task_and_another_finds_it_taken() {
     assert_eq!(first.unwrap().number, 7);
     let second = claim(&tx, &task().space, &member("desk"), at(30)).unwrap();
     assert!(second.is_none(), "the task stays granted to the server");
-    tx.commit().unwrap();
-    assert_eq!(granted_to(&db), Some(member("server")));
+    assert_eq!(granted_to(&tx.state()), Some(member("server")));
 }
 
 #[test]
@@ -53,7 +72,7 @@ fn a_granted_task_comes_back_to_its_claimer_after_a_lost_answer() {
         again.is_some(),
         "a claimer that never heard the grant claims it again"
     );
-    let grants = granted(&tx, &member("server")).unwrap();
+    let grants = granted(&tx.state(), &member("server"));
     assert_eq!(grants[0].grant.as_ref().unwrap().at, at(30));
 }
 
@@ -64,9 +83,9 @@ fn a_confirmation_drops_the_task_only_for_its_claimer() {
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     claim(&tx, &task().space, &member("server"), at(30)).unwrap();
     confirm(&tx, &task().space, &member("desk"), true).unwrap();
-    assert_eq!(entries(&tx).unwrap().len(), 1);
+    assert_eq!(entries(&tx.state()).len(), 1);
     confirm(&tx, &task().space, &member("server"), true).unwrap();
-    assert!(entries(&tx).unwrap().is_empty());
+    assert!(entries(&tx.state()).is_empty());
 }
 
 #[test]
@@ -78,7 +97,7 @@ fn a_send_of_a_task_another_machine_was_granted_adds_nothing() {
     let renamed = task().named("renamed".parse().unwrap());
     let other = put(&tx, &member("desk"), &renamed, at(40)).unwrap();
     assert_eq!(other, Put::Granted);
-    assert_eq!(granted_to(&tx), Some(member("server")));
+    assert_eq!(granted_to(&tx.state()), Some(member("server")));
 }
 
 #[test]
@@ -124,7 +143,7 @@ fn a_send_its_caller_retries_after_a_claim_adds_nothing() {
     confirm(&tx, &task().space, &member("server"), true).unwrap();
     let again = put(&tx, &member("laptop"), &task(), at(40)).unwrap();
     assert_eq!(again, Put::Repeated, "the server records the space now");
-    assert!(entries(&tx).unwrap().is_empty());
+    assert!(entries(&tx.state()).is_empty());
 }
 
 #[test]
@@ -135,8 +154,8 @@ fn a_send_retried_after_a_cancel_stays_cancelled() {
     take(&tx, &task().space).unwrap();
     let again = put(&tx, &member("laptop"), &task(), at(30)).unwrap();
     assert_eq!(again, Put::Repeated);
-    assert!(entries(&tx).unwrap().is_empty(), "the cancel stands");
-    forget_receipt(&tx, &task().space, &member("laptop")).unwrap();
+    assert!(entries(&tx.state()).is_empty(), "the cancel stands");
+    forget_receipt(&tx, &task().space, &member("laptop"));
     let after = put(&tx, &member("laptop"), &task(), at(40)).unwrap();
     assert_eq!(
         after,
@@ -163,7 +182,7 @@ fn a_refused_start_leaves_no_number_kept_for_its_claimer() {
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     claim(&tx, &task().space, &member("server"), at(30)).unwrap();
     confirm(&tx, &task().space, &member("server"), false).unwrap();
-    assert!(entries(&tx).unwrap().is_empty());
+    assert!(entries(&tx.state()).is_empty());
     let kept = crate::directory::recorded_elsewhere(&tx.state(), &member("desk"), &task().space);
     assert!(!kept, "no number stays kept for a space nobody records");
 }

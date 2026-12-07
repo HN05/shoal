@@ -482,6 +482,68 @@ pub(super) fn move_repositories(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each pooled task, receipt, claim, pooled job and
+/// removed job, before their tables go.
+pub(super) fn move_pool(db: &Connection) -> Result<()> {
+    let mut statement =
+        db.prepare("SELECT space_id,number,granted_to,granted_at,task,record FROM hub_pool")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let space: String = row.get(0)?;
+        let mut record = object(row, 5)?;
+        record.insert("space_id".into(), Value::from(space.as_str()));
+        record.insert("number".into(), Value::from(row.get::<_, i64>(1)?));
+        let granted: (Option<String>, Option<i64>) = (row.get(2)?, row.get(3)?);
+        if let (Some(machine), Some(at)) = granted {
+            record.insert("grant".into(), serde_json::json!({ "machine": machine, "at": at }));
+        }
+        record.insert("task".into(), value(row, 4)?);
+        let key = Key::new(space.as_str());
+        put_moved(db, "hub_pool", &key, Some(&SpaceId::from(space)), &record)?;
+    }
+    let mut statement = db.prepare("SELECT space_id,member_id FROM hub_pool_receipts")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (space, member): (String, String) = (row.get(0)?, row.get(1)?);
+        let key = Key::of(&[&space, &member]);
+        let record = serde_json::json!({ "space_id": space, "member_id": member });
+        put_moved(db, "hub_pool_receipts", &key, Some(&SpaceId::from(space)), &record)?;
+    }
+    let mut statement = db.prepare("SELECT space_id,step,repository_id FROM hub_pool_claims")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (space, step): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut record = serde_json::json!({ "space_id": space, "step": step });
+        if let Some(repository) = row.get::<_, Option<String>>(2)? {
+            record["repository_id"] = Value::from(repository);
+        }
+        let key = Key::new(space.as_str());
+        put_moved(db, "hub_pool_claims", &key, Some(&SpaceId::from(space)), &record)?;
+    }
+    let mut statement = db.prepare("SELECT space_id,origin,handle,record FROM hub_pool_jobs")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let space: String = row.get(0)?;
+        let mut record = object(row, 3)?;
+        record.insert("space_id".into(), Value::from(space.as_str()));
+        record.insert("origin".into(), Value::from(row.get::<_, String>(1)?));
+        record.insert("handle".into(), Value::from(row.get::<_, String>(2)?));
+        let key = Key::new(space.as_str());
+        put_moved(db, "hub_pool_jobs", &key, Some(&SpaceId::from(space)), &record)?;
+    }
+    let mut statement = db.prepare("SELECT origin,handle,record FROM hub_pool_gone_jobs")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (origin, handle): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut record = object(row, 2)?;
+        let key = Key::of(&[&origin, &handle]);
+        record.insert("origin".into(), Value::from(origin));
+        record.insert("handle".into(), Value::from(handle));
+        put_moved(db, "hub_pool_gone_jobs", &key, None, &record)?;
+    }
+    Ok(())
+}
+
 /// The JSON that column `at` of `row` holds, null for none.
 fn value(row: &Row<'_>, at: usize) -> Result<Value> {
     let text: Option<String> = row.get(at)?;

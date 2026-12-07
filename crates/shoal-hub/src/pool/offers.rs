@@ -45,7 +45,7 @@ impl Hub {
     /// The pooled starts the hub last offered this machine that it has not
     /// bid for: none in no hub, or while it goes dark.
     pub async fn pool_offers(&self) -> Result<Vec<Offer>> {
-        let claimed = self.store.read(|db| claims::all(db)).await?;
+        let claimed = claims::all(&self.store.state());
         let claimed = |space: &SpaceId| claimed.iter().any(|claimed| &claimed.space == space);
         let offers = self.offered.offers.lock().unwrap().clone();
         Ok((offers.into_iter())

@@ -1,5 +1,5 @@
 //! The CI jobs in the hub's pool: each machine reports the jobs its
-//! repositories' forges list as waiting, the hub keeps one row per job
+//! repositories' forges list as waiting, the hub keeps one record per job
 //! with its space and number, and a machine gives back a job it claimed
 //! and cannot start, as `docs/design/runner.md#the-hub-pools-the-jobs`
 //! says.
@@ -22,7 +22,7 @@ use shoal_protocol::{
     },
     space_names::SpaceName,
 };
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use crate::{Hub, daemon::Daemon, time::UnixTime};
 
@@ -114,7 +114,7 @@ impl Hub {
         (self.store)
             .write(move |tx| {
                 for space in &spaces {
-                    super::claims::keep_queued(tx, space)?;
+                    super::claims::keep_queued(tx, space);
                 }
                 Ok(())
             })
@@ -209,16 +209,17 @@ fn merge_report(
     let revision = crate::directory::next_revision(tx)?;
     let origin = (report.repository.origin.as_deref())
         .context("a repository whose jobs the pool keeps has an origin")?;
-    let entries = super::records::entries(tx)?;
-    let rows = forget_unreadable(tx, records::of_origin(tx, origin)?, &entries)?;
+    let state = tx.state();
+    let entries = super::records::entries(&state);
+    let rows = forget_unreadable(tx, records::of_origin(&state, origin), &entries);
     let kept = kept_jobs(&rows, &entries);
-    let gone = records::gone(tx, origin, now)?;
+    let gone = records::gone(tx, origin, now);
     let merge = decide::merge((sender, report), &kept, &gone);
     for space in &merge.removed {
-        records::remove(tx, space, now)?;
+        records::remove(tx, space, now);
     }
     for space in &merge.replaced {
-        records::replace(tx, space)?;
+        records::replace(tx, space);
     }
     record_sightings(tx, &rows, &merge, revision)?;
     // After the sightings, which write the records as this read them.
@@ -264,13 +265,13 @@ fn forget_unreadable(
     tx: &Write<'_>,
     rows: Vec<records::JobRow>,
     entries: &[PoolEntry],
-) -> Result<Vec<records::JobRow>> {
+) -> Vec<records::JobRow> {
     let (readable, unreadable): (Vec<_>, Vec<_>) = (rows.into_iter())
         .partition(|row| entries.iter().any(|entry| entry.task.space == row.space));
     for row in unreadable {
-        records::replace(tx, &row.space)?;
+        records::replace(tx, &row.space);
     }
-    Ok(readable)
+    readable
 }
 
 /// Record what `merge`, of the pool's revision `revision`, saw of the kept
@@ -298,7 +299,7 @@ fn record_sightings(
                 link_run_spaces(tx, &row.space, spaces.clone())?;
             }
         }
-        records::set(tx, &row.space, job)?;
+        records::set(tx, &row.space, job);
     }
     Ok(())
 }
@@ -308,14 +309,14 @@ fn record_sightings(
 /// unlink nothing of it. A job that waits ungranted takes its links from
 /// then on.
 pub(super) fn forget_links(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    for row in records::all(tx)? {
+    for row in records::all(&tx.state()) {
         if !row.job.links.contains_key(member) {
             continue;
         }
         let mut job = row.job;
         job.links.remove(member);
         link_run_spaces(tx, &row.space, decide::run_spaces(&job.links))?;
-        records::set(tx, &row.space, job)?;
+        records::set(tx, &row.space, job);
     }
     Ok(())
 }
@@ -381,7 +382,7 @@ fn add(
         recorded_in: own.then_some(revision),
         links: BTreeMap::from([(sender.clone(), links)]),
     };
-    records::add(tx, &task.space, &key, pooled)?;
+    records::add(tx, &task.space, &key, pooled);
     if own {
         super::records::claim(tx, &task.space, sender, now)?;
     }
@@ -391,10 +392,10 @@ fn add(
 /// Put the job of `space`, granted to `machine`, back in the pool,
 /// ungranted, keeping the number the pool holds for it.
 pub(super) fn unclaim(tx: &Write<'_>, machine: &MemberId, space: &SpaceId) -> Result<()> {
-    let Some(row) = records::of_space(tx, space)? else {
+    let Some(row) = records::of_space(&tx.state(), space) else {
         return Ok(());
     };
-    if !super::records::ungrant(tx, space, machine)? {
+    if !super::records::ungrant(tx, space, machine) {
         return Ok(());
     }
     // Links a report changed while the job was granted reach its task now.
@@ -403,12 +404,12 @@ pub(super) fn unclaim(tx: &Write<'_>, machine: &MemberId, space: &SpaceId) -> Re
         recorded_in: None,
         ..row.job
     };
-    records::set(tx, space, waiting)?;
+    records::set(tx, space, waiting);
     crate::directory::release_space_claim(tx, machine, space)
 }
 
 /// As the hub: settle `machine`'s claim of the job of `row`, granted to
-/// it: it `recorded` the job's space, which keeps the pool's row while the
+/// it: it `recorded` the job's space, which keeps the pool's record while the
 /// forge lists the job, or it refused the job, which waits again.
 pub(super) fn confirm(
     tx: &Write<'_>,
@@ -419,7 +420,7 @@ pub(super) fn confirm(
     if !recorded {
         return unclaim(tx, machine, &row.space);
     }
-    let entry = (super::records::entry_of(tx, &row.space)?)
+    let entry = (super::records::entry_of(&tx.state(), &row.space))
         .ok_or_else(|| anyhow!("the pool has the job of space {}", row.space))?;
     if entry.grant.is_none_or(|grant| &grant.machine != machine) {
         return Ok(());
@@ -428,23 +429,20 @@ pub(super) fn confirm(
         recorded_in: Some(crate::directory::next_revision(tx)?),
         ..row.job
     };
-    records::set(tx, &row.space, recorded)?;
+    records::set(tx, &row.space, recorded);
     crate::directory::keep_number_for_claim(tx, machine, &row.space, entry.task.number)
 }
 
 /// The entries of `entries` that wait for a machine: a job whose claimer
 /// recorded it is that machine's from then on.
-pub(super) fn unsettled(
-    tx: &rusqlite::Connection,
-    entries: Vec<PoolEntry>,
-) -> Result<Vec<PoolEntry>> {
-    let recorded: std::collections::HashSet<SpaceId> = (records::all(tx)?.into_iter())
+pub(super) fn unsettled(state: &State, entries: Vec<PoolEntry>) -> Vec<PoolEntry> {
+    let recorded: std::collections::HashSet<SpaceId> = (records::all(state).into_iter())
         .filter(|row| row.job.recorded_in.is_some())
         .map(|row| row.space)
         .collect();
-    Ok((entries.into_iter())
+    (entries.into_iter())
         .filter(|entry| !recorded.contains(&entry.task.space))
-        .collect())
+        .collect()
 }
 
 #[cfg(test)]

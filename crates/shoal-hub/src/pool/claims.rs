@@ -5,13 +5,39 @@
 //! job waits here, which the machine may give back.
 use std::collections::HashSet;
 
-use anyhow::{Result, bail};
-use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_store::Write;
+use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::{Key, State, Write};
+
+shoal_store::stored_record! {
+    /// A pooled start or CI job this machine claims, at its step, which
+    /// goes with the repository whose limit its slot counts toward.
+    pub(crate) PoolClaimKind(Claimed) kind hub_pool_claims {
+        const REFERENCES: &'static [Reference<Claimed>] = &[Reference::table(
+            "repository",
+            ("repositories", "id"),
+            |claimed| (claimed.repository.as_ref()).map(|repository| Key::new(repository.as_str())),
+            OnRemove::Cascade,
+        )];
+
+        fn key(claimed: &Claimed) -> Key {
+            Key::new(claimed.space.as_str())
+        }
+
+        fn space(claimed: &Claimed) -> Option<SpaceId> {
+            Some(claimed.space.clone())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = PoolClaimWriter;
+    samples = tests::claims();
+}
 
 /// Where this machine's claim of a pooled start or CI job stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum Step {
     /// Its admission picked the start and it bids for it, holding a slot
     /// for it meanwhile.
@@ -26,149 +52,116 @@ pub enum Step {
     Queued,
 }
 
-impl Step {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Bidding => "bidding",
-            Self::Claimed => "claimed",
-            Self::Recorded => "recorded",
-            Self::Queued => "queued",
-        }
-    }
-
-    fn parse(text: &str) -> Result<Self> {
-        Ok(match text {
-            "bidding" => Self::Bidding,
-            "claimed" => Self::Claimed,
-            "recorded" => Self::Recorded,
-            "queued" => Self::Queued,
-            other => bail!("unknown pool claim step {other:?}"),
-        })
-    }
-}
-
 /// A pooled start or CI job this machine claimed.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Claimed {
+    #[serde(rename = "space_id")]
     pub space: SpaceId,
     pub step: Step,
     /// The repository whose limit the slot it holds counts toward.
+    #[serde(
+        rename = "repository_id",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub repository: Option<RepositoryId>,
 }
 
 /// Record that this machine's admission picked the start of `space` in
 /// `repository`, which it bids for, holding a slot for it meanwhile. A
 /// claim already recorded stays as it is.
-pub(super) fn bid(
-    tx: &Write<'_>,
-    space: &SpaceId,
-    repository: Option<&RepositoryId>,
-) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_pool_claims(space_id, step, repository_id) VALUES (?1,?2,?3)
-         ON CONFLICT(space_id) DO NOTHING",
-        params![space, Step::Bidding.as_str(), repository],
-    )?;
-    Ok(())
+pub(super) fn bid(tx: &Write<'_>, space: &SpaceId, repository: Option<&RepositoryId>) {
+    if claimed(&tx.state(), space).is_none() {
+        let claimed = Claimed {
+            space: space.clone(),
+            step: Step::Bidding,
+            repository: repository.cloned(),
+        };
+        tx.put(&PoolClaimWriter::new(), claimed);
+    }
 }
 
 /// Record that this machine claimed the start of `space`, as the hub
 /// granted it.
-pub(super) fn claim(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_pool_claims(space_id, step) VALUES (?1,?2)
-         ON CONFLICT(space_id) DO UPDATE SET step=excluded.step",
-        params![space, Step::Claimed.as_str()],
-    )?;
-    Ok(())
+pub(super) fn claim(tx: &Write<'_>, space: &SpaceId) {
+    put(tx, space, Step::Claimed);
 }
 
 /// Record that this machine claims the CI job it queued itself in `space`,
 /// which the pool granted it, unless it records a claim of `space` already.
-pub(super) fn keep_queued(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_pool_claims(space_id, step) VALUES (?1,?2)
-         ON CONFLICT(space_id) DO NOTHING",
-        params![space, Step::Queued.as_str()],
-    )?;
-    Ok(())
+pub(super) fn keep_queued(tx: &Write<'_>, space: &SpaceId) {
+    if claimed(&tx.state(), space).is_none() {
+        put(tx, space, Step::Queued);
+    }
 }
 
-/// Record that the claim of `space` is at `step`.
-pub(super) fn set(tx: &Write<'_>, space: &SpaceId, step: Step) -> Result<()> {
-    tx.execute(
-        "UPDATE hub_pool_claims SET step=?2 WHERE space_id=?1",
-        params![space, step.as_str()],
-    )?;
-    Ok(())
+/// Record that the claim of `space`, if this machine records one, is at
+/// `step`.
+pub(super) fn set(tx: &Write<'_>, space: &SpaceId, step: Step) {
+    if claimed(&tx.state(), space).is_some() {
+        put(tx, space, step);
+    }
+}
+
+/// Keep the claim of `space` at `step`, with the repository it holds a
+/// slot in, if any.
+fn put(tx: &Write<'_>, space: &SpaceId, step: Step) {
+    let repository = claimed(&tx.state(), space).and_then(|claimed| claimed.repository);
+    let claimed = Claimed {
+        space: space.clone(),
+        step,
+        repository,
+    };
+    tx.put(&PoolClaimWriter::new(), claimed);
+}
+
+fn claimed(state: &State, space: &SpaceId) -> Option<Claimed> {
+    state
+        .get::<PoolClaimKind>(&Key::new(space.as_str()))
+        .cloned()
 }
 
 /// The step of this machine's claim of `space`, if it records one.
-pub(super) fn step_of(db: &Connection, space: &SpaceId) -> Result<Option<Step>> {
-    let step: Option<String> = db
-        .query_row(
-            "SELECT step FROM hub_pool_claims WHERE space_id=?1",
-            [space],
-            |row| row.get(0),
-        )
-        .optional()?;
-    step.as_deref().map(Step::parse).transpose()
+pub(super) fn step_of(state: &State, space: &SpaceId) -> Option<Step> {
+    claimed(state, space).map(|claimed| claimed.step)
 }
 
 /// Forget the claim of `space`: its grant settled, or the start it was cut
 /// off from runs again from the hub's grant.
-pub(super) fn forget(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    tx.execute("DELETE FROM hub_pool_claims WHERE space_id=?1", [space])?;
-    Ok(())
+pub(super) fn forget(tx: &Write<'_>, space: &SpaceId) {
+    tx.remove(&PoolClaimWriter::new(), &Key::new(space.as_str()));
 }
 
 /// Forget every claim at its bid, whether any was, as a machine in no hub
 /// does: no hub grants them.
-pub(super) fn forget_bidding(tx: &Write<'_>) -> Result<bool> {
-    let forgotten = tx.execute(
-        "DELETE FROM hub_pool_claims WHERE step=?1",
-        [Step::Bidding.as_str()],
-    )?;
-    Ok(forgotten > 0)
+pub(super) fn forget_bidding(tx: &Write<'_>) -> bool {
+    let bidding = bidding(&tx.state());
+    for space in &bidding {
+        forget(tx, space);
+    }
+    !bidding.is_empty()
 }
 
 /// The spaces of the claims at their first step, which a crash may have cut
 /// off before their launch was queued.
-pub(super) fn recording(db: &Connection) -> Result<HashSet<SpaceId>> {
-    Ok((all(db)?.into_iter())
-        .filter(|claimed| claimed.step == Step::Claimed)
-        .map(|claimed| claimed.space)
-        .collect())
+pub(super) fn recording(state: &State) -> HashSet<SpaceId> {
+    at_step(state, Step::Claimed).collect()
 }
 
 /// The spaces of the claims whose bids have yet to settle.
-pub(super) fn bidding(db: &Connection) -> Result<Vec<SpaceId>> {
-    Ok((all(db)?.into_iter())
-        .filter(|claimed| claimed.step == Step::Bidding)
-        .map(|claimed| claimed.space)
-        .collect())
+pub(super) fn bidding(state: &State) -> Vec<SpaceId> {
+    at_step(state, Step::Bidding).collect()
+}
+
+fn at_step(state: &State, step: Step) -> impl Iterator<Item = SpaceId> + '_ {
+    (state.all::<PoolClaimKind>())
+        .filter(move |claimed| claimed.step == step)
+        .map(|claimed| claimed.space.clone())
 }
 
 /// Every claim this machine records.
-pub(crate) fn all(db: &Connection) -> Result<Vec<Claimed>> {
-    let mut statement = db.prepare("SELECT space_id, step, repository_id FROM hub_pool_claims")?;
-    let rows = statement.query_map([], |row| {
-        Ok((
-            row.get::<_, SpaceId>(0)?,
-            row.get::<_, String>(1)?,
-            row.get::<_, Option<RepositoryId>>(2)?,
-        ))
-    })?;
-    let mut claims = Vec::new();
-    for row in rows {
-        let (space, step, repository) = row?;
-        claims.push(Claimed {
-            space,
-            step: Step::parse(&step)?,
-            repository,
-        });
-    }
-    Ok(claims)
+pub(crate) fn all(state: &State) -> Vec<Claimed> {
+    state.all::<PoolClaimKind>().cloned().collect()
 }
 
 #[cfg(test)]

@@ -22,6 +22,7 @@ use crate::membership::MembershipKind;
 use crate::numbering::{HubNumberingKind, KeptNumberKind, SpareKind, SpentKind};
 use crate::operations::{DirectoryOperations, MachineOperations, MemberOperations};
 use crate::packages::dark::{BusyKind, LagKind, TriedKind};
+use crate::pool::{GoneJobKind, PoolClaimKind, PoolKind, PooledJobKind, ReceiptKind};
 use crate::presence::SpanKind;
 use crate::queue::HeldKind;
 use crate::sharing::{agreed::AgreedKind, copies::HubCopyKind};
@@ -34,7 +35,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 44,
+    version: 45,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -76,6 +77,11 @@ pub static SCHEMA: Schema = Schema {
         ReservedKind::INFO,
         RepositoryKind::INFO,
         RepositoryNumberKind::INFO,
+        PoolKind::INFO,
+        ReceiptKind::INFO,
+        PoolClaimKind::INFO,
+        PooledJobKind::INFO,
+        GoneJobKind::INFO,
     ],
     table_references: &[],
 };
@@ -187,6 +193,11 @@ const MIGRATIONS: &[Migration] = &[
         44,
         include_str!("migrations/0044_repositories_in_records.sql"),
         Some(Step::Before(records::move_repositories)),
+    ),
+    (
+        45,
+        include_str!("migrations/0045_pool_in_records.sql"),
+        Some(Step::Before(records::move_pool)),
     ),
 ];
 

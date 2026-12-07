@@ -9,6 +9,7 @@ use shoal_protocol::hub::{
     numbering::Revision,
     pool::{JobReport, LocalJob, ReportedJob},
 };
+use shoal_store::Write;
 
 use super::{confirm, merge_report, records, unclaim};
 use crate::{pool::records as pool, time::UnixTime};
@@ -56,8 +57,8 @@ fn report(after: u64, jobs: Vec<ReportedJob>) -> JobReport {
 }
 
 /// The handles of the pooled jobs, each with its space's number.
-fn pooled(db: &Connection) -> Vec<(String, SpaceNumber)> {
-    let entries = pool::entries(db).unwrap();
+fn pooled(tx: &Write<'_>) -> Vec<(String, SpaceNumber)> {
+    let entries = pool::entries(&tx.state());
     let mut pooled: Vec<(String, SpaceNumber)> = (entries.iter())
         .filter_map(|entry| Some((entry.task.job()?.job.handle.clone(), entry.task.number)))
         .collect();
@@ -65,8 +66,8 @@ fn pooled(db: &Connection) -> Vec<(String, SpaceNumber)> {
     pooled
 }
 
-fn space_of(db: &Connection, handle: &str) -> SpaceId {
-    let rows = records::of_origin(db, "forge.example/team/repo").unwrap();
+fn space_of(tx: &Write<'_>, handle: &str) -> SpaceId {
+    let rows = records::of_origin(&tx.state(), "forge.example/team/repo");
     let row = rows.into_iter().find(|row| row.key.handle == handle);
     row.unwrap().space
 }
@@ -74,7 +75,7 @@ fn space_of(db: &Connection, handle: &str) -> SpaceId {
 #[test]
 fn two_machines_reports_of_one_job_pool_it_once_with_one_number() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     merge_report(&tx, &member("desk"), &report(0, vec![job("h1")]), at(11)).unwrap();
     merge_report(&tx, &member("laptop"), &report(0, vec![job("h1")]), at(13)).unwrap();
     let pooled = pooled(&tx);
@@ -85,7 +86,7 @@ fn two_machines_reports_of_one_job_pool_it_once_with_one_number() {
 #[test]
 fn a_report_polled_after_a_jobs_last_sighting_removes_it_with_its_space() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let both = vec![job("taken"), job("waiting")];
     merge_report(&tx, &member("desk"), &report(0, both), at(11)).unwrap();
     merge_report(
@@ -102,7 +103,7 @@ fn a_report_polled_after_a_jobs_last_sighting_removes_it_with_its_space() {
 #[test]
 fn a_stale_report_neither_removes_a_job_nor_adds_back_a_removed_one() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     // Desk's report is the pool's revision 1.
     merge_report(&tx, &member("desk"), &report(0, vec![job("h1")]), at(21)).unwrap();
     merge_report(&tx, &member("laptop"), &report(1, vec![]), at(22)).unwrap();
@@ -123,48 +124,49 @@ fn a_stale_report_neither_removes_a_job_nor_adds_back_a_removed_one() {
 #[test]
 fn a_recorded_claim_keeps_the_job_in_the_pool_while_the_forge_lists_it() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     merge_report(&tx, &member("desk"), &report(0, vec![job("h1")]), at(11)).unwrap();
     let space = space_of(&tx, "h1");
     pool::claim(&tx, &space, &member("laptop"), at(12)).unwrap();
-    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    let row = records::of_space(&tx.state(), &space).unwrap();
     confirm(&tx, row, &member("laptop"), true).unwrap();
 
-    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    let row = records::of_space(&tx.state(), &space).unwrap();
     assert!(row.job.recorded_in.is_some(), "{row:?}");
-    let grants = pool::granted(&tx, &member("laptop")).unwrap();
+    let grants = pool::granted(&tx.state(), &member("laptop"));
     assert_eq!(grants.len(), 1, "the grant stays the claimer's");
 }
 
 #[test]
 fn an_unclaimed_job_waits_again_with_its_number() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     merge_report(&tx, &member("desk"), &report(0, vec![job("h1")]), at(11)).unwrap();
     let space = space_of(&tx, "h1");
     let number = pooled(&tx)[0].1;
     pool::claim(&tx, &space, &member("laptop"), at(12)).unwrap();
-    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    let row = records::of_space(&tx.state(), &space).unwrap();
     confirm(&tx, row, &member("laptop"), true).unwrap();
 
     unclaim(&tx, &member("laptop"), &space).unwrap();
-    let entries = pool::entries(&tx).unwrap();
+    let entries = pool::entries(&tx.state());
     assert!(entries[0].grant.is_none(), "{entries:?}");
     assert_eq!(entries[0].task.number, number);
-    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    let row = records::of_space(&tx.state(), &space).unwrap();
     assert_eq!(row.job.recorded_in, None);
 }
 
 #[test]
 fn a_job_given_back_keeps_its_number_for_its_claimer_no_more() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     merge_report(&tx, &member("desk"), &report(0, vec![job("h1")]), at(11)).unwrap();
     let space = space_of(&tx, "h1");
     pool::claim(&tx, &space, &member("laptop"), at(12)).unwrap();
-    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    let row = records::of_space(&tx.state(), &space).unwrap();
     confirm(&tx, row, &member("laptop"), true).unwrap();
-    let kept_for_laptop = || crate::directory::recorded_elsewhere(&tx.state(), &member("desk"), &space);
+    let kept_for_laptop =
+        || crate::directory::recorded_elsewhere(&tx.state(), &member("desk"), &space);
     assert!(kept_for_laptop(), "the confirmation keeps it");
 
     // Given back before laptop listed the space in a report.
@@ -175,13 +177,13 @@ fn a_job_given_back_keeps_its_number_for_its_claimer_no_more() {
 #[test]
 fn only_its_claimer_gives_a_job_back() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     merge_report(&tx, &member("desk"), &report(0, vec![job("h1")]), at(11)).unwrap();
     let space = space_of(&tx, "h1");
     pool::claim(&tx, &space, &member("laptop"), at(12)).unwrap();
 
     unclaim(&tx, &member("desk"), &space).unwrap();
-    let entries = pool::entries(&tx).unwrap();
+    let entries = pool::entries(&tx.state());
     assert_eq!(entries[0].grant.as_ref().unwrap().machine, member("laptop"));
 }
 
@@ -200,13 +202,13 @@ fn queued_here(handle: &str, space: &str) -> ReportedJob {
 #[test]
 fn the_pool_keeps_a_job_a_machine_queued_as_its_claim_with_its_space_and_number() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let report = report(0, vec![queued_here("h1", "queued-here")]);
     let dropped = (merge_report(&tx, &member("desk"), &report, at(11)).unwrap()).dropped;
     assert!(dropped.is_empty(), "{dropped:?}");
     assert_eq!(space_of(&tx, "h1"), SpaceId::from("queued-here"));
     assert_eq!(pooled(&tx), [("h1".to_owned(), 42.into())]);
-    let entries = pool::entries(&tx).unwrap();
+    let entries = pool::entries(&tx.state());
     let grant = entries[0]
         .grant
         .as_ref()
@@ -217,32 +219,32 @@ fn the_pool_keeps_a_job_a_machine_queued_as_its_claim_with_its_space_and_number(
 #[test]
 fn a_machines_own_copy_takes_over_a_pooled_job_no_machine_claims() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     merge_report(&tx, &member("laptop"), &report(0, vec![job("h1")]), at(11)).unwrap();
     let report = report(0, vec![queued_here("h1", "queued-here")]);
     merge_report(&tx, &member("desk"), &report, at(13)).unwrap();
     assert_eq!(pooled(&tx), [("h1".to_owned(), 42.into())]);
-    let entries = pool::entries(&tx).unwrap();
+    let entries = pool::entries(&tx.state());
     assert_eq!(entries[0].grant.as_ref().unwrap().machine, member("desk"));
 }
 
 #[test]
 fn a_machine_drops_its_copy_of_a_job_another_machine_claimed() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     merge_report(&tx, &member("laptop"), &report(0, vec![job("h1")]), at(11)).unwrap();
     pool::claim(&tx, &space_of(&tx, "h1"), &member("laptop"), at(12)).unwrap();
     let report = report(0, vec![queued_here("h1", "queued-here")]);
     let dropped = (merge_report(&tx, &member("desk"), &report, at(14)).unwrap()).dropped;
     assert_eq!(dropped, [SpaceId::from("queued-here")]);
-    let entries = pool::entries(&tx).unwrap();
+    let entries = pool::entries(&tx.state());
     assert_eq!(entries[0].grant.as_ref().unwrap().machine, member("laptop"));
 }
 
 #[test]
 fn a_job_a_machine_admitted_itself_stays_its_claim() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let mut admitted = job("h1");
     admitted.local = Some(LocalJob {
         space: "started-here".into(),
@@ -250,30 +252,26 @@ fn a_job_a_machine_admitted_itself_stays_its_claim() {
         admitted: true,
     });
     merge_report(&tx, &member("desk"), &report(0, vec![admitted]), at(11)).unwrap();
-    let entries = pool::entries(&tx).unwrap();
+    let entries = pool::entries(&tx.state());
     assert_eq!(entries[0].grant.as_ref().unwrap().machine, member("desk"));
-    let row = records::of_space(&tx, &"started-here".into())
-        .unwrap()
-        .unwrap();
+    let row = records::of_space(&tx.state(), &"started-here".into()).unwrap();
     assert!(row.job.recorded_in.is_some(), "{row:?}");
 }
 
 #[test]
 fn a_grant_a_lost_reply_left_waits_again_once_its_machine_holds_it_no_more() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let queued = report(0, vec![queued_here("h1", "queued-here")]);
     merge_report(&tx, &member("desk"), &queued, at(11)).unwrap();
 
     // The reply never came, and the job's start failed on desk, which
     // heard of a later revision since.
     merge_report(&tx, &member("desk"), &report(2, vec![job("h1")]), at(51)).unwrap();
-    let entries = pool::entries(&tx).unwrap();
+    let entries = pool::entries(&tx.state());
     assert!(entries[0].grant.is_none(), "{entries:?}");
     assert_eq!(pooled(&tx), [("h1".to_owned(), 42.into())]);
-    let row = records::of_space(&tx, &"queued-here".into())
-        .unwrap()
-        .unwrap();
+    let row = records::of_space(&tx.state(), &"queued-here".into()).unwrap();
     assert_eq!(
         row.job.recorded_in, None,
         "a machine that claims it records it anew"
@@ -288,8 +286,8 @@ fn linked_job(handle: &str, spaces: &[&str]) -> ReportedJob {
 }
 
 /// The spaces the run of the pooled job of `space` is for, as its task says.
-fn run_spaces(db: &Connection, space: &SpaceId) -> Vec<SpaceId> {
-    let entries = pool::entries(db).unwrap();
+fn run_spaces(tx: &Write<'_>, space: &SpaceId) -> Vec<SpaceId> {
+    let entries = pool::entries(&tx.state());
     let entry = entries
         .iter()
         .find(|entry| &entry.task.space == space)
@@ -300,7 +298,7 @@ fn run_spaces(db: &Connection, space: &SpaceId) -> Vec<SpaceId> {
 #[test]
 fn a_job_given_back_takes_the_run_links_reports_changed_while_it_was_granted() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let report_of = |after: u64, spaces: &[&str]| report(after, vec![linked_job("h1", spaces)]);
     merge_report(&tx, &member("laptop"), &report_of(1, &["work"]), at(11)).unwrap();
     let space = space_of(&tx, "h1");
@@ -318,30 +316,30 @@ fn a_job_given_back_takes_the_run_links_reports_changed_while_it_was_granted() {
 #[test]
 fn a_revoked_claimers_job_waits_again_with_the_run_links_reports_changed() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let report_of = |after: u64, spaces: &[&str]| report(after, vec![linked_job("h1", spaces)]);
     merge_report(&tx, &member("laptop"), &report_of(1, &["work"]), at(11)).unwrap();
     let space = space_of(&tx, "h1");
     pool::claim(&tx, &space, &member("desk"), at(12)).unwrap();
-    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    let row = records::of_space(&tx.state(), &space).unwrap();
     confirm(&tx, row, &member("desk"), true).unwrap();
     merge_report(&tx, &member("laptop"), &report_of(2, &[]), at(21)).unwrap();
 
     pool::forget(&tx, &member("desk")).unwrap();
-    let entries = pool::entries(&tx).unwrap();
+    let entries = pool::entries(&tx.state());
     assert!(entries[0].grant.is_none(), "{entries:?}");
     assert!(
         run_spaces(&tx, &space).is_empty(),
         "the space unlinked the run"
     );
-    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    let row = records::of_space(&tx.state(), &space).unwrap();
     assert_eq!(row.job.recorded_in, None);
 }
 
 #[test]
 fn a_member_that_left_links_no_run_to_a_pooled_job() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let report_of = |after: u64, spaces: &[&str]| report(after, vec![linked_job("h1", spaces)]);
     merge_report(&tx, &member("laptop"), &report_of(1, &["work"]), at(11)).unwrap();
     merge_report(&tx, &member("desk"), &report_of(1, &["there"]), at(12)).unwrap();
@@ -350,27 +348,21 @@ fn a_member_that_left_links_no_run_to_a_pooled_job() {
     // Laptop leaves; as it joins again, it reports as another member.
     pool::forget(&tx, &member("laptop")).unwrap();
     assert_eq!(run_spaces(&tx, &space), [SpaceId::from("there")]);
-    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    let row = records::of_space(&tx.state(), &space).unwrap();
     assert!(!row.job.links.contains_key(&member("laptop")), "{row:?}");
 }
 
 #[test]
 fn a_report_forgets_a_pooled_job_whose_task_another_release_wrote() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     merge_report(&tx, &member("desk"), &report(0, vec![job("h1")]), at(11)).unwrap();
     let space = space_of(&tx, "h1");
     // The hub's upgrade leaves the task an older release wrote.
-    let task = pool::entries(&tx).unwrap().remove(0).task;
-    let older = crate::kept_messages::of_release(Some("0.1.0"), &task);
-    tx.execute(
-        "UPDATE hub_pool SET task=?1 WHERE space_id=?2",
-        rusqlite::params![older, space],
-    )
-    .unwrap();
+    crate::pool::records::keep_as_release(&tx, &space, "0.1.0");
 
     merge_report(&tx, &member("desk"), &report(0, vec![job("h1")]), at(21)).unwrap();
-    let rows = records::all(&tx).unwrap();
+    let rows = records::all(&tx.state());
     assert_eq!(rows.len(), 1, "the job is pooled once, anew");
     assert_ne!(rows[0].space, space);
 }
@@ -378,7 +370,7 @@ fn a_report_forgets_a_pooled_job_whose_task_another_release_wrote() {
 #[test]
 fn a_late_report_removes_no_job_seen_in_a_revision_its_machine_had_not_heard_of() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     merge_report(&tx, &member("desk"), &report(0, vec![job("h1")]), at(161)).unwrap();
     // Laptop polled before it heard of desk's sighting, and its report
     // arrives long after, even by a clock set back meanwhile.

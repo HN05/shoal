@@ -1,56 +1,92 @@
-//! The hub's store of the CI jobs in its pool: a row per job beside its
-//! pool row, keyed by its repository's origin and the forge's handle, and
-//! the jobs the pool removed lately.
+//! The hub's records of the CI jobs in its pool: a record per job that goes
+//! with its pooled task, keyed by its space and unique by its repository's
+//! origin and the forge's handle, and the jobs the pool removed lately.
 use std::collections::{BTreeMap, HashSet};
 
-use anyhow::Result;
-use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{numbering::Revision, pool::JobKey};
-use shoal_store::{Write, records::Json};
+use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 
 use super::decide;
+use crate::pool::records::PoolKind;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// Which revision of the pool last listed a pooled job, which recorded
-    /// that its claimer holds it, which keeps the row while the forge lists
-    /// it, and the spaces each reporting machine links its run to.
-    PooledJobRecord(PooledJob) in hub_pool_jobs.record;
+    /// A CI job in the pool, which goes with its pooled task.
+    pub(crate) PooledJobKind(StoredJob) kind hub_pool_jobs {
+        const REFERENCES: &'static [Reference<StoredJob>] = &[Reference::kind::<PoolKind>(
+            "space",
+            |stored| Some(Key::new(stored.space_id.as_str())),
+            OnRemove::Cascade,
+        )];
+        const UNIQUE: &'static [Index<StoredJob>] = &[BY_HANDLE];
+        const INDEXES: &'static [Index<StoredJob>] = &[JOBS_OF];
+
+        fn key(stored: &StoredJob) -> Key {
+            Key::new(stored.space_id.as_str())
+        }
+
+        fn space(stored: &StoredJob) -> Option<SpaceId> {
+            Some(stored.space_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
-    samples = vec![
-        PooledJob {
-            seen_in: Revision::new(1),
-            recorded_in: None,
-            links: BTreeMap::new(),
-        },
-        PooledJob {
-            seen_in: Revision::new(1),
-            recorded_in: None,
-            links: BTreeMap::from([(
-                "laptop".to_owned().into(),
-                RunLinks {
-                    polled_after: None,
-                    spaces: Vec::new(),
-                },
-            )]),
-        },
-        PooledJob {
-            seen_in: Revision::new(2),
-            recorded_in: Some(Revision::new(3)),
-            links: BTreeMap::from([(
-                "desk".to_owned().into(),
-                RunLinks {
-                    polled_after: Some(Revision::new(2)),
-                    spaces: vec!["work".into()],
-                },
-            )]),
-        },
-    ];
+    writer = PooledJobWriter;
+    samples = tests::jobs();
 }
 
+shoal_store::stored_record! {
+    /// A job the pool removed, and when.
+    pub(crate) GoneJobKind(GoneJob) kind hub_pool_gone_jobs {
+        const INDEXES: &'static [Index<GoneJob>] = &[GONE_OF];
+
+        fn key(gone: &GoneJob) -> Key {
+            Key::of(&[&gone.origin, &gone.handle])
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = GoneJobWriter;
+    samples = vec![GoneJob {
+        origin: "forge.example/team/repo".to_owned(),
+        handle: "h0".to_owned(),
+        removed_at: UnixTime::from_seconds(1_700_000_000),
+    }];
+}
+
+/// The pooled job of each origin and handle.
+const BY_HANDLE: Index<StoredJob> = Index {
+    name: "by_handle",
+    key: |stored| Some(Key::of(&[&stored.origin, &stored.handle])),
+};
+
+/// The pooled jobs of each repository's origin.
+const JOBS_OF: Index<StoredJob> = Index {
+    name: "by_origin",
+    key: |stored| Some(Key::new(stored.origin.as_str())),
+};
+
+/// The removed jobs of each repository's origin.
+const GONE_OF: Index<GoneJob> = Index {
+    name: "by_origin",
+    key: |gone| Some(Key::new(gone.origin.as_str())),
+};
+
+/// A pooled job's space and key, with what the hub keeps of it.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredJob {
+    space_id: SpaceId,
+    origin: String,
+    handle: String,
+    #[serde(flatten)]
+    job: PooledJob,
+}
+
+/// Which revision of the pool last listed a pooled job, which recorded that
+/// its claimer holds it, which keeps the record while the forge lists it,
+/// and the spaces each reporting machine links its run to.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct PooledJob {
     pub(crate) seen_in: Revision,
@@ -73,19 +109,15 @@ pub(crate) struct RunLinks {
     pub(crate) spaces: Vec<SpaceId>,
 }
 
-shoal_store::stored_record! {
-    /// When the pool removed a job.
-    GoneJobRecord(GoneJob) in hub_pool_gone_jobs.record;
-    schema = crate::SCHEMA;
-    samples = vec![GoneJob { removed_at: UnixTime::from_seconds(1_700_000_000) }];
-}
-
+/// A job the pool removed: its repository's origin, its handle and when.
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct GoneJob {
+pub(crate) struct GoneJob {
+    origin: String,
+    handle: String,
     removed_at: UnixTime,
 }
 
-/// A pooled job's row: its space, its key and its record.
+/// A pooled job: its space, its key and what the hub keeps of it.
 #[derive(Debug, Clone)]
 pub(crate) struct JobRow {
     pub(crate) space: SpaceId,
@@ -93,107 +125,102 @@ pub(crate) struct JobRow {
     pub(crate) job: PooledJob,
 }
 
-/// Record that the pooled space `space` holds the job of `key`, as `job`
-/// says.
-pub(crate) fn add(tx: &Write<'_>, space: &SpaceId, key: &JobKey, job: PooledJob) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_pool_jobs(space_id, origin, handle, record) VALUES (?1,?2,?3,?4)",
-        params![
-            space,
-            key.origin,
-            key.handle,
-            Json::<PooledJobRecord>::new(job)
-        ],
-    )?;
-    Ok(())
+impl StoredJob {
+    fn row(&self) -> JobRow {
+        JobRow {
+            space: self.space_id.clone(),
+            key: JobKey {
+                origin: self.origin.clone(),
+                handle: self.handle.clone(),
+            },
+            job: self.job.clone(),
+        }
+    }
 }
 
-/// Replace the record of the pooled job of `space`, if the pool has it.
-pub(crate) fn set(tx: &Write<'_>, space: &SpaceId, job: PooledJob) -> Result<()> {
-    tx.execute(
-        "UPDATE hub_pool_jobs SET record=?2 WHERE space_id=?1",
-        params![space, Json::<PooledJobRecord>::new(job)],
-    )?;
-    Ok(())
+/// Record that the pooled space `space` holds the job of `key`, as `job`
+/// says.
+pub(crate) fn add(tx: &Write<'_>, space: &SpaceId, key: &JobKey, job: PooledJob) {
+    let stored = StoredJob {
+        space_id: space.clone(),
+        origin: key.origin.clone(),
+        handle: key.handle.clone(),
+        job,
+    };
+    tx.put(&PooledJobWriter::new(), stored);
+}
+
+/// Replace what the hub keeps of the pooled job of `space`, if the pool
+/// has it.
+pub(crate) fn set(tx: &Write<'_>, space: &SpaceId, job: PooledJob) {
+    let Some(mut stored) = tx
+        .state()
+        .get::<PooledJobKind>(&Key::new(space.as_str()))
+        .cloned()
+    else {
+        return;
+    };
+    stored.job = job;
+    tx.put(&PooledJobWriter::new(), stored);
 }
 
 /// The pooled jobs of the repository of `origin`.
-pub(crate) fn of_origin(db: &Connection, origin: &str) -> Result<Vec<JobRow>> {
-    read(db, "WHERE origin=?1", [origin])
+pub(crate) fn of_origin(state: &State, origin: &str) -> Vec<JobRow> {
+    let jobs = state.find::<PooledJobKind>(&JOBS_OF, &Key::new(origin));
+    jobs.map(StoredJob::row).collect()
 }
 
 /// Every pooled job.
-pub(crate) fn all(db: &Connection) -> Result<Vec<JobRow>> {
-    read(db, "", [])
+pub(crate) fn all(state: &State) -> Vec<JobRow> {
+    state.all::<PooledJobKind>().map(StoredJob::row).collect()
 }
 
 /// The pooled job of `space`, none for a pooled start or a space the pool
 /// has not.
-pub(crate) fn of_space(db: &Connection, space: &SpaceId) -> Result<Option<JobRow>> {
-    Ok(read(db, "WHERE space_id=?1", [space])?.pop())
+pub(crate) fn of_space(state: &State, space: &SpaceId) -> Option<JobRow> {
+    state
+        .get::<PooledJobKind>(&Key::new(space.as_str()))
+        .map(StoredJob::row)
 }
 
-fn read<P: rusqlite::Params>(db: &Connection, filter: &str, params: P) -> Result<Vec<JobRow>> {
-    let mut statement = db.prepare(&format!(
-        "SELECT space_id, origin, handle, record FROM hub_pool_jobs {filter}"
-    ))?;
-    let rows = statement.query_map(params, |row| {
-        Ok(JobRow {
-            space: row.get(0)?,
-            key: JobKey {
-                origin: row.get(1)?,
-                handle: row.get(2)?,
-            },
-            job: row.get::<_, Json<PooledJobRecord>>(3)?.into_inner(),
-        })
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// Take the job of `space` out of the pool with its pool row, and remember
-/// it as removed at `now`. Returns its key, none where the pool had no job
-/// there.
-pub(crate) fn remove(tx: &Write<'_>, space: &SpaceId, now: UnixTime) -> Result<Option<JobKey>> {
-    let Some(row) = of_space(tx, space)? else {
-        return Ok(None);
+/// Take the job of `space` out of the pool with its pooled task, and
+/// remember it as removed at `now`. Returns its key, none where the pool
+/// had no job there.
+pub(crate) fn remove(tx: &Write<'_>, space: &SpaceId, now: UnixTime) -> Option<JobKey> {
+    let row = of_space(&tx.state(), space)?;
+    replace(tx, space);
+    let gone = GoneJob {
+        origin: row.key.origin.clone(),
+        handle: row.key.handle.clone(),
+        removed_at: now,
     };
-    tx.execute("DELETE FROM hub_pool WHERE space_id=?1", [space])?;
-    tx.execute(
-        "INSERT INTO hub_pool_gone_jobs(origin, handle, record) VALUES (?1,?2,?3)
-         ON CONFLICT(origin, handle) DO UPDATE SET record=excluded.record",
-        params![
-            row.key.origin,
-            row.key.handle,
-            Json::<GoneJobRecord>::new(GoneJob { removed_at: now })
-        ],
-    )?;
-    Ok(Some(row.key))
+    tx.put(&GoneJobWriter::new(), gone);
+    Some(row.key)
 }
 
-/// Take the job of `space` out of the pool with its pool row, as a
+/// Take the job of `space` out of the pool with its pooled task, as a
 /// machine's own copy of the job replaces it, so the pool keeps it still.
-pub(crate) fn replace(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    tx.execute("DELETE FROM hub_pool WHERE space_id=?1", [space])?;
-    Ok(())
+pub(crate) fn replace(tx: &Write<'_>, space: &SpaceId) {
+    // Gone at once, where the commit would remove it with its task, so the
+    // rest of the transaction reads the pool without it.
+    tx.remove(&PooledJobWriter::new(), &Key::new(space.as_str()));
+    crate::pool::records::remove(tx, space);
 }
 
 /// The handles of the jobs of the repository of `origin` that the pool
 /// removed lately, as of `now`, forgetting those it no longer remembers.
-pub(crate) fn gone(tx: &Write<'_>, origin: &str, now: UnixTime) -> Result<HashSet<String>> {
-    let rows: Vec<(String, Json<GoneJobRecord>)> = tx
-        .prepare("SELECT handle, record FROM hub_pool_gone_jobs WHERE origin=?1")?
-        .query_map([origin], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
+pub(crate) fn gone(tx: &Write<'_>, origin: &str, now: UnixTime) -> HashSet<String> {
+    let state = tx.state();
     let mut gone = HashSet::new();
-    for (handle, record) in rows {
-        if decide::remembered(record.into_inner().removed_at, now) {
-            gone.insert(handle);
+    for job in state.find::<GoneJobKind>(&GONE_OF, &Key::new(origin)) {
+        if decide::remembered(job.removed_at, now) {
+            gone.insert(job.handle.clone());
         } else {
-            tx.execute(
-                "DELETE FROM hub_pool_gone_jobs WHERE origin=?1 AND handle=?2",
-                params![origin, handle],
-            )?;
+            tx.remove(&GoneJobWriter::new(), &Key::of(&[&job.origin, &job.handle]));
         }
     }
-    Ok(gone)
+    gone
 }
+
+#[cfg(test)]
+mod tests;

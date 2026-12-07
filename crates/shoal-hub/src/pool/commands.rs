@@ -1,5 +1,5 @@
 //! The hub's answers to commands on a pooled space, which no machine
-//! records yet: it answers them from the pool's row, as the machine of a
+//! records yet: it answers them from the pool's record, as the machine of a
 //! space would, for a caller whose scope reaches the space.
 use anyhow::{Result, ensure};
 use shoal_ids::space_ids::SpaceId;
@@ -18,7 +18,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     status::ReportedStatus,
 };
-use shoal_store::{Read, Write};
+use shoal_store::{State, Write};
 
 use super::records::{self, Found};
 use crate::{
@@ -158,7 +158,7 @@ pub(super) fn answer(
     space: &shoal_ids::space_ids::SpaceId,
     command: Command,
 ) -> Result<Body> {
-    let entry = match records::entry_of(tx, space)? {
+    let entry = match records::entry_of(&tx.state(), space) {
         Some(entry) => entry,
         None => return waiting(Ok(Found::Absent)).map(|_| Body::Ok),
     };
@@ -174,7 +174,7 @@ pub(super) fn answer(
             pooled: true,
         })),
         Command::CheckRemoval => {
-            ensure_nothing_below(&tx.read(), space, Checked::Everywhere)?;
+            ensure_nothing_below(&tx.state(), space, Checked::Everywhere)?;
             Body::PooledSpace(Box::new(PoolAnswer {
                 space: listed(&entry.task),
                 previous_name: None,
@@ -201,7 +201,7 @@ pub(super) fn answer(
         }
         // The hub grants the start to a machine outside this transaction.
         Command::StartNow { .. } => {
-            anyhow::bail!("a start of space {space} now is no change of its pool's row")
+            anyhow::bail!("a start of space {space} now is no change of its pool's record")
         }
         Command::Remove { answer, alone } => {
             // A removal of the space above took the spaces below first, and
@@ -212,7 +212,7 @@ pub(super) fn answer(
             } else {
                 Checked::Pool
             };
-            ensure_nothing_below(&tx.read(), space, checked)?;
+            ensure_nothing_below(&tx.state(), space, checked)?;
             match entry.task.job() {
                 Some(_) => take_job(tx, &entry)?,
                 None => drop(waiting(records::take(tx, space))?),
@@ -249,7 +249,8 @@ fn take_job(tx: &Write<'_>, entry: &PoolEntry) -> Result<()> {
         return waiting(Ok(Found::Granted(grant.machine.clone()))).map(drop);
     }
     let now = crate::time::UnixTime::now();
-    super::jobs::records::remove(tx, &entry.task.space, now).map(drop)
+    super::jobs::records::remove(tx, &entry.task.space, now);
+    Ok(())
 }
 
 /// The task a change left waiting; refused while a machine records the
@@ -283,19 +284,15 @@ pub(super) enum Checked {
 /// are below it, as this transaction reads them where `checked` says:
 /// that removal confirms none of them, so it would leave them without the
 /// space above, or take their work unasked.
-pub(super) fn ensure_nothing_below(
-    tx: &Read<'_>,
-    space: &SpaceId,
-    checked: Checked,
-) -> Result<()> {
+pub(super) fn ensure_nothing_below(state: &State, space: &SpaceId, checked: Checked) -> Result<()> {
     let listed = match checked {
-        Checked::Everywhere => crate::directory::listed_spaces(tx.state()),
+        Checked::Everywhere => crate::directory::listed_spaces(state),
         Checked::Pool => Vec::new(),
     };
     let below_machines = (listed.iter())
         .filter(|listed| listed.space.parent.as_ref() == Some(space))
         .map(|listed| format!("{} {}", listed.space.number, listed.space.name));
-    let pooled = records::entries(tx)?;
+    let pooled = records::entries(state);
     let below_pool = (pooled.iter())
         .filter(|entry| entry.task.parent.as_ref() == Some(space))
         .map(|entry| format!("{} {}", entry.task.number, entry.task.name));
@@ -303,7 +300,7 @@ pub(super) fn ensure_nothing_below(
     if below.is_empty() {
         return Ok(());
     }
-    let number = records::entry_of(tx, space)?
+    let number = records::entry_of(state, space)
         .map_or_else(String::new, |entry| entry.task.number.to_string());
     let message = format!(
         "space {number} has spaces below it ({}); remove those first",

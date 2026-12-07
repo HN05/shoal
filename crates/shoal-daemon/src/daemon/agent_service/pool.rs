@@ -3,7 +3,6 @@
 //! claims that hold a slot for those its admission bid for.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_agents::{
     daemon::{Pool, PoolRecords},
     queue::pooled::{PoolClaim, PooledOffer},
@@ -53,16 +52,16 @@ impl Pool for Manager {
 }
 
 impl PoolRecords for AgentRecords {
-    fn pool_claims(&self, db: &Connection) -> Result<Vec<PoolClaim>> {
+    fn pool_claims(&self, state: &shoal_store::State) -> Vec<PoolClaim> {
         // A queued CI job counts toward job room through its own entry. Its
         // claim counts here only while the machine queues it.
-        Ok((shoal_hub::pool_claims(db)?.into_iter())
+        (shoal_hub::pool_claims(state).into_iter())
             .filter(|claimed| claimed.step != ClaimStep::Queued)
             .map(|claimed| PoolClaim {
                 space: claimed.space,
                 repository: claimed.repository,
                 recorded: claimed.step == ClaimStep::Recorded,
             })
-            .collect())
+            .collect()
     }
 }

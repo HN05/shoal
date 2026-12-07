@@ -2,7 +2,6 @@
 //! claims this machine's admission holds for those it bids for.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 
 use super::Recorded;
 use crate::{
@@ -32,7 +31,7 @@ impl Pool for Recorded {
 }
 
 impl PoolRecords for Recorded {
-    fn pool_claims(&self, _: &Connection) -> Result<Vec<PoolClaim>> {
-        Ok(self.pool_claims.lock().unwrap().clone())
+    fn pool_claims(&self, _: &shoal_store::State) -> Vec<PoolClaim> {
+        self.pool_claims.lock().unwrap().clone()
     }
 }

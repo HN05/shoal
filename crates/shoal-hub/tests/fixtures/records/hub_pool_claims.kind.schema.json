@@ -1,0 +1,55 @@
+{
+  "$defs": {
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "Step": {
+      "oneOf": [
+        {
+          "const": "bidding",
+          "type": "string"
+        },
+        {
+          "const": "claimed",
+          "type": "string"
+        },
+        {
+          "const": "recorded",
+          "type": "string"
+        },
+        {
+          "const": "queued",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "repository_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "step": {
+      "$ref": "#/$defs/Step"
+    }
+  },
+  "required": [
+    "space_id",
+    "step"
+  ],
+  "title": "Claimed",
+  "type": "object"
+}

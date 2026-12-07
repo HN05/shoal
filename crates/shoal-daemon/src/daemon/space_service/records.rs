@@ -344,6 +344,6 @@ impl NumberRecords for SpaceRecords {
 
 impl PoolRecords for SpaceRecords {
     fn claimed_space_unsettled(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool> {
-        shoal_hub::claimed_space_unsettled(db, id)
+        Ok(shoal_hub::claimed_space_unsettled(db.state(), id))
     }
 }

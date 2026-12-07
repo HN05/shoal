@@ -69,7 +69,7 @@ struct StartingEntry {
 }
 
 /// Read the spaces, executions and queue entries that slots are counted from.
-fn persisted_slots(db: &rusqlite::Connection, records: &dyn Records) -> Result<PersistedSlots> {
+fn persisted_slots(db: &shoal_store::Read<'_>, records: &dyn Records) -> Result<PersistedSlots> {
     let open = (shoal_store::spaces::all_facts(db)?.into_iter())
         .filter(|space| !space.done)
         .map(|space| (space.id, space.repository))
@@ -114,7 +114,7 @@ fn persisted_slots(db: &rusqlite::Connection, records: &dyn Records) -> Result<P
         unknown,
         starting,
         stopped,
-        pool_claims: records.pool().pool_claims(db)?,
+        pool_claims: records.pool().pool_claims(db.state()),
         waiting_at_once: waiting_at_once(db)?,
     })
 }

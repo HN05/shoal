@@ -1,5 +1,5 @@
 //! The hub's pool of starts that wait unplaced until a machine claims one,
-//! as `docs/design/hub.md#the-pool` describes. The pool's row is such a
+//! as `docs/design/hub.md#the-pool` describes. The pool's record is such a
 //! start's only record until its claimer records the space. Each machine
 //! calls these operations, which go through the hub; the hub's own machine
 //! answers them itself.
@@ -40,19 +40,21 @@ mod records;
 mod starting;
 mod worker;
 
-pub(crate) use records::{forget, granted_spaces};
+pub(crate) use claims::PoolClaimKind;
+pub(crate) use jobs::records::{GoneJobKind, PooledJobKind};
+pub(crate) use records::{PoolKind, ReceiptKind, forget, granted_spaces, numbers};
 
 /// Whether this machine's claim of the pooled start of `space` may remove
 /// the space: one a crash cut off before its launch was queued, which a
 /// recording run again replaces.
-pub fn claimed_space_unsettled(db: &rusqlite::Connection, space: &SpaceId) -> Result<bool> {
-    Ok(claims::step_of(db, space)? == Some(claims::Step::Claimed))
+pub fn claimed_space_unsettled(state: &shoal_store::State, space: &SpaceId) -> bool {
+    claims::step_of(state, space) == Some(claims::Step::Claimed)
 }
 
 /// Every claim of a pooled start this machine holds, from its bid until
 /// the hub settles its grant.
-pub fn pool_claims(db: &rusqlite::Connection) -> Result<Vec<claims::Claimed>> {
-    claims::all(db)
+pub fn pool_claims(state: &shoal_store::State) -> Vec<claims::Claimed> {
+    claims::all(state)
 }
 
 impl Hub {
@@ -169,7 +171,10 @@ impl Hub {
     ) -> Result<()> {
         let space = space.clone();
         (self.store)
-            .write(move |tx| claims::bid(tx, &space, repository.as_ref()))
+            .write(move |tx| {
+                claims::bid(tx, &space, repository.as_ref());
+                Ok(())
+            })
             .await?;
         self.offered.wake.notify_one();
         Ok(())
@@ -249,11 +254,7 @@ impl Hub {
     /// takes them, since that grant would start them here again. A claim it
     /// recorded is this machine's like any other space.
     pub(crate) async fn recording_here(&self) -> HashSet<SpaceId> {
-        let recording = self.store.read(|db| claims::recording(db)).await;
-        recording.unwrap_or_else(|error| {
-            crate::log!("hub: could not read this machine's pooled claims: {error:#}");
-            HashSet::new()
-        })
+        claims::recording(&self.store.state())
     }
 
     /// As the hub: keep `task`, which `sender` sends, in the pool, under
@@ -327,28 +328,29 @@ impl Hub {
     pub(crate) async fn record_sent(&self, machine: &MemberId, space: &SpaceId) -> Result<()> {
         let (machine, space) = (machine.clone(), space.clone());
         (self.store)
-            .write(move |tx| records::forget_receipt(tx, &space, &machine))
+            .write(move |tx| {
+                records::forget_receipt(tx, &space, &machine);
+                Ok(())
+            })
             .await
     }
 
     /// As the hub: the tasks granted to `machine` that it has yet to
     /// record.
     pub(crate) async fn granted_to(&self, machine: &MemberId) -> Result<Vec<PoolEntry>> {
-        let machine = machine.clone();
-        self.store
-            .read(move |db| jobs::unsettled(db, records::granted(db, &machine)?))
-            .await
+        let state = self.store.state();
+        Ok(jobs::unsettled(&state, records::granted(&state, machine)))
     }
 
     /// As the hub: every pooled task.
     pub(crate) async fn local_pool_entries(&self) -> Result<Vec<PoolEntry>> {
-        self.store.read(|db| records::entries(db)).await
+        Ok(records::entries(&self.store.state()))
     }
 
     /// As the hub: the pooled tasks whose space no machine has reported
     /// yet.
     async fn unrecorded_pool_entries(&self) -> Result<Vec<PoolEntry>> {
-        self.store.read(|db| records::unrecorded(db)).await
+        Ok(records::unrecorded(&self.store.state()))
     }
 
     /// As the hub: its answer to `operation`, which the member `from` sent

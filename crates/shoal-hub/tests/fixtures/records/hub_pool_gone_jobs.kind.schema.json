@@ -7,11 +7,19 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "handle": {
+      "type": "string"
+    },
+    "origin": {
+      "type": "string"
+    },
     "removed_at": {
       "$ref": "#/$defs/UnixTime"
     }
   },
   "required": [
+    "origin",
+    "handle",
     "removed_at"
   ],
   "title": "GoneJob",

@@ -1,6 +1,5 @@
 //! The hub's directory of every joined machine's spaces.
 use anyhow::Result;
-use shoal_store::State;
 use shoal_daemon_base::notifications::About;
 use shoal_ids::{
     member_ids::MemberId,
@@ -14,6 +13,7 @@ use shoal_protocol::hub::{
     numbering::{Numbering, Revision},
 };
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::State;
 
 use crate::follow_ups::FollowUps;
 use crate::packages::handovers::claims;
@@ -339,7 +339,7 @@ fn release_abandoned_claims(
 ) -> Result<()> {
     let present = (held.present.iter()).chain(&held.kept.records);
     let present = present.cloned().collect();
-    let granted = crate::pool::granted_spaces(tx, member)?;
+    let granted = crate::pool::granted_spaces(&tx.state(), member);
     let kept = space_claims::Kept {
         heard,
         present: &present,

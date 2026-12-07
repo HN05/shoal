@@ -73,7 +73,7 @@ impl Hub {
         (self.store)
             .write(move |tx| {
                 // A CI job goes by claims instead.
-                let entry = records::entry_of(tx, &space)?;
+                let entry = records::entry_of(&tx.state(), &space);
                 let Some(entry) = entry.filter(|entry| entry.task.job().is_none()) else {
                     return Ok(Some(BidOutcome::Lost));
                 };
@@ -165,10 +165,7 @@ impl Hub {
 
     /// The pool's entry of `space`, none once it left the pool.
     pub(super) async fn pool_entry(&self, space: &SpaceId) -> Result<Option<PoolEntry>> {
-        let space = space.clone();
-        self.store
-            .read(move |db| records::entry_of(db, &space))
-            .await
+        Ok(records::entry_of(&self.store.state(), space))
     }
 
     /// Grant `machine` the pooled start of `space`, returning its task;

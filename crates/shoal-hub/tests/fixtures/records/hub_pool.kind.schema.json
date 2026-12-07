@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "Granted": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "machine": {
+          "$ref": "#/$defs/MemberId"
+        }
+      },
+      "required": [
+        "machine",
+        "at"
+      ],
+      "type": "object"
+    },
+    "Kept": {
+      "additionalProperties": false,
+      "properties": {
+        "message": true,
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "grant": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Granted"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "number": {
+      "$ref": "#/$defs/SpaceNumber"
+    },
+    "pooled_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "task": {
+      "$ref": "#/$defs/Kept"
+    }
+  },
+  "required": [
+    "space_id",
+    "number",
+    "task",
+    "pooled_at"
+  ],
+  "title": "Pooled",
+  "type": "object"
+}

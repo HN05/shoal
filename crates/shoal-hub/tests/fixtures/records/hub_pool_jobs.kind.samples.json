@@ -1,0 +1,32 @@
+[
+  {
+    "handle": "h0",
+    "links": {
+      "laptop": {}
+    },
+    "origin": "forge.example/team/repo",
+    "seen_in": 1,
+    "space_id": "space-0"
+  },
+  {
+    "handle": "h1",
+    "links": {
+      "desk": {
+        "polled_after": 2,
+        "spaces": [
+          "work"
+        ]
+      }
+    },
+    "origin": "forge.example/team/repo",
+    "recorded_in": 3,
+    "seen_in": 2,
+    "space_id": "space-1"
+  },
+  {
+    "handle": "h2",
+    "origin": "forge.example/team/repo",
+    "seen_in": 1,
+    "space_id": "space-2"
+  }
+]

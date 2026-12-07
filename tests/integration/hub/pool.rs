@@ -203,12 +203,12 @@ fn start_source(machines: &Machines, id: &str) -> Value {
 }
 
 /// The pooled tasks the hub's store keeps.
-fn pooled(machines: &Machines) -> i64 {
+fn pooled(machines: &Machines) -> usize {
     let database = machines.hub.root.path().join("state/state.db");
-    shoal_store::test_support::open_database(&database)
+    let database = shoal_store::test_support::open_database(&database).unwrap();
+    shoal_store::test_support::kept_keys(&database, "hub_pool")
         .unwrap()
-        .query_row("SELECT COUNT(*) FROM hub_pool", [], |row| row.get(0))
-        .unwrap()
+        .len()
 }
 
 #[test]

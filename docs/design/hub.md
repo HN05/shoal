@@ -1305,16 +1305,16 @@ stay with the machine of the work they wait for.
 
 #### One record
 
-A pooled start has one record, the pool's row, until a machine claims it.
+A pooled start has one record, in the pool, until a machine claims it.
 Two copies of one space, one on the caller's machine and one on its
 claimer, must otherwise be kept in step, and each way they disagree loses a
 rename, an assignee or the start itself.
 
 The caller's machine names the space, numbers it from its spares and sends
-the start to the hub, keeping nothing. The row holds the space's number,
+the start to the hub, keeping nothing. The record holds the space's number,
 name, parent, issue and priority, the start as another machine would run
 it, and what the caller's machine vouches for its caller. The hub keeps the
-space's number from its sequence while the row lasts. The launch keeps the
+space's number from its sequence while the record lasts. The launch keeps the
 mode and agent the caller left open, which the claimer resolves under its
 own config.
 
@@ -1327,19 +1327,19 @@ space, since the hub may have kept it: there is no copy to fall back on.
 The hub's directory lists the pooled spaces beside the machines' spaces, so
 lists, pickers and the check for another space working an issue see them.
 `shoal queue` lists them after the machines' queues. Once its claimer reports
-a pooled space, the space is the claimer's, though the hub holds its row
+a pooled space, the space is the claimer's, though the hub holds its record
 until the claimer confirms the grant: the directory lists it as the
 claimer's alone, and the hub routes its commands and events there.
 
 A command on a pooled space goes to the hub, as one on another machine's
 space goes through it. The hub answers `status`, `rename`, `priority`, `rm`
-and `queue cancel` from the row, once the scope the caller's machine vouches
+and `queue cancel` from the record, once the scope the caller's machine vouches
 for reaches the space through the space above it. It refuses other commands
 until a machine records the space. While the hub cannot be reached, they
 fail, as for an offline machine's spaces.
 
 A pooled space counts as working its issue, both in the check for another
-space working it and for `unowned_issue` triggers. The row records the
+space working it and for `unowned_issue` triggers. The record keeps the
 issue's link only: the claimer adds the assignees the start asks for and
 owns them, as any start does, so the hub makes no forge writes.
 
@@ -1379,7 +1379,7 @@ or the machine `balanced` ranks first among all connected ones, since no
 later bid could beat it. Speed decides among machines that can start now,
 since a bid carries live capacity and no machine holds its claim back.
 
-A grant writes the row's grant as before, and every other bid of the window
+A grant writes the record's grant as before, and every other bid of the window
 loses. A bid for a start the hub already granted the bidder wins again, so a
 bidder that lost the answer, or restarted with its claim at the bid, asks
 again to learn how its bid stands. A losing bid drops its claim and frees the
@@ -1403,10 +1403,10 @@ it as it next reads its grants, and the command says so.
 
 #### Recording a grant
 
-The row stays until the claimer confirms. The claimer records the claim's
-step, then runs the start from the row's current contents under the space's
+The record stays until the claimer confirms. The claimer records the claim's
+step, then runs the start from the record's current contents under the space's
 ID and number, which records the space and queues its launch, then confirms,
-and the hub drops the row. So a rename or a new priority on the row reaches
+and the hub drops the record. So a rename or a new priority on the record reaches
 the claimer. The launch starts as soon as its preparation lets it, in the
 slot the claim held, whatever the limits say then.
 
@@ -1433,7 +1433,7 @@ The pool keeps a receipt of each send until its sender says it sends the
 start no more. A resend after a lost answer then adds nothing, even once a
 cancel or a claim took the start out.
 
-`crates/shoal-hub/specs/pool.qnt` models the pool's row, its grants and the
+`crates/shoal-hub/specs/pool.qnt` models the pool's record, its grants and the
 caller's receipt, each claimer's bid and steps, the heavy slot its claim
 shares with the machine's own work, crashes and lost answers among them,
 and the claim and number the hub keeps for the space against reports the

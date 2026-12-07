@@ -46,13 +46,13 @@ fn a_former_caller_has_nothing_of_the_start_to_run_again() {
     let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(10)).unwrap();
     let claimed = claim(&tx, &task().space, &member("server"), at(20)).unwrap();
-    claims::claim(&tx, &claimed.unwrap().space).unwrap();
+    claims::claim(&tx, &claimed.unwrap().space);
     confirm(&tx, &task().space, &member("server"), true).unwrap();
     assert!(
-        entries(&tx).unwrap().is_empty(),
+        entries(&tx.state()).is_empty(),
         "the claimer records it now"
     );
-    assert!(granted(&tx, &member("laptop")).unwrap().is_empty());
+    assert!(granted(&tx.state(), &member("laptop")).is_empty());
 }
 
 /// A claimer crashed between the hub's grant and recording the space. On
@@ -66,7 +66,7 @@ fn a_grant_a_crash_left_unrecorded_is_recorded_on_restart() {
     put(&tx, &member("laptop"), &task(), at(10)).unwrap();
     claim(&tx, &task().space, &member("server"), at(20)).unwrap();
     // The crash: nothing recorded on the server.
-    let grants = granted(&tx, &member("server")).unwrap();
+    let grants = granted(&tx.state(), &member("server"));
     assert_eq!(
         grants.len(),
         1,
@@ -83,7 +83,7 @@ fn a_grant_a_crash_left_unrecorded_is_recorded_on_restart() {
         Record::Recorded
     );
     confirm(&tx, &task().space, &member("server"), true).unwrap();
-    assert!(entries(&tx).unwrap().is_empty());
+    assert!(entries(&tx.state()).is_empty());
 }
 
 /// A rename while the start waits changes its only record, so the machine
@@ -108,15 +108,15 @@ fn a_rename_while_the_start_waits_reaches_its_claimer() {
 fn a_space_is_unsettled_while_its_claim_may_remove_it() {
     let mut db = database();
     let tx = crate::test_support::write(&mut db).unwrap();
-    claims::claim(&tx, &task().space).unwrap();
+    claims::claim(&tx, &task().space);
     let steps = [
         (claims::Step::Claimed, true),
         (claims::Step::Recorded, false),
     ];
     for (step, unsettled) in steps {
-        claims::set(&tx, &task().space, step).unwrap();
+        claims::set(&tx, &task().space, step);
         assert_eq!(
-            super::claimed_space_unsettled(&tx, &task().space).unwrap(),
+            super::claimed_space_unsettled(&tx.state(), &task().space),
             unsettled,
             "{step:?}"
         );
@@ -132,15 +132,11 @@ fn a_space_its_claimer_reported_is_the_claimer_s_before_it_confirms() {
     let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(10)).unwrap();
     claim(&tx, &task().space, &member("server"), at(20)).unwrap();
-    assert_eq!(
-        unrecorded(&tx.read()).unwrap().len(),
-        1,
-        "unreported, it is pooled"
-    );
+    assert_eq!(unrecorded(&tx.state()).len(), 1, "unreported, it is pooled");
     let reported = serde_json::json!({"name": "pooled", "status": "queued", "reported_at": 30});
     crate::test_support::record_listed_space(&tx, "server", ("pooled", 7), &reported).unwrap();
-    assert!(unrecorded(&tx.read()).unwrap().is_empty());
-    assert_eq!(entries(&tx).unwrap().len(), 1, "the hub holds the row");
+    assert!(unrecorded(&tx.state()).is_empty());
+    assert_eq!(entries(&tx.state()).len(), 1, "the hub holds the row");
 }
 
 /// A connected `always_on` machine named `id` with room for heavy work in
