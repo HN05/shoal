@@ -1,6 +1,7 @@
 //! Claude Code's session files: the transcript `<id>.jsonl`, and beside it
 //! the directory `<id>` with each subagent's transcript and description
 //! under `subagents`.
+mod persisted;
 mod subagents;
 
 use std::{
@@ -142,7 +143,7 @@ impl ClaudeCode {
     fn user_block(&mut self, file: &Path, record: &Json, block: &Json) -> Vec<EventKind> {
         match block.string("type").as_deref() {
             Some("tool_result") => {
-                let mut events = tool_result(block);
+                let mut events = tool_result(file, block);
                 events.extend(self.subagents.started(file, record, block));
                 events
             }
@@ -210,14 +211,20 @@ fn user_message(blocks: &[Json]) -> Vec<EventKind> {
 }
 
 /// A tool's result, then the blocks of its output it does not recognise.
-fn tool_result(block: &Json) -> Vec<EventKind> {
-    Body::output(block.get("content").as_ref(), |output| {
-        EventKind::ToolResult {
-            id: block.string("tool_use_id").unwrap_or_default(),
-            output,
-            is_error: block.flag("is_error"),
-        }
-    })
+fn tool_result(file: &Path, block: &Json) -> Vec<EventKind> {
+    let event = |output| EventKind::ToolResult {
+        id: block.string("tool_use_id").unwrap_or_default(),
+        output,
+        is_error: block.flag("is_error"),
+    };
+    let content = block.get("content");
+    match content
+        .as_ref()
+        .and_then(|content| persisted::output(file, content))
+    {
+        Some(output) => vec![event(output)],
+        None => Body::output(content.as_ref(), event),
+    }
 }
 
 fn assistant_block(block: &Json) -> EventKind {

@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use crate::{Body, ClaudeCode, Codex, EventKind, INLINE, Session, output_text};
+use crate::{
+    Body, ClaudeCode, Codex, EventKind, INLINE, Session, output_text, test_support::read_whole,
+};
 
 /// The bodies of the calls and results `line` of `file` makes.
 fn bodies(session: &mut Session, file: &str, line: &str) -> Vec<Body> {
@@ -105,5 +107,35 @@ fn a_large_input_comes_as_a_preview_of_its_json() {
         [Body::Inline {
             value: serde_json::json!({"cmd": "ls"})
         }]
+    );
+}
+
+#[test]
+fn an_output_claude_code_kept_apart_is_a_body_by_file() {
+    let told = "<persisted-output>\nOutput too large (449.8KB). Full output saved to: \
+                /home/u/.claude/projects/p/s1/tool-results/b7.txt\n\nPreview (first 2KB):\n\
+                first line\nsecond line\n...\n</persisted-output>";
+    let line = claude_result(&serde_json::to_string(told).unwrap());
+
+    let events = read_whole(
+        ClaudeCode::default(),
+        &[
+            ("p/s1.jsonl", format!("{line}\n").as_bytes()),
+            (
+                "p/s1/subagents/agent-a.jsonl",
+                format!("{line}\n").as_bytes(),
+            ),
+            ("p/s2.jsonl", format!("{line}\n").as_bytes()),
+        ],
+    );
+
+    assert_eq!(
+        events,
+        [
+            "p/s1.jsonl: result t: in p/s1/tool-results/b7.txt: first line\nsecond line",
+            "p/s1/subagents/agent-a.jsonl: result t: in p/s1/tool-results/b7.txt: first line\nsecond line",
+            &format!("p/s2.jsonl: result t: {told}"),
+        ],
+        "another session's file is no body of this one"
     );
 }
