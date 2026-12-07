@@ -3,7 +3,10 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::{numbering::Revision, pool::JobReport, reruns::CutOffJob};
+use shoal_protocol::hub::{
+    pool::{HeardRevision, JobReport},
+    reruns::CutOffJob,
+};
 
 use super::Recorded;
 use crate::daemon::Hub;
@@ -15,13 +18,17 @@ impl Hub for Recorded {
         Box::pin(async move { Ok(kept) })
     }
 
-    fn report_jobs(&self, report: JobReport) -> BoxFuture<'_, Result<Option<Vec<SpaceId>>>> {
+    fn report_jobs(
+        &self,
+        report: JobReport,
+        _heard: Option<HeardRevision>,
+    ) -> BoxFuture<'_, Result<Option<Vec<SpaceId>>>> {
         self.reports.lock().unwrap().push(report);
         let pooled = self.pooled.lock().unwrap().clone();
         Box::pin(async move { pooled.map_err(anyhow::Error::msg) })
     }
 
-    fn pool_revision_heard(&self) -> Option<Revision> {
+    fn pool_revision_heard(&self) -> Option<HeardRevision> {
         None
     }
 }

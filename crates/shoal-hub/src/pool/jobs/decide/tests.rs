@@ -1,7 +1,7 @@
 use serde_json::json;
 use shoal_protocol::hub::{
     directory::RepositoryOrigin,
-    pool::{JobReport, LocalJob, ReportedJob},
+    pool::{HeardRevision, JobReport, LocalJob, ReportedJob},
 };
 
 use super::*;
@@ -337,6 +337,40 @@ fn an_admitted_copy_replaces_a_row_no_machine_claims_and_is_never_dropped() {
     claimed.claimer = Some("laptop".to_owned().into());
     let runs = merge(&admitted, &[claimed], &HashSet::new());
     assert!(runs.dropped.is_empty(), "{runs:?}");
+}
+
+#[test]
+fn a_machine_keeps_the_latest_revision_it_heard_as_one_member() {
+    let laptop: MemberId = "laptop".to_owned().into();
+    let first = heard_as(None, &desk(), rev(5));
+    let later = heard_as(Some(first.clone()), &desk(), rev(9));
+    assert_eq!(later.revision, rev(9));
+    let late_reply = heard_as(Some(later.clone()), &desk(), rev(7));
+    assert_eq!(late_reply.revision, rev(9));
+    // Joined to another hub as another member, the machine counts that
+    // hub's revisions alone.
+    let other_hub = heard_as(Some(later), &laptop, rev(2));
+    assert_eq!(
+        other_hub,
+        HeardRevision {
+            machine: laptop,
+            revision: rev(2)
+        }
+    );
+}
+
+#[test]
+fn a_report_polls_after_no_revision_its_machine_heard_as_another_member() {
+    let laptop: MemberId = "laptop".to_owned().into();
+    let heard = HeardRevision {
+        machine: desk(),
+        revision: rev(1000),
+    };
+    assert_eq!(
+        revision_heard_as(Some(heard.clone()), &desk()),
+        Some(rev(1000))
+    );
+    assert_eq!(revision_heard_as(Some(heard), &laptop), None);
 }
 
 #[test]

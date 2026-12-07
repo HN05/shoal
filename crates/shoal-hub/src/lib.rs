@@ -181,7 +181,7 @@ pub struct Hub {
     pool_turn: tokio::sync::Mutex<()>,
     /// The pool's latest revision this machine heard in a reply to its job
     /// reports.
-    pool_revision_heard: std::sync::Mutex<Option<shoal_protocol::hub::numbering::Revision>>,
+    pool_revision_heard: std::sync::Mutex<Option<shoal_protocol::hub::pool::HeardRevision>>,
 }
 
 impl Hub {

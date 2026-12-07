@@ -196,6 +196,15 @@ pub struct JobReport {
     pub claimed: Vec<SpaceId>,
 }
 
+/// The pool's latest revision a machine heard in a reply to its job
+/// reports, as the member it was of the hub that sent it: another hub's
+/// revisions are of another sequence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeardRevision {
+    pub machine: MemberId,
+    pub revision: Revision,
+}
+
 /// What the hub's pool made of a machine's [`JobReport`].
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct MergedJobs {

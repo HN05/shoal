@@ -12,8 +12,7 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     hub::{
         directory::RepositoryOrigin,
-        numbering::Revision,
-        pool::{JobReport, LocalJob, ReportedJob},
+        pool::{HeardRevision, JobReport, LocalJob, ReportedJob},
     },
     model::{QueuedJob, Repository},
 };
@@ -35,7 +34,7 @@ pub(super) struct Poll<'a> {
     pub(super) forge: &'a ForgeRepo,
     /// The pool's latest revision this machine heard before it began to
     /// read the forge's list.
-    pub(super) polled_after: Option<Revision>,
+    pub(super) heard: Option<HeardRevision>,
     /// The labels it asked for.
     pub(super) labels: &'a [String],
     /// The handles the forge listed.
@@ -110,7 +109,8 @@ impl Runner {
         let repository = poll.repository;
         let reported = async {
             let report = self.job_report(daemon, &poll, fresh).await?;
-            tokio::time::timeout(HUB_WAIT, daemon.hub().report_jobs(report))
+            let heard = poll.heard.clone();
+            tokio::time::timeout(HUB_WAIT, daemon.hub().report_jobs(report, heard))
                 .await
                 .map_err(|_| anyhow::anyhow!("the hub did not answer within {HUB_WAIT:?}"))?
         };
@@ -179,7 +179,7 @@ impl Runner {
         };
         Ok(JobReport {
             repository,
-            polled_after: poll.polled_after,
+            polled_after: None,
             labels: labels_as_matched(poll.forge, poll.labels),
             listed: poll.listed.iter().cloned().collect(),
             jobs,

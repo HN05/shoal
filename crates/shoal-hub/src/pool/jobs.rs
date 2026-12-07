@@ -15,7 +15,10 @@ use shoal_protocol::{
     hub::{
         link::{Call, Reply},
         numbering::Revision,
-        pool::{JobKey, JobReport, MergedJobs, PoolEntry, PooledTask, PooledWork, ReportedJob},
+        pool::{
+            HeardRevision, JobKey, JobReport, MergedJobs, PoolEntry, PooledTask, PooledWork,
+            ReportedJob,
+        },
     },
     space_names::SpaceName,
 };
@@ -29,7 +32,8 @@ pub(crate) mod records;
 use records::{PooledJob, RunLinks};
 
 impl Hub {
-    /// Report `report`, one poll of a repository's waiting jobs, to the
+    /// Report `report`, one poll of a repository's waiting jobs, which
+    /// began once this machine had `heard` of the pool's revision, to the
     /// hub's pool. Returns the spaces of the jobs this machine queued
     /// itself that it drops, as another machine claims each; none on a
     /// machine in no hub. Every other job it queued stays its claim until
@@ -39,21 +43,24 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         mut report: JobReport,
+        heard: Option<HeardRevision>,
     ) -> Result<Option<Vec<SpaceId>>> {
+        let Some(machine) = self.this_machine(daemon).await? else {
+            return Ok(None);
+        };
         // Held until the claims are kept, so no grant this machine records
         // meanwhile is missing from the report.
         let _turn = self.pool_turn.lock().await;
         report.claimed = (self.store.read(super::claims::all).await?.into_iter())
             .map(|claimed| claimed.space)
             .collect();
+        report.polled_after = decide::revision_heard_as(heard, &machine.id);
         let own: Vec<SpaceId> = (report.jobs.iter())
             .filter_map(|reported| reported.local.as_ref())
             .map(|local| local.space.clone())
             .collect();
-        let Some(merged) = self.send_job_report(daemon, report).await? else {
-            return Ok(None);
-        };
-        self.hear_pool_revision(merged.merged_in);
+        let merged = self.send_job_report(daemon, report).await?;
+        self.hear_pool_revision(&machine.id, merged.merged_in);
         let dropped = merged.dropped;
         let kept = own.into_iter().filter(|space| !dropped.contains(space));
         self.keep_queued_claims(kept.collect()).await?;
@@ -62,36 +69,32 @@ impl Hub {
 
     /// The pool's latest revision this machine heard in a reply to its job
     /// reports, none before the first.
-    pub fn pool_revision_heard(&self) -> Option<Revision> {
-        *(self.pool_revision_heard.lock()).unwrap_or_else(|poison| poison.into_inner())
+    pub fn pool_revision_heard(&self) -> Option<HeardRevision> {
+        self.heard_revision().clone()
     }
 
-    /// Keep `revision`, of a reply this machine heard, if it is the latest.
-    fn hear_pool_revision(&self, revision: Revision) {
-        let mut heard =
-            (self.pool_revision_heard.lock()).unwrap_or_else(|poison| poison.into_inner());
-        *heard = (*heard).max(Some(revision));
+    /// Keep `revision`, of a reply this machine heard as `machine`.
+    fn hear_pool_revision(&self, machine: &MemberId, revision: Revision) {
+        let mut heard = self.heard_revision();
+        *heard = Some(decide::heard_as(heard.take(), machine, revision));
     }
 
-    /// Send `report` to the hub, or merge it here on the hub. Returns what
-    /// the pool made of it; nothing in no hub.
-    async fn send_job_report(
-        &self,
-        daemon: &dyn Daemon,
-        report: JobReport,
-    ) -> Result<Option<MergedJobs>> {
+    fn heard_revision(&self) -> std::sync::MutexGuard<'_, Option<HeardRevision>> {
+        (self.pool_revision_heard.lock()).unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    /// Send `report` to the hub, or merge it here on the hub, returning what
+    /// the pool made of it.
+    async fn send_job_report(&self, daemon: &dyn Daemon, report: JobReport) -> Result<MergedJobs> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
-            return self.record_job_report(&own, report).await.map(Some);
-        }
-        if self.this_machine(daemon).await?.is_none() {
-            return Ok(None);
+            return self.record_job_report(&own, report).await;
         }
         let call = Call::ReportJobs {
             report: Box::new(report),
         };
         match self.through_hub(call).await? {
-            Reply::JobsMerged(merged) => Ok(Some(merged)),
+            Reply::JobsMerged(merged) => Ok(merged),
             reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
         }
     }

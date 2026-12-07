@@ -8,7 +8,10 @@ use std::{
 };
 
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::{numbering::Revision, pool::JobReport};
+use shoal_protocol::hub::{
+    numbering::Revision,
+    pool::{HeardRevision, JobReport},
+};
 
 use super::records::RunLinks;
 use crate::time::UnixTime;
@@ -244,6 +247,32 @@ fn own_copy(sender: &MemberId, space: &SpaceId, kept: Option<&Kept>, gone: bool)
 /// them.
 pub(crate) fn lists(polled: &[String], labels: &[String]) -> bool {
     labels.iter().all(|label| polled.contains(label))
+}
+
+/// What a machine has heard of the pool's revisions once it hears
+/// `revision` in a reply as the member `machine`: the latest it heard as
+/// that member. A revision it heard as another member, as before it joined
+/// another hub or became one, is of another sequence, so it goes.
+pub(crate) fn heard_as(
+    earlier: Option<HeardRevision>,
+    machine: &MemberId,
+    revision: Revision,
+) -> HeardRevision {
+    let earlier = earlier.filter(|heard| &heard.machine == machine);
+    HeardRevision {
+        machine: machine.clone(),
+        revision: earlier.map_or(revision, |heard| heard.revision.max(revision)),
+    }
+}
+
+/// The pool's revision a report of the member `machine` polled after,
+/// from what its machine had `heard` before the poll: none it heard as
+/// another member.
+pub(crate) fn revision_heard_as(
+    heard: Option<HeardRevision>,
+    machine: &MemberId,
+) -> Option<Revision> {
+    (heard.filter(|heard| &heard.machine == machine)).map(|heard| heard.revision)
 }
 
 /// Whether `report`'s poll began after the pool's revision `revision`, as

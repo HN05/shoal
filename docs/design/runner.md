@@ -200,10 +200,12 @@ after the job's last sighting leaves it out, as when another runner took it or
 its run was cancelled. Each merge of a report takes a revision of the pool,
 which only grows, and the hub records a sighting in it. Each reply to a report
 carries that revision, and a machine's report names the latest one it heard
-before its poll began. Only a report whose machine heard of a revision later
-than the sighting's removes the job, so neither a clock nor a report's delivery
-delay can make an older poll remove a job. Only a report whose poll asked for the job's labels could list
-it, so another removes nothing. The hub remembers a removed job for an hour, so
+before its poll began, as the member it is of that hub, since another hub's
+revisions are of another sequence. Only a report whose machine heard of a
+revision later than the sighting's removes the job, so neither a clock nor a
+report's delivery delay can make an older poll remove a job. Only a report
+whose poll asked for the job's labels could list it, so another removes
+nothing. The hub remembers a removed job for an hour, so
 a report polled before its removal does not add it back.
 
 A machine claims a job as it claims a pooled start, following `balanced`'s

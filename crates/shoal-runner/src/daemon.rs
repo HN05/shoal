@@ -25,7 +25,10 @@ use shoal_interface_derive::interface;
 use shoal_protocol::{
     config::permissions::PermissionKey,
     events::StoppedProcess,
-    hub::{numbering::Revision, pool::JobReport, reruns::CutOffJob},
+    hub::{
+        pool::{HeardRevision, JobReport},
+        reruns::CutOffJob,
+    },
     launches::{Launch, LaunchSource},
     model::{QueueEntry, QueuedJob, Repository, Space, Workspace, WorkspaceUsage},
     protocol::ItemContext,
@@ -337,16 +340,21 @@ pub trait Hub: Send + Sync {
     /// machine and on one in no hub.
     fn hand_cut_off_jobs(&self, jobs: Vec<CutOffJob>) -> BoxFuture<'_, Result<bool>>;
 
-    /// Report `report`, one poll of a repository's waiting jobs, to the
+    /// Report `report`, one poll of a repository's waiting jobs, which
+    /// began once this machine had `heard` of the pool's revision, to the
     /// hub's pool. Returns the spaces of the jobs this machine queued itself
     /// that it drops, as another machine claims each; the rest stay its
     /// claims. None in no hub. It fails while the hub cannot be asked.
-    fn report_jobs(&self, report: JobReport) -> BoxFuture<'_, Result<Option<Vec<SpaceId>>>>;
+    fn report_jobs(
+        &self,
+        report: JobReport,
+        heard: Option<HeardRevision>,
+    ) -> BoxFuture<'_, Result<Option<Vec<SpaceId>>>>;
 
     /// The pool's latest revision this machine heard in a reply to its job
     /// reports, none before the first. A poll reads it before it lists the
-    /// forge's jobs, as its report's `polled_after`.
-    fn pool_revision_heard(&self) -> Option<Revision>;
+    /// forge's jobs.
+    fn pool_revision_heard(&self) -> Option<HeardRevision>;
 }
 
 /// The executions the daemon records: their IDs and the spaces they run in.

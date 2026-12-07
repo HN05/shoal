@@ -4,7 +4,10 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::{numbering::Revision, pool::JobReport, reruns::CutOffJob};
+use shoal_protocol::hub::{
+    pool::{HeardRevision, JobReport},
+    reruns::CutOffJob,
+};
 use shoal_runner::daemon::Hub;
 
 use crate::daemon::Manager;
@@ -14,11 +17,15 @@ impl Hub for Manager {
         Box::pin(self.hub.hand_cut_off_jobs(self, jobs))
     }
 
-    fn report_jobs(&self, report: JobReport) -> BoxFuture<'_, Result<Option<Vec<SpaceId>>>> {
-        Box::pin(self.hub.report_jobs(self, report))
+    fn report_jobs(
+        &self,
+        report: JobReport,
+        heard: Option<HeardRevision>,
+    ) -> BoxFuture<'_, Result<Option<Vec<SpaceId>>>> {
+        Box::pin(self.hub.report_jobs(self, report, heard))
     }
 
-    fn pool_revision_heard(&self) -> Option<Revision> {
+    fn pool_revision_heard(&self) -> Option<HeardRevision> {
         self.hub.pool_revision_heard()
     }
 }
