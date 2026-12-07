@@ -79,6 +79,8 @@ async fn a_feed_starts_a_file_at_its_last_page_and_one_it_finds_later_at_its_sta
 
     let mut ends: Vec<_> = feed
         .ends()
+        .await
+        .unwrap()
         .into_iter()
         .map(|end| (end.path, end.whole_to))
         .collect();
@@ -98,7 +100,7 @@ async fn a_file_written_again_in_place_starts_over_as_a_reset_with_its_new_ident
     let (source, rollout) = session(home.path(), &message("before"));
     let feed = Feeds::default().feed(&source).await.unwrap();
     let mut fed = feed.subscribe();
-    let [before] = feed.ends().try_into().unwrap();
+    let [before] = feed.ends().await.unwrap().try_into().unwrap();
 
     fs::write(&rollout, message("after")).unwrap();
     Shared::step(feed.shared.clone()).await.unwrap();

@@ -219,7 +219,7 @@ impl EventsFollowing {
         feed: &Feed,
         only: Option<&BTreeSet<PathBuf>>,
     ) -> Result<()> {
-        let ends = feed.ends();
+        let ends = feed.ends().await?;
         let ends = ends
             .into_iter()
             .filter(|end| only.is_none_or(|only| only.contains(&end.file)));

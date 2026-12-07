@@ -133,16 +133,13 @@ impl Feed {
     }
 
     /// Where the records it read of each file end, for a follower to catch
-    /// up to before it takes the events that come next.
-    pub fn ends(&self) -> Vec<FileEnd> {
-        let reading = lock(&self.shared.reading);
-        let ends = reading.files.iter().map(|(file, read)| FileEnd {
-            file: file.clone(),
-            path: read.path.clone(),
-            identity: read.identity.clone(),
-            whole_to: reading.parser.whole_to(file).unwrap_or(read.start),
-        });
-        ends.collect()
+    /// up to before it takes the events that come next. Taken on the
+    /// blocking pool, since the feed holds its reading while it reads the
+    /// files.
+    pub async fn ends(&self) -> Result<Vec<FileEnd>> {
+        let shared = self.shared.clone();
+        let ends = tokio::task::spawn_blocking(move || shared.ends());
+        ends.await.context("read where the session's files end")
     }
 }
 
@@ -170,6 +167,17 @@ impl Shared {
         tokio::task::spawn_blocking(move || self.read_appended())
             .await
             .context("read the session's files")?
+    }
+
+    fn ends(&self) -> Vec<FileEnd> {
+        let reading = lock(&self.reading);
+        let ends = reading.files.iter().map(|(file, read)| FileEnd {
+            file: file.clone(),
+            path: read.path.clone(),
+            identity: read.identity.clone(),
+            whole_to: reading.parser.whole_to(file).unwrap_or(read.start),
+        });
+        ends.collect()
     }
 
     fn read_appended(&self) -> Result<()> {
