@@ -36,6 +36,7 @@ mod jobs;
 mod records;
 mod worker;
 
+pub(crate) use jobs::heard::HeardTimes;
 pub(crate) use records::{forget, granted_spaces};
 
 /// Whether this machine's claim of the pooled start of `space` may remove

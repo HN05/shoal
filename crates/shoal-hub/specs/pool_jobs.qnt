@@ -97,7 +97,8 @@ module pool_jobs {
   // claims. One `m` admitted stays its claim. A row `m` recorded before the
   // report read its claims, which it then held neither as an entry nor as a
   // claim, waits again, as when the reply that granted it never came. The
-  // code dates both by the hub's clock, the read by its poll.
+  // code dates both by the hub's clock, the read by the latest merge its
+  // machine heard of before it polled.
   action reportListed(m: str): bool = all {
     st.hubUp,
     st.forge == Listed,

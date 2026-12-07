@@ -32,11 +32,8 @@ pub(super) struct Poll<'a> {
     pub(super) repository: &'a Repository,
     /// The forge it read, whose label matching the report keeps.
     pub(super) forge: &'a ForgeRepo,
-    /// When it began to read the forge's list, which dates the jobs the
-    /// list leaves out.
+    /// When it began to read the forge's list.
     pub(super) polled_at: UnixTime,
-    /// When it had read the list, which dates the jobs it holds.
-    pub(super) listed_at: UnixTime,
     /// The labels it asked for.
     pub(super) labels: &'a [String],
     /// The handles the forge listed.
@@ -181,8 +178,7 @@ impl Runner {
         Ok(JobReport {
             repository,
             polled_at: poll.polled_at,
-            listed_at: poll.listed_at,
-            sent_at: UnixTime::now(),
+            polled_after: None,
             labels: labels_as_matched(poll.forge, poll.labels),
             listed: poll.listed.iter().cloned().collect(),
             jobs,

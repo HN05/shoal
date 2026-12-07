@@ -14,7 +14,7 @@ use shoal_ids::{
 use shoal_protocol::{
     hub::{
         link::{Call, Reply},
-        pool::{JobKey, JobReport, PoolEntry, PooledTask, PooledWork, ReportedJob},
+        pool::{JobKey, JobReport, MergedJobs, PoolEntry, PooledTask, PooledWork, ReportedJob},
     },
     space_names::SpaceName,
 };
@@ -23,6 +23,7 @@ use shoal_store::Write;
 use crate::{Hub, daemon::Daemon, time::UnixTime};
 
 mod decide;
+pub(crate) mod heard;
 pub(crate) mod records;
 
 use records::PooledJob;
@@ -45,25 +46,32 @@ impl Hub {
         report.claimed = (self.store.read(super::claims::all).await?.into_iter())
             .map(|claimed| claimed.space)
             .collect();
+        report.polled_after = self.heard_times().before(report.polled_at);
         let own: Vec<SpaceId> = (report.jobs.iter())
             .filter_map(|reported| reported.local.as_ref())
             .map(|local| local.space.clone())
             .collect();
-        let Some(dropped) = self.send_job_report(daemon, report).await? else {
+        let Some(merged) = self.send_job_report(daemon, report).await? else {
             return Ok(None);
         };
+        (self.heard_times()).heard(UnixTime::now(), merged.merged_at);
+        let dropped = merged.dropped;
         let kept = own.into_iter().filter(|space| !dropped.contains(space));
         self.keep_queued_claims(kept.collect()).await?;
         Ok(Some(dropped))
     }
 
-    /// Send `report` to the hub, or merge it here on the hub. Returns the
-    /// spaces of this machine's own jobs it drops; none in no hub.
+    fn heard_times(&self) -> std::sync::MutexGuard<'_, heard::HeardTimes> {
+        (self.heard_times.lock()).unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    /// Send `report` to the hub, or merge it here on the hub. Returns what
+    /// the pool made of it; nothing in no hub.
     async fn send_job_report(
         &self,
         daemon: &dyn Daemon,
         report: JobReport,
-    ) -> Result<Option<Vec<SpaceId>>> {
+    ) -> Result<Option<MergedJobs>> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
             return self.record_job_report(&own, report).await.map(Some);
@@ -75,7 +83,7 @@ impl Hub {
             report: Box::new(report),
         };
         match self.through_hub(call).await? {
-            Reply::JobsMerged(dropped) => Ok(Some(dropped)),
+            Reply::JobsMerged(merged) => Ok(Some(merged)),
             reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
         }
     }
@@ -145,35 +153,21 @@ impl Hub {
             .with_context(|| format!("the job of space {space} stands here already"))
     }
 
-    /// As the hub: merge `sender`'s `report` into the pool, returning the
-    /// spaces of `sender`'s own jobs it drops.
+    /// As the hub: merge `sender`'s `report` into the pool.
     pub(crate) async fn record_job_report(
         &self,
         sender: &MemberId,
-        mut report: JobReport,
-    ) -> Result<Vec<SpaceId>> {
+        report: JobReport,
+    ) -> Result<MergedJobs> {
         let sender = sender.clone();
         let now = UnixTime::now();
-        (report.polled_at, report.listed_at) = self.hub_poll_times(&sender, &report, now);
-        (self.store)
+        let dropped = (self.store)
             .write(move |tx| merge_report(tx, &sender, &report, now))
-            .await
-    }
-
-    /// When `report`, which `sender` sent and the hub read at `now`, began
-    /// and ended its read, by the hub's clock, so reports of machines whose
-    /// clocks differ compare.
-    fn hub_poll_times(
-        &self,
-        sender: &MemberId,
-        report: &JobReport,
-        now: UnixTime,
-    ) -> (UnixTime, UnixTime) {
-        let mut offsets = (self.clock_offsets.lock()).unwrap_or_else(|poison| poison.into_inner());
-        let offset = decide::clock_offset(offsets.get(sender).copied(), report.sent_at, now);
-        offsets.insert(sender.clone(), offset);
-        let at = |time| decide::hub_poll_time(time, offset, now);
-        (at(report.polled_at), at(report.listed_at))
+            .await?;
+        Ok(MergedJobs {
+            dropped,
+            merged_at: now,
+        })
     }
 
     /// As the hub: put the job of `space`, which `machine` claimed, back
@@ -187,9 +181,9 @@ impl Hub {
     }
 }
 
-/// Merge `sender`'s `report`, whose poll time is by the hub's clock, into
-/// the pool at `now`: remove the jobs it leaves out, note the sighting of
-/// those it lists, and add those the pool lacks. Returns the spaces of `sender`'s own jobs it drops.
+/// Merge `sender`'s `report` into the pool at `now`: remove the jobs it
+/// leaves out, note the sighting of those it lists, and add those the pool
+/// lacks. Returns the spaces of `sender`'s own jobs it drops.
 fn merge_report(
     tx: &Write<'_>,
     sender: &MemberId,
@@ -222,7 +216,7 @@ fn merge_report(
     for space in &merge.replaced {
         records::replace(tx, space)?;
     }
-    record_sightings(tx, &rows, &merge, report.listed_at)?;
+    record_sightings(tx, &rows, &merge, now)?;
     // After the sightings, which write the records as this read them.
     for space in &merge.released {
         unclaim(tx, sender, space)?;
@@ -253,14 +247,14 @@ fn forget_unreadable(
     Ok(readable)
 }
 
-/// Record what `merge` saw of the kept jobs of `rows` at `listed_at`: when
+/// Record what `merge` saw of the kept jobs of `rows`, merged at `now`: when
 /// a report last listed each, and the spaces each machine links its run to,
 /// writing each job's record once.
 fn record_sightings(
     tx: &Write<'_>,
     rows: &[records::JobRow],
     merge: &decide::Merge,
-    listed_at: UnixTime,
+    now: UnixTime,
 ) -> Result<()> {
     for row in rows {
         let seen = merge.seen.contains(&row.space);
@@ -270,7 +264,7 @@ fn record_sightings(
         }
         let mut job = row.job.clone();
         if seen {
-            job.last_seen = listed_at;
+            job.last_seen = now;
         }
         if let Some(linked) = linked {
             job.links = linked.links.clone();
@@ -337,7 +331,7 @@ fn add(
         false => BTreeMap::from([(sender.clone(), job.space_ids.clone())]),
     };
     let pooled = PooledJob {
-        last_seen: report.listed_at,
+        last_seen: now,
         recorded_at: own.then_some(now),
         links,
     };

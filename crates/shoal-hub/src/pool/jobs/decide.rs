@@ -24,7 +24,7 @@ pub(crate) struct Kept {
     pub(crate) handle: String,
     /// The labels it runs on.
     pub(crate) labels: Vec<String>,
-    /// The poll time of the latest report that listed it.
+    /// When the hub merged the latest report that listed it.
     pub(crate) last_seen: UnixTime,
     /// The machine it is granted to, if any.
     pub(crate) claimer: Option<MemberId>,
@@ -45,12 +45,6 @@ pub(crate) struct Linked {
     pub(crate) spaces: Vec<SpaceId>,
 }
 
-/// How long after what it would undo a report must have polled, to remove
-/// a job last sighted then or release a grant recorded then: longer than a
-/// report takes to arrive, which a machine's first report since the hub
-/// started counts into its clock's offset and so dates later than its poll.
-pub(crate) const REPORT_MARGIN: Duration = Duration::from_secs(30);
-
 /// What a report changes in the pool.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Merge {
@@ -66,11 +60,11 @@ pub(crate) struct Merge {
     /// The kept jobs whose run the reporting machine links to other spaces
     /// than it did, each with its links from then on.
     pub(crate) linked: Vec<Linked>,
-    /// The kept jobs it would list but leaves out, though it polled after a
-    /// report last listed them: another runner took each, or its run was
-    /// cancelled.
+    /// The kept jobs it would list but leaves out, though it polled after
+    /// the hub merged the report that last listed them: another runner took
+    /// each, or its run was cancelled.
     pub(crate) removed: Vec<SpaceId>,
-    /// The kept jobs the reporting machine recorded as its own before it
+    /// The kept jobs the hub recorded as the reporting machine's before it
     /// polled and the forge lists still, which it holds neither as a job nor
     /// as a claim: the claim went with a reply that never came, or a start
     /// that failed, so each waits in the pool again.
@@ -84,9 +78,11 @@ pub(crate) struct Merge {
 
 /// What `sender`'s `report` changes in the pool, which keeps `kept` of its
 /// repository and removed the jobs of `gone`'s handles lately. A report
-/// polled before a job's last sighting is older news than that sighting,
-/// so it removes nothing it leaves out. A report whose poll asked for other
-/// labels than a job's could not list it, so it removes it neither.
+/// undoes only what the hub recorded before the time its machine last
+/// heard from the hub before it polled, which came before its poll whatever
+/// the machines' clocks and the report's delivery. A report whose poll
+/// asked for other labels than a job's could not list it, so it removes it
+/// neither.
 pub(crate) fn merge(
     (sender, report): (&MemberId, &JobReport),
     kept: &[Kept],
@@ -96,12 +92,8 @@ pub(crate) fn merge(
     let mut merge = Merge::default();
     for job in kept {
         if listed.contains(job.handle.as_str()) {
-            if report.listed_at > job.last_seen {
-                merge.seen.push(job.space.clone());
-            }
-        } else if report.polled_at > job.last_seen + REPORT_MARGIN
-            && lists(&report.labels, &job.labels)
-        {
+            merge.seen.push(job.space.clone());
+        } else if polled_after(report, job.last_seen) && lists(&report.labels, &job.labels) {
             merge.removed.push(job.space.clone());
         }
     }
@@ -134,7 +126,7 @@ fn lost_grants(
         .collect();
     (kept.iter())
         .filter(|job| job.claimer.as_ref() == Some(sender))
-        .filter(|job| (job.recorded_at).is_some_and(|at| at + REPORT_MARGIN < report.polled_at))
+        .filter(|job| (job.recorded_at).is_some_and(|at| polled_after(report, at)))
         .filter(|job| listed.contains(job.handle.as_str()) && !held.contains(&job.space))
         .map(|job| job.space.clone())
         .collect()
@@ -242,21 +234,10 @@ pub(crate) fn lists(polled: &[String], labels: &[String]) -> bool {
     labels.iter().all(|label| polled.contains(label))
 }
 
-/// How far, in seconds, a machine's clock runs behind the hub's, from
-/// `earlier`, the least gap its reports showed, and a report it sent at
-/// `sent_at` by its clock that the hub read at `now`. A report's gap holds
-/// its delivery too, which only lengthens it, so the least gap comes nearest
-/// to the clocks' own.
-pub(crate) fn clock_offset(earlier: Option<i64>, sent_at: UnixTime, now: UnixTime) -> i64 {
-    let gap = now.seconds() - sent_at.seconds();
-    earlier.map_or(gap, |earlier| earlier.min(gap))
-}
-
-/// The time a report polled at `polled_at` by its machine's clock, which
-/// runs `offset` seconds behind the hub's, by the hub's clock, never later
-/// than `now`, so reports of machines whose clocks differ compare.
-pub(crate) fn hub_poll_time(polled_at: UnixTime, offset: i64, now: UnixTime) -> UnixTime {
-    UnixTime::from_seconds((polled_at.seconds() + offset).min(now.seconds()))
+/// Whether `report`'s poll began after the hub recorded what it did at
+/// `at`, as its machine had heard a later time from the hub by then.
+fn polled_after(report: &JobReport, at: UnixTime) -> bool {
+    report.polled_after.is_some_and(|after| after > at)
 }
 
 /// Whether the pool still remembers a job it removed at `removed_at`, at

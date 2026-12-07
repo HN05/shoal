@@ -176,14 +176,14 @@ pub struct JobReport {
     /// The repository, by its origin, with the name its machine shows.
     pub repository: RepositoryOrigin,
     /// When the poll began to read the forge's list, by the reporting
-    /// machine's clock, which dates the jobs the list leaves out.
+    /// machine's clock, which orders that machine's reports.
     pub polled_at: UnixTime,
-    /// When the poll had read the list, by the same clock, which dates the
-    /// jobs it holds.
-    pub listed_at: UnixTime,
-    /// When the machine sent the report, by its clock, which tells the hub
-    /// how far that clock runs from its own.
-    pub sent_at: UnixTime,
+    /// The latest time the hub's replies to the machine's job reports gave
+    /// before the poll began, by the hub's clock: the pool's sightings and
+    /// grants up to then came before the poll, so the report undoes only
+    /// those. None until the machine has heard one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polled_after: Option<UnixTime>,
     /// The labels the poll asked for, so the list holds every waiting job
     /// whose labels are among them and no other.
     pub labels: Vec<String>,
@@ -196,6 +196,16 @@ pub struct JobReport {
     /// with the report: a grant it holds neither as a job nor as a claim
     /// is lost, as when the reply that granted it never came.
     pub claimed: Vec<SpaceId>,
+}
+
+/// What the hub's pool made of a machine's [`JobReport`].
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct MergedJobs {
+    /// The spaces of the jobs the machine queued itself that it drops, as
+    /// the pool took them over or holds them in other spaces.
+    pub dropped: Vec<SpaceId>,
+    /// When the hub merged the report, by its clock.
+    pub merged_at: UnixTime,
 }
 
 /// A job the forge lists, with the space the reporting machine queued it

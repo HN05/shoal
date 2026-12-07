@@ -512,8 +512,7 @@ pub enum Call {
     /// The calling machine's report of the CI jobs a repository's forge
     /// lists as waiting, which the pool merges: it adds the jobs it lacks,
     /// takes over those the machine queued itself, and removes those the
-    /// report leaves out. Answered with [`Reply::JobsMerged`] and the
-    /// spaces of the machine's own jobs it drops.
+    /// report leaves out. Answered with [`Reply::JobsMerged`].
     ReportJobs { report: Box<super::pool::JobReport> },
     /// The calling machine gives back the CI job of `space` it claimed and
     /// cannot start, which waits in the pool again with its space and
@@ -759,9 +758,7 @@ pub enum Reply {
     Claimable(Vec<super::pool::Claimable>),
     TaskClaimed(Option<Box<super::pool::PooledTask>>),
     Pool(Vec<super::pool::PoolEntry>),
-    /// The spaces of the jobs a machine queued itself that it drops, as
-    /// the pool took them over or holds them in other spaces.
-    JobsMerged(Vec<SpaceId>),
+    JobsMerged(super::pool::MergedJobs),
     Settled(bool),
     Kept(Option<Box<super::packages::KeptPackage>>),
     PackagesLacking(Vec<SpaceId>),

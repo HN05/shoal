@@ -14,9 +14,10 @@ fn labels(labels: &[&str]) -> Vec<String> {
     labels.iter().map(|label| (*label).to_owned()).collect()
 }
 
-/// A report polled at `polled_at` with the labels `polled`, listing a job
+/// A report polled after its machine heard the hub's time `after`, with the
+/// labels `polled`, listing a job
 /// for each of `handles`, each on the label `shoal`.
-fn report(polled_at: i64, polled: &[&str], handles: &[&str]) -> JobReport {
+fn report(after: i64, polled: &[&str], handles: &[&str]) -> JobReport {
     let jobs = (handles.iter())
         .map(|handle| ReportedJob {
             job: serde_json::from_value(json!({
@@ -33,9 +34,8 @@ fn report(polled_at: i64, polled: &[&str], handles: &[&str]) -> JobReport {
             url: None,
             name: "repo".into(),
         },
-        polled_at: at(polled_at),
-        listed_at: at(polled_at),
-        sent_at: at(polled_at),
+        polled_at: at(after),
+        polled_after: Some(at(after)),
         labels: labels(polled),
         listed: handles.iter().map(|handle| (*handle).to_owned()).collect(),
         jobs,
@@ -111,19 +111,24 @@ fn a_report_removes_a_job_it_leaves_out_once_polled_after_its_last_sighting() {
 }
 
 #[test]
-fn a_report_polled_just_after_a_sighting_removes_nothing() {
-    // Its machine's first report may count its delivery into its clock's
-    // offset, which dates it later than it polled.
-    let pool = [kept("taken", 5)];
-    let merge = merge(&report(30, &["shoal"], &[]), &pool, &HashSet::new());
-    assert!(merge.removed.is_empty(), "{merge:?}");
+fn a_report_whose_machine_heard_of_no_later_merge_removes_nothing() {
+    // However late it arrives, its poll may have begun before the merge
+    // that last saw the job.
+    let pool = [kept("taken", 20)];
+    let stale = merge(&report(20, &["shoal"], &[]), &pool, &HashSet::new());
+    assert!(stale.removed.is_empty(), "{stale:?}");
+    let mut unheard = report(40, &["shoal"], &[]);
+    unheard.polled_after = None;
+    let first = merge(&unheard, &pool, &HashSet::new());
+    assert!(first.removed.is_empty(), "{first:?}");
 }
 
 #[test]
-fn a_stale_report_removes_nothing_and_sees_nothing() {
+fn a_stale_report_still_sees_what_it_lists() {
     let pool = [kept("listed", 20), kept("unlisted", 20)];
     let merge = merge(&report(10, &["shoal"], &["listed"]), &pool, &HashSet::new());
-    assert_eq!(merge, Merge::default());
+    assert_eq!(merge.seen, spaces(&["listed"]));
+    assert!(merge.removed.is_empty(), "{merge:?}");
 }
 
 #[test]
@@ -274,10 +279,11 @@ fn a_report_releases_a_recorded_grant_it_holds_neither_as_a_job_nor_a_claim() {
 #[test]
 fn a_report_polled_before_a_grant_was_recorded_leaves_it() {
     // A report a timeout left in flight read its machine's claims before
-    // the machine claimed the job and confirmed it.
+    // the machine claimed the job and confirmed it, which the hub recorded
+    // no earlier than the latest time the machine had heard from it.
     let mut granted = kept("claimed-since", 5);
     granted.claimer = Some(desk());
-    granted.recorded_at = Some(at(20));
+    granted.recorded_at = Some(at(40));
     let older = merge(
         &report(40, &["shoal"], &["claimed-since"]),
         &[granted],
@@ -300,27 +306,6 @@ fn an_admitted_copy_replaces_a_row_no_machine_claims_and_is_never_dropped() {
 }
 
 #[test]
-fn a_poll_time_moves_onto_the_hubs_clock() {
-    // A machine whose clock runs 100 seconds ahead polled at its 1_090.
-    assert_eq!(hub_poll_time(at(1_090), -100, at(1_000)), at(990));
-    // One 50 seconds behind polled at its 945.
-    assert_eq!(hub_poll_time(at(945), 50, at(1_000)), at(995));
-    // Never later than the hub's now.
-    assert_eq!(hub_poll_time(at(1_200), -100, at(1_000)), at(1_000));
-}
-
-#[test]
-fn a_late_report_does_not_move_a_machines_clock_offset() {
-    // Sent at the machine's 900 and read at the hub's 1_000: 100 behind.
-    let offset = clock_offset(None, at(900), at(1_000));
-    assert_eq!(offset, 100);
-    // A report delayed 30 seconds on its way shows a longer gap.
-    assert_eq!(clock_offset(Some(offset), at(1_000), at(1_130)), 100);
-    // A shorter gap, as the clock was set forward, takes its place.
-    assert_eq!(clock_offset(Some(offset), at(1_050), at(1_140)), 90);
-}
-
-#[test]
 fn a_job_listed_without_its_run_confirms_none_of_its_machines_links() {
     let laptop: MemberId = "laptop".to_owned().into();
     let mut pooled = kept("pr", 5);
@@ -335,13 +320,4 @@ fn a_job_listed_without_its_run_confirms_none_of_its_machines_links() {
         linked[0].links,
         BTreeMap::from([(laptop, vec!["there".into()])])
     );
-}
-
-#[test]
-fn a_report_sees_its_jobs_when_its_read_ended() {
-    // Its read began before the job's last sighting and ended after it.
-    let mut slow = report(40, &["shoal"], &["listed"]);
-    slow.listed_at = at(60);
-    let merge = merge(&slow, &[kept("listed", 50)], &HashSet::new());
-    assert_eq!(merge.seen, spaces(&["listed"]));
 }
