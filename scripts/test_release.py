@@ -265,17 +265,6 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(forge.call_count, 3)
         self.assertEqual(sleep.call_count, 2)
 
-    def test_ci_status_stops_waiting_at_the_deadline(self):
-        clock = iter([0, release.CI_WAIT_SECONDS - 1, release.CI_WAIT_SECONDS])
-        with patch.object(release, "forge",
-                          return_value=self.statuses(rust="success")) as forge, \
-                patch.object(release.time, "monotonic", side_effect=lambda: next(clock)), \
-                patch.object(release.time, "sleep"), \
-                self.assertRaises(ValueError) as refused:
-            release.await_passed_ci("m" * 40, release.REQUIRED_CHECKS)
-        self.assertEqual(forge.call_count, 2)
-        self.assertIn(f"{self.CONTEXTS['crates']} is missing", str(refused.exception))
-
     def test_ci_status_refuses_a_failed_check_without_waiting(self):
         with patch.object(release, "forge",
                           return_value=self.statuses(rust="pending", crates="failure")), \

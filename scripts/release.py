@@ -70,8 +70,6 @@ REQUIRED_CHECKS = ("ci / rust (fmt, clippy, test) (push)",
 VERSION_COMMIT = "chore: prepare release v"
 CI_WORKFLOW = ".forgejo/workflows/ci.yml"
 CI_POLL_SECONDS = 30
-# Longer than main's CI takes with a runner free; a missing runner fails the release instead.
-CI_WAIT_SECONDS = 3600
 
 
 def validate(commit):
@@ -121,8 +119,10 @@ def required_checks(workflow):
 
 
 def await_passed_ci(commit, required):
-    """Wait while a check of *required* on *commit* is pending; fail unless each passed in time."""
-    deadline = time.monotonic() + CI_WAIT_SECONDS
+    """Wait while a check of *required* on *commit* is pending; fail unless each passed.
+
+    The wait has no limit of its own: main's CI can queue behind other runs for
+    hours, and the runner's job timeout ends a wait that never would."""
     while True:
         # Every push to main runs CI, but ci.yml posts these checks only once
         # its gate has finished, so a missing one is still to come.
@@ -136,9 +136,6 @@ def await_passed_ci(commit, required):
                    if states.get(check) != "success"]
         if not waiting:
             return
-        if time.monotonic() >= deadline:
-            raise ValueError(f"main commit {commit} has not passed CI in "
-                             f"{CI_WAIT_SECONDS // 60} minutes: {'; '.join(waiting)}")
         print(f"Waiting for CI on {commit}: {'; '.join(waiting)}", flush=True)
         time.sleep(CI_POLL_SECONDS)
 
