@@ -294,14 +294,25 @@ impl Hub {
             let Some(owner) = records::owner_seen_by(tx, &space, &asker)? else {
                 return Ok(None);
             };
-            Ok(numbers::of_listed(tx, &space)?.map(|number| (owner, number)))
+            let Some(number) = numbers::of_listed(tx, &space)? else {
+                return Ok(None);
+            };
+            Ok(Some((
+                owner,
+                number,
+                records::listed_moved_away(tx, &space)?,
+            )))
         });
-        let Some((owner, number)) = owner.await? else {
+        let Some((owner, number, moved_away)) = owner.await? else {
             return Ok(None);
         };
         let members = self.local_hub_overview(daemon).await?.members;
         let machine = members.into_iter().find(|member| member.id == owner);
-        Ok(machine.map(|machine| SpaceOwner { machine, number }))
+        Ok(machine.map(|machine| SpaceOwner {
+            machine,
+            number,
+            moved_away,
+        }))
     }
 }
 

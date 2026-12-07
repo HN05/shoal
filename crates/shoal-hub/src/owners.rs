@@ -42,7 +42,11 @@ impl ClaimFailure {
 impl Hub {
     /// Refuse to open the space `id` again while the hub lists it on
     /// another machine. A hub that cannot be asked lets it, and a space
-    /// then on two machines shows as a conflict once both report it.
+    /// then on two machines shows as a conflict once both report it. A
+    /// machine that last reported the space moved away runs it no longer,
+    /// though the hub lists it there until that machine reports its end.
+    /// This machine then claims the space, so its report takes the ID over
+    /// as an import's does.
     pub async fn refuse_live_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         let owner = match self.owner_elsewhere(daemon, id).await {
             Ok(owner) => owner,
@@ -51,13 +55,23 @@ impl Hub {
                 None
             }
         };
-        let Some(SpaceOwner { machine, number }) = owner else {
-            return Ok(());
-        };
-        let name = &machine.name;
-        bail!(
-            "space {number} runs on machine {name}; to have it here, run shoal move {number} --machine with this machine's name, or keep it there and copy it as a new space with shoal start --copy {number}"
-        )
+        match owner {
+            None => Ok(()),
+            Some(SpaceOwner {
+                moved_away: true, ..
+            }) => {
+                self.claim_space(daemon, id).await;
+                Ok(())
+            }
+            Some(SpaceOwner {
+                machine, number, ..
+            }) => {
+                let name = &machine.name;
+                bail!(
+                    "space {number} runs on machine {name}; to have it here, run shoal move {number} --machine with this machine's name, or keep it there and copy it as a new space with shoal start --copy {number}"
+                )
+            }
+        }
     }
 
     /// Claim the space `id`, which this machine imports as another moves it

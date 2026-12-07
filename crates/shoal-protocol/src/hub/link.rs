@@ -476,7 +476,8 @@ pub enum Call {
     /// with [`Reply::Directory`].
     Repositories,
     /// The machine that owns the space `space`, if any, and none while the
-    /// caller claims it. Answered with [`Reply::Owner`].
+    /// caller claims it, with whether a move took it away from there.
+    /// Answered with [`Reply::Owner`].
     Owner { space: SpaceId },
     /// Where a start of `request`, made on the calling machine, goes among
     /// the hub's machines; the hub takes the caller's machine as its own.

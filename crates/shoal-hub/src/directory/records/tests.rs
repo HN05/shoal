@@ -228,6 +228,53 @@ fn a_space_that_moves_back_before_its_copy_ends_conflicts_with_no_one() {
     assert!(conflicts.iter().all(|conflict| conflict.copy != desk));
 }
 
+/// The space `id` as its machine reports it while a move in `phase`
+/// carries it away.
+fn moving(id: &str, phase: shoal_protocol::transfer::MovePhase) -> SpaceSummary {
+    use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
+    let snapshot = SpaceSnapshot {
+        moving: Some(phase),
+        ..SpaceSnapshot::chat()
+    };
+    SpaceSummary {
+        space_state: Some(SpaceState::of(&snapshot)),
+        ..space(id, "moving")
+    }
+}
+
+#[test]
+fn the_late_report_of_a_space_moved_away_lists_it_moved_away() {
+    use shoal_protocol::transfer::MovePhase;
+    let mut db = database();
+    let (laptop, id) = (
+        MemberId::from("laptop".to_owned()),
+        SpaceId::from("a".to_owned()),
+    );
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    claim(&tx, &laptop, &id).unwrap();
+    tx.commit().unwrap();
+    report(&mut db, "laptop", Report::Whole(vec![space("a", "moved")]));
+    report(&mut db, "laptop", Report::Whole(Vec::new()));
+    let moved_away = |db: &mut Connection| {
+        let tx = shoal_store::test_support::write(db).unwrap();
+        listed_moved_away(&tx, &id).unwrap()
+    };
+    // Desk had not reported the space before it moved.
+    report(
+        &mut db,
+        "desk",
+        Report::Whole(vec![moving("a", MovePhase::Delivering)]),
+    );
+    assert_eq!(listed(&mut db), [("a".into(), "desk".into())]);
+    assert!(!moved_away(&mut db));
+    report(
+        &mut db,
+        "desk",
+        Report::Whole(vec![moving("a", MovePhase::Delivered)]),
+    );
+    assert!(moved_away(&mut db));
+}
+
 #[test]
 fn a_revoked_machine_records_nothing() {
     let mut db = database();

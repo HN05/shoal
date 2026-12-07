@@ -20,10 +20,11 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::CloseCause;
 
 impl Spaces {
-    /// Refuses a space the hub lists on another machine, except one whose
-    /// machine is offline: that one it takes over from the hub's package, for
-    /// a scoped `caller` as its `admin` permission allows. A move of the
-    /// space's record that may have reached another machine settles first.
+    /// Refuses a space the hub lists on another machine, except one that
+    /// machine reported moved away, and one whose machine is offline: that
+    /// one it takes over from the hub's package, for a scoped `caller` as its
+    /// `admin` permission allows. A move of the space's record that may have
+    /// reached another machine settles first.
     pub async fn restore_space(
         &self,
         daemon: &dyn Daemon,

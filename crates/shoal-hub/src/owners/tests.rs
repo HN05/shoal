@@ -1,3 +1,5 @@
+use std::sync::{Arc, Mutex};
+
 use anyhow::{Context as _, anyhow};
 
 use super::*;
@@ -18,4 +20,71 @@ fn a_claim_whose_answer_never_came_may_stand_and_any_other_failure_took_none() {
         ClaimFailure::of(unlinked.into()),
         ClaimFailure::Unreachable(_)
     ));
+}
+
+/// What a restore's check of the space `a` on a machine joined to a stand-in
+/// hub, which lists the space on `desk`, `moved_away` from there or not,
+/// returns, with the calls the hub received.
+async fn checked(moved_away: bool) -> (Result<()>, Vec<Call>) {
+    let root = tempfile::tempdir().unwrap();
+    let machine = crate::stand_in::hub(&root, shoal_core::config::Config::default()).await;
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let hearing = heard.clone();
+    let _link = crate::test_support::join_stand_in(&machine, "laptop", move |call| {
+        hearing.lock().unwrap().push(call.clone());
+        match call {
+            Call::Owner { .. } => Reply::Owner(Some(SpaceOwner {
+                machine: desk(),
+                number: SpaceNumber::new(2),
+                moved_away,
+            })),
+            Call::Claim { .. } => Reply::Claimed(None),
+            _ => Reply::Delivered,
+        }
+    })
+    .await;
+    let daemon = crate::stand_in::StandIn::default();
+    let id = SpaceId::from("a".to_owned());
+    let checked = machine.refuse_live_elsewhere(&daemon, &id).await;
+    let heard = heard.lock().unwrap().clone();
+    (checked, heard)
+}
+
+fn desk() -> shoal_protocol::hub::Member {
+    shoal_protocol::hub::Member {
+        id: MemberId::from("desk".to_owned()),
+        number: Default::default(),
+        kind: shoal_protocol::hub::MemberKind::Machine,
+        name: "desk".into(),
+        version: None,
+        joined_at: shoal_protocol::time::UnixTime::from_seconds(0),
+        last_seen: None,
+        connected: true,
+        hub: true,
+        availability: None,
+        capacity: None,
+        speeds: Default::default(),
+        exclusive: None,
+        unreported: None,
+    }
+}
+
+#[tokio::test]
+async fn a_restore_refuses_a_space_another_machine_runs() {
+    let (checked, heard) = checked(false).await;
+    let refused = checked.unwrap_err().to_string();
+    assert!(refused.contains("runs on machine desk"), "{refused}");
+    assert!(
+        !heard.iter().any(|call| matches!(call, Call::Claim { .. })),
+        "{heard:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_restore_claims_a_space_its_machine_reported_moved_away() {
+    let (checked, heard) = checked(true).await;
+    checked.unwrap();
+    let a = SpaceId::from("a".to_owned());
+    let claimed = |call: &Call| matches!(call, Call::Claim { space, ticket: None, takeover: false } if *space == a);
+    assert!(heard.iter().any(claimed), "{heard:?}");
 }

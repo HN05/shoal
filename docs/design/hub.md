@@ -322,6 +322,13 @@ on while the hub cannot be asked, since a lost hub must not keep the user from
 their work. When that machine is offline and the hub keeps a package of the
 space, the restore [takes the space over](#taking-over-a-space) instead.
 
+A machine that moved a space away reports it as delivered until the space
+ends there. Its report can reach the hub after the destination listed the
+space, and even after the destination removed it, so the hub may list the
+space on the machine that ends it. A restore does not count a space that its
+machine last reported delivered as running there. It claims the ID instead,
+as an import does, so its machine's report takes the ID over.
+
 ### Issues across machines
 
 A space's summary carries the issues and PRs it is assigned or opened, each

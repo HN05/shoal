@@ -45,6 +45,14 @@ impl Presence {
             Some(WorkspaceState::Failed) => Self::Failed,
         }
     }
+
+    /// Whether a move delivered the space to another machine, so it ends
+    /// here.
+    pub fn moved_away(self) -> bool {
+        self == Self::Moving {
+            phase: MovePhase::Delivered,
+        }
+    }
 }
 
 #[cfg(test)]

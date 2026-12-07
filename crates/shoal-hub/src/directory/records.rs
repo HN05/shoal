@@ -318,6 +318,28 @@ pub(super) fn owner_seen_by(
     }
 }
 
+/// Whether the machine the directory lists the space `id` under last
+/// reported it [moved away](shoal_protocol::space_state::Presence::moved_away).
+/// A summary another release kept counts as staying.
+pub(super) fn listed_moved_away(tx: &Connection, id: &SpaceId) -> Result<bool> {
+    let Some((owner, summary, listing)) = listing(tx, id)? else {
+        return Ok(false);
+    };
+    let stored = Stored {
+        number: listing.number,
+        summary,
+    };
+    match stored.summary(id) {
+        Ok(space) => Ok(space
+            .space_state
+            .is_some_and(|state| state.presence.moved_away())),
+        Err(error) => {
+            log!("hub: read space {id} of {owner} as staying: {error:#}");
+            Ok(false)
+        }
+    }
+}
+
 /// Keep the owner's space `id` as a copy its machine retires, as the
 /// machine that claimed it takes the ID over; the copy goes once its space
 /// ends there, and never takes the ID back.

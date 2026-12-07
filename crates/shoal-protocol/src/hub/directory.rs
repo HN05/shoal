@@ -241,6 +241,9 @@ pub struct Listed {
 pub struct SpaceOwner {
     pub machine: Member,
     pub number: SpaceNumber,
+    /// Whether its machine last reported the space [moved
+    /// away](crate::space_state::Presence::moved_away), so it ends there.
+    pub moved_away: bool,
 }
 
 /// A space ID a second machine reports while another owns it. The hub
