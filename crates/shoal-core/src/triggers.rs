@@ -261,56 +261,28 @@ impl TryFrom<Written> for Trigger {
     type Error = anyhow::Error;
 
     fn try_from(written: Written) -> Result<Self> {
-        let timer_keys = [
-            ("every", written.every.is_some()),
-            ("at", written.at.is_some()),
-            ("days", written.days.is_some()),
-            ("timezone", written.timezone.is_some()),
-            ("catch_up", written.catch_up.is_some()),
-        ];
-        let webhook_keys = [
-            ("secret", written.secret.is_some()),
-            ("signature", written.signature.is_some()),
-            ("signature_header", written.signature_header.is_some()),
-        ];
-        let unowned_issue_keys = [
-            ("label", written.label.is_some()),
-            ("blocking", written.blocking.is_some()),
-            ("delay", written.delay.is_some()),
-        ];
+        refuse_keys(written.on, &written.source_keys())?;
         let source = match written.on {
-            SourceKind::Timer => {
-                refuse_keys(written.on, &webhook_keys)?;
-                refuse_keys(written.on, &unowned_issue_keys)?;
-                Source::Timer(Timer::new(
-                    written.every,
-                    written.at.map(|at| match at {
-                        ClockTimes::One(time) => vec![time],
-                        ClockTimes::Many(times) => times,
-                    }),
-                    written.days,
-                    written.timezone,
-                    written.catch_up,
-                )?)
-            }
-            SourceKind::Webhook => {
-                refuse_keys(written.on, &timer_keys)?;
-                refuse_keys(written.on, &unowned_issue_keys)?;
-                Source::Webhook(Webhook::new(
-                    written.secret,
-                    written.signature,
-                    written.signature_header,
-                )?)
-            }
-            SourceKind::UnownedIssue => {
-                refuse_keys(written.on, &timer_keys)?;
-                refuse_keys(written.on, &webhook_keys)?;
-                Source::UnownedIssue(UnownedIssue::new(
-                    written.label,
-                    written.blocking,
-                    written.delay,
-                )?)
-            }
+            SourceKind::Timer => Source::Timer(Timer::new(
+                written.every,
+                written.at.map(|at| match at {
+                    ClockTimes::One(time) => vec![time],
+                    ClockTimes::Many(times) => times,
+                }),
+                written.days,
+                written.timezone,
+                written.catch_up,
+            )?),
+            SourceKind::Webhook => Source::Webhook(Webhook::new(
+                written.secret,
+                written.signature,
+                written.signature_header,
+            )?),
+            SourceKind::UnownedIssue => Source::UnownedIssue(UnownedIssue::new(
+                written.label,
+                written.blocking,
+                written.delay,
+            )?),
         };
         let mut launch = LaunchKeys {
             repository: written.repository,
@@ -350,12 +322,40 @@ impl TryFrom<Written> for Trigger {
     }
 }
 
-/// Refuse each of `keys` that is set, which a `source` trigger takes none
-/// of.
+/// Refuse each of `keys` that is set and that `source` does not take.
 fn refuse_keys(source: SourceKind, keys: &[(&str, bool)]) -> Result<()> {
-    match keys.iter().find(|(_, set)| *set) {
+    let taken = takes_keys(source);
+    match (keys.iter()).find(|(key, set)| *set && !taken.contains(key)) {
         Some((key, _)) => anyhow::bail!("{key} does not apply to on = \"{source}\""),
         None => Ok(()),
+    }
+}
+
+/// The keys of its own that a `source` trigger takes.
+fn takes_keys(source: SourceKind) -> &'static [&'static str] {
+    match source {
+        SourceKind::Timer => &["every", "at", "days", "timezone", "catch_up"],
+        SourceKind::Webhook => &["secret", "signature", "signature_header"],
+        SourceKind::UnownedIssue => &["label", "blocking", "delay"],
+    }
+}
+
+impl Written {
+    /// Each key some source takes, with whether the table sets it.
+    fn source_keys(&self) -> [(&'static str, bool); 11] {
+        [
+            ("every", self.every.is_some()),
+            ("at", self.at.is_some()),
+            ("days", self.days.is_some()),
+            ("timezone", self.timezone.is_some()),
+            ("catch_up", self.catch_up.is_some()),
+            ("secret", self.secret.is_some()),
+            ("signature", self.signature.is_some()),
+            ("signature_header", self.signature_header.is_some()),
+            ("label", self.label.is_some()),
+            ("blocking", self.blocking.is_some()),
+            ("delay", self.delay.is_some()),
+        ]
     }
 }
 
