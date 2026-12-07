@@ -92,11 +92,6 @@ CREATE TABLE "changed_on_both_sides" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE blocker_section_items (
-    item TEXT PRIMARY KEY,
-    pending INTEGER NOT NULL DEFAULT 1 CHECK(pending IN (0, 1))
-);
-
 CREATE TABLE removed_space_operations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     subject TEXT NOT NULL REFERENCES removed_spaces(space_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,

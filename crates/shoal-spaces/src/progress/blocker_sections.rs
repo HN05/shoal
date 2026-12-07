@@ -14,7 +14,7 @@ use crate::state::BlockerKind;
 use shoal_forge_types::items::reference::ItemRef;
 
 mod forge;
-mod queue;
+pub(crate) mod queue;
 mod writer;
 
 pub use queue::queue;

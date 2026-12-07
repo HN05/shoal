@@ -1,0 +1,9 @@
+[
+  {
+    "item": "https://forge.example/o/r/issues/1",
+    "pending": true
+  },
+  {
+    "item": "https://forge.example/o/r/issues/2"
+  }
+]

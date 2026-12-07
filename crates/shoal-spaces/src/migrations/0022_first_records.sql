@@ -3,3 +3,4 @@
 DROP TABLE cleanup_grace;
 DROP TABLE checkpoint_numbers;
 DROP TABLE chat_marks;
+DROP TABLE blocker_section_items;

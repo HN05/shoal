@@ -121,7 +121,7 @@ impl Forge {
     /// Write the sections of every queued item, as the writer does.
     async fn write_sections(&self) {
         let spaces = &self.manager.spaces;
-        for item in spaces.queued_sections().await.unwrap() {
+        for item in spaces.queued_sections() {
             (spaces.write_item_sections(&*self.manager, &item))
                 .await
                 .unwrap();

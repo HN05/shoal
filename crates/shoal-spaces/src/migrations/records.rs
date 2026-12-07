@@ -13,7 +13,8 @@ use shoal_store::{Key, kinds::put_moved};
 pub(super) fn move_first_records(db: &Connection) -> Result<()> {
     move_graces(db)?;
     move_numberings(db)?;
-    move_marks(db)
+    move_marks(db)?;
+    move_section_items(db)
 }
 
 /// Each grace period. Whether a pass claimed it stays behind: the pass
@@ -56,6 +57,22 @@ fn move_marks(db: &Connection) -> Result<()> {
             None => mark.insert("alert".into(), Value::Object(object(row, 2)?)),
         };
         put_moved(db, "chat_marks", &Key::new(execution), None, &mark)?;
+    }
+    Ok(())
+}
+
+/// Each item whose blocker section waits to be written.
+fn move_section_items(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT item,pending FROM blocker_section_items")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let item: String = row.get(0)?;
+        let mut queued = Map::new();
+        queued.insert("item".into(), Value::from(item.as_str()));
+        if row.get::<_, bool>(1)? {
+            queued.insert("pending".into(), Value::from(true));
+        }
+        put_moved(db, "blocker_section_items", &Key::new(item), None, &queued)?;
     }
     Ok(())
 }

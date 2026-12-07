@@ -28,8 +28,8 @@ use crate::time::UnixTime;
 
 impl Spaces {
     /// The items whose sections wait to be written.
-    pub async fn queued_sections(&self) -> Result<Vec<String>> {
-        self.store.read(|db| queue::all(db)).await
+    pub fn queued_sections(&self) -> Vec<String> {
+        queue::all(&self.store.state())
     }
 
     /// Write the sections of the queued item at the URL `item` as the
@@ -58,7 +58,7 @@ impl Spaces {
         let item = item.to_owned();
         (self.store)
             .write(move |tx| {
-                queue::start(tx, &item)?;
+                queue::start(tx, &item);
                 Ok((rows::listed_blockers(tx)?, rows::space_numbers(tx)?))
             })
             .await
@@ -105,7 +105,7 @@ impl Spaces {
             .write(move |tx| {
                 let identity = item.parse::<ItemRef>()?.identity();
                 let follow_ups = mark_listed(tx, &identity, &listed, &shown, now)?;
-                queue::written(tx, &item)?;
+                queue::written(tx, &item);
                 Ok(follow_ups)
             })
             .await?;

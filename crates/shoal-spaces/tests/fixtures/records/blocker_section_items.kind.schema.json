@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "item": {
+      "type": "string"
+    },
+    "pending": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "item"
+  ],
+  "title": "Queued",
+  "type": "object"
+}

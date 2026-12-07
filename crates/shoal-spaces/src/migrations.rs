@@ -6,6 +6,7 @@ use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
 use crate::chat_marks::MarkKind;
 use crate::cleanup::grace::GraceKind;
+use crate::progress::blocker_sections::queue::QueuedKind;
 use crate::workspace::checkpoints::numbers::NumberingKind;
 
 mod records;
@@ -19,7 +20,12 @@ pub static SCHEMA: Schema = Schema {
     migrations: MIGRATIONS,
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[GraceKind::INFO, NumberingKind::INFO, MarkKind::INFO],
+    kinds: &[
+        GraceKind::INFO,
+        NumberingKind::INFO,
+        MarkKind::INFO,
+        QueuedKind::INFO,
+    ],
     table_references: &[],
 };
 

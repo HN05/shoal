@@ -232,7 +232,7 @@ fn write(
         super::events::record_blocker(tx, id, *kind, event)?;
     }
     let sections = blocker_sections::changed_items(&before.blockers, &after.blockers);
-    blocker_sections::queue(tx, &sections)?;
+    blocker_sections::queue(tx, &sections);
     rows::write(tx, id, &after, now)?;
     let progress = after.progress(now);
     super::events::record_progress(tx, id, &progress)?;
