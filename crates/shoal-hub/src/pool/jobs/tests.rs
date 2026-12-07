@@ -329,3 +329,23 @@ fn a_late_report_removes_no_job_seen_in_a_revision_its_machine_had_not_heard_of(
     merge_report(&tx, &member("laptop"), &report(0, vec![]), at(100)).unwrap();
     assert_eq!(pooled(&tx).len(), 1, "an older omission removes nothing");
 }
+
+#[tokio::test]
+async fn a_job_report_goes_to_no_hub_but_the_one_its_member_joined() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = crate::stand_in::hub(&root, Default::default()).await;
+    let reached = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let reaching = reached.clone();
+    let _link = crate::test_support::join_stand_in(&machine, "laptop", move |_| {
+        reaching.store(true, std::sync::atomic::Ordering::SeqCst);
+        shoal_protocol::hub::link::Reply::Delivered
+    })
+    .await;
+    let daemon = crate::stand_in::StandIn::default();
+    // As if the machine read its membership as desk, then left and joined
+    // another hub as laptop before it sent the report.
+    let desk = member("desk");
+    let sent = machine.send_job_report(&daemon, &desk, report(1000, vec![]));
+    assert!(sent.await.is_err());
+    assert!(!reached.load(std::sync::atomic::Ordering::SeqCst));
+}

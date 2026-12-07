@@ -578,7 +578,7 @@ impl Hub {
     /// as `member`. A link the loop opened as a member that a leave since
     /// forgot stays open until the link reads the membership again, and the
     /// hub would take a call over it as from that member.
-    pub(super) async fn through_hub_as(&self, member: &MemberId, call: Call) -> Result<Reply> {
+    pub(crate) async fn through_hub_as(&self, member: &MemberId, call: Call) -> Result<Reply> {
         let Some(calls) = self.member.calls_as(member) else {
             anyhow::bail!("this machine has no link to the hub as {member}");
         };

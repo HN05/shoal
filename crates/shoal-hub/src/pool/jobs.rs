@@ -59,7 +59,7 @@ impl Hub {
             .filter_map(|reported| reported.local.as_ref())
             .map(|local| local.space.clone())
             .collect();
-        let merged = self.send_job_report(daemon, report).await?;
+        let merged = self.send_job_report(daemon, &machine.id, report).await?;
         self.hear_pool_revision(&machine.id, merged.merged_in);
         let dropped = merged.dropped;
         let kept = own.into_iter().filter(|space| !dropped.contains(space));
@@ -83,17 +83,28 @@ impl Hub {
         (self.pool_revision_heard.lock()).unwrap_or_else(|poison| poison.into_inner())
     }
 
-    /// Send `report` to the hub, or merge it here on the hub, returning what
-    /// the pool made of it.
-    async fn send_job_report(&self, daemon: &dyn Daemon, report: JobReport) -> Result<MergedJobs> {
+    /// Send `report` to the hub as the member `machine`, or merge it here
+    /// on the hub, returning what the pool made of it. Its revision is of
+    /// the hub `machine` belongs to, so it goes to no other: it fails once
+    /// this machine left that hub, joined another or became one.
+    async fn send_job_report(
+        &self,
+        daemon: &dyn Daemon,
+        machine: &MemberId,
+        report: JobReport,
+    ) -> Result<MergedJobs> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
+            anyhow::ensure!(
+                &own == machine,
+                "this machine became the hub as it reported"
+            );
             return self.record_job_report(&own, report).await;
         }
         let call = Call::ReportJobs {
             report: Box::new(report),
         };
-        match self.through_hub(call).await? {
+        match self.through_hub_as(machine, call).await? {
             Reply::JobsMerged(merged) => Ok(merged),
             reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
         }
