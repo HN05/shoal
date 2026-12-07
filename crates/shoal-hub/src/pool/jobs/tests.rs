@@ -299,6 +299,29 @@ fn a_job_given_back_takes_the_run_links_reports_changed_while_it_was_granted() {
 }
 
 #[test]
+fn a_revoked_claimers_job_waits_again_with_the_run_links_reports_changed() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let report_of = |after: u64, spaces: &[&str]| report(after, vec![linked_job("h1", spaces)]);
+    merge_report(&tx, &member("laptop"), &report_of(1, &["work"]), at(11)).unwrap();
+    let space = space_of(&tx, "h1");
+    pool::claim(&tx, &space, &member("desk"), at(12)).unwrap();
+    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    confirm(&tx, row, &member("desk"), true).unwrap();
+    merge_report(&tx, &member("laptop"), &report_of(2, &[]), at(21)).unwrap();
+
+    pool::forget(&tx, &member("desk")).unwrap();
+    let entries = pool::entries(&tx).unwrap();
+    assert!(entries[0].grant.is_none(), "{entries:?}");
+    assert!(
+        run_spaces(&tx, &space).is_empty(),
+        "the space unlinked the run"
+    );
+    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    assert_eq!(row.job.recorded_in, None);
+}
+
+#[test]
 fn a_report_forgets_a_pooled_job_whose_task_another_release_wrote() {
     let mut db = database();
     let tx = shoal_store::test_support::write(&mut db).unwrap();

@@ -369,7 +369,7 @@ fn add(
 
 /// Put the job of `space`, granted to `machine`, back in the pool,
 /// ungranted, keeping the number the pool holds for it.
-fn unclaim(tx: &Write<'_>, machine: &MemberId, space: &SpaceId) -> Result<()> {
+pub(super) fn unclaim(tx: &Write<'_>, machine: &MemberId, space: &SpaceId) -> Result<()> {
     let Some(row) = records::of_space(tx, space)? else {
         return Ok(());
     };
