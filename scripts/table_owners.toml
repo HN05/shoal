@@ -77,12 +77,10 @@ shoal-demos = [
     "demos",
 ]
 shoal-hub = [
-    "hub_alert_numbers",
     "hub_dark_busy",
     "hub_dark_lags",
     "hub_dark_tried",
     "hub_directory_operations",
-    "hub_freed_alert_numbers",
     "hub_identity",
     "hub_kept_numbers",
     "hub_kept_removed",
@@ -109,7 +107,6 @@ shoal-hub = [
     "hub_space_claims",
     "hub_space_copies",
     "hub_spaces",
-    "hub_user_alerts",
     "hub_value_fetches",
 ]
 shoal-leases = [

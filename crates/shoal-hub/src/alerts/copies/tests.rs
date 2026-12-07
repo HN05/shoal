@@ -1,5 +1,7 @@
 use serde_json::json;
 
+use rusqlite::Connection;
+
 use super::*;
 
 fn database() -> Connection {
@@ -12,6 +14,11 @@ fn alert(id: i64, message: &str) -> Alert {
         "message": message, "read": false,
     }))
     .unwrap()
+}
+
+/// The records `db` holds.
+fn state(db: &mut Connection) -> State {
+    crate::test_support::write(db).unwrap().state()
 }
 
 /// What `member`'s report of `users` changed of the hub's copies.
@@ -56,15 +63,15 @@ fn a_machine_reads_every_other_machine_s_copies_until_the_hub_forgets_them() {
         UsersAlerts::Whole(vec![alert(2, "laptop")]),
     );
     let laptop = MemberId::from("laptop".to_owned());
-    let read = |db: &Connection| -> Vec<i64> {
-        let others = others(db, &laptop).unwrap();
+    let read = |db: &mut Connection| -> Vec<i64> {
+        let others = others(&state(db), &laptop);
         others.iter().map(|alert| alert.id).collect()
     };
-    assert_eq!(read(&db), [1]);
+    assert_eq!(read(&mut db), [1]);
     let tx = crate::test_support::write(&mut db).unwrap();
-    forget(&tx, &MemberId::from("desk".to_owned())).unwrap();
+    forget(&tx, &MemberId::from("desk".to_owned()));
     tx.commit().unwrap();
-    assert!(read(&db).is_empty());
+    assert!(read(&mut db).is_empty());
 }
 
 #[test]
@@ -82,16 +89,16 @@ fn what_another_machine_did_stays_until_the_alert_s_machine_reports_doing_it() {
     tx.commit().unwrap();
     // A report the desk sent before it heard undoes neither.
     assert_eq!(report(&mut db, "desk", UsersAlerts::Whole(unread())), None);
-    assert_eq!(pending(&db, &desk).unwrap(), marks);
+    assert_eq!(pending(&state(&mut db), &desk), marks);
     let laptop = MemberId::from("laptop".to_owned());
-    let shown: Vec<(i64, bool)> = (others(&db, &laptop).unwrap().iter())
+    let shown: Vec<(i64, bool)> = (others(&state(&mut db), &laptop).iter())
         .map(|alert| (alert.id, alert.read))
         .collect();
     assert_eq!(shown, [(1, true)]);
     let mut read = alert(1, "one");
     read.read = true;
     report(&mut db, "desk", UsersAlerts::Whole(vec![read]));
-    assert_eq!(pending(&db, &desk).unwrap(), AlertMarks::default());
+    assert_eq!(pending(&state(&mut db), &desk), AlertMarks::default());
 }
 
 #[test]
@@ -110,7 +117,7 @@ fn a_mark_of_an_alert_whose_number_another_took_since_changes_nothing() {
     let tx = crate::test_support::write(&mut db).unwrap();
     assert_eq!(mark(&tx, &desk, &marks).unwrap(), None);
     tx.commit().unwrap();
-    assert_eq!(pending(&db, &desk).unwrap(), AlertMarks::default());
+    assert_eq!(pending(&state(&mut db), &desk), AlertMarks::default());
 }
 
 #[test]
@@ -126,4 +133,20 @@ fn a_whole_report_is_gone_of_the_kept_alerts_it_lacks_and_changes_of_those_they_
     let (alerts, gone) = reconciled(changes, Vec::new());
     let ids: Vec<_> = alerts.iter().map(|alert| alert.id).collect();
     assert_eq!((ids, gone), (vec![4], vec![5]));
+}
+
+/// Copies of alerts as the hub keeps them, plain and marked.
+pub(super) fn copies() -> Vec<StoredCopy> {
+    let copy = |id, release, read_marked, deleted| StoredCopy {
+        member_id: "laptop".to_owned().into(),
+        id,
+        seq: id,
+        alert: crate::kept_messages::kept_by(release, &json!({"name": "repo"})),
+        read_marked,
+        deleted,
+    };
+    vec![
+        copy(1, Some("0.26.1"), false, false),
+        copy(5, None, true, true),
+    ]
 }

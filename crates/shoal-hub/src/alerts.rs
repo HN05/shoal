@@ -19,8 +19,9 @@ pub(crate) mod sequence;
 /// As the hub: drop the alerts of `member`, which it revoked, in the
 /// transaction that revokes it, and free the numbers it kept for them.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    copies::forget(tx, member)?;
-    sequence::forget(tx, member, UnixTime::now())
+    copies::forget(tx, member);
+    sequence::forget(tx, member, UnixTime::now());
+    Ok(())
 }
 
 impl Hub {
@@ -40,7 +41,7 @@ impl Hub {
                     None => None,
                 };
                 let mut numbering = sequence::number(tx, &member, &report, UnixTime::now())?;
-                numbering.marked = copies::pending(tx, &member)?;
+                numbering.marked = copies::pending(&tx.state(), &member);
                 Ok((numbering, changed))
             })
             .await?;

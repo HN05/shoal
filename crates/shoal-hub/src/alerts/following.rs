@@ -51,10 +51,7 @@ impl Hub {
         tokio::spawn(async move {
             let served = async {
                 let mut changes = hub.alert_changes.follow();
-                let except = member.clone();
-                let whole = (hub.store)
-                    .read(move |db| copies::others(db, &except))
-                    .await?;
+                let whole = copies::others(&hub.store.state(), &member);
                 write_message(&mut out, &AlertCopies::Whole(whole)).await?;
                 loop {
                     let change = tokio::select! {
@@ -101,10 +98,7 @@ impl Hub {
     async fn follow_own_copies(&self) -> Result<()> {
         let own = self.own_member().await?;
         let mut changes = self.alert_changes.follow();
-        let except = own.clone();
-        let whole = (self.store)
-            .read(move |db| copies::others(db, &except))
-            .await?;
+        let whole = copies::others(&self.store.state(), &own);
         self.notifications
             .take_copies(AlertCopies::Whole(whole))
             .await?;

@@ -129,6 +129,47 @@ pub(super) fn move_shared_items(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each alert number the hub keeps or holds back and
+/// each copy of a machine's alert, before their tables go.
+pub(super) fn move_alerts(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT number,member_id,spare FROM hub_alert_numbers")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let number: i64 = row.get(0)?;
+        let mut record = serde_json::json!({ "number": number, "member_id": row.get::<_, String>(1)? });
+        if row.get::<_, bool>(2)? {
+            record["spare"] = Value::from(true);
+        }
+        put_moved(db, "hub_alert_numbers", &Key::new(number.to_string()), None, &record)?;
+    }
+    let mut statement = db.prepare("SELECT number,freed_at FROM hub_freed_alert_numbers")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (number, freed_at): (i64, i64) = (row.get(0)?, row.get(1)?);
+        let record = serde_json::json!({ "number": number, "freed_at": freed_at });
+        put_moved(db, "hub_freed_alert_numbers", &Key::new(number.to_string()), None, &record)?;
+    }
+    let mut statement = db.prepare(
+        "SELECT member_id,id,alert,read_marked,deleted,record FROM hub_user_alerts",
+    )?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (member, id): (String, i64) = (row.get(0)?, row.get(1)?);
+        let mut record = object(row, 5)?;
+        let key = Key::of(&[&member, &id.to_string()]);
+        record.insert("member_id".into(), Value::from(member));
+        record.insert("id".into(), Value::from(id));
+        record.insert("alert".into(), value(row, 2)?);
+        for (at, flag) in [(3, "read_marked"), (4, "deleted")] {
+            if row.get::<_, bool>(at)? {
+                record.insert(flag.into(), Value::from(true));
+            }
+        }
+        put_moved(db, "hub_user_alerts", &key, None, &record)?;
+    }
+    Ok(())
+}
+
 /// The JSON that column `at` of `row` holds, null for none.
 fn value(row: &Row<'_>, at: usize) -> Result<Value> {
     let text: Option<String> = row.get(at)?;

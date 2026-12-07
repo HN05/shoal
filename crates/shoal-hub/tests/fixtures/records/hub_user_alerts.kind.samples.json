@@ -1,0 +1,25 @@
+[
+  {
+    "alert": {
+      "message": {
+        "name": "repo"
+      },
+      "release": "0.26.1"
+    },
+    "id": 1,
+    "member_id": "laptop",
+    "seq": 1
+  },
+  {
+    "alert": {
+      "message": {
+        "name": "repo"
+      }
+    },
+    "deleted": true,
+    "id": 5,
+    "member_id": "laptop",
+    "read_marked": true,
+    "seq": 5
+  }
+]

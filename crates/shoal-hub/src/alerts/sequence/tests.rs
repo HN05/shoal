@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use rusqlite::Connection;
+
 use super::*;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -25,6 +27,14 @@ fn report(db: &mut Connection, member: &str, report: Report<'_>, now: UnixTime) 
     let numbering = number(&tx, &MemberId::from(member.to_owned()), &report, now).unwrap();
     tx.commit().unwrap();
     numbering
+}
+
+/// Hold `number` back for a quiet period from `now`, as once a machine
+/// freed it.
+fn held_back(db: &mut Connection, number: i64, now: UnixTime) {
+    let tx = crate::test_support::write(db).unwrap();
+    free(&tx, number, now);
+    tx.commit().unwrap();
 }
 
 fn renumbering(from: i64, to: i64) -> AlertRenumbering {
@@ -107,11 +117,7 @@ fn a_read_alert_s_number_is_given_again_only_after_its_quiet_period() {
 fn a_number_a_machine_took_on_its_own_takes_another_while_held_back() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let now = UnixTime::now();
-    db.execute(
-        "INSERT INTO hub_freed_alert_numbers(number, freed_at) VALUES (7, ?1)",
-        [now],
-    )
-    .unwrap();
+    held_back(&mut db, 7, now);
     let unconfirmed = &[7];
     let desk = report(
         &mut db,
@@ -132,11 +138,7 @@ fn an_unread_alert_keeps_its_number_unless_another_machine_holds_it() {
     let desk = report(&mut db, "desk", Report::default(), now);
     // The laptop's alert holds 3, a number the hub lost track of and
     // holds back, and 5, a spare of the desk's.
-    db.execute(
-        "INSERT INTO hub_freed_alert_numbers(number, freed_at) VALUES (30, ?1)",
-        [now],
-    )
-    .unwrap();
+    held_back(&mut db, 30, now);
     let held = &[30, desk.spares[4]];
     let laptop = report(
         &mut db,
@@ -184,8 +186,24 @@ fn a_revoked_machine_s_numbers_wait_out_their_quiet_period() {
     let now = UnixTime::now();
     report(&mut db, "desk", Report::default(), now);
     let tx = crate::test_support::write(&mut db).unwrap();
-    forget(&tx, &MemberId::from("desk".to_owned()), now).unwrap();
+    forget(&tx, &MemberId::from("desk".to_owned()), now);
     tx.commit().unwrap();
     let laptop = report(&mut db, "laptop", Report::default(), now + DAY);
     assert_eq!(laptop.spares, numbers(21..41));
+}
+
+pub(super) fn kept_numbers() -> Vec<KeptAlertNumber> {
+    let kept = |number, spare| KeptAlertNumber {
+        number,
+        member_id: "laptop".to_owned().into(),
+        spare,
+    };
+    vec![kept(1, false), kept(2, true)]
+}
+
+pub(super) fn freed_numbers() -> Vec<FreedAlertNumber> {
+    vec![FreedAlertNumber {
+        number: 3,
+        freed_at: UnixTime::from_seconds(1_700_000_000),
+    }]
 }

@@ -1,0 +1,11 @@
+[
+  {
+    "member_id": "laptop",
+    "number": 1
+  },
+  {
+    "member_id": "laptop",
+    "number": 2,
+    "spare": true
+  }
+]

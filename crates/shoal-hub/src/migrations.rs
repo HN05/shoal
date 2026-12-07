@@ -3,6 +3,10 @@
 //! of the hub so that two changes that each add a migration conflict here.
 use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
+use crate::alerts::{
+    copies::AlertCopyKind,
+    sequence::{FreedNumberKind, KeptNumberKind},
+};
 use crate::app_servers::NonceKind;
 use crate::cut_off_jobs::records::HeldJobKind;
 use crate::directory::overlaps::records::{DeliveryKind, OverlapKind};
@@ -16,7 +20,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 34,
+    version: 35,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -30,6 +34,9 @@ pub static SCHEMA: Schema = Schema {
         DeliveryKind::INFO,
         HubCopyKind::INFO,
         AgreedKind::INFO,
+        KeptNumberKind::INFO,
+        FreedNumberKind::INFO,
+        AlertCopyKind::INFO,
     ],
     table_references: &[],
 };
@@ -91,6 +98,11 @@ const MIGRATIONS: &[Migration] = &[
         34,
         include_str!("migrations/0034_shared_items_in_records.sql"),
         Some(Step::Before(records::move_shared_items)),
+    ),
+    (
+        35,
+        include_str!("migrations/0035_alerts_in_records.sql"),
+        Some(Step::Before(records::move_alerts)),
     ),
 ];
 
