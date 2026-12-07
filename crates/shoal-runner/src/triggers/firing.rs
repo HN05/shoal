@@ -79,12 +79,9 @@ impl Runner {
     ) -> Result<Result<Waiting, TriggerRun>> {
         let failed =
             |error: anyhow::Error| run(firing, RunOutcome::Failed, Some(format!("{error:#}")));
-        let key = match &trigger.trigger.key {
-            Some(key) => match key.render(&firing.input).context("key") {
-                Ok(key) => Some(key),
-                Err(error) => return Ok(Err(failed(error))),
-            },
-            None => firing.input.default_key.clone(),
+        let key = match firing_key(trigger, &firing.input) {
+            Ok(key) => key,
+            Err(error) => return Ok(Err(failed(error))),
         };
         if let Some(key) = &key
             && self.key_is_live(trigger, key, firing.at).await?
@@ -302,6 +299,15 @@ impl Runner {
         self.store
             .write(move |tx| state::record(tx, &scope, &name, &run, waiting.as_ref()))
             .await
+    }
+}
+
+/// The key of a firing of `trigger` with `input`: its `key` rendered, else
+/// the source's default.
+fn firing_key(trigger: &Configured, input: &Input) -> Result<Option<String>> {
+    match &trigger.trigger.key {
+        Some(key) => Ok(Some(key.render(input).context("key")?)),
+        None => Ok(input.default_key.clone()),
     }
 }
 

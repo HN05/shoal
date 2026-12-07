@@ -1,7 +1,7 @@
 //! The `unowned_issue` triggers: each pass finds the issues each matches
 //! while no space works on them, keeps when each began to, and fires for
 //! those unowned past the trigger's delay.
-use std::{collections::HashSet, sync::Arc, time::Duration};
+use std::{collections::HashSet, sync::Arc};
 
 use anyhow::{Context as _, Result};
 use shoal_core::triggers::{
@@ -25,9 +25,6 @@ mod survey;
 
 use clock::Tracked;
 use survey::{Candidate, Survey};
-
-/// How often a pass reads which issues the triggers match.
-pub(super) const INTERVAL: Duration = Duration::from_secs(60);
 
 /// An `unowned_issue` trigger with what it matches in.
 struct Watching<'a> {
@@ -256,27 +253,18 @@ impl Runner {
         }))
     }
 
-    /// `trigger`'s source with the repository whose issues it matches: a
-    /// repository's own, or the one a global trigger names.
+    /// `trigger`'s source with the repository whose issues it matches.
     async fn watching<'a>(
         &self,
         daemon: &dyn Daemon,
         trigger: &'a Configured,
         source: &'a UnownedIssue,
     ) -> Result<Watching<'a>> {
-        let repository = match (
-            &trigger.repository,
-            trigger.trigger.launch.static_repository(),
-        ) {
-            (Some(repository), _) => daemon.repositories().repository(repository).await?,
-            (None, Some(named)) => daemon.repositories().named_repository(&named).await?,
-            (None, None) => anyhow::bail!("names no repository whose issues it matches"),
-        };
-        let forge = self.forges.checkout_forge(&repository).await?;
+        let (repository, forge) = self.polled_repository(daemon, trigger).await?;
         Ok(Watching {
             trigger,
             source,
-            repository: repository.id,
+            repository,
             forge,
         })
     }

@@ -1,6 +1,6 @@
 //! The triggers `[triggers.NAME]` configures: their runtime state and their
 //! firings.
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 use anyhow::Result;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
@@ -22,6 +22,10 @@ pub use configured::Configured;
 pub use state::forget_repository;
 pub use timer::run;
 pub use webhooks::run as serve_webhooks;
+
+/// How often the polling sources, such as `unowned_issue`, read
+/// the forge.
+const POLL_INTERVAL: Duration = Duration::from_secs(60);
 
 impl Runner {
     /// Have the triggers' loop read the triggers and their state again
@@ -46,8 +50,8 @@ pub(crate) struct Triggers {
     wake: Notify,
     /// Why each repository's triggers could not be read, last time.
     unreadable: std::sync::Mutex<HashMap<RepositoryId, String>>,
-    /// When the `unowned_issue` triggers last read their issues.
-    surveyed: std::sync::Mutex<Option<UnixTime>>,
+    /// When the polling sources last read the forge.
+    polled: std::sync::Mutex<Option<UnixTime>>,
 }
 
 impl Triggers {
@@ -55,14 +59,13 @@ impl Triggers {
         self.wake.notify_one();
     }
 
-    /// Whether the `unowned_issue` triggers read their issues at `now`,
-    /// once an interval after they last did.
-    fn survey_due(&self, now: UnixTime) -> bool {
-        let mut surveyed =
-            (self.surveyed.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
-        let due = surveyed.is_none_or(|last| now >= last + unowned::INTERVAL);
+    /// Whether the polling sources read the forge at `now`, once an
+    /// interval after they last did.
+    fn poll_due(&self, now: UnixTime) -> bool {
+        let mut polled = (self.polled.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+        let due = polled.is_none_or(|last| now >= last + POLL_INTERVAL);
         if due {
-            *surveyed = Some(now);
+            *polled = Some(now);
         }
         due
     }

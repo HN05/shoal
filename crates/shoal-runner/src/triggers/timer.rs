@@ -28,8 +28,8 @@ pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
 impl Runner {
     /// Launch every queued run whose wait ended, fire every active timer
     /// trigger whose time came by `now`, and, once an interval has passed
-    /// since they last did, the `unowned_issue` triggers; returns the next
-    /// time a timer comes.
+    /// since they last did, the polling triggers; returns the next time a
+    /// timer comes.
     pub(super) async fn trigger_pass(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -68,7 +68,7 @@ impl Runner {
                 Err(error) => log!("{} did not fire: {error:#}", trigger.label()),
             }
         }
-        if self.triggers.survey_due(now) {
+        if self.triggers.poll_due(now) {
             self.fire_unowned_issues(daemon, &triggers, now).await;
         }
         next

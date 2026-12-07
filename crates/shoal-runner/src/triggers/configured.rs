@@ -2,6 +2,7 @@
 //! registered repository's, from its checkout's file and its local config.
 use anyhow::{Result, bail};
 use shoal_core::triggers::{Trigger, Triggers};
+use shoal_forge_types::ForgeRepo;
 use shoal_ids::repository_ids::RepositoryId;
 
 use crate::{Runner, daemon::Daemon, log};
@@ -93,6 +94,26 @@ impl Runner {
                 ),
             },
         }
+    }
+
+    /// The repository whose issues or PRs a polling `trigger` reads, with
+    /// its forge repository: a repository's own, or the one a global
+    /// trigger names.
+    pub(crate) async fn polled_repository(
+        &self,
+        daemon: &dyn Daemon,
+        trigger: &Configured,
+    ) -> Result<(RepositoryId, ForgeRepo)> {
+        let repository = match (
+            &trigger.repository,
+            trigger.trigger.launch.static_repository(),
+        ) {
+            (Some(repository), _) => daemon.repositories().repository(repository).await?,
+            (None, Some(named)) => daemon.repositories().named_repository(&named).await?,
+            (None, None) => bail!("names no repository whose items it matches"),
+        };
+        let forge = self.forges.checkout_forge(&repository).await?;
+        Ok((repository.id, forge))
     }
 
     /// The triggers the registered `repository`'s config defines: its
