@@ -138,6 +138,21 @@ shoal_states::states!(
     }
 );
 
+/// The running turns of a space that an interrupt took: each agent, with
+/// why Shoal could not interrupt it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct InterruptedTurns {
+    pub turns: Vec<TurnInterruption>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TurnInterruption {
+    pub agent: crate::agent::Agent,
+    /// Why its turn still runs, when Shoal could not interrupt it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
 /// A connected agent, or an execution whose wrapper is gone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RunningAgent {

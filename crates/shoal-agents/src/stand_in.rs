@@ -33,6 +33,7 @@ mod setup_records;
 mod skills;
 mod space_records;
 mod spaces;
+mod terminals;
 mod thread_records;
 mod turns;
 mod viewers;
@@ -115,6 +116,8 @@ pub(crate) struct State {
     /// The spaces each shutdown's announcement to the hub left out, and
     /// those it named as having something to do.
     pub(crate) shutdowns: Mutex<Vec<HashSet<SpaceId>>>,
+    /// The keys typed into each place, in order.
+    pub(crate) typed: Mutex<Vec<(shoal_protocol::sessions::Origin, String)>>,
     /// The executions the demos heard end.
     pub(crate) demo_executions_ended: Mutex<Vec<ExecutionId>>,
     /// What each stop of every CI job, to rerun, was for.
@@ -243,6 +246,7 @@ pub(crate) struct Supplied {
     permissions: Box<dyn Permissions>,
     demos: Box<dyn Demos>,
     viewers: Box<dyn Viewers>,
+    terminals: Box<dyn Terminals>,
     links: Box<dyn Links>,
     jobs: Box<dyn Jobs>,
     job_admission: Box<dyn JobAdmission>,
@@ -281,6 +285,7 @@ impl Supplied {
             permissions: Box::new(recorded.clone()),
             demos: Box::new(recorded.clone()),
             viewers: Box::new(recorded.clone()),
+            terminals: Box::new(recorded.clone()),
             links: Box::new(recorded.clone()),
             jobs: Box::new(recorded.clone()),
             job_admission: Box::new(Absent),
@@ -372,6 +377,10 @@ impl Daemon for Supplied {
 
     fn viewers(&self) -> &dyn Viewers {
         &*self.viewers
+    }
+
+    fn terminals(&self) -> &dyn Terminals {
+        &*self.terminals
     }
 
     fn links(&self) -> &dyn Links {

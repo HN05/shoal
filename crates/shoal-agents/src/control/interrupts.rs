@@ -1,13 +1,17 @@
-//! Interrupted turns. An interrupt ends an agent's turn without the hook that
-//! ends its other turns, so the daemon records that turn's end and whether the
-//! agent idles after it.
+//! Interrupted turns. The daemon of the machine an agent runs on types its
+//! interrupt key into its place. An interrupt ends the turn without the hook
+//! that ends its other turns, so the daemon records that turn's end and
+//! whether the agent idles after it.
 use anyhow::{Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::model::{AgentStatus, RunningAgent};
+use crate::model::{AgentStatus, InterruptedTurns, RunningAgent, TurnInterruption};
+use decide::{Keystrokes, Turn};
 use shoal_protocol::space_names::SpaceSelector;
+
+mod decide;
 
 impl Agents {
     /// The agents connected in the space `selector` names, a workspace's or
@@ -22,6 +26,83 @@ impl Agents {
         Ok((self.running_agents().await?.into_iter())
             .filter(|agent| agent.space_id == space.id && agent.agent.is_some())
             .collect())
+    }
+
+    /// Refuse, naming each, when Shoal cannot interrupt every running turn
+    /// of the space `selector` names, without acting.
+    pub async fn check_interrupt(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+    ) -> Result<()> {
+        let (_, turns) = self.running_turns(daemon, selector).await?;
+        decide::refuse_any(&turns)
+    }
+
+    /// Cancel every running turn of the space `selector` names: type each
+    /// agent's interrupt key into its place, then record the interrupt. One
+    /// that fails does not keep the others from it.
+    pub async fn interrupt_turns(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+    ) -> Result<InterruptedTurns> {
+        let (selector, turns) = self.running_turns(daemon, selector).await?;
+        let mut interrupted = Vec::new();
+        for turn in turns {
+            interrupted.push(self.interrupt_one(daemon, &selector, turn).await);
+        }
+        Ok(InterruptedTurns { turns: interrupted })
+    }
+
+    /// Interrupt `turn` as it was decided, or tell why Shoal could not.
+    async fn interrupt_one(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        turn: Turn,
+    ) -> TurnInterruption {
+        let typed = match turn.keys {
+            Ok(keys) => (self.type_interrupt(daemon, selector, turn.execution, &keys)).await,
+            Err(refusal) => Err(anyhow::anyhow!(refusal)),
+        };
+        TurnInterruption {
+            agent: turn.agent,
+            error: typed.err().map(|error| format!("{error:#}")),
+        }
+    }
+
+    /// The space `selector` names, by its ID, with how to interrupt each
+    /// running turn of its agents.
+    async fn running_turns(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+    ) -> Result<(SpaceSelector, Vec<Turn>)> {
+        let space = daemon.spaces().space(selector).await?;
+        let selector = SpaceSelector::id(&space.id);
+        let agents = self.space_agents(daemon, &selector).await?;
+        let settings = daemon.settings().space_settings(&space).await?;
+        Ok((
+            selector,
+            decide::running_turns(&space.name, &agents, &settings),
+        ))
+    }
+
+    async fn type_interrupt(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        execution: ExecutionId,
+        keys: &Keystrokes,
+    ) -> Result<()> {
+        // Before the keys, so the agent's read of them is not the user's.
+        self.report_typing(daemon, selector, &execution).await?;
+        (daemon.terminals())
+            .send_keys(&keys.place, &keys.key)
+            .await?;
+        self.interrupt_turn(daemon, selector, execution).await?;
+        Ok(())
     }
 
     /// Record that an interrupt ended the turn of the agent `execution`

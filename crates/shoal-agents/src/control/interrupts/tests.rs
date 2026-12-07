@@ -5,6 +5,7 @@ use crate::stand_in::Fixture;
 use crate::state::AgentState;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_protocol::sessions::{HostName, Origin};
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
 use std::time::Duration;
@@ -149,4 +150,122 @@ async fn an_interrupt_names_a_chats_agent_as_it_is_listed() {
         .interrupt_turn(&*fixture.daemon, &SpaceSelector::id(&chat), other)
         .await
         .unwrap_err();
+}
+
+/// A tracked Claude Code agent in `workspace`, running in `place`.
+async fn placed_agent(
+    fixture: &Arc<Fixture>,
+    workspace: &Workspace,
+    place: shoal_protocol::sessions::Origin,
+) -> ExecutionId {
+    let request = crate::executions::ExecutionRequest {
+        place: Some(crate::places::ExecutionPlace {
+            origin: place,
+            agent: true,
+        }),
+        ..Default::default()
+    };
+    let (daemon, selector) = (&*fixture.daemon, SpaceSelector::id(&workspace.id));
+    let started = (fixture.agents)
+        .begin_execution_placed(
+            daemon,
+            &selector,
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+            request,
+        )
+        .await
+        .unwrap();
+    let agent = shoal_protocol::executions::TrackedAgent::named("claude");
+    let id = started.plan.id;
+    (fixture.agents)
+        .track_agent(
+            daemon,
+            &id,
+            &agent,
+            &workspace.id,
+            &workspace.name,
+            true,
+            Duration::ZERO,
+        )
+        .await;
+    id
+}
+
+/// Report the agent `id` of `workspace` working on a turn.
+async fn working(fixture: &Arc<Fixture>, workspace: &Workspace, id: &ExecutionId) {
+    (fixture.agents)
+        .set_agent_state(
+            &*fixture.daemon,
+            &SpaceSelector::id(&workspace.id),
+            AgentState::Working,
+            Some(id.clone()),
+            None,
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn an_interrupt_types_the_agents_key_into_its_place() {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = workspace(&fixture, "fix").await;
+    let place = Origin::created(HostName::Zmx, "fix".into());
+    let id = placed_agent(&fixture, &workspace, place.clone()).await;
+    working(&fixture, &workspace, &id).await;
+    let selected = SpaceSelector::id(&workspace.id);
+
+    (fixture.agents)
+        .check_interrupt(&*fixture.daemon, &selected)
+        .await
+        .unwrap();
+    assert!(fixture.recorded.typed.lock().unwrap().is_empty());
+    let interrupted = (fixture.agents)
+        .interrupt_turns(&*fixture.daemon, &selected)
+        .await
+        .unwrap();
+    assert_eq!(
+        interrupted.turns,
+        vec![crate::model::TurnInterruption {
+            agent: "claude".parse().unwrap(),
+            error: None,
+        }]
+    );
+    assert_eq!(
+        *fixture.recorded.typed.lock().unwrap(),
+        vec![(place, "\x1b".to_owned())]
+    );
+    assert_eq!(
+        turn(&fixture, &workspace).await,
+        (Some(AgentState::Idle), true)
+    );
+}
+
+#[tokio::test]
+async fn a_turn_whose_agent_runs_in_no_place_is_refused_and_left_running() {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = workspace(&fixture, "fix").await;
+    let id = agent(&fixture, &workspace, "claude").await;
+    working(&fixture, &workspace, &id).await;
+    let selected = SpaceSelector::id(&workspace.id);
+
+    (fixture.agents)
+        .check_interrupt(&*fixture.daemon, &selected)
+        .await
+        .unwrap_err();
+    let interrupted = (fixture.agents)
+        .interrupt_turns(&*fixture.daemon, &selected)
+        .await
+        .unwrap();
+    let [refused] = interrupted.turns.as_slice() else {
+        panic!("expected one turn: {interrupted:?}");
+    };
+    let error = refused.error.as_deref().unwrap_or_default();
+    assert!(error.contains("no terminal session"), "{error}");
+    assert!(fixture.recorded.typed.lock().unwrap().is_empty());
+    assert_eq!(
+        turn(&fixture, &workspace).await,
+        (Some(AgentState::Working), false)
+    );
 }

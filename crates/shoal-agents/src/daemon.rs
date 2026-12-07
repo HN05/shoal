@@ -81,6 +81,7 @@ pub trait Daemon: Send + Sync {
     fn permissions(&self) -> &dyn Permissions;
     fn demos(&self) -> &dyn Demos;
     fn viewers(&self) -> &dyn Viewers;
+    fn terminals(&self) -> &dyn Terminals;
     fn links(&self) -> &dyn Links;
     fn jobs(&self) -> &dyn Jobs;
     fn job_admission(&self) -> &dyn JobAdmission;
@@ -564,6 +565,18 @@ pub trait Skills: Send + Sync {
         agent: &'a Agent,
         directory: &'a SkillDirectory,
     ) -> BoxFuture<'a, ()>;
+}
+
+/// The terminal hosts that keep the places agents run in.
+#[interface]
+pub trait Terminals: Send + Sync {
+    /// Type `keys` into `place`, as they are, through the host that keeps
+    /// it.
+    fn send_keys<'a>(
+        &'a self,
+        place: &'a shoal_protocol::sessions::Origin,
+        keys: &'a str,
+    ) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The viewers of the simulators demos run.
