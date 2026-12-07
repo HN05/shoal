@@ -6,8 +6,8 @@ use clap_complete::engine::CompletionCandidate;
 
 use super::{
     candidates::{
-        OwnFirst, acted_on, agents, coordination, current_space, files_space, launch_repository,
-        leases, live, machines, offers_own_issues, own_space, repository,
+        LookupLimit, OwnFirst, acted_on, agents, coordination, current_space, files_space,
+        launch_repository, leases, live, machines, offers_own_issues, own_space, repository,
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
     decorate::{Completion, Target, completion_of},
@@ -40,20 +40,43 @@ use shoal_protocol::space_state::SpaceState;
 
 #[tokio::test(start_paused = true)]
 async fn live_lookups_keep_the_interactive_budget() {
+    let limit = LookupLimit::default();
     let started = tokio::time::Instant::now();
-    let error = live(std::future::pending::<Result<()>>())
+    let error = live(limit, std::future::pending::<Result<()>>())
         .await
         .unwrap_err();
     assert_eq!(started.elapsed(), Duration::from_millis(500));
     assert!(error.to_string().contains("timed out"), "{error}");
-    assert_eq!(live(async { Ok("candidate") }).await.unwrap(), "candidate");
     assert_eq!(
-        live::<()>(async { anyhow::bail!("discovery failed") })
+        live(limit, async { Ok("candidate") }).await.unwrap(),
+        "candidate"
+    );
+    assert_eq!(
+        live::<()>(limit, async { anyhow::bail!("discovery failed") })
             .await
             .unwrap_err()
             .to_string(),
         "discovery failed"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_debug_build_waits_as_long_as_the_test_limit_says() {
+    let limit = LookupLimit::of(Some("60000"), true);
+    let started = tokio::time::Instant::now();
+    live(limit, std::future::pending::<Result<()>>())
+        .await
+        .unwrap_err();
+    assert_eq!(started.elapsed(), Duration::from_secs(60));
+}
+
+#[test]
+fn only_a_debug_build_takes_a_valid_test_limit() {
+    let default = LookupLimit::default();
+    assert_eq!(LookupLimit::of(Some("60000"), false), default);
+    assert_eq!(LookupLimit::of(Some("a minute"), true), default);
+    assert_eq!(LookupLimit::of(None, true), default);
+    assert_ne!(LookupLimit::of(Some("60000"), true), default);
 }
 
 #[test]

@@ -98,7 +98,7 @@ impl Typed {
             .enable_all()
             .build())
         .ok()?;
-        let read = runtime.block_on(live(async {
+        let read = runtime.block_on(live(self.limit, async {
             let targets = self.config_target(paths).await?;
             let layers = crate::client::config::config_layers(paths, targets.config).await?;
             // Triggers that do not resolve leave the global config's alone,

@@ -126,6 +126,9 @@ pub const DEV_USER_FILES: &str = "SHOAL_DEV_USER_FILES";
 /// In a debug build, the URL of a scripted forge that the daemon sends every
 /// forge request to instead, for tests.
 pub const TEST_FORGE: &str = "SHOAL_TEST_FORGE";
+/// In a debug build, the milliseconds a shell completion's lookup waits for
+/// the daemon, for tests whose daemon may answer slowly.
+pub const TEST_COMPLETION_LIMIT_MS: &str = "SHOAL_TEST_COMPLETION_LIMIT_MS";
 /// Claude Code's configuration directory override (its `.claude.json` and skills).
 pub const CLAUDE_CONFIG_DIR: &str = "CLAUDE_CONFIG_DIR";
 /// Codex's user configuration and state directory override.

@@ -125,7 +125,9 @@ Completion asks this machine's daemon for the request of the line typed so far.
 It offers every space while the line does not parse yet. Each Tab runs the
 installed binary and reads the daemon without changing anything, under a short
 limit. It never starts a daemon or a picker, so Tab stays fast and has no side
-effects.
+effects. A debug build takes the limit from `SHOAL_TEST_COMPLETION_LIMIT_MS`,
+which tests set to a generous value, so their completions do not depend on how
+fast a busy daemon answers.
 
 Completion offers the values that Shoal's own types, its settings, Git and
 the filesystem define, without asking the daemon. A closed set of values,

@@ -9,7 +9,7 @@ use std::{
 
 use clap::{Command, FromArgMatches};
 
-use super::{decorate::Target, settings::Settings};
+use super::{candidates::LookupLimit, decorate::Target, settings::Settings};
 use crate::cli::args::space_arg::SpaceArg;
 use crate::paths::PathsExt;
 use crate::{
@@ -24,6 +24,8 @@ use shoal_protocol::threads::ThreadNumber;
 pub(super) struct Typed {
     /// The environment the completing process inherited.
     pub(super) env: env::Environment,
+    /// How long each lookup of candidates waits.
+    pub(super) limit: LookupLimit,
     /// The shell's current directory.
     pub(super) directory: Option<PathBuf>,
     /// The state directory `--state-dir` names, else the environment.
@@ -115,7 +117,9 @@ impl Typed {
     /// What `words`, the line up to and including the word being completed,
     /// say to `command`, in a process that inherited `env`.
     pub(super) fn of(command: &Command, words: &[OsString], env: env::Environment) -> Arc<Self> {
+        let limit = env.var(env::TEST_COMPLETION_LIMIT_MS);
         let mut typed = Self {
+            limit: LookupLimit::of(limit, cfg!(debug_assertions)),
             env,
             directory: std::env::current_dir().ok(),
             ..Self::default()

@@ -84,6 +84,9 @@ pub fn isolated(root: &Path, program: impl AsRef<OsStr>) -> Command {
         // A test's terminal answers no escape sequences, whatever terminal
         // the runner's own TERM names; a test that needs one sets TERM.
         .env_remove("TERM")
+        // A completion waits on a daemon that a background pass can hold
+        // past the interactive limit.
+        .env(shoal_protocol::env::TEST_COMPLETION_LIMIT_MS, "60000")
         .env("PATH", path);
     // Every forge request goes to the scripted forge, so none leaves the
     // machine.

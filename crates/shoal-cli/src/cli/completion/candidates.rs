@@ -46,7 +46,7 @@ impl Typed {
         else {
             return vec![];
         };
-        let values = runtime.block_on(live(self.candidates(target, current)));
+        let values = runtime.block_on(live(self.limit, self.candidates(target, current)));
         let Ok(mut values) = values else {
             return vec![];
         };
@@ -378,8 +378,32 @@ async fn space_records(
     }
 }
 
-pub(super) async fn live<T>(lookup: impl Future<Output = Result<T>>) -> Result<T> {
-    tokio::time::timeout(Duration::from_millis(500), lookup)
+/// How long a completion's lookup waits before it offers nothing, so a slow
+/// daemon never holds up the shell for long.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct LookupLimit(Duration);
+
+impl Default for LookupLimit {
+    fn default() -> Self {
+        Self(Duration::from_millis(500))
+    }
+}
+
+impl LookupLimit {
+    /// The limit `variable`, the environment's value of
+    /// [`crate::env::TEST_COMPLETION_LIMIT_MS`], sets. Only a `debug` build heeds it.
+    pub(super) fn of(variable: Option<&str>, debug: bool) -> Self {
+        (variable.filter(|_| debug))
+            .and_then(|millis| millis.parse().ok())
+            .map_or_else(Self::default, |millis| Self(Duration::from_millis(millis)))
+    }
+}
+
+pub(super) async fn live<T>(
+    limit: LookupLimit,
+    lookup: impl Future<Output = Result<T>>,
+) -> Result<T> {
+    tokio::time::timeout(limit.0, lookup)
         .await
         .context("live completion lookup timed out")?
 }
