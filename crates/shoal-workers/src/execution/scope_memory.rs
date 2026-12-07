@@ -103,23 +103,11 @@ impl Watch {
                     _ = interval.tick() => None,
                     asked = paused(&mut pausing) => Some(asked),
                 };
-                let reclaim = {
-                    let mut read = reading.lock().expect("scope reads do not panic");
-                    read.find_scope(pid);
-                    let reclaim = match (asked, &pausing) {
-                        (Some(asked), Some(pausing)) => read.pause(asked, pausing),
-                        _ => None,
-                    };
-                    if read.update() {
-                        if let Some(using) = &using {
-                            using.send_replace(read.held);
-                        }
-                        if let Some(pausing) = &pausing {
-                            pausing.swapped(read.swapped);
-                        }
-                    }
-                    reclaim
-                };
+                let reclaim = (reading.lock().expect("scope reads do not panic")).step(
+                    pid,
+                    asked,
+                    (using.as_ref(), pausing.as_ref()),
+                );
                 // The reclaim runs apart, so a thaw that comes meanwhile, as
                 // after a daemon restart, still takes effect.
                 if let (Some(reclaim), Some(pausing)) = (reclaim, &pausing) {
@@ -206,6 +194,37 @@ fn killed_with_the_slice(code: i32, before: Option<u64>, now: Option<u64>) -> bo
 }
 
 impl Read {
+    /// One read of the scope of the command `pid`: carry out the pause or
+    /// resume `asked` for, if any, and tell `using` and `pausing` what the
+    /// command holds. Returns the reclaim a new pause needs.
+    fn step(
+        &mut self,
+        pid: u32,
+        asked: Option<Option<PauseRequest>>,
+        (using, pausing): (Option<&watch::Sender<u64>>, Option<&Pausing>),
+    ) -> Option<Reclaim> {
+        self.find_scope(pid);
+        let reclaim = match (asked, pausing) {
+            (Some(asked), Some(pausing)) => self.pause(asked, pausing),
+            _ => None,
+        };
+        if self.update() {
+            self.report((using, pausing));
+        }
+        reclaim
+    }
+
+    /// Tell `using` what the command holds, and `pausing` what it swapped
+    /// out.
+    fn report(&self, (using, pausing): (Option<&watch::Sender<u64>>, Option<&Pausing>)) {
+        if let Some(using) = using {
+            using.send_replace(self.held);
+        }
+        if let Some(pausing) = pausing {
+            pausing.swapped(self.swapped);
+        }
+    }
+
     /// Find the scope of the command `pid` until it has one apart from this
     /// process's.
     fn find_scope(&mut self, pid: u32) {
