@@ -175,7 +175,10 @@ impl Reclaim {
             _ => None,
         };
         let mut read = reading.lock().expect("scope reads do not panic");
-        if !(read.paused && read.pause == self.pause) {
+        // A thaw, a later pause or a reconnect outdates the reclaim, whose
+        // failure then stops nothing.
+        let current = read.paused && read.pause == self.pause && pausing.pause() == self.served;
+        if !current {
             return;
         }
         let Some((resident, swapped)) = left else {
