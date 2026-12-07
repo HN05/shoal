@@ -191,9 +191,10 @@ pub struct Admission {
     /// The running work that falls out of the target set, which gives its
     /// memory back.
     pub displaced: Vec<Giver>,
-    /// The entries that took memory of the target set, for which the
-    /// displaced work gives its memory back while any of them lives.
-    pub claimants: Vec<QueueEntryId>,
+    /// The entries that took memory of the target set, each with its band:
+    /// displaced work gives its memory back while any of a higher band
+    /// lives.
+    pub claimants: Vec<(QueueEntryId, Band)>,
     /// What held back each other entry the pass could have started.
     pub held: HashMap<QueueEntryId, HeldBy>,
     /// The launches the limits never admit, which fail rather than wait.
@@ -384,8 +385,8 @@ struct Target {
     /// Whether an agent's start that does not fit takes all that is left,
     /// as an idle machine admits one agent whatever its memory.
     first_agent: bool,
-    /// The entries whose claims the budget granted.
-    claimants: Vec<QueueEntryId>,
+    /// The entries whose claims the budget granted, with their bands.
+    claimants: Vec<(QueueEntryId, Band)>,
 }
 
 impl Target {
@@ -431,7 +432,7 @@ impl Target {
             }
         }
         if claimed.is_ok() || first {
-            self.claimants.push(entry.id.clone());
+            self.claimants.push((entry.id.clone(), entry.band));
         }
         let left = claimed.err()?;
         if first {

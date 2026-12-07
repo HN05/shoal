@@ -10,7 +10,7 @@ use std::{
 use anyhow::{Context, Result};
 
 use super::store::QueueLifecycle;
-use super::target::{Giver, Giving};
+use super::target::{Giver, Giving, claimants_above};
 use super::{
     Grant, blockers,
     carrier::Carrier,
@@ -214,8 +214,7 @@ impl Agents {
     ) -> Result<bool> {
         if self.agent_queue.holds_admission() {
             // Nothing starts, so nothing needs the memory of an idle agent.
-            self.agent_queue
-                .set_displaced_agents(Default::default(), Vec::new());
+            self.agent_queue.set_displaced_agents(HashMap::new());
             return Ok(false);
         }
         let mut work = self.waiting_work(daemon, caller).await?;
@@ -299,8 +298,8 @@ impl Agents {
     /// memory back: pause each command where swap on disk has room for
     /// what it holds, else stop it until it fits again, and leave each idle
     /// agent for the idle sweep to put to sleep.
-    fn give_memory_back(&self, displaced: &[Giver], claimants: &[QueueEntryId]) {
-        let mut agents = HashSet::new();
+    fn give_memory_back(&self, displaced: &[Giver], claimants: &[(QueueEntryId, Band)]) {
+        let mut agents = HashMap::new();
         let mut swap = match displaced.is_empty() {
             true => 0,
             false => crate::process::load::disk_swap_free().unwrap_or(0),
@@ -319,13 +318,14 @@ impl Agents {
                         crate::log!("{DISPLACED}: stopped {id}");
                     }
                 }
+                // Only work of a higher band takes an agent's memory, so its
+                // displacement stands while such work lives.
                 Giving::Agent(execution) => {
-                    agents.insert(execution.clone());
+                    agents.insert(execution.clone(), claimants_above(claimants, giver.band));
                 }
             }
         }
-        self.agent_queue
-            .set_displaced_agents(agents, claimants.to_vec());
+        self.agent_queue.set_displaced_agents(agents);
     }
 
     /// The entries of `work` that fit beside the slots in use, and what holds

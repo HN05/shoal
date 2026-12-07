@@ -1,4 +1,5 @@
 use super::*;
+use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_schedule::{priority::Priority, rank::Tier};
 
 const GIB: u64 = 1 << 30;
@@ -84,6 +85,19 @@ fn a_higher_band_takes_back_what_a_lower_claim_left_placed() {
     assert_eq!(budget.claim(new, 6 * GIB), Err(GIB));
     assert_eq!(budget.claim(finishing(), 4 * GIB), Ok(()));
     assert_eq!(displaced(budget), [Giving::Run("build".into())]);
+}
+
+#[test]
+fn a_displacement_answers_only_to_claims_of_a_higher_band() {
+    let claimants = [
+        (QueueEntryId::from("job"), checking()),
+        (QueueEntryId::from("build"), finishing()),
+    ];
+    assert_eq!(
+        claimants_above(&claimants, finishing()),
+        [QueueEntryId::from("job")]
+    );
+    assert!(claimants_above(&claimants, checking()).is_empty());
 }
 
 #[test]

@@ -147,5 +147,15 @@ impl Budget {
     }
 }
 
+/// The `claimants`, each with its band, that rank above `band`: those a
+/// giver of that band gives way to, of which only the work of a higher band
+/// takes memory from it.
+pub fn claimants_above(claimants: &[(QueueEntryId, Band)], band: Band) -> Vec<QueueEntryId> {
+    (claimants.iter())
+        .filter(|(_, claimant)| *claimant > band)
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests;

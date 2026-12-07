@@ -68,15 +68,10 @@ impl Agents {
         now: UnixTime,
     ) -> Result<HashMap<ExecutionId, Chosen>> {
         let entries = self.queue_entries(daemon).await?;
-        // The pass that displaced an agent may be older than a cancel of
-        // the work it made room for, which the dispatcher clears only later.
-        let live: HashSet<&QueueEntryId> = entries.iter().map(|entry| &entry.id).collect();
-        let claimants = self.agent_queue.displacement_claimants();
-        let lives = |id: &QueueEntryId| live.contains(id) || self.agent_queue.oneshot_lives(id);
-        let mut room = match claim_stands(&claimants, lives) {
-            true => self.displaced_sleepers(daemon, candidates, chosen).await?,
-            false => HashMap::new(),
-        };
+        let live: HashSet<QueueEntryId> = entries.iter().map(|entry| entry.id.clone()).collect();
+        let mut room = self
+            .displaced_sleepers(daemon, (candidates, chosen), &live)
+            .await?;
         let waiting = self.waiting_for_slots(entries);
         if waiting.is_empty() {
             return Ok(room);
@@ -97,15 +92,26 @@ impl Agents {
     /// The sleeps of the `candidates`, besides those already `chosen`, that
     /// the last admission pass displaced, leaving out one the user has
     /// engaged with since, or below which an agent has started running.
+    /// The pass that displaced an agent may be older than a cancel of the
+    /// work it made room for, which the dispatcher clears only later, so
+    /// an agent sleeps only while work that displaced it lives: an entry
+    /// `live` in the queue, or a one-shot run that holds its request.
     async fn displaced_sleepers(
         &self,
         daemon: &dyn Daemon,
-        candidates: &[Candidate],
-        chosen: &HashMap<ExecutionId, Chosen>,
+        (candidates, chosen): (&[Candidate], &HashMap<ExecutionId, Chosen>),
+        live: &HashSet<QueueEntryId>,
     ) -> Result<HashMap<ExecutionId, Chosen>> {
+        let lives = |id: &QueueEntryId| live.contains(id) || self.agent_queue.oneshot_lives(id);
         let displaced: Vec<&Candidate> = (candidates.iter())
             .filter(|candidate| !chosen.contains_key(&candidate.execution))
             .filter(|candidate| self.agent_queue.displaced_agent(&candidate.execution))
+            .filter(|candidate| {
+                let claimants = self
+                    .agent_queue
+                    .displacement_claimants(&candidate.execution);
+                claim_stands(&claimants, lives)
+            })
             .collect();
         let mut room = HashMap::new();
         if displaced.is_empty() {
