@@ -6,6 +6,9 @@ fn fetch(setting: &str, member: Option<(&str, Option<i64>)>, last_at: i64) -> Na
         ..StoredMember::new(name, UnixTime::from_seconds(0))
     });
     let stored = StoredFetch {
+        requester: MemberId::from("laptop".to_owned()),
+        machine: MemberId::from("desk".to_owned()),
+        setting: setting.to_owned(),
         first_at: UnixTime::from_seconds(0),
         last_at: UnixTime::from_seconds(last_at),
     };

@@ -88,7 +88,6 @@ shoal-hub = [
     "hub_pool_gone_jobs",
     "hub_pool_jobs",
     "hub_pool_receipts",
-    "hub_presence",
     "hub_repositories",
     "hub_repository_numbers",
     "hub_reserved_numbers",
@@ -96,7 +95,6 @@ shoal-hub = [
     "hub_space_claims",
     "hub_space_copies",
     "hub_spaces",
-    "hub_value_fetches",
 ]
 shoal-leases = [
     "container_projects",

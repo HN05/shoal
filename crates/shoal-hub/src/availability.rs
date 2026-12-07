@@ -1,6 +1,6 @@
 //! Each machine's availability, which the hub works out and tells the
 //! machine.
-use rusqlite::Connection;
+use shoal_store::Read;
 use std::{collections::HashMap, convert::Infallible, sync::Arc, time::Duration};
 
 use anyhow::{Result, anyhow};
@@ -104,20 +104,20 @@ fn there_for(spans: &[presence::Span], window: UnixTime, now: UnixTime) -> Durat
 }
 
 /// The availability of the machine `member` at `now`.
-pub(crate) fn of_member(tx: &Connection, member: &MemberId, now: UnixTime) -> Result<Classified> {
-    let (battery, setting) = members::description(tx, member)?;
-    let history = presence::history(tx, member, now)?;
+pub(crate) fn of_member(read: &Read<'_>, member: &MemberId, now: UnixTime) -> Result<Classified> {
+    let (battery, setting) = members::description(read, member)?;
+    let history = presence::history(read, member, now)?;
     Ok(classify(battery, setting, &history, now))
 }
 
 /// The availability of each of `machines` at `now`.
 pub(super) fn of_machines(
-    tx: &Connection,
+    read: &Read<'_>,
     machines: impl IntoIterator<Item = MemberId>,
     now: UnixTime,
 ) -> Result<HashMap<MemberId, Classified>> {
     (machines.into_iter())
-        .map(|member| Ok((member.clone(), of_member(tx, &member, now)?)))
+        .map(|member| Ok((member.clone(), of_member(read, &member, now)?)))
         .collect()
 }
 
@@ -183,7 +183,7 @@ impl Hub {
             .store
             .write(move |tx| {
                 members::describe(tx, &id, description)?;
-                of_member(tx, &id, UnixTime::now())
+                of_member(&tx.read(), &id, UnixTime::now())
             })
             .await?;
         self.links.told(member, classified);

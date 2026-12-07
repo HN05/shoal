@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "MemberId": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -12,9 +15,21 @@
     },
     "last_at": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "machine": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "requester": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "setting": {
+      "type": "string"
     }
   },
   "required": [
+    "requester",
+    "machine",
+    "setting",
     "first_at",
     "last_at"
   ],

@@ -73,7 +73,7 @@ impl Hub {
                 let mut member = members::select(tx, id.as_str(), &own)?;
                 ensure_free(tx, &name, &member.id)?;
                 members::rename(tx, &member.id, &name)?;
-                let fetched_from = value_fetches::from(tx, &member.id)?;
+                let fetched_from = value_fetches::from(&tx.read(), &member.id)?;
                 let previous = std::mem::replace(&mut member.name, name);
                 Ok(Renamed {
                     previous,

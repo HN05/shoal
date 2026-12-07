@@ -24,7 +24,7 @@ fn mark_at(db: &mut Connection, minutes: u64) {
 
 fn history_at(db: &mut Connection, minutes: u64) -> History {
     let tx = crate::test_support::write(db).unwrap();
-    history(&tx, &laptop(), at(minutes)).unwrap()
+    history(&tx.read(), &laptop(), at(minutes)).unwrap()
 }
 
 fn span(start: u64, end: u64) -> Span {

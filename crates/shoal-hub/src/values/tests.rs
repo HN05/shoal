@@ -52,16 +52,11 @@ async fn ask(hub: &Arc<Hub>, member: &Member) -> Reply {
 
 /// The settings the hub records `requester` fetched.
 async fn fetched(hub: &Hub, requester: &Member) -> Vec<String> {
-    let requester = requester.id.clone();
-    (hub.store)
-        .read(move |tx| {
-            let mut settings =
-                tx.prepare("SELECT setting FROM hub_value_fetches WHERE requester=?1")?;
-            let rows = settings.query_map([&requester], |row| row.get(0))?;
-            Ok(rows.collect::<rusqlite::Result<Vec<String>>>()?)
-        })
-        .await
-        .unwrap()
+    let state = hub.store.state();
+    (crate::value_fetches::fetches(&state, &crate::value_fetches::BY_REQUESTER, &requester.id))
+        .into_iter()
+        .map(|(setting, ..)| setting)
+        .collect()
 }
 
 #[tokio::test]

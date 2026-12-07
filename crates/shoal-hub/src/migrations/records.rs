@@ -282,6 +282,36 @@ pub(super) fn move_dark_and_queue(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each span a machine was there and each setting a
+/// machine fetched from another's command, before their tables go.
+pub(super) fn move_presence_and_fetches(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT member_id,started_at,ended_at FROM hub_presence")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (member, started_at, ended_at): (String, i64, i64) =
+            (row.get(0)?, row.get(1)?, row.get(2)?);
+        let key = Key::of(&[&member, &started_at.to_string()]);
+        let record = serde_json::json!({
+            "member_id": member, "started_at": started_at, "ended_at": ended_at,
+        });
+        put_moved(db, "hub_presence", &key, None, &record)?;
+    }
+    let mut statement =
+        db.prepare("SELECT requester,machine,setting,record FROM hub_value_fetches")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let parts: [String; 3] = [row.get(0)?, row.get(1)?, row.get(2)?];
+        let key = Key::of(&parts.each_ref().map(String::as_str));
+        let [requester, machine, setting] = parts;
+        let mut record = object(row, 3)?;
+        record.insert("requester".into(), Value::from(requester));
+        record.insert("machine".into(), Value::from(machine));
+        record.insert("setting".into(), Value::from(setting));
+        put_moved(db, "hub_value_fetches", &key, None, &record)?;
+    }
+    Ok(())
+}
+
 /// The JSON that column `at` of `row` holds, null for none.
 fn value(row: &Row<'_>, at: usize) -> Result<Value> {
     let text: Option<String> = row.get(at)?;

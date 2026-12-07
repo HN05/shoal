@@ -1,0 +1,30 @@
+{
+  "$defs": {
+    "MemberId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "ended_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "member_id": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "started_at": {
+      "$ref": "#/$defs/UnixTime"
+    }
+  },
+  "required": [
+    "member_id",
+    "started_at",
+    "ended_at"
+  ],
+  "title": "StoredSpan",
+  "type": "object"
+}

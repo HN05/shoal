@@ -360,7 +360,7 @@ fn keeps_any(tx: &Connection, member: &MemberId) -> Result<bool> {
 /// Drop the packages `member` sent that it keeps no longer once it reported
 /// that it is not at risk, returning how many it dropped.
 fn forget_out_of_risk(tx: &Write<'_>, member: &MemberId) -> Result<usize> {
-    let availability = crate::availability::of_member(tx, member, UnixTime::now())?;
+    let availability = crate::availability::of_member(&tx.read(), member, UnixTime::now())?;
     let dark = super::dark::dark_at(tx, member)?;
     let out_of_risk = out_of_risk(availability.availability, dark);
     kept::change_of(tx, member, Change::NotAtRisk { out_of_risk })

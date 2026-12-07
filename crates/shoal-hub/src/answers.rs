@@ -493,7 +493,7 @@ impl Hub {
                 packages::forget_dark(tx, &member.id)?;
                 packages::revoked(tx, &member.id)?;
                 super::pool::forget(tx, &member.id)?;
-                let fetched = super::value_fetches::of(tx, &member.id)?;
+                let fetched = super::value_fetches::of(&tx.read(), &member.id)?;
                 Ok((Revoked { member, fetched }, follow_ups))
             })
             .await?;
