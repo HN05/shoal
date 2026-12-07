@@ -98,7 +98,7 @@ pub(super) async fn on_machines(ctx: &Context, targets: SpaceTargets) -> Result<
         .collect())
 }
 
-pub(super) fn here(located: &[Located]) -> Vec<Space> {
+pub(in crate::cli::commands) fn here(located: &[Located]) -> Vec<Space> {
     (located.iter())
         .filter_map(|located| match located {
             Located::Here(space) => Some((**space).clone()),

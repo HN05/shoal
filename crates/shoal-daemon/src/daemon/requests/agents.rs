@@ -50,12 +50,13 @@ pub(super) async fn handle(
         AgentMethod::SpaceAgents { space } => {
             Body::RunningAgents(manager.agents.space_agents(&**manager, &space).await?)
         }
-        AgentMethod::InterruptTurn { space, execution } => Body::AgentStatus(
-            manager
-                .agents
-                .interrupt_turn(&**manager, &space, execution)
-                .await?,
-        ),
+        AgentMethod::CheckInterrupt { space } => {
+            (manager.agents).check_interrupt(&**manager, &space).await?;
+            Body::Ok
+        }
+        AgentMethod::InterruptTurns { space } => {
+            Body::InterruptedTurns((manager.agents).interrupt_turns(&**manager, &space).await?)
+        }
         AgentMethod::WaitAgentUpdates { space } => {
             let manager = manager.clone();
             return Ok(Answer::wait(async move {
@@ -307,9 +308,9 @@ impl Checked for AgentMethod {
             | Self::WaitAgentUpdates { .. }
             | Self::UpdatesWaiting { .. }
             | Self::AcknowledgePrUpdates { .. } => Some(TargetCheck::Space),
-            Self::RestartAgent { .. } | Self::InterruptTurn { .. } => {
-                Some(TargetCheck::RunningSpace)
-            }
+            Self::RestartAgent { .. }
+            | Self::CheckInterrupt { .. }
+            | Self::InterruptTurns { .. } => Some(TargetCheck::RunningSpace),
             Self::GitCredential { .. } | Self::ListAgents => None,
         }
     }
@@ -382,10 +383,10 @@ impl Scoped for AgentMethod {
                     )
                     .await?,
             ),
-            // The CLI types into the places of the agents it lists, which
-            // it interrupts or continues.
+            // A scoped process lists and interrupts the agents below its own.
             AgentMethod::SpaceAgents { space }
-            | AgentMethod::InterruptTurn { space, .. }
+            | AgentMethod::CheckInterrupt { space }
+            | AgentMethod::InterruptTurns { space }
             | AgentMethod::ReportTyping {
                 workspace: space, ..
             } => Some(

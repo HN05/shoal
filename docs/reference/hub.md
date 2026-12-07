@@ -486,7 +486,7 @@ The picker of `shoal resume` offers the other machines' spaces with something
 to resume.
 
 A command that works in the space's worktree, terminal or files here offers
-only this machine's spaces, as `cd`, `exec` and `stop --interrupt` do.
+only this machine's spaces, as `cd` and `exec` do.
 
 ## Requests for an offline machine
 

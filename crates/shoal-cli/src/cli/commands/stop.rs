@@ -25,7 +25,7 @@ mod targets;
 use batch::{stop_all, stop_each};
 pub(super) use processes::{processes, stopping_processes};
 use targets::check_each;
-pub(super) use targets::{ensure_below, resolve};
+pub(super) use targets::{ensure_below, here, resolve};
 
 impl LeafCommand for StopArgs {
     const PATH: &'static [&'static str] = &["stop"];

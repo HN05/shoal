@@ -368,6 +368,7 @@ response_bodies! {
     ReviewMarks(Vec<crate::model::ReviewMark>),
     ReadyOutcomes(Vec<crate::model::ReadyOutcome>),
     AgentStatus(crate::model::AgentStatus),
+    InterruptedTurns(crate::model::InterruptedTurns),
     Progress(Option<crate::progress::Progress>),
     Slept(crate::sleep::Slept),
     Prioritized(crate::priority::Prioritized),

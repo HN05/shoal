@@ -1,60 +1,31 @@
 use serde_json::json;
 
 use super::*;
-use crate::sessions::HostName;
 
-fn agent(origin: Option<Origin>) -> RunningAgent {
-    RunningAgent {
-        execution: "e1".into(),
-        space_id: "w1".into(),
-        agent: Some("claude".into()),
-        restorable: true,
-        state: Some(AgentState::Working),
-        interrupted: false,
-        origin,
-        stopped: None,
-        restarted_from: Vec::new(),
+fn space(machine: Option<&str>) -> TargetSpace {
+    TargetSpace {
+        id: "w1".into(),
+        name: "fix".into(),
+        machine: machine.map(str::to_owned),
     }
 }
 
-fn workspace() -> Space {
-    Space::from(
-        serde_json::from_value::<crate::model::Workspace>(json!({
-            "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-            "started_at": 0, "workdir": {"kind": "worktree", "path": "/work/fix", "workspace": {"id": "w1", "name": "fix", "branch": "fix"}},
-            "id": "w1",
-            "repository_id": "r1",
-            "name": "fix",
-            "path": "/work/fix",
-            "branch": "fix",
-            "state": "ready",
-            "checkout": {"state": "created", "base": {"commit": "abc"}, "git_dir": "/admin"},
-        }))
-        .unwrap(),
-    )
-}
-
 #[test]
-fn only_a_working_or_waiting_agent_runs_a_turn() {
-    assert!(runs_turn(Some(AgentState::Working)));
-    assert!(runs_turn(Some(AgentState::Waiting)));
-    assert!(!runs_turn(Some(AgentState::Idle)));
-    // A daemon restart forgets the turn until the agent reports again.
-    assert!(!runs_turn(None));
-}
-
-#[test]
-fn an_agent_outside_any_terminal_host_takes_no_keys() {
-    let workspace = workspace();
-    assert!(Target::of(&workspace, agent(None)).is_err());
-    let placed = agent(Some(Origin::created(HostName::Zmx, "fix".into())));
-    let target = Target::of(&workspace, placed).unwrap();
+fn an_agent_names_its_space() {
+    let agent = space(None).agent("claude".parse().unwrap());
     assert_eq!(
-        (target.described(), target.place.id()),
-        ("claude in fix".to_owned(), "fix")
-    );
-    assert_eq!(
-        serde_json::to_value(target.output()).unwrap(),
+        serde_json::to_value(agent).unwrap(),
         json!({"space": "fix", "agent": "claude"})
     );
+    assert_eq!(space(None).described(), "fix");
+}
+
+#[test]
+fn an_agent_on_another_machine_names_the_machine() {
+    let agent = space(Some("fedora")).agent("claude".parse().unwrap());
+    assert_eq!(
+        serde_json::to_value(agent).unwrap(),
+        json!({"space": "fix", "agent": "claude", "machine": "fedora"})
+    );
+    assert_eq!(space(Some("fedora")).described(), "fix on fedora");
 }

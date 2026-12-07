@@ -639,10 +639,12 @@ them.
 own interrupt key cancels its turn. The agent keeps its process, background
 shells and subagents, which a stop and resume would end and start again.
 
-The CLI types the key through the terminal host of the place the daemon
-recorded for the agent, a workspace's or a chat's. A client driving Shoal thus
-need not know each agent's key or each host. The daemon records the turn's end,
-which no hook reports.
+The daemon of the machine the agent runs on types the key through the
+terminal host of the place it recorded for the agent, a workspace's or a
+chat's. A client driving Shoal thus need not know each agent's key or each
+host, and the CLI interrupts a space on another machine through the hub. The
+request names only the space, and that daemon picks its running turns. The
+daemon records the turn's end, which no hook reports.
 
 The daemon keeps the interruption with the turn state the agent reported until
 a turn starts or ends again. `shoal resume` continues the interrupted turn, as

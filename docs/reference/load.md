@@ -606,10 +606,11 @@ the selected workspaces and running chats. The agent keeps running with its
 background shells and subagents, ready for the next message.
 
 Shoal types the agent's own interrupt key, Esc for Claude Code and Ctrl-C for
-Codex. It types it into the terminal session the daemon recorded for the agent,
-through that session's terminal host, as `shoal demo send` types into demos.
-It then records the agent idle. Messages and item activity reach the agent as
-they reach any idle one.
+Codex. The daemon of the machine the agent runs on types it into the terminal
+session it recorded for the agent, through that session's terminal host, as
+`shoal demo send` types into demos. A space on another joined machine is
+interrupted through the hub. The daemon then records the agent idle. Messages
+and item activity reach the agent as they reach any idle one.
 
 The command leaves alone an agent without a running turn, including one whose
 turn Shoal has not heard of since a daemon restart. It fails for an agent that
@@ -621,7 +622,8 @@ daemon sends the agent `Continue where you left off.` as a message, which wakes
 it as any message does.
 
 Several spaces are interrupted or continued together. A failure is reported
-without keeping the others from it.
+without keeping the others from it. `stop --interrupt` first checks every
+space, and refuses them all when one has a turn Shoal cannot interrupt.
 
 ## `shoal restart`
 

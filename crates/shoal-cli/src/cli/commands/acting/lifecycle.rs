@@ -9,7 +9,7 @@ pub(super) fn acting(command: &LifecycleCommand) -> Option<Acting> {
     Some(match command {
         LifecycleCommand::Stop(StopArgs {
             interrupt: true, ..
-        }) => turns::typing(),
+        }) => turns::interrupting(),
         LifecycleCommand::Stop(StopArgs {
             processes: true, ..
         }) => stop::stopping_processes(Selection::Processes),

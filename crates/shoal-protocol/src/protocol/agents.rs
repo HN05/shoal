@@ -155,12 +155,15 @@ pub enum AgentMethod {
     SpaceAgents {
         space: SpaceSelector,
     },
-    /// An interrupt the caller typed ended the turn of the agent `execution`
-    /// runs in the space, as [`Self::SpaceAgents`] lists it, which leaves it
-    /// idle.
-    InterruptTurn {
+    /// Refuse, without acting, when the daemon of the space's machine
+    /// cannot interrupt every running turn of the space.
+    CheckInterrupt {
         space: SpaceSelector,
-        execution: ExecutionId,
+    },
+    /// Cancel every running turn of the space: the daemon of its machine
+    /// types each agent's interrupt key into its place and records it idle.
+    InterruptTurns {
+        space: SpaceSelector,
     },
     RestartAgent {
         space: SpaceSelector,
@@ -298,7 +301,8 @@ impl AgentMethod {
             | Self::ReportAttach { .. }
             | Self::ListAgents
             | Self::SpaceAgents { .. }
-            | Self::InterruptTurn { .. }
+            | Self::CheckInterrupt { .. }
+            | Self::InterruptTurns { .. }
             | Self::CancelRestart { .. }
             | Self::ResumeAgent { .. }
             | Self::AgentSession { .. }
@@ -335,7 +339,8 @@ impl AgentMethod {
             | Self::ReportAttach { .. }
             | Self::AwaitAgentWake { .. }
             | Self::SpaceAgents { .. }
-            | Self::InterruptTurn { .. }
+            | Self::CheckInterrupt { .. }
+            | Self::InterruptTurns { .. }
             | Self::RestartAgent { .. }
             | Self::CancelRestart { .. }
             | Self::ResumeAgent { .. }
@@ -354,6 +359,7 @@ impl AgentMethod {
             | Self::ListAgents
             | Self::AwaitAgentWake { .. }
             | Self::SpaceAgents { .. }
+            | Self::CheckInterrupt { .. }
             | Self::AgentSession { .. }
             | Self::WaitAgentUpdates { .. } => true,
             Self::SetAgentState { .. }
@@ -371,7 +377,7 @@ impl AgentMethod {
             | Self::ReportInput { .. }
             | Self::ReportTyping { .. }
             | Self::ReportAttach { .. }
-            | Self::InterruptTurn { .. }
+            | Self::InterruptTurns { .. }
             | Self::RestartAgent { .. }
             | Self::CancelRestart { .. }
             | Self::ResumeAgent { .. }
@@ -389,7 +395,8 @@ impl AgentMethod {
             | Self::Progress { .. }
             | Self::Sleep { .. }
             | Self::SpaceAgents { .. }
-            | Self::InterruptTurn { .. }
+            | Self::CheckInterrupt { .. }
+            | Self::InterruptTurns { .. }
             | Self::RestartAgent { .. }
             | Self::CancelRestart { .. }
             | Self::ResumeAgent { .. } => Forwarding::Online,
@@ -439,7 +446,8 @@ impl AgentMethod {
             | Self::ReportWakeEnd { space, .. }
             | Self::ReportAttach { space }
             | Self::SpaceAgents { space }
-            | Self::InterruptTurn { space, .. }
+            | Self::CheckInterrupt { space }
+            | Self::InterruptTurns { space }
             | Self::RestartAgent { space, .. }
             | Self::CancelRestart { space }
             | Self::ResumeAgent { space, .. }

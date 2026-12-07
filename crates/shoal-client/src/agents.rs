@@ -10,8 +10,8 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
     executions::FailedTurn,
     model::{
-        AgentRestart, AgentResume, AgentSession, AgentStatus, RestartOutcome, ResumeOutcome,
-        RunningAgent,
+        AgentRestart, AgentResume, AgentSession, AgentStatus, InterruptedTurns, RestartOutcome,
+        ResumeOutcome, RunningAgent,
     },
     protocol::{AgentMethod, SubagentChange, TurnEnd, WakeEnd, WokenTurn},
     state::AgentState,
@@ -114,24 +114,15 @@ pub async fn report(daemon: &impl Daemon, report: AgentMethod) -> Result<()> {
     call(daemon, report).await.map(drop)
 }
 
-/// Record that the interrupt key typed into `execution` of `space` ended
-/// its agent's turn.
-pub fn interrupt_turn(space: SpaceSelector, execution: ExecutionId) -> Prepared<AgentStatus> {
-    Prepared::new(AgentMethod::InterruptTurn { space, execution })
+/// Refuse, without acting, when the daemon of `space`'s machine cannot
+/// interrupt every running turn of `space`.
+pub fn check_interrupt(space: SpaceSelector) -> Prepared<()> {
+    Prepared::new(AgentMethod::CheckInterrupt { space })
 }
 
-/// Tell the daemon that Shoal types into the terminal of `execution` of
-/// `space` now, so the keys its agent reads next are not the user's.
-pub async fn report_typing(
-    daemon: &impl Daemon,
-    space: SpaceSelector,
-    execution: ExecutionId,
-) -> Result<()> {
-    let method = AgentMethod::ReportTyping {
-        workspace: space,
-        execution,
-    };
-    request(daemon, method).await
+/// Cancel every running turn of `space`, on the machine it runs on.
+pub fn interrupt_turns(space: SpaceSelector) -> Prepared<InterruptedTurns> {
+    Prepared::new(AgentMethod::InterruptTurns { space })
 }
 
 /// Tell the daemon that the caller attached to the sessions of `space`.

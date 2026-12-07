@@ -15,7 +15,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: LifecycleComman
             let targets = ui::space_targets(&ctx, args.targets).await?;
             let spaces = targets.space.clone();
             match (args.interrupt, args.processes, args.leftovers) {
-                (true, _, _) => turns::interrupt(&ctx, spaces).await,
+                (true, _, _) => turns::interrupt(&ctx, targets).await,
                 (_, true, _) => stop::processes(&ctx, spaces, Selection::Processes).await,
                 (_, _, true) => stop::processes(&ctx, spaces, Selection::Leftovers).await,
                 _ => stop::run(&ctx, targets, args.yes, args.skip_children).await,

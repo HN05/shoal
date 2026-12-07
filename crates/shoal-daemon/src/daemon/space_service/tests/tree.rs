@@ -698,14 +698,10 @@ async fn coordinating_agents_answer_and_message_the_workspaces_below_them() {
         .await;
     for (workspace, allowed) in [(&child, true), (&parent, false), (&sibling, false)] {
         let name = || SpaceSelector::id(&workspace.id);
-        // Interrupting and continuing type into the agent's terminal once
-        // its agents are listed.
         let methods = [
             AgentMethod::SpaceAgents { space: name() },
-            AgentMethod::InterruptTurn {
-                space: name(),
-                execution: "e1".into(),
-            },
+            AgentMethod::CheckInterrupt { space: name() },
+            AgentMethod::InterruptTurns { space: name() },
         ];
         for mut method in methods {
             let authorized =
