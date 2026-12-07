@@ -1719,9 +1719,7 @@ fn github_reactions_find_inline_comments_and_remove_by_id() {
     assert!(!missing.status.success(), "{}", printed(&missing));
     let issue = ["issue", "react", "+1", "--space", &fixture.id("topic"), "8"];
     assert!(!fixture.run(&issue).status.success());
-    let mut writes = writes(&fixture);
-    // The PR's review threads are read by GraphQL.
-    writes.retain(|request| request[0] != "POST graphql");
+    let writes = writes(&fixture);
     assert_eq!(
         writes,
         [
@@ -1902,8 +1900,7 @@ fn github_comment_edits_reach_inline_comments() {
         "Why?",
     ]);
     assert_eq!(edited["number"], 8, "{edited}");
-    let mut writes = writes(&fixture);
-    writes.retain(|request| request[0] != "POST graphql");
+    let writes = writes(&fixture);
     assert_eq!(
         writes,
         [json!(["PATCH repos/team/project/pulls/comments/5", {"body": "Why?"}])]
@@ -1973,8 +1970,7 @@ fn github_comment_edits_attach_files_uploaded_to_the_repository() {
     let space = fixture.id("topic");
     let args = ["issue", "comment", "8", "--space", &space, "--edit", "4"];
     fixture.ok(&[&args[..], &["--attach", &image]].concat());
-    let mut writes = writes(&fixture);
-    writes.retain(|request| request[0] != "POST graphql");
+    let writes = writes(&fixture);
     assert_eq!(
         writes,
         [
@@ -2884,18 +2880,16 @@ fn pr_and_issue_commands_act_on_linked_or_named_items() {
         "--draft",
     ]);
     assert_eq!(edited["url"], "https://github.com/team/project/pull/8");
-    let keys: Vec<_> = fixture
-        .requests()
-        .into_iter()
-        .map(|request| (request[0].clone(), request[1].clone()))
-        .collect();
+    let changes = writes(&fixture);
+    assert_eq!(changes.len(), 3, "{changes:?}");
     assert_eq!(
-        keys[1],
-        (json!(format!("PATCH {endpoint}")), json!({"title": "-New"}))
+        changes[..2],
+        [
+            json!([format!("PATCH {endpoint}"), {"title": "-New"}]),
+            json!(["PUT repos/team/project/issues/8/labels", {"labels": ["ready"]}]),
+        ]
     );
-    assert_eq!(keys[2].1, json!({"labels": ["ready"]}));
-    assert_eq!(keys[3].0, "POST graphql");
-    assert_eq!(keys.len(), 5);
+    assert_eq!(changes[2][0], "POST graphql");
 
     let note = fixture.root.path().join("note.md");
     fs::write(&note, "Seen twice\n").unwrap();
@@ -2910,8 +2904,8 @@ fn pr_and_issue_commands_act_on_linked_or_named_items() {
     ]);
     assert_eq!(commented["url"], "https://github.com/team/project/issues/3");
     assert_eq!(
-        fixture.requests()[1],
-        json!(["POST repos/team/project/issues/3/comments", {"body": "Seen twice\n"}, "Bearer usertoken"])
+        writes(&fixture),
+        [json!(["POST repos/team/project/issues/3/comments", {"body": "Seen twice\n"}])]
     );
 
     // A workspace process proposes the merge, bound to the head it reads,
@@ -2926,13 +2920,7 @@ fn pr_and_issue_commands_act_on_linked_or_named_items() {
         .concat(),
     );
     assert_eq!(scoped.status.code(), Some(2), "{}", printed(&scoped));
-    let requests = fixture.requests();
-    assert!(
-        (requests.iter()).all(|request| request[0]
-            .as_str()
-            .is_some_and(|line| line.starts_with("GET "))),
-        "{requests:?}"
-    );
+    assert_eq!(writes(&fixture), Vec::<Value>::new());
 }
 
 #[test]
@@ -5686,14 +5674,27 @@ fn scoped(fixture: &Fixture, args: &[&str]) -> Value {
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
-/// The keys of requests that change something on the forge.
+/// The keys and bodies of requests that change something on the forge.
+/// They leave out the daemon's background poll, which only reads, whenever
+/// its pass runs.
 fn writes(fixture: &Fixture) -> Vec<Value> {
     fixture
         .requests()
         .into_iter()
-        .filter(|request| !request[0].as_str().unwrap().starts_with("GET"))
+        .filter(|request| !reads(request))
         .map(|request| json!([request[0], request[1]]))
         .collect()
+}
+
+/// Whether a logged request only reads: a GET, or a GraphQL query, such as
+/// GitHub's read of a PR's review threads.
+fn reads(request: &Value) -> bool {
+    let key = request[0].as_str().unwrap();
+    key.starts_with("GET")
+        || (key == "POST graphql"
+            && request[1]["query"]
+                .as_str()
+                .is_some_and(|query| query.starts_with("query")))
 }
 
 /// The workspace's new agent messages.
