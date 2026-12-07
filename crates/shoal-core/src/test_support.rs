@@ -625,11 +625,34 @@ pub unsafe fn forget_inherited_push_gate() {
     }
 }
 
+/// Marks the environment of what a test process starts once it has
+/// [`forget_global_git_config`]: a helper of the same binary then keeps the
+/// global config its test gave it.
+const GLOBAL_GIT_CONFIG_FORGOTTEN: &str = "SHOAL_TEST_GLOBAL_GIT_CONFIG_FORGOTTEN";
+
+/// Forget the global Git config of the user or runner that started this
+/// test process, which Git and reads through gix would otherwise add to the
+/// fixtures' own, such as its URL rewrites.
+///
+/// # Safety
+/// Call before any other thread exists.
+pub unsafe fn forget_global_git_config() {
+    if std::env::var_os(GLOBAL_GIT_CONFIG_FORGOTTEN).is_some() {
+        return;
+    }
+    // SAFETY: the caller guarantees no other thread reads the environment.
+    unsafe {
+        std::env::set_var("GIT_CONFIG_GLOBAL", "/dev/null");
+        std::env::set_var(GLOBAL_GIT_CONFIG_FORGOTTEN, "1");
+    }
+}
+
 /// Prepare this test binary's environment before `main`: forget the
 /// repository variables a Git hook or `git rebase --exec` running it
 /// exports, since the code under test starts Git, and scripts that run Git,
 /// which would otherwise work in that repository instead of the fixtures';
-/// [`forget_inherited_push_gate`]; [`stop_git_at_temporary_directories`]; and
+/// [`forget_inherited_push_gate`]; [`forget_global_git_config`];
+/// [`stop_git_at_temporary_directories`]; and
 /// [`run_developer_tools_directly`]; then keep what reads through gix
 /// depend on of the environment and what the build leaves to the installed
 /// Shoal, as a process's entry point does. Each crate whose tests start
@@ -649,6 +672,7 @@ macro_rules! prepare_test_process {
                 unsafe {
                     $crate::test_support::forget_inherited_repository();
                     $crate::test_support::forget_inherited_push_gate();
+                    $crate::test_support::forget_global_git_config();
                     $crate::test_support::stop_git_at_temporary_directories();
                     $crate::test_support::run_developer_tools_directly();
                 }
