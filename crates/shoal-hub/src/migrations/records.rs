@@ -170,6 +170,18 @@ pub(super) fn move_alerts(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each call the outbox keeps, before its table goes.
+pub(super) fn move_outbox(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT seq,call FROM hub_outbox")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let seq: i64 = row.get(0)?;
+        let record = serde_json::json!({ "seq": seq, "call": value(row, 1)? });
+        put_moved(db, "hub_outbox", &Key::new(format!("{seq:020}")), None, &record)?;
+    }
+    Ok(())
+}
+
 /// The JSON that column `at` of `row` holds, null for none.
 fn value(row: &Row<'_>, at: usize) -> Result<Value> {
     let text: Option<String> = row.get(at)?;

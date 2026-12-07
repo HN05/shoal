@@ -1,0 +1,23 @@
+[
+  {
+    "call": {
+      "message": {
+        "tell": {
+          "told": {}
+        }
+      },
+      "release": "0.26.1"
+    },
+    "seq": 1
+  },
+  {
+    "call": {
+      "message": {
+        "tell": {
+          "told": {}
+        }
+      }
+    },
+    "seq": 2
+  }
+]

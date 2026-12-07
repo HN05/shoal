@@ -1,0 +1,36 @@
+{
+  "$defs": {
+    "Kept": {
+      "additionalProperties": false,
+      "properties": {
+        "message": true,
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "call": {
+      "$ref": "#/$defs/Kept"
+    },
+    "seq": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "seq",
+    "call"
+  ],
+  "title": "Outgoing",
+  "type": "object"
+}

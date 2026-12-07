@@ -13,6 +13,7 @@ use crate::directory::overlaps::records::{DeliveryKind, OverlapKind};
 use crate::escalation::EscalationKind;
 use crate::known_tree::KnownTree;
 use crate::sharing::{agreed::AgreedKind, copies::HubCopyKind};
+use crate::telling::OutboxKind;
 
 mod records;
 
@@ -20,7 +21,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 35,
+    version: 36,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -37,6 +38,7 @@ pub static SCHEMA: Schema = Schema {
         KeptNumberKind::INFO,
         FreedNumberKind::INFO,
         AlertCopyKind::INFO,
+        OutboxKind::INFO,
     ],
     table_references: &[],
 };
@@ -103,6 +105,11 @@ const MIGRATIONS: &[Migration] = &[
         35,
         include_str!("migrations/0035_alerts_in_records.sql"),
         Some(Step::Before(records::move_alerts)),
+    ),
+    (
+        36,
+        include_str!("migrations/0036_outbox_in_records.sql"),
+        Some(Step::Before(records::move_outbox)),
     ),
 ];
 

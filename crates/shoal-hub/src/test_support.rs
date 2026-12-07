@@ -191,6 +191,11 @@ pub(crate) fn joined(member: &str, revoked: bool) -> Joined {
     }
 }
 
+/// How many calls this machine's outbox keeps for the hub.
+pub fn outbox_len(state: &shoal_store::State) -> usize {
+    state.all::<crate::telling::OutboxKind>().count()
+}
+
 /// A write on `db`, a connection of the hub's tests, over the records of
 /// the hub's kinds as well as core's.
 #[cfg(test)]

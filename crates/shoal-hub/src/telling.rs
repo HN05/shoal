@@ -1,7 +1,7 @@
 //! Events that go up a tree spanning machines.
 use anyhow::{Context as _, Result};
-use rusqlite::Connection;
-use rusqlite::OptionalExtension as _;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
@@ -12,10 +12,42 @@ use shoal_protocol::{
     },
     space_names::SpaceName,
 };
-use shoal_store::Write;
+use shoal_store::{Key, State, Write};
 
 use super::{membership, session::Calls};
-use crate::{Hub, daemon::Daemon, daemon::Receiver, kept_messages, log};
+use crate::{
+    Hub,
+    daemon::Daemon,
+    daemon::Receiver,
+    kept_messages::{self, Kept},
+    log,
+};
+
+shoal_store::stored_record! {
+    /// A call this machine keeps for the hub while its link is down, kept as
+    /// this release sent it.
+    pub(crate) OutboxKind(Outgoing) kind hub_outbox {
+        fn key(outgoing: &Outgoing) -> Key {
+            outbox_key(outgoing.seq)
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = OutboxWriter;
+    samples = tests::outgoing();
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct Outgoing {
+    /// Its place in the outbox, after every call it kept before.
+    seq: i64,
+    call: Kept,
+}
+
+/// The key of the call at `seq`, whose digits pad it so that the outbox
+/// holds its calls in order.
+fn outbox_key(seq: i64) -> Key {
+    Key::new(format!("{seq:020}"))
+}
 use shoal_daemon_base::alerts::{About, NewAlert, Sender};
 
 /// How often the outbox looks for what it keeps, besides when it keeps
@@ -166,7 +198,11 @@ impl Hub {
                 }
                 Err(_) => return,
             }
-            if let Err(error) = self.store.write(move |tx| remove_outbox(tx, seq)).await {
+            let removed = self.store.write(move |tx| {
+                remove_outbox(tx, seq);
+                Ok(())
+            });
+            if let Err(error) = removed.await {
                 return log!("hub: could not drop a sent event: {error:#}");
             }
         }
@@ -332,22 +368,25 @@ fn told_above(above: SpaceId, event: Event<'_>, machine: &str) -> Told {
 }
 
 fn push_outbox(tx: &Write<'_>, call: &Call) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_outbox (call) VALUES (?1)",
-        [kept_messages::column(call)?],
-    )?;
+    let state = tx.state();
+    let last = state.all::<OutboxKind>().map(|kept| kept.seq).last();
+    let outgoing = Outgoing {
+        seq: last.unwrap_or(0) + 1,
+        call: kept_messages::keep(call)?,
+    };
+    tx.put(&OutboxWriter::new(), outgoing);
     Ok(())
 }
 
 /// The first call in the outbox that this release reads, with its place,
 /// dropping and logging those before it that another release kept.
 pub(super) fn next_outbox(tx: &Write<'_>) -> Result<Option<(i64, Call)>> {
-    while let Some((seq, call)) = first_outbox(tx)? {
+    while let Some((seq, call)) = first_outbox(&tx.state()) {
         match call {
             Ok(call) => return Ok(Some((seq, call))),
             Err(error) => {
                 log!("hub: dropped an event from the outbox: {error:#}");
-                remove_outbox(tx, seq)?;
+                remove_outbox(tx, seq);
             }
         }
     }
@@ -356,20 +395,13 @@ pub(super) fn next_outbox(tx: &Write<'_>) -> Result<Option<(i64, Call)>> {
 
 /// The first call in the outbox, with its place, or why this release no
 /// longer takes it.
-pub(super) fn first_outbox(tx: &Connection) -> Result<Option<(i64, Result<Call>)>> {
-    let row = tx
-        .query_row(
-            "SELECT seq, call FROM hub_outbox ORDER BY seq LIMIT 1",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
-    Ok(row.map(|(seq, call)| (seq, kept_messages::read(call))))
+pub(super) fn first_outbox(state: &State) -> Option<(i64, Result<Call>)> {
+    let first = state.all::<OutboxKind>().next()?;
+    Some((first.seq, kept_messages::take(&first.call)))
 }
 
-fn remove_outbox(tx: &Write<'_>, seq: i64) -> Result<()> {
-    tx.execute("DELETE FROM hub_outbox WHERE seq=?1", [seq])?;
-    Ok(())
+fn remove_outbox(tx: &Write<'_>, seq: i64) {
+    tx.remove(&OutboxWriter::new(), &outbox_key(seq));
 }
 
 #[cfg(test)]

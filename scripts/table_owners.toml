@@ -92,7 +92,6 @@ shoal-hub = [
     "hub_numbering_spares",
     "hub_numbering_spent",
     "hub_numbers",
-    "hub_outbox",
     "hub_pool",
     "hub_pool_claims",
     "hub_pool_gone_jobs",
