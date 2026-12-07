@@ -1,6 +1,8 @@
 //! Where a workspace's lifecycle stands, and the reservation that holds it
 //! in a transient state, which excludes every other operation. `shoal-spaces`
 //! writes the lifecycle.
+use std::sync::Arc;
+
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension};
 use shoal_ids::space_ids::SpaceId;
@@ -45,23 +47,43 @@ pub fn lifecycle(db: &Connection, id: &SpaceId) -> Result<Option<Lifecycle>> {
         .optional()?)
 }
 
+/// What a reservation dropped before it ended does with its workspace,
+/// which the crate that writes the lifecycle supplies.
+pub trait Abandon: Send + Sync {
+    /// The operation that held the workspace `id` in `held` ended without
+    /// moving it on, as when its work panicked.
+    fn abandoned(&self, id: SpaceId, held: WorkspaceState);
+}
+
 /// A transient state a lifecycle operation holds a workspace in, which
 /// only the operation's finish moves it out of again. A removal that
-/// deletes the workspace drops it instead.
+/// deletes the workspace ends it instead. Dropped before it ends, it hands
+/// the workspace to its [`Abandon`], so that none stays held with no
+/// operation running.
 #[must_use = "the workspace stays in its transient state until its finish moves it on"]
-#[derive(Debug)]
 pub struct Reservation {
     id: SpaceId,
     held: WorkspaceState,
     previous: WorkspaceState,
+    abandon: Option<Arc<dyn Abandon>>,
 }
 
 impl Reservation {
     /// The reservation of the workspace `id`, which a move just took from
     /// `previous` to `held`. Only the crate that writes the lifecycle makes
     /// one, as it makes that move.
-    pub fn new(id: SpaceId, held: WorkspaceState, previous: WorkspaceState) -> Self {
-        Self { id, held, previous }
+    pub fn new(
+        id: SpaceId,
+        held: WorkspaceState,
+        previous: WorkspaceState,
+        abandon: Arc<dyn Abandon>,
+    ) -> Self {
+        Self {
+            id,
+            held,
+            previous,
+            abandon: Some(abandon),
+        }
     }
 
     pub fn id(&self) -> &SpaceId {
@@ -76,5 +98,29 @@ impl Reservation {
     /// The state the workspace held before.
     pub fn previous(&self) -> WorkspaceState {
         self.previous
+    }
+
+    /// End the reservation once its finish moved the workspace on, or its
+    /// removal deleted it.
+    pub fn end(mut self) {
+        self.abandon = None;
+    }
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        if let Some(abandon) = self.abandon.take() {
+            abandon.abandoned(self.id.clone(), self.held);
+        }
+    }
+}
+
+impl std::fmt::Debug for Reservation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Reservation")
+            .field("id", &self.id)
+            .field("held", &self.held)
+            .field("previous", &self.previous)
+            .finish_non_exhaustive()
     }
 }

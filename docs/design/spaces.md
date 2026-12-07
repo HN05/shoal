@@ -731,6 +731,13 @@ ends without a change. When another path moved it elsewhere, the operation
 fails and names the state the workspace is in. A write that ends a preparation
 or a setup leaves a workspace that a removal took meanwhile to the removal.
 
+An operation whose work ends without its finish, as when it panics, fails the
+workspace it still holds. No workspace thus stays held with no operation
+running, which commands would wait out and other operations refuse until the
+daemon restarts.
+A removal's workspace fails as when the daemon stopped it, so `shoal rm`
+finishes it.
+
 ### One path for every worktree
 
 Every other creation records the plan of its worktree with the workspace and

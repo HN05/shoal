@@ -259,7 +259,9 @@ impl Spaces {
             // Giving the chat back deleted the workspace, and its hold with
             // it.
             (Ok(follow_ups), reservation) => {
-                drop(reservation);
+                if let Some(reservation) = reservation {
+                    reservation.end();
+                }
                 follow_ups
             }
             (Err(error), Some(reservation)) => {
@@ -277,7 +279,7 @@ impl Spaces {
     /// the workspace records an execution besides the chat's agent, which
     /// runs as `agent`: giving the chat back forgets those records.
     async fn hold_given_back(&self, id: &SpaceId, agent: &ExecutionId) -> Result<GivingBack> {
-        let (id, agent) = (id.clone(), agent.clone());
+        let (id, agent, abandon) = (id.clone(), agent.clone(), self.abandoned());
         self.store
             .write(move |tx| {
                 let conversion = crate::conversions::pending::conversion(tx, &id)?;
@@ -295,7 +297,7 @@ impl Spaces {
                     ),
                 }
                 let setting_up = [WorkspaceState::Preparing, WorkspaceState::Failed];
-                match lifecycle::hold(tx, &id, &setting_up, WorkspaceState::Removing)? {
+                match lifecycle::hold(tx, &id, &setting_up, WorkspaceState::Removing, abandon)? {
                     Hold::Held(reservation) => Ok(GivingBack::Held(reservation)),
                     Hold::Gone => Ok(GivingBack::WorkspaceGone),
                     Hold::Stale(state) => {

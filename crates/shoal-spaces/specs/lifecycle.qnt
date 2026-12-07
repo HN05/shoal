@@ -35,8 +35,9 @@ module lifecycle {
   // (`Reservation`).
   type Op = Idle | Holding({ kind: Kind, previous: Life })
 
-  // How an operation's work ends.
-  type Outcome = Succeeded | Errored
+  // How an operation's work ends: its result, or a task that ends without
+  // it, as when its work panics.
+  type Outcome = Succeeded | Errored | EndedEarly
 
   type State = {
     life: Life,
@@ -148,6 +149,11 @@ module lifecycle {
   pure def finished(life: Life, held: Life, target: Life): Life =
     if (life == held) target else life
 
+  // Work that ends early drops its reservation, which fails the workspace
+  // it still holds (`Abandoned`).
+  def endedEarly(op: Op): Life =
+    if (s.life == heldFor(kindOf(op), previousOf(op))) Failed else s.life
+
   // Operation `o`'s work ends, and its finish moves the workspace on.
   action operationEnds(o: int, outcome: Outcome, failsAfter: bool): bool = all {
     holding(s.ops.get(o)),
@@ -157,6 +163,7 @@ module lifecycle {
       life: match outcome {
         | Succeeded => finished(s.life, held, finishedAt(op, true, failsAfter))
         | Errored => finished(s.life, held, finishedAt(op, false, failsAfter))
+        | EndedEarly => endedEarly(op)
       },
       ops: s.ops.set(o, Idle),
     }),
@@ -248,7 +255,7 @@ module lifecycle {
   action step = any {
     nondet o = OPS.oneOf()
     nondet kind = Set(Stop, Restore, Update, Repair, BranchChange, Removal).oneOf()
-    nondet outcome = Set(Succeeded, Errored).oneOf()
+    nondet outcome = Set(Succeeded, Errored, EndedEarly).oneOf()
     nondet flag = Bool.oneOf()
     any {
       reserve(o, kind),
@@ -349,4 +356,17 @@ module lifecycle {
       .then(all { assert(s.life == Removing(P::WasFailed)), s' = s })
       .then(operationEnds(1, Succeeded, false))
       .then(all { assert(s.life == Gone), s' = s })
+
+  // Each operation whose work ends early fails the workspace, instead of
+  // leaving it held with no operation running, which a command's start
+  // would wait out until the daemon restarts.
+  run anOperationThatEndsEarlyFailsTheWorkspaceTest =
+    init
+      .then(s' = { ...s, life: Ready })
+      .then(reserve(1, Update))
+      .then(operationEnds(1, EndedEarly, false))
+      .then(all { assert(s.life == Failed), s' = s })
+      .then(reserve(1, Removal))
+      .then(operationEnds(1, EndedEarly, false))
+      .then(all { assert(s.life == Failed), s' = s })
 }

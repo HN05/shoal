@@ -101,7 +101,7 @@ impl Spaces {
         intent: BranchIntent,
         caller_execution: Option<&ExecutionId>,
     ) -> Result<Reservation> {
-        let workspace = workspace.clone();
+        let (workspace, abandon) = (workspace.clone(), self.abandoned());
         let (caller_execution, records) = (caller_execution.cloned(), self.records.clone());
         self.store
             .write(move |tx| {
@@ -123,7 +123,8 @@ impl Spaces {
                 )?;
                 intent.record(tx, &workspace.id)?;
                 let (ready, reconciling) = ([WorkspaceState::Ready], WorkspaceState::Reconciling);
-                held(super::lifecycle::hold(tx, &workspace.id, &ready, reconciling)?)
+                let hold = super::lifecycle::hold(tx, &workspace.id, &ready, reconciling, abandon);
+                held(hold?)
             })
             .await
     }
@@ -163,6 +164,7 @@ impl Spaces {
     ) -> Result<Reservation> {
         let (id, workspace) = (workspace.id.clone(), workspace.clone());
         let (caller_execution, records) = (caller_execution.cloned(), self.records.clone());
+        let abandon = self.abandoned();
         self.store
             .write(move |tx| {
                 ensure!(
@@ -180,12 +182,8 @@ impl Spaces {
                     })?;
                 target_checks::settled(&workspace, state).require()?;
                 let settled = [WorkspaceState::Ready, WorkspaceState::Failed];
-                held(super::lifecycle::hold(
-                    tx,
-                    &id,
-                    &settled,
-                    WorkspaceState::Reconciling,
-                )?)
+                let reconciling = WorkspaceState::Reconciling;
+                held(super::lifecycle::hold(tx, &id, &settled, reconciling, abandon)?)
             })
             .await
     }

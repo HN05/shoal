@@ -9,6 +9,7 @@ use crate::{
     workspace::reservation::RemovalRules,
 };
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::test_support::{migrated_with, seeds, write};
 
 #[tokio::test]
 async fn a_removal_the_daemon_stopped_fails_its_workspace_for_shoal_rm() {
@@ -100,4 +101,48 @@ async fn a_removal_whose_work_ends_early_fails_its_workspace() {
         removal_entries(&manager, &selector).await,
         [(EventKind::Retained, Some(EventCause::Manual))]
     );
+}
+
+#[tokio::test]
+async fn an_operation_whose_work_ends_early_fails_its_workspace() {
+    let (manager, workspace) = fixture().await;
+    // Its work ends, as a panic ends it, before it moves the workspace on.
+    drop(
+        manager
+            .spaces
+            .reserve_lifecycle(&workspace.id, WorkspaceState::Updating)
+            .await
+            .unwrap(),
+    );
+    // A command's start waits out the update.
+    let ended = manager
+        .spaces
+        .await_reservation_end(&workspace.id, || Ok(()));
+    tokio::time::timeout(std::time::Duration::from_secs(60), ended)
+        .await
+        .unwrap()
+        .unwrap();
+
+    let failed = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
+    assert_eq!(failed.state, WorkspaceState::Failed);
+    let error = failed.repository.worktree.error.unwrap();
+    assert!(error.contains("updating ended early"), "{error}");
+}
+
+#[test]
+fn an_operation_that_ended_early_leaves_a_workspace_another_path_moved_on() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let workspace = seeds::ready_workspace(&db, "repo", "work", "fix").unwrap();
+    let tx = write(&mut db).unwrap();
+    // The seed is ready, where another path moved it on.
+    super::fail_abandoned(&tx, &workspace.id, WorkspaceState::Stopping).unwrap();
+
+    let state: WorkspaceState = tx
+        .query_row(
+            "SELECT state FROM workspaces WHERE id=?1",
+            [&workspace.id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(state, WorkspaceState::Ready);
 }

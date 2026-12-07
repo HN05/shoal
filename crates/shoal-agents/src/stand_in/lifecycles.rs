@@ -6,7 +6,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Workspace;
 use shoal_protocol::state::WorkspaceState;
 use shoal_store::lifecycle::{Generation, Lifecycle, Reservation};
-use shoal_store::test_support::lifecycles::{put_workspace, put_workspace_with};
+use shoal_store::test_support::lifecycles::{kept, put_workspace, put_workspace_with};
 
 use super::{NOT_HERE, Recorded};
 use crate::daemon::Lifecycles;
@@ -57,7 +57,7 @@ impl Lifecycles for Recorded {
                             state: previous, ..
                         }) if settled.contains(&previous) => {
                             put_workspace(tx, &id, state)?;
-                            Ok(Reservation::new(id, state, previous))
+                            Ok(Reservation::new(id, state, previous, kept()))
                         }
                         Some(Lifecycle { state: held, .. }) => bail!("workspace is {held}"),
                         None => bail!(NOT_HERE),
@@ -79,10 +79,12 @@ impl Lifecycles for Recorded {
                     let id = reservation.id();
                     match shoal_store::lifecycle::lifecycle(tx, id)? {
                         Some(Lifecycle { state, .. }) if state == reservation.held() => {
-                            put_workspace_with(tx, id, reservation.previous(), error.as_deref())
+                            put_workspace_with(tx, id, reservation.previous(), error.as_deref())?;
                         }
-                        _ => Ok(()),
+                        _ => {}
                     }
+                    reservation.end();
+                    Ok(())
                 })
                 .await
         })

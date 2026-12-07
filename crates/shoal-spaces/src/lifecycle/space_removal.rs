@@ -21,7 +21,7 @@ use crate::execution::recovery::{Saved, pending_except};
 use crate::model::CleanupReason;
 use shoal_ids::execution_ids::ExecutionId;
 
-use super::{Removal, Underway};
+use super::Removal;
 use crate::workspace::reservation::Reservation;
 use crate::{
     fsutil::off_runtime,
@@ -45,29 +45,22 @@ use crate::{
 pub struct SpaceReservation<'a> {
     pub space: Space,
     _removal: crate::removing::Reservation<'a>,
-    worktree: Option<WorktreeReservation>,
-}
-
-/// A worktree a removal holds through its workspace's lifecycle state, which
-/// startup recovery reads.
-struct WorktreeReservation {
-    /// Deleting the workspace's record ends it, and a removal that fails
-    /// finishes it.
-    lifecycle: Reservation,
-    /// Fails the removal if it ends early.
-    underway: Underway,
+    /// The worktree's, held through its workspace's lifecycle state, which
+    /// startup recovery reads. Deleting the workspace's record ends it, and
+    /// a removal that fails finishes it.
+    worktree: Option<Reservation>,
 }
 
 impl SpaceReservation<'_> {
     /// None for a space without a worktree.
     pub fn replaced(&self) -> Option<WorkspaceState> {
-        (self.worktree.as_ref()).map(|worktree| worktree.lifecycle.previous())
+        (self.worktree.as_ref()).map(Reservation::previous)
     }
 
     /// Call once the removal deleted the space's record.
     pub fn finish(self) {
-        if let Some(worktree) = &self.worktree {
-            worktree.underway.finish();
+        if let Some(worktree) = self.worktree {
+            worktree.end();
         }
     }
 }
@@ -202,7 +195,7 @@ impl Spaces {
         &self,
         workspace: &Workspace,
         removal: Removal<'_>,
-    ) -> Result<WorktreeReservation> {
+    ) -> Result<Reservation> {
         let manual = matches!(removal, Removal::Manual { .. });
         // A repository's removal holds its Git gate.
         let holds_git = matches!(
@@ -227,13 +220,8 @@ impl Spaces {
             allow_pending_rename: !off_runtime::try_exists(&workspace.path).await?,
             awaiting_setup: manual && workspace.state == WorkspaceState::Preparing,
         };
-        let lifecycle = self
-            .reserve_lifecycle_for_removal(&workspace.id, rules)
-            .await?;
-        Ok(WorktreeReservation {
-            lifecycle,
-            underway: Underway::new(self.store.clone(), workspace.id.clone()),
-        })
+        self.reserve_lifecycle_for_removal(&workspace.id, rules)
+            .await
     }
 
     /// `cause` goes to the space's journal. A worktree returns to the
@@ -246,23 +234,15 @@ impl Spaces {
         error: &anyhow::Error,
     ) -> Result<()> {
         let id = &reservation.space.id;
-        let Some(worktree) = reservation.worktree else {
+        let Some(lifecycle) = reservation.worktree else {
             return crate::events::record_retained(&self.store, id, cause, error).await;
         };
-        let WorktreeReservation {
-            lifecycle,
-            underway,
-        } = worktree;
         let state = if unready {
             WorkspaceState::Failed
         } else {
             lifecycle.previous()
         };
-        let retained =
-            super::retained::retain_workspace(&self.store, lifecycle, state, cause, error);
-        retained.await?;
-        underway.finish();
-        Ok(())
+        super::retained::retain_workspace(&self.store, lifecycle, state, cause, error).await
     }
 
     /// Gives the user what only the space kept: the approval requests it had

@@ -12,8 +12,9 @@ use shoal_store::Write;
 use shoal_store::transitions::Transition;
 
 use super::lifecycle::{Hold, finish, move_to};
+use shoal_store::lifecycle::{Abandon, Lifecycle, lifecycle};
 pub use shoal_store::lifecycle::{Generation, Reservation};
-use shoal_store::lifecycle::{Lifecycle, lifecycle};
+use std::sync::Arc;
 
 impl Spaces {
     /// Move the workspace `id` to `to` with `error` while it holds one of
@@ -112,6 +113,12 @@ impl Spaces {
         }
     }
 
+    /// What fails a workspace whose reservation was dropped before it
+    /// ended.
+    pub(crate) fn abandoned(&self) -> Arc<dyn Abandon> {
+        crate::lifecycle::abandoned::Abandoned::new(self.store.clone())
+    }
+
     async fn lifecycle(&self, id: &SpaceId) -> Result<Option<Lifecycle>> {
         let id = id.to_owned();
         self.store.read(move |db| lifecycle(db, &id)).await
@@ -160,12 +167,12 @@ impl Spaces {
         state: WorkspaceState,
         rules: RemovalRules,
     ) -> Result<Reservation> {
-        let id = id.to_owned();
+        let (id, abandon) = (id.to_owned(), self.abandoned());
         self.store
             .write(move |tx| {
                 // A permit hook excludes lifecycle transitions while it runs.
                 require_resources_free(tx, &id)?;
-                hold(tx, &id, state, rules)
+                hold(tx, &id, state, rules, abandon)
             })
             .await
     }
@@ -177,9 +184,10 @@ fn hold(
     id: &SpaceId,
     state: WorkspaceState,
     rules: RemovalRules,
+    abandon: Arc<dyn Abandon>,
 ) -> Result<Reservation> {
     let from = reservable_from(tx, id, Some(state), rules)?;
-    held(super::lifecycle::hold(tx, id, &from, state)?)
+    held(super::lifecycle::hold(tx, id, &from, state, abandon)?)
 }
 
 /// The reservation `hold` made, refusing a workspace another operation

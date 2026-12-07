@@ -1,9 +1,11 @@
 //! The writes of a workspace's lifecycle: its moves, and the reservations
 //! that hold it in a transient state, which excludes every other operation.
+use std::sync::Arc;
+
 use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
-use shoal_store::lifecycle::{Lifecycle, Reservation, lifecycle};
+use shoal_store::lifecycle::{Abandon, Lifecycle, Reservation, lifecycle};
 use shoal_store::records::Json;
 use shoal_store::transitions::Transition;
 use shoal_store::workspace_records::{StoredWorkspace, WorkspaceRecord};
@@ -99,12 +101,14 @@ pub enum Hold {
     Gone,
 }
 
-/// Hold the workspace `id` in `held` while it holds one of `from`.
+/// Hold the workspace `id` in `held` while it holds one of `from`. A
+/// reservation dropped before it ends hands the workspace to `abandon`.
 pub fn hold(
     tx: &Write<'_>,
     id: &SpaceId,
     from: &[WorkspaceState],
     held: WorkspaceState,
+    abandon: Arc<dyn Abandon>,
 ) -> Result<Hold> {
     let Some(Lifecycle {
         state: previous, ..
@@ -113,7 +117,7 @@ pub fn hold(
         return Ok(Hold::Gone);
     };
     Ok(match transition(tx, id, from, held, |_| {})? {
-        Transition::Moved => Hold::Held(Reservation::new(id.clone(), held, previous)),
+        Transition::Moved => Hold::Held(Reservation::new(id.clone(), held, previous, abandon)),
         Transition::Stale(current) => Hold::Stale(current),
         Transition::Gone => Hold::Gone,
     })
@@ -130,10 +134,12 @@ pub fn finish(
 ) -> Result<()> {
     let held = reservation.held();
     match move_to(tx, reservation.id(), &[held], to, error)? {
-        Transition::Moved | Transition::Gone => Ok(()),
-        Transition::Stale(current) if current == to => Ok(()),
+        Transition::Moved | Transition::Gone => {}
+        Transition::Stale(current) if current == to => {}
         Transition::Stale(current) => bail!("workspace is {current}, no longer {held}"),
     }
+    reservation.end();
+    Ok(())
 }
 
 #[cfg(test)]

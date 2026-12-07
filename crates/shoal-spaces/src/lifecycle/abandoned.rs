@@ -1,11 +1,15 @@
-//! Removals that stop before they finish without retaining their
-//! workspace, as when the daemon stops. The workspace leaves `removing` for
-//! `failed`, and its log says where its removal stopped, so `shoal rm`
-//! finishes it. At startup, the files such a removal deleted come back.
+//! Lifecycle operations that end without moving their workspace on, as
+//! when the daemon stops or their work panics. A removal's workspace leaves
+//! `removing` for `failed`, and its log says where its removal stopped, so
+//! `shoal rm` finishes it. At startup, the files such a removal deleted
+//! come back. Any other operation's workspace leaves its transient state
+//! for `failed` too.
 use crate::Spaces;
 use crate::model::EventCause;
 use shoal_store::Write;
-use std::sync::atomic::{AtomicBool, Ordering};
+use shoal_store::lifecycle::Abandon;
+use shoal_store::transitions::Transition;
+use std::sync::Arc;
 
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -25,49 +29,44 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 /// that removal's doing.
 pub const STOPPED_REMOVAL: &str = "removal stopped";
 
-/// Dropped before [`Self::finish`], as when its work panics or is dropped,
-/// it fails the workspace, so none stays in `removing` with no removal
-/// running.
-pub struct Underway {
-    store: Store,
-    id: SpaceId,
-    finished: AtomicBool,
-}
+/// Fails the workspace of a reservation dropped before it ended.
+pub struct Abandoned(Store);
 
-impl Underway {
-    pub fn new(store: Store, id: SpaceId) -> Self {
-        Self {
-            store,
-            id,
-            finished: AtomicBool::new(false),
-        }
-    }
-
-    /// Call once the removal removed the workspace or retained it.
-    pub fn finish(&self) {
-        self.finished.store(true, Ordering::Relaxed);
+impl Abandoned {
+    pub fn new(store: Store) -> Arc<dyn Abandon> {
+        Arc::new(Self(store))
     }
 }
 
-impl Drop for Underway {
-    fn drop(&mut self) {
-        if *self.finished.get_mut() {
-            return;
-        }
+impl Abandon for Abandoned {
+    fn abandoned(&self, id: SpaceId, held: WorkspaceState) {
         // Without a runtime the daemon is stopping, and startup fails it.
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        let (store, id) = (self.store.clone(), self.id.clone());
+        let store = self.0.clone();
         runtime.spawn(async move {
             let failed = store.write({
                 let id = id.clone();
-                move |tx| fail_stopped_removal(tx, &id, "its work ended early")
+                move |tx| fail_abandoned(tx, &id, held)
             });
             if let Err(error) = failed.await {
-                log!("removal of {id} left it removing: {error:#}");
+                log!("an operation that ended early left {id} {held}: {error:#}");
             }
         });
+    }
+}
+
+/// Fail the workspace `id` that an operation which ended early held in
+/// `held`. One another path moved on since stays as it is.
+pub(crate) fn fail_abandoned(tx: &Write<'_>, id: &SpaceId, held: WorkspaceState) -> Result<()> {
+    if held == WorkspaceState::Removing {
+        return fail_stopped_removal(tx, id, "its work ended early");
+    }
+    let error = format!("{held} ended early; inspect before cleanup");
+    let failed = WorkspaceState::Failed;
+    match crate::workspace::lifecycle::move_to(tx, id, &[held], failed, Some(&error))? {
+        Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
     }
 }
 

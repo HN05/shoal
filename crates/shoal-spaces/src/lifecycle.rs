@@ -13,7 +13,6 @@ mod test_support;
 pub mod worktree;
 
 pub use abandoned::STOPPED_REMOVAL;
-pub use abandoned::Underway;
 pub use abandoned::fail_interrupted_removals;
 
 pub use policy::{CompletedAncestor, Removal};

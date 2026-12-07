@@ -1,11 +1,14 @@
 //! The test of each [`lifecycle!`](crate::lifecycle) declaration, the
-//! moves tests make to put a row in the state they start from, and writing
-//! a column no transition would.
+//! moves tests make to put a row in the state they start from, writing a
+//! column no transition would, and reservations whose drop changes nothing.
+use std::sync::Arc;
+
 use anyhow::{Result, ensure};
 use rusqlite::{Connection, ToSql, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::state::WorkspaceState;
 
+use crate::lifecycle::Abandon;
 use crate::transitions::LifecycleColumn;
 use crate::{Schema, Write};
 
@@ -78,4 +81,17 @@ fn store(
     )?;
     ensure!(written == 1, "{table} has no row {key} names");
     Ok(())
+}
+
+/// Leaves held the workspace of a reservation a test dropped before it
+/// ended, as a daemon that stops leaves it.
+struct Kept;
+
+impl Abandon for Kept {
+    fn abandoned(&self, _: SpaceId, _: WorkspaceState) {}
+}
+
+/// What a test's reservation does once dropped before it ended: nothing.
+pub fn kept() -> Arc<dyn Abandon> {
+    Arc::new(Kept)
 }
