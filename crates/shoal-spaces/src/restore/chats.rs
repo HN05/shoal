@@ -3,6 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context, Result, ensure};
+use std::path::PathBuf;
 
 use crate::model::{KeptChat, RemovedSpace, Space, SpaceRepository, Workdir};
 use shoal_ids::space_ids::SpaceId;
@@ -18,38 +19,30 @@ impl Spaces {
         parent: Option<SpaceId>,
     ) -> Result<()> {
         let kept = (removed.chat()).context("the removal record is not a chat's")?;
-        let workdir = self.restored_workdir(daemon, removed, kept).await?;
-        let chat = restored_record(removed, kept, workdir);
-        self.record_restored_chat(daemon, chat, parent).await?;
+        let repository = (removed.repository_id.clone()).map(crate::repository::Selector::from);
+        let root_dir = kept_root_dir(removed, kept)?;
+        let workplace = (self.reserve_workplace(daemon, repository, root_dir)).await?;
+        let chat = restored_record(removed, kept, workplace.workdir()?);
+        (self.record_in_workplace(daemon, chat, workplace, parent, None, None)).await?;
         Ok(())
     }
+}
 
-    /// Where it ran: its repository's checkout, or the `root_dir` it started
-    /// in, refused once that no longer exists.
-    async fn restored_workdir(
-        &self,
-        daemon: &dyn Daemon,
-        removed: &RemovedSpace,
-        kept: &KeptChat,
-    ) -> Result<Workdir> {
-        if let Some(repository) = &removed.repository_id {
-            let path = daemon
-                .repositories()
-                .repository(crate::repository::Selector::from(repository))
-                .await?
-                .path;
-            return Ok(Workdir::Checkout { path });
-        }
-        let root_dir = (kept.root_dir.clone())
-            .with_context(|| format!("{} recorded no root_dir it ran in", removed.name))?;
-        ensure!(
-            root_dir.is_dir(),
-            "{} ran in {}, which no longer exists",
-            removed.name,
-            root_dir.display()
-        );
-        Ok(Workdir::RootDir { path: root_dir })
+/// The `root_dir` a space without a repository ran in, refused once that
+/// no longer exists; none for a space with a repository.
+fn kept_root_dir(removed: &RemovedSpace, kept: &KeptChat) -> Result<Option<PathBuf>> {
+    if removed.repository_id.is_some() {
+        return Ok(None);
     }
+    let root_dir = (kept.root_dir.clone())
+        .with_context(|| format!("{} recorded no root_dir it ran in", removed.name))?;
+    ensure!(
+        root_dir.is_dir(),
+        "{} ran in {}, which no longer exists",
+        removed.name,
+        root_dir.display()
+    );
+    Ok(Some(root_dir))
 }
 
 /// Under its ID, stopped, with what it was given, working in `workdir`.

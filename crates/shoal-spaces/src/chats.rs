@@ -43,7 +43,7 @@ impl Spaces {
             pooled,
         } = new;
         let name = name.checked()?;
-        let home = self.reserve_chat_home(daemon, repository).await?;
+        let workplace = self.reserve_workplace(daemon, repository, None).await?;
         let started_at = crate::time::UnixTime::now();
         let (id, number) = match pooled {
             Some(pooled) => (pooled.id, pooled.number),
@@ -52,7 +52,7 @@ impl Spaces {
         let chat = Space {
             id,
             number,
-            repository: (home.repository.as_ref())
+            repository: (workplace.repository.as_ref())
                 .map(|repository| SpaceRepository::without_worktree(repository.id.clone())),
             name,
             mode: Some(mode),
@@ -69,7 +69,7 @@ impl Spaces {
             parent: None,
             children: Vec::new(),
             reads: Vec::new(),
-            workdir: home.workdir()?,
+            workdir: workplace.workdir()?,
             agent: Some(agent),
             started_at,
             tmp_dir: None,
@@ -80,43 +80,15 @@ impl Spaces {
             coordinator_state: None,
             space_state: SpaceState::of(&SpaceSnapshot::chat()),
         };
-        self.record_chat(daemon, chat, home, parent, priority, origin)
-            .await
+        (self.record_in_workplace(daemon, chat, workplace, parent, priority, origin)).await
     }
 
-    /// A chat without a repository goes back into the `root_dir` it ran in.
-    pub async fn record_restored_chat(
+    /// Records `space`, which works in `workplace`, below `parent`.
+    pub(crate) async fn record_in_workplace(
         &self,
         daemon: &dyn Daemon,
-        chat: Space,
-        parent: Option<SpaceId>,
-    ) -> Result<Space> {
-        let home = match chat.repository_id() {
-            Some(id) => ChatHome {
-                repository: Some(
-                    daemon
-                        .repositories()
-                        .repository(crate::repository::Selector::from(id))
-                        .await?,
-                ),
-                root_dir: None,
-                _registry: None,
-            },
-            None => ChatHome {
-                repository: None,
-                root_dir: chat.workdir.root_dir().map(Into::into),
-                _registry: Some(self.claims.registry().await?),
-            },
-        };
-        self.record_chat(daemon, chat, home, parent, None, None)
-            .await
-    }
-
-    async fn record_chat(
-        &self,
-        daemon: &dyn Daemon,
-        chat: Space,
-        home: ChatHome,
+        space: Space,
+        workplace: Workplace,
         parent: Option<SpaceId>,
         priority: Option<shoal_schedule::priority::Priority>,
         place: Option<crate::sessions::Origin>,
@@ -128,43 +100,53 @@ impl Spaces {
         let below = (self.parent_link(daemon, parent).await?)
             .map(|parent| (parent, self.space_removals.clone()));
         let records = self.records.clone();
-        let chat = self
+        let space = self
             .store
             .write(move |tx| {
-                let chat = insert(tx, &*records, chat, below)?;
+                let space = insert(tx, &*records, space, below)?;
                 if let Some(priority) = priority {
-                    super::spaces::priority::set(tx, &chat.id, priority)?;
+                    super::spaces::priority::set(tx, &space.id, priority)?;
                 }
-                Ok(chat)
+                Ok(space)
             })
             .await?;
-        let chat = (self.give_tmp_dir(chat, home.repository.as_ref())).await?;
+        let space = (self.give_tmp_dir(space, workplace.repository.as_ref())).await?;
         if let Some(place) = place {
-            daemon.places().take_chat_place(&chat.id, place).await?;
+            daemon.places().take_chat_place(&space.id, place).await?;
         }
-        Ok(chat)
+        Ok(space)
     }
 
-    /// A chat without a repository keeps its temporary directory in the
-    /// configured `root_dir`, which stays its own when `root_dir` changes
-    /// later. Such a chat is recorded under the registry claim, so a root
-    /// move, which holds it, finds the chat before it clears `root_dir`.
-    async fn reserve_chat_home(
+    /// A space without a repository runs in `root_dir`, which a restore
+    /// gives as the one it ran in, else in the configured one. It keeps its
+    /// temporary directory there, which stays its own when `root_dir`
+    /// changes later. Such a space is recorded under the registry claim, so
+    /// a root move, which holds it, finds the space before it clears
+    /// `root_dir`.
+    pub(crate) async fn reserve_workplace(
         &self,
         daemon: &dyn Daemon,
         repository: Option<crate::repository::Selector>,
-    ) -> Result<ChatHome> {
+        root_dir: Option<PathBuf>,
+    ) -> Result<Workplace> {
         Ok(match repository {
-            Some(repository) => ChatHome {
+            Some(repository) => Workplace {
                 repository: Some(daemon.repositories().repository(repository).await?),
                 root_dir: None,
                 _registry: None,
             },
-            None => ChatHome {
-                repository: None,
-                _registry: Some(self.claims.registry().await?),
-                root_dir: Some(self.config.current().root_dir(&self.paths)?),
-            },
+            None => {
+                let registry = self.claims.registry().await?;
+                let root_dir = match root_dir {
+                    Some(root_dir) => root_dir,
+                    None => self.config.current().root_dir(&self.paths)?,
+                };
+                Workplace {
+                    repository: None,
+                    root_dir: Some(root_dir),
+                    _registry: Some(registry),
+                }
+            }
         })
     }
 
@@ -291,14 +273,16 @@ pub struct NewSpaceRecord {
     pub pooled: Option<shoal_protocol::launches::PooledSpace>,
 }
 
-struct ChatHome {
+/// Where a space without a worktree runs, reserved for its record.
+pub(crate) struct Workplace {
     repository: Option<Repository>,
-    root_dir: Option<std::path::PathBuf>,
+    root_dir: Option<PathBuf>,
     _registry: Option<shoal_daemon_base::claims::Claim>,
 }
 
-impl ChatHome {
-    fn workdir(&self) -> Result<Workdir> {
+impl Workplace {
+    /// Its repository's checkout, else its `root_dir`.
+    pub(crate) fn workdir(&self) -> Result<Workdir> {
         Ok(match (&self.repository, &self.root_dir) {
             (Some(repository), _) => Workdir::Checkout {
                 path: repository.path.clone(),
