@@ -1,5 +1,5 @@
 use super::*;
-use crate::executions::{ExecutionKind, StopRequest};
+use crate::executions::{ExecutionKind, Save, StopRequest};
 use crate::model::Protection;
 use crate::protocol::{Control, ScopeMemory};
 use crate::restarts::steps::RestartState;
@@ -146,8 +146,32 @@ fn a_run_restored_after_a_pause_reports_its_own_memory_alone() {
 #[test]
 fn a_registered_wrapper_holds_updates_until_its_child_runs() {
     assert!(Connection::registered().holds_updates());
-    assert!(!Connection::reattached(AskedStop::None, false).holds_updates());
-    assert!(Connection::reattached(AskedStop::Saving, true).holds_updates());
+    assert!(!Connection::reattached(None, true, false).holds_updates());
+    let stopping = Some(StopRequest::manual());
+    assert!(Connection::reattached(stopping, true, true).holds_updates());
+}
+
+#[test]
+fn a_reattached_wrapper_carries_the_stop_the_previous_daemon_asked() {
+    let unasked = Connection::reattached(None, true, false);
+    assert_eq!(
+        unasked.phase,
+        Phase::Running {
+            prior: Some(AskedStop::None)
+        }
+    );
+    assert_eq!(unasked.ending.stop_cause, None);
+
+    let stopped = Connection::reattached(Some(StopRequest::manual()), true, false);
+    let prior = Some(AskedStop::Saving);
+    assert_eq!(stopped.phase, Phase::Running { prior });
+    assert_eq!(stopped.ending.stop_cause, Some(EndCause::UserStop));
+
+    // A removal saves the session of an agent alone.
+    let removal = StopRequest::requested(EndCause::UserStop, Save::RemovedAgents);
+    let command = Connection::reattached(Some(removal), false, false);
+    let prior = Some(AskedStop::NotSaving);
+    assert_eq!(command.phase, Phase::Running { prior });
 }
 
 #[test]

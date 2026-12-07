@@ -533,7 +533,7 @@ fn an_unsaved_agent_ends_the_connection() {
 
 #[test]
 fn a_wrapper_that_reattached_waiting_continues_its_wait_without_saving_again() {
-    let connection = Connection::reattached(AskedStop::None, true);
+    let connection = Connection::reattached(None, true, true);
     let decision = on(connection, &protected(), Event::ReattachedWaiting);
     assert!(
         matches!(
@@ -550,7 +550,7 @@ fn a_wrapper_that_reattached_waiting_continues_its_wait_without_saving_again() {
 
 #[test]
 fn a_pause_whose_restore_nothing_awaits_is_cancelled_for_its_stop() {
-    let connection = Connection::reattached(AskedStop::Saving, true);
+    let connection = Connection::reattached(Some(StopRequest::manual()), true, true);
     let records = stopped_for(StopRequest::manual());
     let decision = on(connection, &records, Event::ReattachedWaiting);
     assert_eq!(decision.connection.phase, Phase::Paused);

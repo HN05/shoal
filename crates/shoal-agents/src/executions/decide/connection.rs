@@ -3,7 +3,7 @@ use shoal_protocol::agent_ends::EndCause;
 
 use super::stops::AskedStop;
 use crate::control::{Pause, ProtectionExt as _};
-use crate::executions::ExecutionKind;
+use crate::executions::{ExecutionKind, StopRequest};
 use crate::model::Protection;
 use crate::protocol::ScopeMemory;
 use crate::queue::Grant;
@@ -40,11 +40,17 @@ impl Connection {
         }
     }
 
-    /// A wrapper that reattached after a daemon restart, with the stop the
-    /// previous daemon asked of it: one whose child runs, or one that waits
-    /// to restore its agent, whose wait [`super::Event::ReattachedWaiting`]
-    /// continues.
-    pub fn reattached(prior: AskedStop, waiting: bool) -> Self {
+    /// A wrapper that reattached after a daemon restart, whose agent, when
+    /// it runs one, the previous daemon asked to stop for `stopping`: one
+    /// whose child runs, or one that waits to restore its agent, whose wait
+    /// [`super::Event::ReattachedWaiting`] continues.
+    pub fn reattached(stopping: Option<StopRequest>, agent: bool, waiting: bool) -> Self {
+        // A wrapper that reports its exit at once still ends for the stop the
+        // previous daemon asked, or for one it saved its agent for that no
+        // request records.
+        let prior = (stopping.as_ref()).map_or(AskedStop::None, |request| {
+            AskedStop::of(request.saves(agent))
+        });
         let phase = match waiting {
             true => Phase::Stopping(Stop {
                 asked: prior,
@@ -56,6 +62,7 @@ impl Connection {
         };
         let ending = Ending {
             started: true,
+            stop_cause: stopping.map(|request| request.cause),
             ..Ending::default()
         };
         Self { phase, ending }

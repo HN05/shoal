@@ -24,7 +24,7 @@ use crate::Agents;
 use crate::daemon::Daemon;
 use crate::executions::ExecutionKind;
 use crate::executions::ReattachedExecution;
-use crate::executions::decide::{AskedStop, Connection, Numbering};
+use crate::executions::decide::{Connection, Numbering};
 use crate::model::{ExecutionPlan, Space};
 use crate::places::ExecutionPlace;
 use crate::process::identity::Identity;
@@ -202,16 +202,8 @@ pub async fn reattach(
         publish: false,
     }
     .tier();
-    let request_agent = request.agent.is_some();
-    // A wrapper that reports its exit at once still ends for the stop the
-    // previous daemon asked, or for one it saved its agent for that no
-    // request records.
-    let prior = (stopping.as_ref()).map_or(AskedStop::None, |request| {
-        AskedStop::of(request.saves(request_agent))
-    });
     let waiting = request.awaiting_restore.is_some();
-    let mut connection = Connection::reattached(prior, waiting);
-    connection.ending.stop_cause = stopping.map(|request| request.cause);
+    let connection = Connection::reattached(stopping, request.agent.is_some(), waiting);
     let execution = Connected {
         id: request.execution,
         kind: ExecutionKind::Command,
