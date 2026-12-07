@@ -40,6 +40,10 @@ pub struct EventsFollowing {
     named: bool,
     source: SessionSource,
     read: BTreeMap<PathBuf, EventsRead>,
+    /// Files whose events the client holds no longer hold, as the feed
+    /// started each over once its tool wrote it anew, until the client is
+    /// told so.
+    stale: BTreeSet<PathBuf>,
 }
 
 /// What a follow of events does next.
@@ -70,6 +74,7 @@ impl Spaces {
             named,
             source,
             read: start.from,
+            stale: BTreeSet::new(),
         })
     }
 
@@ -165,7 +170,8 @@ impl Spaces {
 impl EventsFollowing {
     /// Sends what `fed` brings: a batch that goes on from where the client
     /// read its file to as it is, and otherwise what the client has not read
-    /// of the file, read for it alone, as when it fell behind.
+    /// of the file, read for it alone, as when it fell behind or the feed
+    /// started the file over.
     async fn take(
         &mut self,
         client: &mut Client<'_>,
@@ -183,6 +189,15 @@ impl EventsFollowing {
                 return Err(Stopped::Unreadable(error).into());
             }
         };
+        if events.reset {
+            // Written anew in place, the file may keep its identity, so what
+            // the client read of it is gone whatever its cursor says.
+            if self.read.remove(&events.file).is_some() {
+                self.stale.insert(events.file.clone());
+            }
+            let only = BTreeSet::from([events.file.clone()]);
+            return self.catch_up(client, feed, Some(&only)).await;
+        }
         let read = self.read.get(&events.file);
         let same_file = read.is_some_and(|read| read.identity == events.identity);
         match read.map(|read| read.to) {
@@ -211,9 +226,11 @@ impl EventsFollowing {
         for end in ends {
             client.ensure_scoped().await?;
             let read = self.read.get(&end.file).cloned();
+            let stale = self.stale.contains(&end.file);
             let parser = self.source.session.parser();
             let parser = parser.context("Shoal does not parse this tool's files")?;
-            let catching_up = tokio::task::spawn_blocking(move || caught_up(&end, read, parser));
+            let catching_up =
+                tokio::task::spawn_blocking(move || caught_up(&end, (read, stale), parser));
             let caught_up = catching_up.await.context("read a session file")?;
             match caught_up.map_err(Stopped::Unreadable)? {
                 Some(events) => self.send(client, Arc::new(events)).await?,
@@ -231,6 +248,7 @@ impl EventsFollowing {
             to: events.to,
         };
         self.read.insert(events.file.clone(), read);
+        self.stale.remove(&events.file);
         let events = Arc::unwrap_or_clone(events);
         client.send_paged(Body::SessionEvents(events)).await
     }
@@ -239,10 +257,12 @@ impl EventsFollowing {
 /// The events a client that read `end`'s file to where `read` says has not
 /// read, up to `end`: from where it read to when that lies in the file's
 /// last page, else from that page's first record. None when it has them
-/// all, or read past `end`, which the feed's next events then reach.
+/// all, or read past `end`, which the feed's next events then reach. With
+/// `stale`, what the client held of the file no longer holds, and the
+/// events come as a reset.
 fn caught_up(
     end: &FileEnd,
-    read: Option<EventsRead>,
+    (read, stale): (Option<EventsRead>, bool),
     mut parser: agent_sessions::Session,
 ) -> Result<Option<SessionEvents>> {
     let same_file = read.as_ref().filter(|read| read.identity == end.identity);
@@ -276,7 +296,7 @@ fn caught_up(
         identity: end.identity.clone(),
         from,
         to: end.whole_to,
-        reset: read.is_some() && same_file.is_none(),
+        reset: stale || (read.is_some() && same_file.is_none()),
         events,
     }))
 }

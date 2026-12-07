@@ -8,8 +8,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// What tells a session file apart from one its tool wrote anew at the same
-/// path. A file that only grows keeps it, so the bytes before its end, and
-/// a page of them, never change under it.
+/// path, replaced or truncated and written again in place. A file that only
+/// grows keeps it, so the bytes before its end, and a page of them, never
+/// change under it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub struct FileIdentity {
     pub device: u64,
@@ -18,6 +19,9 @@ pub struct FileIdentity {
     /// where its file system tells it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created: Option<u64>,
+    /// A digest of the file's first bytes, which a file written again in
+    /// place changes while it keeps its inode.
+    pub head: u64,
 }
 
 /// Where a client read a followed file's events to.

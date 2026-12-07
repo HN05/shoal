@@ -2,7 +2,7 @@ use std::fs;
 
 use agent_sessions::{Codex, Page, Session};
 
-use super::{identity, read_page};
+use super::read_page;
 use crate::spaces::following::rollouts;
 
 #[test]
@@ -10,7 +10,7 @@ fn a_page_reads_its_records_newest_first() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("r.jsonl");
     rollouts::write(&path, 600);
-    let identity = identity(&fs::metadata(&path).unwrap());
+    let identity = rollouts::identity(&path);
 
     let page = read_page(
         &path,
@@ -36,7 +36,7 @@ fn a_page_of_a_file_written_anew_is_refused() {
     let path = dir.path().join("r.jsonl");
     let kept = dir.path().join("kept.jsonl");
     rollouts::write(&path, 600);
-    let read = identity(&fs::metadata(&path).unwrap());
+    let read = rollouts::identity(&path);
     // Kept, so the rewritten file cannot take its inode.
     fs::rename(&path, &kept).unwrap();
     rollouts::write(&path, 600);
@@ -49,6 +49,30 @@ fn a_page_of_a_file_written_anew_is_refused() {
         Session::new(Codex::default()),
     );
 
+    let refused = format!("{:#}", page.unwrap_err());
+    assert!(refused.contains("written anew"), "{refused}");
+}
+
+#[test]
+fn a_page_of_a_file_written_again_in_place_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("r.jsonl");
+    rollouts::write(&path, 600);
+    let read = rollouts::identity(&path);
+    let inode = std::os::unix::fs::MetadataExt::ino(&fs::metadata(&path).unwrap());
+    // Truncated and written again, as its tool may rewrite a file.
+    fs::write(&path, "{\"type\":\"session_meta\",\"payload\":{}}\n").unwrap();
+
+    let page = read_page(
+        &path,
+        "r.jsonl".as_ref(),
+        &read,
+        Page(0),
+        Session::new(Codex::default()),
+    );
+
+    let kept = std::os::unix::fs::MetadataExt::ino(&fs::metadata(&path).unwrap());
+    assert_eq!(kept, inode, "the file keeps its inode");
     let refused = format!("{:#}", page.unwrap_err());
     assert!(refused.contains("written anew"), "{refused}");
 }

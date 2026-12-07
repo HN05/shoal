@@ -23,3 +23,8 @@ pub fn message(event: &agent_sessions::Event) -> (u64, String) {
         kind => panic!("{kind:?}"),
     }
 }
+
+/// The identity of the file at `path`.
+pub fn identity(path: &Path) -> shoal_protocol::transcripts::events::FileIdentity {
+    super::pages::identity(&mut fs::File::open(path).unwrap()).unwrap()
+}

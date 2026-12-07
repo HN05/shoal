@@ -188,12 +188,13 @@ impl Shared {
     /// Reads what the tool appended to `file`, at `path`, and sends its
     /// events.
     fn read_file(&self, reading: &mut Reading, file: PathBuf, path: PathBuf) -> Result<()> {
-        let metadata = match std::fs::metadata(&path) {
+        let mut opened = match std::fs::File::open(&path) {
             // A file its tool replaced may come back.
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
-            metadata => metadata.with_context(|| format!("read {}", file.display()))?,
+            opened => opened.with_context(|| format!("read {}", file.display()))?,
         };
-        let (identity, size) = (identity(&metadata), metadata.len());
+        let size = opened.metadata()?.len();
+        let identity = identity(&mut opened)?;
         if let Some(reset) = reading.place(&file, path, &identity, size)? {
             self.send(reset);
         }

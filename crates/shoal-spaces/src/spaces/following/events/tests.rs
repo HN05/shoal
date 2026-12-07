@@ -4,7 +4,7 @@ use agent_sessions::{Codex, Session};
 use shoal_protocol::transcripts::events::{EventsRead, FileIdentity};
 
 use super::caught_up;
-use crate::spaces::following::{feeds::FileEnd, pages::identity, rollouts};
+use crate::spaces::following::{feeds::FileEnd, rollouts};
 
 /// A rollout of 600 messages of 1,000 bytes each at `path`.
 fn rollout(path: &Path) -> FileEnd {
@@ -12,7 +12,7 @@ fn rollout(path: &Path) -> FileEnd {
     FileEnd {
         file: "r.jsonl".into(),
         path: path.to_owned(),
-        identity: identity(&fs::metadata(path).unwrap()),
+        identity: rollouts::identity(path),
         whole_to,
     }
 }
@@ -27,7 +27,7 @@ fn read(end: &FileEnd, to: u64) -> Option<EventsRead> {
 /// Where the events start and end, whether they reset, and the first
 /// message's number.
 fn caught(end: &FileEnd, read: Option<EventsRead>) -> Option<(u64, u64, bool, String)> {
-    let events = caught_up(end, read, Session::new(Codex::default())).unwrap()?;
+    let events = caught_up(end, (read, false), Session::new(Codex::default())).unwrap()?;
     let (_, first) = rollouts::message(&events.events[0]);
     Some((events.from, events.to, events.reset, first))
 }
@@ -50,7 +50,11 @@ fn a_client_in_the_last_page_catches_up_from_where_it_read_to() {
     let end = rollout(&dir.path().join("r.jsonl"));
 
     let caught = caught(&end, read(&end, 590_000));
-    let current = caught_up(&end, read(&end, 600_000), Session::new(Codex::default()));
+    let current = caught_up(
+        &end,
+        (read(&end, 600_000), false),
+        Session::new(Codex::default()),
+    );
 
     assert_eq!(caught, Some((590_000, 600_000, false, "000590".into())));
     assert!(
@@ -76,4 +80,15 @@ fn a_client_behind_the_last_page_skips_to_it_and_one_of_another_file_resets() {
 
     assert_eq!(behind, Some((525_000, 600_000, false, "000525".into())));
     assert_eq!(rewritten, Some((525_000, 600_000, true, "000525".into())));
+}
+
+#[test]
+fn a_client_whose_file_was_started_over_catches_up_as_a_reset() {
+    let dir = tempfile::tempdir().unwrap();
+    let end = rollout(&dir.path().join("r.jsonl"));
+
+    let caught = caught_up(&end, (None, true), Session::new(Codex::default()));
+
+    let caught = caught.unwrap().unwrap();
+    assert_eq!((caught.from, caught.reset), (525_000, true));
 }

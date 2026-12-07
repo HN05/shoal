@@ -2,7 +2,7 @@
 //! was read from. The daemon keeps no page: it reads one from the file each
 //! time it is asked for.
 use std::{
-    fs::{File, Metadata},
+    fs::File,
     os::unix::fs::MetadataExt as _,
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
@@ -10,6 +10,7 @@ use std::{
 
 use agent_sessions::{PAGE, Page};
 use anyhow::{Context as _, Result};
+use sha2::{Digest as _, Sha256};
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::{
     space_names::SpaceSelector,
@@ -44,28 +45,39 @@ impl Spaces {
     }
 }
 
-/// What tells the file `metadata` describes apart from one written anew at
-/// its path.
-pub fn identity(metadata: &Metadata) -> FileIdentity {
+/// The bytes at a file's start whose digest its identity holds: fewer than
+/// any record of a tool's takes, so a file that only grows keeps them once
+/// its first record is written.
+const HEAD: u64 = 64;
+
+/// What tells `file` apart from one written anew at its path.
+pub fn identity(file: &mut File) -> std::io::Result<FileIdentity> {
+    let metadata = file.metadata()?;
+    let mut head = Vec::new();
+    read_block(file, 0, HEAD, &mut head)?;
+    let digest = Sha256::digest(&head);
     let created = metadata.created().ok();
     let created = created.and_then(|created| created.duration_since(UNIX_EPOCH).ok());
-    FileIdentity {
+    Ok(FileIdentity {
         device: metadata.dev(),
         inode: metadata.ino(),
         created: created.and_then(|created| u64::try_from(created.as_nanos()).ok()),
-    }
+        head: u64::from_be_bytes(digest[..8].try_into().unwrap_or_default()),
+    })
 }
 
 /// `path` opened, with its length, refused when it is no longer the file
 /// `expected` names, as one its tool wrote anew.
 pub fn open_as(path: &Path, expected: Option<&FileIdentity>) -> Result<(File, u64)> {
-    let file = File::open(path)?;
-    let metadata = file.metadata()?;
-    if expected.is_some_and(|expected| *expected != identity(&metadata)) {
+    let mut file = File::open(path)?;
+    let size = file.metadata()?.len();
+    if let Some(expected) = expected
+        && *expected != identity(&mut file)?
+    {
         let message = format!("{} was written anew since it was read", path.display());
         return Err(Refusal::new(Reason::NotFound, message).into());
     }
-    Ok((file, metadata.len()))
+    Ok((file, size))
 }
 
 /// The events of `page` of `file`, the session file at `path`, that

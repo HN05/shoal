@@ -82,7 +82,9 @@ History reads backwards, by pages on a fixed grid. Page k of a file holds the
 records that start between k × 256 KiB and (k + 1) × 256 KiB. Every client
 thus asks for the same pages. A page's key, the file's identity and k, never
 goes stale: the earlier bytes of a file that only grows never change, and a
-file its tool writes anew has a new identity. A page that holds a record's
+file its tool writes anew has a new identity. The identity is the file's
+device, inode and creation time with a digest of its first bytes, so a file
+truncated and written again in place gets a new one too. A page that holds a record's
 start holds all of the record, however far it runs. The library finds a
 page's records in bytes the daemon gives it.
 

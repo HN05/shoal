@@ -91,3 +91,21 @@ async fn a_feed_starts_a_file_at_its_last_line_and_one_it_finds_later_at_its_sta
         "a partial line waits, and a new file is read whole"
     );
 }
+
+#[tokio::test]
+async fn a_file_written_again_in_place_starts_over_as_a_reset_with_its_new_identity() {
+    let home = tempfile::tempdir().unwrap();
+    let (source, rollout) = session(home.path(), &message("before"));
+    let feed = Feeds::default().feed(&source).await.unwrap();
+    let mut fed = feed.subscribe();
+    let [before] = feed.ends().try_into().unwrap();
+
+    fs::write(&rollout, message("after")).unwrap();
+    Shared::step(feed.shared.clone()).await.unwrap();
+
+    let Fed::Events(reset) = fed.recv().await.unwrap() else {
+        panic!("the feed failed");
+    };
+    assert!(reset.reset, "{reset:?}");
+    assert_ne!(reset.identity, before.identity);
+}
