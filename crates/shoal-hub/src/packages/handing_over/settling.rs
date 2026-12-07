@@ -76,7 +76,7 @@ impl Hub {
     /// for the hub's answer.
     async fn claim_unconfirmed(&self) -> Result<Vec<(SpaceId, Claim)>> {
         let mut claimed = Vec::new();
-        for space in self.store.read(records::unconfirmed).await? {
+        for space in self.store.read(|db| records::unconfirmed(db)).await? {
             let id = space.clone();
             let taken =
                 (self.claims).try_take_recorded(leaving::release_step(&space), move |tx, claim| {

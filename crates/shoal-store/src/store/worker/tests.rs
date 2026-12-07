@@ -244,7 +244,7 @@ async fn a_unit_tallies_a_store_operations_queue_wait_and_run_by_its_line() -> R
     });
     waiting.await?;
     let sender = store.worker.sender.lock().unwrap().clone().unwrap();
-    let read = store.read(select_one);
+    let read = store.read(|db| select_one(db));
     let line = line!() - 1;
     let queued = profile::within(&None, read);
     let release_once_queued = async {

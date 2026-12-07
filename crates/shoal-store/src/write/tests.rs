@@ -307,3 +307,36 @@ async fn a_row_that_refers_to_a_record_removed_in_its_own_write_goes_with_it() -
     assert!(notes(&store).is_empty());
     Ok(())
 }
+
+/// The marks a read's tables hold, with whether its records hold the note
+/// each names.
+fn marked(read: &Read<'_>) -> Result<Vec<(String, bool)>> {
+    let mut statement = read.prepare("SELECT note FROM marks ORDER BY note")?;
+    let notes = statement.query_map([], |row| row.get::<_, String>(0))?;
+    let notes = notes.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok((notes.into_iter())
+        .map(|note| {
+            let held = read
+                .state()
+                .get::<Notes>(&Key::new(note.as_str()))
+                .is_some();
+            (note, held)
+        })
+        .collect())
+}
+
+#[tokio::test]
+async fn a_read_sees_its_tables_and_records_at_one_commit() -> Result<()> {
+    let (_dir, store) = store().await?;
+    let within = store
+        .write(|tx| {
+            tx.put(&NoteWriter, Note::new("a"));
+            tx.execute("INSERT INTO marks VALUES ('m','a')", [])?;
+            marked(&tx.read())
+        })
+        .await?;
+    assert_eq!(within, [("a".to_owned(), true)]);
+    let committed = store.read(|read| marked(read)).await?;
+    assert_eq!(committed, [("a".to_owned(), true)]);
+    Ok(())
+}

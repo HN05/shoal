@@ -88,7 +88,7 @@ impl Spaces {
         if self.gates.exiting().is_some() {
             return Ok(());
         }
-        for waiting in self.store.read(waiting_preparations).await? {
+        for waiting in self.store.read(|db| waiting_preparations(db)).await? {
             let workspace = waiting.workspace.clone();
             if let Err(error) = self.advance_waiting(daemon, waiting).await {
                 log!("the waiting preparation of {workspace} did not advance: {error:#}");

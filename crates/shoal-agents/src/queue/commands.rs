@@ -277,7 +277,7 @@ impl Agents {
         request: &CommandRequest,
         stops: mpsc::UnboundedSender<String>,
     ) -> Result<OneShotAdmission<'_>> {
-        let queued_after = self.store.read(last_seq).await?;
+        let queued_after = self.store.read(|db| last_seq(db)).await?;
         let serving = Serving {
             space: admitting.space.clone(),
             queued_after,

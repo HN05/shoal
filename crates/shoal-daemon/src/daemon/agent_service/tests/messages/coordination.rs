@@ -239,7 +239,7 @@ async fn delivery_deletes_chat_messages_and_replaces_a_running_wait() {
         .await
         .unwrap();
     let unread = (manager.store)
-        .read(crate::daemon::messages::every_unread)
+        .read(|db| crate::daemon::messages::every_unread(db))
         .await
         .unwrap();
     assert!(
@@ -431,7 +431,7 @@ async fn a_removed_chat_gives_the_user_the_events_it_had_not_received() {
         .await
         .unwrap();
     let unread = (manager.store)
-        .read(crate::daemon::messages::every_unread)
+        .read(|db| crate::daemon::messages::every_unread(db))
         .await
         .unwrap();
     assert!(

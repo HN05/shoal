@@ -13,7 +13,9 @@ impl Agents {
     /// waits in the agent queue or is saved for `shoal resume`. An agent
     /// Shoal did not launch runs while it reports its turn state.
     pub async fn own_agents(&self) -> Result<OwnAgents> {
-        let mut running = (self.store).read(turn_state::reported_untracked).await?;
+        let mut running = (self.store)
+            .read(|db| turn_state::reported_untracked(db))
+            .await?;
         running.extend(self.running_agent_workspaces().await);
         let mut waiting = self.recorded_agent_spaces().await?;
         waiting.extend(self.queued_agent_workspaces().await?);
@@ -27,7 +29,9 @@ impl Agents {
     /// An agent saved for `shoal resume` and a failed launch report nothing
     /// until someone acts.
     pub async fn working_agent_spaces(&self) -> Result<HashSet<SpaceId>> {
-        let mut working = (self.store).read(turn_state::reported_untracked).await?;
+        let mut working = (self.store)
+            .read(|db| turn_state::reported_untracked(db))
+            .await?;
         working.extend(self.running_agent_workspaces().await);
         working.extend(self.recorded_agent_spaces().await?);
         working.extend(self.admissible_agent_workspaces().await?);
@@ -37,7 +41,10 @@ impl Agents {
     /// The spaces a stop saved an agent of: one a wrapper waits to restore,
     /// stopped work or a last session, which `shoal resume` restores.
     async fn saved_agent_spaces(&self) -> Result<HashSet<SpaceId>> {
-        let saved = self.store.read(crate::saved_agents::rows::by_space).await?;
+        let saved = self
+            .store
+            .read(|db| crate::saved_agents::rows::by_space(db))
+            .await?;
         Ok(saved.into_keys().collect())
     }
 }

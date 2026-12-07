@@ -49,7 +49,7 @@ impl Hub {
         if jobs.is_empty() || self.is_hub(daemon) {
             return Ok(false);
         }
-        if self.store.read(membership::load).await?.is_none() {
+        if self.store.read(|db| membership::load(db)).await?.is_none() {
             return Ok(false);
         }
         let call = Call::CutOff {
@@ -97,7 +97,7 @@ impl Hub {
     /// Try the rerun of each job the hub keeps, forgetting those rerun,
     /// settled or given up by `now`, and tell the user of those it reran.
     async fn rerun_cut_off_jobs(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<()> {
-        let held = self.store.read(held_jobs).await?;
+        let held = self.store.read(|db| held_jobs(db)).await?;
         if held.is_empty() {
             return Ok(());
         }

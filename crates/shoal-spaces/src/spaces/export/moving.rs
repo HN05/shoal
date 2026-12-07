@@ -157,7 +157,7 @@ impl Spaces {
     }
 
     pub async fn recorded_moves(&self) -> Result<Vec<MoveRecord>> {
-        self.store.read(records::all).await
+        self.store.read(|db| records::all(db)).await
     }
 
     async fn record_packed(&self, record: &MoveRecord) -> Result<()> {

@@ -87,9 +87,11 @@ should take another shape, change it now, while that is cheap.
 - A function that writes the store, or reads and then writes, takes
   `&Write`. One that only reads tables takes `&Connection`, and one that
   only reads records takes `&State`, from `Store::state` outside a write
-  or `Write::state` inside one. A test that calls a writer on its own
-  connection takes a `Write` from `shoal-store`'s `test_support::write`, or
-  from `test_support::write_with` for the records of its schemas' kinds.
+  or `Write::state` inside one. One that reads both takes `&Read`, from
+  `Store::read` or `Write::read`, so they show one commit. A test that
+  calls a writer on its own connection takes a `Write` from `shoal-store`'s
+  `test_support::write`, or from `test_support::write_with` for the records
+  of its schemas' kinds.
 - Make each decision a pure function over values: what its operation read
   inside its transaction, and the request or event. It returns the record
   changes to make and the follow-ups to run. It makes no I/O, no store call

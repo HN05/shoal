@@ -198,7 +198,7 @@ impl Hub {
     /// takes them, since that grant would start them here again. A claim it
     /// recorded is this machine's like any other space.
     pub(crate) async fn recording_here(&self) -> HashSet<SpaceId> {
-        let recording = self.store.read(claims::recording).await;
+        let recording = self.store.read(|db| claims::recording(db)).await;
         recording.unwrap_or_else(|error| {
             crate::log!("hub: could not read this machine's pooled claims: {error:#}");
             HashSet::new()
@@ -284,13 +284,13 @@ impl Hub {
 
     /// As the hub: every pooled task.
     pub(crate) async fn local_pool_entries(&self) -> Result<Vec<PoolEntry>> {
-        self.store.read(records::entries).await
+        self.store.read(|db| records::entries(db)).await
     }
 
     /// As the hub: the pooled tasks whose space no machine has reported
     /// yet.
     async fn unrecorded_pool_entries(&self) -> Result<Vec<PoolEntry>> {
-        self.store.read(records::unrecorded).await
+        self.store.read(|db| records::unrecorded(db)).await
     }
 
     /// As the hub: its answer to `operation`, from the caller `caller`

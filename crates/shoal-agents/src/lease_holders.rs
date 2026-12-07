@@ -29,7 +29,7 @@ impl Agents {
     /// agent queue, which it entered as the agent stopped and leaves once
     /// it runs again, whatever wakes it meanwhile.
     pub async fn asleep_agents(&self) -> Result<HashMap<SpaceId, UnixTime>> {
-        self.store.read(asleep_agents).await
+        self.store.read(|db| asleep_agents(db)).await
     }
 }
 

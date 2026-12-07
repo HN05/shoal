@@ -18,6 +18,7 @@ pub mod operations;
 pub mod origins;
 pub mod parent_records;
 mod ports;
+mod read;
 pub mod records;
 mod rows;
 pub mod schema;
@@ -51,6 +52,7 @@ pub use kinds::Key;
 pub use migrations::CORE;
 pub use narrowings::{narrowing, narrowing_column};
 pub use ports::{PortRecord, port_record, ports};
+pub use read::Read;
 pub use rows::{
     MadeForRecord, REPOSITORY_COLUMNS, RepositoryRecord, WORKSPACE_COLUMNS, free_repository_number,
     made_for_column, repositories, repository, repository_record, workspace,

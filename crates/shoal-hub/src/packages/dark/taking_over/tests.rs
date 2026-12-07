@@ -226,7 +226,7 @@ fn a_space_the_hub_tried_to_take_over_stays_while_its_machine_is_dark() {
 /// The spaces the hub records it tried to take over from the dark
 /// machine `member`.
 async fn tried(hub: &Hub, member: &MemberId) -> HashSet<SpaceId> {
-    let dark = hub.store.read(dark_machines).await.unwrap();
+    let dark = hub.store.read(|db| dark_machines(db)).await.unwrap();
     (dark.into_iter())
         .find(|machine| &machine.member == member)
         .map(|machine| machine.tried)
@@ -286,7 +286,7 @@ async fn a_dark_machine_is_due_once_it_stayed_away_the_wait_it_reported() {
         })
         .await
         .unwrap();
-    let dark = hub.store.read(dark_machines).await.unwrap();
+    let dark = hub.store.read(|db| dark_machines(db)).await.unwrap();
     let due_after = |minutes: u64, connected: &[&MemberId]| {
         let connected = connected.iter().map(|member| (*member).clone()).collect();
         let now = dark_at + Duration::from_secs(minutes * 60);
@@ -304,6 +304,6 @@ async fn a_dark_machine_is_due_once_it_stayed_away_the_wait_it_reported() {
     // A machine whose link opened again is due no more.
     assert_eq!(due_after(30, &[&laptop]), ["desk"]);
     hub.hear_back(&laptop).await;
-    let dark = hub.store.read(dark_machines).await.unwrap();
+    let dark = hub.store.read(|db| dark_machines(db)).await.unwrap();
     assert_eq!(dark.len(), 1);
 }

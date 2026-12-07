@@ -606,13 +606,13 @@ impl Agents {
 
     /// The issues the queue's launches start on.
     pub async fn queued_issues(&self) -> Result<HashSet<ItemRef>> {
-        self.store.read(super::store::queued_issues).await
+        self.store.read(|db| super::store::queued_issues(db)).await
     }
 
     /// The issue and the PR each of the queue's launches starts on, by its
     /// entry.
     pub async fn queued_items(&self) -> Result<Vec<(QueueEntryId, super::store::PlannedItem)>> {
-        self.store.read(super::store::queued_items).await
+        self.store.read(|db| super::store::queued_items(db)).await
     }
 
     /// The workspace the launch `entry`, which left the queue, started its

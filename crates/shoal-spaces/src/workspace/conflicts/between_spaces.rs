@@ -152,7 +152,7 @@ impl Spaces {
     ) -> Result<Vec<Checked>> {
         let own = self.unfinished_workspaces().await?;
         let pass = Pass {
-            covered: self.store.read(reported::covered).await?,
+            covered: self.store.read(|db| reported::covered(db)).await?,
             here: own.iter().map(|own| own.workspace.id.clone()).collect(),
             elsewhere: Default::default(),
         };

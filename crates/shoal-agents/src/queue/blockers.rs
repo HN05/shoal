@@ -202,7 +202,7 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
     ) -> Result<HashMap<QueueEntryId, Readiness>> {
-        let recorded = self.store.read(waiting_blockers).await?;
+        let recorded = self.store.read(|db| waiting_blockers(db)).await?;
         let mut readiness = HashMap::new();
         for (entry, progress) in self.entry_progress(daemon, recorded).await? {
             readiness.insert(entry, readiness_of(progress).await?);
@@ -412,7 +412,7 @@ impl Agents {
 
     /// The issues, PRs and CI runs queued launches wait for.
     pub async fn queued_forge_blockers(&self) -> Result<HashSet<Target>> {
-        self.store.read(forge_blockers).await
+        self.store.read(|db| forge_blockers(db)).await
     }
 
     /// Forget the queued launches' blockers that `lookups` says cleared.

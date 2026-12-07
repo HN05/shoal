@@ -161,7 +161,7 @@ impl Spaces {
         // Reserve first, so no agent of it registers and nothing opens below
         // it while the removal goes on.
         let reservation = self.space_removals.reserve(id)?;
-        self.store.read(guard).await?;
+        self.store.read(|db| guard(db)).await?;
         // A hook of the space rechecks the reservation once it claims the
         // space's resources, so the removal is refused while a hook runs.
         let hooked = id.to_owned();

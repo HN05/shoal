@@ -178,7 +178,7 @@ impl Spaces {
     /// Every recorded merge, oldest first.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn recorded_local_merges(&self) -> Result<Vec<RecordedMerge>> {
-        self.store.read(rows::all).await
+        self.store.read(|db| rows::all(db)).await
     }
 }
 

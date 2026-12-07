@@ -204,7 +204,7 @@ impl Hub {
         now: UnixTime,
     ) -> Result<()> {
         let connected = self.links.connected();
-        let dark = self.store.read(dark_machines).await?;
+        let dark = self.store.read(|db| dark_machines(db)).await?;
         if due(dark, &connected, now).is_empty() {
             return Ok(());
         }

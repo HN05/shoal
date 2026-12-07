@@ -94,7 +94,7 @@ fn turn(state: AgentState) -> ActivityState {
 /// The running, queued and stopped agents of `spaces`.
 pub(super) async fn load(manager: &Manager) -> Result<Agents> {
     Ok(Agents {
-        executions: manager.store.read(store::agent_executions).await?,
+        executions: manager.store.read(|db| store::agent_executions(db)).await?,
         queued: queued(manager).await?,
         stopped: stopped(manager).await?,
     })
@@ -115,7 +115,7 @@ async fn queued(manager: &Manager) -> Result<HashMap<SpaceId, QueueEntry>> {
 /// protection or a restart stopped, or else its first last session, which a
 /// normal stop or exit keeps.
 async fn stopped(manager: &Manager) -> Result<HashMap<SpaceId, crate::agent::Agent>> {
-    let saved = manager.store.read(saved_agents::by_space).await?;
+    let saved = manager.store.read(|db| saved_agents::by_space(db)).await?;
     Ok((saved.into_iter())
         .filter_map(|(space, saved)| {
             Some((

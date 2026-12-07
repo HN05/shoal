@@ -65,7 +65,7 @@ impl Agents {
         &self,
         start: impl Fn(&SpaceId, &PlaceWatch) -> Result<Identity>,
     ) -> Result<()> {
-        for (workspace, watch) in self.store.read(watches).await? {
+        for (workspace, watch) in self.store.read(|db| watches(db)).await? {
             if !gone(&watch.watcher) {
                 continue;
             }

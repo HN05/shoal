@@ -159,7 +159,7 @@ impl Agents {
         for id in self.store.read(move |db| due_spaces(db, now)).await? {
             self.fire_wake_timer(id, now).await?;
         }
-        self.store.read(next_due).await
+        self.store.read(|db| next_due(db)).await
     }
 
     /// Fire the timer of the space `id` due at `now`, or hold it back

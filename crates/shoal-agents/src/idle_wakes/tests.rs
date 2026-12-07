@@ -159,7 +159,9 @@ async fn a_sleep_lasts_through_its_turn_and_a_wait_for_the_user() {
 async fn a_wake_read_before_the_agent_worked_again_is_not_queued() {
     let fixture = Fixture::new().await;
     let [worked] = idle_workers(&fixture, ["worked"]).await;
-    let mut idle = (fixture.agents.store.read(turn_state::idle)).await.unwrap();
+    let mut idle = (fixture.agents.store.read(|db| turn_state::idle(db)))
+        .await
+        .unwrap();
     // Before the wake is queued, the agent works and goes idle again, within
     // the same second.
     report(&fixture, &worked.id, AgentState::Working).await;

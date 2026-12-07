@@ -332,7 +332,11 @@ impl Fixture {
 
     /// The numbers of every edit the store keeps.
     async fn kept(&self) -> Vec<u32> {
-        let every = self.inner.coordination.store.read(super::records::every);
+        let every = self
+            .inner
+            .coordination
+            .store
+            .read(|db| super::records::every(db));
         (every.await.unwrap().iter())
             .map(|edit| edit.number)
             .collect()

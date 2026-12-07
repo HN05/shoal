@@ -53,7 +53,7 @@ impl Hub {
     /// Follow the hub's news of the shared polls, announce this machine's
     /// polls and send the reads it shares, until one of them fails.
     async fn share_polls(&self, calls: &Calls) -> Result<()> {
-        let joined = self.store.read(membership::load).await?;
+        let joined = self.store.read(|db| membership::load(db)).await?;
         let own = joined
             .context("this machine joined no hub")?
             .membership

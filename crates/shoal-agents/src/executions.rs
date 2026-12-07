@@ -1268,7 +1268,7 @@ impl Agents {
     /// The wrappers of the executions that run agents, each of which owns
     /// its agent wherever the process that started it runs.
     pub async fn agent_wrappers(&self) -> Result<Vec<process::Identity>> {
-        self.store.read(shoal_store::agent_wrappers).await
+        self.store.read(|db| shoal_store::agent_wrappers(db)).await
     }
 
     /// What the agents of executions run now, which is theirs wherever the

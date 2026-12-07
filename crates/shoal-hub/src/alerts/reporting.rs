@@ -116,7 +116,7 @@ impl Hub {
         };
         let numbers = current.numbers.clone();
         self.take_alert_numbering(daemon, numbers, answer).await?;
-        let numbers = self.store.read(numbering::reported).await?;
+        let numbers = self.store.read(|db| numbering::reported(db)).await?;
         Ok(Reported {
             numbers,
             users: current.users,

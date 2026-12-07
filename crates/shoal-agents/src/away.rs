@@ -208,7 +208,7 @@ impl Agents {
         // written before the one before goes. Read in that order, work that
         // moves meanwhile is in a later read. A hand-over holds the queue
         // first, so no waiting launch starts meanwhile.
-        let (launching, held) = self.store.read(launches_here).await?;
+        let (launching, held) = self.store.read(|db| launches_here(db)).await?;
         let mut spaces = self.working_spaces().await?;
         let present = daemon.spaces().present_spaces().await?;
         spaces.extend(launches_to_hand_over(&present, &launching));
@@ -295,7 +295,7 @@ impl Agents {
     /// restore starts and has yet to report a turn. A queued launch, whose
     /// agent never ran, has nothing a package carries, so it waits here.
     async fn queued_restores(&self) -> Result<Vec<SpaceId>> {
-        let restoring = self.store.read(restoring).await?;
+        let restoring = self.store.read(|db| restoring(db)).await?;
         Ok(restoring.into_iter().map(|(id, _)| id).collect())
     }
 }

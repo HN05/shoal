@@ -318,7 +318,7 @@ async fn opening_the_store_inserts_each_shipped_dictionary_it_lacks() -> Result<
 
     let reopened = reopened_after(&path, "DELETE FROM dictionaries WHERE id=2").await?;
 
-    assert_eq!(reopened.read(kept_dictionaries).await?, shipped);
+    assert_eq!(reopened.read(|db| kept_dictionaries(db)).await?, shipped);
     Ok(())
 }
 

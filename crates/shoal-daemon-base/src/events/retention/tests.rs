@@ -127,7 +127,7 @@ async fn shoal_s_own_events_stay_for_the_global_retention() {
         .unwrap();
     expire(&store, &Fixed).await.unwrap();
     let left = store
-        .read(shoal_store::test_support::journal::entries)
+        .read(|db| shoal_store::test_support::journal::entries(db))
         .await
         .unwrap();
     let left: Vec<_> = (left.into_iter())

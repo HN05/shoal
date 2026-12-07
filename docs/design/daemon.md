@@ -278,9 +278,9 @@ rolls them back. Only the store's own code, such as the migration, reaches the
 connection outside a transaction.
 
 A write hands its operation a `Write`, which only the store begins, and a
-read hands it the connection. A function that writes takes `&Write`, so the
-compiler refuses it inside a read. A function that only reads takes the
-connection, which `Write` derefs to, so it runs in either. The store's journal
+read hands it a `Read`. A function that writes takes `&Write`, so the
+compiler refuses it inside a read. A function that only reads tables takes
+the connection, which both deref to, so it runs in either. The store's journal
 functions keep the connection, since its triggers call them on it.
 
 An operation that must not let one failure undo another, such as delivering
@@ -742,6 +742,14 @@ space its records belong to, its references, its unique indexes, its
 lifecycle and the indexes its queries read. Every other value lives in the
 record, which the log keeps as MessagePack with named fields. A schema lists
 its kinds, and a kind refers only to its own schema's kinds and core's.
+
+While some tables have not moved, a function that reads tables and records
+takes a `Read`: the connection with the records of the commit its
+transaction reads. `Store::read` hands one over, built on the store's thread,
+which publishes each write before it runs the next operation.
+`Write::read` hands one over the write's own changes so far. A read of
+records alone takes `Store::state` and does not queue. `Read` goes with the
+last table.
 
 Only the owner crate makes a kind's writer, a type with a private field that
 each put and remove takes. For a kind of the owner's own schema, the

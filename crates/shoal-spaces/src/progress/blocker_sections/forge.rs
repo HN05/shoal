@@ -29,7 +29,7 @@ use crate::time::UnixTime;
 impl Spaces {
     /// The items whose sections wait to be written.
     pub async fn queued_sections(&self) -> Result<Vec<String>> {
-        self.store.read(queue::all).await
+        self.store.read(|db| queue::all(db)).await
     }
 
     /// Write the sections of the queued item at the URL `item` as the

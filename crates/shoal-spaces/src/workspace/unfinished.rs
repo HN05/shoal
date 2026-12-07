@@ -24,7 +24,7 @@ impl Spaces {
     /// completion, with that branch as other machines read it.
     pub(crate) async fn unfinished_records(&self) -> Result<Vec<(Workspace, UnfinishedBranch)>> {
         let workspaces = self.list_workspaces().await?;
-        let started = self.store.read(started_at).await?;
+        let started = self.store.read(|db| started_at(db)).await?;
         let bases = Bases::of(&workspaces);
         Ok((workspaces.into_iter())
             .filter(|workspace| {

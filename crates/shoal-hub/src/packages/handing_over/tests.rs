@@ -81,7 +81,7 @@ async fn a_space_leaves_its_restores_before_its_release_is_recorded() {
 async fn a_release_is_asked_about_only_once_no_claim_carries_its_hand_over_on() {
     let root = tempfile::tempdir().unwrap();
     let (hub, plan) = placing(&root).await;
-    let unconfirmed = || hub.store.read(records::unconfirmed);
+    let unconfirmed = || hub.store.read(|db| records::unconfirmed(db));
     let daemon = crate::stand_in::StandIn::default();
     let releasing = hub.leave_space(&daemon, &plan).await.unwrap();
     // Its word may still be on its way, which the hub's answer settles.

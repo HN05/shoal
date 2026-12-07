@@ -17,7 +17,7 @@ impl Agents {
         if !queue.waiting_oneshots().is_empty() || queue.any_paused() {
             return Ok(true);
         }
-        self.store.read(stored_work).await
+        self.store.read(|db| stored_work(db)).await
     }
 }
 

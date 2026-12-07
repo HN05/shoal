@@ -212,7 +212,12 @@ async fn working(fixture: &Fixture) -> (Workspace, crate::executions::StartedExe
 
 /// The restarts the daemon recorded.
 async fn recorded(fixture: &Fixture) -> Vec<Recorded> {
-    fixture.agents.store.read(record::all).await.unwrap()
+    fixture
+        .agents
+        .store
+        .read(|db| record::all(db))
+        .await
+        .unwrap()
 }
 
 fn waiting() -> AgentRestart {

@@ -123,7 +123,7 @@ async fn startup_quarantines_transient_workspaces_and_preserves_settled_states()
     for _ in 0..2 {
         interrupted_operations(&store, records()).await?;
         assert_eq!(
-            store.read(operation_snapshot).await?,
+            store.read(|db| operation_snapshot(db)).await?,
             quarantined_snapshot()
         );
     }
@@ -148,19 +148,19 @@ async fn failed_quarantine_rolls_back_until_a_retry_succeeds() -> Result<()> {
             Ok(())
         })
         .await?;
-    let before = store.read(operation_snapshot).await?;
+    let before = store.read(|db| operation_snapshot(db)).await?;
     let error = interrupted_operations(&store, records()).await.unwrap_err();
     assert!(
         format!("{error:#}").contains("quarantine blocked"),
         "{error:#}"
     );
-    assert_eq!(store.read(operation_snapshot).await?, before);
+    assert_eq!(store.read(|db| operation_snapshot(db)).await?, before);
     store
         .write(|db| Ok(db.execute_batch("DROP TRIGGER fail_quarantine;")?))
         .await?;
     interrupted_operations(&store, records()).await?;
     assert_eq!(
-        store.read(operation_snapshot).await?,
+        store.read(|db| operation_snapshot(db)).await?,
         quarantined_snapshot()
     );
     Ok(())

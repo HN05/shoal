@@ -16,7 +16,7 @@ use crate::Repositories;
 impl Repositories {
     /// Every registered repository, the most recently used first.
     pub async fn list(&self) -> Result<Vec<Repository>> {
-        self.store.read(all).await
+        self.store.read(|db| all(db)).await
     }
 
     /// Resolve an ID, path, source URL, explicit name, derived name, or

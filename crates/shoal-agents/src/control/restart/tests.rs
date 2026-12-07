@@ -579,7 +579,7 @@ async fn hand_over(
     // A stop sees the restart before the execution's record goes, so no
     // moment shows it neither.
     let renewing = (fixture.agents.store)
-        .read(crate::restarts::record::renewing_spaces)
+        .read(|db| crate::restarts::record::renewing_spaces(db))
         .await
         .unwrap();
     assert!(renewing.contains(&workspace.id), "{renewing:?}");
@@ -926,7 +926,7 @@ async fn a_new_wrapper_registers_between_restart_decisions() {
         .restart_in_new_wrapper(daemon, &space, &first.plan.id, true))
     .await;
     let renewals = (fixture.agents.store)
-        .read(crate::restarts::record::renewals)
+        .read(|db| crate::restarts::record::renewals(db))
         .await
         .unwrap();
     let entry = renewals[0].entry.clone().unwrap();

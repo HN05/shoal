@@ -57,7 +57,7 @@ impl Agents {
     /// The heavy agents waiting in the queue for room, which `light` tells
     /// from the light ones.
     async fn heavy_waiting(&self, daemon: &dyn Daemon, light: &Light) -> Result<u32> {
-        let queued = self.store.read(queued_rows).await?;
+        let queued = self.store.read(|db| queued_rows(db)).await?;
         let heavy = self.waiting_heavy(daemon, &queued, light).await?.len();
         Ok(heavy.try_into().unwrap_or(u32::MAX))
     }

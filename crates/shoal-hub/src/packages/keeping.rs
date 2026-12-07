@@ -280,7 +280,7 @@ impl Hub {
         let directory = self.package_directory();
         let _files = self.packages.files.lock().await;
         let deleted = async {
-            let kept = self.store.read(kept_spaces).await?;
+            let kept = self.store.read(|db| kept_spaces(db)).await?;
             off_runtime::run(move || delete_files_without(&directory, &kept)).await
         };
         if let Err(error) = deleted.await {

@@ -59,7 +59,7 @@ impl Agents {
     /// Follow the caffeine the store records, as the daemon starts.
     pub async fn keep_caffeine(&self) -> Result<()> {
         let mut next = self.caffeine.changes.lock().await;
-        let recorded = self.store.read(recorded).await?;
+        let recorded = self.store.read(|db| recorded(db)).await?;
         let standing = recorded.map(|caffeine| Standing {
             generation: take(&mut next),
             caffeine,

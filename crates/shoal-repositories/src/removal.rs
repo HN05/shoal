@@ -90,7 +90,7 @@ impl Repositories {
     /// recorded. One that fails is logged and stays for a retry, and the
     /// others go on.
     pub async fn resume_removals(&self, daemon: &dyn Daemon) {
-        let pending = match self.store.read(operation::pending).await {
+        let pending = match self.store.read(|db| operation::pending(db)).await {
             Ok(pending) => pending,
             Err(error) => return log!("interrupted repository removals not read: {error:#}"),
         };

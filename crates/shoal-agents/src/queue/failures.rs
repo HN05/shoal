@@ -601,7 +601,7 @@ impl Agents {
 
     /// The failed launch of the space `space`, if it has one.
     pub async fn failed_launch_of(&self, space: &SpaceId) -> Result<Option<QueueEntry>> {
-        let entries = self.store.read(entries).await?;
+        let entries = self.store.read(|db| entries(db)).await?;
         Ok((entries.into_iter()).find(|entry| entry.space() == Some(space)))
     }
 

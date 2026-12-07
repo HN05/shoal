@@ -329,7 +329,7 @@ impl Hub {
         if own {
             return Ok(self.hub_identity().await?.public.clone());
         }
-        let joined = self.store.read(membership::load).await?;
+        let joined = self.store.read(|db| membership::load(db)).await?;
         let joined = joined.ok_or_else(|| anyhow!("this machine joined no hub"))?;
         Ok(joined.hub_key)
     }
@@ -339,7 +339,7 @@ impl Hub {
         if self.is_hub(daemon) {
             return self.shared_hub_key(true).await.map(Some);
         }
-        let joined = self.store.read(membership::load).await?;
+        let joined = self.store.read(|db| membership::load(db)).await?;
         Ok(joined.map(|joined| joined.hub_key))
     }
 

@@ -33,7 +33,7 @@ impl Hub {
         if self.is_hub(daemon) {
             return self.local_kept_package(id).await;
         }
-        if self.store.read(membership::load).await?.is_none() {
+        if self.store.read(|db| membership::load(db)).await?.is_none() {
             return Ok(None);
         }
         match self.through_hub(Call::Kept { space: id.clone() }).await? {

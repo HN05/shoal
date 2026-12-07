@@ -100,7 +100,7 @@ impl Spaces {
 
     /// Those that attached them first come first.
     pub async fn kept_results(&self) -> Result<Vec<Space>> {
-        self.store.read(records::kept).await
+        self.store.read(|db| records::kept(db)).await
     }
 
     /// Deletes only where `holds` says the files or their directories are,

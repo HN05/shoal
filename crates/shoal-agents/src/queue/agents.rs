@@ -62,7 +62,7 @@ impl Agents {
             let kept = super::failures::kept_launch(db, &id)?;
             Ok(waiting.or(kept.filter(super::store::carries_elsewhere)))
         };
-        self.store.read(read).await
+        self.store.read(move |db| read(db)).await
     }
 
     /// Queue `launch` in the `space` a start recorded, linking `pr` as it

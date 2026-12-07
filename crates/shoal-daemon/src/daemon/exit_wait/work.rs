@@ -14,7 +14,7 @@ impl Manager {
     /// listed, or, when none, the requests and background passes that keep
     /// the daemon from exiting.
     pub(crate) async fn work_an_exit_cuts_off(&self) -> Result<Vec<Work>> {
-        let workspaces = self.store.read(workspaces).await?;
+        let workspaces = self.store.read(|db| workspaces(db)).await?;
         let mut work: Vec<_> = (workspaces.iter())
             .filter(|(_, state)| WorkspaceState::transient().any(|transient| transient == *state))
             .map(|(workspace, state)| Work::Workspace {

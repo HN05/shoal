@@ -57,7 +57,10 @@ impl Hub {
         if self.is_hub(daemon) {
             return leaving == Leaving::Paused;
         }
-        matches!(self.store.read(membership::load).await, Ok(Some(_)))
+        matches!(
+            self.store.read(|db| membership::load(db)).await,
+            Ok(Some(_))
+        )
     }
 
     /// Hand each of this machine's spaces `handing` takes but those `kept`

@@ -470,7 +470,7 @@ impl Agents {
         for space_id in due {
             self.deliver_turn_retry(space_id, now).await?;
         }
-        self.store.read(next_due).await
+        self.store.read(|db| next_due(db)).await
     }
 
     /// Deliver the space's retry due at `now`, or postpone it by the first

@@ -55,7 +55,10 @@ impl Hub {
         deadline: Instant,
         busy: &HashSet<SpaceId>,
     ) {
-        let joined = matches!(self.store.read(membership::load).await, Ok(Some(_)));
+        let joined = matches!(
+            self.store.read(|db| membership::load(db)).await,
+            Ok(Some(_))
+        );
         if !self.is_hub(daemon)
             && joined
             && let Some(calls) = self.member.calls()
@@ -124,7 +127,7 @@ impl Hub {
             .filter(|space| packages_hold(space, &recording))
             .collect();
         let unsent = match intermittent {
-            true => Some(self.store.read(sending::unsent).await?),
+            true => Some(self.store.read(|db| sending::unsent(db)).await?),
             false => None,
         };
         let lagging = lags(spaces.iter().map(|space| &space.id), unsent.as_ref());

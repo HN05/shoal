@@ -317,7 +317,7 @@ async fn the_store_packs_its_log_as_the_sweep_asks() -> Result<()> {
 
     pack(&store, at(NOW)).await?;
 
-    assert_eq!(store.read(rows).await?, [2]);
-    assert_eq!(store.read(blocks).await?.len(), 1);
+    assert_eq!(store.read(|db| rows(db)).await?, [2]);
+    assert_eq!(store.read(|db| blocks(db)).await?.len(), 1);
     Ok(())
 }

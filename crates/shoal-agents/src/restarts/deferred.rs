@@ -53,7 +53,7 @@ impl Agents {
     /// and answer the requests whose restart went with its space.
     pub async fn restart_finished_turns(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) -> Result<()> {
         self.answer_orphaned_waiters().await?;
-        let recorded = self.store.read(super::record::all).await?;
+        let recorded = self.store.read(|db| super::record::all(db)).await?;
         let agents = self.running_agents().await?;
         for recorded in recorded {
             let id = &recorded.space_id;

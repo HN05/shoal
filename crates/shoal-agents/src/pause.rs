@@ -26,7 +26,7 @@ impl Agents {
     /// Hold admission while the store records a pause, as the daemon
     /// starts.
     pub async fn keep_pause(&self) -> Result<()> {
-        let since = self.store.read(paused_at).await?;
+        let since = self.store.read(|db| paused_at(db)).await?;
         self.agent_queue.pause(since);
         Ok(())
     }

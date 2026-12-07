@@ -85,7 +85,7 @@ impl Spaces {
 
     /// In a stable order.
     pub async fn kept_branch_repositories(&self) -> Result<Vec<RepositoryId>> {
-        self.store.read(records::repositories).await
+        self.store.read(|db| records::repositories(db)).await
     }
 
     /// `heads` is what the remotes advertise now. The caller has fetched the

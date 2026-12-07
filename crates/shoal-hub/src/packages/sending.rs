@@ -355,7 +355,7 @@ impl Hub {
         if !self.member.has_availability(Availability::Intermittent) {
             return Ok(HashMap::new());
         }
-        self.store.read(unsent).await
+        self.store.read(|db| unsent(db)).await
     }
 }
 

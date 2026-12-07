@@ -221,7 +221,7 @@ async fn a_daemon_restart_after_the_wrapper_finished_starts_the_agent_in_a_new_o
         .continue_interrupted_renewals(&*reopened)
         .await;
     let renewals = (reopened.store)
-        .read(shoal_agents::restarts::record::renewals)
+        .read(|db| shoal_agents::restarts::record::renewals(db))
         .await
         .unwrap();
     let [renewal] = renewals.as_slice() else {

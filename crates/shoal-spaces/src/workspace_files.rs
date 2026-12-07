@@ -356,7 +356,7 @@ impl Spaces {
 
     pub async fn files_homes(&self, daemon: &dyn Daemon) -> Result<Vec<HomeKey>> {
         let repositories = daemon.repositories().all().await?.into_iter();
-        let roots = self.store.read(records::roots).await?;
+        let roots = self.store.read(|db| records::roots(db)).await?;
         Ok((repositories.map(HomeKey::Repository))
             .chain(roots.into_iter().map(|root| HomeKey::Root(root.into())))
             .collect())

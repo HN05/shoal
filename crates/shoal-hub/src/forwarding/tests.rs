@@ -90,7 +90,7 @@ async fn a_request_told_while_the_hub_cannot_be_reached_waits_in_the_outbox() {
     let daemon = crate::stand_in::StandIn::default();
     hub.tell_machine(&daemon, &laptop, closed).await.unwrap();
     let kept = (hub.store)
-        .read(crate::telling::first_outbox)
+        .read(|db| crate::telling::first_outbox(db))
         .await
         .unwrap();
     let Some((

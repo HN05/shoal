@@ -266,7 +266,7 @@ impl Hub {
     /// that wait in its pool.
     pub(super) async fn local_repositories(&self, daemon: &dyn Daemon) -> Result<Directory> {
         let machines = self.local_machines(daemon).await?;
-        let repositories = self.store.read(repositories::read).await?;
+        let repositories = self.store.read(|db| repositories::read(db)).await?;
         Ok(Directory {
             machines,
             repositories,

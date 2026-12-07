@@ -89,7 +89,10 @@ impl Spaces {
     /// and the relocation reads the conversion as that stop left it, or
     /// after the new agent runs, which it stops.
     pub async fn relocate_finished_turns(&self, daemon: &dyn Daemon) -> Result<()> {
-        let converting = self.store.read(super::pending::all_conversions).await?;
+        let converting = self
+            .store
+            .read(|db| super::pending::all_conversions(db))
+            .await?;
         for id in converting.into_iter().map(|(id, _)| id) {
             let _operation = self.gates.operation().await;
             let handovers = &self.conversion_handovers;

@@ -77,7 +77,7 @@ impl Hub {
             let machine = self.own_member().await?;
             (machine, self.local_repositories(daemon).await?)
         } else {
-            let Some(joined) = self.store.read(membership::load).await? else {
+            let Some(joined) = self.store.read(|db| membership::load(db)).await? else {
                 return Ok(None);
             };
             match self.through_hub(Call::Repositories).await? {
@@ -118,7 +118,7 @@ impl Hub {
             let machine = self.own_member().await?;
             return Ok(Some((machine, self.local_directory(daemon).await?)));
         }
-        let Some(joined) = self.store.read(membership::load).await? else {
+        let Some(joined) = self.store.read(|db| membership::load(db)).await? else {
             return Ok(None);
         };
         let directory = match self.through_hub(Call::Directory).await? {

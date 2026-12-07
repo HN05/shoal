@@ -211,7 +211,7 @@ impl Hub {
         let last = self.known_tree.lock().unwrap().clone();
         let known = match last {
             Some(known) => Some(known),
-            None => self.store.read(load).await?,
+            None => self.store.read(|db| load(db)).await?,
         };
         Ok(known.map(Known::directory))
     }

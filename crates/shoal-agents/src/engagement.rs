@@ -325,7 +325,7 @@ impl Agents {
 
     /// When the user last interacted with the agent of each space.
     pub async fn interactions(&self) -> Result<HashMap<SpaceId, UnixTime>> {
-        self.store.read(interactions).await
+        self.store.read(|db| interactions(db)).await
     }
 
     /// Record that the user interacted with the agent of the space

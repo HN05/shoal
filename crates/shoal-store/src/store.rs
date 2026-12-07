@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use rusqlite::Connection;
 use shoal_protocol::profile::{self, Kind, Source};
 
-use crate::{Schemas, Write, log::Sequence, state::State};
+use crate::{Read, Schemas, Write, log::Sequence, state::State};
 use tokio::sync::watch;
 use worker::Announce;
 
@@ -204,17 +204,20 @@ impl Store {
         self.timed(Location::caller(), Announce::Changes, write)
     }
 
-    /// Run once in a deferred transaction, so every query reads one snapshot.
-    /// The connection is query-only meanwhile, so a write fails instead of
-    /// turning the read into a write.
+    /// Run once in a deferred transaction, so every query reads one snapshot,
+    /// whose records [`Read::state`] holds. The connection is query-only
+    /// meanwhile, so a write fails instead of turning the read into a write.
+    /// A read of records alone takes [`Self::state`] instead, without
+    /// waiting for the store's thread.
     #[track_caller]
     pub fn read<T: Send + 'static>(
         &self,
-        operation: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
+        operation: impl FnOnce(&Read<'_>) -> Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T>> + Send + '_ {
-        self.timed(Location::caller(), Announce::Changes, |db| {
+        let live = self.live.clone();
+        self.timed(Location::caller(), Announce::Changes, move |db| {
             db.pragma_update(None, "query_only", true)?;
-            let value = read_transaction(db, operation);
+            let value = read_with_state(db, &live, operation);
             db.pragma_update(None, "query_only", false)?;
             value
         })
@@ -335,6 +338,17 @@ pub(crate) fn write_transaction<T>(
     let value = operation(&write)?;
     write.commit()?;
     Ok(value)
+}
+
+/// Run `operation` in a deferred transaction on `db`, with the records
+/// `live` holds. The store's thread publishes each write before it runs the
+/// next operation, so they are those of the commit the transaction reads.
+fn read_with_state<T>(
+    db: &mut Connection,
+    live: &Live,
+    operation: impl FnOnce(&Read<'_>) -> Result<T>,
+) -> Result<T> {
+    read_transaction(db, |tx| operation(&Read::new(tx, (*live.state()).clone())))
 }
 
 fn read_transaction<T>(

@@ -54,7 +54,7 @@ impl Agents {
         woken: &mut Woken,
         now: UnixTime,
     ) -> Result<()> {
-        let idle = self.store.read(turn_state::idle).await?;
+        let idle = self.store.read(|db| turn_state::idle(db)).await?;
         woken
             .0
             .retain(|id, _| idle.iter().any(|idle| idle.space == *id));

@@ -40,7 +40,11 @@ impl Coordination {
             AlertsFor::Space { space } => {
                 let id = daemon.spaces().space(&space).await?.id;
                 let listed = move |db: &Connection| listed(db, Some(&id), unread_only);
-                return Ok(chosen(self.store.read(listed).await?, unread_only, limit));
+                return Ok(chosen(
+                    self.store.read(move |db| listed(db)).await?,
+                    unread_only,
+                    limit,
+                ));
             }
             AlertsFor::Every => self.store.read(move |db| listed(db, None, unread_only)),
         };

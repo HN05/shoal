@@ -55,7 +55,11 @@ async fn a_package_sent_after_the_notice_catches_its_space_up_until_the_link_ope
     hub.hear_going_dark(&laptop, (lagging, vec![id("plan")]))
         .await
         .unwrap();
-    let dark_machines = hub.store.read(taking_over::dark_machines).await.unwrap();
+    let dark_machines = hub
+        .store
+        .read(|db| taking_over::dark_machines(db))
+        .await
+        .unwrap();
     assert_eq!(dark_machines[0].busy, [id("plan")].into());
     let (dark, lags) = recorded(&hub, "laptop").await;
     assert!(dark.is_some());

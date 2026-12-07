@@ -37,7 +37,7 @@ pub(super) struct Blocked {
 
 impl Spaces {
     pub async fn progress_forge_blockers(&self) -> Result<HashSet<Target>> {
-        let blocked = self.store.read(blocked_plans).await?;
+        let blocked = self.store.read(|db| blocked_plans(db)).await?;
         Ok((blocked.iter())
             .flat_map(|blocked| blocked.plan.targets())
             .filter(|(kind, _)| {
@@ -63,7 +63,7 @@ impl Spaces {
     /// The items of `kinds` that spaces' blockers name, each with those
     /// spaces.
     async fn blocking(&self, kinds: &[BlockerKind]) -> Result<HashMap<ItemRef, Vec<SpaceId>>> {
-        let blocked = self.store.read(blocked_plans).await?;
+        let blocked = self.store.read(|db| blocked_plans(db)).await?;
         let mut items: HashMap<ItemRef, Vec<SpaceId>> = HashMap::new();
         for blocked in blocked {
             let targets = (blocked.plan.targets()).filter(|(kind, _)| kinds.contains(kind));
@@ -87,7 +87,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         lookups: &Lookups,
     ) -> Result<Vec<Cleared>> {
-        let blocked = self.store.read(blocked_plans).await?;
+        let blocked = self.store.read(|db| blocked_plans(db)).await?;
         let plans = blocked.iter().map(|blocked| &blocked.plan);
         // The claims keep Shoal from changing the dependencies and sections
         // read until their blockers are cleared, so none reads as removed

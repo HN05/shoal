@@ -8,6 +8,7 @@ use std::{cell::RefCell, ops::Deref, sync::Arc};
 use anyhow::Result;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
+use crate::Read;
 use crate::kinds::{Key, Kind, Writer};
 use crate::state::State;
 use crate::store::Live;
@@ -60,6 +61,12 @@ impl<'c> Write<'c> {
     /// with.
     pub fn state(&self) -> State {
         self.overlay.borrow().state().clone()
+    }
+
+    /// The tables and records as this transaction leaves them so far, for a
+    /// function that reads both.
+    pub fn read(&self) -> Read<'_> {
+        Read::new(&self.tx, self.state())
     }
 
     /// Put `record` under its key, replacing the record there. The commit

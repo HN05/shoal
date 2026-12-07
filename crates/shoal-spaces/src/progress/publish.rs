@@ -225,7 +225,7 @@ impl Spaces {
     }
 
     pub async fn unpublished_progress(&self) -> Result<Vec<SpaceId>> {
-        self.store.read(super::rows::unpublished).await
+        self.store.read(|db| super::rows::unpublished(db)).await
     }
 
     /// Writes only to a draft, and removes the section for `None` or a PR out

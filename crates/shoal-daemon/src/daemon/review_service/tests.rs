@@ -157,7 +157,7 @@ impl Fixture {
         use shoal_protocol::code::{Lines, NewCodeRef};
         use shoal_protocol::threads::ThreadOpening;
         let manager = &self.manager;
-        let running = (manager.store).read(store::running).await.unwrap();
+        let running = (manager.store).read(|db| store::running(db)).await.unwrap();
         let id = running[0];
         let workspace = manager.reviews.workspace_of(id).await.unwrap();
         let checkout = self.runs.root().join(workspace.as_str()).join("checkout");

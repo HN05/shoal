@@ -458,7 +458,7 @@ impl Coordination {
     /// Log each stored request that lists leave out because its record does
     /// not decode. A record decodes again only once someone repairs it.
     pub async fn report_undecodable_requests(&self) -> Result<()> {
-        for (key, error) in self.store.read(undecodable).await? {
+        for (key, error) in self.store.read(|db| undecodable(db)).await? {
             log!("approvals: request {key} is left out of lists: {error:#}");
         }
         Ok(())

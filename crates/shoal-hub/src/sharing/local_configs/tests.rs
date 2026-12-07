@@ -74,7 +74,7 @@ async fn alerts_of(hub: &crate::Hub, kind: AlertKind) -> Vec<String> {
 /// The hub's copy of every shared local config.
 async fn hub_copies(hub: &crate::Hub) -> Vec<Copy<SharedLocalConfigs>> {
     hub.store
-        .read(copies::list::<SharedLocalConfigs>)
+        .read(|db| copies::list::<SharedLocalConfigs>(db))
         .await
         .unwrap()
 }

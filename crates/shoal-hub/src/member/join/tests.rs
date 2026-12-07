@@ -30,7 +30,7 @@ async fn leaving_waits_until_a_join_under_way_ends() {
     let left = tokio::time::timeout(HANG, leaving).await.unwrap().unwrap();
 
     assert!(left.revoked);
-    let kept = machine.store.read(membership::load).await.unwrap();
+    let kept = machine.store.read(|db| membership::load(db)).await.unwrap();
     assert_eq!(kept, None);
 }
 

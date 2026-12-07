@@ -178,7 +178,7 @@ impl Agents for Manager {
     }
 
     fn recorded_executions(&self) -> BoxFuture<'_, Result<HashSet<ExecutionId>>> {
-        Box::pin(self.store.read(recorded_executions))
+        Box::pin(self.store.read(|db| recorded_executions(db)))
     }
 
     fn agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {

@@ -26,7 +26,7 @@ struct Gone {
 /// and Shoal's own events older than the global retention, a batch in each
 /// write.
 pub async fn expire(store: &Store, retention: &dyn Retention) -> Result<()> {
-    let gone = store.read(gone).await?;
+    let gone = store.read(|db| gone(db)).await?;
     let expired = expired(gone, retention).await;
     let shoal_kept_from = UnixTime::now() - retention.of(None).await;
     for id in expired {
@@ -69,7 +69,7 @@ pub async fn bound(store: &Store) -> Result<Vec<bound::Reached>> {
             store.write(move |tx| bound::drop_past(tx, &batch)).await?;
         }
     }
-    store.read(bound::unalerted).await
+    store.read(|db| bound::unalerted(db)).await
 }
 
 /// Record that the user heard that the space `id` reached the bound.

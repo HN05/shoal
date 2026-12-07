@@ -134,7 +134,7 @@ impl Links for Manager {
     fn awaiting_activity(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
         Box::pin(
             self.store
-                .read(shoal_links::wait::followed::awaiting_activity),
+                .read(|db| shoal_links::wait::followed::awaiting_activity(db)),
         )
     }
 }

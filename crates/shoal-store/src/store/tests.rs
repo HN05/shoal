@@ -126,7 +126,10 @@ async fn a_read_refuses_writes_and_leaves_the_connection_writable() {
         .write(|db| Ok(insert_repository(db, "written")?))
         .await
         .unwrap();
-    assert_eq!(store.read(repositories).await.unwrap(), ["written"]);
+    assert_eq!(
+        store.read(|db| repositories(db)).await.unwrap(),
+        ["written"]
+    );
 }
 
 #[tokio::test]
@@ -138,7 +141,7 @@ async fn a_queued_write_runs_before_what_is_queued_after_it() {
 
     let queued = store.try_queue_write_unannounced(|tx| Ok(insert_repository(tx, "queued")?));
     let queued = queued.unwrap();
-    let later = store.read(repositories).await.unwrap();
+    let later = store.read(|db| repositories(db)).await.unwrap();
 
     assert_eq!(later, ["queued"]);
     assert_eq!(queued.await.unwrap(), 1);
@@ -182,7 +185,10 @@ async fn an_operation_that_decides_its_outcome_keeps_only_what_it_commits() {
         .write_committing(|tx| Ok(insert_repository(&tx, "dropped")?))
         .await
         .unwrap();
-    assert_eq!(store.read(repositories).await.unwrap(), ["committed"]);
+    assert_eq!(
+        store.read(|db| repositories(db)).await.unwrap(),
+        ["committed"]
+    );
 }
 
 /// Append a journal entry of `text` in `tx`.

@@ -71,7 +71,7 @@ impl Hub {
     /// whose step no claim carries out. A chat waits for the workspace it
     /// follows, whose hand-over moves it on.
     async fn continue_released(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) -> Result<()> {
-        let unclaimed = self.store.read(records::all).await?.into_iter();
+        let unclaimed = self.store.read(|db| records::all(db)).await?.into_iter();
         let waiting = unclaimed
             .filter(|recorded| !recorded.claimed && decide::carried_on(&recorded.standing));
         for recorded in waiting {

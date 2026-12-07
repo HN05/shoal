@@ -87,7 +87,7 @@ impl Hub {
     /// Do what each claim this machine records needs, where the hub holds
     /// `grants`.
     async fn settle_claims(&self, daemon: &dyn Daemon, grants: &Grants) -> Result<()> {
-        for claimed in self.store.read(claims::all).await? {
+        for claimed in self.store.read(|db| claims::all(db)).await? {
             let space = claimed.space.clone();
             let settled = async {
                 let start = daemon.queue().pooled_start(&space).await?;
@@ -273,7 +273,7 @@ impl Hub {
     async fn claim_next(&self, daemon: &dyn Daemon, seen: &mut Seen) -> Result<()> {
         let mut claimable = self.claimable(daemon).await?;
         // A start this machine claimed is recorded here, not claimed again.
-        let claimed: Vec<SpaceId> = (self.store.read(claims::all).await?.into_iter())
+        let claimed: Vec<SpaceId> = (self.store.read(|db| claims::all(db)).await?.into_iter())
             .map(|claimed| claimed.space)
             .collect();
         claimable.retain(|task| !claimed.contains(&task.task.space));

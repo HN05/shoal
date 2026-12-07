@@ -284,7 +284,7 @@ async fn approvals(manager: &Manager, caller: &Caller, visible: &Visible) -> Res
 /// the user for a caller that may read them.
 async fn alerts(manager: &Manager, caller: &Caller, visible: &Visible) -> Result<Vec<Record>> {
     let mut alerts: Vec<Record> = (manager.store)
-        .read(crate::daemon::messages::every_unread)
+        .read(|db| crate::daemon::messages::every_unread(db))
         .await?
         .into_iter()
         .filter(|alert| {
@@ -307,7 +307,7 @@ async fn alerts(manager: &Manager, caller: &Caller, visible: &Visible) -> Result
 /// ID and URL.
 async fn item_activity(manager: &Manager) -> Result<HashMap<SpaceId, HashMap<String, Snapshot>>> {
     let rows = (manager.store)
-        .read(shoal_links::wait::followed::observed_items)
+        .read(|db| shoal_links::wait::followed::observed_items(db))
         .await?;
     let mut activity: HashMap<SpaceId, HashMap<String, Snapshot>> = HashMap::new();
     for (space, url, snapshot) in rows {

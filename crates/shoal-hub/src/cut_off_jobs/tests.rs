@@ -17,7 +17,7 @@ fn cut_off(stopped_at: UnixTime) -> CutOffJob {
 
 /// The names of the jobs the hub keeps to rerun.
 async fn held(hub: &Hub) -> Vec<String> {
-    let held = hub.store.read(held_jobs).await.unwrap();
+    let held = hub.store.read(|db| held_jobs(db)).await.unwrap();
     held.into_iter().map(|held| held.job.name).collect()
 }
 

@@ -68,7 +68,7 @@ impl Spaces {
     /// As when the daemon stopped during the removal.
     pub async fn attach_settled_behind(&self, daemon: &dyn Daemon) -> Result<()> {
         let mut parents = HashMap::new();
-        for (_, parent) in self.store.read(settled).await? {
+        for (_, parent) in self.store.read(|db| settled(db)).await? {
             if let Some(link) = self.parent_link(daemon, Some(parent.clone())).await? {
                 parents.insert(parent, link);
             }

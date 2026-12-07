@@ -93,7 +93,12 @@ pub async fn join_stand_in(
 /// Have `hub`, which joined a hub, serve `calls` as the calls of a link
 /// the hub welcomed it on, under the name it has.
 pub(crate) async fn serve_welcomed(hub: &Hub, calls: Arc<Calls>) {
-    let joined = hub.store.read(membership::load).await.unwrap().unwrap();
+    let joined = hub
+        .store
+        .read(|db| membership::load(db))
+        .await
+        .unwrap()
+        .unwrap();
     let Membership {
         member,
         number,

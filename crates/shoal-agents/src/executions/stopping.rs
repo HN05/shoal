@@ -152,7 +152,7 @@ impl Agents {
         daemon: &dyn Daemon,
         launches: QueuedLaunches,
     ) -> Result<Vec<Space>> {
-        let mut targets = self.store.read(running_workspaces).await?;
+        let mut targets = self.store.read(|db| running_workspaces(db)).await?;
         let records = self.records.clone();
         let converting = (self.store)
             .read(move |db| records.spaces().converting_to_workspaces(db))
@@ -511,7 +511,11 @@ impl Agents {
     /// stop to resume. Returns the spaces of those that stop.
     async fn ask_to_stop_for_shutdown(&self, request: &StopRequest) -> HashSet<SpaceId> {
         let connections = self.executions.shut_down().await;
-        let stopping = match self.store.read(registrations::stopping_with_daemon).await {
+        let stopping = match self
+            .store
+            .read(|db| registrations::stopping_with_daemon(db))
+            .await
+        {
             Ok(stopping) => stopping,
             Err(error) => {
                 log!("executions that stop with the daemon unreadable: {error:#}");

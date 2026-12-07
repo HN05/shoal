@@ -646,7 +646,7 @@ impl Agents {
     /// has ended. A done space's agent waits until `shoal resume` names its
     /// space.
     pub async fn queue_requested_restores(&self) -> Result<()> {
-        let requested = self.store.read(requested_restores).await?;
+        let requested = self.store.read(|db| requested_restores(db)).await?;
         for RequestedRestore {
             space,
             execution,
@@ -858,7 +858,7 @@ impl Agents {
     /// The executions of stopped agents whose restore the daemon starts from
     /// the queue, unlike one a waiting wrapper restores.
     pub async fn queued_stopped_restores(&self) -> Result<HashSet<ExecutionId>> {
-        self.store.read(stopped_restores).await
+        self.store.read(|db| stopped_restores(db)).await
     }
 
     /// Whether a restore in the queue is about to run the agent of the space

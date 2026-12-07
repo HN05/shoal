@@ -113,7 +113,7 @@ impl Links {
     /// The tree of spaces across machines: this machine's parents and
     /// those `directory` lists.
     async fn tree(&self, directory: &Directory) -> Result<Tree> {
-        let local = self.store.read(local_parents).await?;
+        let local = self.store.read(|db| local_parents(db)).await?;
         let mut parents: HashMap<SpaceId, SpaceId> = local.into_iter().collect();
         parents.extend(
             (directory.spaces.iter().chain(&directory.pooled)).filter_map(|listed| {

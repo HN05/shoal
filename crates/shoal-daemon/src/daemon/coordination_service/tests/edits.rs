@@ -77,7 +77,10 @@ impl Fixture {
 
     /// Every edit recorded, as `number author kind path:lines`.
     pub(crate) async fn recorded(&self) -> Vec<String> {
-        let edits = (self.manager.store).read(records::every).await.unwrap();
+        let edits = (self.manager.store)
+            .read(|db| records::every(db))
+            .await
+            .unwrap();
         (edits.iter())
             .map(|edit| {
                 let (number, author, kind) = (edit.number, edit.author, edit.kind);
@@ -225,7 +228,10 @@ async fn a_file_without_hunks_is_recorded_with_its_kind_and_size() {
     fixture.write("Cargo.lock", "version = 4\n");
     fs::write(fixture.workspace.path.join("logo.png"), b"\x89PNG\0").unwrap();
     fixture.report(ToolEdit::Ends { call: "1".into() }).await;
-    let edits = (fixture.manager.store).read(records::every).await.unwrap();
+    let edits = (fixture.manager.store)
+        .read(|db| records::every(db))
+        .await
+        .unwrap();
     let files: Vec<(&str, EditKind, Option<u64>, EditAuthor)> = (edits.iter())
         .map(|edit| (edit.latest.path.as_str(), edit.kind, edit.size, edit.author))
         .collect();
