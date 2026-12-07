@@ -107,9 +107,10 @@ module spaces {
   // unattended; a parent's removal takes a child whatever keeps it.
   type Removal = NotRemoving | Manual | Completed | UnderCompleted | ByParent
 
-  // What a CI job's own space is: none, the task space it waits in, or the
-  // workspace a claim made of that space (`shoal_spaces::tasks`).
-  type JobSpace = NoJobSpace | JobTask | JobWorkspace
+  // What a CI job's own space is: none, the task space it waits in, the
+  // workspace a claim recorded in that space before it recorded the claim,
+  // or the workspace of a recorded claim (`shoal_spaces::tasks`).
+  type JobSpace = NoJobSpace | JobTask | JobRecorded | JobWorkspace
 
   type State = {
     presence: str -> (str -> Presence),
@@ -1121,9 +1122,12 @@ module spaces {
       taskSpaces: st.taskSpaces.set(m, 0),
       // A claim the crash cut off before its job ran ends: its workspace
       // goes with its space and entry, and the next poll queues the job
-      // anew. A running job outlives the daemon.
+      // anew. One cut off before it recorded the claim keeps its entry,
+      // whose next claim takes the workspace again. A running job outlives
+      // the daemon.
       jobEntry: st.jobEntry.set(m, JOBS.mapBy(j =>
-        st.jobEntry.get(m).get(j) and st.jobSpace.get(m).get(j) == JobTask)),
+        st.jobEntry.get(m).get(j)
+          and Set(JobTask, JobRecorded).contains(st.jobSpace.get(m).get(j)))),
       jobSpace: st.jobSpace.set(m, JOBS.mapBy(j =>
         if (st.jobSpace.get(m).get(j) == JobWorkspace and not(st.jobRuns.get(m).get(j)))
           NoJobSpace
@@ -1363,11 +1367,20 @@ module spaces {
     },
   }
 
-  // Admission admits the job and its claim takes its space for the job's
-  // workspace, keeping its number (`take_for_workspace`).
-  action jobClaimed(m: str, j: str): bool = all {
+  // Admission admits the job and its claim records the job's workspace in
+  // its space, keeping its number (`take_for_workspace`).
+  action jobWorkspaceRecorded(m: str, j: str): bool = all {
     st.jobEntry.get(m).get(j),
     st.jobSpace.get(m).get(j) == JobTask,
+    st' = setJob(m, j, true, JobRecorded),
+  }
+
+  // The claim records itself in a transaction of its own. A claim made
+  // again after a crash takes the workspace it recorded while it is still
+  // pending (`pending_job_workspace`).
+  action jobClaimed(m: str, j: str): bool = all {
+    st.jobEntry.get(m).get(j),
+    st.jobSpace.get(m).get(j) == JobRecorded,
     st' = setJob(m, j, true, JobWorkspace),
   }
 
@@ -1382,10 +1395,10 @@ module spaces {
     st' = setJob(m, j, entry, if (entry) JobTask else NoJobSpace),
   }
 
-  // The claim fails, as its checkout does: the workspace goes with its
-  // space and entry, and the job is passed over.
+  // The claim fails, as its record or its checkout does: the workspace goes
+  // with its space and entry, and the job is passed over.
   action claimFails(m: str, j: str): bool = all {
-    st.jobSpace.get(m).get(j) == JobWorkspace,
+    Set(JobRecorded, JobWorkspace).contains(st.jobSpace.get(m).get(j)),
     not(st.jobRuns.get(m).get(j)),
     st' = setJob(m, j, false, NoJobSpace),
   }
@@ -1493,6 +1506,7 @@ module spaces {
       jobQueues(m, j),
       jobLeavesUnclaimed(m, j),
       jobsForgotten(m),
+      jobWorkspaceRecorded(m, j),
       jobClaimed(m, j),
       claimGivesWay(m, j),
       claimFails(m, j),
@@ -1622,9 +1636,11 @@ module spaces {
   run aJobKeepsItsSpaceFromQueueToEndTest =
     init
       .then(jobQueues("m1", "j1"))
+      .then(jobWorkspaceRecorded("m1", "j1"))
       .then(jobClaimed("m1", "j1"))
       .then(claimGivesWay("m1", "j1"))
       .expect(st.jobSpace.get("m1").get("j1") == JobTask and st.jobEntry.get("m1").get("j1"))
+      .then(jobWorkspaceRecorded("m1", "j1"))
       .then(jobClaimed("m1", "j1"))
       .then(jobLaunches("m1", "j1"))
       .expect(st.jobSpace.get("m1").get("j1") == JobWorkspace
@@ -1637,17 +1653,33 @@ module spaces {
     init
       .then(jobQueues("m1", "j1"))
       .then(jobQueues("m1", "j2"))
+      .then(jobWorkspaceRecorded("m1", "j2"))
       .then(jobClaimed("m1", "j2"))
       .then(jobLaunches("m1", "j2"))
       .then(soloRuns)
       .then(daemonCrashes("m1"))
       .expect(st.jobSpace.get("m1").get("j1") == JobTask
         and st.jobSpace.get("m1").get("j2") == JobWorkspace and invariants)
+  // A claim a crash cut off once it recorded the job's workspace, before
+  // it recorded itself, is made again in that workspace, and the job runs
+  // under its number.
+  run aClaimACrashCutOffBeforeRecordingItIsMadeAgainTest =
+    init
+      .then(jobQueues("m1", "j1"))
+      .then(jobWorkspaceRecorded("m1", "j1"))
+      .then(soloRuns)
+      .then(daemonCrashes("m1"))
+      .expect(st.jobSpace.get("m1").get("j1") == JobRecorded
+        and st.jobEntry.get("m1").get("j1") and invariants)
+      .then(jobClaimed("m1", "j1"))
+      .then(jobLaunches("m1", "j1"))
+      .expect(st.jobRuns.get("m1").get("j1") and invariants)
   // A claim that gives way after the repository's jobs were forgotten
   // leaves no space behind.
   run aClaimThatGivesWayWithoutItsEntryFreesItsSpaceTest =
     init
       .then(jobQueues("m1", "j1"))
+      .then(jobWorkspaceRecorded("m1", "j1"))
       .then(jobClaimed("m1", "j1"))
       .then(jobsForgotten("m1"))
       .then(claimGivesWay("m1", "j1"))
