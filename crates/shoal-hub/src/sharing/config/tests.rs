@@ -37,10 +37,7 @@ fn copy(key: FileName, text: Option<&str>, revision: i64) -> Copy<SharedFiles> {
 
 /// The hub's copy of every file.
 async fn hub_copies(hub: &crate::Hub) -> Vec<Copy<SharedFiles>> {
-    hub.store
-        .read(|db| copies::list::<SharedFiles>(db))
-        .await
-        .unwrap()
+    copies::list::<SharedFiles>(&hub.store.state()).unwrap()
 }
 
 async fn alerts_of(hub: &crate::Hub, kind: AlertKind) -> Vec<String> {

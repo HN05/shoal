@@ -103,6 +103,38 @@ pub(super) fn move_overlaps(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each of the hub's copies of the shared items and of
+/// the copies a machine agreed on, before their tables go.
+pub(super) fn move_shared_items(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT kind,key,value,revision FROM hub_shared_items")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (kind, key): (String, String) = (row.get(0)?, row.get(1)?);
+        let record = serde_json::json!({
+            "kind": kind, "key": key, "value": value(row, 2)?, "revision": row.get::<_, i64>(3)?,
+        });
+        put_moved(db, "hub_shared_items", &Key::of(&[&kind, &key]), None, &record)?;
+    }
+    let mut statement = db.prepare("SELECT kind,key,value,record FROM shared_items")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (kind, key): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut record = object(row, 3)?;
+        let item_key = Key::of(&[&kind, &key]);
+        record.insert("value".into(), value(row, 2)?);
+        record.insert("kind".into(), Value::from(kind));
+        record.insert("key".into(), Value::from(key));
+        put_moved(db, "shared_items", &item_key, None, &record)?;
+    }
+    Ok(())
+}
+
+/// The JSON that column `at` of `row` holds, null for none.
+fn value(row: &Row<'_>, at: usize) -> Result<Value> {
+    let text: Option<String> = row.get(at)?;
+    Ok(text.map(|text| serde_json::from_str(&text)).transpose()?.unwrap_or(Value::Null))
+}
+
 /// The JSON object column `at` of `row` holds.
 fn object(row: &Row<'_>, at: usize) -> Result<Map<String, Value>> {
     let value: Value = serde_json::from_str(&row.get::<_, String>(at)?)?;

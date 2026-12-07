@@ -106,13 +106,11 @@ shoal-hub = [
     "hub_repository_numbers",
     "hub_reserved_numbers",
     "hub_revisions",
-    "hub_shared_items",
     "hub_space_claims",
     "hub_space_copies",
     "hub_spaces",
     "hub_user_alerts",
     "hub_value_fetches",
-    "shared_items",
 ]
 shoal-leases = [
     "container_projects",

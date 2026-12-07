@@ -24,7 +24,7 @@ use config::SharedFiles;
 use local_configs::SharedLocalConfigs;
 use repositories::SharedRepositories;
 
-mod agreed;
+pub(crate) mod agreed;
 pub(crate) mod config;
 pub(crate) mod copies;
 pub(crate) mod items;
@@ -408,15 +408,17 @@ impl Hub {
     pub(crate) async fn agree<S: Kind>(&self, key: &PublicKey, copies: Vec<Copy<S>>) -> Result<()> {
         let key = key.clone();
         (self.store)
-            .write(move |tx| agreed::record::<S>(tx, &key, &copies))
+            .write(move |tx| {
+                agreed::record::<S>(tx, &key, &copies);
+                Ok(())
+            })
             .await
     }
 
     /// The copies of `S` this machine agreed on with the hub whose key is
     /// `key`.
     pub(crate) async fn agreed_copies<S: Kind>(&self, key: &PublicKey) -> Result<Agreed<S>> {
-        let key = key.clone();
-        self.store.read(move |tx| agreed::load::<S>(tx, &key)).await
+        agreed::load::<S>(&self.store.state(), key)
     }
 
     /// As the hub: keep the `edits` of the machine `from`, of one kind,
@@ -453,7 +455,7 @@ impl Hub {
     ) -> Result<Vec<Copy<S>>> {
         self.links.share_with(from, S::NAME);
         let (changed, copies) = (self.store)
-            .write(move |tx| Ok((copies::record::<S>(tx, edits)?, copies::list::<S>(tx)?)))
+            .write(move |tx| Ok((copies::record::<S>(tx, edits)?, copies::list::<S>(&tx.state())?)))
             .await?;
         if !changed.is_empty() {
             self.send_copies::<S>(daemon, from, changed).await?;

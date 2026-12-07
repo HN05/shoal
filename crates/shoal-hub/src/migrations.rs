@@ -8,6 +8,7 @@ use crate::cut_off_jobs::records::HeldJobKind;
 use crate::directory::overlaps::records::{DeliveryKind, OverlapKind};
 use crate::escalation::EscalationKind;
 use crate::known_tree::KnownTree;
+use crate::sharing::{agreed::AgreedKind, copies::HubCopyKind};
 
 mod records;
 
@@ -15,7 +16,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 33,
+    version: 34,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -27,6 +28,8 @@ pub static SCHEMA: Schema = Schema {
         HeldJobKind::INFO,
         OverlapKind::INFO,
         DeliveryKind::INFO,
+        HubCopyKind::INFO,
+        AgreedKind::INFO,
     ],
     table_references: &[],
 };
@@ -83,6 +86,11 @@ const MIGRATIONS: &[Migration] = &[
         33,
         include_str!("migrations/0033_overlaps_in_records.sql"),
         Some(Step::Before(records::move_overlaps)),
+    ),
+    (
+        34,
+        include_str!("migrations/0034_shared_items_in_records.sql"),
+        Some(Step::Before(records::move_shared_items)),
     ),
 ];
 

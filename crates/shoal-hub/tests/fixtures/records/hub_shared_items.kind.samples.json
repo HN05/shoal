@@ -1,0 +1,23 @@
+[
+  {
+    "key": "key-0",
+    "kind": "file",
+    "revision": 1,
+    "value": "[pr]\nwatch_merge_runs = true\n"
+  },
+  {
+    "key": "key-1",
+    "kind": "repository",
+    "revision": 2,
+    "value": {
+      "name": "repo",
+      "url": "https://forge.example/team/repo.git"
+    }
+  },
+  {
+    "key": "gone",
+    "kind": "file",
+    "revision": 3,
+    "value": null
+  }
+]
