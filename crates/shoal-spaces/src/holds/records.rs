@@ -1,29 +1,69 @@
-//! The rows of `space_holds`: the key and who placed each hold, which SQL
-//! checks, and the record of the rest.
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+//! The records of the holds on spaces: each hold's space, name, placer,
+//! reason and time.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 
 use crate::model::{HoldPlacer, SpaceHold};
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// What a hold keeps beside its space, name and placer.
-    HoldRecord(StoredHold) in space_holds.record;
+    /// A hold on a space, which goes with the space.
+    pub(crate) HoldKind(StoredHold) kind space_holds {
+        const REFERENCES: &'static [Reference<StoredHold>] = &[Reference::table(
+            "space",
+            ("spaces", "id"),
+            |hold| Some(Key::new(hold.space_id.as_str())),
+            OnRemove::Cascade,
+        )];
+        const INDEXES: &'static [Index<StoredHold>] = &[BY_SPACE];
+
+        fn key(hold: &StoredHold) -> Key {
+            key(&hold.space_id, &hold.name)
+        }
+
+        fn space(hold: &StoredHold) -> Option<SpaceId> {
+            Some(hold.space_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = HoldWriter;
     samples = tests::holds();
 }
 
-/// What a hold's record holds.
+/// The holds on each space.
+const BY_SPACE: Index<StoredHold> = Index {
+    name: "by_space",
+    key: |hold| Some(Key::new(hold.space_id.as_str())),
+};
+
+/// A hold's record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub(super) struct StoredHold {
+pub(crate) struct StoredHold {
+    space_id: SpaceId,
+    name: String,
+    placed_by: HoldPlacer,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
     created_at: UnixTime,
+}
+
+impl StoredHold {
+    fn hold(&self) -> SpaceHold {
+        SpaceHold {
+            space_id: self.space_id.clone(),
+            name: self.name.clone(),
+            reason: self.reason.clone(),
+            created_at: self.created_at,
+            placed_by: self.placed_by,
+        }
+    }
+}
+
+fn key(id: &SpaceId, name: &str) -> Key {
+    Key::of(&[id.as_str(), name])
 }
 
 /// Record the hold `name` on the space `id`, keeping a held name as it was
@@ -34,69 +74,38 @@ pub(super) fn insert(
     name: &str,
     reason: Option<&str>,
     placed_by: HoldPlacer,
-) -> Result<()> {
+) {
+    if hold(&db.state(), id, name).is_some() {
+        return;
+    }
     let record = StoredHold {
+        space_id: id.clone(),
+        name: name.to_owned(),
+        placed_by,
         reason: reason.map(str::to_owned),
         created_at: UnixTime::now(),
     };
-    db.execute(
-        "INSERT INTO space_holds(space_id,name,placed_by,record) VALUES (?1,?2,?3,?4)
-         ON CONFLICT(space_id,name) DO NOTHING",
-        params![id, name, placed_by, Json::<HoldRecord>::new(record)],
-    )?;
-    Ok(())
+    db.put(&HoldWriter::new(), record);
 }
 
 /// Forget the hold `name` on the space `id`.
-pub(super) fn delete(db: &Write<'_>, id: &SpaceId, name: &str) -> Result<()> {
-    db.execute(
-        "DELETE FROM space_holds WHERE space_id=?1 AND name=?2",
-        params![id, name],
-    )?;
-    Ok(())
+pub(super) fn delete(db: &Write<'_>, id: &SpaceId, name: &str) {
+    db.remove(&HoldWriter::new(), &key(id, name));
 }
-
-/// Who placed the hold `name` on the space `id`, none when it is not held.
-pub(super) fn placed_by(db: &Connection, id: &SpaceId, name: &str) -> Result<Option<HoldPlacer>> {
-    Ok(db
-        .query_row(
-            "SELECT placed_by FROM space_holds WHERE space_id=?1 AND name=?2",
-            params![id, name],
-            |row| row.get(0),
-        )
-        .optional()?)
-}
-
-const COLUMNS: &str = "SELECT space_id,name,placed_by,record FROM space_holds";
 
 /// The hold `name` on the space `id`.
-pub(super) fn hold(db: &Connection, id: &SpaceId, name: &str) -> Result<Option<SpaceHold>> {
-    Ok(db
-        .query_row(
-            &format!("{COLUMNS} WHERE space_id=?1 AND name=?2"),
-            params![id, name],
-            row,
-        )
-        .optional()?)
+pub(super) fn hold(state: &State, id: &SpaceId, name: &str) -> Option<SpaceHold> {
+    let hold = state.get::<HoldKind>(&key(id, name))?;
+    Some(hold.hold())
 }
 
 /// The holds on the space `id`, by name.
-pub(super) fn list(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceHold>> {
-    Ok(db
-        .prepare_cached(&format!("{COLUMNS} WHERE space_id=?1 ORDER BY name"))?
-        .query_map([id], row)?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-fn row(row: &Row<'_>) -> rusqlite::Result<SpaceHold> {
-    let StoredHold { reason, created_at } = row.get::<_, Json<HoldRecord>>("record")?.into_inner();
-    Ok(SpaceHold {
-        space_id: row.get("space_id")?,
-        name: row.get("name")?,
-        reason,
-        created_at,
-        placed_by: row.get("placed_by")?,
-    })
+pub(super) fn list(state: &State, id: &SpaceId) -> Vec<SpaceHold> {
+    let mut holds: Vec<_> = (state.find::<HoldKind>(&BY_SPACE, &Key::new(id.as_str())))
+        .map(StoredHold::hold)
+        .collect();
+    holds.sort_by(|a, b| a.name.cmp(&b.name));
+    holds
 }
 
 #[cfg(test)]

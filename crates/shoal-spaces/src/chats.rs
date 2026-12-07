@@ -106,7 +106,7 @@ impl Spaces {
             .write(move |tx| {
                 let space = insert(tx, &*records, space, below)?;
                 if let Some(priority) = priority {
-                    super::spaces::priority::set(tx, &space.id, priority)?;
+                    super::spaces::priority::set(tx, &space.id, priority);
                 }
                 Ok(space)
             })

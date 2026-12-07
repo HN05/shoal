@@ -41,10 +41,7 @@ async fn an_unsettled_pooled_space_keeps_its_priority() {
             .change_priority(&chat.id, Priority::URGENT)
             .await,
     );
-    assert_eq!(
-        manager.spaces.priority_set_on(&chat.id).await.unwrap(),
-        None
-    );
+    assert_eq!(manager.spaces.priority_set_on(&chat.id), None);
 }
 
 /// A move would take the space a recording run again replaces, which
@@ -75,7 +72,7 @@ async fn a_new_space_records_its_priority_while_its_claim_settles() {
     .await
     .unwrap();
     assert_eq!(
-        manager.spaces.priority_set_on(&chat.id).await.unwrap(),
+        manager.spaces.priority_set_on(&chat.id),
         Some(Priority::URGENT)
     );
 }

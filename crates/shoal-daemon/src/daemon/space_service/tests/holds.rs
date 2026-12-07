@@ -402,7 +402,7 @@ async fn a_chats_agent_holds_its_own_chat_once_approved() {
         panic!("holding its own chat needs approval");
     };
     assert_eq!(requested.space_id, chat.id);
-    assert!(!manager.spaces.has_holds(&chat.id).await.unwrap());
+    assert!(!manager.spaces.has_holds(&chat.id));
     manager
         .coordination
         .decide_approval(
@@ -450,7 +450,7 @@ async fn an_approval_decided_during_a_removal_places_no_hold() {
         )
         .await
         .unwrap_err();
-    assert!(!manager.spaces.has_holds(&chat.id).await.unwrap());
+    assert!(!manager.spaces.has_holds(&chat.id));
     // The request stays undecided, so the decision can be made again.
     drop(removal);
     manager
@@ -465,5 +465,5 @@ async fn an_approval_decided_during_a_removal_places_no_hold() {
         )
         .await
         .unwrap();
-    assert!(manager.spaces.has_holds(&chat.id).await.unwrap());
+    assert!(manager.spaces.has_holds(&chat.id));
 }

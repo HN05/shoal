@@ -110,7 +110,7 @@ async fn a_streamed_request_s_vouch_stands_for_its_caller_only_until_its_answer_
             .unwrap(),
         granted: None,
         read_only: false,
-        priority: manager.spaces.space_priority(&workspace.id).await.unwrap(),
+        priority: manager.spaces.space_priority(&workspace.id),
         agent: None,
         chat_modes: Vec::new(),
     });

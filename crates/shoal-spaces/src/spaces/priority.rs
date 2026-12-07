@@ -3,8 +3,10 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
-use shoal_store::Write;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 
 use super::super::scope::Caller;
 use crate::model::QueueRequest;
@@ -12,29 +14,53 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{priority::Prioritized, space_names::SpaceSelector};
 use shoal_schedule::priority::Priority;
 
+shoal_store::stored_record! {
+    /// The priority set on a space, which goes with it.
+    pub(crate) PriorityKind(StoredPriority) kind space_priority {
+        const REFERENCES: &'static [Reference<StoredPriority>] = &[Reference::table(
+            "space",
+            ("spaces", "id"),
+            |set| Some(Key::new(set.space_id.as_str())),
+            OnRemove::Cascade,
+        )];
+
+        fn key(set: &StoredPriority) -> Key {
+            Key::new(set.space_id.as_str())
+        }
+
+        fn space(set: &StoredPriority) -> Option<SpaceId> {
+            Some(set.space_id.clone())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = PriorityWriter;
+    samples = tests::priorities();
+}
+
+/// The priority set on a space.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredPriority {
+    space_id: SpaceId,
+    priority: Priority,
+}
+
 /// The one set on it, else the default.
-pub fn current(db: &Connection, id: &SpaceId) -> Result<Priority> {
-    Ok(set_on(db, id)?.unwrap_or_default())
+pub fn current(state: &State, id: &SpaceId) -> Priority {
+    set_on(state, id).unwrap_or_default()
 }
 
 /// The one set on it, none where it has none of its own.
-pub fn set_on(db: &Connection, id: &SpaceId) -> Result<Option<Priority>> {
-    Ok(db
-        .query_row(
-            "SELECT priority FROM space_priority WHERE space_id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?)
+pub fn set_on(state: &State, id: &SpaceId) -> Option<Priority> {
+    let set = state.get::<PriorityKind>(&Key::new(id.as_str()))?;
+    Some(set.priority)
 }
 
-pub fn set(db: &Write<'_>, id: &SpaceId, priority: Priority) -> Result<()> {
-    db.execute(
-        "INSERT INTO space_priority(space_id,priority) VALUES (?1,?2)
-         ON CONFLICT(space_id) DO UPDATE SET priority=excluded.priority",
-        params![id, priority],
-    )?;
-    Ok(())
+pub fn set(db: &Write<'_>, id: &SpaceId, priority: Priority) {
+    let space_id = id.clone();
+    db.put(
+        &PriorityWriter::new(),
+        StoredPriority { space_id, priority },
+    );
 }
 
 impl Spaces {
@@ -55,15 +81,13 @@ impl Spaces {
         })
     }
 
-    pub async fn space_priority(&self, id: &SpaceId) -> Result<Priority> {
-        let id = id.clone();
-        self.store.read(move |tx| current(tx, &id)).await
+    pub fn space_priority(&self, id: &SpaceId) -> Priority {
+        current(&self.store.state(), id)
     }
 
     /// The priority set on the space, none where it has none of its own.
-    pub async fn priority_set_on(&self, id: &SpaceId) -> Result<Option<Priority>> {
-        let id = id.clone();
-        self.store.read(move |tx| set_on(tx, &id)).await
+    pub fn priority_set_on(&self, id: &SpaceId) -> Option<Priority> {
+        set_on(&self.store.state(), id)
     }
 
     /// What `priority` asks, or with none the default. A caller whose scope
@@ -87,7 +111,7 @@ impl Spaces {
         // Another machine vouches for its own space's, the root.
         let own = match &caller.vouched {
             Some(vouched) => vouched.priority,
-            None => self.space_priority(&root).await?,
+            None => self.space_priority(&root),
         };
         match priority {
             Some(priority) => {
@@ -124,7 +148,12 @@ impl Spaces {
             return Ok(());
         };
         let id = id.clone();
-        self.store.write(move |db| set(db, &id, priority)).await
+        self.store
+            .write(move |db| {
+                set(db, &id, priority);
+                Ok(())
+            })
+            .await
     }
 
     /// Change the priority set on the space `id`, unless the claim of its
@@ -135,7 +164,8 @@ impl Spaces {
         (self.store)
             .write(move |db| {
                 super::pooled::ensure_staying(&db.read(), &*records, &id)?;
-                set(db, &id, priority)
+                set(db, &id, priority);
+                Ok(())
             })
             .await
     }

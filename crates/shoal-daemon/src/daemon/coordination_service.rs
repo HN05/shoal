@@ -157,7 +157,7 @@ impl Spaces for Manager {
 
 impl Holds for Manager {
     fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.spaces.user_holds(id))
+        Box::pin(std::future::ready(Ok(self.spaces.user_holds(id))))
     }
 
     fn approval_guard<'a>(

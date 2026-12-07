@@ -5,3 +5,5 @@ DROP TABLE checkpoint_numbers;
 DROP TABLE chat_marks;
 DROP TABLE blocker_section_items;
 DROP TABLE conflicts_between_spaces;
+DROP TABLE space_priority;
+DROP TABLE space_holds;

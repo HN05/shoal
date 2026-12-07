@@ -6,7 +6,9 @@ use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
 use crate::chat_marks::MarkKind;
 use crate::cleanup::grace::GraceKind;
+use crate::holds::records::HoldKind;
 use crate::progress::blocker_sections::queue::QueuedKind;
+use crate::spaces::priority::PriorityKind;
 use crate::workspace::checkpoints::numbers::NumberingKind;
 use crate::workspace::conflicts::between_spaces::reported::PairKind;
 
@@ -27,6 +29,8 @@ pub static SCHEMA: Schema = Schema {
         MarkKind::INFO,
         QueuedKind::INFO,
         PairKind::INFO,
+        PriorityKind::INFO,
+        HoldKind::INFO,
     ],
     table_references: &[],
 };

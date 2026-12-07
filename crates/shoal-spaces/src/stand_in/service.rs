@@ -57,7 +57,7 @@ impl shoal_coordination::daemon::Spaces for StandIn {
 
 impl shoal_coordination::daemon::Holds for StandIn {
     fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.spaces.user_holds(id))
+        Box::pin(std::future::ready(Ok(self.spaces.user_holds(id))))
     }
 
     fn approval_guard<'a>(

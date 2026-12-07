@@ -24,7 +24,7 @@ pub fn space_ids(db: &rusqlite::Connection) -> Result<std::collections::HashSet<
 /// Fills in what every space keeps beside its row: its holds, ready marks,
 /// progress, parent, children and the worktrees it reads.
 pub fn load_shared<P: RepositoryPart>(db: &Read<'_>, space: &mut Space<P>) -> Result<()> {
-    space.holds = crate::holds::list(db, &space.id)?;
+    space.holds = crate::holds::list(db.state(), &space.id);
     space.review = crate::ready_marks::list(db, &space.id)?;
     space.progress = crate::progress::current(db, &space.id)?;
     space.parent = crate::tree::parent(db, &space.id)?;

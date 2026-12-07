@@ -168,7 +168,7 @@ impl Spaces {
             .read(move |db| claims::require_resources_free(db, &hooked))
             .await?;
         ensure!(
-            !removal.refuses_holds() || !self.user_holds(id).await?,
+            !removal.refuses_holds() || !self.user_holds(id),
             "the space has holds, which are the user's; ask the user to remove it"
         );
         let space = self.space_by_id(id).await?;

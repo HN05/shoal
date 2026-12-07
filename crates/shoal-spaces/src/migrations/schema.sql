@@ -29,13 +29,6 @@ CREATE TABLE "space_progress" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "space_priority" (
-    space_id TEXT PRIMARY KEY,
-    priority INTEGER NOT NULL CHECK(priority BETWEEN 0 AND 100),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "space_blockers" (
     space_id TEXT NOT NULL REFERENCES space_progress(space_id) ON DELETE CASCADE,
     position INTEGER NOT NULL,
@@ -56,14 +49,6 @@ CREATE TABLE blocker_dependency_writes (
     issue TEXT NOT NULL,
     blocker TEXT NOT NULL,
     PRIMARY KEY(issue, blocker)
-);
-
-CREATE TABLE "space_holds" (
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    placed_by TEXT NOT NULL CHECK(placed_by IN ('user','agent')),
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    PRIMARY KEY(space_id,name)
 );
 
 CREATE TABLE "kept_branches" (

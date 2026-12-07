@@ -264,7 +264,7 @@ impl Spaces {
         if caller.removes_over_holds() {
             return Ok(true);
         }
-        if !self.user_holds(&target.id).await? {
+        if !self.user_holds(&target.id) {
             return Ok(false);
         }
         daemon

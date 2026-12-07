@@ -32,8 +32,8 @@ async fn a_workspace_at_a_commit_records_the_priority_it_is_given() {
         .unwrap();
 
     let id = workspace.id.clone();
-    let stored = manager.store.read(move |tx| current(tx, &id)).await;
-    assert_eq!(stored.unwrap(), Priority::URGENT);
+    let stored = current(&manager.store.state(), &id);
+    assert_eq!(stored, Priority::URGENT);
 }
 
 #[tokio::test]
@@ -55,6 +55,15 @@ async fn a_chat_started_with_a_priority_records_it() {
         .record_space_without_worktree(&*manager, None, new)
         .await
         .unwrap();
-    let stored = manager.store.read(move |tx| current(tx, &chat.id)).await;
-    assert_eq!(stored.unwrap(), Priority::URGENT);
+    let stored = current(&manager.store.state(), &chat.id);
+    assert_eq!(stored, Priority::URGENT);
+}
+
+/// Priorities as their records keep them.
+pub(super) fn priorities() -> Vec<StoredPriority> {
+    let priorities = serde_json::json!([
+        {"space_id": "space-0", "priority": 75},
+        {"space_id": "space-1", "priority": 0},
+    ]);
+    serde_json::from_value(priorities).unwrap()
 }

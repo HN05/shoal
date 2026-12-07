@@ -1,0 +1,28 @@
+{
+  "$defs": {
+    "Priority": {
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "priority": {
+      "$ref": "#/$defs/Priority"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "space_id",
+    "priority"
+  ],
+  "title": "StoredPriority",
+  "type": "object"
+}

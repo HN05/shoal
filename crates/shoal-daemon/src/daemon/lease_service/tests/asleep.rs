@@ -82,14 +82,9 @@ async fn busy_request(priority: u8, from_space: bool) -> (Fixture, bool) {
     fixture.sleep(&execution).await;
     let manager = &fixture.manager;
     let id = fixture.workspace.id.clone();
-    let prioritized = manager.store.write(move |db| {
-        db.execute(
-            "INSERT INTO space_priority(space_id,priority) VALUES (?1,?2)",
-            rusqlite::params![id, priority],
-        )?;
-        Ok(())
-    });
-    prioritized.await.unwrap();
+    let priority = shoal_schedule::priority::Priority::try_from(priority).unwrap();
+    let given = manager.spaces.give_priority(&id, Some(priority));
+    given.await.unwrap();
     let repository = fixture.workspace.repository_id().clone();
     let other = manager.create_workspace(&repository, "other".into(), None, None, None);
     let other = other.await.unwrap();

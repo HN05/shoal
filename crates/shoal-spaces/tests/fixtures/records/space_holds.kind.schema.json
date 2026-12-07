@@ -1,5 +1,15 @@
 {
   "$defs": {
+    "HoldPlacer": {
+      "enum": [
+        "user",
+        "agent"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -10,14 +20,26 @@
     "created_at": {
       "$ref": "#/$defs/UnixTime"
     },
+    "name": {
+      "type": "string"
+    },
+    "placed_by": {
+      "$ref": "#/$defs/HoldPlacer"
+    },
     "reason": {
       "type": [
         "string",
         "null"
       ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
     }
   },
   "required": [
+    "space_id",
+    "name",
+    "placed_by",
     "created_at"
   ],
   "title": "StoredHold",

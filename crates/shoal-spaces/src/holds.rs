@@ -6,13 +6,12 @@ use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
 use crate::scope::Requester;
 use anyhow::{Result, anyhow, ensure};
-use rusqlite::{Connection, params};
 use shoal_daemon_base::permitted_actions::Action;
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
-use shoal_store::Write;
 use shoal_store::among::Among;
+use shoal_store::{Read, State, Write};
 use std::collections::HashSet;
 
 use crate::{
@@ -25,13 +24,12 @@ use crate::{
             self, ApprovalRequest, HoldSpecification, ReasonRequired, Specification, Target,
         },
         scope::Caller,
-        store,
     },
 };
 use shoal_daemon_base::claims::{Claim, ClaimMode};
 use shoal_protocol::space_names::SpaceSelector;
 
-mod records;
+pub(crate) mod records;
 
 impl Spaces {
     /// Repeating a held name keeps the hold as it was placed.
@@ -222,24 +220,13 @@ impl Spaces {
         Ok(self.space(selector).await?.holds.to_vec())
     }
 
-    pub async fn user_holds(&self, id: &SpaceId) -> Result<bool> {
-        let id = id.to_owned();
-        (self.store)
-            .read(move |db| {
-                store::exists(
-                    db,
-                    "SELECT 1 FROM space_holds WHERE space_id=?1 AND placed_by=?2",
-                    params![id, HoldPlacer::User],
-                )
-            })
-            .await
+    pub fn user_holds(&self, id: &SpaceId) -> bool {
+        let holds = records::list(&self.store.state(), id);
+        holds.iter().any(|hold| hold.placed_by == HoldPlacer::User)
     }
 
-    pub async fn has_holds(&self, id: &SpaceId) -> Result<bool> {
-        let id = id.to_owned();
-        (self.store)
-            .read(move |db| Ok(held_among(db, &Among::new([&id]))?.contains(&id)))
-            .await
+    pub fn has_holds(&self, id: &SpaceId) -> bool {
+        !records::list(&self.store.state(), id).is_empty()
     }
 }
 
@@ -253,12 +240,12 @@ pub enum Authority {
 }
 
 impl Authority {
-    fn ensure(self, tx: &Connection, id: &SpaceId, name: &str) -> Result<()> {
+    fn ensure(self, db: &Read<'_>, id: &SpaceId, name: &str) -> Result<()> {
         if let Authority::Caller = self {
             return Ok(());
         }
-        let held = records::placed_by(tx, id, name)?.is_some();
-        let approved = approvals::current(tx, id, &Target::Hold(name.to_owned()), name)?
+        let held = records::hold(db.state(), id, name).is_some();
+        let approved = approvals::current(db, id, &Target::Hold(name.to_owned()), name)?
             .is_some_and(|request| request.status == approvals::DecisionStatus::Approved);
         ensure!(
             held || approved,
@@ -278,21 +265,21 @@ fn place(
     placed_by: HoldPlacer,
     authority: Authority,
 ) -> Result<SpaceHold> {
-    authority.ensure(tx, id, name)?;
-    records::insert(tx, id, name, reason, placed_by)?;
-    records::hold(tx, id, name)?.ok_or_else(|| anyhow!("hold {name} was not placed"))
+    authority.ensure(&tx.read(), id, name)?;
+    records::insert(tx, id, name, reason, placed_by);
+    records::hold(&tx.state(), id, name).ok_or_else(|| anyhow!("hold {name} was not placed"))
 }
 
 /// An agent releases only the holds agents placed. Releasing ends the
 /// hold's approval, so holding it again needs another.
 /// Cleanup reads the space's holds.
 fn release(tx: &Write<'_>, id: &SpaceId, name: &str, released_by: HoldPlacer) -> Result<FollowUps> {
-    let placed_by = records::placed_by(tx, id, name)?;
+    let placed_by = records::hold(&tx.state(), id, name).map(|hold| hold.placed_by);
     ensure!(
         released_by == HoldPlacer::User || placed_by != Some(HoldPlacer::User),
         "hold {name} is the user's; scoped processes release only the holds agents placed"
     );
-    records::delete(tx, id, name)?;
+    records::delete(tx, id, name);
     approvals::release(tx, id, &Target::Hold(name.to_owned()), name)?;
     Ok(FollowUps::wake(Wake::Cleanup))
 }
@@ -309,24 +296,21 @@ pub fn place_approved(
     };
     removing.require_taking_work(tx, &request.space_id)?;
     let reason = Some(request.reason.as_str()).filter(|reason| !reason.is_empty());
-    records::insert(tx, &request.space_id, name, reason, HoldPlacer::Agent)
+    records::insert(tx, &request.space_id, name, reason, HoldPlacer::Agent);
+    Ok(())
 }
 
 /// The spaces `among` covers that anything holds.
-pub fn held_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
-    let sql = format!(
-        "SELECT space_id FROM space_holds WHERE {}",
-        Among::condition("space_id")
-    );
-    Ok(db
-        .prepare_cached(&sql)?
-        .query_map([among], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn held_among(state: &State, among: &Among) -> HashSet<SpaceId> {
+    let ids = among.ids().iter();
+    ids.filter(|id| !records::list(state, id).is_empty())
+        .cloned()
+        .collect()
 }
 
 /// By name.
-pub fn list(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceHold>> {
-    records::list(db, id)
+pub fn list(state: &State, id: &SpaceId) -> Vec<SpaceHold> {
+    records::list(state, id)
 }
 
 #[cfg(test)]

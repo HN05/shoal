@@ -78,8 +78,8 @@ async fn a_scoped_caller_gives_at_most_its_own_spaces_priority() {
     .await
     .unwrap();
     let id = child.id.clone();
-    let stored = manager.store.read(move |tx| current(tx, &id)).await;
-    assert_eq!(stored.unwrap(), highest);
+    let stored = current(&manager.store.state(), &id);
+    assert_eq!(stored, highest);
 }
 
 #[tokio::test]
@@ -143,8 +143,8 @@ async fn a_started_or_split_workspace_records_the_priority_it_is_given() {
     let _split_worker = crate::daemon::operations::fake::take(split.operation.as_deref().unwrap());
     for workspace in [&started.workspace, &split.workspace] {
         let id = workspace.id.clone();
-        let stored = manager.store.read(move |tx| current(tx, &id)).await;
-        assert_eq!(stored.unwrap(), Priority::URGENT);
+        let stored = current(&manager.store.state(), &id);
+        assert_eq!(stored, Priority::URGENT);
     }
     // The parent's agent has the default priority, below urgent.
     let caller = Caller {
@@ -279,6 +279,6 @@ async fn a_reopened_workspace_keeps_its_priority_unless_one_is_asked_for() {
     let _reopened = crate::daemon::operations::fake::take(reopened.operation.as_deref().unwrap());
     assert_eq!(reopened.workspace.id, child.workspace.id);
     let id = child.workspace.id.clone();
-    let stored = manager.store.read(move |tx| current(tx, &id)).await;
-    assert_eq!(stored.unwrap(), Priority::URGENT);
+    let stored = current(&manager.store.state(), &id);
+    assert_eq!(stored, Priority::URGENT);
 }

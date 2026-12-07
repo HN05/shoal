@@ -4,7 +4,6 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_store::{Read, State};
 
 use super::{
@@ -12,7 +11,7 @@ use super::{
     labels::{self, Labelled},
 };
 use crate::{
-    daemon::progress,
+    daemon::{progress, spaces::priority},
     forge::{items::link::LinkKind, updates::SnapshotState},
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
@@ -46,11 +45,10 @@ pub(super) fn ranked(db: &Read) -> Result<HashMap<SpaceId, Space>> {
     Ok(spaces)
 }
 
-fn rows(db: &Connection) -> Result<Vec<Row>> {
+fn rows(db: &Read) -> Result<Vec<Row>> {
     Ok(db
         .prepare(&format!(
             "SELECT s.id,s.number,s.record AS space_record,
-                (SELECT priority FROM space_priority WHERE space_id=s.id),
                 EXISTS(SELECT 1 FROM space_review WHERE space_id=s.id),
                 s.id NOT IN (SELECT id FROM workspaces)
                     OR EXISTS(SELECT 1 FROM space_agent_state WHERE space_id=s.id)
@@ -60,13 +58,14 @@ fn rows(db: &Connection) -> Result<Vec<Row>> {
         ))?
         .query_map([], |row| {
             let stored = shoal_store::space_records::stored(row, "space_record")?;
+            let id: SpaceId = row.get(0)?;
             Ok(Row {
-                id: row.get(0)?,
+                priority: priority::set_on(db.state(), &id),
+                id,
                 number: row.get(1)?,
                 name: stored.name.to_string(),
-                priority: row.get(3)?,
-                ready: row.get(4)?,
-                started: row.get(5)?,
+                ready: row.get(3)?,
+                started: row.get(4)?,
                 created_at: stored.created_at,
             })
         })?
@@ -103,13 +102,15 @@ pub(super) fn labelled(db: &Read) -> Result<Vec<Labelled<SpaceId>>> {
     let rows = db
         .prepare(
             "SELECT id,repository_id FROM spaces s
-             WHERE repository_id IS NOT NULL
-                AND id NOT IN (SELECT space_id FROM space_priority)",
+             WHERE repository_id IS NOT NULL",
         )?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<Vec<(SpaceId, RepositoryId)>>>()?;
     let mut labelled = Vec::new();
-    for (id, repository) in rows {
+    let unset = rows
+        .into_iter()
+        .filter(|(id, _)| priority::set_on(db.state(), id).is_none());
+    for (id, repository) in unset {
         let labels = labels::of_issues(db.state(), &id)?;
         if !labels.is_empty() {
             labelled.push(Labelled {

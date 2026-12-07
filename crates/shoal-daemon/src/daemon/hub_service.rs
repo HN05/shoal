@@ -160,15 +160,15 @@ impl Spaces for Manager {
     }
 
     fn priority<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Priority>> {
-        Box::pin(self.spaces.space_priority(id))
+        Box::pin(std::future::ready(Ok(self.spaces.space_priority(id))))
     }
 
     fn priority_set_on<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Priority>>> {
-        Box::pin(self.spaces.priority_set_on(id))
+        Box::pin(std::future::ready(Ok(self.spaces.priority_set_on(id))))
     }
 
     fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.spaces.user_holds(id))
+        Box::pin(std::future::ready(Ok(self.spaces.user_holds(id))))
     }
 
     fn receiver_from<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>> {

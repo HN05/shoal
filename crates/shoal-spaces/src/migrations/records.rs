@@ -15,7 +15,9 @@ pub(super) fn move_first_records(db: &Connection) -> Result<()> {
     move_numberings(db)?;
     move_marks(db)?;
     move_section_items(db)?;
-    move_pair_checks(db)
+    move_pair_checks(db)?;
+    move_priorities(db)?;
+    move_holds(db)
 }
 
 /// Each grace period. Whether a pass claimed it stays behind: the pass
@@ -91,6 +93,36 @@ fn move_pair_checks(db: &Connection) -> Result<()> {
         let key = Key::of(&[&workspace, &other]);
         let space = SpaceId::from(workspace);
         put_moved(db, "conflicts_between_spaces", &key, Some(&space), &check)?;
+    }
+    Ok(())
+}
+
+/// Each priority set on a space.
+fn move_priorities(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT space_id,priority FROM space_priority")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let space: String = row.get(0)?;
+        let mut priority = Map::new();
+        priority.insert("space_id".into(), Value::from(space.as_str()));
+        priority.insert("priority".into(), Value::from(row.get::<_, u8>(1)?));
+        put_space(db, "space_priority", space, &priority)?;
+    }
+    Ok(())
+}
+
+/// Each hold on a space, with who placed it.
+fn move_holds(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT space_id,name,placed_by,record FROM space_holds")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (space, name): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut hold = object(row, 3)?;
+        hold.insert("space_id".into(), Value::from(space.as_str()));
+        hold.insert("name".into(), Value::from(name.as_str()));
+        hold.insert("placed_by".into(), Value::from(row.get::<_, String>(2)?));
+        let key = Key::of(&[&space, &name]);
+        put_moved(db, "space_holds", &key, Some(&SpaceId::from(space)), &hold)?;
     }
     Ok(())
 }

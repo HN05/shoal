@@ -803,7 +803,7 @@ async fn holds_block_idle_sweeps_and_release_restores_eligibility() {
     sweep(&manager, &mut timers).await.unwrap();
     assert!(!workspace.path.exists());
     assert!(git(&checkout, &["branch", "--list", "held"]).is_empty());
-    assert!(!manager.spaces.has_holds(&workspace.id).await.unwrap());
+    assert!(!manager.spaces.has_holds(&workspace.id));
 }
 
 #[tokio::test]

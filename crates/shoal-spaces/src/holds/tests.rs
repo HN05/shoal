@@ -199,7 +199,7 @@ async fn a_removal_reserving_a_chat_takes_no_new_hold() {
         )
         .await
         .unwrap_err();
-    assert!(!manager.spaces.has_holds(&chat.id).await.unwrap());
+    assert!(!manager.spaces.has_holds(&chat.id));
 }
 
 #[tokio::test]
@@ -209,7 +209,7 @@ async fn releasing_a_hold_wakes_cleanup() {
 
     let released = (manager.store)
         .write(move |tx| {
-            super::records::insert(tx, &id, "notes", None, HoldPlacer::Agent)?;
+            super::records::insert(tx, &id, "notes", None, HoldPlacer::Agent);
             super::release(tx, &id, "notes", HoldPlacer::Agent)
         })
         .await
