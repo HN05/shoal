@@ -136,13 +136,18 @@ fn linked_spaces((sender, report): (&MemberId, &JobReport), kept: &[Kept]) -> Ve
     let mut linked = Vec::new();
     for job in kept {
         let reported = (report.jobs.iter()).find(|reported| reported.job.job.handle == job.handle);
-        let Some(reported) = reported else {
-            continue;
+        let listed = report.listed.contains(&job.handle);
+        // A job it lists without its run, as one it passed over, confirms
+        // none of its links.
+        let reported_spaces = match reported {
+            Some(reported) => reported.job.space_ids.clone(),
+            None if listed => Vec::new(),
+            None => continue,
         };
         let mut links = job.links.clone();
-        match reported.job.space_ids.is_empty() {
+        match reported_spaces.is_empty() {
             true => links.remove(sender),
-            false => links.insert(sender.clone(), reported.job.space_ids.clone()),
+            false => links.insert(sender.clone(), reported_spaces),
         };
         if links != job.links {
             let spaces = run_spaces(&links);

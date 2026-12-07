@@ -284,3 +284,20 @@ fn a_poll_time_moves_onto_the_hubs_clock() {
     // Never later than the hub's now.
     assert_eq!(hub_poll_time(at(1_200), at(1_100), at(1_000)), at(1_000));
 }
+
+#[test]
+fn a_job_listed_without_its_run_confirms_none_of_its_machines_links() {
+    let laptop: MemberId = "laptop".to_owned().into();
+    let mut pooled = kept("pr", 5);
+    pooled.links = BTreeMap::from([
+        (desk(), vec!["here".into()]),
+        (laptop.clone(), vec!["there".into()]),
+    ]);
+    let mut passed_over = report(10, &["shoal"], &[]);
+    passed_over.listed = vec!["pr".to_owned()];
+    let linked = merge(&passed_over, &[pooled], &HashSet::new()).linked;
+    assert_eq!(
+        linked[0].links,
+        BTreeMap::from([(laptop, vec!["there".into()])])
+    );
+}
