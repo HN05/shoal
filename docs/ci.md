@@ -61,7 +61,11 @@ lacks.
 It also runs `scripts/check_table_owners.py`. It refuses a write to a store
 table from production code of a crate other than its owner, a table
 `scripts/table_owners.toml` does not name once, and an exception there that
-matches no write, as [table owners](design/daemon.md#table-owners) say.
+matches no write, as [table owners](design/daemon.md#table-owners) say. It
+also refuses the public writer of a core record kind made outside its owner
+and `shoal-store`'s test-support seeds, a public writer that the listing's
+`[writers]` does not name, and an entry there that no kind declares or whose
+owner is no crate, as [live state](design/daemon.md#live-state) says.
 
 It also runs `scripts/check_triggers.py`. It refuses a trigger of a generated
 schema whose body does more than call the journal's functions, as the

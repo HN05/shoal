@@ -62,6 +62,8 @@ class Problem:
     line: int
     subject: str
     reason: str
+    # The rule the problem breaks, which its error cites.
+    rule: str = RULE
 
     def __str__(self):
         return f"{self.path}:{self.line}: `{self.subject}` {self.reason}"
@@ -233,7 +235,7 @@ def made_writers(workspace, path, code, writers):
             yield Problem(path, code.count("\n", 0, made.start()) + 1, writer,
                           f"is made in {crate}, but {owner} owns its kind: change the records "
                           f"through an operation of {owner}, or in a test through "
-                          f"shoal-store's seeds; {WRITER_RULE}")
+                          "shoal-store's seeds", WRITER_RULE)
 
 
 def writer_problems(root, every, workspace, writers):
@@ -252,13 +254,14 @@ def writer_problems(root, every, workspace, writers):
             if public.group(1) not in writers:
                 found.append(Problem(path, code.count("\n", 0, public.start()) + 1,
                                      public.group(1), "can be made by any crate: name the "
-                                     f"crate that owns its kind under [writers] in {LISTING}"))
+                                     f"crate that owns its kind under [writers] in {LISTING}",
+                                     WRITER_RULE))
         found += made_writers(workspace, path, code, writers)
     found += [Problem(LISTING, 0, writer, "is listed under [writers], but no kind declares it "
-                      "with `writer = pub`: remove its entry")
+                      "with `writer = pub`: remove its entry", WRITER_RULE)
               for writer in sorted(writers) if writer not in declared]
     found += [Problem(LISTING, 0, writer, f"is owned by {owner}, which is no crate of the "
-                      "workspace: name the crate that owns its kind")
+                      "workspace: name the crate that owns its kind", WRITER_RULE)
               for writer, owner in sorted(writers.items()) if owner not in workspace.directories]
     return found
 
@@ -287,8 +290,7 @@ def main():
     found = problems(metadata["workspace_root"], directories,
                      tomllib.loads(OWNERS.read_text()))
     for problem in found:
-        rule = "" if WRITER_RULE in problem.reason else f"; {RULE}"
-        print(f"::error file={problem.path},line={problem.line}::{problem}{rule}",
+        print(f"::error file={problem.path},line={problem.line}::{problem}; {problem.rule}",
               file=sys.stderr)
     if found:
         sys.exit(1)

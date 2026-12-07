@@ -114,6 +114,8 @@ class CheckTableOwnersTests(unittest.TestCase):
         self.assertEqual(self.found(listing), [(check.LISTING, 0, "GoneWriter"),
                                                (check.LISTING, 0, "JobWriter")])
         self.assertEqual(self.found(), [("crates/shoal-store/src/jobs.rs", 5, "JobWriter")])
+        rules = {problem.rule for problem in check.problems(self.root, DIRECTORIES, listing)}
+        self.assertEqual(rules, {check.WRITER_RULE})
 
 
 if __name__ == "__main__":
