@@ -16,6 +16,7 @@ use crate::{
 
 pub mod pins;
 pub mod properties;
+pub mod replay;
 mod repositories;
 pub mod subvolumes;
 #[cfg(test)]
