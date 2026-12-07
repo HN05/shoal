@@ -730,6 +730,12 @@ and one that crashes while it records a won start records it then.
 From then on the start is that machine's, as a local start is, and the pool
 never takes it back.
 
+`shoal queue start` on a pooled start has the hub grant it now to the
+machine `--machine` names, or else to the one `balanced` ranks first, which
+starts it at once regardless of its limits, as the `limits` permission
+allows. Where that machine is offline, the command fails and the start stays
+in the pool.
+
 The pool also keeps the CI jobs the machines report, each once with its own
 number, as [Jobs in a hub](ci.md#jobs-in-a-hub) says. Unlike a start, a job
 goes back to the pool when the machine that claimed it cannot start it.

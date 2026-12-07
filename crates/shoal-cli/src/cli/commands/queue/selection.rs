@@ -127,6 +127,18 @@ pub(super) async fn target(
     Ok(pick(ctx, &waiting, prompt).await?.into())
 }
 
+/// The start in the hub's pool whose space `selector` names, if any.
+pub(super) async fn named_pooled(
+    ctx: &Context,
+    selector: Option<&str>,
+) -> Result<Option<PooledEntry>> {
+    let Some(selector) = selector else {
+        return Ok(None);
+    };
+    let queues = queued_agents::everywhere(ctx).await?;
+    Ok(queues.find_pooled(selector).cloned())
+}
+
 /// The start in the hub's pool whose space `selector` names, else the
 /// entry it names.
 async fn named_target(ctx: &Context, selector: String) -> Result<Target> {

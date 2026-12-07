@@ -114,6 +114,16 @@ pub enum QueueMethod {
     /// Claim the CI job of `space`, which waits in the hub's pool, for this
     /// machine, and start it now, regardless of the limits.
     StartPooled { space: SpaceId },
+    /// Grant the start of `space`, while it waits in the hub's pool, to the
+    /// machine `machine` names, else to the one the hub's placement policy
+    /// picks, which records it and starts its agent at once, regardless of
+    /// the limits. Refused once a machine claimed it, and where that
+    /// machine cannot be reached.
+    GrantPooled {
+        space: SpaceSelector,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        machine: Option<crate::hub::MachineSelector>,
+    },
 }
 
 /// How a failed launch queued again starts.
@@ -155,7 +165,8 @@ impl QueueMethod {
             | Self::QueueRetry { .. }
             | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
-            | Self::StartPooled { .. } => Lifetime::Reply,
+            | Self::StartPooled { .. }
+            | Self::GrantPooled { .. } => Lifetime::Reply,
             Self::AdmitCommand { .. } => Lifetime::Open,
         }
     }
@@ -178,6 +189,7 @@ impl QueueMethod {
             | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
             | Self::StartPooled { .. }
+            | Self::GrantPooled { .. }
             | Self::AdmitCommand { .. } => false,
         }
     }
@@ -198,6 +210,7 @@ impl QueueMethod {
             | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
             | Self::StartPooled { .. }
+            | Self::GrantPooled { .. }
             | Self::AdmitCommand { .. } => false,
         }
     }
@@ -225,7 +238,8 @@ impl QueueMethod {
             | Self::AdmitCommand { .. }
             | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
-            | Self::StartPooled { .. } => None,
+            | Self::StartPooled { .. }
+            | Self::GrantPooled { .. } => None,
         }
     }
 
@@ -249,6 +263,7 @@ impl QueueMethod {
         match self {
             Self::SetPriority { .. }
             | Self::CancelPooled { .. }
+            | Self::GrantPooled { .. }
             | Self::ListQueue
             | Self::QueueRemove { .. }
             | Self::QueueStart { .. } => Forwarding::Online,
@@ -272,6 +287,7 @@ impl QueueMethod {
             Self::QueueAgent { workspace, .. } => Some(Target::Space(workspace)),
             Self::SetPriority { space, .. }
             | Self::CancelPooled { space }
+            | Self::GrantPooled { space, .. }
             | Self::AdmitCommand { space, .. } => Some(Target::Space(space)),
             // It names the space its entry's start opened.
             Self::QueueAttach { .. }

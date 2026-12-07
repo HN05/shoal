@@ -37,6 +37,7 @@ mod decide;
 mod jobs;
 pub(crate) mod offers;
 mod records;
+mod starting;
 mod worker;
 
 pub(crate) use records::{forget, granted_spaces};
@@ -356,6 +357,7 @@ impl Hub {
     /// caller's scope reaches it.
     pub(crate) async fn answer_pooled(
         &self,
+        daemon: &dyn Daemon,
         directory: &Directory,
         space: &SpaceSelector,
         (operation, caller): (&Operation, &Vouched),
@@ -369,6 +371,10 @@ impl Hub {
             return Ok(Some(outside));
         }
         let command = commands::command(operation, space, caller)?;
+        if let commands::Command::StartNow { machine } = command {
+            let started = self.start_pooled_now(daemon, directory, entry, machine.as_deref());
+            return started.await.map(Some);
+        }
         let own = self.own_member().await?;
         let hub = (directory.machine(&own).cloned()).context("the hub lists its own machine")?;
         let space = entry.task.space.clone();

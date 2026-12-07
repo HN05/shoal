@@ -1387,6 +1387,12 @@ slot, and so does one that never reached the hub. Any other failed bid keeps
 its claim and asks again, since the hub may have granted it: a slot freed
 then could go to local work before the grant's start takes it.
 
+`shoal queue start` on a pooled start grants it to the machine `--machine`
+names, or else to the one `balanced` ranks first, as a won bid, under the
+caller's `limits` permission. The hub then has that machine record its
+grants at once. Where that machine is offline, the hub withdraws the grant,
+so the command fails and the start stays in the pool.
+
 #### Recording a grant
 
 The row stays until the claimer confirms. The claimer records the claim's

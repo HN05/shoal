@@ -17,6 +17,7 @@ shoal resume -A                               # Queues the restore of every stop
 shoal queue                                   # Waiting and starting entries; on a terminal, pick one to act on
 shoal queue start <entry>                     # Starts a waiting entry, by its space's number or its ID, now regardless of the limits
 shoal queue start --attach <entry>            # Starts it and attaches this terminal to its agent's session
+shoal queue start <pooled> --machine <name>   # Starts a pooled start now on that machine; without --machine, where the hub places it
 shoal queue cancel <entry>                    # Removes a waiting entry, a failed launch or a pooled start; a restore's agent stays stopped
 shoal start <issue-url> --priority urgent      # Its queued launch and new space rank ahead of the rest
 shoal priority urgent [space]                 # Ranks the space's queued work ahead of the rest
@@ -544,9 +545,9 @@ and a command its `shoal run` command.
 A start or a CI job that waits in the hub's [pool](hub.md#the-pool) is in no
 machine's queue until one claims it. The listing shows it after the entries,
 as a row of their table with `pool` as its machine, and a CI job's row says
-so. `queue cancel` takes it out of the pool by its space's number, and its
-picker offers it after the entries. `queue start` takes a pooled CI job's
-number too, and claims the job for this machine.
+so. `queue start` and `queue cancel` take it by its space's number, and their
+pickers offer it after the entries. `queue start` claims a pooled CI job for
+this machine.
 
 A machine that is offline, or does not answer within 5 seconds, is listed as
 unreachable, with why, after the entries. When the hub cannot be asked, the
@@ -554,8 +555,8 @@ listing names that and lists this machine's entries alone.
 `shoal list` shows the entries after the workspaces.
 
 On a terminal, `shoal queue` picks a waiting entry or a pooled start. It then
-starts an entry, with or without attaching to the agent it starts, or cancels
-it. A pooled start, which no machine's queue holds, only cancels.
+starts it, an entry with or without attaching to the agent it starts, or
+cancels it.
 
 ### The queue as JSON
 
@@ -618,6 +619,13 @@ start resolves, and the command then attaches to the agent through it. A start
 that fails there fails the command with its error. An entry whose space that
 machine has not recorded yet, such as a chat's launch before it starts, is
 refused.
+
+Given the number or ID of a space that waits in the hub's pool, `shoal queue
+start` has the hub grant the start now to the machine `--machine` names, or
+else to the one its placement picks, as [The pool](hub.md#the-pool) says.
+That machine starts it regardless of its limits. Where it is offline, the
+command fails and the start stays in the pool. `--machine` applies to no
+other entry, and `--attach` to no pooled start.
 
 `shoal queue cancel` removes a waiting entry, of this machine or, through
 the hub, of another. It selects the entry as `queue start` does. Given the

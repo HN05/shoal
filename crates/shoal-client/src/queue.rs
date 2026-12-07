@@ -132,6 +132,17 @@ pub async fn start_pooled(
     request(daemon, QueueMethod::StartPooled { space }).await
 }
 
+/// Grant the start of `space`, while it waits in the hub's pool, to the
+/// machine `machine` names, else the one the hub's placement policy picks,
+/// which records it and starts its agent at once.
+pub async fn grant_pooled(
+    daemon: &impl Daemon,
+    space: SpaceSelector,
+    machine: Option<shoal_protocol::hub::MachineSelector>,
+) -> Result<shoal_protocol::hub::pool::PoolAnswer> {
+    request(daemon, QueueMethod::GrantPooled { space, machine }).await
+}
+
 /// Every joined machine's queue, this machine's first.
 pub async fn everywhere(daemon: &impl Daemon) -> Result<Queues> {
     let parts = pages(daemon, QueueMethod::ListQueueEverywhere).await?;

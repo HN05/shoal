@@ -380,6 +380,19 @@ pub(super) fn change(
     Ok(Found::Waiting(Box::new(task)))
 }
 
+/// Withdraw the grant of the task of `space` to `machine`, which never
+/// recorded it, so it waits ungranted again.
+pub(super) fn withdraw(tx: &Write<'_>, space: &SpaceId, machine: &MemberId) -> Result<()> {
+    let withdrawn = tx.execute(
+        "UPDATE hub_pool SET granted_to=NULL, granted_at=NULL WHERE space_id=?1 AND granted_to=?2",
+        params![space, machine],
+    )?;
+    if withdrawn > 0 {
+        crate::directory::release_space_claim(tx, machine, space)?;
+    }
+    Ok(())
+}
+
 /// Withdraw the grants of `member`, which left the hub or was revoked and
 /// records none of their spaces from now on, and the run links its reports
 /// gave. A CI job waits again as one its claimer gives back does, with the

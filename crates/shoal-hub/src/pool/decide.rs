@@ -7,6 +7,7 @@ use std::{
     time::Duration,
 };
 
+use shoal_ids::member_ids::MemberId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::{
     pool::{Claimable, Offer, PoolEntry},
@@ -14,8 +15,9 @@ use shoal_protocol::hub::{
 };
 use shoal_protocol::space_names::SpaceName;
 use shoal_schedule::placement::{
+    Balanced, Placer,
     pool::scarcity,
-    snapshot::{Capacity, Machine},
+    snapshot::{Capacity, Machine, Request, Snapshot},
 };
 use shoal_schedule::priority::Priority;
 use tokio::time::Instant;
@@ -259,6 +261,48 @@ pub(super) fn offers(
             task: entry.task,
         })
         .collect()
+}
+
+/// The machine a pooled start of `request` starts on now: `named`, where
+/// it is among the connected `machines` and fits the task, else the one
+/// `balanced` ranks first, else the first that fits it. Refused, saying
+/// why, where none does.
+pub(super) fn starting_machine(
+    request: &Request,
+    machines: &[Machine],
+    named: Option<&MemberId>,
+) -> Result<MemberId, String> {
+    let fitting = |machine: &&Machine| request.fits_registered(machine);
+    if let Some(named) = named {
+        let machine = machines.iter().find(|machine| &machine.id == named);
+        let machine = machine.ok_or_else(|| {
+            format!("machine {named} is offline, so it cannot start the space now")
+        })?;
+        return match fitting(&machine) {
+            true => Ok(machine.id.clone()),
+            false => Err(format!(
+                "machine {} cannot run the start: it lacks its repository, mode or agent",
+                machine.name
+            )),
+        };
+    }
+    let snapshot = Snapshot {
+        request: request.clone(),
+        machines: machines.to_vec(),
+    };
+    let placed = Balanced
+        .place(&snapshot)
+        .chosen()
+        .map(|placed| placed.machine.clone());
+    let first = || {
+        machines
+            .iter()
+            .find(fitting)
+            .map(|machine| machine.id.clone())
+    };
+    placed
+        .or_else(first)
+        .ok_or_else(|| "no connected machine can run the start".to_owned())
 }
 
 /// How often a machine looks at the pool again, beside the hub's word that

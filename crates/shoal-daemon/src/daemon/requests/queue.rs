@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::{member_ids::MemberId, queue_entry_ids::QueueEntryId};
-use shoal_protocol::hub::Member;
+use shoal_protocol::hub::{MachineSelector, Member};
 
 use super::super::{
     Manager,
@@ -160,6 +160,12 @@ pub(super) async fn handle(
             let entry = manager.hub.claim_pooled_job(&**manager, &space).await?;
             Body::QueueEntry(start_claimed_job(manager, &entry).await?)
         }
+        QueueMethod::GrantPooled { space, .. } => {
+            let message = format!(
+                "space {space} no longer waits in the hub's pool: a machine claimed it; shoal queue start starts its agent there"
+            );
+            return Err(Refusal::new(Reason::NotFound, message).into());
+        }
     }))
 }
 
@@ -209,7 +215,9 @@ async fn on_entry_machine(
 impl Checked for QueueMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::SetPriority { .. } | Self::CancelPooled { .. } => Some(TargetCheck::Space),
+            Self::SetPriority { .. } | Self::CancelPooled { .. } | Self::GrantPooled { .. } => {
+                Some(TargetCheck::Space)
+            }
             Self::QueueAgent { .. } | Self::AdmitCommand { .. } => Some(TargetCheck::Workspace),
             Self::ListQueue
             | Self::ListQueueEverywhere
@@ -244,6 +252,20 @@ impl Scoped for QueueMethod {
             | QueueMethod::ListQueueEverywhere
             | QueueMethod::QueueRemove { .. } => None,
             QueueMethod::SetPriority { space, .. } | QueueMethod::CancelPooled { space } => {
+                Some(space)
+            }
+            QueueMethod::GrantPooled { space, machine } => {
+                let start = format!("start pooled space {space} now");
+                (manager
+                    .coordination
+                    .authorize_beyond_limits(manager, caller, start, None))
+                .await?;
+                // The hub reads the name another machine knows this one by.
+                if *machine == Some(MachineSelector::This) {
+                    let this = manager.hub.this_machine(manager).await?;
+                    let this = this.context("this machine joined no hub")?;
+                    *machine = Some(MachineSelector::Named(this.id.to_string()));
+                }
                 Some(space)
             }
             QueueMethod::AdmitCommand {

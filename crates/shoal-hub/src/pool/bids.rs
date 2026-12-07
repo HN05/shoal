@@ -173,7 +173,7 @@ impl Hub {
 
     /// Grant `machine` the pooled start of `space`, returning its task;
     /// none where another machine has it or it left the pool.
-    async fn grant_pooled(
+    pub(super) async fn grant_pooled(
         &self,
         space: &SpaceId,
         machine: &MemberId,
@@ -185,6 +185,13 @@ impl Hub {
             .await?;
         self.pool_changed();
         Ok(granted)
+    }
+
+    /// Lose every bid that waits for the start of `space`, which the hub
+    /// granted without them.
+    pub(super) async fn lose_bids(&self, space: &SpaceId) {
+        let mut windows = self.bids.0.lock().await;
+        answer(windows.remove(space), None, None);
     }
 }
 

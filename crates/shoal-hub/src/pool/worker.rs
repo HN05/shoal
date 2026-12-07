@@ -115,6 +115,13 @@ impl Hub {
         self.claim_next(daemon, jobs, seen).await
     }
 
+    /// Record the tasks the hub granted this machine now, as `shoal queue
+    /// start` asks through the hub, taking the pool's turn.
+    pub(crate) async fn record_grants(&self, daemon: &dyn Daemon) -> Result<()> {
+        let _turn = self.pool_turn.lock().await;
+        self.record_granted_tasks(daemon).await
+    }
+
     /// Record each task the hub granted this machine. One that fails leaves
     /// the others, and this pass's claim, to go on.
     async fn record_granted_tasks(&self, daemon: &dyn Daemon) -> Result<()> {

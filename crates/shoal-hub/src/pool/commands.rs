@@ -8,7 +8,7 @@ use shoal_protocol::{
     approvals::OutsideReach,
     config::permissions::{Acting, PermissionKey},
     hub::{
-        Member,
+        MachineSelector, Member,
         directory::Directory,
         pool::{PoolAnswer, PoolEntry},
         routing::Vouched,
@@ -39,6 +39,11 @@ pub(super) enum Command {
     Remove {
         answer: Removed,
         alone: bool,
+    },
+    /// Grant the start to the machine `machine` names, else the one the
+    /// hub's placement picks, which starts it at once.
+    StartNow {
+        machine: Option<String>,
     },
 }
 
@@ -76,6 +81,9 @@ fn parsed(operation: &Operation, space: &SpaceSelector) -> Result<Command> {
             answer: Removed::Started,
             alone: true,
         },
+        Operation::Queue(QueueMethod::GrantPooled { machine, .. }) => Command::StartNow {
+            machine: machine.clone().and_then(MachineSelector::named),
+        },
         Operation::Removal(RemovalMethod::RemoveSpace { above, .. }) => Command::Remove {
             answer: Removed::Result,
             alone: above.is_none(),
@@ -101,10 +109,27 @@ fn ensure_permitted(caller: &Vouched, command: &Command) -> Result<()> {
     }
     match command {
         Command::Prioritize(priority) => ensure_gives(caller, *priority),
+        Command::StartNow { .. } => ensure_beyond_limits(caller),
         Command::Status | Command::Rename(_) | Command::CheckRemoval | Command::Remove { .. } => {
             Ok(())
         }
     }
+}
+
+/// Refuse a start regardless of the limits to a caller whose `limits`
+/// permission does not let it, as a space's own machine refuses it: one it
+/// holds at `direct`, or whose approval its machine vouches for.
+fn ensure_beyond_limits(caller: &Vouched) -> Result<()> {
+    let Vouched::Space(vouched) = caller else {
+        return Ok(());
+    };
+    let granted =
+        (vouched.granted.as_ref()).is_some_and(|grant| grant.takes(PermissionKey::Limits));
+    ensure!(
+        granted || vouched.permissions.acting(PermissionKey::Limits) == Acting::Direct,
+        "this space's limits permission does not let it start work regardless of the agent limits"
+    );
+    Ok(())
 }
 
 /// Refuse a `priority` above the caller's own space's, which its machine
@@ -172,6 +197,10 @@ pub(super) fn answer(
                 priority,
             })
         }
+        // The hub grants the start to a machine outside this transaction.
+        Command::StartNow { .. } => {
+            anyhow::bail!("a start of space {space} now is no change of its pool's row")
+        }
         Command::Remove { answer, alone } => {
             // A removal of the space above took the spaces below first, and
             // the machines' reports of those may lag, so it checks the
@@ -205,7 +234,7 @@ pub(super) fn answer(
 fn ensure_takes_a_job(command: &Command, number: shoal_ids::space_ids::SpaceNumber) -> Result<()> {
     match command {
         Command::Status | Command::CheckRemoval | Command::Remove { .. } => Ok(()),
-        Command::Rename(_) | Command::Prioritize(_) => {
+        Command::Rename(_) | Command::Prioritize(_) | Command::StartNow { .. } => {
             Err(shoal_protocol::model::SpaceTask::CiJob.refusal(number))
         }
     }

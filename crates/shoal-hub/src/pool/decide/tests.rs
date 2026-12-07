@@ -12,7 +12,7 @@ use tokio::time::Instant;
 
 use super::{
     GIVE_BACK_AFTER, RECLAIM_AFTER, RecordJob, Settle, SettleJob, admits, next_claim, offers,
-    reclaims, record_job, replayed_by, settle, settle_job,
+    reclaims, record_job, replayed_by, settle, settle_job, starting_machine,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -321,4 +321,29 @@ fn a_machine_leaves_a_job_it_gave_back_to_the_next_ranked_machine_first() {
     let given_back = Instant::now();
     assert!(!reclaims(given_back, given_back + GIVE_BACK_AFTER));
     assert!(reclaims(given_back, given_back + RECLAIM_AFTER));
+}
+
+#[test]
+fn a_start_now_goes_to_the_named_machine_where_it_fits() {
+    let request = pooled_task("pooled", 3, "laptop", (None, 10)).request;
+    let machines = [machine("server", true), machine("mac", false)];
+    let named = |id: &str| starting_machine(&request, &machines, Some(&id.to_owned().into()));
+    assert_eq!(named("server").unwrap().as_str(), "server");
+    let lacking = named("mac").unwrap_err();
+    assert!(lacking.contains("lacks its repository"), "{lacking}");
+    let offline = named("desk").unwrap_err();
+    assert!(offline.contains("offline"), "{offline}");
+}
+
+#[test]
+fn a_start_now_without_a_machine_goes_where_placement_puts_it() {
+    let request = pooled_task("pooled", 3, "laptop", (None, 10)).request;
+    let machines = [machine("mac", false), machine("server", true)];
+    assert_eq!(
+        starting_machine(&request, &machines, None)
+            .unwrap()
+            .as_str(),
+        "server"
+    );
+    assert!(starting_machine(&request, &machines[..1], None).is_err());
 }

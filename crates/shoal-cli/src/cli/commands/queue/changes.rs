@@ -11,23 +11,44 @@ use crate::{
     model::{MachineEntry, QueueEntry},
     state::QueueKind,
 };
-use shoal_protocol::{model::PooledEntry, space_names::SpaceSelector};
+use shoal_protocol::{
+    hub::{MachineSelector, pool::PoolAnswer},
+    model::PooledEntry,
+    space_names::SpaceSelector,
+};
 
-/// Start the entry now, regardless of the limits.
-pub(super) async fn start<C: Prints<QueueEntry>>(
+/// How `shoal queue start` starts what it picks.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Starting {
+    /// Attach this terminal to the agent's session.
+    pub attach: bool,
+    /// The machine a pooled start goes to, else the hub's placement picks.
+    pub machine: Option<MachineSelector>,
+}
+
+/// Start the entry or pooled start `entry` names, else the entry picked,
+/// now, regardless of the limits.
+pub(super) async fn start<C: Prints<QueueEntry> + Prints<PoolAnswer>>(
     ctx: &CommandContext<C>,
     entry: Option<String>,
-    attach: bool,
+    starting: Starting,
 ) -> Result<i32> {
     require_scope_token(ctx)?;
     let limits = crate::config::permissions::PermissionKey::Limits;
     crate::cli::commands::authorization::authorize_key(ctx, limits).await?;
+    let attach = starting.attach;
     ensure!(!attach || ctx.on_terminal(), "--attach requires a terminal");
-    if let Some(named) = &entry
-        && let Some(code) = start_pooled(ctx, named, attach).await?
-    {
-        return Ok(code);
+    if let Some(pooled) = selection::named_pooled(ctx, entry.as_deref()).await? {
+        ensure!(!attach, "--attach applies to an entry of a machine's queue");
+        return match pooled.task {
+            Some(_) => start_pooled_job(ctx, pooled, starting.machine).await,
+            None => grant_pooled(ctx, pooled, starting.machine).await,
+        };
     }
+    ensure!(
+        starting.machine.is_none(),
+        "--machine applies to a start that waits in the hub's pool"
+    );
     let offered = |listed: &MachineEntry| !attach || super::attach::offered(listed);
     let selected = selection::selected_among(ctx, entry, "Start> ", offered).await?;
     if attach {
@@ -42,6 +63,24 @@ pub(super) async fn start<C: Prints<QueueEntry>>(
     if attach {
         return super::attach::started(ctx, &entry, &selected).await;
     }
+    Ok(0)
+}
+
+/// Grant the start that waits in the hub's pool for `space` to the
+/// machine `machine` names, else the one the hub's placement picks, which
+/// starts its agent at once.
+async fn grant_pooled<C: Prints<PoolAnswer>>(
+    ctx: &CommandContext<C>,
+    space: PooledEntry,
+    machine: Option<MachineSelector>,
+) -> Result<i32> {
+    let selector = SpaceSelector::id(&space.id);
+    let granted = queue::grant_pooled(&ctx.paths, selector, machine).await?;
+    let message = format!(
+        "Starting space {} {} on machine {}",
+        space.number, space.name, granted.space.machine
+    );
+    ctx.emit(&message, granted)?;
     Ok(0)
 }
 
@@ -100,29 +139,25 @@ async fn remove<C: Prints<QueueEntry>>(ctx: &CommandContext<C>, selected: Select
     Ok(0)
 }
 
-/// Claim the CI job that waits in the hub's pool, whose space `named`
-/// names, for this machine and start it; none for any other entry.
-async fn start_pooled<C: Prints<QueueEntry>>(
+/// Claim the CI job that waits in the hub's pool for `space` for this
+/// machine and start it, which no other `machine` can be asked to.
+async fn start_pooled_job<C: Prints<QueueEntry>>(
     ctx: &CommandContext<C>,
-    named: &str,
-    attach: bool,
-) -> Result<Option<i32>> {
-    let queues = crate::client::queue::everywhere(&ctx.paths).await?;
-    let Some(space) = queues
-        .find_pooled(named)
-        .filter(|space| space.task.is_some())
-    else {
-        return Ok(None);
-    };
-    // Refused before the claim, which starts the job.
-    ensure!(!attach, "{} starts no agent session to attach", space.name);
-    let entry = crate::client::queue::start_pooled(&ctx.paths, space.id.clone()).await?;
+    space: PooledEntry,
+    machine: Option<MachineSelector>,
+) -> Result<i32> {
+    ensure!(
+        matches!(machine, None | Some(MachineSelector::This)),
+        "{} is a CI job, which starts only on this machine",
+        space.name
+    );
+    let entry = queue::start_pooled(&ctx.paths, space.id.clone()).await?;
     let message = format!(
         "Starting {} from the hub's pool on this machine",
         entry.name
     );
     ctx.emit(&message, entry)?;
-    Ok(Some(0))
+    Ok(0)
 }
 
 /// Take the start that waits in the hub's pool for `space` out of the

@@ -265,6 +265,17 @@ pub struct PoolAnswer {
     pub previous_name: Option<SpaceName>,
 }
 
+impl TryFrom<crate::protocol::Body> for PoolAnswer {
+    type Error = anyhow::Error;
+
+    fn try_from(body: crate::protocol::Body) -> anyhow::Result<Self> {
+        match body {
+            crate::protocol::Body::PooledSpace(pooled) => Ok(*pooled),
+            body => Err(body.unexpected("PooledSpace")),
+        }
+    }
+}
+
 /// A CI job a machine may claim, with how long it holds back its claim for
 /// the machines placement ranks ahead of it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

@@ -406,12 +406,13 @@ impl Hub {
             | Call::Availability { .. }
             | Call::Named { .. }
             | Call::Retire { .. }
+            | Call::RecordGrants
             | Call::Continue { .. }
             | Call::RerunCutOff { .. }
             | Call::AlertsMarked { .. }
             | Call::Shared { .. } => {
                 anyhow::bail!(
-                    "only the hub passes requests, expiries, availability, names, retirements, hand-overs, reruns, shared items and value commands to machines"
+                    "only the hub passes requests, expiries, availability, names, retirements, grants, hand-overs, reruns, shared items and value commands to machines"
                 )
             }
         })

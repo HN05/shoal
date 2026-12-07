@@ -12,8 +12,7 @@ use crate::cli::{
     context::Context,
     leaf::LeafCommand,
 };
-use crate::client::output::queue::{Cancelled, Queue};
-use crate::model::QueueEntry;
+use crate::client::output::queue::{Cancelled, Queue, Started};
 
 /// Its picker starts or cancels the entry picked, which prints that entry.
 impl LeafCommand for QueueArgs {
@@ -23,7 +22,7 @@ impl LeafCommand for QueueArgs {
 
 impl LeafCommand for QueueStartArgs {
     const PATH: &'static [&'static str] = &["queue", "start"];
-    type Output = QueueEntry;
+    type Output = Started;
 }
 
 impl LeafCommand for QueueCancelArgs {
@@ -34,7 +33,11 @@ impl LeafCommand for QueueCancelArgs {
 pub(super) async fn run(ctx: Context, args: QueueArgs) -> Result<i32> {
     match args.command {
         Some(QueueCommand::Start(start)) => {
-            changes::start(&ctx.typed(&start), start.entry, start.attach).await
+            let starting = changes::Starting {
+                attach: start.attach,
+                machine: start.machine.clone(),
+            };
+            changes::start(&ctx.typed(&start), start.entry, starting).await
         }
         Some(QueueCommand::Cancel(cancel)) => {
             changes::cancel(&ctx.typed(&cancel), cancel.entry).await

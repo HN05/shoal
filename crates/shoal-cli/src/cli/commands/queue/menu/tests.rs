@@ -38,10 +38,11 @@ fn an_entry_starts_only_where_the_limits_permission_lets() {
 }
 
 #[test]
-fn a_pooled_start_only_cancels() {
+fn a_pooled_start_starts_without_attaching_where_the_limits_permission_lets() {
     let pooled = Waiting::Pooled(
         serde_json::from_value(serde_json::json!({"id": "docs", "number": 5, "name": "docs"}))
             .unwrap(),
     );
-    assert_eq!(offered(&pooled, true), [Action::Cancel]);
+    assert_eq!(offered(&pooled, true), [Action::Start, Action::Cancel]);
+    assert_eq!(offered(&pooled, false), [Action::Cancel]);
 }
