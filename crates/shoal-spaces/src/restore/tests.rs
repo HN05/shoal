@@ -268,7 +268,12 @@ async fn restore_reopens_the_branch_of_a_workspace_removed_with_a_detached_head(
         .await
         .unwrap();
     assert_eq!(
-        restored.opened.workspace.branch().map(BranchName::as_str),
+        restored
+            .space
+            .worktree()
+            .unwrap()
+            .branch()
+            .map(BranchName::as_str),
         Some("topic")
     );
 }
@@ -307,7 +312,7 @@ async fn restore_reopens_a_head_its_branch_lost_on_a_branch_of_its_own() {
         .restore_workspace(&manager.named("topic").await)
         .await
         .unwrap();
-    let reopened = &restored.opened.workspace;
+    let reopened = &restored.space.to_workspace().unwrap();
     assert_eq!(reopened.branch().map(BranchName::as_str), Some(&head[..7]));
     assert_eq!(git(&reopened.path, &["rev-parse", "HEAD"]), head);
     assert_eq!(git(&checkout, &["rev-parse", "topic"]), tip);
@@ -411,7 +416,7 @@ async fn restore_skips_setup_a_workspace_skipped() {
         .restore_workspace(&manager.named("topic").await)
         .await
         .unwrap();
-    assert!(restored.opened.workspace.setup_skipped);
+    assert!(restored.space.worktree().unwrap().setup_skipped);
 }
 
 #[tokio::test]
@@ -574,7 +579,7 @@ async fn restore_gives_the_workspace_the_files_the_removed_one_kept() {
         .restore_workspace(&SpaceSelector::id(&workspace.id))
         .await
         .unwrap();
-    let id = SpaceSelector::id(&restored.opened.workspace.id);
+    let id = SpaceSelector::id(&restored.space.id);
 
     // They stay where the agent's session saw them, as the workspace's own.
     manager.spaces.expire_results(&*manager).await.unwrap();
@@ -1099,14 +1104,13 @@ async fn a_top_level_chat_restores_only_with_permissions_the_caller_holds() {
     );
 }
 
-async fn restore_chat(manager: &Fixture, id: &SpaceId) -> crate::model::RestoredChat {
-    match (manager.spaces)
+async fn restore_chat(manager: &Fixture, id: &SpaceId) -> crate::model::RestoredSpace {
+    let restored = (manager.spaces)
         .restore_space(&**manager, &SpaceSelector::id(id), Caller::root())
         .await
-    {
-        Ok(crate::model::RestoredSpace::Chat(restored)) => *restored,
-        other => panic!("{other:?}"),
-    }
+        .unwrap();
+    assert!(restored.space.worktree().is_none(), "{restored:?}");
+    restored
 }
 
 #[tokio::test]

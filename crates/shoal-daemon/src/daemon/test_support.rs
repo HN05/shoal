@@ -420,15 +420,12 @@ impl Manager {
     pub async fn restore_workspace(
         &self,
         selector: &shoal_protocol::space_names::SpaceSelector,
-    ) -> anyhow::Result<crate::model::RestoredWorkspace> {
-        match self
-            .spaces
+    ) -> anyhow::Result<crate::model::RestoredSpace> {
+        let restored = (self.spaces)
             .restore_space(self, selector, Caller::root())
-            .await?
-        {
-            crate::model::RestoredSpace::Workspace(restored) => Ok(*restored),
-            crate::model::RestoredSpace::Chat(_) => anyhow::bail!("restored a chat"),
-        }
+            .await?;
+        anyhow::ensure!(restored.space.worktree().is_some(), "restored no worktree");
+        Ok(restored)
     }
 
     /// The selector of the space named `name`, as tests name the spaces

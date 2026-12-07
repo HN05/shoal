@@ -100,7 +100,7 @@ pub(super) async fn import(
     manager: &Manager,
     repo: &Repository,
     file: &[u8],
-) -> crate::model::RestoredWorkspace {
+) -> crate::model::RestoredSpace {
     let import = Import::read(&mut &file[..]).unwrap();
     let packaged = packaged_workspace(&import.manifest);
     import_record(manager, repo, &import, packaged.record.clone()).await
@@ -112,7 +112,7 @@ async fn import_here(
     manager: &Manager,
     repo: &Repository,
     file: &[u8],
-) -> crate::model::RestoredWorkspace {
+) -> crate::model::RestoredSpace {
     let import = Import::read(&mut &file[..]).unwrap();
     let sessions = import
         .manifest
@@ -126,11 +126,11 @@ async fn import_record(
     repo: &Repository,
     import: &Import,
     workspace: RemovedSpace,
-) -> crate::model::RestoredWorkspace {
+) -> crate::model::RestoredSpace {
     let import = workspace_import(repo, import, workspace, &[]);
     match manager.spaces.import_space(manager, import).await.unwrap() {
-        crate::model::RestoredSpace::Workspace(restored) => *restored,
-        crate::model::RestoredSpace::Chat(_) => panic!("the import opened a chat"),
+        restored if restored.space.worktree().is_some() => restored,
+        restored => panic!("the import opened no worktree: {restored:?}"),
     }
 }
 
@@ -215,10 +215,15 @@ async fn import_opens_the_exported_branch_with_its_files_and_agents() {
     let restored = import(&importing, &target_repo, &file).await;
 
     assert!(restored.warnings.is_empty(), "{:?}", restored.warnings);
-    let path = &restored.opened.workspace.path;
+    let path = &restored.space.worktree().unwrap().path;
     assert!(path.starts_with(target_repo.path.parent().unwrap()));
     assert_eq!(
-        restored.opened.workspace.branch().map(BranchName::as_str),
+        restored
+            .space
+            .worktree()
+            .unwrap()
+            .branch()
+            .map(BranchName::as_str),
         Some("topic")
     );
     assert_eq!(git(path, &["rev-parse", "HEAD"]), head);
@@ -234,18 +239,14 @@ async fn import_opens_the_exported_branch_with_its_files_and_agents() {
     );
     let checkpoints = importing
         .spaces
-        .checkpoints(&SpaceSelector::id(&restored.opened.workspace.id), None)
+        .checkpoints(&SpaceSelector::id(&restored.space.id), None)
         .await
         .unwrap()
         .unwrap();
     assert_eq!(checkpoints.len(), 1);
     assert_eq!(checkpoints[0].repository_id, target_repo.id);
     // The stopped agent starts a new session on another machine.
-    let saved = importing
-        .agents
-        .saved(&restored.opened.workspace.id)
-        .await
-        .unwrap();
+    let saved = importing.agents.saved(&restored.space.id).await.unwrap();
     assert_eq!(saved.agents.len(), 1);
     let record = importing
         .agents
@@ -281,7 +282,7 @@ async fn an_imported_child_opens_at_the_top_without_its_exporters_parent() {
     let restored = import(&importing, &target_repo, &file).await;
 
     assert!(restored.warnings.is_empty(), "{:?}", restored.warnings);
-    assert_eq!(restored.opened.workspace.parent, None);
+    assert_eq!(restored.space.parent, None);
 }
 
 #[tokio::test]
@@ -411,7 +412,7 @@ async fn an_import_that_cannot_open_the_workspace_keeps_its_session_files_for_th
         .await
         .unwrap();
     assert!(restored.warnings.is_empty(), "{:?}", restored.warnings);
-    assert_eq!(restored.opened.workspace.id, removed[0].space_id);
+    assert_eq!(restored.space.id, removed[0].space_id);
     let handed = kept;
     assert_eq!(
         restored.session_files,
@@ -450,7 +451,10 @@ async fn export_leaves_out_a_checkpoint_the_default_branch_has() {
     assert_eq!(packaged.prerequisite.as_deref(), Some(head.trim()));
     let restored = import(&importing, &target_repo, &file).await;
     assert_eq!(
-        git(&restored.opened.workspace.path, &["rev-parse", "HEAD"]),
+        git(
+            &restored.space.worktree().unwrap().path,
+            &["rev-parse", "HEAD"]
+        ),
         head
     );
 }
@@ -555,7 +559,7 @@ async fn a_copy_keeps_the_workspace_and_imports_on_a_branch_of_its_own() {
     let bytes = fs::read(&file).unwrap();
     let restored = import_here(&manager, &repo, &bytes).await;
 
-    let copy = &restored.opened.workspace;
+    let copy = &restored.space.to_workspace().unwrap();
     assert_ne!(copy.id, workspace.id);
     assert_eq!(copy.branch().map(BranchName::as_str), Some("topic-2"));
     assert_eq!(git(&copy.path, &["rev-parse", "HEAD"]), head);

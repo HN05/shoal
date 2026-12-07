@@ -46,7 +46,7 @@ async fn another_machine_continues_a_kept_package_under_its_id() {
         .import_package(&*importing, &import, input, Caller::root())
         .await
         .unwrap();
-    assert_eq!(imported.restored.id(), &plan.id);
+    assert_eq!(imported.restored.space.id, plan.id);
 }
 
 /// A workspace's queued review goes with its package and is queued again

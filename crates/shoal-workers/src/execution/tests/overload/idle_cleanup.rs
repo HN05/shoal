@@ -49,7 +49,7 @@ async fn cleanup_removes_a_workspace_whose_idle_agent_waits_for_an_update() {
         .unwrap();
     let saved = manager
         .agents
-        .saved_entries(&restored.opened.workspace.id)
+        .saved_entries(&restored.space.id)
         .await
         .unwrap();
     let stopped = shoal_core::execution::recovery::stopped_agents(&saved);

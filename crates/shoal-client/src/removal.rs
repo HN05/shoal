@@ -93,7 +93,9 @@ pub async fn taken_records(
 }
 
 pub async fn restore(daemon: &impl Daemon, space: SpaceSelector) -> Result<RestoredSpace> {
-    request(daemon, RemovalMethod::RestoreSpace { space }).await
+    let restored: Box<RestoredSpace> =
+        request(daemon, RemovalMethod::RestoreSpace { space }).await?;
+    Ok(*restored)
 }
 
 /// Delete the session files the restore that opened `space` returned,

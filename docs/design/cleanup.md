@@ -305,16 +305,19 @@ A restored space goes below its recorded parent while that parent takes it, and
 else at the top level with a warning. It restores alone: the spaces removed
 with it keep their records.
 
-`shoal restore` reopens a workspace's branch through the existing-branch path.
-It creates the branch at the removed HEAD when the branch was deleted, and takes
-a branch named after the short commit when it no longer contains that HEAD. It
-then applies the snapshot's files without staging them, links what the record
-names and saves the agents' recovery records. `shoal resume` restores those as
-a stopped space's, since reopening is a step on the way back to the work. Once
+A restore reopens every space on one path: its record, its links, its threads
+and its agents' recovery records. `shoal resume` restores those agents as a
+stopped space's, since reopening is a step on the way back to the work. Once
 the files are back, one transaction deletes the record and what keeps its files
 from expiring.
 
-A chat restores in the place it ran.
+Only the worktree step depends on what the space had. A space without a
+worktree goes back where it ran. For a space that had one, the step records
+the space with its worktree, as a start's does, and reopens its branch through
+the existing-branch path. It creates the branch at the removed HEAD when the
+branch was deleted, and takes a branch named after the short commit when it no
+longer contains that HEAD. It then applies the snapshot's files without
+staging them. The caller sets the reopened worktree up.
 
 A restore first claims the record, which keeps the record, its checkpoints and
 its files from expiring for an hour while the restore runs. A restore excludes

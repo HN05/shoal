@@ -79,7 +79,7 @@ async fn a_converted_workspace_keeps_its_record_beside_the_chat_it_became() {
         .restore_space(&*manager, &chat, Caller::root())
         .await
         .unwrap();
-    assert!(matches!(restored, crate::model::RestoredSpace::Chat(_)));
+    assert!(restored.space.worktree().is_none(), "{restored:?}");
     // The workspace restores beside the chat, under its record's ID.
     let restored =
         (manager
@@ -87,10 +87,8 @@ async fn a_converted_workspace_keeps_its_record_beside_the_chat_it_became() {
             .restore_space(&*manager, &SpaceSelector::id(&record), Caller::root()))
         .await
         .unwrap();
-    let crate::model::RestoredSpace::Workspace(restored) = restored else {
-        panic!("{restored:?}");
-    };
-    assert_eq!(restored.opened.workspace.id, record);
+    assert!(restored.space.worktree().is_some(), "{restored:?}");
+    assert_eq!(restored.space.id, record);
     assert!(manager.spaces.removed_spaces().await.unwrap().is_empty());
 }
 

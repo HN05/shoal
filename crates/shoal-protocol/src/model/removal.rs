@@ -1,6 +1,6 @@
 //! Removed spaces and what removal leaves: kept branches and worktrees
 //! no workspace owns.
-use super::{Checkpoint, Head, OpenedWorkspace, SpaceLinks, SpaceRef};
+use super::{Checkpoint, Head, SpaceLinks, SpaceRef};
 use crate::space_names::SpaceName;
 use anyhow::Context as _;
 use schemars::JsonSchema;
@@ -259,52 +259,13 @@ impl RemovedSpace {
     }
 }
 
-/// A space `shoal restore` opened again from its removal record.
+/// A space `shoal restore` opened again from its removal record, with the
+/// worktree it reopened when it had one, and its stopped agent and last
+/// session saved; the caller sets the worktree up, links its PRs and
+/// restores its agents.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RestoredSpace {
-    Workspace(Box<RestoredWorkspace>),
-    Chat(Box<RestoredChat>),
-}
-
-impl RestoredSpace {
-    /// The ID of the space it opened.
-    pub fn id(&self) -> &SpaceId {
-        match self {
-            Self::Workspace(restored) => &restored.opened.workspace.id,
-            Self::Chat(restored) => &restored.chat.id,
-        }
-    }
-
-    /// What its caller is warned of.
-    pub fn warnings_mut(&mut self) -> &mut Vec<String> {
-        match self {
-            Self::Workspace(restored) => &mut restored.warnings,
-            Self::Chat(restored) => &mut restored.warnings,
-        }
-    }
-}
-
-/// A chat `shoal restore` recorded again from its removal record, stopped,
-/// with its stopped agent and last session saved; the caller links its PRs
-/// and restores its agent.
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
-pub struct RestoredChat {
-    pub chat: super::Space,
-    pub removed: RemovedSpace,
-    /// The session files the daemon kept with the removal record, which
-    /// the caller puts in place and then deletes.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub session_files: Vec<crate::transcripts::CarriedSessionFile>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub warnings: Vec<String>,
-}
-
-/// A workspace `shoal restore` opened again from its removal record; the
-/// caller sets it up and links its PRs.
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
-pub struct RestoredWorkspace {
-    pub opened: OpenedWorkspace,
+pub struct RestoredSpace {
+    pub space: super::Space,
     pub removed: RemovedSpace,
     /// The session files the daemon kept with the removal record, which
     /// the caller puts in place and then deletes.

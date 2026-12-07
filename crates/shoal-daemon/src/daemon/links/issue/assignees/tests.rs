@@ -111,7 +111,9 @@ async fn a_restored_space_takes_back_the_assignee_shoal_added_before() {
     .unwrap();
     fixture.refuse(Refuse::Nothing);
     let restored = manager.restore_workspace(&selector).await.unwrap();
-    fixture.unlink(&restored.opened.workspace).await;
+    fixture
+        .unlink(&restored.space.to_workspace().unwrap())
+        .await;
     assert_eq!(
         fixture.changes(),
         [json!(["shoal-user"]), json!([]), json!([])]

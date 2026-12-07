@@ -578,10 +578,7 @@ async fn an_imported_chat_keeps_its_id_and_a_copy_takes_its_own() {
     };
     let copied = copying.spaces.import_space(&*copying, copy).await.unwrap();
 
-    let id = |restored| match restored {
-        crate::model::RestoredSpace::Chat(restored) => restored.chat.id,
-        crate::model::RestoredSpace::Workspace(_) => panic!("not a chat"),
-    };
+    let id = |restored: crate::model::RestoredSpace| restored.space.id;
     assert_eq!(id(moved), reading.id);
     assert_ne!(id(copied), reading.id);
 }

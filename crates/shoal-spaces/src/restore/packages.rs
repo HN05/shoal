@@ -61,8 +61,8 @@ impl Spaces {
         } = package;
         let original = own.space.space_id.clone();
         let mut restored = self.import_space(daemon, own).await?;
-        restored.warnings_mut().extend(warnings);
-        let opened = (original, restored.id().clone());
+        restored.warnings.extend(warnings);
+        let opened = (original, restored.space.id.clone());
         let carried = self.record_carried(daemon, carried, opened).await;
         Ok(ImportedPackage { restored, carried })
     }

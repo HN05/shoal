@@ -28,7 +28,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 
 pub use desktop::{ensure_opens, hand_off};
-pub use sessions::{SessionHome, install_kept_session_files, place_forked_sessions};
+pub use sessions::{install_kept_session_files, place_forked_sessions};
 
 /// One launch of an agent in a space, a ready workspace or a chat; settings
 /// are never cached across launches.

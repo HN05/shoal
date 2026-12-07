@@ -13,7 +13,7 @@ use shoal_protocol::transfer::StoppedExecutions;
 use crate::{
     caller::Caller,
     client::{connection::CommandPaths, output::restore::Reopened},
-    model::{RemovedSpace, RestoredChat, RestoredSpace, RestoredWorkspace, Space},
+    model::{RemovedSpace, RestoredSpace, Space},
     preparation::{self, Frontend},
     resume::Resuming,
     state::WorkspaceState,
@@ -30,41 +30,57 @@ pub trait Reopening: Frontend {
     fn carried(&self, reopened: &Reopened);
 }
 
-/// [`prepare_restored`], refusing a workspace whose preparation did not
-/// finish with the command that retries it.
+/// [`prepare_restored`], refusing a space whose preparation did not finish
+/// with the command that retries it.
 pub async fn prepare_set_up(
     caller: Caller<'_>,
     reopening: &impl Reopening,
     restored: RestoredSpace,
 ) -> Result<Reopened> {
-    let (name, number) = match &restored {
-        RestoredSpace::Workspace(restored) => {
-            let workspace = &restored.opened.workspace;
-            (workspace.name.clone(), workspace.number)
-        }
-        RestoredSpace::Chat(restored) => (restored.chat.name.clone(), restored.chat.number),
-    };
+    let (name, number) = (restored.space.name.clone(), restored.space.number);
     (prepare_restored(caller, reopening, restored).await?).with_context(|| {
         format!("the preparation of {name} did not finish; shoal setup {number} retries it")
     })
 }
 
-/// Prepare the space `restored` opened again: a workspace as
-/// [`prepare_reopened`] does, a chat as [`reopened_chat`] does; `None` when
-/// a workspace's worktree or setup did not finish.
+/// Print the warnings of the space `restored` opened again, put the session
+/// files kept for its agents in place, prepare its worktree as
+/// [`prepare_worktree`] does and link its PRs again; `None` when its
+/// worktree or setup did not finish.
 pub async fn prepare_restored(
     caller: Caller<'_>,
     reopening: &impl Reopening,
     restored: RestoredSpace,
 ) -> Result<Option<Reopened>> {
-    match restored {
-        RestoredSpace::Workspace(restored) => prepare_reopened(caller, reopening, *restored).await,
-        RestoredSpace::Chat(restored) => reopened_chat(caller, *restored).await.map(Some),
+    let RestoredSpace {
+        space,
+        removed,
+        session_files,
+        warnings,
+    } = restored;
+    for warning in &warnings {
+        eprintln!("warning: {warning}");
     }
+    crate::launch::install_kept_session_files(caller, &space, &removed, &session_files).await;
+    let Some(space) = prepare_worktree(caller, reopening, space, &removed).await? else {
+        return Ok(None);
+    };
+    link_prs(caller.paths, &space.id, &removed).await;
+    // Its worktree failed, as a warning said; its preparation retries it.
+    if (space.worktree()).is_some_and(|worktree| worktree.checkout.is_pending()) {
+        return Ok(None);
+    }
+    Ok(Some(Reopened {
+        agents_saved: saves_agents(&removed),
+        space,
+        removed,
+        warnings,
+        queued: None,
+    }))
 }
 
-/// Run the post-setup hook of the workspace `reopened` opened again; a chat
-/// has none.
+/// Run the post-setup hook of the workspace `reopened` opened again; a
+/// space without a worktree has none.
 pub async fn run_post_setup(
     paths: &CommandPaths,
     reopening: &impl Reopening,
@@ -76,77 +92,34 @@ pub async fn run_post_setup(
     }
 }
 
-/// Print the warnings of the chat `restored`, put the session files kept
-/// for its agent in place and link its PRs again.
-async fn reopened_chat(caller: Caller<'_>, restored: RestoredChat) -> Result<Reopened> {
-    let paths = caller.paths;
-    let RestoredChat {
-        chat,
-        removed,
-        session_files,
-        warnings,
-    } = restored;
-    for warning in &warnings {
-        eprintln!("warning: {warning}");
-    }
-    let home = crate::launch::SessionHome::Chat(&chat);
-    crate::launch::install_kept_session_files(caller, home, &removed, &session_files).await;
-    for pr in &removed.links.prs {
-        let url = pr.url.clone().into();
-        crate::opened_pull::link_or_warn(paths, &chat.id, &url, pr.title.clone()).await;
-    }
-    Ok(Reopened {
-        agents_saved: saves_agents(&removed),
-        space: chat,
-        removed,
-        warnings,
-        queued: None,
-    })
-}
-
-/// Print the reopening's warnings, trust its path for the agents that resume
-/// there and put their session files in place, set the workspace up and
-/// link its PRs again; `None` when its worktree or setup did not finish.
-async fn prepare_reopened(
+/// Trust the path of the reopened worktree of `space` for the agents that
+/// resume there and set it up; `None` when its setup did not finish. A space
+/// without a worktree has nothing to prepare.
+async fn prepare_worktree(
     caller: Caller<'_>,
     reopening: &impl Reopening,
-    restored: RestoredWorkspace,
-) -> Result<Option<Reopened>> {
-    let paths = caller.paths;
-    let RestoredWorkspace {
-        opened,
-        removed,
-        session_files,
-        warnings,
-    } = restored;
-    for warning in &warnings {
-        eprintln!("warning: {warning}");
+    space: Space,
+    removed: &RemovedSpace,
+) -> Result<Option<Space>> {
+    let workspace = match space.into_workspace() {
+        Ok(workspace) => workspace,
+        Err(space) => return Ok(Some(space)),
+    };
+    crate::launch::trust_resumed(caller, &workspace, removed).await;
+    if workspace.state != WorkspaceState::Preparing {
+        return Ok(Some(Space::from(workspace)));
     }
-    crate::launch::trust_resumed(caller, &opened.workspace, &removed).await;
-    let home = crate::launch::SessionHome::Workspace(&opened.workspace);
-    crate::launch::install_kept_session_files(caller, home, &removed, &session_files).await;
-    let mut workspace = opened.workspace;
-    if workspace.state == WorkspaceState::Preparing {
-        let set_up = preparation::setup_workspace(paths, reopening, &workspace, false).await?;
-        let Some(set_up) = set_up else {
-            return Ok(None);
-        };
-        workspace = set_up.workspace;
-    }
+    let set_up = preparation::setup_workspace(caller.paths, reopening, &workspace, false).await?;
+    Ok(set_up.map(|set_up| Space::from(set_up.workspace)))
+}
+
+/// Link the PRs `removed` names to the space `id` again, warning of each
+/// that does not link.
+async fn link_prs(paths: &CommandPaths, id: &SpaceId, removed: &RemovedSpace) {
     for pr in &removed.links.prs {
-        workspace = crate::opened_pull::link(paths, workspace, pr.clone()).await?;
+        let url = pr.url.clone().into();
+        crate::opened_pull::link_or_warn(paths, id, &url, pr.title.clone()).await;
     }
-    // Its worktree failed, as a warning said; its preparation retries it.
-    if workspace.checkout.is_pending() {
-        return Ok(None);
-    }
-    Ok(Some(Reopened {
-        agents_saved: saves_agents(&removed),
-        space: Space::from(workspace),
-        removed,
-        warnings,
-        queued: None,
-    }))
 }
 
 /// Queue what [`resumed`] says of `reopened`: the restores of the agents

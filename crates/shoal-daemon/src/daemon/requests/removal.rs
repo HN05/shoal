@@ -199,12 +199,12 @@ pub(super) async fn handle(
         RemovalMethod::Cleanup { dry_run, selection } => {
             Body::Cleanup(cleanup::on_request(&**manager, dry_run, &selection).await?)
         }
-        RemovalMethod::RestoreSpace { space } => Body::RestoredSpace(
+        RemovalMethod::RestoreSpace { space } => Body::RestoredSpace(Box::new(
             manager
                 .spaces
                 .restore_space(&**manager, &space, caller)
                 .await?,
-        ),
+        )),
         RemovalMethod::DropRestoredSessions { space } => {
             manager
                 .spaces

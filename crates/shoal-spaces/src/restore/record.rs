@@ -1,5 +1,5 @@
-//! A restored chat's place: where it ran, which it does not own, and where
-//! its restore records it again under its ID, stopped.
+//! A restored space's record, opened again under its ID, stopped: with its
+//! worktree where it had one, else where it ran.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context, Result, ensure};
@@ -10,20 +10,34 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 impl Spaces {
-    /// Stopped, in the place it ran, with its mode and permissions. Its
-    /// restore puts back its links and what it saved of its agent.
-    pub(super) async fn reopen_chat_place(
+    /// Below `parent`. A space that had a worktree gets it back through the
+    /// worktree step, which records the space with it.
+    pub(super) async fn reopen_record(
+        &self,
+        daemon: &dyn Daemon,
+        removed: &RemovedSpace,
+        parent: Option<SpaceId>,
+        warnings: &mut Vec<String>,
+    ) -> Result<()> {
+        match removed.workspace() {
+            Some(_) => (self.reopen_worktree(daemon, removed, parent, warnings)).await,
+            None => self.reopen_in_workplace(daemon, removed, parent).await,
+        }
+    }
+
+    /// In the place it ran, with its mode and permissions.
+    async fn reopen_in_workplace(
         &self,
         daemon: &dyn Daemon,
         removed: &RemovedSpace,
         parent: Option<SpaceId>,
     ) -> Result<()> {
-        let kept = (removed.chat()).context("the removal record is not a chat's")?;
+        let kept = (removed.chat()).context("the removal record keeps no mode")?;
         let repository = (removed.repository_id.clone()).map(crate::repository::Selector::from);
         let root_dir = kept_root_dir(removed, kept)?;
         let workplace = (self.reserve_workplace(daemon, repository, root_dir)).await?;
-        let chat = restored_record(removed, kept, workplace.workdir()?);
-        (self.record_in_workplace(daemon, chat, workplace, parent, None, None)).await?;
+        let space = restored_record(removed, kept, workplace.workdir()?);
+        (self.record_in_workplace(daemon, space, workplace, parent, None, None)).await?;
         Ok(())
     }
 }

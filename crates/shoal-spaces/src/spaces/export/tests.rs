@@ -200,7 +200,7 @@ async fn tree(manager: &Fixture, repo: &Repository) -> [SpaceId; 3] {
 /// in order; the IDs they opened under.
 async fn import_package(manager: &Fixture, repo: &Repository, bytes: &[u8]) -> Vec<SpaceId> {
     let imported = manager.import_file(Some(repo), bytes).await.unwrap();
-    let mut opened = vec![imported.restored.id().clone()];
+    let mut opened = vec![imported.restored.space.id.clone()];
     for carried in imported.carried {
         let CarriedRecord::Recorded { space, .. } = carried else {
             panic!("a carried space was not recorded: {carried:?}");
@@ -224,11 +224,7 @@ async fn placed(manager: &Fixture, id: &SpaceId) -> (Workspace, Option<SpaceId>)
 }
 
 /// Import the workspace the package `file` holds into `repo`.
-async fn import(
-    manager: &Fixture,
-    repo: &Repository,
-    file: &[u8],
-) -> crate::model::RestoredWorkspace {
+async fn import(manager: &Fixture, repo: &Repository, file: &[u8]) -> crate::model::RestoredSpace {
     let import = Import::read(&mut &file[..]).unwrap();
     let packaged = packaged_workspace(&import.manifest);
     import_record(manager, repo, &import, packaged.record.clone()).await
@@ -240,7 +236,7 @@ async fn import_here(
     manager: &Fixture,
     repo: &Repository,
     file: &[u8],
-) -> crate::model::RestoredWorkspace {
+) -> crate::model::RestoredSpace {
     let import = Import::read(&mut &file[..]).unwrap();
     let sessions = import
         .manifest
@@ -254,7 +250,7 @@ async fn import_record(
     repo: &Repository,
     import: &Import,
     workspace: RemovedSpace,
-) -> crate::model::RestoredWorkspace {
+) -> crate::model::RestoredSpace {
     let packaged = packaged_workspace(&import.manifest);
     let import = SpaceImport {
         repository: Some((&repo.id).into()),
@@ -273,8 +269,8 @@ async fn import_record(
         .await
         .unwrap()
     {
-        crate::model::RestoredSpace::Workspace(restored) => *restored,
-        crate::model::RestoredSpace::Chat(_) => panic!("the import opened a chat"),
+        restored if restored.space.worktree().is_some() => restored,
+        restored => panic!("the import opened no worktree: {restored:?}"),
     }
 }
 
@@ -767,7 +763,15 @@ async fn a_copy_of_an_earlier_checkpoint_marks_its_sessions_newer() {
         })
     );
     let restored = import(&manager, &repo, &fs::read(&file).unwrap()).await;
-    assert!(!restored.opened.workspace.path.join("later").exists());
+    assert!(
+        !restored
+            .space
+            .worktree()
+            .unwrap()
+            .path
+            .join("later")
+            .exists()
+    );
     assert!(
         manager
             .spaces
@@ -844,8 +848,15 @@ async fn concurrent_imports_of_a_copy_take_branches_of_their_own() {
         import_here(&manager, &repo, &bytes),
         import_here(&manager, &repo, &bytes)
     );
-    let mut branches =
-        [first, second].map(|restored| restored.opened.workspace.branch().cloned().unwrap());
+    let mut branches = [first, second].map(|restored| {
+        restored
+            .space
+            .worktree()
+            .unwrap()
+            .branch()
+            .cloned()
+            .unwrap()
+    });
     branches.sort();
     assert_eq!(branches, ["topic-2", "topic-3"]);
 }

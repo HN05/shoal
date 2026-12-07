@@ -290,7 +290,7 @@ async fn a_converted_workspace_restores_beside_the_chat_it_became() {
         .unwrap();
 
     // Names repeat, so it keeps its name beside the chat that has it too.
-    let reopened = restored.opened.workspace;
+    let reopened = restored.space.into_workspace().unwrap();
     assert_eq!(reopened.name, workspace.name);
     assert_eq!(reopened.branch().map(BranchName::as_str), Some("fix-login"));
     assert!(reopened.path.join("notes.txt").exists());

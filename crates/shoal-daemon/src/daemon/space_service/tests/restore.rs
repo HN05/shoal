@@ -279,7 +279,7 @@ async fn restore_reopens_the_branch_with_its_files_and_issue() {
         .unwrap();
     assert!(restored.warnings.is_empty(), "{:?}", restored.warnings);
     // It keeps its ID, so its log goes on where its removal ended it.
-    assert_eq!(restored.opened.workspace.id, workspace.id);
+    assert_eq!(restored.space.id, workspace.id);
     let id = workspace.id.clone();
     let kinds: Vec<String> = (manager.store)
         .read(move |db| shoal_store::test_support::journal::kinds(db, &id))
@@ -296,10 +296,14 @@ async fn restore_reopens_the_branch_with_its_files_and_issue() {
         "{kinds:?}"
     );
     assert!(kinds.iter().any(|kind| kind == "removed"), "{kinds:?}");
-    let path = &restored.opened.workspace.path;
-    assert!(!restored.opened.reused);
+    let path = &restored.space.worktree().unwrap().path;
     assert_eq!(
-        restored.opened.workspace.branch().map(BranchName::as_str),
+        restored
+            .space
+            .worktree()
+            .unwrap()
+            .branch()
+            .map(BranchName::as_str),
         Some("topic")
     );
     assert_eq!(git(path, &["rev-parse", "HEAD"]), head);
@@ -545,7 +549,7 @@ async fn a_removal_interrupted_after_deleting_files_stays_restorable() {
         .restore_workspace(&manager.named("topic").await)
         .await
         .unwrap();
-    let path = &restored.opened.workspace.path;
+    let path = &restored.space.worktree().unwrap().path;
     assert_eq!(fs::read_to_string(path.join("scratch")).unwrap(), "notes\n");
     assert_eq!(fs::read_to_string(path.join("work")).unwrap(), "work\n");
 }

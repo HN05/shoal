@@ -177,7 +177,7 @@ async fn a_restored_branch_still_builds_on_the_pr() {
 
     let restored = manager.restore_workspace(&selector).await.unwrap();
 
-    let reopened = restored.opened.workspace;
+    let reopened = restored.space.into_workspace().unwrap();
     assert_eq!(reopened.head, branched.head);
     assert_eq!(reopened.builds_on, Some(PullNumber::new(9)));
     let reread = manager.spaces.workspace_by_id(&branched.id).await.unwrap();

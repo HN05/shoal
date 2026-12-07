@@ -1,5 +1,5 @@
-//! Restoring a removed space from its removal record. Only opening its place
-//! differs by kind.
+//! Restoring a removed space from its removal record: its record, links,
+//! threads and agents, with its worktree where it had one.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::execution::recovery::{Copied, LastSession, SavedEntry, SavedValue, StoppedAgent};
@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 use anyhow::{Context, Result};
 
-use crate::model::{OpenedWorkspace, RemovedSpace, RestoredChat, RestoredSpace, RestoredWorkspace};
+use crate::model::{RemovedSpace, RestoredSpace};
 use crate::scope::{Caller, Requester};
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::space_names::SpaceName;
@@ -44,10 +44,11 @@ impl Spaces {
     }
 
     /// Opens the space below its recorded parent while that takes it, with
-    /// its links, which `caller` relinks only where it may link. Restores
+    /// its worktree where it had one, and its links, which `caller` relinks
+    /// only where it may link. Restores
     /// what the record keeps of its agents, and the threads its removal
     /// closed, here and on other machines. The caller links its PRs, puts
-    /// the session files in place and sets a workspace up. The record goes
+    /// the session files in place and sets its worktree up. The record goes
     /// once the space is back.
     pub async fn reopen_space(
         &self,
@@ -67,7 +68,7 @@ impl Spaces {
         let removed = self.claim_removed_space(selector).await?;
         let mut warnings = Vec::new();
         let parent = (self.restored_parent(daemon, &removed, caller, &mut warnings)).await?;
-        let place = (self.reopen_place(daemon, &removed, parent, &mut warnings)).await?;
+        (self.reopen_record(daemon, &removed, parent, &mut warnings)).await?;
         let id = &removed.space_id;
         if let Err(error) = daemon
             .coordination()
@@ -98,12 +99,13 @@ impl Spaces {
         // Kept before the record goes, so a crash between keeps the launch.
         self.keep_carried_launch(daemon, &removed).await?;
         self.adopt_removal(&removed).await?;
-        let restored = Restored {
+        let space = (self.find_space(id).await?).context("the space was removed meanwhile")?;
+        Ok(RestoredSpace {
+            space,
             removed,
             session_files,
             warnings,
-        };
-        self.restored(place, restored).await
+        })
     }
 
     /// Keep the launch of its agent that `removed` kept as the space's
@@ -118,52 +120,6 @@ impl Spaces {
         (daemon.queue().keep_carried_launch(&removed.space_id, start))
             .await
             .context("keep the launch of its agent it carried")
-    }
-
-    /// A workspace's worktree goes back on its branch at the removed HEAD
-    /// with its unsaved files; a chat is recorded, stopped, where it ran.
-    async fn reopen_place(
-        &self,
-        daemon: &dyn Daemon,
-        removed: &RemovedSpace,
-        parent: Option<SpaceId>,
-        warnings: &mut Vec<String>,
-    ) -> Result<Place> {
-        match removed.workspace() {
-            Some(_) => (self
-                .reopen_worktree(daemon, removed, parent, warnings)
-                .await)
-                .map(|opened| Place::Worktree(Box::new(opened))),
-            None => {
-                (self.reopen_chat_place(daemon, removed, parent).await).map(|()| Place::Workdir)
-            }
-        }
-    }
-
-    async fn restored(&self, place: Place, restored: Restored) -> Result<RestoredSpace> {
-        let Restored {
-            removed,
-            session_files,
-            warnings,
-        } = restored;
-        Ok(match place {
-            Place::Worktree(opened) => RestoredSpace::Workspace(Box::new(RestoredWorkspace {
-                opened: *opened,
-                removed,
-                session_files,
-                warnings,
-            })),
-            Place::Workdir => {
-                let chat = (self.find_space(&removed.space_id).await?)
-                    .context("the chat was removed meanwhile")?;
-                RestoredSpace::Chat(Box::new(RestoredChat {
-                    chat,
-                    removed,
-                    session_files,
-                    warnings,
-                }))
-            }
-        })
     }
 
     /// Those [`Self::scoped_restore_refusal`] lets `caller` restore.
@@ -461,19 +417,6 @@ impl Spaces {
     }
 }
 
-/// A workspace's new worktree, or the place a chat ran in, where it is
-/// recorded again.
-enum Place {
-    Worktree(Box<OpenedWorkspace>),
-    Workdir,
-}
-
-struct Restored {
-    removed: RemovedSpace,
-    session_files: Vec<CarriedSessionFile>,
-    warnings: Vec<String>,
-}
-
 /// A restored agent whose session another space holds starts from a fork of
 /// it, as a copy's does.
 const HELD_ELSEWHERE: Copied = Copied {
@@ -485,7 +428,6 @@ fn forked(agent: &crate::agent::Agent, holder: &SpaceName) -> String {
     format!("the {agent} session continues from a fork, since {holder} holds it too")
 }
 
-pub mod chats;
 /// Adds a warning when the review cannot run here.
 async fn queue_carried_review(
     daemon: &dyn Daemon,
@@ -510,6 +452,7 @@ async fn queue_carried_review(
 
 mod imports;
 pub mod packages;
+mod record;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use imports::SpaceImport;

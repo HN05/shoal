@@ -4,7 +4,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
 
 use crate::daemon::test_support::{chat, manager, repository};
-use crate::model::{RestoredChat, RestoredSpace, Workspace};
+use crate::model::{RestoredSpace, Workspace};
 use crate::removal::{InspectionPolicy, UnsavedWork};
 
 /// A manager with a registered repository and a workspace in it.
@@ -24,15 +24,13 @@ async fn with_workspace() -> (tempfile::TempDir, Arc<Manager>, Workspace) {
 }
 
 /// Restore the removed space `id`, which must be a chat.
-async fn restore_chat(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> RestoredChat {
-    match manager
-        .spaces
+async fn restore_chat(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> RestoredSpace {
+    let restored = (manager.spaces)
         .restore_space(manager, &SpaceSelector::id(id), Caller::root())
         .await
-    {
-        Ok(RestoredSpace::Chat(restored)) => *restored,
-        other => panic!("{other:?}"),
-    }
+        .unwrap();
+    assert!(restored.space.worktree().is_none(), "{restored:?}");
+    restored
 }
 
 #[tokio::test]
@@ -57,7 +55,7 @@ async fn a_removed_chat_comes_back_under_its_id_below_its_parent() {
         .unwrap();
 
     let restored = restore_chat(&manager, &removed.id).await;
-    let chat = restored.chat;
+    let chat = restored.space;
     assert_eq!(chat.id, removed.id);
     assert_eq!(chat.name, removed.name);
     assert_eq!(chat.mode, removed.mode);

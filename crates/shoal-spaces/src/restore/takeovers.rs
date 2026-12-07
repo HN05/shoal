@@ -113,7 +113,7 @@ impl Spaces {
         let imported = self.import_package(daemon, &import, input, caller).await?;
         let mut restored = imported.restored;
         let lacks = lacking(&takeover.machine, takeover.unsent_since, UnixTime::now());
-        restored.warnings_mut().extend(lacks);
+        restored.warnings.extend(lacks);
         Ok(restored)
     }
 

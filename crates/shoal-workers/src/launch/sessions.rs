@@ -14,19 +14,11 @@ use crate::{
     caller::Caller,
     config::Effective,
     launch::environment,
-    model::{RemovedSpace, Space, Workspace},
+    model::{RemovedSpace, Space},
     protocol::ConfigTarget,
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transcripts::{self, AgentEnvironment};
-
-/// Whose agents an import's session files go to.
-pub enum SessionHome<'a> {
-    /// The workspace the import or restore opened.
-    Workspace(&'a Workspace),
-    /// The chat the import or restore opened.
-    Chat(&'a Space),
-}
 
 /// What an import does with a session file already where it goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,14 +41,14 @@ impl Existing {
     }
 }
 
-/// Put the session files an import carried where the agents of `home` look
+/// Put the session files an import carried where the agents of `space` look
 /// for them, as [`place`] does with the files there as `existing` says. A
 /// development build leaves them to the installed Shoal. Failures only
 /// warn; that agent's resume then fails to find its session. Returns
 /// whether every file is in place.
 pub async fn install_session_files(
     caller: Caller<'_>,
-    home: SessionHome<'_>,
+    space: &Space,
     files: &[CarriedSessionFile],
     existing: Existing,
 ) -> bool {
@@ -64,12 +56,8 @@ pub async fn install_session_files(
     if files.is_empty() {
         return true;
     }
-    let space = match home {
-        SessionHome::Workspace(workspace) => Space::from(workspace.clone()),
-        SessionHome::Chat(chat) => chat.clone(),
-    };
-    let space_environment = environment::agent_environment(paths, &space).await;
-    let target = ConfigTarget::space(&space);
+    let space_environment = environment::agent_environment(paths, space).await;
+    let target = ConfigTarget::space(space);
     place_session_files(caller, (target, &space_environment), files, existing).await
 }
 
@@ -160,7 +148,7 @@ pub async fn place_forked_sessions(
 /// are in place, have the daemon delete them.
 pub async fn install_kept_session_files(
     caller: Caller<'_>,
-    space: SessionHome<'_>,
+    space: &Space,
     restored: &RemovedSpace,
     files: &[CarriedSessionFile],
 ) {
@@ -168,10 +156,7 @@ pub async fn install_kept_session_files(
     if files.is_empty() {
         return;
     }
-    let selector = match &space {
-        SessionHome::Workspace(workspace) => SpaceSelector::id(&workspace.id),
-        SessionHome::Chat(chat) => SpaceSelector::id(&chat.id),
-    };
+    let selector = SpaceSelector::id(&space.id);
     let existing = Existing::of_copy(restored.is_copy());
     // Left behind, the space's next removal record lists them again.
     if !install_session_files(caller, space, files, existing).await {

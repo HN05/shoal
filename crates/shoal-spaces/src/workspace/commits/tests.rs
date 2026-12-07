@@ -330,7 +330,7 @@ async fn a_removed_workspace_at_a_commit_is_restored_without_a_branch() {
         .restore_workspace(&SpaceSelector::id(&workspace.id))
         .await
         .unwrap();
-    let reopened = restored.opened.workspace;
+    let reopened = restored.space.into_workspace().unwrap();
     assert_eq!(reopened.branch(), None);
     assert_eq!(reopened.head, workspace.head);
     assert_eq!(reopened.name, "Try the cache");
@@ -601,8 +601,9 @@ async fn a_restored_prs_workspace_drops_a_base_that_is_gone() {
         .restore_workspace(&SpaceSelector::id(&opened.workspace.id))
         .await
         .unwrap()
-        .opened
-        .workspace;
+        .space
+        .into_workspace()
+        .unwrap();
     assert_eq!(restored.checkout.base_ref(), None);
     assert_eq!(
         manager

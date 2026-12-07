@@ -47,7 +47,7 @@ async fn tree(manager: &std::sync::Arc<Manager>, repo: &Repository) -> [SpaceId;
 /// in order; the IDs they opened under.
 async fn import_package(manager: &Manager, repo: &Repository, bytes: &[u8]) -> Vec<SpaceId> {
     let imported = import_file(manager, Some(repo), bytes).await.unwrap();
-    let mut opened = vec![imported.restored.id().clone()];
+    let mut opened = vec![imported.restored.space.id.clone()];
     for carried in imported.carried {
         let CarriedRecord::Recorded { space, .. } = carried else {
             panic!("a carried space was not recorded: {carried:?}");

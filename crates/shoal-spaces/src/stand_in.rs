@@ -6,7 +6,7 @@ use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use anyhow::{Result, bail};
+use anyhow::{Result, ensure};
 use futures_util::future::BoxFuture;
 use shoal_coordination::Coordination;
 use shoal_daemon_base::alerts::AlertKind;
@@ -701,15 +701,12 @@ impl StandIn {
     pub(crate) async fn restore_workspace(
         &self,
         selector: &SpaceSelector,
-    ) -> Result<shoal_protocol::model::RestoredWorkspace> {
-        match self
-            .spaces
+    ) -> Result<shoal_protocol::model::RestoredSpace> {
+        let restored = (self.spaces)
             .restore_space(self, selector, Caller::root())
-            .await?
-        {
-            shoal_protocol::model::RestoredSpace::Workspace(restored) => Ok(*restored),
-            shoal_protocol::model::RestoredSpace::Chat(_) => bail!("restored a chat"),
-        }
+            .await?;
+        ensure!(restored.space.worktree().is_some(), "restored no worktree");
+        Ok(restored)
     }
 
     /// Finds a workspace, then a chat, then a removed workspace by its ID,

@@ -124,7 +124,7 @@ async fn a_moving_workspace_stays_until_its_import_ends_it() {
     assert_eq!(packaged.record.agents.len(), 1);
     let restored = import(&importing, &target_repo, &file).await;
     assert_eq!(
-        fs::read_to_string(restored.opened.workspace.path.join("work")).unwrap(),
+        fs::read_to_string(restored.space.worktree().unwrap().path.join("work")).unwrap(),
         "work\n"
     );
 
