@@ -9,8 +9,8 @@ use crate::schema::Schema;
 /// The schemas a store of the tests' kinds keeps beside core.
 pub(crate) static SCHEMAS: crate::Schemas = &[&TEST];
 
-/// The tests' schema: the tables `hosts`, which notes refer to, and
-/// `marks` and `holds`, which refer to notes.
+/// The tests' schema: the tables `hosts`, which notes and pins refer to,
+/// and `marks`, `holds` and `tags`, which refer to notes.
 pub(crate) static TEST: Schema = Schema {
     name: "test",
     package: "crates/shoal-store",
@@ -20,8 +20,9 @@ pub(crate) static TEST: Schema = Schema {
     rebuilds: &[],
     generated: "CREATE TABLE hosts(id TEXT PRIMARY KEY);
         CREATE TABLE marks(id TEXT PRIMARY KEY, note TEXT NOT NULL);
-        CREATE TABLE holds(id TEXT PRIMARY KEY, note TEXT NOT NULL);",
-    kinds: &[NOTES, CHILDREN, GUARDS],
+        CREATE TABLE holds(id TEXT PRIMARY KEY, note TEXT NOT NULL);
+        CREATE TABLE tags(id TEXT PRIMARY KEY, note TEXT);",
+    kinds: &[NOTES, CHILDREN, GUARDS, PINS],
     table_references: &[
         TableReference {
             table: "marks",
@@ -35,12 +36,19 @@ pub(crate) static TEST: Schema = Schema {
             kind: "notes",
             on_remove: OnRemove::Refuse,
         },
+        TableReference {
+            table: "tags",
+            column: "note",
+            kind: "notes",
+            on_remove: OnRemove::Clear,
+        },
     ],
 };
 
 const NOTES: &dyn KindInfo = &Info::<Notes>::NEW;
 const CHILDREN: &dyn KindInfo = &Info::<Children>::NEW;
 const GUARDS: &dyn KindInfo = &Info::<Guards>::NEW;
+const PINS: &dyn KindInfo = &Info::<Pins>::NEW;
 
 /// A note, which a host row may hold, with a unique tag and a lifecycle.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -200,5 +208,58 @@ impl Kind for Guards {
 
     fn key(guard: &Guard) -> Key {
         Key::new(guard.id.as_str())
+    }
+}
+
+/// A record that stays once its note or its host goes, which clears its
+/// reference to it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Pin {
+    pub id: String,
+    pub note: Option<String>,
+    pub host: Option<String>,
+}
+
+pub(crate) enum Pins {}
+pub(crate) struct PinWriter;
+
+impl Writer for PinWriter {
+    type Kind = Pins;
+}
+
+impl Kind for Pins {
+    type Record = Pin;
+    type Writer = PinWriter;
+    const NAME: &'static str = "pins";
+    const REFERENCES: &'static [Reference<Pin>] = &[
+        Reference::kind_cleared::<Notes>(
+            "note",
+            |pin| pin.note.as_deref().map(Key::from),
+            |pin| Pin {
+                note: None,
+                ..pin.clone()
+            },
+        ),
+        Reference::table_cleared(
+            "host",
+            ("hosts", "id"),
+            |pin| pin.host.as_deref().map(Key::from),
+            |pin| Pin {
+                host: None,
+                ..pin.clone()
+            },
+        ),
+    ];
+
+    fn info() -> &'static dyn KindInfo {
+        PINS
+    }
+
+    fn schema() -> &'static Schema {
+        &TEST
+    }
+
+    fn key(pin: &Pin) -> Key {
+        Key::new(pin.id.as_str())
     }
 }

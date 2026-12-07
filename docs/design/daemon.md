@@ -792,6 +792,9 @@ keys, over the overlay:
   store expands a cascade itself: it appends the removal of each referrer as
   an entry of its own, so writers do not list them and every consumer sees
   each removal.
+- A reference may clear instead, as SQL's `ON DELETE SET NULL` does: the
+  removal puts each referrer again with that reference cleared, as an entry
+  of its own.
 - A kind may name the journal event of its removal, which the store records
   for a removal a cascade makes too.
 
@@ -806,13 +809,13 @@ While some tables have not moved, references cross between record kinds and
 tables in both directions, and the write's transaction keeps them checked:
 
 - A kind that refers to a table row checks the row at commit with a query. A
-  TEMP trigger on the table records each deleted row, and the commit removes
-  or refuses the records that refer to it, as the kind declares.
+  TEMP trigger on the table records each deleted row, and the commit removes,
+  clears or refuses the records that refer to it, as the kind declares.
 - A table that refers to a kind declares the column in its schema's
   `table_references` instead of a foreign key. A TEMP trigger records each
   reference a write inserts, which the commit checks against the state.
-  Removing the record deletes the rows or refuses, as the foreign key's
-  `ON DELETE` did.
+  Removing the record deletes the rows, clears their column or refuses, as
+  the foreign key's `ON DELETE` did.
 
 The store makes the TEMP tables and triggers on each connection, from the
 kinds and schemas it opens, so no migration writes them.

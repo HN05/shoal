@@ -75,30 +75,41 @@ fn settle_removal(
     let target = Target::Kind(removed.info.name());
     remove_referrers(overlay, target, &removed.key);
     live.boundary
-        .delete_referring_rows(tx, removed.info.name(), &removed.key)?;
+        .settle_referring_rows(tx, removed.info.name(), &removed.key)?;
     if let Some((space, event)) = removed.info.removal_event(&removed.record) {
         crate::journal::record_caused(tx, &space, event, None, None)?;
     }
     Ok(())
 }
 
-/// Remove each record whose cascading reference names `key` of `target`.
+/// Remove each record whose cascading reference names `key` of `target`,
+/// and clear each reference that clears instead.
 fn remove_referrers(overlay: &mut Overlay, target: Target, key: &Key) {
-    for (info, children) in referrers(overlay.state(), target, key, OnRemove::Cascade) {
+    for (info, _, children) in referrers(overlay.state(), target, key, OnRemove::Cascade) {
         for child in children {
             overlay.remove(info, &child);
         }
     }
+    for (info, at, children) in referrers(overlay.state(), target, key, OnRemove::Clear) {
+        for child in children {
+            let records = overlay.state().kind(info.name());
+            let Some(record) = records.and_then(|records| records.get(&child)) else {
+                continue;
+            };
+            let cleared = info.cleared(record, at);
+            overlay.put(info, cleared);
+        }
+    }
 }
 
-/// The records of each kind whose references that `on_remove` names `key`
-/// of `target`.
+/// The records of each kind whose reference, at its position among the
+/// kind's references, names `key` of `target` and does `on_remove`.
 fn referrers(
     state: &State,
     target: Target,
     key: &Key,
     on_remove: OnRemove,
-) -> Vec<(&'static dyn crate::kinds::KindInfo, Vec<Key>)> {
+) -> Vec<(&'static dyn crate::kinds::KindInfo, usize, Vec<Key>)> {
     let mut found = Vec::new();
     for records in state.kinds() {
         for (at, reference) in records.info.referring().iter().enumerate() {
@@ -107,7 +118,7 @@ fn referrers(
             }
             let children = records.referring_to(at, key);
             if !children.is_empty() {
-                found.push((records.info, children));
+                found.push((records.info, at, children));
             }
         }
     }
@@ -153,7 +164,7 @@ fn check(tx: &Connection, overlay: &Overlay, live: &Live, deleted: &[Deleted]) -
 /// Refuse a removal of `key` of `target` that a remaining record's
 /// reference refuses.
 fn refuse_referrers(state: &State, target: Target, key: &Key) -> Result<()> {
-    if let Some((info, children)) = referrers(state, target, key, OnRemove::Refuse).first() {
+    if let Some((info, _, children)) = referrers(state, target, key, OnRemove::Refuse).first() {
         bail!(
             "{target} {key} cannot go while the {} {} refers to it",
             info.name(),

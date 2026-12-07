@@ -61,6 +61,9 @@ pub enum OnRemove {
     Refuse,
     /// The referring record goes too.
     Cascade,
+    /// The referring record stays with the reference cleared, as SQL's
+    /// `ON DELETE SET NULL` leaves a row.
+    Clear,
 }
 
 /// What a reference names: a record of a kind, or a row of a table that
@@ -87,37 +90,104 @@ impl fmt::Display for Target {
 pub struct Reference<R> {
     pub name: &'static str,
     pub target: Target,
-    pub on_remove: OnRemove,
+    pub removal: Removal<R>,
     /// The key of the record it names, none when it names none.
     pub key: fn(&R) -> Option<Key>,
 }
 
+/// What removing the record a reference names does to a record `R` that
+/// refers to it, as [`OnRemove`] names it, with how a reference that
+/// clears is cleared.
+pub enum Removal<R> {
+    Refuse,
+    Cascade,
+    /// The referring record as this makes it, with the reference cleared.
+    Clear(fn(&R) -> R),
+}
+
+impl<R> Removal<R> {
+    /// What the removal does.
+    pub const fn on_remove(&self) -> OnRemove {
+        match self {
+            Self::Refuse => OnRemove::Refuse,
+            Self::Cascade => OnRemove::Cascade,
+            Self::Clear(_) => OnRemove::Clear,
+        }
+    }
+}
+
 impl<R> Reference<R> {
-    /// A reference to a record of the kind `K`.
+    /// A reference to a record of the kind `K`, whose removal refuses or
+    /// cascades as `on_remove` says.
     pub const fn kind<K: Kind>(
         name: &'static str,
         key: fn(&R) -> Option<Key>,
         on_remove: OnRemove,
     ) -> Self {
-        Self {
-            name,
-            target: Target::Kind(K::NAME),
-            on_remove,
-            key,
-        }
+        Self::new(name, Target::Kind(K::NAME), key, on_remove)
     }
 
-    /// A reference to the row of `table` whose `column` holds the key.
+    /// A reference to the row of `table` whose `column` holds the key,
+    /// whose deletion refuses or cascades as `on_remove` says.
     pub const fn table(
         name: &'static str,
         (table, column): (&'static str, &'static str),
         key: fn(&R) -> Option<Key>,
         on_remove: OnRemove,
     ) -> Self {
+        Self::new(name, Target::Table { table, column }, key, on_remove)
+    }
+
+    /// A reference to a record of the kind `K`, which its removal clears
+    /// as `clear` does.
+    pub const fn kind_cleared<K: Kind>(
+        name: &'static str,
+        key: fn(&R) -> Option<Key>,
+        clear: fn(&R) -> R,
+    ) -> Self {
+        Self::clearing(name, Target::Kind(K::NAME), key, clear)
+    }
+
+    /// A reference to the row of `table` whose `column` holds the key,
+    /// which the row's deletion clears as `clear` does.
+    pub const fn table_cleared(
+        name: &'static str,
+        (table, column): (&'static str, &'static str),
+        key: fn(&R) -> Option<Key>,
+        clear: fn(&R) -> R,
+    ) -> Self {
+        Self::clearing(name, Target::Table { table, column }, key, clear)
+    }
+
+    const fn new(
+        name: &'static str,
+        target: Target,
+        key: fn(&R) -> Option<Key>,
+        on_remove: OnRemove,
+    ) -> Self {
+        let removal = match on_remove {
+            OnRemove::Refuse => Removal::Refuse,
+            OnRemove::Cascade => Removal::Cascade,
+            OnRemove::Clear => panic!("a reference that clears names how, as a cleared reference"),
+        };
         Self {
             name,
-            target: Target::Table { table, column },
-            on_remove,
+            target,
+            removal,
+            key,
+        }
+    }
+
+    const fn clearing(
+        name: &'static str,
+        target: Target,
+        key: fn(&R) -> Option<Key>,
+        clear: fn(&R) -> R,
+    ) -> Self {
+        Self {
+            name,
+            target,
+            removal: Removal::Clear(clear),
             key,
         }
     }
@@ -237,6 +307,10 @@ pub trait KindInfo: Send + Sync + 'static {
     #[doc(hidden)]
     fn keys(&self, record: &Stored) -> Keys;
 
+    /// `record` with its reference `at`, one that clears, cleared.
+    #[doc(hidden)]
+    fn cleared(&self, record: &Stored, at: usize) -> Stored;
+
     #[doc(hidden)]
     fn state(&self, record: &Stored) -> Option<&'static str>;
 
@@ -280,7 +354,7 @@ impl<K: Kind> KindInfo for Info<K> {
             .map(|reference| Referring {
                 name: reference.name,
                 target: reference.target,
-                on_remove: reference.on_remove,
+                on_remove: reference.removal.on_remove(),
             })
             .collect()
     }
@@ -321,6 +395,14 @@ impl<K: Kind> KindInfo for Info<K> {
                 .map(|reference| (reference.key)(record))
                 .collect(),
         }
+    }
+
+    fn cleared(&self, record: &Stored, at: usize) -> Stored {
+        let reference = &K::REFERENCES[at];
+        let Removal::Clear(clear) = &reference.removal else {
+            unreachable!("only a reference that clears is cleared");
+        };
+        Arc::new(clear(typed::<K>(record)))
     }
 
     fn state(&self, record: &Stored) -> Option<&'static str> {

@@ -121,14 +121,19 @@ impl Boundary {
     }
 
     /// Delete the rows whose cascading reference names the record `key`
-    /// of `kind`.
-    pub fn delete_referring_rows(&self, tx: &Connection, kind: &str, key: &Key) -> Result<()> {
+    /// of `kind`, and clear the column of those whose reference clears.
+    pub fn settle_referring_rows(&self, tx: &Connection, kind: &str, key: &Key) -> Result<()> {
         for reference in self.referring_to(kind, OnRemove::Cascade) {
+            let (table, column) = (reference.table, reference.column);
             tx.execute(
-                &format!(
-                    r#"DELETE FROM "{}" WHERE "{}"=?1"#,
-                    reference.table, reference.column
-                ),
+                &format!(r#"DELETE FROM "{table}" WHERE "{column}"=?1"#),
+                [key.as_str()],
+            )?;
+        }
+        for reference in self.referring_to(kind, OnRemove::Clear) {
+            let (table, column) = (reference.table, reference.column);
+            tx.execute(
+                &format!(r#"UPDATE "{table}" SET "{column}"=NULL WHERE "{column}"=?1"#),
                 [key.as_str()],
             )?;
         }

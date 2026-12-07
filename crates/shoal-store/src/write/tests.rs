@@ -4,7 +4,8 @@ use tempfile::TempDir;
 use super::*;
 use crate::log::{EntryClass, Query, Sequence};
 use crate::test_kinds::{
-    Child, ChildWriter, Children, Guard, GuardWriter, Note, NoteWriter, Notes, SCHEMAS, Step,
+    Child, ChildWriter, Children, Guard, GuardWriter, Note, NoteWriter, Notes, Pin, PinWriter,
+    Pins, SCHEMAS, Step,
 };
 use crate::{Store, test_support::unsynced_store_with};
 
@@ -338,5 +339,45 @@ async fn a_read_sees_its_tables_and_records_at_one_commit() -> Result<()> {
     assert_eq!(within, [("a".to_owned(), true)]);
     let committed = store.read(marked).await?;
     assert_eq!(committed, [("a".to_owned(), true)]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_removal_clears_the_references_that_clear_and_keeps_their_records() -> Result<()> {
+    let (_dir, store) = store().await?;
+    let pin = Pin {
+        id: "p".into(),
+        note: Some("a".into()),
+        host: Some("h".into()),
+    };
+    store
+        .write(move |tx| {
+            tx.execute("INSERT INTO hosts(id) VALUES ('h')", [])?;
+            tx.put(&NoteWriter, Note::new("a"));
+            tx.put(&PinWriter, pin);
+            tx.execute("INSERT INTO tags VALUES ('t','a')", [])?;
+            Ok(())
+        })
+        .await?;
+    write(&store, |tx| {
+        tx.remove(&NoteWriter, &Key::from("a"));
+    })
+    .await?;
+    let pinned = |store: &Store| store.state().get::<Pins>(&Key::from("p")).cloned();
+    let cleared = Pin {
+        id: "p".into(),
+        note: None,
+        host: Some("h".into()),
+    };
+    assert_eq!(pinned(&store), Some(cleared.clone()));
+    let tagged: Option<String> =
+        (store.read(|db| Ok(db.query_row("SELECT note FROM tags", [], |r| r.get(0))?))).await?;
+    assert_eq!(tagged, None);
+    (store.write(|tx| Ok(tx.execute("DELETE FROM hosts", [])?))).await?;
+    let unhosted = Pin {
+        host: None,
+        ..cleared
+    };
+    assert_eq!(pinned(&store), Some(unhosted));
     Ok(())
 }
