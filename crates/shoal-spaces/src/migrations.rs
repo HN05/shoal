@@ -8,6 +8,7 @@ use crate::chat_marks::MarkKind;
 use crate::cleanup::grace::GraceKind;
 use crate::progress::blocker_sections::queue::QueuedKind;
 use crate::workspace::checkpoints::numbers::NumberingKind;
+use crate::workspace::conflicts::between_spaces::reported::PairKind;
 
 mod records;
 
@@ -25,6 +26,7 @@ pub static SCHEMA: Schema = Schema {
         NumberingKind::INFO,
         MarkKind::INFO,
         QueuedKind::INFO,
+        PairKind::INFO,
     ],
     table_references: &[],
 };

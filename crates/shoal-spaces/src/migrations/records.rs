@@ -14,7 +14,8 @@ pub(super) fn move_first_records(db: &Connection) -> Result<()> {
     move_graces(db)?;
     move_numberings(db)?;
     move_marks(db)?;
-    move_section_items(db)
+    move_section_items(db)?;
+    move_pair_checks(db)
 }
 
 /// Each grace period. Whether a pass claimed it stays behind: the pass
@@ -73,6 +74,23 @@ fn move_section_items(db: &Connection) -> Result<()> {
             queued.insert("pending".into(), Value::from(true));
         }
         put_moved(db, "blocker_section_items", &Key::new(item), None, &queued)?;
+    }
+    Ok(())
+}
+
+/// Each pair's check, with the workspace it reports to and the other side.
+fn move_pair_checks(db: &Connection) -> Result<()> {
+    let mut statement =
+        db.prepare("SELECT workspace_id,other_id,record FROM conflicts_between_spaces")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (workspace, other): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut check = object(row, 2)?;
+        check.insert("workspace_id".into(), Value::from(workspace.as_str()));
+        check.insert("other_id".into(), Value::from(other.as_str()));
+        let key = Key::of(&[&workspace, &other]);
+        let space = SpaceId::from(workspace);
+        put_moved(db, "conflicts_between_spaces", &key, Some(&space), &check)?;
     }
     Ok(())
 }

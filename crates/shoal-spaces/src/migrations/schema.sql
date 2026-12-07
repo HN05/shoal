@@ -66,13 +66,6 @@ CREATE TABLE "space_holds" (
     PRIMARY KEY(space_id,name)
 );
 
-CREATE TABLE "conflicts_between_spaces" (
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    other_id TEXT NOT NULL,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    PRIMARY KEY(workspace_id, other_id)
-);
-
 CREATE TABLE "kept_branches" (
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
     branch TEXT NOT NULL,

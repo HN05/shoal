@@ -3,6 +3,8 @@
     "branch": "topic",
     "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "other_head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-    "sensitive": "digest"
+    "other_id": "other",
+    "sensitive": "digest",
+    "workspace_id": "work-0"
   }
 ]

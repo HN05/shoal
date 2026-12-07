@@ -14,7 +14,7 @@ use crate::{Spaces, daemon::Daemon, git, log, repository::Selector};
 
 mod files;
 mod report;
-mod reported;
+pub(crate) mod reported;
 mod sides;
 
 pub use files::ChangedFiles;
@@ -152,7 +152,7 @@ impl Spaces {
     ) -> Result<Vec<Checked>> {
         let own = self.unfinished_workspaces().await?;
         let pass = Pass {
-            covered: self.store.read(|db| reported::covered(db)).await?,
+            covered: reported::covered(&self.store.state()),
             here: own.iter().map(|own| own.workspace.id.clone()).collect(),
             elsewhere: Default::default(),
         };
@@ -316,7 +316,10 @@ impl Spaces {
             .collect();
         if !stale.is_empty() {
             self.store
-                .write(move |db| reported::forget(db, &stale))
+                .write(move |db| {
+                    reported::forget(db, &stale);
+                    Ok(())
+                })
                 .await?;
         }
         let heads = (checked.iter())

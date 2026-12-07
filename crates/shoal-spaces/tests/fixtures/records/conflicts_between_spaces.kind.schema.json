@@ -5,6 +5,9 @@
     },
     "CommitId": {
       "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -18,11 +21,19 @@
     "other_head": {
       "$ref": "#/$defs/CommitId"
     },
+    "other_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
     "sensitive": {
       "type": "string"
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
     }
   },
   "required": [
+    "workspace_id",
+    "other_id",
     "head",
     "other_head",
     "branch",

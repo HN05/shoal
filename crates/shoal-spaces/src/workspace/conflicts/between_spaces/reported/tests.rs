@@ -1,10 +1,11 @@
 use super::*;
 
+/// Pairs' checks as their records keep them.
 pub(super) fn checks() -> Vec<StoredCheck> {
-    vec![StoredCheck {
-        head: CommitId::from("a".repeat(40)),
-        other_head: CommitId::from("b".repeat(40)),
-        branch: BranchName::from("topic"),
-        sensitive: "digest".to_owned(),
-    }]
+    let checks = serde_json::json!([{
+        "workspace_id": "work-0", "other_id": "other",
+        "head": "a".repeat(40), "other_head": "b".repeat(40),
+        "branch": "topic", "sensitive": "digest",
+    }]);
+    serde_json::from_value(checks).unwrap()
 }
