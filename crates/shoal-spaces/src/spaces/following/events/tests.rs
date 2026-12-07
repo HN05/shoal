@@ -92,3 +92,14 @@ fn a_client_whose_file_was_started_over_catches_up_as_a_reset() {
     let caught = caught.unwrap().unwrap();
     assert_eq!((caught.from, caught.reset), (525_000, true));
 }
+
+#[test]
+fn a_client_that_read_past_a_file_now_shorter_catches_up_as_a_reset() {
+    let dir = tempfile::tempdir().unwrap();
+    let end = rollout(&dir.path().join("r.jsonl"));
+
+    // Read to 700,000 bytes of the file it had, now 600,000 long.
+    let caught = caught(&end, read(&end, 700_000));
+
+    assert_eq!(caught, Some((525_000, 600_000, true, "000525".into())));
+}

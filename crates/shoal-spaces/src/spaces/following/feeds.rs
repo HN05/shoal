@@ -8,6 +8,7 @@ use std::{
     sync::{Arc, Mutex, Weak},
 };
 
+use agent_sessions::Page;
 use anyhow::{Context as _, Result};
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::{
@@ -212,7 +213,7 @@ impl Shared {
 
 impl Reading {
     /// Starts `file`, now `size` long, where it is read from: a file it
-    /// reads for the first time at its last line, unless it is new, and one
+    /// reads for the first time at its last page, unless it is new, and one
     /// its tool wrote anew there too. For a file written anew, the empty
     /// reset that tells the followers to catch up on it.
     fn place(
@@ -230,7 +231,7 @@ impl Reading {
         }
         let start = match self.looked && !rewritten {
             true => 0,
-            false => reading::line_start(&path, size)?,
+            false => self.last_page_start(file, &path, size)?,
         };
         self.parser.start_over(file);
         let read = FeedFile {
@@ -249,6 +250,24 @@ impl Reading {
             events: Vec::new(),
         };
         Ok(rewritten.then_some(reset))
+    }
+
+    /// Where the records of `file`'s last page start, the file at `path`
+    /// `size` long. Its followers catch up from there, so reading the page
+    /// first leaves the parser with the state they hold, such as the last
+    /// usage told. A record that spans the whole page starts at its own
+    /// start, which the end of the line before it tells.
+    fn last_page_start(&self, file: &Path, path: &Path, size: u64) -> Result<u64> {
+        let page = Page::of(size);
+        let at = page.read_from();
+        let mut bytes = Vec::new();
+        let mut opened = std::fs::File::open(path)?;
+        reading::read_block(&mut opened, at, size - at, &mut bytes)?;
+        let records = self.parser.page_records(file, page, (at, &bytes), true);
+        match records {
+            Some(records) if records.at < size => Ok(records.at),
+            _ => Ok(reading::line_start(path, size)?),
+        }
     }
 
     /// The events of the records `file`, now `size` long, gained since it

@@ -258,14 +258,24 @@ impl EventsFollowing {
 /// read, up to `end`: from where it read to when that lies in the file's
 /// last page, else from that page's first record. None when it has them
 /// all, or read past `end`, which the feed's next events then reach. With
-/// `stale`, what the client held of the file no longer holds, and the
-/// events come as a reset.
+/// `stale`, or when the file is now shorter than where the client read it
+/// to, as one written again in place, what the client held of the file no
+/// longer holds, and the events come as a reset.
 fn caught_up(
     end: &FileEnd,
     (read, stale): (Option<EventsRead>, bool),
     mut parser: agent_sessions::Session,
 ) -> Result<Option<SessionEvents>> {
-    let same_file = read.as_ref().filter(|read| read.identity == end.identity);
+    let (mut opened, size) = match open_as(&end.path, Some(&end.identity)) {
+        Ok(opened) => opened,
+        // Written anew since: the feed tells of it, and the client catches
+        // up then.
+        Err(error) if error.is::<crate::refusal::Refusal>() => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let same_file = read
+        .as_ref()
+        .filter(|read| read.identity == end.identity && read.to <= size);
     if same_file.is_some_and(|read| read.to >= end.whole_to) {
         return Ok(None);
     }
@@ -274,19 +284,12 @@ fn caught_up(
         .map(|read| read.to)
         .filter(|to| *to >= last_page.start());
     let at = from.unwrap_or_else(|| last_page.read_from());
-    let mut opened = match open_as(&end.path, Some(&end.identity)) {
-        Ok((opened, _)) => opened,
-        // Written anew since: the feed tells of it, and the client catches
-        // up then.
-        Err(error) if error.is::<crate::refusal::Refusal>() => return Ok(None),
-        Err(error) => return Err(error),
-    };
     let mut bytes = Vec::new();
     read_block(&mut opened, at, end.whole_to - at, &mut bytes)?;
     let from = match from {
         Some(from) => from,
-        None => last_page
-            .records(at, &bytes, true)
+        None => parser
+            .page_records(&end.file, last_page, (at, &bytes), true)
             .map_or(end.whole_to, |records| records.at),
     };
     let skip = usize::try_from(from - at)?;

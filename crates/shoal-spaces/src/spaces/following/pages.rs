@@ -97,7 +97,7 @@ pub fn read_page(
     let records = loop {
         read_block(&mut opened, at, length, &mut bytes)?;
         let to_end = at + bytes.len() as u64 >= size;
-        match page.records(at, &bytes, to_end) {
+        match parser.page_records(file, page, (at, &bytes), to_end) {
             Some(records) => break records,
             None if to_end => anyhow::bail!("{} has no page {}", file.display(), page.0),
             None => length *= 2,

@@ -140,3 +140,23 @@ fn a_page_s_events_come_newest_first_with_each_response_s_latest_usage() {
         ]
     );
 }
+
+#[test]
+fn a_document_is_page_0_whole_and_a_file_of_lines_keeps_whole_lines() {
+    let session = Session::new(ClaudeCode::default());
+    // A subagent's description, pretty-printed, without a final newline.
+    let description = b"{\n  \"toolUseId\": \"t\"\n}";
+    let file = Path::new("p/s/subagents/agent-a.meta.json");
+
+    let whole = session.page_records(file, crate::Page(0), (0, description), true);
+    let partial = session.page_records(file, crate::Page(0), (0, &description[..5]), false);
+    let lines = session.page_records(Path::new("s.jsonl"), crate::Page(0), (0, description), true);
+
+    assert_eq!(whole.map(|records| records.bytes), Some(&description[..]));
+    assert_eq!(partial, None, "a document waits for its end");
+    assert_eq!(
+        lines.map(|records| records.bytes.len()),
+        Some(description.len() - 1),
+        "a file of lines ends at its last newline"
+    );
+}

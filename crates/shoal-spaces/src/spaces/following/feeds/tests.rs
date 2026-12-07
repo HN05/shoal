@@ -6,7 +6,7 @@ use shoal_protocol::{
     transcripts::{self, Environments, FollowedSession, ReportedSession},
 };
 
-use super::{Fed, Feeds, Shared};
+use super::{Fed, Feeds, Reading, Shared};
 use crate::spaces::following::SessionSource;
 
 const SESSION: &str = "01a0e357-a588-7ab1-a6f6-3736a0e056b6";
@@ -68,7 +68,7 @@ async fn every_follower_takes_the_events_of_one_parse_of_what_is_appended() {
 }
 
 #[tokio::test]
-async fn a_feed_starts_a_file_at_its_last_line_and_one_it_finds_later_at_its_start() {
+async fn a_feed_starts_a_file_at_its_last_page_and_one_it_finds_later_at_its_start() {
     let home = tempfile::tempdir().unwrap();
     let complete = message("whole");
     let (source, rollout) = session(home.path(), &format!("{complete}{{\"type\""));
@@ -108,4 +108,52 @@ async fn a_file_written_again_in_place_starts_over_as_a_reset_with_its_new_ident
     };
     assert!(reset.reset, "{reset:?}");
     assert_ne!(reset.identity, before.identity);
+}
+
+#[tokio::test]
+async fn usage_reported_again_past_the_handoff_is_told_once() {
+    let home = tempfile::tempdir().unwrap();
+    let count = r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":5},"last_token_usage":{"input_tokens":5}}}}"#;
+    let (source, rollout) = session(home.path(), &format!("{count}\n"));
+    let feed = Feeds::default().feed(&source).await.unwrap();
+    let mut fed = feed.subscribe();
+
+    // As Codex reports usage again when only its rate limits changed.
+    let mut file = fs::OpenOptions::new().append(true).open(&rollout).unwrap();
+    file.write_all(format!("{count}\n").as_bytes()).unwrap();
+    Shared::step(feed.shared.clone()).await.unwrap();
+
+    let Fed::Events(again) = fed.recv().await.unwrap() else {
+        panic!("the feed failed");
+    };
+    assert!(again.events.is_empty(), "{again:?}");
+}
+
+#[test]
+fn a_description_it_finds_is_read_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("agent-a.meta.json");
+    // Pretty-printed, without a final newline.
+    fs::write(
+        &path,
+        "{\n  \"toolUseId\": \"t\",\n  \"description\": \"Review\"\n}",
+    )
+    .unwrap();
+    let file = std::path::PathBuf::from("p/s/subagents/agent-a.meta.json");
+    let mut reading = Reading {
+        parser: agent_sessions::Session::new(agent_sessions::ClaudeCode::default()),
+        files: Default::default(),
+        looked: false,
+    };
+    let identity = crate::spaces::following::rollouts::identity(&path);
+    let size = fs::metadata(&path).unwrap().len();
+
+    reading.place(&file, path, &identity, size).unwrap();
+    let read = reading.read_more(file, identity, size).unwrap().unwrap();
+
+    assert_eq!(read.from, 0);
+    let told = read.events.iter().any(|event| {
+        matches!(&event.kind, agent_sessions::EventKind::Subagent { name, .. } if name.as_deref() == Some("Review"))
+    });
+    assert!(told, "{:?}", read.events);
 }

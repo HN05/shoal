@@ -5,7 +5,7 @@ use std::{
 };
 
 use crate::{
-    Event, EventKind, Framing, PageRecords, Tool,
+    Event, EventKind, Framing, Page, PageRecords, Tool,
     files::{FileRead, Line, split_lines},
     json::Json,
 };
@@ -49,6 +49,30 @@ impl Session {
     /// has not read.
     pub fn whole_to(&self, file: &Path) -> Option<u64> {
         self.files.get(file).map(FileRead::whole_to)
+    }
+
+    /// The records of `page` of `file` in `bytes`, the file's from `at`:
+    /// in a file of lines, those [`Page::records`] finds; in a document,
+    /// all of it as page 0 once `bytes` reach its end, with `to_end`; none
+    /// in a file that makes no events.
+    pub fn page_records<'a>(
+        &self,
+        file: &Path,
+        page: Page,
+        (at, bytes): (u64, &'a [u8]),
+        to_end: bool,
+    ) -> Option<PageRecords<'a>> {
+        let empty = PageRecords {
+            at: page.start(),
+            bytes: &[],
+        };
+        match self.tool.framing(file) {
+            Framing::Lines => page.records(at, bytes, to_end),
+            Framing::Document if page.0 == 0 && at == 0 => {
+                to_end.then_some(PageRecords { at: 0, bytes })
+            }
+            Framing::Document | Framing::Ignored => Some(empty),
+        }
     }
 
     /// The events of the records `records`, which a page of `file` holds,
