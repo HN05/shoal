@@ -398,3 +398,29 @@ async fn a_space_whose_restore_starts_has_something_to_do() {
         .unwrap();
     assert_eq!(spaces, [working.id, idle.id].into());
 }
+
+/// A launch the queue admitted starts its agent here, so its space stays:
+/// no package carries a starting launch.
+#[tokio::test]
+async fn a_space_whose_launch_starts_here_stays() {
+    let (fixture, working, _) = handing_over().await;
+    let starting = fixture.workspace("starting").await;
+    let id = starting.id.clone();
+    (fixture.agents.store)
+        .write(move |db| {
+            let launch = seeds::QueueEntry {
+                repository: Some("repo".into()),
+                space: Some(id.clone()),
+                ..seeds::QueueEntry::new("launch", QueueKind::Launch, QueueState::Starting)
+            };
+            let entry = serde_json::json!({"name": "launch", "agent": "codex", "created_at": 0, "seen_at": 99});
+            let record = serde_json::json!({"kind": "launch", "entry": entry, "plan": {"launch": {}}, "env": {}});
+            seeds::queue_entry_with(db, &launch, record)
+        })
+        .await
+        .unwrap();
+    let spaces = (fixture.agents.spaces_to_hand_over(&*fixture.daemon))
+        .await
+        .unwrap();
+    assert_eq!(spaces, [working.id].into());
+}

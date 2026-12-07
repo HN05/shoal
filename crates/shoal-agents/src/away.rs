@@ -206,7 +206,8 @@ impl Agents {
         // An agent's work goes from a waiting launch to a starting one to a
         // working turn to a restore request to a queued restore, each
         // written before the one before goes. Read in that order, work that
-        // moves meanwhile is in a later read.
+        // moves meanwhile is in a later read. A hand-over holds the queue
+        // first, so no waiting launch starts meanwhile.
         let (launching, held) = self.store.read(launches_here).await?;
         let mut spaces = self.working_spaces().await?;
         let present = daemon.spaces().present_spaces().await?;
@@ -299,13 +300,14 @@ impl Agents {
     }
 }
 
-/// The spaces whose agent's launch starts, or waits in the queue as another
-/// machine could queue it, and those whose waiting launch no package
-/// carries.
+/// The spaces whose agent's launch waits in the queue as another machine
+/// could queue it, and those whose launch no package carries: one that
+/// waits otherwise, or one the queue admitted, whose agent registers here.
 fn launches_here(db: &rusqlite::Connection) -> Result<(HashSet<SpaceId>, HashSet<SpaceId>)> {
-    let mut launching: HashSet<SpaceId> = carried_launches(db)?.into_keys().collect();
-    launching.extend(starting_launches(db)?);
-    Ok((launching, uncarried_launches(db)?))
+    let launching: HashSet<SpaceId> = carried_launches(db)?.into_keys().collect();
+    let mut held = uncarried_launches(db)?;
+    held.extend(starting_launches(db)?);
+    Ok((launching, held))
 }
 
 /// Those of `spaces` among `launching` that a package holds as they are:
