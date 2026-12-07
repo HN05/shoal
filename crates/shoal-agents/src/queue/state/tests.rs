@@ -187,3 +187,15 @@ fn a_sweep_acknowledges_only_the_displacements_it_read() {
     );
     assert_eq!(left.admitted, [job].into(), "the later pass names the job");
 }
+
+#[test]
+fn a_pause_waits_for_its_reclaim_before_it_can_resume() {
+    let since = Instant::now();
+    let reclaiming = PauseState::Reclaiming { since };
+    assert!(reclaiming.paused());
+    assert_eq!(reclaiming.reclaimed(), PauseState::Paused { since });
+    assert_eq!(reclaiming.since(), Some(since));
+    // A report without a pause changes nothing.
+    assert_eq!(PauseState::Running.reclaimed(), PauseState::Running);
+    assert!(!PauseState::Running.paused());
+}

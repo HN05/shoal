@@ -89,17 +89,45 @@ struct OneShot {
     /// Pauses the run for higher-ranked work and resumes it; none for a
     /// run that cannot pause, such as a seed build.
     pause: Option<PauseRun>,
-    /// Whether it is paused, admitted but waiting to resume.
-    paused: bool,
-    /// When it paused, while it is.
-    paused_since: Option<Instant>,
-    /// What it held and had yet to use as it paused, until its wrapper
-    /// reports that the pause's reclaim ended: it neither resumes nor gives
-    /// more back meanwhile.
-    paused_cost: Option<u64>,
+    /// Where it stands toward a pause for higher-ranked work.
+    pause_state: PauseState,
     /// What it holds in swap, which `using` counts while it runs and
     /// leaves out while it is paused.
     swapped: u64,
+}
+
+/// Where an admitted command stands toward a pause for higher-ranked work.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum PauseState {
+    #[default]
+    Running,
+    /// Paused at `since`, until its wrapper reports that the pause's
+    /// reclaim ended: it neither resumes nor gives more back meanwhile.
+    Reclaiming { since: Instant },
+    /// Paused at `since`, its memory in swap, waiting to resume.
+    Paused { since: Instant },
+}
+
+impl PauseState {
+    fn paused(self) -> bool {
+        self != Self::Running
+    }
+
+    /// When it paused, while it is.
+    fn since(self) -> Option<Instant> {
+        match self {
+            Self::Running => None,
+            Self::Reclaiming { since } | Self::Paused { since } => Some(since),
+        }
+    }
+
+    /// The state once the pause's reclaim reported.
+    fn reclaimed(self) -> Self {
+        match self {
+            Self::Reclaiming { since } => Self::Paused { since },
+            other => other,
+        }
+    }
 }
 
 impl OneShot {
@@ -115,10 +143,12 @@ impl OneShot {
     /// which its resume brings back.
     fn weighed_work(&self) -> OneShotWork {
         match &self.work {
-            OneShotWork::Measured(measured) if self.paused => OneShotWork::Measured(Measured {
-                expected: (measured.expected.saturating_sub(self.using)).max(self.swapped),
-                ..measured.clone()
-            }),
+            OneShotWork::Measured(measured) if self.pause_state.paused() => {
+                OneShotWork::Measured(Measured {
+                    expected: (measured.expected.saturating_sub(self.using)).max(self.swapped),
+                    ..measured.clone()
+                })
+            }
             work => work.clone(),
         }
     }
@@ -532,9 +562,7 @@ impl AgentQueue {
                 admitted,
                 stop: Some(Box::new(stop)),
                 pause: None,
-                paused: false,
-                paused_since: None,
-                paused_cost: None,
+                pause_state: PauseState::Running,
                 swapped: 0,
             },
         );
@@ -565,7 +593,7 @@ impl AgentQueue {
             .runs
             .iter()
             // A paused command resumes only once its reclaim reported.
-            .filter(|(_, run)| run.waits() || (run.paused && run.paused_cost.is_none()))
+            .filter(|(_, run)| run.waits() || matches!(run.pause_state, PauseState::Paused { .. }))
             .map(|(number, run)| WaitingOneShot {
                 id: oneshot_id(*number),
                 repository: run.repository.clone(),
@@ -573,11 +601,11 @@ impl AgentQueue {
                 work: run.weighed_work(),
                 // A paused command does not rise with waiting, so its resume
                 // ranks with what it still holds and never displaces that.
-                requested_at: match run.paused {
+                requested_at: match run.pause_state.paused() {
                     true => UnixTime::now(),
                     false => run.requested_at,
                 },
-                after_stop: run.after_stop && !run.paused,
+                after_stop: run.after_stop && !run.pause_state.paused(),
             })
             .collect()
     }
@@ -616,7 +644,7 @@ impl AgentQueue {
                 Some(AdmittedOneShot {
                     repository: run.repository.clone(),
                     work: run.work.clone(),
-                    paused: run.paused,
+                    paused: run.pause_state.paused(),
                     running_for: run.admitted.borrow().as_ref()?.elapsed(),
                     using: run.using,
                 })
@@ -640,8 +668,8 @@ impl AgentQueue {
                     running_for: run.admitted.borrow().as_ref()?.elapsed(),
                     using: run.using,
                     expected: measured.expected,
-                    paused: run.paused,
-                    reclaiming: run.paused && run.paused_cost.is_some(),
+                    paused: run.pause_state.paused(),
+                    reclaiming: matches!(run.pause_state, PauseState::Reclaiming { .. }),
                 })
             })
             .collect()
@@ -658,9 +686,9 @@ impl AgentQueue {
         let Some(run) = oneshots.runs.get_mut(&number) else {
             return false;
         };
-        if let (true, Some(pause)) = (run.paused, &run.pause) {
+        if let (true, Some(pause)) = (run.pause_state.paused(), &run.pause) {
             pause(Pausing::Cancel(reason.to_owned()));
-            run.paused = false;
+            run.pause_state = PauseState::Running;
             run.stop = None;
             return true;
         }
@@ -723,7 +751,7 @@ impl AgentQueue {
         let number = oneshot_number(id)?;
         let oneshots = self.oneshots.lock().unwrap();
         let run = oneshots.runs.get(&number)?;
-        let resident = match run.paused {
+        let resident = match run.pause_state.paused() {
             true => run.using,
             false => run.using.saturating_sub(run.swapped),
         };
@@ -748,14 +776,15 @@ impl AgentQueue {
     pub fn admit_oneshot(&self, id: &QueueEntryId) -> Option<bool> {
         let number = oneshot_number(id)?;
         let mut oneshots = self.oneshots.lock().unwrap();
-        let Some(run) = (oneshots.runs.get_mut(&number)).filter(|run| run.waits() || run.paused)
+        let Some(run) =
+            (oneshots.runs.get_mut(&number)).filter(|run| run.waits() || run.pause_state.paused())
         else {
             return Some(false);
         };
-        match (run.paused, &run.pause) {
+        match (run.pause_state.paused(), &run.pause) {
             (true, Some(pause)) => {
                 pause(Pausing::Resume);
-                run.paused = false;
+                run.pause_state = PauseState::Running;
             }
             _ => drop(run.admitted.send_replace(Some(Instant::now()))),
         }
@@ -769,22 +798,18 @@ impl AgentQueue {
             return false;
         };
         let mut oneshots = self.oneshots.lock().unwrap();
-        let Some(run) = (oneshots.runs.get_mut(&number))
-            .filter(|run| run.admitted.borrow().is_some() && run.stop.is_some() && !run.paused)
-        else {
+        let Some(run) = (oneshots.runs.get_mut(&number)).filter(|run| {
+            run.admitted.borrow().is_some() && run.stop.is_some() && !run.pause_state.paused()
+        }) else {
             return false;
         };
         let Some(pause) = &run.pause else {
             return false;
         };
         pause(Pausing::Pause(reason.to_owned()));
-        let expected = match &run.work {
-            OneShotWork::Measured(measured) => measured.expected,
-            OneShotWork::Review => 0,
+        run.pause_state = PauseState::Reclaiming {
+            since: Instant::now(),
         };
-        run.paused = true;
-        run.paused_since = Some(Instant::now());
-        run.paused_cost = Some(expected.max(run.using));
         true
     }
 
@@ -793,8 +818,7 @@ impl AgentQueue {
     pub fn long_pauses(&self, now: Instant, limit: Duration) -> LongPauses {
         let oneshots = self.oneshots.lock().unwrap();
         let paused: Vec<(u64, Instant)> = (oneshots.runs.iter())
-            .filter(|(_, run)| run.paused)
-            .filter_map(|(number, run)| Some((*number, run.paused_since?)))
+            .filter_map(|(number, run)| Some((*number, run.pause_state.since()?)))
             .collect();
         LongPauses(expired_pauses(&paused, now, limit))
     }
@@ -807,7 +831,8 @@ impl AgentQueue {
             let mut oneshots = self.oneshots.lock().unwrap();
             (pauses.0.into_iter())
                 .filter_map(|number| {
-                    let run = oneshots.runs.get_mut(&number).filter(|run| run.paused)?;
+                    let run =
+                        (oneshots.runs.get_mut(&number)).filter(|run| run.pause_state.paused())?;
                     Some((oneshot_id(number), run.stop.take()?))
                 })
                 .collect()
@@ -823,7 +848,7 @@ impl AgentQueue {
     /// Whether a command is paused, which the dispatcher's passes end once
     /// its pause lasts too long.
     pub fn any_paused(&self) -> bool {
-        (self.oneshots.lock().unwrap().runs.values()).any(|run| run.paused)
+        (self.oneshots.lock().unwrap().runs.values()).any(|run| run.pause_state.paused())
     }
 
     /// The swap on disk that paused commands hold, which waits for their
@@ -831,7 +856,7 @@ impl AgentQueue {
     pub fn paused_swap(&self) -> u64 {
         let oneshots = self.oneshots.lock().unwrap();
         (oneshots.runs.values())
-            .filter(|run| run.paused)
+            .filter(|run| run.pause_state.paused())
             .map(|run| run.swapped)
             .fold(0, u64::saturating_add)
     }
@@ -958,10 +983,11 @@ impl OneShotAdmission<'_> {
     /// in swap, which count together with the end of the reclaim.
     pub fn reclaimed(&self, memory: u64, swapped: u64) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
-        if let Some(run) = oneshots.runs.get_mut(&self.number).filter(|run| run.paused) {
+        let paused = (oneshots.runs.get_mut(&self.number)).filter(|run| run.pause_state.paused());
+        if let Some(run) = paused {
             run.using = memory;
             run.swapped = swapped;
-            run.paused_cost = None;
+            run.pause_state = run.pause_state.reclaimed();
         }
     }
 
