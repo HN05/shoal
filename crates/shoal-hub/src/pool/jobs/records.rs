@@ -1,13 +1,13 @@
 //! The hub's store of the CI jobs in its pool: a row per job beside its
 //! pool row, keyed by its repository's origin and the forge's handle, and
 //! the jobs the pool removed lately.
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use anyhow::Result;
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::pool::JobKey;
 use shoal_store::{Write, records::Json};
 
@@ -15,21 +15,34 @@ use super::decide;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// When a report last listed a pooled job, and whether its claimer
-    /// recorded its space, which keeps the row while the forge lists it.
+    /// When a report last listed a pooled job, whether its claimer recorded
+    /// its space, which keeps the row while the forge lists it, and the
+    /// spaces each reporting machine links its run to.
     PooledJobRecord(PooledJob) in hub_pool_jobs.record;
     schema = crate::SCHEMA;
     samples = vec![
-        PooledJob { last_seen: UnixTime::from_seconds(1_700_000_000), recorded: false },
-        PooledJob { last_seen: UnixTime::from_seconds(1_700_000_000), recorded: true },
+        PooledJob {
+            last_seen: UnixTime::from_seconds(1_700_000_000),
+            recorded: false,
+            links: BTreeMap::new(),
+        },
+        PooledJob {
+            last_seen: UnixTime::from_seconds(1_700_000_000),
+            recorded: true,
+            links: BTreeMap::from([("desk".to_owned().into(), vec!["work".into()])]),
+        },
     ];
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct PooledJob {
     pub(crate) last_seen: UnixTime,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) recorded: bool,
+    /// The spaces each machine's latest report links the job's run to,
+    /// whose union reaches the job.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) links: BTreeMap<MemberId, Vec<SpaceId>>,
 }
 
 shoal_store::stored_record! {

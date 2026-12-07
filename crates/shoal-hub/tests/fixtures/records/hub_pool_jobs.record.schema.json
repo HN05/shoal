@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "SpaceId": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -9,6 +12,15 @@
   "properties": {
     "last_seen": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "links": {
+      "additionalProperties": {
+        "items": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "type": "array"
+      },
+      "type": "object"
     },
     "recorded": {
       "type": "boolean"

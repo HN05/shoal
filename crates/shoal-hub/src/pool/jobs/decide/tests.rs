@@ -49,7 +49,7 @@ fn kept(handle: &str, last_seen: i64) -> Kept {
         last_seen: at(last_seen),
         claimer: None,
         recorded: false,
-        run_spaces: Vec::new(),
+        links: BTreeMap::new(),
     }
 }
 
@@ -207,19 +207,34 @@ fn a_machine_drops_its_copy_of_a_job_another_claims_or_the_pool_removed() {
     assert!(removed.added.is_empty(), "{removed:?}");
 }
 
-#[test]
-fn a_report_links_a_kept_job_to_the_spaces_its_run_is_for_there() {
+/// A report of the job `pr` whose run `desk` links to `spaces`.
+fn linking(spaces: &[&str]) -> JobReport {
     let mut report = report(10, &["shoal"], &["pr"]);
-    report.jobs[0].job.space_ids = vec!["here".into(), "there".into()];
-    let mut pooled = kept("pr", 5);
-    pooled.run_spaces = vec!["there".into()];
-    let first = merge(&report, &[pooled.clone()], &HashSet::new());
-    let all = vec![SpaceId::from("there"), SpaceId::from("here")];
-    assert_eq!(first.linked, [(pooled.space.clone(), all.clone())]);
+    report.jobs[0].job.space_ids = spaces.iter().map(|space| (*space).into()).collect();
+    report
+}
 
-    pooled.run_spaces = all;
-    let again = merge(&report, &[pooled], &HashSet::new());
-    assert!(again.linked.is_empty(), "{again:?}");
+#[test]
+fn a_report_replaces_its_machines_run_links_and_keeps_the_others() {
+    let laptop: MemberId = "laptop".to_owned().into();
+    let mut pooled = kept("pr", 5);
+    pooled.links = BTreeMap::from([(laptop.clone(), vec!["there".into()])]);
+    let linked = merge(&linking(&["here"]), &[pooled.clone()], &HashSet::new()).linked;
+    assert_eq!(
+        linked[0].spaces,
+        [SpaceId::from("here"), SpaceId::from("there")]
+    );
+
+    pooled.links = linked[0].links.clone();
+    let same = merge(&linking(&["here"]), &[pooled.clone()], &HashSet::new());
+    assert!(same.linked.is_empty(), "{same:?}");
+
+    let unlinked = merge(&linking(&[]), &[pooled], &HashSet::new()).linked;
+    assert_eq!(unlinked[0].spaces, [SpaceId::from("there")]);
+    assert_eq!(
+        unlinked[0].links,
+        BTreeMap::from([(laptop, vec!["there".into()])])
+    );
 }
 
 #[test]

@@ -3,6 +3,8 @@
 //! with its space and number, and a machine gives back a job it claimed
 //! and cannot start, as `docs/design/runner.md#the-hub-pools-the-jobs`
 //! says.
+use std::collections::BTreeMap;
+
 use anyhow::{Context as _, Result, anyhow};
 use shoal_ids::{
     member_ids::MemberId,
@@ -191,7 +193,7 @@ fn merge_report(
                 last_seen: row.job.last_seen,
                 claimer: entry.grant.as_ref().map(|grant| grant.machine.clone()),
                 recorded: row.job.recorded,
-                run_spaces: entry.task.job()?.space_ids.clone(),
+                links: row.job.links.clone(),
             })
         })
         .collect();
@@ -203,19 +205,10 @@ fn merge_report(
     for space in &merge.replaced {
         records::replace(tx, space)?;
     }
-    for row in rows.iter().filter(|row| merge.seen.contains(&row.space)) {
-        let seen = PooledJob {
-            last_seen: report.polled_at,
-            ..row.job
-        };
-        records::set(tx, &row.space, seen)?;
-    }
+    record_sightings(tx, &rows, &merge, report.polled_at)?;
     // After the sightings, which write the records as this read them.
     for space in &merge.released {
         unclaim(tx, sender, space)?;
-    }
-    for (space, spaces) in merge.linked {
-        link_run_spaces(tx, &space, spaces)?;
     }
     for handle in &merge.added {
         let reported = (report.jobs.iter())
@@ -224,6 +217,34 @@ fn merge_report(
         add(tx, sender, (report, reported), now)?;
     }
     Ok(merge.dropped)
+}
+
+/// Record what `merge` saw of the kept jobs of `rows` at `polled_at`: when
+/// a report last listed each, and the spaces each machine links its run to,
+/// writing each job's record once.
+fn record_sightings(
+    tx: &Write<'_>,
+    rows: &[records::JobRow],
+    merge: &decide::Merge,
+    polled_at: UnixTime,
+) -> Result<()> {
+    for row in rows {
+        let seen = merge.seen.contains(&row.space);
+        let linked = (merge.linked.iter()).find(|linked| linked.space == row.space);
+        if !seen && linked.is_none() {
+            continue;
+        }
+        let mut job = row.job.clone();
+        if seen {
+            job.last_seen = polled_at;
+        }
+        if let Some(linked) = linked {
+            job.links = linked.links.clone();
+            link_run_spaces(tx, &row.space, linked.spaces.clone())?;
+        }
+        records::set(tx, &row.space, job)?;
+    }
+    Ok(())
 }
 
 /// Link the job of `space`, while it waits ungranted, to `spaces`, the
@@ -277,9 +298,14 @@ fn add(
         handle: job.job.handle.clone(),
     };
     let own = reported.local.is_some();
+    let links = match job.space_ids.is_empty() {
+        true => BTreeMap::new(),
+        false => BTreeMap::from([(sender.clone(), job.space_ids.clone())]),
+    };
     let pooled = PooledJob {
         last_seen: report.polled_at,
         recorded: own,
+        links,
     };
     records::add(tx, &task.space, &key, pooled)?;
     if own {

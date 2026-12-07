@@ -2,7 +2,10 @@
 //! of a forge's waiting jobs changes what the pool keeps, and how long it
 //! remembers a job it removed. Pure functions over what the report's
 //! transaction read.
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::{BTreeMap, HashSet},
+    time::Duration,
+};
 
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::pool::JobReport;
@@ -27,8 +30,19 @@ pub(crate) struct Kept {
     pub(crate) claimer: Option<MemberId>,
     /// Whether its claimer recorded it.
     pub(crate) recorded: bool,
-    /// The spaces its run is for, which reach it.
-    pub(crate) run_spaces: Vec<SpaceId>,
+    /// The spaces each machine's latest report links its run to.
+    pub(crate) links: BTreeMap<MemberId, Vec<SpaceId>>,
+}
+
+/// A kept job's run links from a report on.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Linked {
+    pub(crate) space: SpaceId,
+    /// The spaces each machine links the run to.
+    pub(crate) links: BTreeMap<MemberId, Vec<SpaceId>>,
+    /// Their union, the spaces the run is for, through which a scope on any
+    /// machine reaches the job.
+    pub(crate) spaces: Vec<SpaceId>,
 }
 
 /// What a report changes in the pool.
@@ -43,10 +57,9 @@ pub(crate) struct Merge {
     pub(crate) replaced: Vec<SpaceId>,
     /// The kept jobs it lists, which it saw at its poll.
     pub(crate) seen: Vec<SpaceId>,
-    /// The kept jobs it links to spaces their runs are for that the pool
-    /// lacks, each with every space its run is for from then on, so a scope
-    /// on any machine reaches it.
-    pub(crate) linked: Vec<(SpaceId, Vec<SpaceId>)>,
+    /// The kept jobs whose run the reporting machine links to other spaces
+    /// than it did, each with its links from then on.
+    pub(crate) linked: Vec<Linked>,
     /// The kept jobs it would list but leaves out, though it polled after a
     /// report last listed them: another runner took each, or its run was
     /// cancelled.
@@ -90,7 +103,7 @@ pub(crate) fn merge(
         .filter(|handle| !kept_handles.contains(handle) && !gone.contains(*handle))
         .map(str::to_owned)
         .collect();
-    merge.linked = linked_spaces(report, kept);
+    merge.linked = linked_spaces((sender, report), kept);
     merge.released = lost_grants((sender, report), kept, &listed);
     merge_own_copies(&mut merge, (sender, report), kept, gone);
     merge.added.sort();
@@ -116,22 +129,42 @@ fn lost_grants(
         .collect()
 }
 
-/// The kept jobs `report` links to spaces their runs are for that `kept`
-/// lacks, each with all of them.
-fn linked_spaces(report: &JobReport, kept: &[Kept]) -> Vec<(SpaceId, Vec<SpaceId>)> {
+/// The kept jobs whose run `sender`'s `report` links to other spaces than
+/// `kept` holds for `sender`, each with `sender`'s links replaced by the
+/// report's, so a space that no longer links the run reaches the job no more.
+fn linked_spaces((sender, report): (&MemberId, &JobReport), kept: &[Kept]) -> Vec<Linked> {
     let mut linked = Vec::new();
     for job in kept {
         let reported = (report.jobs.iter()).find(|reported| reported.job.job.handle == job.handle);
         let Some(reported) = reported else {
             continue;
         };
-        let new = (reported.job.space_ids.iter()).filter(|space| !job.run_spaces.contains(space));
-        let spaces: Vec<SpaceId> = job.run_spaces.iter().chain(new).cloned().collect();
-        if spaces.len() > job.run_spaces.len() {
-            linked.push((job.space.clone(), spaces));
+        let mut links = job.links.clone();
+        match reported.job.space_ids.is_empty() {
+            true => links.remove(sender),
+            false => links.insert(sender.clone(), reported.job.space_ids.clone()),
+        };
+        if links != job.links {
+            let spaces = run_spaces(&links);
+            linked.push(Linked {
+                space: job.space.clone(),
+                links,
+                spaces,
+            });
         }
     }
     linked
+}
+
+/// The spaces any machine of `links` links a run to, each once.
+pub(crate) fn run_spaces(links: &BTreeMap<MemberId, Vec<SpaceId>>) -> Vec<SpaceId> {
+    let mut spaces: Vec<SpaceId> = Vec::new();
+    for space in links.values().flatten() {
+        if !spaces.contains(space) {
+            spaces.push(space.clone());
+        }
+    }
+    spaces
 }
 
 /// Add to `merge` what becomes of each job `sender`'s `report` says it
