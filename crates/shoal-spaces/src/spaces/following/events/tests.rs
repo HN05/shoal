@@ -1,0 +1,79 @@
+use std::{fs, path::Path};
+
+use agent_sessions::{Codex, Session};
+use shoal_protocol::transcripts::events::{EventsRead, FileIdentity};
+
+use super::caught_up;
+use crate::spaces::following::{feeds::FileEnd, pages::identity, rollouts};
+
+/// A rollout of 600 messages of 1,000 bytes each at `path`.
+fn rollout(path: &Path) -> FileEnd {
+    let whole_to = rollouts::write(path, 600);
+    FileEnd {
+        file: "r.jsonl".into(),
+        path: path.to_owned(),
+        identity: identity(&fs::metadata(path).unwrap()),
+        whole_to,
+    }
+}
+
+fn read(end: &FileEnd, to: u64) -> Option<EventsRead> {
+    Some(EventsRead {
+        identity: end.identity.clone(),
+        to,
+    })
+}
+
+/// Where the events start and end, whether they reset, and the first
+/// message's number.
+fn caught(end: &FileEnd, read: Option<EventsRead>) -> Option<(u64, u64, bool, String)> {
+    let events = caught_up(end, read, Session::new(Codex::default())).unwrap()?;
+    let (_, first) = rollouts::message(&events.events[0]);
+    Some((events.from, events.to, events.reset, first))
+}
+
+#[test]
+fn a_new_client_catches_up_from_the_last_page_s_first_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let end = rollout(&dir.path().join("r.jsonl"));
+
+    let caught = caught(&end, None);
+
+    // The last page starts at 524,288, the record at 525,000 the first in
+    // it.
+    assert_eq!(caught, Some((525_000, 600_000, false, "000525".into())));
+}
+
+#[test]
+fn a_client_in_the_last_page_catches_up_from_where_it_read_to() {
+    let dir = tempfile::tempdir().unwrap();
+    let end = rollout(&dir.path().join("r.jsonl"));
+
+    let caught = caught(&end, read(&end, 590_000));
+    let current = caught_up(&end, read(&end, 600_000), Session::new(Codex::default()));
+
+    assert_eq!(caught, Some((590_000, 600_000, false, "000590".into())));
+    assert!(
+        current.unwrap().is_none(),
+        "a client that read all needs none"
+    );
+}
+
+#[test]
+fn a_client_behind_the_last_page_skips_to_it_and_one_of_another_file_resets() {
+    let dir = tempfile::tempdir().unwrap();
+    let end = rollout(&dir.path().join("r.jsonl"));
+    let other = Some(EventsRead {
+        identity: FileIdentity {
+            inode: end.identity.inode + 1,
+            ..end.identity.clone()
+        },
+        to: 100_000,
+    });
+
+    let behind = caught(&end, read(&end, 100_000));
+    let rewritten = caught(&end, other);
+
+    assert_eq!(behind, Some((525_000, 600_000, false, "000525".into())));
+    assert_eq!(rewritten, Some((525_000, 600_000, true, "000525".into())));
+}

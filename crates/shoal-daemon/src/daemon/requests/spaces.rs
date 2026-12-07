@@ -128,24 +128,36 @@ pub(super) async fn handle(
                 .spaces
                 .session_to_follow(&**manager, &space, session, start)
                 .await?;
-            // Another machine's follow is checked there as it goes, its
-            // token here standing for its caller only while it starts.
-            let scope = scope.filter(|token| manager.hub.vouched_caller(token).is_none());
-            let scope = scope.cloned();
-            // Following an agent is the user's interaction with it, as
-            // attaching is.
-            if !again {
-                manager
-                    .agents
-                    .record_user_interaction(&**manager, caller, &space)
-                    .await;
-            }
+            let scope = start_following(manager, (caller, scope), &space, again).await;
             let manager = manager.clone();
             return Ok(Answer::connection(
                 move |stream, request_id, guard| async move {
                     manager
                         .spaces
                         .follow_session(&*manager, stream, request_id, (following, scope), guard)
+                        .await
+                },
+            ));
+        }
+        SpaceMethod::FollowSessionEvents {
+            space,
+            session,
+            start,
+            again,
+        } => {
+            // Chosen first, so a space another machine has is followed there.
+            let following = manager
+                .spaces
+                .events_to_follow(&**manager, &space, session, start)
+                .await?;
+            let scope = start_following(manager, (caller, scope), &space, again).await;
+            let manager = manager.clone();
+            return Ok(Answer::connection(
+                move |stream, request_id, guard| async move {
+                    let following = (following, scope);
+                    let spaces = &manager.spaces;
+                    spaces
+                        .follow_session_events(&*manager, stream, request_id, following, guard)
                         .await
                 },
             ));
@@ -217,6 +229,27 @@ pub(super) async fn handle(
     }))
 }
 
+/// The scope token a follow of `space` checks as it goes, once it counted
+/// the follow as the user's interaction with the space's agent, as
+/// attaching is. A follow that follows `again` on its own is no
+/// interaction. Another machine's follow is checked there as it goes, its
+/// token here standing for its caller only while it starts.
+async fn start_following(
+    manager: &Arc<Manager>,
+    (caller, scope): (&Caller, Option<&ScopeToken>),
+    space: &SpaceSelector,
+    again: bool,
+) -> Option<ScopeToken> {
+    if !again {
+        let agents = &manager.agents;
+        agents
+            .record_user_interaction(&**manager, caller, space)
+            .await;
+    }
+    let scope = scope.filter(|token| manager.hub.vouched_caller(token).is_none());
+    scope.cloned()
+}
+
 impl Checked for SpaceMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
@@ -228,6 +261,7 @@ impl Checked for SpaceMethod {
             | Self::SpaceEnvironment { .. }
             | Self::SpaceSessions { .. }
             | Self::FollowSession { .. }
+            | Self::FollowSessionEvents { .. }
             | Self::ReadSessionPage { .. }
             | Self::ReadSessionBody { .. }
             | Self::ReadSessionFile { .. } => Some(TargetCheck::Space),
@@ -279,6 +313,7 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::EnterSpace { space }
             | SpaceMethod::SpaceSessions { space }
             | SpaceMethod::FollowSession { space, .. }
+            | SpaceMethod::FollowSessionEvents { space, .. }
             | SpaceMethod::ReadSessionPage { space, .. }
             | SpaceMethod::ReadSessionBody { space, .. }
             | SpaceMethod::ReadSessionFile { space, .. } => Some(space),

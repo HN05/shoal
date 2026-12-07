@@ -81,6 +81,13 @@ pub fn tail_start(path: &Path, tail: u64) -> std::io::Result<u64> {
     Ok(last_newline(&mut file, from)?.map_or(0, |newline| newline + 1))
 }
 
+/// Where the line that `path`'s byte `end` falls in starts: `end` itself
+/// when a newline ends what is before it.
+pub fn line_start(path: &Path, end: u64) -> std::io::Result<u64> {
+    let mut file = File::open(path)?;
+    Ok(last_newline(&mut file, end)?.map_or(0, |newline| newline + 1))
+}
+
 /// Where the first newline in `start..end` is.
 fn first_newline(file: &mut File, start: u64, end: u64) -> std::io::Result<Option<u64>> {
     let mut block = Vec::new();

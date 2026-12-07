@@ -120,6 +120,8 @@ pub struct Spaces {
     receiving: tokio::sync::Mutex<()>,
     /// The steps move workers asked for, which their claims wait for.
     move_steps: Arc<moves::WorkerSteps>,
+    /// The sessions followed as events, each read once for all followers.
+    pub session_feeds: spaces::following::feeds::Feeds,
     pub records: Arc<dyn daemon::Records>,
 }
 
@@ -171,6 +173,7 @@ impl Spaces {
             changed_files: Default::default(),
             receiving: Default::default(),
             move_steps: Default::default(),
+            session_feeds: Default::default(),
             records,
         }
     }

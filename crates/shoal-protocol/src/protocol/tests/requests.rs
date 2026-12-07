@@ -77,6 +77,7 @@ const REQUESTS: &[&str] = &[
     r#"{"space_sessions":{"space":"fix"}}"#,
     r#"{"follow_session":{"space":"fix","session":"abc","from":{"p/abc.jsonl":{"offset":12,"size":20}},"tail":65536,"again":true}}"#,
     r#"{"read_session_file":{"space":"fix","session":"abc","file":"p/abc.jsonl","offset":12,"length":4096}}"#,
+    r#"{"follow_session_events":{"space":"fix","session":"abc","from":{"p/abc.jsonl":{"identity":{"device":2049,"inode":81,"created":1796600000000000000},"to":12}},"again":true}}"#,
     r#"{"read_session_page":{"space":"fix","session":"abc","file":"p/abc.jsonl","identity":{"device":2049,"inode":81},"page":3}}"#,
     r#"{"read_session_body":{"space":"fix","session":"abc","file":"p/abc.jsonl","identity":{"device":2049,"inode":81},"range":{"start":12,"end":9000}}}"#,
     r#"{"attach_session":{"space":"fix","viewer":{"session":"shoal-7","again":{"host":"zmx","place":"shoal-7","owned":true},"size":{"rows":40,"columns":120},"term":"xterm-256color","apps":[{"host":"rex","label":"desk"}]}}}"#,

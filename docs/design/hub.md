@@ -585,12 +585,16 @@ Streams run on each link beside its calls, many at once, each on the yamux
 stream of the call it answers, as [Calls and streams](#calls-and-streams)
 says. A reader that stalls holds up neither the calls nor the other streams.
 
-Following a session sends the bytes of the files where the agent's tool keeps
-them, unread: from where the app asks, such as the offsets it holds or a file's
-end, then what the tool appends. A range read returns an earlier part, so an
-app loads a long session from its end. Apps parse each tool's format with
-[`agent-sessions`](agent-sessions.md), so a change to that format changes only
-that library and the apps.
+Following a session's events sends what the owning machine parses of the
+files where the agent's tool keeps them, from each file's last page or from
+where the app read to, then as the tool appends. The hub relays the events
+without decoding them. A page request returns an earlier page's events, so an
+app loads a long session from its end. A body an event names comes on a stream
+of its own, so a large one holds up neither the follow nor the calls.
+[Agent sessions](agent-sessions.md) says how the daemon parses sessions.
+
+Following a session's bytes sends them unread, from where the app asks, then
+what the tool appends, and a range read returns an earlier part.
 
 A diff of another machine's workspace streams what that machine's Git writes,
 under its own config for the repository. It runs as a plain read, which is no

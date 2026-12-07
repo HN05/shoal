@@ -386,6 +386,7 @@ response_bodies! {
     SpaceSessions(crate::transcripts::SpaceSessions),
     FollowedSession(crate::transcripts::FollowedSession),
     SessionBytes(crate::transcripts::SessionBytes),
+    SessionEvents(crate::transcripts::events::SessionEvents),
     SessionPage(crate::transcripts::events::SessionPage),
     Spaces(Vec<crate::model::Space>),
     FoundSpaces(crate::model::FoundSpaces),

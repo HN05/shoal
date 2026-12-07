@@ -430,6 +430,15 @@ pub struct Found {
     pub files: SessionFiles,
 }
 
+impl Found {
+    /// Each file of the session, where it is and by the name it is listed
+    /// under.
+    pub fn paths(&self) -> impl Iterator<Item = (PathBuf, PathBuf)> + '_ {
+        let files = self.files.files.iter();
+        files.map(|file| (self.directory.join(file), file.clone()))
+    }
+}
+
 /// The files of session `id`, kept as `store` keeps them, in the first of
 /// `environments` whose session directory has any; `None` when none has.
 pub fn find(

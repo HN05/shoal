@@ -42,6 +42,7 @@ mod restore_records;
 mod spaces_done;
 mod spaces_export;
 mod spaces_following;
+mod spaces_following_events;
 mod spaces_location;
 mod spaces_naming;
 mod spaces_offers;

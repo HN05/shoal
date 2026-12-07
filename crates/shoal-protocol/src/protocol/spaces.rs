@@ -105,6 +105,21 @@ pub enum SpaceMethod {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         again: bool,
     },
+    /// Follow the events of `session` of an agent of the space, else of its
+    /// agent's current one, until the client hangs up. It sends the
+    /// session, then the events of each of its files from where `start`
+    /// says, then those of the records its tool appends, as
+    /// [`super::Body::SessionEvents`].
+    FollowSessionEvents {
+        space: SpaceSelector,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<shoal_ids::agent_session_ids::AgentSessionId>,
+        #[serde(flatten)]
+        start: crate::transcripts::events::EventsStart,
+        /// The client follows again on its own, as after a daemon restart.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        again: bool,
+    },
     /// The events of `page` of `file`, a file of `session` of an agent of
     /// the space, answered with [`super::Body::SessionPage`]. Refused once
     /// the file is no longer the one `identity` names.
@@ -177,6 +192,7 @@ impl SpaceMethod {
             | Self::EnterSpace { .. }
             | Self::SpaceSessions { .. }
             | Self::FollowSession { .. }
+            | Self::FollowSessionEvents { .. }
             | Self::ReadSessionPage { .. }
             | Self::ReadSessionBody { .. }
             | Self::ReadSessionFile { .. }
@@ -204,6 +220,7 @@ impl SpaceMethod {
             | Self::EnterSpace { .. }
             | Self::SpaceSessions { .. }
             | Self::FollowSession { .. }
+            | Self::FollowSessionEvents { .. }
             | Self::ReadSessionPage { .. }
             | Self::ReadSessionBody { .. }
             | Self::ReadSessionFile { .. }
@@ -226,6 +243,7 @@ impl SpaceMethod {
         match self {
             Self::WatchSpaceEvents { .. }
             | Self::FollowSession { .. }
+            | Self::FollowSessionEvents { .. }
             | Self::ReadSessionBody { .. }
             | Self::AttachSession { .. } => Lifetime::Open,
             Self::ListSpaces
@@ -261,7 +279,9 @@ impl SpaceMethod {
             | Self::ReadSessionPage { .. } => Forwarding::Online,
             Self::SpaceStatus { .. } => Forwarding::Reported,
             // A body streams on a call of its own, beside the follow.
-            Self::FollowSession { .. } | Self::ReadSessionBody { .. } => Forwarding::Streamed,
+            Self::FollowSession { .. }
+            | Self::FollowSessionEvents { .. }
+            | Self::ReadSessionBody { .. } => Forwarding::Streamed,
             Self::AttachSession { .. } => Forwarding::Duplex,
             // Each machine judges its own spaces, which a caller's daemon
             // asks every joined machine for.
@@ -292,6 +312,7 @@ impl SpaceMethod {
             | Self::EnterSpace { space }
             | Self::SpaceSessions { space }
             | Self::FollowSession { space, .. }
+            | Self::FollowSessionEvents { space, .. }
             | Self::ReadSessionPage { space, .. }
             | Self::ReadSessionBody { space, .. }
             | Self::ReadSessionFile { space, .. }

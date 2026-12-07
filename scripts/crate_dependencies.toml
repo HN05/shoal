@@ -126,6 +126,7 @@ dependencies = [
     "shoal-spaces",
     "shoal-store",
 ]
+dev-dependencies = ["agent-sessions"]
 
 [shoal-daemon-base]
 dependencies = [

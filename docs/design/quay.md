@@ -92,8 +92,8 @@ decides, a thread or agent waiting for the user, failure, a blocker, work
 under way, a queued agent, completion, a ready-for-review mark, a stopped
 agent. Otherwise it is idle.
 
-The timeline and work log will take the agent's session events from
-`agent-sessions`, which the core does not read yet.
+The timeline and work log will take the agent's session events from the
+daemon's event follow, which the core does not read yet.
 
 Each project lists its repository's open issues and PRs, each beside the
 space that works it, a queued start of it and what blocks it, to start work
@@ -199,9 +199,9 @@ types its records carry.
   against the local daemon, and drives a client's loop. The terminal client,
   the Linux app and the UniFFI layer of the Apple apps use it.
 - **The session parser** (`agent-sessions`) turns agent session bytes into
-  events. It is pure,
-  incremental and builds for wasm32. It depends on no Quay crate, so Shoal
-  can use it too.
+  events, which the daemon runs and whose event types the protocol carries.
+  It is pure, incremental and builds for wasm32. It depends on no Quay
+  crate.
 - **The gateway** knows nothing of Quay. It handles sign-in through
   Forgejo's OpenID Connect with an account allowlist, sessions and static
   files.

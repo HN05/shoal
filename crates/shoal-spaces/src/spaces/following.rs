@@ -1,8 +1,11 @@
 //! Following a space's agent session: the bytes of its files where its tool
 //! keeps them, copied unread, from where the client asks and then as the
-//! tool appends them, and the earlier ranges of a file a client reads; and
-//! the events of a file's page, and the bodies they name.
+//! tool appends them, and the earlier ranges of a file a client reads; or
+//! the events the daemon parses of them, a file's earlier events by page,
+//! and the bodies the events name.
 pub mod bodies;
+mod events;
+pub mod feeds;
 mod pages;
 mod reading;
 #[cfg(test)]
@@ -49,6 +52,7 @@ pub struct Following {
 
 /// A session the space's agents reported, and where its tool keeps its
 /// files.
+#[derive(Clone)]
 struct SessionSource {
     session: FollowedSession,
     store: &'static dyn Store,
@@ -181,16 +185,7 @@ impl Spaces {
         let followed = self
             .keep_following(daemon, &mut client, &mut reader, following)
             .await;
-        let Err(error) = followed else {
-            return Ok(());
-        };
-        match error.downcast::<Stopped>() {
-            // The client follows again on the replacement.
-            Ok(Stopped::Restarting) => Ok(()),
-            Ok(Stopped::Revoked) => client.refuse_scope().await,
-            Ok(Stopped::Unreadable(error)) => client.fail(&error).await,
-            Err(error) => Err(error),
-        }
+        client.end(followed).await
     }
 
     /// Runs until the client hangs up, which `reader` tells.
@@ -289,6 +284,30 @@ impl Client<'_> {
             return Err(Stopped::Restarting.into());
         };
         protocol::write(&mut self.writer, &Response::new(self.id, body)).await
+    }
+
+    /// [`Self::send`] in the frames `body` takes, as a large batch of
+    /// events does.
+    pub async fn send_paged(&mut self, body: Body) -> Result<()> {
+        let Some(_operation) = self.daemon.spaces().gates.try_operation() else {
+            return Err(Stopped::Restarting.into());
+        };
+        frames::write_frames(&mut self.writer, Response::new(self.id, body)).await
+    }
+
+    /// Ends a follow that ended as `followed` says: a stop the client hears
+    /// of, or one it follows again after.
+    async fn end(&mut self, followed: Result<()>) -> Result<()> {
+        let Err(error) = followed else {
+            return Ok(());
+        };
+        match error.downcast::<Stopped>() {
+            // The client follows again on the replacement.
+            Ok(Stopped::Restarting) => Ok(()),
+            Ok(Stopped::Revoked) => self.refuse_scope().await,
+            Ok(Stopped::Unreadable(error)) => self.fail(&error).await,
+            Err(error) => Err(error),
+        }
     }
 
     /// A follow reads more only while its scope token acts for a caller.

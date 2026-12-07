@@ -3604,6 +3604,7 @@ dependencies = [
 name = "shoal-daemon"
 version = "0.26.2"
 dependencies = [
+ "agent-sessions",
  "anyhow",
  "futures-util",
  "rusqlite",
