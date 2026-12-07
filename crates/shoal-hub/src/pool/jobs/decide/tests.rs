@@ -34,6 +34,7 @@ fn report(polled_at: i64, polled: &[&str], handles: &[&str]) -> JobReport {
             name: "repo".into(),
         },
         polled_at: at(polled_at),
+        sent_at: at(polled_at),
         labels: labels(polled),
         listed: handles.iter().map(|handle| (*handle).to_owned()).collect(),
         jobs,
@@ -271,4 +272,15 @@ fn an_admitted_copy_replaces_a_row_no_machine_claims_and_is_never_dropped() {
     claimed.claimer = Some("laptop".to_owned().into());
     let runs = merge(&admitted, &[claimed], &HashSet::new());
     assert!(runs.dropped.is_empty(), "{runs:?}");
+}
+
+#[test]
+fn a_poll_time_moves_onto_the_hubs_clock() {
+    // A machine whose clock runs 100 seconds ahead polled 10 seconds before
+    // it sent its report, which the hub reads at 1_000.
+    assert_eq!(hub_poll_time(at(1_090), at(1_100), at(1_000)), at(990));
+    // One behind by 50 that polled 5 seconds before sending.
+    assert_eq!(hub_poll_time(at(945), at(950), at(1_000)), at(995));
+    // Never later than the hub's now.
+    assert_eq!(hub_poll_time(at(1_200), at(1_100), at(1_000)), at(1_000));
 }

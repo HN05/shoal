@@ -178,6 +178,9 @@ pub struct JobReport {
     /// When the poll read the forge's list, by the reporting machine's
     /// clock.
     pub polled_at: UnixTime,
+    /// When the machine sent the report, by its clock, which tells the hub
+    /// how far that clock runs from its own.
+    pub sent_at: UnixTime,
     /// The labels the poll asked for, so the list holds every waiting job
     /// whose labels are among them and no other.
     pub labels: Vec<String>,

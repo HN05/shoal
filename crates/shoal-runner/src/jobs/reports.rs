@@ -174,6 +174,7 @@ impl Runner {
         Ok(JobReport {
             repository,
             polled_at: poll.polled_at,
+            sent_at: UnixTime::now(),
             labels: poll.labels.to_vec(),
             listed: poll.listed.iter().cloned().collect(),
             jobs,

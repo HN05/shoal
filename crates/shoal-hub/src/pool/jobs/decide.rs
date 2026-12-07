@@ -226,6 +226,15 @@ pub(crate) fn lists(polled: &[String], labels: &[String]) -> bool {
     labels.iter().all(|label| polled.contains(label))
 }
 
+/// The time a report polled at `polled_at` and sent at `sent_at`, both by
+/// its machine's clock, read at `now` by the hub's: shifted by how far the
+/// machine's clock runs from the hub's, so reports of machines whose clocks
+/// differ compare, and never later than `now`.
+pub(crate) fn hub_poll_time(polled_at: UnixTime, sent_at: UnixTime, now: UnixTime) -> UnixTime {
+    let shifted = polled_at.seconds() + (now.seconds() - sent_at.seconds());
+    UnixTime::from_seconds(shifted.min(now.seconds()))
+}
+
 /// Whether the pool still remembers a job it removed at `removed_at`, at
 /// `now`.
 pub(crate) fn remembered(removed_at: UnixTime, now: UnixTime) -> bool {

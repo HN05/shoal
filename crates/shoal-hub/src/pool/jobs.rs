@@ -179,6 +179,11 @@ fn merge_report(
     report: &JobReport,
     now: UnixTime,
 ) -> Result<Vec<SpaceId>> {
+    // Poll times compare on the hub's clock, whatever each machine's says.
+    let report = &JobReport {
+        polled_at: decide::hub_poll_time(report.polled_at, report.sent_at, now),
+        ..report.clone()
+    };
     let origin = (report.repository.origin.as_deref())
         .context("a repository whose jobs the pool keeps has an origin")?;
     let entries = super::records::entries(tx)?;
