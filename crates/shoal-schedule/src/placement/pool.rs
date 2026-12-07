@@ -1,12 +1,12 @@
-//! Which tasks wait unplaced in the hub's pool, and when a machine may claim
-//! one; `docs/design/hub.md#the-pool` says why.
-use std::time::Duration;
-
+//! Which tasks wait unplaced in the hub's pool, how scarce the machines
+//! that could start one are, and which bidding machine the hub grants one;
+//! `docs/design/hub.md#the-pool` says why.
 use super::{
-    Placement, balanced,
-    snapshot::{Lifetime, Machine, Snapshot, Weight},
+    Balanced, Placer, balanced,
+    snapshot::{Capacity, Lifetime, Machine, Request, Snapshot, Weight},
 };
 use shoal_ids::member_ids::MemberId;
+use std::time::Duration;
 
 /// How long a claim waits for each machine ranked ahead of the claimer, so
 /// the best-ranked machine with room claims first.
@@ -30,11 +30,81 @@ pub fn waits_unplaced(snapshot: &Snapshot) -> bool {
     heavy && !weights.iter().any(starts_now)
 }
 
+/// How many of `machines` could start the task of `request` by what each
+/// last registered, whether or not it admits new work now, so a machine
+/// that is briefly paused, away or dark still counts.
+pub fn scarcity(request: &Request, machines: &[Machine]) -> u32 {
+    let fitting = (machines.iter()).filter(|machine| request.fits_registered(machine));
+    fitting.count().try_into().unwrap_or(u32::MAX)
+}
+
+/// A machine's bid for a pooled task, which its admission picked, with the
+/// capacity it measured as it bid.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bid {
+    pub machine: MemberId,
+    pub capacity: Capacity,
+}
+
+/// What the hub does with the bids for a pooled task.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Arbitration {
+    /// Grant the task to this bidder, so every other bid loses.
+    Grant(MemberId),
+    /// Wait for the window to close, since a machine `balanced` ranks
+    /// ahead of every bidder may still bid.
+    Wait,
+}
+
+/// Which of `bids`, in the order they came, the hub grants the task of
+/// `snapshot`, whose machines are the connected ones as they last
+/// reported, where `scarcity` joined machines fit it and the bids' window
+/// has `closed` or not. It grants at once the only machine that fits the
+/// task, or the one `balanced` ranks first over the bids' capacities;
+/// once the window closes, the bidder it ranks first.
+pub fn arbitrate(snapshot: &Snapshot, bids: &[Bid], scarcity: u32, closed: bool) -> Arbitration {
+    let Some(first) = bids.first() else {
+        return Arbitration::Wait;
+    };
+    if scarcity <= 1 {
+        return Arbitration::Grant(first.machine.clone());
+    }
+    let bidding = |machine: &MemberId| bids.iter().any(|bid| &bid.machine == machine);
+    let placement = Balanced.place(&with_bids(snapshot, bids));
+    let mut ranked = placement.ranked.iter().map(|placed| &placed.machine);
+    if let Some(best) = placement.chosen().filter(|best| bidding(&best.machine)) {
+        return Arbitration::Grant(best.machine.clone());
+    }
+    if !closed {
+        return Arbitration::Wait;
+    }
+    let best_bidder = ranked
+        .find(|machine| bidding(machine))
+        .unwrap_or(&first.machine);
+    Arbitration::Grant(best_bidder.clone())
+}
+
+/// `snapshot` with each bidder's capacity taken from its bid. A bidder
+/// holds a slot for the task, so it starts the task now, and nothing that
+/// waits there goes ahead of it.
+fn with_bids(snapshot: &Snapshot, bids: &[Bid]) -> Snapshot {
+    let mut snapshot = snapshot.clone();
+    for machine in &mut snapshot.machines {
+        if let Some(bid) = bids.iter().find(|bid| bid.machine == machine.id) {
+            let mut capacity = bid.capacity.clone();
+            capacity.heavy_free = capacity.heavy_free.max(1);
+            capacity.heavy_waiting = 0;
+            machine.capacity = Some(capacity);
+        }
+    }
+    snapshot
+}
+
 /// How long `machine` holds back its claim of a task `placement` ranks it
 /// for, from when it first could claim the task: a [`CLAIM_STEP`] for each
 /// machine ranked ahead of it. None where `placement` does not rank it, so
 /// it may not claim the task.
-pub fn claim_delay(placement: &Placement, machine: &MemberId) -> Option<Duration> {
+pub fn claim_delay(placement: &super::Placement, machine: &MemberId) -> Option<Duration> {
     let ahead = (placement.ranked.iter()).position(|placed| &placed.machine == machine)?;
     Some(steps(ahead))
 }

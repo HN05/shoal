@@ -74,6 +74,24 @@ impl Request {
         if capacity.away {
             return Err(SkippedBy::Away);
         }
+        self.registered_fitting(machine, capacity)
+    }
+
+    /// Whether `machine` fits the start by what it registered, its
+    /// repositories, modes and agents, whether or not it admits new work
+    /// now.
+    pub fn fits_registered(&self, machine: &Machine) -> bool {
+        (machine.capacity.as_ref())
+            .is_some_and(|capacity| self.registered_fitting(machine, capacity).is_ok())
+    }
+
+    /// How the start runs on `machine` of `capacity` by what it
+    /// registered, or why it cannot go there.
+    fn registered_fitting(
+        &self,
+        machine: &Machine,
+        capacity: &Capacity,
+    ) -> Result<Fitting<'_>, SkippedBy> {
         match &self.agent {
             Some(start) => self.agent_fitting(start, machine, capacity),
             None => {

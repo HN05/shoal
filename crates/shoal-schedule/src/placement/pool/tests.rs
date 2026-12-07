@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use super::{CLAIM_STEP, claim_delay, job_claim_delay, waits_unplaced};
+use super::{
+    Arbitration, Bid, CLAIM_STEP, arbitrate, claim_delay, job_claim_delay, scarcity, waits_unplaced,
+};
 use crate::placement::{
     Placed, Placement, Reason,
     snapshot::{
@@ -136,6 +138,101 @@ fn a_machine_at_risk_admits_only_disposable_work() {
         Lifetime::Disposable,
         risky()
     )));
+}
+
+fn away(mut machine: Machine) -> Machine {
+    machine.capacity.as_mut().unwrap().away = true;
+    machine
+}
+
+/// A machine that lacks the task's repository.
+fn elsewhere(id: &str) -> Machine {
+    let mut machine = machine(id, 1, 0);
+    machine.capacity.as_mut().unwrap().repositories.clear();
+    machine
+}
+
+/// `machine` with `gib` GiB of memory free for new work.
+fn with_memory(mut machine: Machine, gib: u64) -> Machine {
+    machine.capacity.as_mut().unwrap().memory_free = Some(gib << 30);
+    machine
+}
+
+fn bid(machine: &Machine) -> Bid {
+    Bid {
+        machine: machine.id.clone(),
+        capacity: machine.capacity.clone().unwrap(),
+    }
+}
+
+fn granted(machine: &str) -> Arbitration {
+    Arbitration::Grant(machine.into())
+}
+
+#[test]
+fn scarcity_counts_the_machines_that_registered_what_the_task_needs() {
+    let machines = vec![
+        machine("server", 0, 3),
+        elsewhere("mac"),
+        machine("desk", 1, 0),
+    ];
+    let request = snapshot(true, Lifetime::Lasting, Vec::new()).request;
+    assert_eq!(scarcity(&request, &machines), 2);
+}
+
+#[test]
+fn scarcity_counts_a_machine_that_admits_nothing_now() {
+    let machines = vec![paused(machine("server", 1, 0)), away(machine("desk", 1, 0))];
+    let request = snapshot(true, Lifetime::Lasting, Vec::new()).request;
+    assert_eq!(scarcity(&request, &machines), 2);
+}
+
+#[test]
+fn the_only_machine_that_fits_is_granted_at_once() {
+    let mac = machine("mac", 0, 2);
+    let snapshot = snapshot(true, Lifetime::Lasting, vec![mac.clone()]);
+    assert_eq!(arbitrate(&snapshot, &[bid(&mac)], 1, false), granted("mac"));
+}
+
+#[test]
+fn the_best_ranked_machine_is_granted_at_once() {
+    let server = with_memory(machine("server", 2, 0), 8);
+    let desk = with_memory(machine("desk", 1, 0), 2);
+    let snapshot = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk]);
+    assert_eq!(
+        arbitrate(&snapshot, &[bid(&server)], 2, false),
+        granted("server")
+    );
+}
+
+#[test]
+fn a_bid_waits_for_a_better_ranked_machine_until_the_window_closes() {
+    let server = with_memory(machine("server", 3, 0), 8);
+    let desk = with_memory(machine("desk", 1, 0), 2);
+    let mut laptop = with_memory(machine("laptop", 1, 0), 16);
+    laptop.always_on = false;
+    let machines = vec![server, desk.clone(), laptop.clone()];
+    let snapshot = snapshot(true, Lifetime::Lasting, machines);
+    let bids = [bid(&laptop), bid(&desk)];
+    assert_eq!(arbitrate(&snapshot, &bids, 3, false), Arbitration::Wait);
+    assert_eq!(arbitrate(&snapshot, &bids, 3, true), granted("desk"));
+}
+
+#[test]
+fn a_bidder_starts_the_task_whatever_waits_there() {
+    // Its own waiting work would rank it behind the desk, but the slot its
+    // claim holds starts the task now.
+    let server = with_memory(machine("server", 1, 4), 4);
+    let desk = with_memory(machine("desk", 1, 0), 2);
+    let snapshot = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk]);
+    let ranked = arbitrate(&snapshot, &[bid(&server)], 2, false);
+    assert_eq!(ranked, granted("server"));
+}
+
+#[test]
+fn no_bid_grants_nothing() {
+    let snapshot = snapshot(true, Lifetime::Lasting, vec![machine("server", 1, 0)]);
+    assert_eq!(arbitrate(&snapshot, &[], 1, true), Arbitration::Wait);
 }
 
 fn ranked(machines: &[&str]) -> Placement {
