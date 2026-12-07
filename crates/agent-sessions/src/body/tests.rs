@@ -139,3 +139,22 @@ fn an_output_claude_code_kept_apart_is_a_body_by_file() {
         "another session's file is no body of this one"
     );
 }
+
+#[test]
+fn a_large_list_of_found_tools_reads_back_as_the_json_a_small_one_shows() {
+    let tool = serde_json::json!({"name": "search", "description": "d".repeat(100)});
+    let tools = serde_json::Value::Array(vec![tool; 100]).to_string();
+    let line = format!(
+        r#"{{"type":"response_item","payload":{{"type":"tool_search_output","call_id":"c","tools":{tools}}}}}"#
+    );
+
+    let [body] = bodies(&mut Session::new(Codex::default()), "r.jsonl", &line)
+        .try_into()
+        .unwrap();
+
+    let Body::Preview { range, .. } = body else {
+        panic!("{body:?}");
+    };
+    let fetched = &line.as_bytes()[range.start as usize..range.end as usize];
+    assert_eq!(output_text(fetched), tools);
+}

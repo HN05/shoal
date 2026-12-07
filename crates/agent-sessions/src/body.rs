@@ -72,10 +72,16 @@ impl Body {
 }
 
 /// The text of a result's content as [`Body::Preview`]'s range holds it,
-/// the fetched bytes of an output's JSON: its text blocks a line apart.
+/// the fetched bytes of an output's JSON: its text blocks a line apart, or
+/// the JSON as written when it holds no text but other data, as Codex's
+/// list of the tools a search found does.
 pub fn output_text(bytes: &[u8]) -> String {
-    let text = String::from_utf8_lossy(bytes);
-    content(Json::parse(&text, 0).as_ref()).text
+    let json = String::from_utf8_lossy(bytes);
+    let content = content(Json::parse(&json, 0).as_ref());
+    match content.text.is_empty() && !content.unrecognised.is_empty() {
+        true => json.into_owned(),
+        false => content.text,
+    }
 }
 
 /// The first lines of `json`: a string's text, else its JSON; all of it
