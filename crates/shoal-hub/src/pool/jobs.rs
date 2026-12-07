@@ -51,9 +51,7 @@ impl Hub {
         // Held until the claims are kept, so no grant this machine records
         // meanwhile is missing from the report.
         let _turn = self.pool_turn.lock().await;
-        report.claimed = (self.store.read(super::claims::all).await?.into_iter())
-            .map(|claimed| claimed.space)
-            .collect();
+        report.claimed = self.claimed_spaces().await?;
         report.polled_after = decide::revision_heard_as(heard, &machine.id);
         let own: Vec<SpaceId> = (report.jobs.iter())
             .filter_map(|reported| reported.local.as_ref())
@@ -213,20 +211,7 @@ fn merge_report(
         .context("a repository whose jobs the pool keeps has an origin")?;
     let entries = super::records::entries(tx)?;
     let rows = forget_unreadable(tx, records::of_origin(tx, origin)?, &entries)?;
-    let kept: Vec<decide::Kept> = (rows.iter())
-        .filter_map(|row| {
-            let entry = entries.iter().find(|entry| entry.task.space == row.space)?;
-            Some(decide::Kept {
-                space: row.space.clone(),
-                handle: row.key.handle.clone(),
-                labels: entry.task.job()?.job.labels.clone(),
-                seen_in: row.job.seen_in,
-                claimer: entry.grant.as_ref().map(|grant| grant.machine.clone()),
-                recorded_in: row.job.recorded_in,
-                links: row.job.links.clone(),
-            })
-        })
-        .collect();
+    let kept = kept_jobs(&rows, &entries);
     let gone = records::gone(tx, origin, now)?;
     let merge = decide::merge((sender, report), &kept, &gone);
     for space in &merge.removed {
@@ -250,6 +235,25 @@ fn merge_report(
         dropped: merge.dropped,
         merged_in: revision,
     })
+}
+
+/// The jobs of `rows` as the merge reads them, each with what `entries`, the
+/// pool's tasks, hold of it; none whose task is not a CI job.
+fn kept_jobs(rows: &[records::JobRow], entries: &[PoolEntry]) -> Vec<decide::Kept> {
+    (rows.iter())
+        .filter_map(|row| {
+            let entry = entries.iter().find(|entry| entry.task.space == row.space)?;
+            Some(decide::Kept {
+                space: row.space.clone(),
+                handle: row.key.handle.clone(),
+                labels: entry.task.job()?.job.labels.clone(),
+                seen_in: row.job.seen_in,
+                claimer: entry.grant.as_ref().map(|grant| grant.machine.clone()),
+                recorded_in: row.job.recorded_in,
+                links: row.job.links.clone(),
+            })
+        })
+        .collect()
 }
 
 /// The jobs of `rows` whose pooled task `entries` holds, after taking out of

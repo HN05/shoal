@@ -9,7 +9,7 @@ use shoal_ids::{delivery_ids::DeliveryId, queue_entry_ids::QueueEntryId, space_i
 use shoal_protocol::{
     alerts::AlertKind,
     hub::{
-        pool::{PooledTask, PooledWork},
+        pool::{Claimable, PooledTask, PooledWork},
         routing::{Forwarded, Told, ToldAbout, ToldRecord},
     },
     launches::PooledSpace,
@@ -37,6 +37,15 @@ type Seen = HashMap<SpaceId, Instant>;
 struct JobTimes {
     waits: HashMap<SpaceId, Instant>,
     given_back: HashMap<SpaceId, Instant>,
+}
+
+impl JobTimes {
+    /// The jobs this machine gave back lately, which it leaves to the other
+    /// machines at `now`, forgetting those it may claim again.
+    fn held_back(&mut self, now: Instant) -> &HashMap<SpaceId, Instant> {
+        (self.given_back).retain(|_, given_back| !decide::reclaims(*given_back, now));
+        &self.given_back
+    }
 }
 
 impl Hub {
@@ -188,7 +197,7 @@ impl Hub {
         admitting: bool,
         jobs: &mut JobTimes,
     ) -> Result<()> {
-        let queued: Vec<SpaceId> = (self.store.read(claims::all).await?.into_iter())
+        let queued: Vec<SpaceId> = (self.store.read(|db| claims::all(db)).await?.into_iter())
             .filter(|claimed| claimed.step == Step::Queued)
             .map(|claimed| claimed.space)
             .collect();
@@ -409,40 +418,9 @@ impl Hub {
         jobs: &mut JobTimes,
         seen: &mut Seen,
     ) -> Result<()> {
-        let mut claimable = self.claimable(daemon).await?;
-        // A job this machine gave back waits for the others a while.
         let now = Instant::now();
-        (jobs.given_back).retain(|_, given_back| !decide::reclaims(*given_back, now));
-        claimable.retain(|task| !jobs.given_back.contains_key(&task.task.space));
-        // A start this machine claimed is recorded here, not claimed again.
-        let claimed: Vec<SpaceId> = (self.store.read(|db| claims::all(db)).await?.into_iter())
-            .map(|claimed| claimed.space)
-            .collect();
-        claimable.retain(|task| !claimed.contains(&task.task.space));
-        // A claim admits its start, so it keeps to the repository's limit.
-        // A job goes only where the runner takes it.
-        let mut fits = Vec::new();
-        for task in &claimable {
-            let origin = task.task.request.origin.as_deref();
-            let fit = match (task.task.job(), origin) {
-                (Some(job), Some(origin)) if claims.jobs => {
-                    daemon.pooled_jobs().takes_job(origin, job).await?
-                }
-                (Some(_), _) => false,
-                (None, _) if claims.starts => daemon.queue().repository_has_room(origin).await?,
-                (None, _) => false,
-            };
-            fits.push(fit);
-        }
-        let mut fit = fits.into_iter();
-        claimable.retain(|_| fit.next().unwrap_or(false));
-        let pooled: Vec<SpaceId> = (self.pool_entries(daemon).await?.into_iter())
-            .map(|entry| entry.task.space)
-            .collect();
-        seen.retain(|space, _| pooled.contains(space));
-        for claimable in &claimable {
-            seen.entry(claimable.task.space.clone()).or_insert(now);
-        }
+        let claimable = (self.claimable_now(daemon, claims, jobs, now)).await?;
+        self.note_sightings(daemon, &claimable, seen, now).await?;
         let Some(next) = decide::next_claim(&claimable, seen, now) else {
             return Ok(());
         };
@@ -453,6 +431,77 @@ impl Hub {
         };
         log!("hub: this machine claimed the pooled task of space {space}");
         self.record_granted(daemon, &task).await
+    }
+
+    /// The pooled tasks this machine may claim at `now` under `claims`:
+    /// those it fits, but for the jobs it gave back lately and the tasks it
+    /// claimed already, which are recorded here.
+    async fn claimable_now(
+        &self,
+        daemon: &dyn Daemon,
+        claims: decide::Claims,
+        jobs: &mut JobTimes,
+        now: Instant,
+    ) -> Result<Vec<Claimable>> {
+        let held_back = jobs.held_back(now);
+        let claimed = self.claimed_spaces().await?;
+        let mut fitting = Vec::new();
+        for task in self.claimable(daemon).await? {
+            let space = &task.task.space;
+            if held_back.contains_key(space) || claimed.contains(space) {
+                continue;
+            }
+            if self.fits(daemon, claims, &task).await? {
+                fitting.push(task);
+            }
+        }
+        Ok(fitting)
+    }
+
+    /// Whether this machine takes `task` under `claims`. A claim admits its
+    /// start, so a start keeps to the repository's limit; a job goes only
+    /// where the runner takes it.
+    async fn fits(
+        &self,
+        daemon: &dyn Daemon,
+        claims: decide::Claims,
+        task: &Claimable,
+    ) -> Result<bool> {
+        let origin = task.task.request.origin.as_deref();
+        match (task.task.job(), origin) {
+            (Some(job), Some(origin)) if claims.jobs => {
+                daemon.pooled_jobs().takes_job(origin, job).await
+            }
+            (Some(_), _) => Ok(false),
+            (None, _) if claims.starts => daemon.queue().repository_has_room(origin).await,
+            (None, _) => Ok(false),
+        }
+    }
+
+    /// Keep in `seen` when this machine first saw each of `claimable`, at
+    /// `now` for a new one, forgetting the tasks that left the pool.
+    async fn note_sightings(
+        &self,
+        daemon: &dyn Daemon,
+        claimable: &[Claimable],
+        seen: &mut Seen,
+        now: Instant,
+    ) -> Result<()> {
+        let pooled: Vec<SpaceId> = (self.pool_entries(daemon).await?.into_iter())
+            .map(|entry| entry.task.space)
+            .collect();
+        seen.retain(|space, _| pooled.contains(space));
+        for claimable in claimable {
+            seen.entry(claimable.task.space.clone()).or_insert(now);
+        }
+        Ok(())
+    }
+
+    /// The pooled spaces this machine claims, which it records here.
+    pub(super) async fn claimed_spaces(&self) -> Result<Vec<SpaceId>> {
+        Ok((self.store.read(|db| claims::all(db)).await?.into_iter())
+            .map(|claimed| claimed.space)
+            .collect())
     }
 
     async fn set_claim_step(&self, task: &PooledTask, step: Step) -> Result<()> {
