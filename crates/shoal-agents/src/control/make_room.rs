@@ -22,6 +22,7 @@ use crate::config::MachineLimit;
 use crate::daemon::Daemon;
 use crate::engagement::FLOOR;
 use crate::model::{HeldBy, QueueEntry};
+use crate::queue::state::Displaced;
 use crate::state::QueueState;
 use crate::time::UnixTime;
 use crate::turns::Turn;
@@ -67,10 +68,10 @@ impl Agents {
         chosen: &HashMap<ExecutionId, Chosen>,
         now: UnixTime,
     ) -> Result<HashMap<ExecutionId, Chosen>> {
-        let entries = self.queue_entries(daemon).await?;
+        let (claims, entries) = self.displacements_and_entries(daemon).await?;
         let live: HashSet<QueueEntryId> = entries.iter().map(|entry| entry.id.clone()).collect();
         let mut room = self
-            .displaced_sleepers(daemon, (candidates, chosen), &live)
+            .displaced_sleepers(daemon, (candidates, chosen), (&claims, &live))
             .await?;
         let waiting = self.waiting_for_slots(entries);
         if waiting.is_empty() {
@@ -95,8 +96,23 @@ impl Agents {
         self.agent_queue.agents_displaced()
     }
 
+    /// Take the displacements admission passes left for the sweep, and read
+    /// the queue's entries, under the admission gate: no pass may displace
+    /// an agent for an entry queued after the read, or grant a claim after
+    /// the take, in between.
+    async fn displacements_and_entries(
+        &self,
+        daemon: &dyn Daemon,
+    ) -> Result<(Displaced, Vec<QueueEntry>)> {
+        let _gate = self.claim_admission().await?;
+        let claims = self.agent_queue.take_displaced_agents();
+        let entries = self.queue_entries(daemon).await?;
+        Ok((claims, entries))
+    }
+
     /// The sleeps of the `candidates`, besides those already `chosen`, that
-    /// admission passes displaced since the last sweep, leaving out one the
+    /// admission passes displaced since the last sweep, as `claims` holds
+    /// them beside the entries `live` in the queue, leaving out one the
     /// user has engaged with since, or below which an agent has started
     /// running. The sweep takes every displacement, so an agent it leaves
     /// awake waits for a pass to displace it again.
@@ -104,9 +120,8 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         (candidates, chosen): (&[Candidate], &HashMap<ExecutionId, Chosen>),
-        live: &HashSet<QueueEntryId>,
+        (claims, live): (&Displaced, &HashSet<QueueEntryId>),
     ) -> Result<HashMap<ExecutionId, Chosen>> {
-        let claims = self.agent_queue.take_displaced_agents();
         let lives = |id: &QueueEntryId| live.contains(id) || self.agent_queue.oneshot_lives(id);
         let stands =
             |claimants: &Vec<QueueEntryId>| claim_stands(claimants, (&claims.admitted, &lives));
