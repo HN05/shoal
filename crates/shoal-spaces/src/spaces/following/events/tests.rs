@@ -150,11 +150,8 @@ fn a_total_reported_again_across_the_last_page_s_start_is_told_once() {
     let caught = caught_up(&end, (None, false), Session::new(Codex::default()));
 
     let caught = caught.unwrap().unwrap();
-    assert_eq!(
-        caught.from,
-        before + count.len() as u64 + 1,
-        "the copy starts the last page"
-    );
+    let copy = before + FILLER.len() as u64 + count.len() as u64 + 1;
+    assert_eq!(caught.from, copy, "the copy starts the last page");
     assert!(caught.events.is_empty(), "{:?}", caught.events);
 }
 
