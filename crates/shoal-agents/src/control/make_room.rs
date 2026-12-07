@@ -99,11 +99,16 @@ impl Agents {
     /// Take the displacements admission passes left for the sweep, and read
     /// the queue's entries, under the admission gate: no pass may displace
     /// an agent for an entry queued after the read, or grant a claim after
-    /// the take, in between.
+    /// the take, in between. A sweep with none to take claims no gate, which
+    /// writes the store; a pass that displaces an agent after the check
+    /// wakes the sweep again.
     async fn displacements_and_entries(
         &self,
         daemon: &dyn Daemon,
     ) -> Result<(Displaced, Vec<QueueEntry>)> {
+        if !self.agent_queue.any_displaced() {
+            return Ok((Displaced::default(), self.queue_entries(daemon).await?));
+        }
         let _gate = self.claim_admission().await?;
         let claims = self.agent_queue.take_displaced_agents();
         let entries = self.queue_entries(daemon).await?;

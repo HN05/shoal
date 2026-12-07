@@ -147,7 +147,9 @@ fn a_command_paused_past_the_limit_stops() {
 fn a_displacement_waits_for_the_idle_sweep_whatever_later_passes_find() {
     let queue = AgentQueue::default();
     let (job, review) = (QueueEntryId::from("job"), QueueEntryId::from("review"));
+    assert!(!queue.any_displaced(), "an idle sweep claims no gate");
     queue.displace_agents([(ExecutionId::from("idle"), vec![job.clone()])].into());
+    assert!(queue.any_displaced());
     // The next pass, which admitted the job, displaces nothing; the one
     // after displaces the agent again for a review.
     queue.displace_agents(Default::default());
@@ -164,4 +166,5 @@ fn a_displacement_waits_for_the_idle_sweep_whatever_later_passes_find() {
         Displaced::default(),
         "the sweep took it"
     );
+    assert!(!queue.any_displaced());
 }

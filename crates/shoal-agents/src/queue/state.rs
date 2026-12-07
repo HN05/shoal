@@ -362,6 +362,11 @@ impl AgentQueue {
         displaced.admitted.extend(granted);
     }
 
+    /// Whether a pass displaced an agent the idle sweep has yet to take.
+    pub fn any_displaced(&self) -> bool {
+        !self.displaced_agents.lock().unwrap().agents.is_empty()
+    }
+
     /// Take the displaced agents for the idle sweep to put to sleep.
     pub fn take_displaced_agents(&self) -> Displaced {
         std::mem::take(&mut *self.displaced_agents.lock().unwrap())
