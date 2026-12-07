@@ -204,3 +204,24 @@ fn an_operation_that_ended_early_leaves_the_hold_of_the_next() {
     super::fail_abandoned(&tx, &id, Stopping, first.generation()).unwrap();
     assert_eq!(state(&tx, &id), Stopping);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_failure_the_store_refused_is_written_again_until_stored() {
+    let attempts = std::sync::atomic::AtomicUsize::new(0);
+    let stored = super::retried(
+        || false,
+        || async {
+            let attempt = attempts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            anyhow::ensure!(attempt >= 2, "the disk is full");
+            Ok(())
+        },
+    );
+    assert!(stored.await);
+    assert_eq!(attempts.into_inner(), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_store_that_shut_down_leaves_the_failure_to_startup() {
+    let stored = super::retried(|| true, || async { anyhow::bail!("unreachable") });
+    assert!(!stored.await);
+}

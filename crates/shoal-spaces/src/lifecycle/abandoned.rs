@@ -9,6 +9,7 @@ use crate::model::EventCause;
 use shoal_store::Write;
 use shoal_store::lifecycle::{Abandon, Generation, Reservation, lifecycle};
 use shoal_store::transitions::Transition;
+use std::time::Duration;
 
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -33,7 +34,7 @@ pub struct Abandoned {
     store: Store,
     /// Taken where the reservation is made, since it may be dropped on the
     /// store's thread, which runs outside the runtime. None outside one, as
-    /// while the daemon stops, and startup then fails the workspace.
+    /// while the daemon stops.
     runtime: Option<tokio::runtime::Handle>,
 }
 
@@ -46,22 +47,82 @@ impl Abandoned {
 
 impl Abandon for Abandoned {
     fn abandoned(&self, reservation: &Reservation) {
+        let failing = Failing {
+            store: self.store.clone(),
+            id: reservation.id().clone(),
+            held: reservation.held(),
+            generation: reservation.generation(),
+        };
+        // Queued before the drop returns, so a hold queued after it finds
+        // the workspace failed, or never held when its hold rolled back.
+        let queued = self.store.try_queue_write(failing.write());
         let Some(runtime) = &self.runtime else {
+            if queued.is_none() {
+                log!("{} left {} for startup to fail", failing.id, failing.held);
+            }
             return;
         };
-        let (store, id) = (self.store.clone(), reservation.id().clone());
-        let (held, generation) = (reservation.held(), reservation.generation());
-        runtime.spawn(async move {
-            let failed = store.write({
-                let id = id.clone();
-                move |tx| fail_abandoned(tx, &id, held, generation)
-            });
-            if let Err(error) = failed.await {
-                log!("an operation that ended early left {id} {held}: {error:#}");
-            }
-        });
+        runtime.spawn(failing.until_stored(queued));
     }
 }
+
+/// The failure of a workspace whose operation ended early.
+struct Failing {
+    store: Store,
+    id: SpaceId,
+    held: WorkspaceState,
+    generation: Generation,
+}
+
+impl Failing {
+    fn write(&self) -> impl FnOnce(&Write<'_>) -> Result<()> + Send + 'static {
+        let (id, held, generation) = (self.id.clone(), self.held, self.generation);
+        move |tx| fail_abandoned(tx, &id, held, generation)
+    }
+
+    /// Wait for the failure `queued`, or write it where the queue had no
+    /// room, and write it again until the store stores it, as once a full
+    /// disk has room again. A store that shuts down leaves it to startup.
+    async fn until_stored(self, queued: Option<impl Future<Output = Result<()>>>) {
+        let failed = match queued {
+            Some(queued) => queued.await,
+            None => self.store.write(self.write()).await,
+        };
+        let Err(error) = failed else {
+            return;
+        };
+        let (id, held) = (&self.id, self.held);
+        log!("an operation that ended early left {id} {held}, trying again: {error:#}");
+        let stored = retried(
+            || self.store.is_shut_down(),
+            || self.store.write(self.write()),
+        );
+        if stored.await {
+            log!("{id} failed after its {held} ended early");
+        }
+    }
+}
+
+/// Run `attempt` after a delay that doubles from [`RETRY_FIRST`] up to
+/// [`RETRY_MAX`] until it succeeds, and say whether it did before
+/// `stopped`.
+async fn retried<F: Future<Output = Result<()>>>(
+    stopped: impl Fn() -> bool,
+    mut attempt: impl FnMut() -> F,
+) -> bool {
+    let mut delay = RETRY_FIRST;
+    while !stopped() {
+        tokio::time::sleep(delay).await;
+        if attempt().await.is_ok() {
+            return true;
+        }
+        delay = (delay * 2).min(RETRY_MAX);
+    }
+    false
+}
+
+const RETRY_FIRST: Duration = Duration::from_secs(1);
+const RETRY_MAX: Duration = Duration::from_secs(30);
 
 /// Fail the workspace `id` that an operation which ended early held in
 /// `held` at `generation`. One another path moved on since, or held again,

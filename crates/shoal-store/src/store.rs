@@ -137,6 +137,18 @@ impl Store {
         self.timed(Location::caller(), Announce::Nothing, write)
     }
 
+    /// [`Self::write`], queued before this returns, so it runs after every
+    /// operation queued before and before every one queued after, as a
+    /// `Drop` that cannot wait needs. None when the queue is full or shut
+    /// down; the result arrives once the write ran.
+    #[track_caller]
+    pub fn try_queue_write<T: Send + 'static>(
+        &self,
+        operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
+    ) -> Option<impl Future<Output = Result<T>> + Send + 'static> {
+        self.try_queue(Location::caller(), Announce::Changes, operation)
+    }
+
     /// [`Self::write_unannounced`], queued before this returns, so it runs
     /// after every operation queued before and before every one queued
     /// after, as a `Drop` that cannot wait needs. None when the queue is
@@ -146,10 +158,18 @@ impl Store {
         &self,
         operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
     ) -> Option<impl Future<Output = Result<T>> + Send + 'static> {
-        let caller = Location::caller();
+        self.try_queue(Location::caller(), Announce::Nothing, operation)
+    }
+
+    fn try_queue<T: Send + 'static>(
+        &self,
+        caller: &'static Location<'static>,
+        announce: Announce,
+        operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
+    ) -> Option<impl Future<Output = Result<T>> + Send + 'static> {
         let live = self.live.clone();
         let write = |db: &mut Connection| write_transaction(db, live, operation);
-        let receive = (self.worker).try_run(Announce::Nothing, write)?;
+        let receive = (self.worker).try_run(announce, write)?;
         Some(async move {
             let (result, timing) = receive.await.context("database worker failed")?;
             count(caller, timing);

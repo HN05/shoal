@@ -734,8 +734,10 @@ or a setup leaves a workspace that a removal took meanwhile to the removal.
 An operation whose work ends without its finish, as when it panics or its
 finish's transaction rolls back, fails the workspace it still holds. No
 workspace thus stays held with no operation running, which commands would
-wait out and other operations refuse until the daemon restarts. Only the hold
-the operation made fails: a later operation's hold of the same state stays.
+wait out and other operations refuse until the daemon restarts. The failure
+is queued as the operation ends, so an operation that holds the workspace
+after it keeps its hold. A store that refuses the failure, as a full disk
+does, gets it again until it stores it.
 A removal's workspace fails as when the daemon stopped it, so `shoal rm`
 finishes it.
 
