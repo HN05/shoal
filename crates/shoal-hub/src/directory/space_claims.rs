@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
@@ -83,6 +83,17 @@ pub(super) fn claimed_by(tx: &Connection, id: &SpaceId, member: &MemberId) -> Re
         params![id, member],
         |row| row.get(0),
     )?)
+}
+
+/// The machine that claims the space `id`, if any.
+pub(super) fn claimant(tx: &Connection, id: &SpaceId) -> Result<Option<MemberId>> {
+    Ok(tx
+        .query_row(
+            "SELECT member_id FROM hub_space_claims WHERE space_id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 /// Whether `member` claimed the space `id`, a claim this spends.

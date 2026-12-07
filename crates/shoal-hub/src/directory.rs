@@ -25,6 +25,7 @@ mod records;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use records::seed_listed;
 mod repositories;
+mod restore_claims;
 mod space_claims;
 mod stored;
 pub(crate) mod takeovers;
@@ -208,6 +209,21 @@ impl Hub {
             .await?;
         self.follow_up(follow_ups);
         Ok(claimed)
+    }
+
+    /// Record that the machine `member` claims the space `id`, whose removal
+    /// record it restores while the directory lists the space on a machine
+    /// that reported it moved away. Returns the number the space keeps.
+    /// Refused while another machine runs the space or claims it.
+    pub(super) async fn record_restore_claim(
+        &self,
+        member: &MemberId,
+        id: &SpaceId,
+    ) -> Result<Option<SpaceNumber>> {
+        let (member, id) = (member.clone(), id.clone());
+        (self.store)
+            .write(move |tx| restore_claims::claim(tx, &member, &id))
+            .await
     }
 
     /// Settle the move `ticket` of the space `id` to the machine `member`:

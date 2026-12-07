@@ -327,7 +327,10 @@ ends there. Its report can reach the hub after the destination listed the
 space, and even after the destination removed it, so the hub may list the
 space on the machine that ends it. A restore does not count a space that its
 machine last reported delivered as running there. It claims the ID instead,
-as an import does, so its machine's report takes the ID over.
+as an import does, so its machine's report takes the ID over. The hub grants
+that claim in the transaction that reads the listing and the other claims,
+and refuses it while another machine claims the space, so two machines never
+restore it at once.
 
 ### Issues across machines
 

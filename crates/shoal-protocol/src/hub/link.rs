@@ -533,6 +533,12 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         takeover: bool,
     },
+    /// A machine's claim of `space`, whose removal record it restores while
+    /// the hub lists the space on a machine that reported it moved away, so
+    /// that its report of the space takes the ID over. Refused while another
+    /// machine runs the space or claims it. Answered with [`Reply::Claimed`]
+    /// and the number the space keeps.
+    ClaimRestored { space: SpaceId },
     /// The source's settling of its move `ticket` of the space `space` to
     /// the machine `machine`, once it cannot learn from that machine
     /// whether the move arrived. Answered with [`Reply::Settled`]: whether
@@ -652,6 +658,7 @@ impl Call {
             | Self::Continue { space, .. }
             | Self::Owner { space }
             | Self::Claim { space, .. }
+            | Self::ClaimRestored { space }
             | Self::ClaimTask { space }
             | Self::Confirm { space, .. }
             | Self::Sent { space }

@@ -349,16 +349,38 @@ module machines {
   }
 
   // The source ends the space once the destination has it
-  // (`end_moved_space`), or forgets the record it moved.
+  // (`end_moved_space`), or forgets the record it moved. Its report of the
+  // end drops a listing its late report made.
   action sourceEnds(s: str): bool = all {
     val x = at(s)
     all {
       x.move == Delivered,
       x.moveClaimed or x.here == Record,
-      machineBecomes(s, { ...x, move: NoMove, moveClaimed: false, here: Gone,
-        runs: false, restores: false }),
+      becomes(mc.set(s, { ...x, move: NoMove, moveClaimed: false, here: Gone,
+          runs: false, restores: false }),
+        if (hub.listed == s) { ...hub, listed: NONE, keptBy: keptOnceListed(NONE) } else hub),
     }
   }
+
+  // The source reports the space its move delivered until it ends it, and
+  // that report can reach the hub after the destination listed the space
+  // and removed it. The hub then lists the space under the source again
+  // (`records::record`), which reported it moved away.
+  action sourceReportsLate(s: str): bool = all {
+    val x = at(s)
+    all {
+      x.move == Delivered,
+      x.here == Live,
+      serving(x),
+      hub.listed == NONE,
+      becomes(mc, { ...hub, listed: s }),
+    }
+  }
+
+  // Whether the directory lists the space under a machine that reported it
+  // moved away (`Presence::moved_away`).
+  def listedMovedAway: bool =
+    MACHINES.exists(f => f == hub.listed and at(f).move == Delivered)
 
   // The worker ends with its step done or not.
   action moveWorkerEnds(s: str): bool = all {
@@ -403,13 +425,20 @@ module machines {
   // machine has it, which would make the restore a takeover, or the hub
   // hands it over to another machine. The spec counts a claim the hub
   // took and a hand-over under way, as the design does, where the code
-  // reads only the directory's owner (#4696).
+  // reads only the directory's owner (#4696). A machine that reported the
+  // space moved away has it no longer: the restore claims the space in the
+  // hub's transaction that finds no other machine's claim
+  // (`restore_claims::claim`), and its report takes the listing over.
   def mayRestore(m: str): bool = and {
     at(m).here == Record,
     at(m).move == NoMove,
     at(m).importing == NoImport,
     serving(at(m)),
-    hub.listed == NONE or hub.listed == m,
+    or {
+      hub.listed == NONE,
+      hub.listed == m,
+      listedMovedAway and claimants.forall(d => d == m),
+    },
     not(handedElsewhere(m)),
   }
 
@@ -807,6 +836,7 @@ module machines {
     hearsNothing(m),
     settles(m),
     sourceEnds(m),
+    sourceReportsLate(m),
     moveWorkerEnds(m),
     sweeps(m),
   }
@@ -1450,4 +1480,24 @@ module machines {
       .expect(at("laptop").runs and invariants)
       .then(continues("laptop"))
       .fail()
+
+  // #4897: the laptop's report of the space it delivered reaches the hub
+  // after the desk listed and removed it, so the hub lists it under the
+  // laptop again. The desk's restore claims it and lists it there, and the
+  // laptop's end leaves that listing.
+  run aRestoreAfterALateReportOfTheMovedSpaceTest =
+    init
+      .then(moveStarts("laptop", 1, false))
+      .then(packs("laptop"))
+      .then(delivers("laptop"))
+      .then(destinationRecords("desk"))
+      .then(destinationClaims("desk", true))
+      .then(destinationOpens("desk"))
+      .then(hearsArrived("laptop"))
+      .then(removes("desk"))
+      .then(sourceReportsLate("laptop"))
+      .expect(hub.listed == "laptop" and mayRestore("desk") and invariants)
+      .then(restores("desk"))
+      .then(sourceEnds("laptop"))
+      .expect(hub.listed == "desk" and at("desk").here == Live and invariants)
 }

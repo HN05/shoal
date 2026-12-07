@@ -45,8 +45,8 @@ impl Hub {
     /// then on two machines shows as a conflict once both report it. A
     /// machine that last reported the space moved away runs it no longer,
     /// though the hub lists it there until that machine reports its end.
-    /// This machine then claims the space, so its report takes the ID over
-    /// as an import's does.
+    /// This machine then [claims the space](Self::claim_restored), so its
+    /// report takes the ID over as an import's does.
     pub async fn refuse_live_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         let owner = match self.owner_elsewhere(daemon, id).await {
             Ok(owner) => owner,
@@ -59,10 +59,7 @@ impl Hub {
             None => Ok(()),
             Some(SpaceOwner {
                 moved_away: true, ..
-            }) => {
-                self.claim_space(daemon, id).await;
-                Ok(())
-            }
+            }) => self.claim_restored(daemon, id).await,
             Some(SpaceOwner {
                 machine, number, ..
             }) => {
@@ -70,6 +67,35 @@ impl Hub {
                 bail!(
                     "space {number} runs on machine {name}; to have it here, run shoal move {number} --machine with this machine's name, or keep it there and copy it as a new space with shoal start --copy {number}"
                 )
+            }
+        }
+    }
+
+    /// Claim the space `id`, whose removal record this machine restores, at
+    /// the hub, which grants the claim only while no other machine runs the
+    /// space or claims it, and keep the number the hub keeps for it. A hub
+    /// that cannot be asked takes no claim, and the restore goes on.
+    async fn claim_restored(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
+        let claimed = match self.is_hub(daemon) {
+            true => {
+                let own = self.own_member().await?;
+                self.record_restore_claim(&own, id).await
+            }
+            false => match self
+                .through_hub(Call::ClaimRestored { space: id.clone() })
+                .await
+            {
+                Ok(Reply::Claimed(number)) => Ok(number),
+                Ok(reply) => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
+                Err(error) => Err(error),
+            },
+        };
+        match self.keep_claimed_number(id, claimed).await {
+            Ok(()) => Ok(()),
+            Err(ClaimFailure::Refused(error)) => Err(error.context("the hub took no claim of it")),
+            Err(ClaimFailure::Unreachable(error) | ClaimFailure::Unknown(error)) => {
+                log!("hub: could not claim space {id}, which this machine restores: {error:#}");
+                Ok(())
             }
         }
     }

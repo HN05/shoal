@@ -191,6 +191,10 @@ impl Hub {
                 let claim = (ticket.as_ref(), takeover);
                 Reply::Claimed(self.record_space_claim(&member.id, &space, claim).await?)
             }
+            Call::ClaimRestored { space } => {
+                ensure_machine(member)?;
+                Reply::Claimed(self.record_restore_claim(&member.id, &space).await?)
+            }
             Call::Pool { task } => {
                 ensure_machine(member)?;
                 Reply::Pooled(self.record_pooled(&member.id, *task).await?)
