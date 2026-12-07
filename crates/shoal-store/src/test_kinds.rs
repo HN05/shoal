@@ -1,6 +1,7 @@
 //! Record kinds and tables the store's own tests declare, which exercise
 //! every invariant a kind declares and both directions of the boundary.
 use serde::{Deserialize, Serialize};
+use shoal_protocol::state::QueueState;
 
 use crate::boundary::TableReference;
 use crate::kinds::{Index, Info, Key, Kind, KindInfo, Lifecycle, OnRemove, Reference, Writer};
@@ -9,8 +10,9 @@ use crate::schema::Schema;
 /// The schemas a store of the tests' kinds keeps beside core.
 pub(crate) static SCHEMAS: crate::Schemas = &[&TEST];
 
-/// The tests' schema: the tables `hosts`, which notes and pins refer to,
-/// and `marks`, `holds` and `tags`, which refer to notes.
+/// The tests' schema: the tables `hosts`, which notes, pins and host
+/// operations refer to, and `marks`, `holds` and `tags`, which refer to
+/// notes.
 pub(crate) static TEST: Schema = Schema {
     name: "test",
     package: "crates/shoal-store",
@@ -22,7 +24,7 @@ pub(crate) static TEST: Schema = Schema {
         CREATE TABLE marks(id TEXT PRIMARY KEY, note TEXT NOT NULL);
         CREATE TABLE holds(id TEXT PRIMARY KEY, note TEXT NOT NULL);
         CREATE TABLE tags(id TEXT PRIMARY KEY, note TEXT);",
-    kinds: &[NOTES, CHILDREN, GUARDS, PINS],
+    kinds: &[NOTES, CHILDREN, GUARDS, PINS, HostOperations::INFO],
     table_references: &[
         TableReference {
             table: "marks",
@@ -261,5 +263,21 @@ impl Kind for Pins {
 
     fn key(pin: &Pin) -> Key {
         Key::new(pin.id.as_str())
+    }
+}
+
+crate::operations_kind! {
+    /// Operations on hosts, of the kinds a queue entry's states name.
+    pub(crate) HostOperations(String, QueueState, serde_json::Value) kind host_operations;
+    subjects = table("hosts", "id");
+    schema = TEST;
+    writer = HostOperationWriter;
+}
+
+crate::operation_lifecycle! {
+    /// The states of a queued host operation.
+    pub(crate) QueuedHosts(QueueState) of HostOperations where kind = QueueState::Queued {
+        Queued => Starting;
+        Starting => Failed;
     }
 }

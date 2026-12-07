@@ -15,6 +15,7 @@ pub mod lifecycle;
 pub mod log;
 mod migrations;
 pub mod narrowings;
+pub mod operation_kinds;
 pub mod operations;
 pub mod origins;
 pub mod parent_records;

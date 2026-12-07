@@ -444,10 +444,18 @@ declaration. Kinds and states are values its
 [closed sets](#closed-sets) decode, with no SQL `CHECK`, so a new workflow
 or step adds variants in code and no migration.
 
+A subsystem whose tables moved into [records](#live-state) keeps its
+operations as records of an operations kind instead, which
+`operations_kind!` declares with the same fields. An operation goes with its
+subject, and the release of its claim clears the claim. The kind numbers its
+operations from a sequence of its own, which never gives an ID again, as
+`AUTOINCREMENT` did, so a step that outlives its operation never speaks for
+the next.
+
 Each kind declares its states and its moves with
-[`lifecycle!`](#transactions), keyed by kind, and its state changes only
-through that transition. A kind whose state is an outcome that never
-changes, such as a move ticket's at the hub, declares no moves. A pure decision of the kind takes its state, its
+[`lifecycle!`](#transactions), keyed by kind, or `operation_lifecycle!` in an
+operations kind, and its state changes only through that transition. A kind
+whose state is an outcome that never changes, such as a move ticket's at the hub, declares no moves. A pure decision of the kind takes its state, its
 record and an event, and returns its next state, the change of its record
 and the step that follows, as the [functional core](#functional-core)
 describes. The record is one enum by kind, pinned as any record is.

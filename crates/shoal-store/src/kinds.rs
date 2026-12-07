@@ -449,7 +449,8 @@ pub fn put_moved(
 /// test-support seeds.
 ///
 /// Its test pins the record's schema and `$samples` in the schema's
-/// `tests/fixtures/records`, as `<name>.kind`.
+/// `tests/fixtures/records`, as `<name>.kind`. A kind of a schema only
+/// tests declare leaves the samples out, since no store keeps its records.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __record_kind {
@@ -458,12 +459,12 @@ macro_rules! __record_kind {
         $vis:vis $name:ident($value:ty) kind $kind:ident { $($items:tt)* }
         schema = $schema:path;
         writer = pub $writer:ident;
-        samples = $samples:expr $(;)?
+        $(samples = $samples:expr $(;)?)?
     ) => {
         $crate::__record_kind! {
             @declare (pub) $(#[$meta])*
             $vis $name($value) kind $kind { $($items)* }
-            schema = $schema; writer = $writer; samples = $samples;
+            schema = $schema; writer = $writer; $(samples = $samples;)?
         }
     };
     (
@@ -471,12 +472,12 @@ macro_rules! __record_kind {
         $vis:vis $name:ident($value:ty) kind $kind:ident { $($items:tt)* }
         schema = $schema:path;
         writer = $writer:ident;
-        samples = $samples:expr $(;)?
+        $(samples = $samples:expr $(;)?)?
     ) => {
         $crate::__record_kind! {
             @declare (pub(crate)) $(#[$meta])*
             $vis $name($value) kind $kind { $($items)* }
-            schema = $schema; writer = $writer; samples = $samples;
+            schema = $schema; writer = $writer; $(samples = $samples;)?
         }
     };
     (
@@ -487,7 +488,7 @@ macro_rules! __record_kind {
         }
         schema = $schema:path;
         writer = $writer:ident;
-        samples = $samples:expr;
+        $(samples = $samples:expr;)?
     ) => {
         $(#[$meta])*
         $vis enum $name {}
@@ -528,13 +529,15 @@ macro_rules! __record_kind {
             $($items)*
         }
 
-        #[cfg(test)]
-        #[test]
-        #[expect(non_snake_case, reason = "named as the kind, which is a type: a test is a value")]
-        fn $name() -> $crate::__private::anyhow::Result<()> {
-            let samples: Vec<$value> = $samples;
-            $crate::test_support::records::pin_kind::<$name>(&samples)
-        }
+        $(
+            #[cfg(test)]
+            #[test]
+            #[expect(non_snake_case, reason = "named as the kind, which is a type: a test is a value")]
+            fn $name() -> $crate::__private::anyhow::Result<()> {
+                let samples: Vec<$value> = $samples;
+                $crate::test_support::records::pin_kind::<$name>(&samples)
+            }
+        )?
     };
 }
 
