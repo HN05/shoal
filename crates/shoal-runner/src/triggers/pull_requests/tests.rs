@@ -30,11 +30,10 @@ struct Pull {
     head: &'static str,
     /// Whether the next change of its labels fails.
     refuse_edit: bool,
-    /// Whether the next change of its labels succeeds but the read after it
-    /// fails.
-    refuse_read_after_edit: bool,
-    /// Whether the next read fails.
-    refuse_read: bool,
+    /// Whether reads fail from the next change of its labels on.
+    refuse_reads_after_edit: bool,
+    /// Whether reads fail, retries included.
+    refuse_reads: bool,
 }
 
 /// A repository on a stand-in Forgejo whose one open PR is #7, with the
@@ -52,8 +51,8 @@ impl Forge {
             labelled: true,
             head: "abc",
             refuse_edit: false,
-            refuse_read_after_edit: false,
-            refuse_read: false,
+            refuse_reads_after_edit: false,
+            refuse_reads: false,
         }));
         let held = pull.clone();
         let server = Server::start(move |request| reply(&held, request));
@@ -126,7 +125,7 @@ fn reply(pull: &Mutex<Pull>, request: &Received) -> (u16, Vec<String>, Vec<u8>) 
             false => json!([]),
         }
     } else if request.line == "GET /api/v1/repos/team/repo/pulls/7" {
-        if std::mem::take(&mut pull.refuse_read) {
+        if pull.refuse_reads {
             return (500, Vec::new(), b"{}".to_vec());
         }
         json!({"number": 7, "title": "Cache the listing", "state": "open",
@@ -138,7 +137,7 @@ fn reply(pull: &Mutex<Pull>, request: &Received) -> (u16, Vec<String>, Vec<u8>) 
             return (500, Vec::new(), b"{}".to_vec());
         }
         pull.labelled = false;
-        pull.refuse_read = std::mem::take(&mut pull.refuse_read_after_edit);
+        pull.refuse_reads = pull.refuse_reads_after_edit;
         labels_of(&pull)
     } else {
         return (404, Vec::new(), b"{}".to_vec());
@@ -188,17 +187,42 @@ async fn a_label_left_after_its_run_goes_without_another_run() {
 }
 
 #[tokio::test]
+async fn a_pr_that_cannot_be_read_keeps_the_request_its_run_took() {
+    let forge = Forge::new(CONSUMED).await;
+    let fixture = &forge.fixture;
+    let start = UnixTime::now();
+    forge.change(|pull| pull.refuse_edit = true);
+    pass(fixture, start).await;
+
+    // Still labelled, but unread, so the pass does not match it.
+    forge.change(|pull| pull.refuse_reads = true);
+    pass(fixture, start + MINUTE).await;
+    assert!(forge.labelled());
+    forge.change(|pull| pull.refuse_reads = false);
+    pass(fixture, start + 2 * MINUTE).await;
+
+    assert_eq!(
+        outcomes(&runs(fixture, "review").await),
+        [RunOutcome::Started]
+    );
+    assert!(!forge.labelled());
+}
+
+#[tokio::test]
 async fn a_label_that_went_despite_an_error_leaves_the_next_addition_its_run() {
     let forge = Forge::new(CONSUMED).await;
     let fixture = &forge.fixture;
     let start = UnixTime::now();
-    forge.change(|pull| pull.refuse_read_after_edit = true);
+    forge.change(|pull| pull.refuse_reads_after_edit = true);
 
     pass(fixture, start).await;
     assert!(!forge.labelled());
+    // Added again before any pass saw the label gone.
+    forge.change(|pull| {
+        (pull.refuse_reads, pull.refuse_reads_after_edit) = (false, false);
+        pull.labelled = true;
+    });
     pass(fixture, start + MINUTE).await;
-    forge.change(|pull| pull.labelled = true);
-    pass(fixture, start + 2 * MINUTE).await;
 
     let runs = runs(fixture, "review").await;
     assert_eq!(outcomes(&runs), [RunOutcome::Started, RunOutcome::Started]);

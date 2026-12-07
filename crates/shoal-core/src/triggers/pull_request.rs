@@ -67,12 +67,17 @@ impl PullRequest {
         )
     }
 
+    /// Whether a PR with `labels` carries the trigger's label, whatever its
+    /// case; any PR does when the trigger sets none.
+    pub fn carries_label(&self, labels: &[String]) -> bool {
+        (self.label.as_deref())
+            .is_none_or(|label| labels.iter().any(|l| l.eq_ignore_ascii_case(label)))
+    }
+
     /// Whether a PR with `labels`, a draft or not, meets the conditions a
     /// listing of open PRs shows.
     pub fn matches_listed(&self, labels: &[String], draft: bool) -> bool {
-        let labelled = (self.label.as_deref())
-            .is_none_or(|label| labels.iter().any(|l| l.eq_ignore_ascii_case(label)));
-        labelled && self.draft.is_none_or(|wanted| wanted == draft)
+        self.carries_label(labels) && self.draft.is_none_or(|wanted| wanted == draft)
     }
 
     /// The label of `pull` a firing removes: the trigger's, as the PR

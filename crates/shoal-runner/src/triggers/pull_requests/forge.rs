@@ -1,9 +1,13 @@
 //! The forge requests of the `pull_request` triggers: the open PRs one
 //! matches, and removing the label it consumes.
+use std::collections::HashSet;
+
 use anyhow::{Context as _, Result};
 use shoal_core::triggers::pull_request::Pull;
 use shoal_forge::items::{
-    action::ActionRequests as _, item::ItemRequests as _, list::ListRequests as _,
+    action::{ActionRequests as _, Sent},
+    item::ItemRequests as _,
+    list::ListRequests as _,
 };
 use shoal_forge_types::{
     ForgeRepo,
@@ -12,17 +16,26 @@ use shoal_forge_types::{
         item::Current,
         link::ItemKind,
         list::Search,
+        reference::ItemRef,
     },
 };
 
 use super::{Matched, Polled};
 use crate::{Runner, log};
 
+/// What a listing of a trigger's open PRs shows.
+pub(super) struct Listing {
+    /// The PRs that carry the trigger's label, whether or not they match.
+    pub labelled: HashSet<ItemRef>,
+    /// The PRs the trigger matches, oldest first.
+    pub matched: Vec<Matched>,
+}
+
 impl Runner {
-    /// The open PRs that `polled` matches, oldest first. A listing shows
-    /// labels and drafts, so only the PRs it matches are read for their head
-    /// and requested reviewers.
-    pub(super) async fn matched_pulls(&self, polled: &Polled<'_>) -> Result<Vec<Matched>> {
+    /// The open PRs of `polled`'s repository: those that carry its label,
+    /// and those it matches. A listing shows labels and drafts, so only the
+    /// PRs it matches are read for their head and requested reviewers.
+    pub(super) async fn listed_pulls(&self, polled: &Polled<'_>) -> Result<Listing> {
         let (forge, source) = (&polled.forge, polled.source);
         let account = self.forges.user_account();
         let search = match &source.label {
@@ -30,6 +43,10 @@ impl Runner {
             None => Search::every_open(),
         };
         let listed = forge.list(&account, ItemKind::Pr, &search).await?;
+        let labelled = (listed.iter())
+            .filter(|item| source.carries_label(&item.labels))
+            .map(|item| item.url.clone())
+            .collect();
         let mut matched = Vec::new();
         for item in listed {
             let draft = item.pr.as_ref().is_some_and(|pr| pr.draft);
@@ -48,7 +65,7 @@ impl Runner {
         }
         // Oldest first, so the pass fires in the same order each time.
         matched.sort_by_key(|matched| matched.pull.number);
-        Ok(matched)
+        Ok(Listing { labelled, matched })
     }
 
     /// Remove `label` from the PR `number` as the agent account.
@@ -64,8 +81,13 @@ impl Runner {
         };
         let account = self.forges.agent_account();
         let action = Action::Edit(Box::new(edit));
-        forge.apply(&account, ItemKind::Pr, number, &action).await?;
-        Ok(())
+        match forge.apply(&account, ItemKind::Pr, number, &action).await {
+            Ok(_) => Ok(()),
+            // The edit's one request succeeded, so the label went; only the
+            // read after it failed.
+            Err(error) if error.downcast_ref::<Sent>().is_some() => Ok(()),
+            Err(error) => Err(error),
+        }
     }
 }
 

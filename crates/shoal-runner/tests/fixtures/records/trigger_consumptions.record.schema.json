@@ -7,13 +7,13 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "since": {
+    "taken_at": {
       "$ref": "#/$defs/UnixTime"
     }
   },
   "required": [
-    "since"
+    "taken_at"
   ],
-  "title": "StoredConsuming",
+  "title": "StoredTaken",
   "type": "object"
 }

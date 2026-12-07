@@ -20,6 +20,9 @@ pub(super) struct Firing {
     pub at: UnixTime,
     /// The issue or PR a polling source fires for.
     pub item: Option<ItemRef>,
+    /// Whether a run that takes the request keeps `item` as one whose
+    /// label the trigger consumes, with the run.
+    pub consumes: bool,
 }
 
 /// A run, with what it waits to launch while queued.
@@ -65,7 +68,8 @@ impl Runner {
             Ok(waiting) => self.run_prepared(daemon, trigger, &firing, waiting).await?,
             Err(run) => run.into(),
         };
-        self.record_trigger_run(trigger, &ran).await?;
+        self.record_trigger_run(trigger, &ran, firing.consumes)
+            .await?;
         Ok(Fired::Ran { run: ran.run })
     }
 
@@ -303,16 +307,28 @@ impl Runner {
         error: anyhow::Error,
     ) -> Result<Fired> {
         let run = run(firing, RunOutcome::Failed, Some(format!("{error:#}")));
-        self.record_trigger_run(trigger, &run.clone().into())
+        self.record_trigger_run(trigger, &run.clone().into(), false)
             .await?;
         Ok(Fired::Ran { run })
     }
 
-    async fn record_trigger_run(&self, trigger: &Configured, ran: &Ran) -> Result<()> {
+    /// Record `ran`, and with `consumes` the PR whose request it took.
+    async fn record_trigger_run(
+        &self,
+        trigger: &Configured,
+        ran: &Ran,
+        consumes: bool,
+    ) -> Result<()> {
         let (scope, name) = (trigger.scope(), trigger.name.clone());
         let (run, waiting) = (ran.run.clone(), ran.waiting.clone());
         self.store
-            .write(move |tx| state::record(tx, &scope, &name, &run, waiting.as_ref()))
+            .write(move |tx| {
+                state::record(tx, &scope, &name, &run, waiting.as_ref())?;
+                match consumes {
+                    true => state::consumptions::keep_taken(tx, &scope, &name, &run),
+                    false => Ok(()),
+                }
+            })
             .await
     }
 }

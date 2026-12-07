@@ -167,12 +167,6 @@ pub fn record(
     Ok(())
 }
 
-/// The trigger's runs, newest first.
-pub fn runs(db: &Connection, scope: &str, name: &str) -> Result<Vec<TriggerRun>> {
-    let runs = records::runs(db, scope, name)?;
-    Ok(runs.into_iter().map(|(_, run)| run).collect())
-}
-
 pub fn last_run(db: &Connection, scope: &str, name: &str) -> Result<Option<TriggerRun>> {
     Ok(records::last_run(db, scope, name)?.map(|(_, run)| run))
 }
@@ -282,6 +276,7 @@ pub fn forget_repository(db: &Write<'_>, id: &RepositoryId) -> Result<()> {
     Ok(())
 }
 
+pub(super) mod consumptions;
 mod history;
 mod keys;
 pub(super) mod records;

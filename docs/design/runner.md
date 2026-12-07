@@ -94,15 +94,22 @@ PR. The source skips a PR whose key is live without recording a run, since
 every pass sees the PR again.
 
 A consumed label is one request each time it is added, so no key holds it.
-Consuming takes steps that a crash can split, and Shoal records each before
-its effect. Before it fires, it records that it consumes the PR's label. Then
-the firing records its run and queues its launch, and the label goes. A pass
-that finds the label still on the PR checks the trigger's runs: one for the
-PR since the record took the request, so the pass only removes the label;
-otherwise it fires again. A pass that sees the label gone forgets the
-record, so the next addition is a request of its own, even when the forge
-removed the label but its answer failed. A run that fails leaves the label,
-so the request stays visible on the PR and the next pass retries it.
+Consuming takes steps that a crash can split. The run that takes the request
+keeps the PR as taken, in the transaction that records the run. Then the
+label goes, and Shoal forgets the PR. A crash before the run is recorded
+leaves nothing kept, and the next pass fires again. A pass that finds a
+taken PR's label still there only removes it, so a crash or a failed removal
+never starts a second run.
+
+Only a listing of the label forgets a taken PR: once the listing no longer
+shows the label, its next addition is a request of its own. A PR that cannot
+be read, or stops matching for a while, stays taken. When the forge accepted
+the removal but the read after it failed, the label went, and Shoal forgets
+the PR at once. A label added again while Shoal cannot tell whether its
+removal went through, as after a request that timed out, counts as the old
+request and only goes. A run that fails leaves the label, so the request
+stays visible on the PR and the next pass retries it.
+`crates/shoal-runner/specs/consumptions.qnt` models these steps.
 
 Shoal removes the label as the agent account, which the forge shows as
 Shoal's change, not the user's.

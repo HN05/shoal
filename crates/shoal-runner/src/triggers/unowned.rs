@@ -193,6 +193,7 @@ impl Runner {
             input,
             at: now,
             item: Some(url.clone()),
+            consumes: false,
         };
         let (trigger, delay) = (watching.trigger, watching.source.delay);
         let (fired, held) = match self.matched(watching, candidate, tracked).await {

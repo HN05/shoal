@@ -103,6 +103,7 @@ impl Runner {
                 input,
                 at: now,
                 item: None,
+                consumes: false,
             };
             self.fire_trigger(daemon, trigger, firing).await?;
         }
@@ -157,6 +158,7 @@ impl Runner {
             input: Default::default(),
             at: now,
             item: None,
+            consumes: false,
         };
         let run = self
             .launch_trigger(daemon, trigger, &firing, queued.waiting)

@@ -1,10 +1,7 @@
 //! The `pull_request` triggers: each pass reads the open PRs each matches
 //! and fires for each, then removes the label of a trigger that consumes
 //! it.
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;
 use shoal_core::triggers::{
@@ -16,9 +13,8 @@ use shoal_protocol::triggers::{Fired, RunOrigin};
 
 use super::{Configured, firing::Firing, state};
 use crate::{Runner, daemon::Daemon, log, time::UnixTime};
-use consuming::Step;
+use forge::Listing;
 
-mod consuming;
 mod forge;
 
 /// A `pull_request` trigger with the forge repository whose PRs it matches.
@@ -65,7 +61,7 @@ impl Runner {
     ) -> Result<Vec<Fired>> {
         let polled = self.polled(&**daemon, trigger, source).await?;
         let mut fired = Vec::new();
-        for matched in self.matched_pulls(&polled).await? {
+        for matched in self.listed_pulls(&polled).await?.matched {
             let firing = self.fire_pull(daemon, &polled, matched, RunOrigin::Manual, now);
             fired.extend(firing.await?);
         }
@@ -84,49 +80,35 @@ impl Runner {
             return Ok(());
         }
         let polled = self.polled(&**daemon, trigger, source).await?;
-        let matched = self.matched_pulls(&polled).await?;
-        let steps = self.consuming_steps(&polled, &matched).await?;
+        let Listing { labelled, matched } = self.listed_pulls(&polled).await?;
+        let taken = self.taken_requests(&polled, labelled).await?;
         for matched in matched {
-            match steps.get(&matched.item).copied().unwrap_or(Step::Fire) {
-                Step::Fire => {
+            match taken.contains(&matched.item) {
+                // A run took this addition of the label, which is left.
+                true => self.consume(&polled, &matched).await,
+                false => {
                     (self.fire_pull(daemon, &polled, matched, RunOrigin::Source, now)).await?;
                 }
-                Step::Remove => self.consume(&polled, &matched).await,
             }
         }
         Ok(())
     }
 
-    /// What the pass does for each of the PRs `matched`, which carry the
-    /// label a trigger consumes: fire, or only remove a label a run took.
-    /// Those whose label went are forgotten first. None for a trigger
-    /// that keeps its label.
-    async fn consuming_steps(
+    /// The PRs of `labelled`, which carry the label a trigger consumes,
+    /// whose request a run took. Those whose label went are forgotten
+    /// first. None for a trigger that keeps its label.
+    async fn taken_requests(
         &self,
         polled: &Polled<'_>,
-        matched: &[Matched],
-    ) -> Result<HashMap<ItemRef, Step>> {
+        labelled: HashSet<ItemRef>,
+    ) -> Result<HashSet<ItemRef>> {
         if !polled.source.consume {
-            return Ok(HashMap::new());
+            return Ok(HashSet::new());
         }
         let (scope, name) = (polled.trigger.scope(), polled.trigger.name.clone());
-        let labelled: HashSet<_> = matched.iter().map(|matched| matched.item.clone()).collect();
-        let (consuming, runs) = self
-            .store
-            .write(move |tx| {
-                let consuming = consuming::settle(tx, &scope, &name, &labelled)?;
-                Ok((consuming, state::runs(tx, &scope, &name)?))
-            })
-            .await?;
-        Ok((matched.iter())
-            .map(|matched| {
-                let since = consuming.get(&matched.item).copied();
-                (
-                    matched.item.clone(),
-                    consuming::step(&matched.item, since, &runs),
-                )
-            })
-            .collect())
+        self.store
+            .write(move |tx| state::consumptions::settle(tx, &scope, &name, &labelled))
+            .await
     }
 
     /// `trigger`'s source with the forge repository whose PRs it matches.
@@ -146,9 +128,9 @@ impl Runner {
 
     /// Fire the trigger for the PR `matched` names. The source skips a PR
     /// whose key a run holds, unless the trigger consumes its label, whose
-    /// duplicate run then removes it. Such a trigger records the PR before
-    /// it fires, and removes the label once a run took the request. None
-    /// for a firing the source skipped.
+    /// duplicate run then removes it. Such a trigger keeps the PR with the
+    /// run that takes its request, then removes the label. None for a
+    /// firing the source skipped.
     async fn fire_pull(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -163,14 +145,12 @@ impl Runner {
         if held && self.input_key_is_live(trigger, &input, now).await? {
             return Ok(None);
         }
-        if source.consume {
-            self.begin_consuming(trigger, &matched.item, now).await?;
-        }
         let firing = Firing {
             origin,
             input,
             at: now,
             item: Some(matched.item.clone()),
+            consumes: source.consume,
         };
         let fired = self.fire_trigger(daemon, trigger, firing).await?;
         if source.consume && took_request(&fired) {
@@ -179,32 +159,17 @@ impl Runner {
         Ok(Some(fired))
     }
 
-    /// Record that `trigger` consumes the label of the PR `item` from `now`
-    /// on: a crash after its run is recorded then leaves the label for the
-    /// next pass to remove without firing again.
-    async fn begin_consuming(
-        &self,
-        trigger: &Configured,
-        item: &ItemRef,
-        now: UnixTime,
-    ) -> Result<()> {
-        let (scope, name, item) = (trigger.scope(), trigger.name.clone(), item.clone());
-        self.store
-            .write(move |tx| consuming::begin(tx, &scope, &name, &item, now))
-            .await
-    }
-
     /// Remove the label the trigger consumes from the PR `matched` names,
     /// then forget the PR, so the label's next addition is a request of its
-    /// own. A failure leaves the PR recorded: the next pass forgets it once
-    /// the label is gone, and otherwise removes the label again.
+    /// own. A failure leaves the PR kept: the next pass forgets it once it
+    /// sees the label gone, and otherwise removes the label again.
     async fn consume(&self, polled: &Polled<'_>, matched: &Matched) {
         let Some(label) = polled.source.consumed_label(&matched.pull) else {
             return;
         };
         let removed = self.remove_label(&polled.forge, matched.pull.number, label);
         let ended = match removed.await {
-            Ok(()) => self.end_consuming(polled.trigger, &matched.item).await,
+            Ok(()) => self.forget_taken(polled.trigger, &matched.item).await,
             Err(error) => Err(error),
         };
         if let Err(error) = ended {
@@ -214,17 +179,17 @@ impl Runner {
     }
 
     /// Forget the PR `item`, whose label `trigger` removed.
-    async fn end_consuming(&self, trigger: &Configured, item: &ItemRef) -> Result<()> {
+    async fn forget_taken(&self, trigger: &Configured, item: &ItemRef) -> Result<()> {
         let (scope, name, item) = (trigger.scope(), trigger.name.clone(), item.clone());
         self.store
-            .write(move |tx| consuming::end(tx, &scope, &name, &item))
+            .write(move |tx| state::consumptions::forget(tx, &scope, &name, &item))
             .await
     }
 }
 
 /// Whether `fired` is a run that took the PR's request.
 fn took_request(fired: &Fired) -> bool {
-    matches!(fired, Fired::Ran { run } if consuming::took_request(run.outcome))
+    matches!(fired, Fired::Ran { run } if state::consumptions::took_request(run.outcome))
 }
 
 #[cfg(test)]
