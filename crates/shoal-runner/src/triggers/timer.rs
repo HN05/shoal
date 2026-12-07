@@ -59,8 +59,8 @@ impl Runner {
                 Source::Timer(timer) => self.fire_due(daemon, trigger, timer, now).await,
                 // The webhook listener fires them as requests arrive.
                 Source::Webhook(_) => Ok(None),
-                // They fire below, once their issues are read.
-                Source::UnownedIssue(_) => Ok(None),
+                // They fire below, once their issues and PRs are read.
+                Source::UnownedIssue(_) | Source::PullRequest(_) => Ok(None),
             };
             match fired {
                 Ok(Some(time)) => next = Some(next.map_or(time, |next| next.min(time))),

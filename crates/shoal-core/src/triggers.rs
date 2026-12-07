@@ -15,6 +15,7 @@ pub mod filter;
 pub mod input;
 pub(crate) mod launch;
 pub(crate) mod path;
+pub mod pull_request;
 pub(crate) mod template;
 pub mod timer;
 pub mod unowned_issue;
@@ -23,6 +24,7 @@ pub mod webhook;
 use filter::Condition;
 use input::Input;
 use launch::LaunchKeys;
+use pull_request::PullRequest;
 use template::Template;
 use timer::{ClockTime, Day, Timer};
 use unowned_issue::UnownedIssue;
@@ -55,6 +57,7 @@ pub enum Source {
     Timer(Timer),
     Webhook(Webhook),
     UnownedIssue(UnownedIssue),
+    PullRequest(PullRequest),
 }
 
 impl Source {
@@ -63,15 +66,16 @@ impl Source {
             Self::Timer(_) => SourceKind::Timer,
             Self::Webhook(_) => SourceKind::Webhook,
             Self::UnownedIssue(_) => SourceKind::UnownedIssue,
+            Self::PullRequest(_) => SourceKind::PullRequest,
         }
     }
 
     /// What its firings overlap as when the trigger sets no `overlap`:
-    /// each issue's run is its own, so an `unowned_issue` trigger runs them
+    /// each issue's or PR's run is its own, so a polling source runs them
     /// in parallel, as a trigger that `continues` runs each subject's.
     fn overlap(&self, continues: bool) -> Overlap {
         match self {
-            Self::UnownedIssue(_) => Overlap::Parallel,
+            Self::UnownedIssue(_) | Self::PullRequest(_) => Overlap::Parallel,
             Self::Timer(_) | Self::Webhook(_) if continues => Overlap::Parallel,
             Self::Timer(_) | Self::Webhook(_) => Overlap::Skip,
         }
@@ -82,6 +86,7 @@ impl Source {
     fn key_window(&self) -> Span {
         match self {
             Self::UnownedIssue(_) => unowned_issue::KEY_WINDOW,
+            Self::PullRequest(pull_request) => pull_request.key_window(),
             Self::Timer(_) | Self::Webhook(_) => KEY_WINDOW,
         }
     }
@@ -92,15 +97,15 @@ impl Source {
     pub fn next(&self, counted_from: UnixTime, last_fired: Option<UnixTime>) -> Option<UnixTime> {
         match self {
             Self::Timer(timer) => Some(timer.next(counted_from, last_fired)),
-            Self::Webhook(_) | Self::UnownedIssue(_) => None,
+            Self::Webhook(_) | Self::UnownedIssue(_) | Self::PullRequest(_) => None,
         }
     }
 
     /// The input of the firing of the trigger `name` that `shoal trigger
     /// run` makes at `now`, after the firing at `previous`: a webhook's
     /// that of the sample `request`, else of an empty one, whose signature
-    /// it never checks. An `unowned_issue` trigger fires once for each
-    /// issue it matches instead, with that issue's input.
+    /// it never checks. A polling source fires once for each issue or PR
+    /// it matches instead, with that item's input.
     pub fn manual_input(
         &self,
         name: &str,
@@ -109,7 +114,7 @@ impl Source {
         request: Option<&WebhookRequest>,
     ) -> Result<Input> {
         match self {
-            Self::Timer(_) | Self::UnownedIssue(_) if request.is_some() => {
+            Self::Timer(_) | Self::UnownedIssue(_) | Self::PullRequest(_) if request.is_some() => {
                 let kind = self.kind();
                 anyhow::bail!("{name} is a {kind} trigger; a sample request is a webhook trigger's")
             }
@@ -122,6 +127,9 @@ impl Source {
             Self::UnownedIssue(_) => {
                 anyhow::bail!("{name} fires for each issue it matches, with that issue's input")
             }
+            Self::PullRequest(_) => {
+                anyhow::bail!("{name} fires for each PR it matches, with that PR's input")
+            }
         }
     }
 }
@@ -133,7 +141,7 @@ impl Trigger {
             Source::Webhook(webhook) => {
                 (webhook.signed.as_ref()).map(|signed| signed.secret.as_str())
             }
-            Source::Timer(_) | Source::UnownedIssue(_) => None,
+            Source::Timer(_) | Source::UnownedIssue(_) | Source::PullRequest(_) => None,
         }
     }
 }
@@ -164,15 +172,18 @@ pub(crate) fn validate(triggers: &Triggers) -> Result<()> {
     Ok(())
 }
 
-/// Refuse a global `unowned_issue` trigger that names no repository whose
-/// issues it matches, before any firing could.
+/// Refuse a global polling trigger that names no repository whose issues
+/// or PRs it matches, before any firing could.
 pub(crate) fn validate_global(triggers: &Triggers) -> Result<()> {
     for (name, trigger) in triggers {
-        let matches_none = matches!(trigger.source, Source::UnownedIssue(_))
-            && trigger.launch.static_repository().is_none();
+        let polls = matches!(
+            trigger.source,
+            Source::UnownedIssue(_) | Source::PullRequest(_)
+        );
+        let kind = trigger.source.kind();
         anyhow::ensure!(
-            !matches_none,
-            "trigger {name}: a global unowned_issue trigger needs repository, without lookups, whose issues it matches"
+            !polls || trigger.launch.static_repository().is_some(),
+            "trigger {name}: a global {kind} trigger needs repository, without lookups, whose items it matches"
         );
     }
     Ok(())
@@ -205,6 +216,12 @@ struct Written {
     blocking: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     delay: Option<Span>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    requested_reviewer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    draft: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    consume: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     repository: Option<Template>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -283,6 +300,12 @@ impl TryFrom<Written> for Trigger {
                 written.blocking,
                 written.delay,
             )?),
+            SourceKind::PullRequest => Source::PullRequest(PullRequest::new(
+                written.label,
+                written.requested_reviewer,
+                written.draft,
+                written.consume,
+            )?),
         };
         let mut launch = LaunchKeys {
             repository: written.repository,
@@ -300,8 +323,10 @@ impl TryFrom<Written> for Trigger {
             in_space: written.in_space,
             task: written.task,
         };
-        if let Source::UnownedIssue(_) = source {
-            unowned_issue::default_launch(&mut launch)?;
+        match source {
+            Source::UnownedIssue(_) => unowned_issue::default_launch(&mut launch)?,
+            Source::PullRequest(_) => pull_request::default_launch(&mut launch)?,
+            Source::Timer(_) | Source::Webhook(_) => {}
         }
         launch.validate()?;
         if written.continues {
@@ -337,12 +362,13 @@ fn takes_keys(source: SourceKind) -> &'static [&'static str] {
         SourceKind::Timer => &["every", "at", "days", "timezone", "catch_up"],
         SourceKind::Webhook => &["secret", "signature", "signature_header"],
         SourceKind::UnownedIssue => &["label", "blocking", "delay"],
+        SourceKind::PullRequest => &["label", "requested_reviewer", "draft", "consume"],
     }
 }
 
 impl Written {
     /// Each key some source takes, with whether the table sets it.
-    fn source_keys(&self) -> [(&'static str, bool); 11] {
+    fn source_keys(&self) -> [(&'static str, bool); 14] {
         [
             ("every", self.every.is_some()),
             ("at", self.at.is_some()),
@@ -355,6 +381,9 @@ impl Written {
             ("label", self.label.is_some()),
             ("blocking", self.blocking.is_some()),
             ("delay", self.delay.is_some()),
+            ("requested_reviewer", self.requested_reviewer.is_some()),
+            ("draft", self.draft.is_some()),
+            ("consume", self.consume.is_some()),
         ]
     }
 }
@@ -376,6 +405,9 @@ impl From<Trigger> for Written {
             label: source.label,
             blocking: source.blocking,
             delay: source.delay,
+            requested_reviewer: source.requested_reviewer,
+            draft: source.draft,
+            consume: source.consume,
             repository: launch.repository,
             agent: launch.agent,
             mode: launch.mode,
@@ -413,6 +445,9 @@ struct SourceKeys {
     label: Option<String>,
     blocking: Option<bool>,
     delay: Option<Span>,
+    requested_reviewer: Option<String>,
+    draft: Option<bool>,
+    consume: Option<bool>,
 }
 
 impl From<Source> for SourceKeys {
@@ -430,6 +465,9 @@ impl From<Source> for SourceKeys {
             label: None,
             blocking: None,
             delay: None,
+            requested_reviewer: None,
+            draft: None,
+            consume: None,
         };
         match source {
             Source::Timer(timer) => {
@@ -448,6 +486,14 @@ impl From<Source> for SourceKeys {
             }
             Source::UnownedIssue(unowned) => {
                 (keys.label, keys.blocking, keys.delay) = unowned.written();
+            }
+            Source::PullRequest(pull_request) => {
+                (
+                    keys.label,
+                    keys.requested_reviewer,
+                    keys.draft,
+                    keys.consume,
+                ) = pull_request.written();
             }
         }
         keys

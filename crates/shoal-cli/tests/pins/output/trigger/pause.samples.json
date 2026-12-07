@@ -70,12 +70,13 @@
   {
     "last_run": {
       "at": 1795900360,
+      "item": "https://forge.example/team/app/pulls/7",
       "origin": "source",
       "outcome": "continued",
       "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
     },
     "name": "review",
     "paused": false,
-    "source": "webhook"
+    "source": "pull_request"
   }
 ]

@@ -945,6 +945,13 @@ on = "unowned_issue"
 label = "main-broken"             # Or blocking = true, or both
 delay = "10m"
 priority = "urgent"
+
+[triggers.review-label]
+on = "pull_request"
+label = "review"                  # And or instead requested_reviewer = "login"
+draft = false                     # Ready PRs only; true for drafts only
+consume = true                    # Remove the label once a run starts
+mode = "review"
 ```
 
 A trigger starts an agent when its source fires, as `shoal start` would. See
@@ -955,7 +962,7 @@ A repository's trigger starts in that repository. A
 triggers come from its local config alone. A global trigger starts in the
 registered repository its `repository` names. Without `repository`, it starts
 in a chat without a repository. Only the global file sets `repository`, and a
-global `unowned_issue` trigger needs one without lookups.
+global `unowned_issue` or `pull_request` trigger needs one without lookups.
 
 A higher layer's trigger replaces a lower layer's of the same name. The
 global file's triggers never reach a repository's. Names follow port names.
@@ -973,6 +980,12 @@ global file's triggers never reach a repository's. Names follow port names.
   carries the label, and `blocking = true` one that a space's blocker names.
   It needs one of them, and with both an issue must meet both. See
   [unowned issues](../../../../../../docs/reference/triggers.md#unowned-issues).
+- `pull_request` fires for each open PR of its repository that meets its
+  conditions: `label`, a label it carries; `requested_reviewer`, a login it
+  requests a review from; `draft`, whether it is a draft. `consume = true`
+  removes `label` from the PR once a run takes the request, and needs
+  `label`. See
+  [pull requests](../../../../../../docs/reference/triggers.md#pull-requests).
 
 A timer's last firing outlives restarts. A time a daylight-saving change skips
 fires at the next minute that exists, and a time it repeats fires once. Shoal
@@ -993,9 +1006,9 @@ Without `secret`, any process that reaches the listener fires the trigger,
 this machine's agents included. Such a firing starts a space as you, whatever
 that agent's own `triggers` permission.
 
-An `unowned_issue` trigger's firing also starts a space as you. So whoever may
-label an issue, or block a space on it, can start an agent on it, agents
-included.
+An `unowned_issue` or `pull_request` trigger's firing also starts a space as
+you. So whoever may label an issue or PR, block a space on an issue, or
+request a review, can start an agent on it, agents included.
 
 Lengths of time, such as `every`, `catch_up` and `key_window`, are whole
 numbers each followed by `s`, `m`, `h`, `d` or `w`, largest first, as in
@@ -1043,6 +1056,15 @@ An unowned issue's input has:
 An `unowned_issue` trigger without `issue`, `pr` or `in` starts on the issue,
 so a mode's `label` still picks its mode.
 
+A PR's input has:
+
+- `pull_request`, with its `number`, `url`, `title`, `labels`, `draft`,
+  `head` and `base` branches, `head_sha`, `author` and
+  `requested_reviewers`;
+- `trigger`.
+
+A `pull_request` trigger without `issue`, `pr` or `in` starts on the PR.
+
 #### Runs
 
 `overlap` decides a firing that would start a new space while the trigger is
@@ -1054,8 +1076,9 @@ space and never meets `overlap`:
 - `skip` records the run as skipped.
 - `queue` records the run as queued and launches it once that agent stops. It
   skips every further firing while one run waits.
-- `parallel` launches at once. An `unowned_issue` trigger's runs, one for
-  each issue, default to it, as do a `continue` trigger's.
+- `parallel` launches at once. An `unowned_issue` or `pull_request`
+  trigger's runs, one for each issue or PR, default to it, as do a
+  `continue` trigger's.
 
 `continue = true` keeps one space for each subject, the PR or issue that `pr`
 or `issue` names, and sends a later firing's task to that space's agent. See
@@ -1071,8 +1094,10 @@ trigger started within `key_window` is recorded as a duplicate. The keys
 outlive restarts until their window ends. A webhook trigger without `key` takes
 the request's `X-Forgejo-Delivery`, `X-Gitea-Delivery` or `X-GitHub-Delivery`
 header. An `unowned_issue` trigger without one takes the issue's URL, and its
-`key_window` is 24h unless it sets one. Any other trigger without one never
-drops a firing as a duplicate.
+`key_window` is 24h unless it sets one. A `pull_request` trigger without one
+takes the PR's URL and head commit, with a `key_window` of 30 days, or with
+`consume = true` the URL alone, with the usual 10 minutes. Any other trigger
+without one never drops a firing as a duplicate.
 
 ## Terminal
 

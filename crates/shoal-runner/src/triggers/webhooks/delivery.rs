@@ -124,7 +124,7 @@ impl Runner {
                 let signed = webhook.signed.clone();
                 Some((trigger, signed))
             }
-            Source::Timer(_) | Source::UnownedIssue(_) => None,
+            Source::Timer(_) | Source::UnownedIssue(_) | Source::PullRequest(_) => None,
         }))
     }
 

@@ -16,6 +16,8 @@ states!(
         /// Open issues that match its conditions while no space works on
         /// them.
         UnownedIssue => "unowned_issue",
+        /// Open PRs that match its conditions.
+        PullRequest => "pull_request",
     }
 );
 

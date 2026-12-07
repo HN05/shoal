@@ -50,7 +50,8 @@
       "enum": [
         "timer",
         "webhook",
-        "unowned_issue"
+        "unowned_issue",
+        "pull_request"
       ],
       "type": "string"
     },
