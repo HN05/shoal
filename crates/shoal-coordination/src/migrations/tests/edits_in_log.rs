@@ -17,7 +17,7 @@ fn a_post_points_at_the_same_edits_once_they_move_into_the_log() -> Result<()> {
     let mut db = quiet_floor()?;
     migrate_to(&mut db, &SCHEMA, 8)?;
     db.execute_batch(
-        "INSERT INTO repositories(id,path,record) VALUES ('repo','/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
+        "INSERT INTO repositories(id,number,path,record) VALUES ('repo',1,'/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
          INSERT INTO threads(id,number) VALUES (1,1);
          INSERT INTO thread_posts(id,thread_id,sender,record) VALUES (2,1,'space','{}');",
     )?;
