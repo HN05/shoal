@@ -12,7 +12,7 @@ use shoal_core::process::{control_group, oom};
 use shoal_protocol::protocol::ScopeMemory;
 use tokio::sync::watch;
 
-use super::admission::Pausing;
+use super::admission::{PauseRequest, Pausing};
 
 /// How often a running command's scope is read.
 const INTERVAL: Duration = Duration::from_secs(1);
@@ -101,13 +101,13 @@ impl Watch {
             loop {
                 let asked = tokio::select! {
                     _ = interval.tick() => None,
-                    reason = paused(&mut pausing) => Some(reason),
+                    asked = paused(&mut pausing) => Some(asked),
                 };
                 let reclaim = {
                     let mut read = reading.lock().expect("scope reads do not panic");
                     read.find_scope(pid);
                     let reclaim = match (asked, &pausing) {
-                        (Some(reason), Some(pausing)) => read.pause(reason, pausing),
+                        (Some(asked), Some(pausing)) => read.pause(asked, pausing),
                         _ => None,
                     };
                     if read.update() {
@@ -196,9 +196,9 @@ fn freed_enough(held: u64, resident: u64) -> bool {
     resident <= held / 2
 }
 
-/// Resolves once `pausing` asks the command to pause, with the reason, or
+/// Resolves once `pausing` asks the command to pause, with the pause, or
 /// to resume, without one; never without `pausing`.
-async fn paused(pausing: &mut Option<Pausing>) -> Option<String> {
+async fn paused(pausing: &mut Option<Pausing>) -> Option<PauseRequest> {
     match pausing {
         Some(pausing) => pausing.changed().await,
         None => std::future::pending().await,
@@ -237,13 +237,13 @@ impl Read {
         (self.scope.is_some() || self.memory.oom_kills > 0).then_some(self.memory)
     }
 
-    /// Freeze the scope for higher-ranked work, as `reason` says, returning
-    /// the reclaim that pushes its memory to swap, or thaw it without a
-    /// reason. A command without a scope of its own, one that only stops,
-    /// or one whose scope does not freeze, stops instead.
-    fn pause(&mut self, reason: Option<String>, pausing: &Pausing) -> Option<Reclaim> {
+    /// Freeze the scope for the pause `asked` for, returning the reclaim
+    /// that pushes its memory to swap, or thaw it without one. A command
+    /// without a scope of its own, one that only stops, or one whose scope
+    /// does not freeze, stops instead.
+    fn pause(&mut self, asked: Option<PauseRequest>, pausing: &Pausing) -> Option<Reclaim> {
         self.pause += 1;
-        let Some(reason) = reason else {
+        let Some(PauseRequest { reason, pause }) = asked else {
             if let Some(scope) = self.scope.as_ref().filter(|_| self.paused) {
                 let _ = control_group::freeze(scope, false);
             }
@@ -262,7 +262,7 @@ impl Read {
             scope,
             bytes: self.held,
             pause: self.pause,
-            served: pausing.pause(),
+            served: pause,
             reason,
         })
     }

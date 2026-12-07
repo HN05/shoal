@@ -104,3 +104,15 @@ fn a_reclaim_updates_the_readings_before_it_reports_its_end() {
     };
     assert_eq!(*reclaimed.borrow(), expected);
 }
+
+#[test]
+fn a_pause_a_reconnect_outdated_asks_for_nothing() {
+    let asked = PauseRequest {
+        reason: "a job".into(),
+        pause: 4,
+    };
+    assert!(!outdated(Some(&asked), 4));
+    // A reconnect counted a pause after it, which its thaw follows.
+    assert!(outdated(Some(&asked), 5));
+    assert!(!outdated(None, 5), "a resume is never outdated");
+}

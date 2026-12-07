@@ -241,8 +241,8 @@ impl MemoryWatch {
 /// pause it.
 async fn stop_for_pauses(mut pausing: admission::Pausing) {
     loop {
-        if let Some(reason) = pausing.changed().await {
-            pausing.stop_instead(reason);
+        if let Some(asked) = pausing.changed().await {
+            pausing.stop_instead(asked.reason);
         }
     }
 }

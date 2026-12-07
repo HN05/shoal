@@ -68,8 +68,8 @@ struct Shared {
     pauses: Arc<AtomicU64>,
     /// Why protection stopped the command, once it did.
     stopped: watch::Sender<Option<String>>,
-    /// Why higher-ranked work paused the command, while it is paused.
-    paused: watch::Sender<Option<String>>,
+    /// The pause higher-ranked work asked for, while the command is paused.
+    paused: watch::Sender<Option<PauseRequest>>,
     /// Higher-ranked work paused the command at some point of its run.
     was_paused: AtomicBool,
     /// The command exited on its own, rather than the wrapper or the
@@ -261,11 +261,26 @@ pub(super) fn stop_reason(
     stopped.or_else(|| failed_after_pause.then(|| "a failure after a pause".into()))
 }
 
+/// A pause higher-ranked work asked for: why, and which pause it is. A
+/// thaw, a later pause or a reconnect outdates it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct PauseRequest {
+    pub(super) reason: String,
+    pub(super) pause: u64,
+}
+
+/// Whether a reconnect outdated the pause `asked` for, which the pause the
+/// run is in now, `pause`, tells: the new daemon admitted the command as
+/// running.
+fn outdated(asked: Option<&PauseRequest>, pause: u64) -> bool {
+    asked.is_some_and(|asked| asked.pause != pause)
+}
+
 /// What a run's scope reads to pause its command for higher-ranked work and
 /// resume it.
 #[derive(Clone)]
 pub(super) struct Pausing {
-    paused: watch::Receiver<Option<String>>,
+    paused: watch::Receiver<Option<PauseRequest>>,
     using: watch::Sender<u64>,
     swapped: watch::Sender<u64>,
     reclaims: watch::Sender<Reclaimed>,
@@ -287,12 +302,18 @@ impl Pausing {
         self.stops
     }
 
-    /// Resolves with the reason once the command is to pause, or with none
-    /// once it is to resume; never once the run's admission is gone.
-    pub(super) async fn changed(&mut self) -> Option<String> {
-        match self.paused.changed().await {
-            Ok(()) => self.paused.borrow_and_update().clone(),
-            Err(_) => std::future::pending().await,
+    /// Resolves with the pause once the command is to pause, or with none
+    /// once it is to resume; never once the run's admission is gone. It
+    /// passes over a pause a reconnect outdated, whose thaw follows.
+    pub(super) async fn changed(&mut self) -> Option<PauseRequest> {
+        loop {
+            if self.paused.changed().await.is_err() {
+                return std::future::pending().await;
+            }
+            let asked = self.paused.borrow_and_update().clone();
+            if !outdated(asked.as_ref(), self.pause()) {
+                return asked;
+            }
         }
     }
 
@@ -553,7 +574,7 @@ impl Holding {
         let Some(shared) = self.shared.upgrade() else {
             return;
         };
-        shared.pauses.fetch_add(1, Ordering::SeqCst);
+        let pause = shared.pauses.fetch_add(1, Ordering::SeqCst) + 1;
         match &reason {
             Some(reason) => {
                 shared.was_paused.store(true, Ordering::Relaxed);
@@ -564,7 +585,9 @@ impl Holding {
             }
             None => eprintln!("shoal: {} resumed", self.key),
         }
-        shared.paused.send_replace(reason);
+        shared
+            .paused
+            .send_replace(reason.map(|reason| PauseRequest { reason, pause }));
     }
 
     /// The admission of the running command again, from a daemon that lost
