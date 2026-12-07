@@ -351,6 +351,8 @@ fn unclaim(tx: &Write<'_>, machine: &MemberId, space: &SpaceId) -> Result<()> {
     if !super::records::ungrant(tx, space, machine)? {
         return Ok(());
     }
+    // Links a report changed while the job was granted reach its task now.
+    link_run_spaces(tx, space, decide::run_spaces(&row.job.links))?;
     let waiting = PooledJob {
         recorded: false,
         ..row.job

@@ -260,6 +260,41 @@ fn a_grant_a_lost_reply_left_waits_again_once_its_machine_holds_it_no_more() {
     );
 }
 
+/// The job `handle`, whose run is for the spaces `spaces`.
+fn linked_job(handle: &str, spaces: &[&str]) -> ReportedJob {
+    let mut linked = job(handle);
+    linked.job.space_ids = spaces.iter().map(|space| (*space).into()).collect();
+    linked
+}
+
+/// The spaces the run of the pooled job of `space` is for, as its task says.
+fn run_spaces(db: &Connection, space: &SpaceId) -> Vec<SpaceId> {
+    let entries = pool::entries(db).unwrap();
+    let entry = entries
+        .iter()
+        .find(|entry| &entry.task.space == space)
+        .unwrap();
+    entry.task.job().unwrap().space_ids.clone()
+}
+
+#[test]
+fn a_job_given_back_takes_the_run_links_reports_changed_while_it_was_granted() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let report_of = |at: i64, spaces: &[&str]| report(at, vec![linked_job("h1", spaces)]);
+    merge_report(&tx, &member("laptop"), &report_of(10, &["work"]), at(11)).unwrap();
+    let space = space_of(&tx, "h1");
+    pool::claim(&tx, &space, &member("desk"), at(12)).unwrap();
+
+    merge_report(&tx, &member("laptop"), &report_of(20, &[]), at(21)).unwrap();
+    assert_eq!(run_spaces(&tx, &space), [SpaceId::from("work")], "granted");
+    unclaim(&tx, &member("desk"), &space).unwrap();
+    assert!(
+        run_spaces(&tx, &space).is_empty(),
+        "the space unlinked the run"
+    );
+}
+
 #[test]
 fn a_report_forgets_a_pooled_job_whose_task_another_release_wrote() {
     let mut db = database();
