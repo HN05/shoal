@@ -556,6 +556,10 @@ pub trait Queue: Send + Sync {
         kept: KeptLaunch,
     ) -> BoxFuture<'a, Result<()>>;
 
+    /// Tell the coordinator of the space `id` that its agent's launch did not
+    /// start, for `error`.
+    fn tell_launch_failed<'a>(&'a self, id: &'a SpaceId, error: &'a str) -> BoxFuture<'a, ()>;
+
     /// Waits for the space's preparation when it awaits one, and links `pr`
     /// once `blockers` are done and the agent starts.
     fn queue_start_agent<'a>(

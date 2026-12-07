@@ -99,6 +99,7 @@ impl Spaces {
         // Kept before the record goes, so a crash between keeps the launch.
         self.keep_carried_launch(daemon, &removed).await?;
         self.adopt_removal(&removed).await?;
+        tell_failed_launch(daemon, &removed).await;
         let space = (self.find_space(id).await?).context("the space was removed meanwhile")?;
         Ok(RestoredSpace {
             space,
@@ -426,6 +427,18 @@ const HELD_ELSEWHERE: Copied = Copied {
 
 fn forked(agent: &crate::agent::Agent, holder: &SpaceName) -> String {
     format!("the {agent} session continues from a fork, since {holder} holds it too")
+}
+
+/// Tell the coordinator of the space `removed` kept that the launch of its
+/// agent the record kept did not start, when it stays failed here.
+async fn tell_failed_launch(daemon: &dyn Daemon, removed: &RemovedSpace) {
+    let failed = removed
+        .launch
+        .as_ref()
+        .and_then(|kept| kept.failed.as_deref());
+    if let Some(error) = failed {
+        (daemon.queue().tell_launch_failed(&removed.space_id, error)).await;
+    }
 }
 
 /// Adds a warning when the review cannot run here.

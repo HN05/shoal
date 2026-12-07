@@ -47,6 +47,10 @@ impl Queue for Empty {
         Box::pin(async { Err(anyhow::anyhow!("an empty queue keeps no launch")) })
     }
 
+    fn tell_launch_failed<'a>(&'a self, _: &'a SpaceId, _: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
     fn queue_start_agent<'a>(
         &'a self,
         place: (&'a Space, bool),

@@ -257,9 +257,10 @@ async fn a_coordinator_changes_the_permissions_of_a_failed_chat_below_it() {
 
 /// A space whose launch failed keeps it in its removal record, so a
 /// restore, here or on another machine, shows it failed with its error
-/// rather than a space without an agent, and queues nothing.
+/// rather than a space without an agent, queues nothing, and tells the
+/// space's coordinator again.
 #[tokio::test]
-async fn a_restored_space_keeps_its_failed_launch() {
+async fn a_restored_space_keeps_its_failed_launch_and_tells_its_coordinator() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     limit_globally(&manager, 1);
@@ -290,4 +291,9 @@ async fn a_restored_space_keeps_its_failed_launch() {
         (Some(&space), QueueState::Failed)
     );
     assert_eq!(failed.error.as_deref(), Some("the place did not open"));
+    let notifications = manager.notifications.list(false, 20).await.unwrap();
+    let told = (notifications.iter())
+        .filter(|notification| notification.kind == AlertKind::StartFailed)
+        .count();
+    assert_eq!(told, 2, "{notifications:?}");
 }
