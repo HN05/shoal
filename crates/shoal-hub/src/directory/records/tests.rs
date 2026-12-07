@@ -27,7 +27,7 @@ fn report(db: &mut Connection, member: &str, report: Report) -> Vec<Conflict> {
 /// Each listed space's ID with the machine that owns it.
 fn listed(db: &mut Connection) -> Vec<(String, String)> {
     let tx = crate::test_support::write(db).unwrap();
-    let (spaces, _) = read(&tx).unwrap();
+    let (spaces, _) = read(&tx.state());
     spaces
         .into_iter()
         .map(|listed| (listed.space.id.to_string(), listed.machine.to_string()))
@@ -65,7 +65,7 @@ fn a_second_machine_reporting_an_id_raises_one_conflict_and_is_left_out() {
     assert!(again.is_empty());
     assert_eq!(listed(&mut db), [("a".into(), "desk".into())]);
     let tx = crate::test_support::write(&mut db).unwrap();
-    let (_, kept) = read(&tx).unwrap();
+    let (_, kept) = read(&tx.state());
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].name.as_str(), "copy");
 }
@@ -78,7 +78,7 @@ fn the_earliest_copy_owns_an_id_its_owner_released() {
     report(&mut db, "desk", Report::Whole(Vec::new()));
     assert_eq!(listed(&mut db), [("a".into(), "laptop".into())]);
     let tx = crate::test_support::write(&mut db).unwrap();
-    assert!(read(&tx).unwrap().1.is_empty());
+    assert!(read(&tx.state()).1.is_empty());
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn a_claimed_space_changes_hands_without_a_conflict() {
     let conflicts = report(&mut db, "desk", Report::Whole(vec![space("a", "moving")]));
     assert!(conflicts.is_empty());
     let tx = crate::test_support::write(&mut db).unwrap();
-    assert!(read(&tx).unwrap().1.is_empty());
+    assert!(read(&tx.state()).1.is_empty());
 }
 
 /// Have desk report the space `a`, then laptop claim and report it.
@@ -143,7 +143,7 @@ fn a_moved_space_its_new_machine_ended_has_no_owner_before_the_old_one_ends_it()
     let tx = crate::test_support::write(&mut db).unwrap();
     let laptop = MemberId::from("laptop".to_owned());
     assert_eq!(
-        owner_seen_by(&tx.read(), &"a".to_owned().into(), &laptop).unwrap(),
+        owner_seen_by(&tx.state(), &"a".to_owned().into(), &laptop),
         None
     );
 }
@@ -173,13 +173,10 @@ fn a_machine_that_claims_a_space_sees_no_other_owner() {
     );
     let id = SpaceId::from("a".to_owned());
     let tx = crate::test_support::write(&mut db).unwrap();
-    assert_eq!(
-        owner_seen_by(&tx.read(), &id, &laptop).unwrap(),
-        Some(desk.clone())
-    );
+    assert_eq!(owner_seen_by(&tx.state(), &id, &laptop), Some(desk.clone()));
     claim(&tx, &laptop, &id).unwrap();
-    assert_eq!(owner_seen_by(&tx.read(), &id, &laptop).unwrap(), None);
-    assert_eq!(owner_seen_by(&tx.read(), &id, &desk).unwrap(), Some(desk));
+    assert_eq!(owner_seen_by(&tx.state(), &id, &laptop), None);
+    assert_eq!(owner_seen_by(&tx.state(), &id, &desk), Some(desk));
 }
 
 #[test]
@@ -200,7 +197,7 @@ fn a_claim_is_spent_when_its_space_ended_at_the_source_first() {
     report(&mut db, "laptop", Report::Whole(Vec::new()));
     report(&mut db, "desk", Report::Whole(vec![space("a", "back")]));
     let tx = crate::test_support::write(&mut db).unwrap();
-    assert_eq!(owner_seen_by(&tx.read(), &id, &laptop).unwrap(), Some(desk));
+    assert_eq!(owner_seen_by(&tx.state(), &id, &laptop), Some(desk));
 }
 
 #[test]
@@ -224,7 +221,7 @@ fn a_space_that_moves_back_before_its_copy_ends_conflicts_with_no_one() {
     report(&mut db, "desk", Report::Whole(vec![space("a", "back")]));
     assert_eq!(listed(&mut db), [("a".into(), "desk".into())]);
     let tx = crate::test_support::write(&mut db).unwrap();
-    let (_, conflicts) = read(&tx).unwrap();
+    let (_, conflicts) = read(&tx.state());
     assert!(conflicts.iter().all(|conflict| conflict.copy != desk));
 }
 
@@ -257,7 +254,7 @@ fn the_late_report_of_a_space_moved_away_lists_it_moved_away() {
     report(&mut db, "laptop", Report::Whole(Vec::new()));
     let moved_away = |db: &mut Connection| {
         let tx = crate::test_support::write(db).unwrap();
-        listed_moved_away(&tx, &id).unwrap()
+        listed_moved_away(&tx.state(), &id)
     };
     // Desk had not reported the space before it moved.
     report(
@@ -308,7 +305,7 @@ fn a_returning_machine_s_copy_of_a_space_taken_from_it_raises_no_conflict() {
 /// what it keeps.
 fn kept_removed(db: &mut Connection) -> Vec<(String, String, Keeps)> {
     let tx = crate::test_support::write(db).unwrap();
-    (kept(&tx).unwrap().into_iter())
+    (kept(&tx.state()).into_iter())
         .map(|kept| (kept.space.to_string(), kept.machine.to_string(), kept.keeps))
         .collect()
 }
@@ -368,4 +365,13 @@ fn conflicts_come_by_since_when_their_copies_were_reported_then_by_space() {
     };
     let order = oldest_first(vec![copy(5, "a"), copy(3, "c"), copy(3, "b")]);
     assert_eq!(order, [copy(3, "b"), copy(3, "c"), copy(5, "a")]);
+}
+
+pub(super) fn kept_removed_samples() -> Vec<StoredKept> {
+    let kept = |keeps| StoredKept {
+        space_id: SpaceId::from("gone".to_owned()),
+        member_id: MemberId::from("laptop".to_owned()),
+        keeps,
+    };
+    vec![kept(Keeps::Record), kept(Keeps::Files)]
 }

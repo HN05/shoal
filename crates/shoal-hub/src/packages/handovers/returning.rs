@@ -149,7 +149,7 @@ fn keep_if_unchosen(
 ) -> Result<(bool, FollowUps)> {
     let recorded = records::of_space(&tx.state(), member, space)?;
     let standing = recorded.as_ref().map(|recorded| &recorded.standing);
-    let listed_here = directory::owner(tx, space)?.as_ref() == Some(member);
+    let listed_here = directory::owner(&tx.state(), space).as_ref() == Some(member);
     let own = decide::unchosen(standing, listed_here);
     let follow_ups = match recorded {
         Some(_) => records::change(tx, (member, space), Event::Back)?.1,

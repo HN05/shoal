@@ -1,0 +1,26 @@
+[
+  {
+    "member_id": "laptop",
+    "number": 3,
+    "since": 1,
+    "space_id": "space-0",
+    "summary": {
+      "message": {
+        "name": "repo"
+      },
+      "release": "0.26.1"
+    }
+  },
+  {
+    "handed_over": true,
+    "member_id": "laptop",
+    "number": 3,
+    "since": 1,
+    "space_id": "space-1",
+    "summary": {
+      "message": {
+        "name": "repo"
+      }
+    }
+  }
+]

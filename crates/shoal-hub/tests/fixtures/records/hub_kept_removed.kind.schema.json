@@ -1,0 +1,36 @@
+{
+  "$defs": {
+    "Keeps": {
+      "enum": [
+        "record",
+        "files"
+      ],
+      "type": "string"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "keeps": {
+      "$ref": "#/$defs/Keeps"
+    },
+    "member_id": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "space_id",
+    "member_id",
+    "keeps"
+  ],
+  "title": "StoredKept",
+  "type": "object"
+}

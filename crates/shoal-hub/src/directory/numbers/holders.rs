@@ -8,9 +8,10 @@ use shoal_ids::{
     member_ids::MemberId,
     space_ids::{SpaceId, SpaceNumber},
 };
-use shoal_store::records::Json;
+use shoal_store::{Read, State};
 
-use super::super::stored::{CopyRecord, ListingRecord};
+use super::super::stored::{CopyKind, ListingKind};
+use super::{NumberKind, ReservedKind};
 
 /// A number a machine's space holds, listed or a copy.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,13 +47,24 @@ pub(super) struct Holders {
 }
 
 impl Holders {
-    pub fn read(tx: &Connection) -> Result<Self> {
+    pub fn read(read: &Read<'_>) -> Result<Self> {
+        let state = read.state();
+        let listed = (state.all::<ListingKind>()).map(|listing| Holding {
+            member: listing.member_id.clone(),
+            space: listing.space_id.clone(),
+            number: listing.number,
+        });
+        let copies = (state.all::<CopyKind>()).map(|copy| Holding {
+            member: copy.member_id.clone(),
+            space: copy.space_id.clone(),
+            number: copy.number,
+        });
         Ok(Self {
-            listed: holdings::<ListingRecord>(tx, "hub_spaces", |listing| listing.number)?,
-            copies: holdings::<CopyRecord>(tx, "hub_space_copies", |copy| copy.number)?,
-            kept: kept(tx)?,
-            reserved: reserved(tx)?,
-            pooled: pooled(tx)?,
+            listed: listed.collect(),
+            copies: copies.collect(),
+            kept: kept(state),
+            reserved: reserved(state),
+            pooled: pooled(read)?,
         })
     }
 
@@ -164,46 +176,21 @@ impl Holders {
     }
 }
 
-/// The number each row of `table`, whose record `R` holds it as `number`
-/// reads, gives its machine's space.
-fn holdings<R>(
-    tx: &Connection,
-    table: &str,
-    number: impl Fn(&R::Value) -> SpaceNumber,
-) -> Result<Vec<Holding>>
-where
-    R: shoal_store::records::StoredRecord,
-{
-    let mut statement = tx.prepare(&format!("SELECT member_id, space_id, record FROM {table}"))?;
-    let rows = statement.query_map([], |row| {
-        let record = row.get::<_, Json<R>>(2)?.into_inner();
-        Ok(Holding {
-            member: row.get(0)?,
-            space: row.get(1)?,
-            number: number(&record),
+fn kept(state: &State) -> Vec<Kept> {
+    (state.all::<NumberKind>())
+        .map(|kept| Kept {
+            number: kept.number,
+            member: kept.member_id.clone(),
+            space: kept.space_id.clone(),
+            reserved: kept.reserved,
         })
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+        .collect()
 }
 
-fn kept(tx: &Connection) -> Result<Vec<Kept>> {
-    let mut statement =
-        tx.prepare("SELECT number, member_id, space_id, reserved FROM hub_numbers")?;
-    let rows = statement.query_map([], |row| {
-        Ok(Kept {
-            number: row.get(0)?,
-            member: row.get(1)?,
-            space: row.get(2)?,
-            reserved: row.get(3)?,
-        })
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-fn reserved(tx: &Connection) -> Result<Vec<(MemberId, SpaceNumber)>> {
-    let mut statement = tx.prepare("SELECT member_id, number FROM hub_reserved_numbers")?;
-    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+fn reserved(state: &State) -> Vec<(MemberId, SpaceNumber)> {
+    (state.all::<ReservedKind>())
+        .map(|reserved| (reserved.member_id.clone(), reserved.number))
+        .collect()
 }
 
 fn pooled(tx: &Connection) -> Result<Vec<(SpaceId, SpaceNumber)>> {

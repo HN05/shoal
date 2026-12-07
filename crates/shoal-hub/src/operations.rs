@@ -60,7 +60,7 @@ shoal_store::operations_kind! {
     /// go with a space's listing.
     pub(crate) DirectoryOperations(SpaceId, DirectoryOperationKind, DirectoryOperation)
         kind hub_directory_operations;
-    subjects = table("hub_spaces", "space_id");
+    subjects = kind(crate::directory::stored::ListingKind);
     schema = crate::SCHEMA;
     writer = DirectoryOperationWriter;
     samples = tests::directory_operations();

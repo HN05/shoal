@@ -13,7 +13,7 @@ use shoal_ids::{
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_protocol::hub::pool::{Grant, PoolEntry, PooledTask, PooledWork};
-use shoal_store::{Write, records::Json};
+use shoal_store::{Read, Write, records::Json};
 
 use crate::{
     kept_messages::{self, KeptMessage},
@@ -60,10 +60,10 @@ pub(super) fn put(
         return Ok(Put::Repeated);
     }
     let granted = granted_to(tx, &task.space)?.is_some_and(|granted| &granted != sender);
-    if granted || crate::directory::recorded_elsewhere(tx, sender, &task.space)? {
+    if granted || crate::directory::recorded_elsewhere(&tx.state(), sender, &task.space) {
         return Ok(Put::Granted);
     }
-    ensure_issues_free(tx, task)?;
+    ensure_issues_free(&tx.read(), task)?;
     keep(tx, sender, task, now)?;
     Ok(Put::Kept)
 }
@@ -71,14 +71,14 @@ pub(super) fn put(
 /// The spaces above `task`'s space, through pooled starts and the spaces
 /// machines record alike.
 fn line_above(
-    tx: &Connection,
+    tx: &Read<'_>,
     task: &PooledTask,
     entries: &[PoolEntry],
 ) -> Result<HashSet<SpaceId>> {
     let mut parents: HashMap<SpaceId, Option<SpaceId>> = (entries.iter())
         .map(|entry| (entry.task.space.clone(), entry.task.parent.clone()))
         .collect();
-    for listed in crate::directory::listed_spaces(tx)? {
+    for listed in crate::directory::listed_spaces(tx.state()) {
         parents.insert(listed.space.id, listed.space.parent);
     }
     let mut line = HashSet::new();
@@ -96,7 +96,7 @@ fn line_above(
 /// above `task`'s space, as a machine refuses one its own spaces work. The
 /// pool's transaction decides a race between two such starts, as the link's
 /// transaction does on a machine.
-fn ensure_issues_free(tx: &Connection, task: &PooledTask) -> Result<()> {
+fn ensure_issues_free(tx: &Read<'_>, task: &PooledTask) -> Result<()> {
     // A CI job works no issue.
     let PooledWork::Start { launch, .. } = &task.work else {
         return Ok(());
@@ -182,8 +182,8 @@ pub(super) fn entries(tx: &Connection) -> Result<Vec<PoolEntry>> {
 
 /// The pooled tasks whose space no machine has reported yet, which the
 /// hub answers for and lists as its own.
-pub(super) fn unrecorded(tx: &Connection) -> Result<Vec<PoolEntry>> {
-    let listed = (crate::directory::listed_spaces(tx)?.into_iter())
+pub(super) fn unrecorded(tx: &Read<'_>) -> Result<Vec<PoolEntry>> {
+    let listed = (crate::directory::listed_spaces(tx.state()).into_iter())
         .map(|listed| listed.space.id)
         .collect();
     Ok(super::decide::unrecorded(entries(tx)?, &listed))

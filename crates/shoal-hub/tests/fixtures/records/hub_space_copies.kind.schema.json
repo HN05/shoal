@@ -1,0 +1,65 @@
+{
+  "$defs": {
+    "Kept": {
+      "additionalProperties": false,
+      "properties": {
+        "message": true,
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "handed_over": {
+      "type": "boolean"
+    },
+    "member_id": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "number": {
+      "$ref": "#/$defs/SpaceNumber"
+    },
+    "since": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "summary": {
+      "$ref": "#/$defs/Kept"
+    }
+  },
+  "required": [
+    "space_id",
+    "member_id",
+    "number",
+    "summary",
+    "since"
+  ],
+  "title": "StoredCopy",
+  "type": "object"
+}

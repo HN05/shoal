@@ -1,0 +1,16 @@
+[
+  {
+    "member_id": "laptop",
+    "number": 7
+  },
+  {
+    "member_id": "laptop",
+    "number": 8,
+    "space_id": "space-0"
+  },
+  {
+    "member_id": "laptop",
+    "number": 9,
+    "reserved": 5
+  }
+]

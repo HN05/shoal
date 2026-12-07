@@ -132,7 +132,7 @@ impl Hub {
         let kept = self
             .store
             .read(move |tx| {
-                let Some((owner, built_at)) = owners_package(tx, &space)? else {
+                let Some((owner, built_at)) = owners_package(tx.state(), &space)? else {
                     return Ok(None);
                 };
                 let handed = match &taker {

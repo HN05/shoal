@@ -2,7 +2,6 @@
 //! records yet: it answers them from the pool's row, as the machine of a
 //! space would, for a caller whose scope reaches the space.
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     approvals::OutsideReach,
@@ -19,7 +18,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     status::ReportedStatus,
 };
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 
 use super::records::{self, Found};
 use crate::{
@@ -175,7 +174,7 @@ pub(super) fn answer(
             pooled: true,
         })),
         Command::CheckRemoval => {
-            ensure_nothing_below(tx, space, Checked::Everywhere)?;
+            ensure_nothing_below(&tx.read(), space, Checked::Everywhere)?;
             Body::PooledSpace(Box::new(PoolAnswer {
                 space: listed(&entry.task),
                 previous_name: None,
@@ -213,7 +212,7 @@ pub(super) fn answer(
             } else {
                 Checked::Pool
             };
-            ensure_nothing_below(tx, space, checked)?;
+            ensure_nothing_below(&tx.read(), space, checked)?;
             match entry.task.job() {
                 Some(_) => take_job(tx, &entry)?,
                 None => drop(waiting(records::take(tx, space))?),
@@ -285,12 +284,12 @@ pub(super) enum Checked {
 /// that removal confirms none of them, so it would leave them without the
 /// space above, or take their work unasked.
 pub(super) fn ensure_nothing_below(
-    tx: &Connection,
+    tx: &Read<'_>,
     space: &SpaceId,
     checked: Checked,
 ) -> Result<()> {
     let listed = match checked {
-        Checked::Everywhere => crate::directory::listed_spaces(tx)?,
+        Checked::Everywhere => crate::directory::listed_spaces(tx.state()),
         Checked::Pool => Vec::new(),
     };
     let below_machines = (listed.iter())

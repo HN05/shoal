@@ -1,7 +1,7 @@
 //! The hub's side of packages: keeping each space's latest one, whole,
 //! before it replaces the one before.
 use rusqlite::Connection;
-use shoal_store::{Read, State, Write};
+use shoal_store::{State, Write};
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
@@ -94,10 +94,9 @@ impl Hub {
         answering: Answering,
     ) -> Result<(Outgoing, Incoming)> {
         self.ensure_package_room(daemon).await?;
-        let (member, space) = (sent.member.clone(), sent.space.clone());
-        let listed = (self.store).read(move |tx| lists_under(tx, &space, &member));
+        let listed = lists_under(&self.store.state(), &sent.space, &sent.member);
         ensure!(
-            listed.await?,
+            listed,
             "the hub lists space {} under another machine or none",
             sent.space
         );
@@ -193,7 +192,7 @@ impl Hub {
             continuation,
             handed_over,
         } = sent;
-        let kept = built_at_of(&self.store.state(), space, member)?;
+        let kept = built_at_of(&self.store.state(), &space, &member)?;
         if kept.is_some_and(|kept| kept > built_at) {
             bail!("the hub keeps a newer package of space {space} from this machine");
         }
@@ -265,7 +264,7 @@ impl Hub {
     /// keeps none of. A space another machine took over is that machine's.
     pub(crate) async fn packages_lacking_of(&self, member: &MemberId) -> Result<Vec<SpaceId>> {
         let member = member.clone();
-        self.store.read(move |tx| lacking_of(tx, &member)).await
+        lacking_of(&self.store.state(), &member)
     }
 
     /// Delete the files of the packages whose records went, as with their
@@ -293,8 +292,8 @@ impl Hub {
 }
 
 /// Whether the directory lists the space `id` under `member`.
-fn lists_under(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {
-    Ok(directory::owner(tx, id)?.as_ref() == Some(member))
+fn lists_under(state: &State, id: &SpaceId, member: &MemberId) -> bool {
+    directory::owner(state, id).as_ref() == Some(member)
 }
 
 /// Record `member`'s package of the space `id`, built at `built_at`, of
@@ -308,7 +307,7 @@ fn record(
     (continuation, handed_over): (&Continuation, bool),
 ) -> Result<()> {
     ensure!(
-        lists_under(tx, id, member)?,
+        lists_under(&tx.state(), id, member),
         "space {id} ended on this machine while its package came"
     );
     let start = (continuation.start.as_ref())
@@ -326,11 +325,11 @@ fn record(
 
 /// The spaces the directory lists under `member` whose package of that
 /// machine the hub does not keep.
-fn lacking_of(read: &Read<'_>, member: &MemberId) -> Result<Vec<SpaceId>> {
-    let kept: HashSet<SpaceId> = (kept::of_member(read.state(), member)?.into_iter())
+fn lacking_of(state: &State, member: &MemberId) -> Result<Vec<SpaceId>> {
+    let kept: HashSet<SpaceId> = (kept::of_member(state, member)?.into_iter())
         .map(|kept| kept.space)
         .collect();
-    let listed = directory::listed_under(read, member)?.into_iter();
+    let listed = directory::listed_under(state, member).into_iter();
     Ok(listed.filter(|id| !kept.contains(id)).collect())
 }
 

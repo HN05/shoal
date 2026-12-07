@@ -86,7 +86,7 @@ pub(super) fn settle(
     expire(tx);
     let recorded = outcome(&tx.state(), member, id, ticket)?;
     let holds = super::space_claims::claimed_by(&tx.state(), id, member)
-        || records::owner(tx, id)?.as_ref() == Some(member);
+        || records::owner(&tx.state(), id).as_ref() == Some(member);
     let (arrived, outcome) = settled(recorded, holds);
     if let Some(outcome) = outcome {
         start(tx, member, id, ticket, outcome)?;
@@ -136,8 +136,12 @@ fn start(
 fn expire(tx: &Write<'_>) {
     let before = UnixTime::now() - KEPT;
     let state = tx.state();
-    let tickets = operation_kinds::of_kind::<MachineOperations>(&state, MachineOperationKind::MoveTicket);
-    for ticket in tickets.into_iter().filter(|ticket| ticket.created_at < before) {
+    let tickets =
+        operation_kinds::of_kind::<MachineOperations>(&state, MachineOperationKind::MoveTicket);
+    for ticket in tickets
+        .into_iter()
+        .filter(|ticket| ticket.created_at < before)
+    {
         MachineOperations::finish(tx, ticket.id);
     }
 }

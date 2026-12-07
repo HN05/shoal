@@ -31,13 +31,13 @@ fn a_package_of_its_space_s_machine_is_kept_and_replaced_by_its_later_ones() {
     let tx = crate::test_support::write(&mut db).unwrap();
     keep(&tx, &space(), package("laptop", 1), false).unwrap();
     keep(&tx, &space(), package("laptop", 2), true).unwrap();
-    let kept = of_space(&tx, &space()).unwrap().unwrap();
+    let kept = of_space(&tx.state(), &space()).unwrap().unwrap();
     assert_eq!(
         (kept.state, kept.package.built_at),
         (KeptState::HandedOver, UnixTime::from_seconds(2))
     );
     assert!(keep(&tx, &space(), package("laptop", 1), false).is_err());
-    assert_eq!(all(&tx).unwrap().len(), 1);
+    assert_eq!(all(&tx.state()).unwrap().len(), 1);
 }
 
 #[test]
@@ -45,9 +45,11 @@ fn a_package_goes_with_its_space_s_listing() {
     let mut db = database();
     let tx = crate::test_support::write(&mut db).unwrap();
     keep(&tx, &space(), package("laptop", 1), false).unwrap();
-    tx.execute("DELETE FROM hub_spaces WHERE space_id='plan'", [])
-        .unwrap();
-    assert!(all(&tx).unwrap().is_empty());
+    let listing = shoal_store::Key::new(space().as_str());
+    tx.remove(&crate::directory::stored::ListingWriter::new(), &listing);
+    tx.commit().unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    assert!(all(&tx.state()).unwrap().is_empty());
 }
 
 #[test]
@@ -59,5 +61,5 @@ fn a_listing_under_another_machine_drops_the_package_and_another_keeps_it() {
     assert!(!listed(&tx, &space(), Some(&laptop)).unwrap());
     let desk = MemberId::from("desk".to_owned());
     assert!(listed(&tx, &space(), Some(&desk)).unwrap());
-    assert!(of_space(&tx, &space()).unwrap().is_none());
+    assert!(of_space(&tx.state(), &space()).unwrap().is_none());
 }

@@ -9,8 +9,11 @@ use crate::alerts::{
 };
 use crate::app_servers::NonceKind;
 use crate::cut_off_jobs::records::HeldJobKind;
+use crate::directory::numbers::{NumberKind, ReservedKind};
 use crate::directory::overlaps::records::{DeliveryKind, OverlapKind};
+use crate::directory::records::KeptRemovedKind;
 use crate::directory::space_claims::{RevisionKind, SpaceClaimKind};
+use crate::directory::stored::{CopyKind, ListingKind};
 use crate::escalation::EscalationKind;
 use crate::identity::HubKeyKind;
 use crate::known_tree::KnownTree;
@@ -30,7 +33,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 42,
+    version: 43,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -65,6 +68,11 @@ pub static SCHEMA: Schema = Schema {
         MemberOperations::INFO,
         DirectoryOperations::INFO,
         MachineOperations::INFO,
+        ListingKind::INFO,
+        CopyKind::INFO,
+        KeptRemovedKind::INFO,
+        NumberKind::INFO,
+        ReservedKind::INFO,
     ],
     table_references: &[],
 };
@@ -166,6 +174,11 @@ const MIGRATIONS: &[Migration] = &[
         42,
         include_str!("migrations/0042_operations_in_records.sql"),
         Some(Step::Before(records::move_operations)),
+    ),
+    (
+        43,
+        include_str!("migrations/0043_directory_in_records.sql"),
+        Some(Step::Before(records::move_directory)),
     ),
 ];
 

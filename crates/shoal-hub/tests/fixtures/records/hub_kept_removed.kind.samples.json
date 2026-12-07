@@ -1,0 +1,12 @@
+[
+  {
+    "keeps": "record",
+    "member_id": "laptop",
+    "space_id": "gone"
+  },
+  {
+    "keeps": "files",
+    "member_id": "laptop",
+    "space_id": "gone"
+  }
+]

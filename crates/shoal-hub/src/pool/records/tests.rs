@@ -164,7 +164,7 @@ fn a_refused_start_leaves_no_number_kept_for_its_claimer() {
     claim(&tx, &task().space, &member("server"), at(30)).unwrap();
     confirm(&tx, &task().space, &member("server"), false).unwrap();
     assert!(entries(&tx).unwrap().is_empty());
-    let kept = crate::directory::recorded_elsewhere(&tx, &member("desk"), &task().space).unwrap();
+    let kept = crate::directory::recorded_elsewhere(&tx.state(), &member("desk"), &task().space);
     assert!(!kept, "no number stays kept for a space nobody records");
 }
 

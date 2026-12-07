@@ -103,7 +103,7 @@ fn try_takeovers(
     now: UnixTime,
 ) -> Result<Vec<(DarkMachine, Takeover, String)>> {
     let directory = Directory {
-        spaces: crate::directory::listed_spaces(tx)?,
+        spaces: crate::directory::listed_spaces(&tx.state()),
         ..Directory::default()
     };
     let mut taking = Vec::new();

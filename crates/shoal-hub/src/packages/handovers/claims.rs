@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use anyhow::{Result, anyhow, bail, ensure};
 use rusqlite::Connection;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_store::{Read, State, Write};
+use shoal_store::{State, Write};
 
 use super::decide::{ClaimRefused, Event, decide_claim};
 use super::records::{self as handovers, HandoverState};
@@ -42,7 +42,7 @@ pub(crate) fn record_takeover(
     claimer: &MemberId,
     connected: Connected<'_>,
 ) -> Result<FollowUps> {
-    let Some((owner, _)) = takeovers::owners_package(&tx.read(), id)? else {
+    let Some((owner, _)) = takeovers::owners_package(&tx.state(), id)? else {
         bail!("the hub keeps no package of space {id} to take it over from");
     };
     ensure!(&owner != claimer, "space {id} is already this machine's");
@@ -51,7 +51,7 @@ pub(crate) fn record_takeover(
     let connected = connected.holds(tx, &owner)?;
     let step = match decide_claim(id, standing, claimer, connected) {
         Ok(step) => step,
-        Err(refused) => return Err(refusal(tx, id, refused)),
+        Err(refused) => return Err(refusal(&tx.state(), id, refused)),
     };
     handovers::apply(tx, (&owner, id), recorded.as_ref(), &step)
 }
@@ -69,7 +69,7 @@ pub(crate) fn record_arrivals(
     let mut follow_ups = FollowUps::default();
     for recorded in handovers::all(&tx.state())? {
         let space = &recorded.standing.handover.space;
-        if !reported.contains(space) || directory::owner(tx, space)?.as_ref() != Some(member) {
+        if !reported.contains(space) || directory::owner(&tx.state(), space).as_ref() != Some(member) {
             continue;
         }
         let arrived = Event::Arrived { on: member.clone() };
@@ -82,27 +82,24 @@ pub(crate) fn record_arrivals(
 /// Refuse `claimer`'s claim of the space `id`, which takes nothing over,
 /// while the hub hands the space over to another machine.
 pub(crate) fn ensure_not_handed_elsewhere(
-    read: &Read<'_>,
+    state: &State,
     id: &SpaceId,
     claimer: &MemberId,
 ) -> Result<()> {
-    let Some(owner) = directory::owner(read, id)? else {
+    let Some(owner) = directory::owner(state, id) else {
         return Ok(());
     };
-    let recorded = handovers::of_space(read.state(), &owner, id)?;
+    let recorded = handovers::of_space(state, &owner, id)?;
     let standing = recorded.as_ref().map(|recorded| &recorded.standing);
     match decide_claim(id, standing, claimer, false) {
-        Err(refused @ ClaimRefused::HandedTo(_)) => Err(refusal(read, id, refused)),
+        Err(refused @ ClaimRefused::HandedTo(_)) => Err(refusal(state, id, refused)),
         _ => Ok(()),
     }
 }
 
 /// Why the claim of the space `id` is refused, as the user reads it.
-fn refusal(tx: &Connection, id: &SpaceId, refused: ClaimRefused) -> anyhow::Error {
-    let space = match directory::shown(tx, id) {
-        Ok(space) => space.to_string(),
-        Err(_) => id.to_string(),
-    };
+fn refusal(state: &State, id: &SpaceId, refused: ClaimRefused) -> anyhow::Error {
+    let space = directory::shown(state, id).to_string();
     match refused {
         ClaimRefused::HandedTo(to) => {
             anyhow!("the hub hands space {space} over to machine {to}, which claims it")

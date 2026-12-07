@@ -1,6 +1,6 @@
 //! The hub's directory of every joined machine's spaces.
 use anyhow::Result;
-use rusqlite::Connection;
+use shoal_store::State;
 use shoal_daemon_base::notifications::About;
 use shoal_ids::{
     member_ids::MemberId,
@@ -17,17 +17,17 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use crate::follow_ups::FollowUps;
 use crate::packages::handovers::claims;
-use crate::{Hub, daemon::Daemon, log, time::UnixTime};
+use crate::{Hub, daemon::Daemon, time::UnixTime};
 
-mod numbers;
+pub(crate) mod numbers;
 pub(crate) mod overlaps;
-mod records;
+pub(crate) mod records;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use records::seed_listed;
 mod repositories;
 mod restore_claims;
 pub(crate) mod space_claims;
-mod stored;
+pub(crate) mod stored;
 pub(crate) mod takeovers;
 mod tickets;
 
@@ -71,12 +71,8 @@ pub(crate) fn keep_number_for_claim(
 
 /// Whether a machine other than `member` records the space `id`: the
 /// directory lists it there, or the hub keeps its number for that machine.
-pub(crate) fn recorded_elsewhere(
-    tx: &rusqlite::Connection,
-    member: &MemberId,
-    id: &SpaceId,
-) -> Result<bool> {
-    numbers::recorded_elsewhere(tx, member, id)
+pub(crate) fn recorded_elsewhere(state: &State, member: &MemberId, id: &SpaceId) -> bool {
+    numbers::recorded_elsewhere(state, member, id)
 }
 
 /// The hub's next revision, later than every one taken before it
@@ -141,7 +137,7 @@ impl Hub {
                 numbers::replace_held(tx, &member)?;
                 numbers::settle_reserved(tx, &member)?;
                 records::keep(tx, &member, &held.kept)?;
-                let (listed, _) = records::read(tx)?;
+                let (listed, _) = records::read(&tx.state());
                 let overlaps = overlaps::due_overlaps(tx, &listed, &reported, UnixTime::now())?;
                 let answered_in = space_claims::next_revision(tx)?;
                 let numbering = Numbering {
@@ -208,7 +204,7 @@ impl Hub {
                         claims::record_takeover(tx, &id, &member, connected)?
                     }
                     false => {
-                        claims::ensure_not_handed_elsewhere(&tx.read(), &id, &member)?;
+                        claims::ensure_not_handed_elsewhere(&tx.state(), &id, &member)?;
                         FollowUps::default()
                     }
                 };
@@ -257,9 +253,8 @@ impl Hub {
     /// [`Self::local_repositories`] lists.
     pub(super) async fn local_directory(&self, daemon: &dyn Daemon) -> Result<Directory> {
         let machines = self.local_machines(daemon).await?;
-        let ((spaces, conflicts), kept) = (self.store)
-            .read(|tx| Ok((records::read(tx)?, records::kept(tx)?)))
-            .await?;
+        let state = self.store.state();
+        let ((spaces, conflicts), kept) = (records::read(&state), records::kept(&state));
         Ok(Directory {
             machines,
             spaces,
@@ -297,12 +292,7 @@ impl Hub {
     /// lists it with, else its ID, which a directory it cannot read leaves
     /// it.
     pub(crate) async fn shown_space(&self, id: &SpaceId) -> SpaceSelector {
-        let owned = id.clone();
-        let shown = (self.store).read(move |tx| shown(tx, &owned));
-        shown.await.unwrap_or_else(|error| {
-            log!("hub: space {id} unread for a message, which names its ID: {error:#}");
-            SpaceSelector::id(id)
-        })
+        shown(&self.store.state(), id)
     }
 
     /// The machine that owns the space `id` in this hub's directory, as
@@ -314,21 +304,12 @@ impl Hub {
         id: &SpaceId,
         asker: &MemberId,
     ) -> Result<Option<SpaceOwner>> {
-        let (space, asker) = (id.clone(), asker.clone());
-        let owner = (self.store).read(move |tx| {
-            let Some(owner) = records::owner_seen_by(tx, &space, &asker)? else {
-                return Ok(None);
-            };
-            let Some(number) = numbers::of_listed(tx, &space)? else {
-                return Ok(None);
-            };
-            Ok(Some((
-                owner,
-                number,
-                records::listed_moved_away(tx, &space)?,
-            )))
+        let state = self.store.state();
+        let owner = (records::owner_seen_by(&state, id, asker)).and_then(|owner| {
+            let number = numbers::of_listed(&state, id)?;
+            Some((owner, number, records::listed_moved_away(&state, id)))
         });
-        let Some((owner, number, moved_away)) = owner.await? else {
+        let Some((owner, number, moved_away)) = owner else {
             return Ok(None);
         };
         let members = self.local_hub_overview(daemon).await?.members;
@@ -343,8 +324,8 @@ impl Hub {
 
 /// What a message selects the space `id` by: the number the directory
 /// lists it with, else its ID.
-pub(crate) fn shown(tx: &Connection, id: &SpaceId) -> Result<SpaceSelector> {
-    Ok(SpaceSelector::shown(id, numbers::of_listed(tx, id)?))
+pub(crate) fn shown(state: &State, id: &SpaceId) -> SpaceSelector {
+    SpaceSelector::shown(id, numbers::of_listed(state, id))
 }
 
 /// Release the claims of `member`, whose report this transaction applied,

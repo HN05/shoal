@@ -1,24 +1,63 @@
 //! The hub's records of its machines' spaces: one owner per space ID, and
 //! the copies other machines report under it.
-use shoal_store::{Read, Write};
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
-use rusqlite::{Connection, OptionalExtension as _, params};
+use rusqlite::Connection;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::directory::{
     Conflict, Keeps, Kept, KeptRemoved, Listed, Report, SpaceSummary,
 };
+use shoal_store::kinds::{Index, Kind as _, OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 
 use super::{
     super::members,
     numbers, repositories,
     space_claims::{claimed_by, take_claim},
-    stored::{CopyRecord, ListingRecord, Stored, StoredCopy, StoredListing},
+    stored::{
+        COPIES_OF, COPIES_ON, CopyKind, CopyWriter, LISTED_UNDER, ListingKind, ListingWriter,
+        Stored, StoredCopy, StoredListing, copy_key,
+    },
 };
-use crate::kept_messages::KeptMessage;
 use crate::{log, time::UnixTime};
-use shoal_store::records::Json;
+
+shoal_store::stored_record! {
+    /// What a machine keeps of a removed space, which a restore lists
+    /// again.
+    pub(crate) KeptRemovedKind(StoredKept) kind hub_kept_removed {
+        const REFERENCES: &'static [Reference<StoredKept>] = &[Reference::table(
+            "member",
+            ("hub_members", "id"),
+            |kept| Some(Key::new(kept.member_id.as_str())),
+            OnRemove::Refuse,
+        )];
+        const INDEXES: &'static [Index<StoredKept>] = &[KEPT_BY_MEMBER];
+
+        fn key(kept: &StoredKept) -> Key {
+            let (space, member) = (kept.space_id.as_str(), kept.member_id.as_str());
+            Key::of(&[space, member, kept.keeps.as_str()])
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = KeptRemovedWriter;
+    samples = tests::kept_removed_samples();
+}
+
+/// What each machine keeps of removed spaces.
+const KEPT_BY_MEMBER: Index<StoredKept> = Index {
+    name: "by_member",
+    key: |kept| Some(Key::new(kept.member_id.as_str())),
+};
+
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredKept {
+    space_id: SpaceId,
+    member_id: MemberId,
+    keeps: Keeps,
+}
 
 /// Apply `member`'s `report`, and the conflicts it newly raised: the space
 /// IDs it reported that another machine owns. A member the hub revoked
@@ -28,7 +67,7 @@ pub(super) fn apply(tx: &Write<'_>, member: &MemberId, report: Report) -> Result
     let (changed, removed) = match report {
         Report::Whole(spaces) => {
             let reported: HashSet<&SpaceId> = spaces.iter().map(|space| &space.id).collect();
-            let gone = (held(tx, member)?.into_iter())
+            let gone = (held(&tx.state(), member).into_iter())
                 .filter(|id| !reported.contains(id))
                 .collect();
             (spaces, gone)
@@ -53,42 +92,25 @@ pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     keep(tx, member, &KeptRemoved::default())?;
     numbers::forget(tx, member)?;
     repositories::forget(tx, member)?;
-    for space in held(tx, member)? {
+    for space in held(&tx.state(), member) {
         release(tx, member, &space)?;
     }
     Ok(())
 }
 
 /// The spaces the directory lists, as the store keeps them.
-pub(crate) fn listed_spaces(tx: &Connection) -> Result<Vec<Listed>> {
-    Ok(read(tx)?.0)
+pub(crate) fn listed_spaces(state: &State) -> Vec<Listed> {
+    read(state).0
 }
 
 /// Every space in the directory, by machine and number, and every copy
 /// the directory leaves out.
-pub(super) fn read(tx: &Connection) -> Result<(Vec<Listed>, Vec<Conflict>)> {
-    let mut statement = tx.prepare(
-        "SELECT member_id, space_id, summary, record FROM hub_spaces
-            ORDER BY member_id, space_id",
-    )?;
-    let listed = statement.query_map([], |row| {
-        let listing = row.get::<_, Json<ListingRecord>>(3)?.into_inner();
-        let stored = Stored {
-            number: listing.number,
-            summary: row.get(2)?,
-        };
-        Ok((
-            row.get(0)?,
-            row.get::<_, SpaceId>(1)?,
-            stored,
-            listing.reported_at,
-        ))
-    })?;
+pub(super) fn read(state: &State) -> (Vec<Listed>, Vec<Conflict>) {
     let mut spaces = Vec::new();
-    for row in listed {
-        let (machine, id, stored, reported_at): (MemberId, _, Stored, _) = row?;
+    for listing in state.all::<ListingKind>() {
+        let (machine, id) = (&listing.member_id, &listing.space_id);
         // The machine's next report replaces one this release no longer reads.
-        let space = match stored.summary(&id) {
+        let space = match listing.stored().summary(id) {
             Ok(space) => space,
             Err(error) => {
                 log!("hub: left out space {id} of {machine}: {error:#}");
@@ -96,25 +118,30 @@ pub(super) fn read(tx: &Connection) -> Result<(Vec<Listed>, Vec<Conflict>)> {
             }
         };
         spaces.push(Listed {
-            machine,
+            machine: machine.clone(),
             space,
-            reported_at,
+            reported_at: listing.reported_at,
         });
     }
-    spaces.sort_by_key(|listed| listed.space.number);
-    Ok((spaces, conflicts(tx)?))
+    spaces.sort_by(|a, b| (a.space.number, &a.machine).cmp(&(b.space.number, &b.machine)));
+    (spaces, conflicts(state))
 }
 
 /// Record that `member` keeps what `kept` lists of removed spaces, and
 /// nothing of others.
 pub(super) fn keep(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved) -> Result<()> {
-    tx.execute("DELETE FROM hub_kept_removed WHERE member_id=?1", [member])?;
-    let mut insert = tx.prepare(
-        "INSERT OR IGNORE INTO hub_kept_removed(space_id, member_id, keeps) VALUES (?1,?2,?3)",
-    )?;
+    let state = tx.state();
+    for old in state.find::<KeptRemovedKind>(&KEPT_BY_MEMBER, &Key::new(member.as_str())) {
+        tx.remove(&KeptRemovedWriter::new(), &KeptRemovedKind::key(old));
+    }
     for keeps in Keeps::ALL {
         for space in kept.of(*keeps) {
-            insert.execute(params![space, member, keeps])?;
+            let kept = StoredKept {
+                space_id: space.clone(),
+                member_id: member.clone(),
+                keeps: *keeps,
+            };
+            tx.put(&KeptRemovedWriter::new(), kept);
         }
     }
     Ok(())
@@ -122,47 +149,44 @@ pub(super) fn keep(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved) -> Res
 
 /// Every removed space a machine keeps something of, with that machine
 /// and what it keeps.
-pub(super) fn kept(tx: &Connection) -> Result<Vec<Kept>> {
-    let mut statement = tx.prepare(
-        "SELECT space_id, member_id, keeps FROM hub_kept_removed
-            ORDER BY space_id, member_id, keeps",
-    )?;
-    let kept = statement.query_map([], |row| {
-        Ok(Kept {
-            space: row.get(0)?,
-            machine: row.get(1)?,
-            keeps: row.get(2)?,
+pub(super) fn kept(state: &State) -> Vec<Kept> {
+    let mut kept: Vec<Kept> = (state.all::<KeptRemovedKind>())
+        .map(|kept| Kept {
+            space: kept.space_id.clone(),
+            machine: kept.member_id.clone(),
+            keeps: kept.keeps,
         })
-    })?;
-    Ok(kept.collect::<rusqlite::Result<_>>()?)
+        .collect();
+    kept.sort_by(|a, b| {
+        let key = |kept: &Kept| (kept.space.clone(), kept.machine.clone(), kept.keeps.as_str());
+        key(a).cmp(&key(b))
+    });
+    kept
+}
+
+/// The listing of the space `id`, if any machine reported it.
+fn listing<'s>(state: &'s State, id: &SpaceId) -> Option<&'s StoredListing> {
+    state.get::<ListingKind>(&Key::new(id.as_str()))
 }
 
 /// The machine that owns the space `id`, if any reported it.
-pub(crate) fn owner(tx: &Connection, id: &SpaceId) -> Result<Option<MemberId>> {
-    Ok(tx
-        .query_row(
-            "SELECT member_id FROM hub_spaces WHERE space_id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?)
+pub(crate) fn owner(state: &State, id: &SpaceId) -> Option<MemberId> {
+    listing(state, id).map(|listing| listing.member_id.clone())
 }
 
 /// The spaces the directory lists under `member`.
-pub(crate) fn listed_under(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceId>> {
-    let mut statement = tx.prepare("SELECT space_id FROM hub_spaces WHERE member_id=?1")?;
-    let ids = statement.query_map([member], |row| row.get(0))?;
-    Ok(ids.collect::<rusqlite::Result<_>>()?)
+pub(crate) fn listed_under(state: &State, member: &MemberId) -> Vec<SpaceId> {
+    (state.find::<ListingKind>(&LISTED_UNDER, &Key::new(member.as_str())))
+        .map(|listing| listing.space_id.clone())
+        .collect()
 }
 
 /// The IDs of the spaces `member` reported, owned or copies.
-fn held(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceId>> {
-    let mut statement = tx.prepare(
-        "SELECT space_id FROM hub_spaces WHERE member_id=?1
-         UNION SELECT space_id FROM hub_space_copies WHERE member_id=?1",
-    )?;
-    let ids = statement.query_map([member], |row| row.get(0))?;
-    Ok(ids.collect::<rusqlite::Result<_>>()?)
+fn held(state: &State, member: &MemberId) -> Vec<SpaceId> {
+    let copies = (state.find::<CopyKind>(&COPIES_ON, &Key::new(member.as_str())))
+        .map(|copy| copy.space_id.clone());
+    let held: HashSet<SpaceId> = listed_under(state, member).into_iter().chain(copies).collect();
+    held.into_iter().collect()
 }
 
 /// Record `member`'s `space`. It is the owner's when no other machine owns
@@ -177,7 +201,7 @@ fn record(
     now: UnixTime,
 ) -> Result<Option<Conflict>> {
     let summary = Stored::of(space).context("write a space summary")?;
-    match owner(tx, &space.id)? {
+    match owner(&tx.state(), &space.id) {
         Some(owner) if &owner != member && take_claim(tx, &space.id, member)? => {
             hand_over(tx, &space.id, now)?;
             own(tx, member, &space.id, &summary, now)?;
@@ -186,7 +210,7 @@ fn record(
         Some(owner) if &owner != member => {
             // A copy taken over from the machine conflicts with nothing,
             // as that machine retires it.
-            let new = !has_copy(tx, &space.id, member)?
+            let new = copy(&tx.state(), &space.id, member).is_none()
                 && !crate::packages::handovers::claims::taken_over_from(&tx.state(), &space.id, member)?;
             keep_copy(tx, member, &space.id, &summary, now)?;
             Ok(new.then(|| Conflict {
@@ -197,7 +221,9 @@ fn record(
                 since: now,
             }))
         }
-        None if handed_over(tx, &space.id, member)? && !claimed_by(&tx.state(), &space.id, member) => {
+        None if handed_over(&tx.state(), &space.id, member)
+            && !claimed_by(&tx.state(), &space.id, member) =>
+        {
             keep_copy(tx, member, &space.id, &summary, now)?;
             Ok(None)
         }
@@ -212,7 +238,7 @@ fn record(
 }
 
 /// Keep `member`'s `summary` of the space `id` as a copy, first reported
-/// `now` unless it was before.
+/// `now` unless it was before, keeping whether it was handed over.
 fn keep_copy(
     tx: &Write<'_>,
     member: &MemberId,
@@ -220,42 +246,23 @@ fn keep_copy(
     summary: &Stored,
     now: UnixTime,
 ) -> Result<()> {
+    let state = tx.state();
+    let before = copy(&state, id, member);
     let copy = StoredCopy {
+        space_id: id.clone(),
+        member_id: member.clone(),
         number: summary.number,
-        since: copy_since(tx, id, member)?.unwrap_or(now),
+        summary: summary.summary.clone(),
+        since: before.map_or(now, |before| before.since),
+        handed_over: before.is_some_and(|before| before.handed_over),
     };
-    write_copy(tx, (id, member), &summary.summary, copy)
-}
-
-/// Write `member`'s copy of the space `id` with `summary` and `copy`,
-/// keeping whether it was handed over.
-fn write_copy(
-    tx: &Write<'_>,
-    (id, member): (&SpaceId, &MemberId),
-    summary: &Json<KeptMessage>,
-    copy: StoredCopy,
-) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_space_copies(space_id, member_id, summary, record)
-         VALUES (?1,?2,?3,?4)
-         ON CONFLICT(space_id, member_id) DO UPDATE
-            SET summary=excluded.summary, record=excluded.record",
-        params![id, member, summary, Json::<CopyRecord>::new(copy)],
-    )?;
+    tx.put(&CopyWriter::new(), copy);
     Ok(())
 }
 
-/// Since when `member` reported a copy of the space `id`, none while it
-/// keeps none.
-fn copy_since(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<Option<UnixTime>> {
-    let copy: Option<Json<CopyRecord>> = tx
-        .query_row(
-            "SELECT record FROM hub_space_copies WHERE space_id=?1 AND member_id=?2",
-            params![id, member],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(copy.map(|copy| copy.into_inner().since))
+/// `member`'s copy of the space `id`, while it keeps one.
+fn copy<'s>(state: &'s State, id: &SpaceId, member: &MemberId) -> Option<&'s StoredCopy> {
+    state.get::<CopyKind>(&copy_key(id, member))
 }
 
 /// Record `member` as the owner of the space `id`, with its `summary`, in
@@ -267,75 +274,51 @@ fn own(
     summary: &Stored,
     now: UnixTime,
 ) -> Result<()> {
-    drop_copy(tx, member, id)?;
+    drop_copy(tx, member, id);
     let listing = StoredListing {
+        space_id: id.clone(),
+        member_id: member.clone(),
         number: summary.number,
+        summary: summary.summary.clone(),
         reported_at: now,
     };
-    write_listing(tx, (id, member), &summary.summary, listing)?;
+    write_listing(tx, id, member, listing)?;
     numbers::settle(tx, member, id)
 }
 
-/// List `member`'s space `id` with `summary` and `listing`, in place of
-/// whichever machine the directory listed it under, whose package of it
-/// goes.
+/// List `member`'s space `id` as `listing`, in place of whichever machine
+/// the directory listed it under, whose package of it goes.
 fn write_listing(
     tx: &Write<'_>,
-    (id, member): (&SpaceId, &MemberId),
-    summary: &Json<KeptMessage>,
+    id: &SpaceId,
+    member: &MemberId,
     listing: StoredListing,
 ) -> Result<()> {
-    upsert_listing(tx, (id, member), summary, listing)?;
+    tx.put(&ListingWriter::new(), listing);
     crate::packages::listed(tx, id, Some(member)).map(drop)
-}
-
-/// Write the directory's listing of the space `id` under `member`.
-fn upsert_listing(
-    tx: &Write<'_>,
-    (id, member): (&SpaceId, &MemberId),
-    summary: &Json<KeptMessage>,
-    listing: StoredListing,
-) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_spaces(space_id, member_id, summary, record) VALUES (?1,?2,?3,?4)
-         ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id,
-            summary=excluded.summary, record=excluded.record",
-        params![id, member, summary, Json::<ListingRecord>::new(listing)],
-    )?;
-    Ok(())
 }
 
 /// The machine that owns the space `id`, as `asker` sees it: none while
 /// `asker` claims it.
-pub(super) fn owner_seen_by(
-    read: &Read<'_>,
-    id: &SpaceId,
-    asker: &MemberId,
-) -> Result<Option<MemberId>> {
-    match claimed_by(read.state(), id, asker) {
-        true => Ok(None),
-        false => owner(read, id),
+pub(super) fn owner_seen_by(state: &State, id: &SpaceId, asker: &MemberId) -> Option<MemberId> {
+    match claimed_by(state, id, asker) {
+        true => None,
+        false => owner(state, id),
     }
 }
 
 /// Whether the machine the directory lists the space `id` under last
 /// reported it [moved away](shoal_protocol::space_state::Presence::moved_away).
 /// A summary another release kept counts as staying.
-pub(super) fn listed_moved_away(tx: &Connection, id: &SpaceId) -> Result<bool> {
-    let Some((owner, summary, listing)) = listing(tx, id)? else {
-        return Ok(false);
+pub(super) fn listed_moved_away(state: &State, id: &SpaceId) -> bool {
+    let Some(listing) = listing(state, id) else {
+        return false;
     };
-    let stored = Stored {
-        number: listing.number,
-        summary,
-    };
-    match stored.summary(id) {
-        Ok(space) => Ok(space
-            .space_state
-            .is_some_and(|state| state.presence.moved_away())),
+    match listing.stored().summary(id) {
+        Ok(space) => (space.space_state).is_some_and(|state| state.presence.moved_away()),
         Err(error) => {
-            log!("hub: read space {id} of {owner} as staying: {error:#}");
-            Ok(false)
+            log!("hub: read space {id} of {} as staying: {error:#}", listing.member_id);
+            false
         }
     }
 }
@@ -344,66 +327,34 @@ pub(super) fn listed_moved_away(tx: &Connection, id: &SpaceId) -> Result<bool> {
 /// machine that claimed it takes the ID over; the copy goes once its space
 /// ends there, and never takes the ID back.
 fn hand_over(tx: &Write<'_>, id: &SpaceId, now: UnixTime) -> Result<()> {
-    let Some((owner, summary, listing)) = listing(tx, id)? else {
+    let state = tx.state();
+    let Some(listing) = listing(&state, id) else {
         return Ok(());
     };
+    let owner = &listing.member_id;
+    let since = copy(&state, id, owner).map_or(now, |copy| copy.since);
     let copy = StoredCopy {
+        space_id: id.clone(),
+        member_id: owner.clone(),
         number: listing.number,
-        since: copy_since(tx, id, &owner)?.unwrap_or(now),
+        summary: listing.summary.clone(),
+        since,
+        handed_over: true,
     };
-    write_copy(tx, (id, &owner), &summary, copy)?;
-    mark_handed_over(tx, id, &owner)
-}
-
-/// The machine the directory lists the space `id` under, with its summary
-/// and listing, none for a space it does not list.
-fn listing(
-    tx: &Connection,
-    id: &SpaceId,
-) -> Result<Option<(MemberId, Json<KeptMessage>, StoredListing)>> {
-    let listed: Option<(MemberId, Json<KeptMessage>, Json<ListingRecord>)> = tx
-        .query_row(
-            "SELECT member_id, summary, record FROM hub_spaces WHERE space_id=?1",
-            [id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-        )
-        .optional()?;
-    Ok(listed.map(|(owner, summary, listing)| (owner, summary, listing.into_inner())))
-}
-
-/// Record that `member` handed its copy of the space `id` over.
-fn mark_handed_over(tx: &Write<'_>, id: &SpaceId, member: &MemberId) -> Result<()> {
-    tx.execute(
-        "UPDATE hub_space_copies SET handed_over=1 WHERE space_id=?1 AND member_id=?2",
-        params![id, member],
-    )?;
+    tx.put(&CopyWriter::new(), copy);
     Ok(())
 }
 
-/// Whether `member` reported a copy of the space `id` before.
-fn has_copy(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {
-    Ok(tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM hub_space_copies WHERE space_id=?1 AND member_id=?2)",
-        params![id, member],
-        |row| row.get(0),
-    )?)
-}
-
 /// Whether `member` keeps a copy of the space `id` it handed over.
-fn handed_over(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {
-    Ok(tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM hub_space_copies
-            WHERE space_id=?1 AND member_id=?2 AND handed_over)",
-        params![id, member],
-        |row| row.get(0),
-    )?)
+fn handed_over(state: &State, id: &SpaceId, member: &MemberId) -> bool {
+    copy(state, id, member).is_some_and(|copy| copy.handed_over)
 }
 
 /// Drop `member`'s space `id`, owned or a copy; the earliest copy of one it
 /// owned takes its place.
 fn release(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
     numbers::release(tx, member, id)?;
-    drop_copy(tx, member, id)?;
+    drop_copy(tx, member, id);
     if disown(tx, member, id)? {
         promote_earliest_copy(tx, id)?;
     }
@@ -413,38 +364,25 @@ fn release(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
 /// Drop the space `id`, with `member`'s package of it, from the directory
 /// if `member` owns it, and whether it did.
 fn disown(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<bool> {
-    if owner(tx, id)?.as_ref() != Some(member) {
+    if owner(&tx.state(), id).as_ref() != Some(member) {
         return Ok(false);
     }
     crate::packages::listed(tx, id, None)?;
-    drop_listing(tx, member, id)?;
+    tx.remove(&ListingWriter::new(), &Key::new(id.as_str()));
     Ok(true)
 }
 
-/// Drop the directory's listing of `member`'s space `id`.
-fn drop_listing(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
-    tx.execute(
-        "DELETE FROM hub_spaces WHERE space_id=?1 AND member_id=?2",
-        params![id, member],
-    )?;
-    Ok(())
-}
-
 /// Drop `member`'s copy of the space `id`, if it kept one.
-fn drop_copy(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
-    tx.execute(
-        "DELETE FROM hub_space_copies WHERE space_id=?1 AND member_id=?2",
-        params![id, member],
-    )?;
-    Ok(())
+fn drop_copy(tx: &Write<'_>, member: &MemberId, id: &SpaceId) {
+    tx.remove(&CopyWriter::new(), &copy_key(id, member));
 }
 
 /// Make the earliest copy of the space `id`, which no machine owns now, the
 /// owner's. A copy its machine handed over does not count, since that
 /// machine retires it.
 fn promote_earliest_copy(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    if let Some((copy, since, summary)) = earliest(copies_kept(tx, id)?) {
-        drop_copy(tx, &copy, id)?;
+    if let Some((copy, since, summary)) = earliest(copies_kept(&tx.state(), id)) {
+        drop_copy(tx, &copy, id);
         own(tx, &copy, id, &summary, since)?;
     }
     Ok(())
@@ -452,20 +390,11 @@ fn promote_earliest_copy(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 
 /// The copies of the space `id` but those handed over, each with its
 /// machine and since when that machine reported it.
-fn copies_kept(tx: &Connection, id: &SpaceId) -> Result<Vec<(MemberId, UnixTime, Stored)>> {
-    let mut statement = tx.prepare(
-        "SELECT member_id, summary, record FROM hub_space_copies
-         WHERE space_id=?1 AND NOT handed_over",
-    )?;
-    let copies = statement.query_map([id], |row| {
-        let copy = row.get::<_, Json<CopyRecord>>(2)?.into_inner();
-        let stored = Stored {
-            number: copy.number,
-            summary: row.get(1)?,
-        };
-        Ok((row.get(0)?, copy.since, stored))
-    })?;
-    Ok(copies.collect::<rusqlite::Result<_>>()?)
+fn copies_kept(state: &State, id: &SpaceId) -> Vec<(MemberId, UnixTime, Stored)> {
+    (state.find::<CopyKind>(&COPIES_OF, &Key::new(id.as_str())))
+        .filter(|copy| !copy.handed_over)
+        .map(|copy| (copy.member_id.clone(), copy.since, copy.stored()))
+        .collect()
 }
 
 /// The copy whose machine reported it first, by machine ID among those that
@@ -476,9 +405,9 @@ fn earliest<T>(copies: Vec<(MemberId, UnixTime, T)>) -> Option<(MemberId, UnixTi
 
 /// Every copy the directory leaves out but one handed over, which its
 /// machine retires, with the machine that owns its ID.
-fn conflicts(tx: &Connection) -> Result<Vec<Conflict>> {
+fn conflicts(state: &State) -> Vec<Conflict> {
     let mut conflicts = Vec::new();
-    for (since, space, (copy, stored, owner)) in oldest_first(conflicting_copies(tx)?) {
+    for (since, space, (copy, stored, owner)) in oldest_first(conflicting_copies(state)) {
         let summary = match stored.summary(&space) {
             Ok(summary) => summary,
             Err(error) => {
@@ -494,7 +423,7 @@ fn conflicts(tx: &Connection) -> Result<Vec<Conflict>> {
             since,
         });
     }
-    Ok(conflicts)
+    conflicts
 }
 
 /// A copy's machine and summary, with the machine that owns its space's ID.
@@ -502,21 +431,15 @@ type Conflicting = (MemberId, Stored, MemberId);
 
 /// Each copy but one handed over of a space another machine owns, with
 /// since when its machine reported it and the space's ID.
-fn conflicting_copies(tx: &Connection) -> Result<Vec<(UnixTime, SpaceId, Conflicting)>> {
-    let mut statement = tx.prepare(
-        "SELECT c.space_id, c.member_id, c.summary, c.record, s.member_id
-         FROM hub_space_copies c JOIN hub_spaces s USING (space_id)
-         WHERE NOT c.handed_over",
-    )?;
-    let rows = statement.query_map([], |row| {
-        let copy = row.get::<_, Json<CopyRecord>>(3)?.into_inner();
-        let stored = Stored {
-            number: copy.number,
-            summary: row.get(2)?,
-        };
-        Ok((copy.since, row.get(0)?, (row.get(1)?, stored, row.get(4)?)))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+fn conflicting_copies(state: &State) -> Vec<(UnixTime, SpaceId, Conflicting)> {
+    (state.all::<CopyKind>())
+        .filter(|copy| !copy.handed_over)
+        .filter_map(|copy| {
+            let owner = owner(state, &copy.space_id)?;
+            let conflicting = (copy.member_id.clone(), copy.stored(), owner);
+            Some((copy.since, copy.space_id.clone(), conflicting))
+        })
+        .collect()
 }
 
 /// The copies of `copies` by since when their machines reported them, then
@@ -536,18 +459,13 @@ pub(crate) fn seed_listed(
     fields: &serde_json::Value,
 ) -> Result<()> {
     let listing = StoredListing {
+        space_id: id.clone(),
+        member_id: member.clone(),
         number,
+        summary: crate::kept_messages::keep(fields)?,
         reported_at: UnixTime::from_seconds(0),
     };
-    tx.execute(
-        "INSERT INTO hub_spaces(space_id, member_id, summary, record) VALUES (?1,?2,?3,?4)",
-        params![
-            id,
-            member,
-            crate::kept_messages::column(fields)?,
-            Json::<ListingRecord>::new(listing)
-        ],
-    )?;
+    tx.put(&ListingWriter::new(), listing);
     Ok(())
 }
 

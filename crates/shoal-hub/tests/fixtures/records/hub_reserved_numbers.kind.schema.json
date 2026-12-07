@@ -1,28 +1,27 @@
 {
   "$defs": {
+    "MemberId": {
+      "type": "string"
+    },
     "SpaceNumber": {
       "format": "uint32",
       "minimum": 0,
-      "type": "integer"
-    },
-    "UnixTime": {
-      "format": "int64",
       "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "member_id": {
+      "$ref": "#/$defs/MemberId"
+    },
     "number": {
       "$ref": "#/$defs/SpaceNumber"
-    },
-    "reported_at": {
-      "$ref": "#/$defs/UnixTime"
     }
   },
   "required": [
-    "number",
-    "reported_at"
+    "member_id",
+    "number"
   ],
-  "title": "StoredListing",
+  "title": "Reserved",
   "type": "object"
 }

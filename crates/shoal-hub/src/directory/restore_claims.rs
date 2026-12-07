@@ -7,7 +7,7 @@ use shoal_ids::{
     member_ids::MemberId,
     space_ids::{SpaceId, SpaceNumber},
 };
-use shoal_store::{Read, Write};
+use shoal_store::{State, Write};
 
 use super::{numbers, records, space_claims};
 use crate::members;
@@ -40,28 +40,26 @@ pub(super) fn claim(
     member: &MemberId,
     id: &SpaceId,
 ) -> Result<Option<SpaceNumber>> {
-    match refusal(member, &held(&tx.read(), id)?) {
+    match refusal(member, &held(&tx.state(), id)) {
         Some(Refused::Runs(owner)) => bail!("machine {} runs the space", name(tx, &owner)?),
         Some(Refused::Claims(claimant)) => {
             bail!("machine {} claims the space", name(tx, &claimant)?)
         }
         None => {}
     }
-    claims::ensure_not_handed_elsewhere(&tx.read(), id, member)?;
+    claims::ensure_not_handed_elsewhere(&tx.state(), id, member)?;
     space_claims::claim(tx, member, id)?;
     numbers::keep_for_claim(tx, member, id)
 }
 
 /// What the directory holds of the space `id`.
-fn held(read: &Read<'_>, id: &SpaceId) -> Result<Held> {
-    let listed = match records::owner(read, id)? {
-        Some(owner) => Some((owner, records::listed_moved_away(read, id)?)),
-        None => None,
-    };
-    Ok(Held {
+fn held(state: &State, id: &SpaceId) -> Held {
+    let listed =
+        records::owner(state, id).map(|owner| (owner, records::listed_moved_away(state, id)));
+    Held {
         listed,
-        claimant: space_claims::claimant(read.state(), id),
-    })
+        claimant: space_claims::claimant(state, id),
+    }
 }
 
 /// Why `member` may not claim a space the directory holds as `held`.

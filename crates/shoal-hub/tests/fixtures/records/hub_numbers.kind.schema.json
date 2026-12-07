@@ -1,0 +1,50 @@
+{
+  "$defs": {
+    "MemberId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "member_id": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "number": {
+      "$ref": "#/$defs/SpaceNumber"
+    },
+    "reserved": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "number",
+    "member_id"
+  ],
+  "title": "KeptNumber",
+  "type": "object"
+}

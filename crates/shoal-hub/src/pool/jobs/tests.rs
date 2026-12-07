@@ -164,12 +164,12 @@ fn a_job_given_back_keeps_its_number_for_its_claimer_no_more() {
     pool::claim(&tx, &space, &member("laptop"), at(12)).unwrap();
     let row = records::of_space(&tx, &space).unwrap().unwrap();
     confirm(&tx, row, &member("laptop"), true).unwrap();
-    let kept_for_laptop = || crate::directory::recorded_elsewhere(&tx, &member("desk"), &space);
-    assert!(kept_for_laptop().unwrap(), "the confirmation keeps it");
+    let kept_for_laptop = || crate::directory::recorded_elsewhere(&tx.state(), &member("desk"), &space);
+    assert!(kept_for_laptop(), "the confirmation keeps it");
 
     // Given back before laptop listed the space in a report.
     unclaim(&tx, &member("laptop"), &space).unwrap();
-    assert!(!kept_for_laptop().unwrap());
+    assert!(!kept_for_laptop());
 }
 
 #[test]
