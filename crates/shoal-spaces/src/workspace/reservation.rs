@@ -119,7 +119,9 @@ impl Spaces {
     /// What fails a workspace whose reservation was dropped before it
     /// ended.
     pub(crate) fn abandoned(&self) -> Arc<dyn Abandon> {
-        crate::lifecycle::abandoned::Abandoned::new(self.store.clone())
+        Arc::new(crate::lifecycle::abandoned::Abandoned::new(
+            self.store.clone(),
+        ))
     }
 
     async fn lifecycle(&self, id: &SpaceId) -> Result<Option<Lifecycle>> {

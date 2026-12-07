@@ -9,7 +9,6 @@ use crate::model::EventCause;
 use shoal_store::Write;
 use shoal_store::lifecycle::{Abandon, Generation, Reservation, lifecycle};
 use shoal_store::transitions::Transition;
-use std::sync::Arc;
 
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -39,9 +38,9 @@ pub struct Abandoned {
 }
 
 impl Abandoned {
-    pub fn new(store: Store) -> Arc<dyn Abandon> {
+    pub fn new(store: Store) -> Self {
         let runtime = tokio::runtime::Handle::try_current().ok();
-        Arc::new(Self { store, runtime })
+        Self { store, runtime }
     }
 }
 
