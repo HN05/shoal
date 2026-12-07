@@ -44,6 +44,7 @@ fn report(polled_at: i64, jobs: Vec<ReportedJob>) -> JobReport {
             name: "repo".into(),
         },
         polled_at: at(polled_at),
+        listed_at: at(polled_at),
         sent_at: at(polled_at),
         labels: vec!["shoal".into()],
         listed: (jobs.iter())
@@ -314,4 +315,18 @@ fn a_report_forgets_a_pooled_job_whose_task_another_release_wrote() {
     let rows = records::all(&tx).unwrap();
     assert_eq!(rows.len(), 1, "the job is pooled once, anew");
     assert_ne!(rows[0].space, space);
+}
+
+#[test]
+fn a_slow_read_dates_its_sighting_when_it_ended() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    // Desk began to read at 100, and the job was queued before its read
+    // ended at 160.
+    let mut slow = report(100, vec![job("h1")]);
+    slow.listed_at = at(160);
+    merge_report(&tx, &member("desk"), &slow, at(161)).unwrap();
+    // Laptop's read began at 140, before the job was queued.
+    merge_report(&tx, &member("laptop"), &report(140, vec![]), at(162)).unwrap();
+    assert_eq!(pooled(&tx).len(), 1, "an older omission removes nothing");
 }

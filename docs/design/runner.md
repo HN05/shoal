@@ -195,9 +195,10 @@ machine that claimed it. The hub needs no forge login of its own, and the pool
 keeps filling while any machine with the repository is up.
 
 The hub records a job's space, numbered from its sequence, when a report first
-lists the job. It removes the job and its space once a report polled after the
-job's last sighting leaves it out, as when another runner took it or its run
-was cancelled. It compares poll times on its own clock, shifting each report's
+lists the job. It removes the job and its space once a report whose poll began
+well after the job's last sighting leaves it out, as when another runner took
+it or its run was cancelled. A poll dates the jobs it lists when its read of
+the forge ended, and those it leaves out when that read began. It compares poll times on its own clock, shifting each report's
 by how far its machine's clock runs behind the hub's, which it takes from the
 least gap between a report's sending and its arrival. Only a report whose poll
 asked for the job's labels could list it, so another removes nothing. The hub remembers a removed job for an hour, so

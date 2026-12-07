@@ -34,6 +34,7 @@ fn report(polled_at: i64, polled: &[&str], handles: &[&str]) -> JobReport {
             name: "repo".into(),
         },
         polled_at: at(polled_at),
+        listed_at: at(polled_at),
         sent_at: at(polled_at),
         labels: labels(polled),
         listed: handles.iter().map(|handle| (*handle).to_owned()).collect(),
@@ -319,4 +320,13 @@ fn a_job_listed_without_its_run_confirms_none_of_its_machines_links() {
         linked[0].links,
         BTreeMap::from([(laptop, vec!["there".into()])])
     );
+}
+
+#[test]
+fn a_report_sees_its_jobs_when_its_read_ended() {
+    // Its read began before the job's last sighting and ended after it.
+    let mut slow = report(40, &["shoal"], &["listed"]);
+    slow.listed_at = at(60);
+    let merge = merge(&slow, &[kept("listed", 50)], &HashSet::new());
+    assert_eq!(merge.seen, spaces(&["listed"]));
 }

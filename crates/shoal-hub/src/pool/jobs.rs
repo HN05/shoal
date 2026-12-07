@@ -154,20 +154,26 @@ impl Hub {
     ) -> Result<Vec<SpaceId>> {
         let sender = sender.clone();
         let now = UnixTime::now();
-        report.polled_at = self.hub_poll_time(&sender, &report, now);
+        (report.polled_at, report.listed_at) = self.hub_poll_times(&sender, &report, now);
         (self.store)
             .write(move |tx| merge_report(tx, &sender, &report, now))
             .await
     }
 
-    /// When `report`, which `sender` sent and the hub read at `now`, polled,
-    /// by the hub's clock, so reports of machines whose clocks differ
-    /// compare.
-    fn hub_poll_time(&self, sender: &MemberId, report: &JobReport, now: UnixTime) -> UnixTime {
+    /// When `report`, which `sender` sent and the hub read at `now`, began
+    /// and ended its read, by the hub's clock, so reports of machines whose
+    /// clocks differ compare.
+    fn hub_poll_times(
+        &self,
+        sender: &MemberId,
+        report: &JobReport,
+        now: UnixTime,
+    ) -> (UnixTime, UnixTime) {
         let mut offsets = (self.clock_offsets.lock()).unwrap_or_else(|poison| poison.into_inner());
         let offset = decide::clock_offset(offsets.get(sender).copied(), report.sent_at, now);
         offsets.insert(sender.clone(), offset);
-        decide::hub_poll_time(report.polled_at, offset, now)
+        let at = |time| decide::hub_poll_time(time, offset, now);
+        (at(report.polled_at), at(report.listed_at))
     }
 
     /// As the hub: put the job of `space`, which `machine` claimed, back
@@ -216,7 +222,7 @@ fn merge_report(
     for space in &merge.replaced {
         records::replace(tx, space)?;
     }
-    record_sightings(tx, &rows, &merge, report.polled_at)?;
+    record_sightings(tx, &rows, &merge, report.listed_at)?;
     // After the sightings, which write the records as this read them.
     for space in &merge.released {
         unclaim(tx, sender, space)?;
@@ -247,14 +253,14 @@ fn forget_unreadable(
     Ok(readable)
 }
 
-/// Record what `merge` saw of the kept jobs of `rows` at `polled_at`: when
+/// Record what `merge` saw of the kept jobs of `rows` at `listed_at`: when
 /// a report last listed each, and the spaces each machine links its run to,
 /// writing each job's record once.
 fn record_sightings(
     tx: &Write<'_>,
     rows: &[records::JobRow],
     merge: &decide::Merge,
-    polled_at: UnixTime,
+    listed_at: UnixTime,
 ) -> Result<()> {
     for row in rows {
         let seen = merge.seen.contains(&row.space);
@@ -264,7 +270,7 @@ fn record_sightings(
         }
         let mut job = row.job.clone();
         if seen {
-            job.last_seen = polled_at;
+            job.last_seen = listed_at;
         }
         if let Some(linked) = linked {
             job.links = linked.links.clone();
@@ -331,7 +337,7 @@ fn add(
         false => BTreeMap::from([(sender.clone(), job.space_ids.clone())]),
     };
     let pooled = PooledJob {
-        last_seen: report.polled_at,
+        last_seen: report.listed_at,
         recorded: own,
         links,
     };

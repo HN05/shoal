@@ -76,6 +76,7 @@ impl Runner {
         let account = self.forges.user_account();
         let polled_at = UnixTime::now();
         let waiting = forge.waiting_jobs(&account, labels).await?;
+        let listed_at = UnixTime::now();
         let listed: HashSet<String> = waiting.iter().map(|job| job.handle.clone()).collect();
         let known = self.forget_unlisted(&repository.id, &listed).await?;
         self.jobs.reported.keep_listed(&repository.id, &listed);
@@ -92,6 +93,7 @@ impl Runner {
             repository,
             forge: &forge,
             polled_at,
+            listed_at,
             labels,
             listed: &listed,
         };

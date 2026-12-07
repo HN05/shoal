@@ -175,9 +175,12 @@ pub struct JobKey {
 pub struct JobReport {
     /// The repository, by its origin, with the name its machine shows.
     pub repository: RepositoryOrigin,
-    /// When the poll read the forge's list, by the reporting machine's
-    /// clock.
+    /// When the poll began to read the forge's list, by the reporting
+    /// machine's clock, which dates the jobs the list leaves out.
     pub polled_at: UnixTime,
+    /// When the poll had read the list, by the same clock, which dates the
+    /// jobs it holds.
+    pub listed_at: UnixTime,
     /// When the machine sent the report, by its clock, which tells the hub
     /// how far that clock runs from its own.
     pub sent_at: UnixTime,

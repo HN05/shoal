@@ -96,7 +96,7 @@ pub(crate) fn merge(
     let mut merge = Merge::default();
     for job in kept {
         if listed.contains(job.handle.as_str()) {
-            if report.polled_at > job.last_seen {
+            if report.listed_at > job.last_seen {
                 merge.seen.push(job.space.clone());
             }
         } else if report.polled_at > job.last_seen + REMOVAL_MARGIN
