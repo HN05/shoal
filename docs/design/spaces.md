@@ -654,7 +654,8 @@ agent stays, whatever its kind, with its launch as a `failed` entry. Nothing
 admits that entry, and it keeps no space from cleanup. The failure reaches the
 starter the same way as a warning, naming `shoal resume <space>`, which queues
 the launch again as it was, and `shoal rm <space>`. A new launch in the space
-replaces the entry, and the space's removal drops it.
+replaces the entry. The space's removal record keeps it, so it stays failed
+wherever a restore or a move opens the space again.
 
 ### Scoped starts
 

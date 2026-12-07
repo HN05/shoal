@@ -30,9 +30,9 @@ impl Spaces {
         let stopped = packaged.agents.iter().map(|agent| &agent.record.agent);
         let last = packaged.last_sessions.iter().map(|last| &last.agent);
         // The launch is what starts, whatever sessions its space kept.
-        let launching = packaged.launch.iter().map(|start| &start.launch.agent);
+        let launching = packaged.launch.iter().map(|kept| &kept.start.launch.agent);
         let agent = launching.chain(stopped).chain(last).next();
-        let launched = (packaged.launch.as_ref()).and_then(|start| start.launch.mode.clone());
+        let launched = (packaged.launch.as_ref()).and_then(|kept| kept.start.launch.mode.clone());
         let mode = (launched.or_else(|| space.mode.clone())).unwrap_or(ModeName::DEFAULT);
         let mode = modes::defining(&mode, space.mode_space())?;
         Ok(Request {

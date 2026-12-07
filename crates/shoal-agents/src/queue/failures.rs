@@ -24,6 +24,7 @@ use crate::config::modes::ModeName;
 use crate::daemon::Daemon;
 use crate::daemon::{Records, Removals};
 use crate::follow_ups::FollowUps;
+use crate::model::KeptLaunch;
 use crate::model::QueueEntry;
 use crate::model::QueuedStart;
 use crate::state::QueueKind;
@@ -128,19 +129,25 @@ fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, ended: Ended<'_>) ->
     insert(tx, failure, launch.planned())
 }
 
-/// Keep `start`, the launch of the agent of `space` that the space's removal
-/// record kept, as the space's failed launch until a resume queues it, as
-/// the resume of a restored space's agents does: once the space is prepared
-/// here, or as `shoal resume` asks. The daemon starts it in `env`.
+/// Keep `kept`, the launch of the agent of `space` that the space's removal
+/// record kept, as the space's failed launch. One that failed, or that
+/// waited for what the record could not keep, stays failed with why until
+/// `shoal resume`. Any other waits for a resume, as the resume of a restored
+/// space's agents does: once the space is prepared here, or as `shoal
+/// resume` asks. The daemon starts it in `env`.
 pub fn keep_carried(
     tx: &Write<'_>,
     space: &SpaceId,
-    start: &QueuedStart,
+    kept: &KeptLaunch,
     env: std::collections::BTreeMap<String, String>,
 ) -> Result<()> {
     let facts = shoal_store::spaces::facts(tx, space)?
         .with_context(|| format!("space {space} was removed"))?;
     replace(tx, space)?;
+    let ended = match &kept.failed {
+        Some(error) => Ended::Failed(error),
+        None => Ended::SetAside(SetAside::Restored),
+    };
     let failure = Failure {
         id: &QueueEntryId::generate(),
         space,
@@ -150,9 +157,9 @@ pub fn keep_carried(
         created_at: UnixTime::now(),
         env,
         priority: None,
-        ended: Ended::SetAside(SetAside::Restored),
+        ended,
     };
-    insert(tx, failure, Planned::of(start))?;
+    insert(tx, failure, Planned::of(&kept.start))?;
     Ok(())
 }
 
@@ -485,21 +492,18 @@ fn failed_launch(row: &rusqlite::Row<'_>) -> rusqlite::Result<Launch> {
     })
 }
 
-/// The start of a launch kept as the failed launch of `space` while its
-/// space moves between machines: one a hand-over set aside as the space
-/// left this machine, or one another machine carried with the space that
-/// waits for its resume here. Each later package of the space carries it,
-/// as the first did.
-pub fn kept_launch(db: &rusqlite::Connection, space: &SpaceId) -> Result<Option<QueuedStart>> {
+/// The failed launch of `space`, with the start it plans.
+pub fn failed_launch_of_space(
+    db: &rusqlite::Connection,
+    space: &SpaceId,
+) -> Result<Option<super::kept_launches::Failed>> {
     let mut statement = db.prepare("SELECT * FROM failed_launches WHERE space_id=?1")?;
-    let rows = statement.query_map([space], failed_start)?;
-    for row in rows {
-        let (failure, start) = row?;
-        if failure.set_aside.is_some() {
-            return Ok(Some(start));
-        }
-    }
-    Ok(None)
+    let found = statement.query_row([space], failed_start).optional()?;
+    Ok(found.map(|(failure, start)| super::kept_launches::Failed {
+        start,
+        error: failure.error,
+        set_aside: failure.set_aside.is_some(),
+    }))
 }
 
 /// What the failed launch `row` records, with the start it plans.
@@ -589,13 +593,13 @@ impl Agents {
         self.write_saved(set_aside).await
     }
 
-    /// Keep `start`, the launch another machine carried with `space`, as
+    /// Keep `kept`, the launch the removal record of `space` kept, as
     /// [`keep_carried`] says, for the daemon to start detached.
-    pub async fn keep_carried_launch(&self, space: &SpaceId, start: QueuedStart) -> Result<()> {
+    pub async fn keep_carried_launch(&self, space: &SpaceId, kept: KeptLaunch) -> Result<()> {
         let env = crate::terminal::detached_start_environment(None, self.config.inherited());
         let space = space.clone();
         (self.store)
-            .write(move |tx| keep_carried(tx, &space, &start, env))
+            .write(move |tx| keep_carried(tx, &space, &kept, env))
             .await
     }
 

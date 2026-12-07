@@ -710,6 +710,33 @@
     "ItemRef": {
       "type": "string"
     },
+    "KeptLaunch": {
+      "properties": {
+        "failed": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "launch": {
+          "$ref": "#/$defs/QueuedLaunch"
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "launch"
+      ],
+      "type": "object"
+    },
     "LastSession": {
       "properties": {
         "agent": {
@@ -1288,27 +1315,6 @@
       "required": [
         "agent",
         "prompt"
-      ],
-      "type": "object"
-    },
-    "QueuedStart": {
-      "properties": {
-        "launch": {
-          "$ref": "#/$defs/QueuedLaunch"
-        },
-        "pr": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ItemInput"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "required": [
-        "launch"
       ],
       "type": "object"
     },
@@ -1892,7 +1898,7 @@
     "launch": {
       "anyOf": [
         {
-          "$ref": "#/$defs/QueuedStart"
+          "$ref": "#/$defs/KeptLaunch"
         },
         {
           "type": "null"

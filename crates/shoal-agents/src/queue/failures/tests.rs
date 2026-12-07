@@ -14,6 +14,11 @@ fn waiting_in_chat(db: &Write<'_>) -> SpaceId {
     chat.id
 }
 
+/// The launch the removal record of `space` would keep.
+fn kept_by_record(db: &Write<'_>, space: &SpaceId) -> Option<KeptLaunch> {
+    crate::queue::kept_launches::read(db, space).unwrap()
+}
+
 fn state(db: &Write<'_>, id: &str) -> Option<QueueState> {
     crate::queue::store::seeds::entry(db, id, |row| row.get("state")).ok()
 }
@@ -61,18 +66,42 @@ fn a_launch_set_aside_as_its_space_leaves_stays_carried() {
     let _wakes = set_waiting_aside(&db, &chat).unwrap();
 
     assert_eq!(state(&db, "a"), None);
-    assert_eq!(kept_launch(&db, &chat).unwrap(), carried);
+    assert_eq!(kept_by_record(&db, &chat), carried.map(KeptLaunch::waiting));
 }
 
+/// A launch that failed goes with its space as failed, so the space shows
+/// it wherever it opens.
 #[test]
-fn a_launch_that_failed_is_no_launch_a_package_carries() {
+fn a_launch_that_failed_is_kept_with_its_error() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
     let chat = waiting_in_chat(&db);
 
     let (_, _wakes) = end_waiting(&db, &"a".into(), "never").unwrap();
 
-    assert_eq!(kept_launch(&db, &chat).unwrap(), None);
+    let kept = kept_by_record(&db, &chat).map(|kept| kept.failed);
+    assert_eq!(kept, Some(Some("never".to_owned())));
+}
+
+/// A launch the record kept failed stays failed here, with its error.
+#[test]
+fn a_kept_failed_launch_stays_failed() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let chat = waiting_in_chat(&db);
+    let start = crate::queue::store::carried_launches(&db)
+        .unwrap()
+        .remove(&chat)
+        .unwrap();
+    let _wakes = set_waiting_aside(&db, &chat).unwrap();
+    let kept = KeptLaunch {
+        start,
+        failed: Some("never".to_owned()),
+    };
+
+    keep_carried(&db, &chat, &kept, Default::default()).unwrap();
+
+    assert_eq!(kept_by_record(&db, &chat), Some(kept));
 }
 
 /// A launch another machine carried with its space waits for its resume
@@ -88,7 +117,9 @@ fn a_carried_launch_waiting_for_its_resume_stays_carried() {
         .unwrap();
     let _wakes = set_waiting_aside(&db, &chat).unwrap();
 
-    keep_carried(&db, &chat, &carried, Default::default()).unwrap();
+    let kept = KeptLaunch::waiting(carried);
 
-    assert_eq!(kept_launch(&db, &chat).unwrap(), Some(carried));
+    keep_carried(&db, &chat, &kept, Default::default()).unwrap();
+
+    assert_eq!(kept_by_record(&db, &chat), Some(kept));
 }

@@ -47,7 +47,7 @@ use shoal_protocol::hub::pool::PooledTask;
 use shoal_protocol::hub::routing::Vouched;
 use shoal_protocol::hub::{Machine, Member};
 use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
-use shoal_protocol::model::QueuedStart;
+use shoal_protocol::model::KeptLaunch;
 use shoal_protocol::model::{AgentRestart, AgentSession, AgentStatus, Asleep, KeptLease};
 use shoal_protocol::model::{
     CheckoutSync, Execution, HeldBy, LinkedItem, MergePath, MergeWarning, QueueAdmission,
@@ -542,17 +542,18 @@ pub trait Queue: Send + Sync {
     fn opening_readiness<'a>(&'a self, id: &'a SpaceId)
     -> BoxFuture<'a, Result<Option<Readiness>>>;
 
-    /// The start of the launch that waits in the queue to start the agent of
-    /// the space `id`, when another machine could queue it as it is.
-    fn carried_launch<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<QueuedStart>>>;
+    /// The launch of the agent of the space `id` that has yet to start, as
+    /// the space's removal record keeps it.
+    fn unstarted_launch<'a>(&'a self, id: &'a SpaceId)
+    -> BoxFuture<'a, Result<Option<KeptLaunch>>>;
 
-    /// Keep `start`, the launch of its agent that the removal record of the
-    /// space `id` kept, as its failed launch, which the resume of the
-    /// space's agents queues.
+    /// Keep `kept`, the launch of its agent that the removal record of the
+    /// space `id` kept, as its failed launch: one the resume of the space's
+    /// agents queues, or one that stays failed until `shoal resume`.
     fn keep_carried_launch<'a>(
         &'a self,
         id: &'a SpaceId,
-        start: QueuedStart,
+        kept: KeptLaunch,
     ) -> BoxFuture<'a, Result<()>>;
 
     /// Waits for the space's preparation when it awaits one, and links `pr`

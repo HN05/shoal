@@ -15,6 +15,7 @@ pub mod failures;
 pub mod gate;
 pub mod givers;
 pub mod jobs;
+pub mod kept_launches;
 pub mod limits;
 pub mod openings;
 pub mod passing;

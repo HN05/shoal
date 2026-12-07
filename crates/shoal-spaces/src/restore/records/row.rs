@@ -9,7 +9,7 @@ use shoal_ids::{
 };
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::executions::{LastSession, StoppedAgent};
-use shoal_protocol::model::{Base, Head, QueuedStart, SpaceLinks, SpaceRef};
+use shoal_protocol::model::{Base, Head, KeptLaunch, SpaceLinks, SpaceRef};
 use shoal_protocol::reviews::CarriedReview;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::transcripts::SessionFile;
@@ -138,7 +138,7 @@ pub(super) struct StoredRemoval {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     session_files: Vec<SessionFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    launch: Option<QueuedStart>,
+    launch: Option<KeptLaunch>,
     cause: EventCause,
     removed_at: UnixTime,
     #[serde(flatten)]

@@ -155,7 +155,8 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
         }),
         json!({
             "links": links(), "cause": "repository", "removed_at": 44,
-            "launch": {"launch": {"agent": "claude", "prompt": null, "issue": {"url": "https://forge.example/team/repo/issues/3", "title": "Fix it"}, "source": {"kind": "trigger", "name": "nightly"}}, "pr": "4"},
+            "launch": {"launch": {"agent": "claude", "prompt": null, "issue": {"url": "https://forge.example/team/repo/issues/3", "title": "Fix it"}, "source": {"kind": "trigger", "name": "nightly"}}, "pr": "4",
+                "failed": "the place did not open"},
             "checkpoint": checkpoint(5, "start", 204), "branch": "copy",
         }),
         json!({

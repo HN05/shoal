@@ -205,13 +205,14 @@ Removal stops agents as `shoal stop` does and keeps their recovery records in
 the removal record. It saves no interrupted commands.
 
 A workspace's removal records its branch, base, parent, links, stopped agents,
-last sessions and the launch waiting to start its agent with its checkpoint. The record lasts until the checkpoint
-expires.
+last sessions and the launch of its agent that had yet to start, waiting or
+failed, with its checkpoint. The record lasts until the checkpoint expires.
 
 Every removal of a chat, by cleanup too, records its name, parent, links, mode,
 the permissions given to its agent, where it ran, its session, its stopped
-agent and last session, and the launch waiting to start its agent. The record lasts `retention_days` after the removal, as
-the chat's attached files do.
+agent and last session, and the launch of its agent that had yet to start.
+The record lasts `retention_days` after the removal, as the chat's attached
+files do.
 
 Links cannot change once removal starts. The record therefore holds the final
 ones.
@@ -238,6 +239,12 @@ unless `--now` or `--focus` is given, and run under `--permission`. An agent it
 cannot resume is reported and stays saved, and the space stays open.
 `--no-resume` keeps them saved for a later `shoal resume`, keeping a workspace
 from idle cleanup as stopped work does.
+
+A kept launch that failed stays a `failed` entry, with its error. So does one
+that waited for what the record cannot keep: another blocker, its caller's
+terminal or a session to fork. The restore queues neither. The space's
+coordinator hears of it as of any [failed start](../design/spaces.md#warnings-and-failed-starts),
+and `shoal resume` queues it.
 
 An agent whose session another space here holds, running or stopped, starts
 from a fork of that session, as a [copy](create.md#copies)'s does. A warning

@@ -77,7 +77,7 @@ impl Spaces {
             None => daemon.hub().parent_elsewhere(&workspace.id).await?,
         };
         let (agents, last_sessions) = self.saved_agents(&workspace.id, carried_on).await?;
-        let launch = daemon.queue().carried_launch(&workspace.id).await?;
+        let launch = daemon.queue().unstarted_launch(&workspace.id).await?;
         // The agents carrying on in the chat keep the session files.
         let session_files = match carried_on {
             Some(_) => Vec::new(),
@@ -136,7 +136,7 @@ impl Spaces {
     ) -> Result<RemovedSpace> {
         let space = (self.find_space(id).await?).context("the space was removed meanwhile")?;
         let (agents, last_sessions) = self.saved_agents(&space.id, None).await?;
-        let launch = daemon.queue().carried_launch(&space.id).await?;
+        let launch = daemon.queue().unstarted_launch(&space.id).await?;
         let session_files = self.unplaced_sessions(daemon, &space).await;
         let (kind, expires_at) = match (space.worktree(), checkpoint) {
             (Some(worktree), Some(checkpoint)) => {

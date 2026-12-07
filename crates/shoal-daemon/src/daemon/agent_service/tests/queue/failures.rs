@@ -254,3 +254,40 @@ async fn a_coordinator_changes_the_permissions_of_a_failed_chat_below_it() {
 
     method.scope(&manager, &caller).await.unwrap();
 }
+
+/// A space whose launch failed keeps it in its removal record, so a
+/// restore, here or on another machine, shows it failed with its error
+/// rather than a space without an agent, and queues nothing.
+#[tokio::test]
+async fn a_restored_space_keeps_its_failed_launch() {
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    limit_globally(&manager, 1);
+    let entry = failed_workspace_launch(&manager, &repo, "work").await;
+    let space = entry.space().unwrap().clone();
+    let selector = SpaceSelector::id(&space);
+    (manager.spaces.remove_selected(
+        &*manager,
+        &selector,
+        UnsavedWork::All,
+        InspectionPolicy::GitOnly,
+    ))
+    .await
+    .unwrap();
+    assert_eq!(states(&manager).await, []);
+
+    (manager.spaces)
+        .restore_space(&*manager, &selector, crate::daemon::scope::Caller::root())
+        .await
+        .unwrap();
+
+    let entries = manager.agents.queue_entries(&*manager).await.unwrap();
+    let [failed] = entries.as_slice() else {
+        panic!("{entries:?}");
+    };
+    assert_eq!(
+        (failed.space(), failed.state),
+        (Some(&space), QueueState::Failed)
+    );
+    assert_eq!(failed.error.as_deref(), Some("the place did not open"));
+}

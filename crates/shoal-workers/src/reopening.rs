@@ -138,6 +138,7 @@ pub async fn queue_agents(caller: Caller<'_>, reopening: &impl Reopening, reopen
     match resumed(&reopened.removed) {
         Resumed::SavedAgents => queue_restores(caller, reopening, reopened).await,
         Resumed::CarriedLaunch => queue_carried_launch(caller, reopening, reopened).await,
+        Resumed::Nothing => {}
     }
 }
 
@@ -149,12 +150,16 @@ enum Resumed {
     /// The launch its record kept, a new agent, which takes the place of the
     /// space's older sessions.
     CarriedLaunch,
+    /// Nothing: the launch its record kept stays failed until `shoal resume`,
+    /// and its older sessions stay behind it.
+    Nothing,
 }
 
 /// What the resume of the space `removed` reopens queues: the launch it
-/// kept, when it kept one, else its saved agents.
+/// kept, when it kept one, unless that stays failed, else its saved agents.
 fn resumed(removed: &RemovedSpace) -> Resumed {
-    match removed.launch {
+    match &removed.launch {
+        Some(kept) if kept.failed.is_some() => Resumed::Nothing,
         Some(_) => Resumed::CarriedLaunch,
         None => Resumed::SavedAgents,
     }

@@ -439,6 +439,35 @@ pub fn carried_launches(db: &rusqlite::Connection) -> Result<HashMap<SpaceId, Qu
     Ok(launches)
 }
 
+/// The launch waiting in the queue to start the agent of `space`, and
+/// whether a blocker other than its space's preparation holds it.
+pub fn waiting_launch(
+    db: &rusqlite::Connection,
+    space: &SpaceId,
+) -> Result<Option<super::kept_launches::Waiting>> {
+    let found = db
+        .query_row(
+            "SELECT e.record, EXISTS (SELECT 1 FROM agent_queue_blockers b
+                WHERE b.entry_id=q.id AND b.kind!=?4) AS held
+             FROM agent_queue q JOIN queue_entries e ON e.entry_id=q.id
+             WHERE q.space_id=?1 AND q.kind=?2 AND q.state=?3",
+            params![
+                space,
+                QueueKind::Launch,
+                QueueState::Queued,
+                BlockerKind::Setup
+            ],
+            |row| {
+                Ok(super::kept_launches::Waiting {
+                    start: queued_start(row)?,
+                    held: row.get("held")?,
+                })
+            },
+        )
+        .optional()?;
+    Ok(found)
+}
+
 /// The spaces whose launch waits in the queue though another machine
 /// could not queue it as it is, which [`carried_launches`] leaves out.
 pub fn uncarried_launches(db: &rusqlite::Connection) -> Result<HashSet<SpaceId>> {

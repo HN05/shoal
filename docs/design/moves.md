@@ -149,10 +149,10 @@ While it stands, no agent of those spaces starts here. The agent queue keeps
 their waiting entries, held back by the move, and an agent's registration is
 refused. The move's stop
 leaves their queued launches in the queue, so a move that fails starts them
-here as before. The package carries the launch waiting to start each space's
-agent, as a removal record keeps it, and the destination's restore keeps it
-for the resume of the space's agents. A copy carries none, since the
-original still starts it.
+here as before. The package carries the launch of each space's agent that
+had yet to start, as a [removal record](../reference/removal.md#removal-records)
+keeps it, and the destination's restore keeps it as the record says. A copy
+carries none, since the original still starts it.
 
 ### Recovery
 

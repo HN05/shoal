@@ -170,8 +170,8 @@ async fn imported_with_launch() -> Imported {
 
 /// The prompt of the launch `record` keeps.
 fn kept_prompt(record: &crate::model::RemovedSpace) -> Option<&str> {
-    let start = record.launch.as_ref()?;
-    start.launch.prompt.as_deref()
+    let kept = record.launch.as_ref()?;
+    kept.start.launch.prompt.as_deref()
 }
 
 /// A workspace's launch that waits in the queue goes with its package, and

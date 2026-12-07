@@ -11,7 +11,7 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent_ends::EndCause;
-use shoal_protocol::model::{QueueAdmission, QueueEntry, QueuedStart, Space};
+use shoal_protocol::model::{KeptLaunch, QueueAdmission, QueueEntry, Space};
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::operations::{LaunchRequest, QueuedLaunch};
 use shoal_protocol::space_names::SpaceSelector;
@@ -35,14 +35,14 @@ impl Queue for Empty {
         Queue::opening_readiness(&Absent, id)
     }
 
-    fn carried_launch<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<QueuedStart>>> {
+    fn unstarted_launch<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<KeptLaunch>>> {
         Box::pin(async { Ok(None) })
     }
 
     fn keep_carried_launch<'a>(
         &'a self,
         _: &'a SpaceId,
-        _: QueuedStart,
+        _: KeptLaunch,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Err(anyhow::anyhow!("an empty queue keeps no launch")) })
     }

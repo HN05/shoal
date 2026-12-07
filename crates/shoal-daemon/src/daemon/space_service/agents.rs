@@ -224,19 +224,19 @@ impl shoal_spaces::daemon::Queue for Manager {
         Box::pin(self.agents.opening_readiness(self, id))
     }
 
-    fn carried_launch<'a>(
+    fn unstarted_launch<'a>(
         &'a self,
         id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Option<shoal_protocol::model::QueuedStart>>> {
-        Box::pin(self.agents.carried_launch(id))
+    ) -> BoxFuture<'a, Result<Option<shoal_protocol::model::KeptLaunch>>> {
+        Box::pin(self.agents.unstarted_launch(id))
     }
 
     fn keep_carried_launch<'a>(
         &'a self,
         id: &'a SpaceId,
-        start: shoal_protocol::model::QueuedStart,
+        kept: shoal_protocol::model::KeptLaunch,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.keep_carried_launch(id, start))
+        Box::pin(self.agents.keep_carried_launch(id, kept))
     }
 
     fn queue_start_agent<'a>(

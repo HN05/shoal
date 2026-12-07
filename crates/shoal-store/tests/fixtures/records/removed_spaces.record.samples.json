@@ -415,6 +415,7 @@
       "workspace_id": "work"
     },
     "launch": {
+      "failed": "the place did not open",
       "launch": {
         "agent": "claude",
         "issue": {

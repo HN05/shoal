@@ -34,3 +34,12 @@ fn a_carried_launch_counts_as_saved_work() {
     nothing.last_sessions.clear();
     assert!(!saves_agents(&nothing));
 }
+
+/// A launch kept failed waits for `shoal resume`, and the older session
+/// stays behind it rather than starting in its place.
+#[test]
+fn a_launch_kept_failed_resumes_nothing() {
+    let launch = serde_json::json!({"launch": {"agent": "codex", "prompt": "Fix it"},
+        "failed": "it was to run in its caller's terminal"});
+    assert_eq!(resumed(&removed(Some(launch))), Resumed::Nothing);
+}

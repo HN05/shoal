@@ -1147,8 +1147,9 @@ arrives. The hub moves only a space whose package is current, or lagged less
 than 15 minutes before it went dark. It moves it as a [hand-over](#hand-over)
 does, and holds what it held for the space for the machine it went to.
 
-A package carries the launch waiting to start the space's agent, which the
-machine it went to keeps for the resume of the space's agents. The dark
+A package carries the launch of the space's agent that had yet to start,
+which the machine it went to keeps as a
+[restore](../reference/removal.md#restore-a-removed-space) does. The dark
 machine keeps its own until it retires its copy, so it may start that
 launch on waking first, as it may restore its stopped agents.
 

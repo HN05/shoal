@@ -410,6 +410,7 @@
       },
       "expires_at": 1795900000,
       "launch": {
+        "failed": "it was to run in its caller's terminal",
         "launch": {
           "agent": "codex",
           "args": [

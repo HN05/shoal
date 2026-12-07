@@ -99,16 +99,40 @@ pub struct RemovedSpace {
     /// settings.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub session_files: Vec<crate::transcripts::SessionFile>,
-    /// The launch waiting to start its agent when the record was made, which
-    /// the restore that opens the space keeps for the resume of its agents.
+    /// The launch of its agent that had yet to start when the record was
+    /// made, which the restore that opens the space keeps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub launch: Option<super::QueuedStart>,
+    pub launch: Option<KeptLaunch>,
     pub cause: EventCause,
     pub removed_at: crate::time::UnixTime,
     pub expires_at: crate::time::UnixTime,
     /// What only its kind keeps.
     #[serde(flatten)]
     pub kind: RemovedKind,
+}
+
+/// The launch of a space's agent that had yet to start, as a removal record
+/// keeps it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct KeptLaunch {
+    #[serde(flatten)]
+    pub start: super::QueuedStart,
+    /// Why it did not start: its start failed, or it waited for what the
+    /// record cannot keep. The restore keeps such a launch failed until
+    /// `shoal resume` and tells the space's coordinator. Without it, the
+    /// resume of the space's agents queues the launch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<String>,
+}
+
+impl KeptLaunch {
+    /// One that waits for the resume of the space's agents.
+    pub fn waiting(start: super::QueuedStart) -> Self {
+        Self {
+            start,
+            failed: None,
+        }
+    }
 }
 
 /// What a removal keeps of a space of one kind.

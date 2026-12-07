@@ -8,9 +8,9 @@ use crate::Agents;
 use crate::agents::resolve_launch;
 use crate::daemon::Daemon;
 use crate::forge::items::reference::ItemInput;
+use crate::model::KeptLaunch;
 use crate::model::QueueAdmission;
 use crate::model::QueueEntry;
-use crate::model::QueuedStart;
 use crate::model::Space;
 use crate::model::Workspace;
 use crate::protocol::operations::LaunchIssue;
@@ -51,18 +51,14 @@ impl Agents {
             .context("the daemon queued the agent without an entry")
     }
 
-    /// The start of the launch waiting to start the agent of the space `id`,
-    /// when another machine could queue it as it is, as
-    /// [`carried_launches`](super::store::carried_launches) reads them, or
-    /// else of the one kept while the space moves between machines.
-    pub async fn carried_launch(&self, id: &SpaceId) -> Result<Option<QueuedStart>> {
+    /// The launch of the agent of the space `id` that has yet to start, as
+    /// its removal record keeps it, which
+    /// [`kept_launches::kept`](super::kept_launches::kept) decides.
+    pub async fn unstarted_launch(&self, id: &SpaceId) -> Result<Option<KeptLaunch>> {
         let id = id.clone();
-        let read = move |db: &rusqlite::Connection| {
-            let waiting = super::store::carried_launches(db)?.remove(&id);
-            let kept = super::failures::kept_launch(db, &id)?;
-            Ok(waiting.or(kept.filter(super::store::carries_elsewhere)))
-        };
-        self.store.read(move |db| read(db)).await
+        (self.store)
+            .read(move |db| super::kept_launches::read(db, &id))
+            .await
     }
 
     /// Queue `launch` in the `space` a start recorded, linking `pr` as it

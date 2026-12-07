@@ -2044,6 +2044,33 @@
       ],
       "type": "string"
     },
+    "KeptLaunch": {
+      "properties": {
+        "failed": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "launch": {
+          "$ref": "#/$defs/QueuedLaunch"
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "launch"
+      ],
+      "type": "object"
+    },
     "KeptLease": {
       "properties": {
         "kind": {
@@ -3457,27 +3484,6 @@
       ],
       "type": "object"
     },
-    "QueuedStart": {
-      "properties": {
-        "launch": {
-          "$ref": "#/$defs/QueuedLaunch"
-        },
-        "pr": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ItemInput"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "required": [
-        "launch"
-      ],
-      "type": "object"
-    },
     "ReadWorktree": {
       "properties": {
         "id": {
@@ -3786,7 +3792,7 @@
         "launch": {
           "anyOf": [
             {
-              "$ref": "#/$defs/QueuedStart"
+              "$ref": "#/$defs/KeptLaunch"
             },
             {
               "type": "null"

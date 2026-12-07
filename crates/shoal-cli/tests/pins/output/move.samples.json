@@ -1456,6 +1456,7 @@
                   }
                 ],
                 "launch": {
+                  "failed": "it was to run in its caller's terminal",
                   "launch": {
                     "agent": "codex",
                     "args": [
