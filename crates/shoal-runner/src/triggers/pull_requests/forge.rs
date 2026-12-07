@@ -13,7 +13,7 @@ use shoal_forge_types::{
     ForgeRepo,
     items::{
         action::{Action, Edit},
-        item::Current,
+        item::{Current, ItemState},
         link::ItemKind,
         list::Search,
         reference::ItemRef,
@@ -66,6 +66,26 @@ impl Runner {
         // Oldest first, so the pass fires in the same order each time.
         matched.sort_by_key(|matched| matched.pull.number);
         Ok(Listing { labelled, matched })
+    }
+
+    /// Whether the PR `url`, which the listing of `polled`'s label left out,
+    /// no longer carries the label or merged, so it cannot carry it open
+    /// again; not when it cannot be read.
+    pub(super) async fn label_gone(&self, polled: &Polled<'_>, url: &ItemRef) -> bool {
+        let account = self.forges.user_account();
+        let read = polled
+            .forge
+            .read(&account, ItemKind::Pr, url.number().get());
+        match read.await {
+            Ok(current) => {
+                let item = current.item;
+                item.state == ItemState::Merged || !polled.source.carries_label(&item.labels)
+            }
+            Err(error) => {
+                log!("cannot read {url}: {error:#}");
+                false
+            }
+        }
     }
 
     /// Remove `label` from the PR `number` as the agent account.

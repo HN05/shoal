@@ -141,10 +141,11 @@ agent account, once a run takes the request: it starts, continues or queues,
 or is a duplicate of one that did. The run is recorded and its launch queued
 before the label goes. A run that fails or is skipped, and a firing the filter
 drops, leave the label, and the next pass fires again. A label left behind
-after a run took it, as after a crash, goes at the next pass without another
-run. Once a pass sees the label gone, adding it again starts a new run. A
-label added again while Shoal cannot tell whether its removal went through
-counts as the request it already took.
+after a firing took its request, as after a crash, goes at the next pass
+without another run, so a request never launches twice; a crash in the
+middle of a launch can lose it. Once Shoal sees the label gone, adding it
+again starts a new run. A label added again while Shoal cannot tell whether
+its removal went through counts as the request it already took.
 
 ```toml
 [triggers.review]

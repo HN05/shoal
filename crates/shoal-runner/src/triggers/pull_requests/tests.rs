@@ -14,7 +14,10 @@ use shoal_protocol::triggers::{Fired, RunOrigin, RunOutcome};
 use crate::{
     stand_in::Fixture,
     time::UnixTime,
-    triggers::tests::{outcomes, pass, runs},
+    triggers::{
+        state,
+        tests::{outcomes, pass, runs},
+    },
 };
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -27,6 +30,8 @@ const KEPT: &str = "[triggers.review]\non = 'pull_request'\nlabel = 'review'\nag
 /// PR #7 as the stand-in forge holds it.
 struct Pull {
     labelled: bool,
+    /// Whether it is open, so that the listing of open PRs shows it.
+    open: bool,
     head: &'static str,
     /// Whether the next change of its labels fails.
     refuse_edit: bool,
@@ -49,6 +54,7 @@ impl Forge {
         let fixture = Fixture::new(config).await;
         let pull = Arc::new(Mutex::new(Pull {
             labelled: true,
+            open: true,
             head: "abc",
             refuse_edit: false,
             refuse_reads_after_edit: false,
@@ -120,7 +126,7 @@ fn reply(pull: &Mutex<Pull>, request: &Received) -> (u16, Vec<String>, Vec<u8>) 
         .line
         .starts_with("GET /api/v1/repos/team/repo/issues?")
     {
-        match pull.labelled {
+        match pull.labelled && pull.open {
             true => json!([{"number": 7, "pull_request": {}}]),
             false => json!([]),
         }
@@ -128,7 +134,8 @@ fn reply(pull: &Mutex<Pull>, request: &Received) -> (u16, Vec<String>, Vec<u8>) 
         if pull.refuse_reads {
             return (500, Vec::new(), b"{}".to_vec());
         }
-        json!({"number": 7, "title": "Cache the listing", "state": "open",
+        let state = if pull.open { "open" } else { "closed" };
+        json!({"number": 7, "title": "Cache the listing", "state": state,
                "labels": labels_of(&pull), "draft": false, "user": {"login": "alice"},
                "head": {"ref": "topic", "sha": pull.head}, "base": {"ref": "main"},
                "requested_reviewers": []})
@@ -184,6 +191,45 @@ async fn a_label_left_after_its_run_goes_without_another_run() {
     );
     assert!(!forge.labelled());
     assert_eq!(forge.launched_prs(), [Some(forge.pr())]);
+}
+
+#[tokio::test]
+async fn a_request_taken_before_a_crash_only_loses_its_label() {
+    let forge = Forge::new(CONSUMED).await;
+    let fixture = &forge.fixture;
+    let start = UnixTime::now();
+    // What a crash after the firing took the request, before its launch,
+    // leaves.
+    let (scope, pr) = (fixture.repository().to_string(), forge.pr());
+    (fixture.runner.store)
+        .write(move |tx| state::consumptions::take(tx, &scope, "review", &pr, start))
+        .await
+        .unwrap();
+
+    pass(fixture, start + MINUTE).await;
+
+    assert!(runs(fixture, "review").await.is_empty());
+    assert!(!forge.labelled());
+}
+
+#[tokio::test]
+async fn a_pr_closed_for_a_while_keeps_the_request_its_run_took() {
+    let forge = Forge::new(CONSUMED).await;
+    let fixture = &forge.fixture;
+    let start = UnixTime::now();
+    forge.change(|pull| pull.refuse_edit = true);
+    pass(fixture, start).await;
+
+    forge.change(|pull| pull.open = false);
+    pass(fixture, start + MINUTE).await;
+    forge.change(|pull| pull.open = true);
+    pass(fixture, start + 2 * MINUTE).await;
+
+    assert_eq!(
+        outcomes(&runs(fixture, "review").await),
+        [RunOutcome::Started]
+    );
+    assert!(!forge.labelled());
 }
 
 #[tokio::test]

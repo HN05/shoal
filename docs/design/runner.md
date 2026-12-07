@@ -94,16 +94,20 @@ PR. The source skips a PR whose key is live without recording a run, since
 every pass sees the PR again.
 
 A consumed label is one request each time it is added, so no key holds it.
-Consuming takes steps that a crash can split. The run that takes the request
-keeps the PR as taken, in the transaction that records the run. Then the
-label goes, and Shoal forgets the PR. A crash before the run is recorded
-leaves nothing kept, and the next pass fires again. A pass that finds a
-taken PR's label still there only removes it, so a crash or a failed removal
-never starts a second run.
+Consuming takes steps that a crash can split, and Shoal records each before
+its effect. The firing takes the PR's request in the transaction that
+records the firing, before it launches. The run that follows gives the
+request back when it fails or is skipped, in the transaction that records
+the run, so the next pass fires again. Otherwise the label goes, and Shoal
+forgets the PR. A pass that finds a taken PR's label still there only
+removes it, so a crash or a failed removal never launches the request twice.
+A crash between the firing's record and its launch therefore loses that one
+request: a launch carries nothing Shoal could find it by after a restart.
 
-Only a listing of the label forgets a taken PR: once the listing no longer
-shows the label, its next addition is a request of its own. A PR that cannot
-be read, or stops matching for a while, stays taken. When the forge accepted
+A taken PR is forgotten only once Shoal sees its label gone. A PR the
+listing of open PRs leaves out, as when it closed, is read first, and stays
+taken while it carries the label and has not merged. A PR that cannot be
+read, or stops matching for a while, stays taken. When the forge accepted
 the removal but the read after it failed, the label went, and Shoal forgets
 the PR at once. A label added again while Shoal cannot tell whether its
 removal went through, as after a request that timed out, counts as the old

@@ -20,8 +20,8 @@ pub(super) struct Firing {
     pub at: UnixTime,
     /// The issue or PR a polling source fires for.
     pub item: Option<ItemRef>,
-    /// Whether a run that takes the request keeps `item` as one whose
-    /// label the trigger consumes, with the run.
+    /// Whether the firing takes the request of `item`, whose label the
+    /// trigger consumes, before it launches.
     pub consumes: bool,
 }
 
@@ -61,8 +61,15 @@ impl Runner {
             return Ok(Fired::Dropped { condition, item });
         }
         let (scope, name, at) = (trigger.scope(), trigger.name.clone(), firing.at);
+        let taken = firing.item.clone().filter(|_| firing.consumes);
         self.store
-            .write(move |tx| state::fired(tx, &scope, &name, at))
+            .write(move |tx| {
+                state::fired(tx, &scope, &name, at)?;
+                match &taken {
+                    Some(url) => state::consumptions::take(tx, &scope, &name, url, at),
+                    None => Ok(()),
+                }
+            })
             .await?;
         let ran = match self.prepared_launch(trigger, &firing).await? {
             Ok(waiting) => self.run_prepared(daemon, trigger, &firing, waiting).await?,
@@ -312,7 +319,8 @@ impl Runner {
         Ok(Fired::Ran { run })
     }
 
-    /// Record `ran`, and with `consumes` the PR whose request it took.
+    /// Record `ran`, and with `consumes` give back the PR's request unless
+    /// the run took it.
     async fn record_trigger_run(
         &self,
         trigger: &Configured,
@@ -325,7 +333,7 @@ impl Runner {
             .write(move |tx| {
                 state::record(tx, &scope, &name, &run, waiting.as_ref())?;
                 match consumes {
-                    true => state::consumptions::keep_taken(tx, &scope, &name, &run),
+                    true => state::consumptions::settle_run(tx, &scope, &name, &run),
                     false => Ok(()),
                 }
             })

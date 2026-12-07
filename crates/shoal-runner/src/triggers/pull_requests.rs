@@ -95,8 +95,9 @@ impl Runner {
     }
 
     /// The PRs of `labelled`, which carry the label a trigger consumes,
-    /// whose request a run took. Those whose label went are forgotten
-    /// first. None for a trigger that keeps its label.
+    /// whose request it took. A taken PR the listing leaves out, as when it
+    /// closed, is forgotten once a read shows its label gone or the PR
+    /// merged. None for a trigger that keeps its label.
     async fn taken_requests(
         &self,
         polled: &Polled<'_>,
@@ -106,9 +107,18 @@ impl Runner {
             return Ok(HashSet::new());
         }
         let (scope, name) = (polled.trigger.scope(), polled.trigger.name.clone());
-        self.store
-            .write(move |tx| state::consumptions::settle(tx, &scope, &name, &labelled))
-            .await
+        let taken = self
+            .store
+            .read(move |tx| state::consumptions::taken(tx, &scope, &name))
+            .await?;
+        let (listed, unlisted): (HashSet<_>, HashSet<_>) =
+            taken.into_iter().partition(|url| labelled.contains(url));
+        for url in unlisted {
+            if self.label_gone(polled, &url).await {
+                self.forget_taken(polled.trigger, &url).await?;
+            }
+        }
+        Ok(listed)
     }
 
     /// `trigger`'s source with the forge repository whose PRs it matches.
@@ -128,9 +138,9 @@ impl Runner {
 
     /// Fire the trigger for the PR `matched` names. The source skips a PR
     /// whose key a run holds, unless the trigger consumes its label, whose
-    /// duplicate run then removes it. Such a trigger keeps the PR with the
-    /// run that takes its request, then removes the label. None for a
-    /// firing the source skipped.
+    /// duplicate run then removes it. Such a firing takes the PR's request
+    /// before it launches, and removes the label once its run took it. None
+    /// for a firing the source skipped.
     async fn fire_pull(
         &self,
         daemon: &Arc<dyn Daemon>,
