@@ -93,13 +93,13 @@ module pool_jobs {
     val own = ownJob(m)
     val admitted = st.entry.get(m) == Admitted
     val added = st.row == NoRow
-    val keeps = own and not(admitted) and (added or st.row == Waiting)
+    val keeps = own and (added or st.row == Waiting)
     val drops = own and not(admitted) and not(keeps)
-    val number = if (keeps or (added and own)) st.space.get(m)
+    val number = if (keeps) st.space.get(m)
       else if (added) st.nextNumber
       else st.number
     val row = if (lost) Waiting
-      else if (keeps or (added and own)) Recorded(m)
+      else if (keeps) Recorded(m)
       else if (added) Waiting
       else st.row
     st' = { ...(if (drops) setEntry(st, m, NoEntry, 0) else st),
@@ -194,16 +194,22 @@ module pool_jobs {
     st' = { ...st, row: Recorded(m) },
   }
 
-  // Admission starts the job here, and the forge's runner takes it.
+  // Admission starts the job here, before the forge's runner takes it.
   action admit(m: str): bool = all {
     st.forge == Listed,
     st.entry.get(m) == InQueue,
     not(st.paused.get(m)),
     st' = { ...setEntry(st, m, Admitted, st.space.get(m)),
-      forge: Taken(m),
-      started: st.started.union(Set(m)),
       step: st.step.set(m, NoClaim),
     },
+  }
+
+  // The runner `m` launched takes the job from the forge, which gives it
+  // to one runner.
+  action runnerTakes(m: str): bool = all {
+    st.forge == Listed,
+    st.entry.get(m) == Admitted,
+    st' = { ...st, forge: Taken(m), started: st.started.union(Set(m)) },
   }
 
   // `m` gives back a job it claimed that waits here, as it pauses or the
@@ -261,6 +267,7 @@ module pool_jobs {
       queueClaimed(m),
       confirm(m),
       admit(m),
+      runnerTakes(m),
       dropClaimed(m),
       release(m),
       pause(m),
@@ -314,6 +321,7 @@ module pool_jobs {
       .then(confirm("m2"))
       .expect(st.space.get("m2") == 1 and st.entry.get("m1") == NoEntry)
       .then(admit("m2"))
+      .then(runnerTakes("m2"))
       .expect(st.started == Set("m2") and invariants)
 
   // A machine that pauses gives back the job it claimed, which waits in the
@@ -367,4 +375,17 @@ module pool_jobs {
       .then(startFails("m1"))
       .then(reportListed("m1"))
       .expect(st.row == Waiting and st.number == 1 and invariants)
+
+  // A copy a machine queued while the hub was away and admitted, which the
+  // forge still lists, takes over the row the pool holds for another
+  // machine to claim, so no other machine claims it meanwhile.
+  run anAdmittedCopyTakesOverAWaitingRowTest =
+    init
+      .then(hubGoes)
+      .then(queueHere("m1"))
+      .then(hubComes)
+      .then(reportListed("m2"))
+      .then(admit("m1"))
+      .then(reportListed("m1"))
+      .expect(st.row == Recorded("m1") and st.number == st.space.get("m1") and invariants)
 }
