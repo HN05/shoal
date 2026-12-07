@@ -24,6 +24,8 @@ fn forgetting_a_repository_drops_its_triggers_state_alone() -> anyhow::Result<()
         keep_key(db, scope, "nightly", "issue-12", now)?;
         let issue = "https://forge.example/team/repo/issues/12".parse()?;
         crate::triggers::unowned::clock::track(db, scope, "nightly", &[issue].into(), now)?;
+        let pr = "https://forge.example/team/repo/pulls/7".parse()?;
+        super::consumptions::take(db, scope, "nightly", &pr, now)?;
     }
     forget_repository(db, &RepositoryId::from("gone".to_owned()))?;
     for table in [
@@ -31,6 +33,7 @@ fn forgetting_a_repository_drops_its_triggers_state_alone() -> anyhow::Result<()
         "trigger_runs",
         "trigger_keys",
         "trigger_issues",
+        "trigger_consumptions",
     ] {
         let scopes: Vec<String> = db
             .prepare(&format!("SELECT scope FROM {table} ORDER BY scope"))?

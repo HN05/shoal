@@ -86,7 +86,11 @@ into a firing, so a forge's PR asks for a Shoal review without a webhook or a
 review bot. It polls in the same pass as the `unowned_issue` source, about
 once a minute. A listing shows each PR's labels and draft state, so the
 source reads only the PRs those match, for their head and requested
-reviewers.
+reviewers. A trigger without a label therefore reads every open PR each
+pass. The forge's request layer repeats each read as a conditional request,
+as [the forge design](forge.md#repeated-reads) says, so an unchanged PR
+costs a `304 Not Modified`, which GitHub does not count against its rate
+limit.
 
 A condition that stays true, such as a requested reviewer, fires once for
 each head: the default key holds the head commit, and its window outlasts a
