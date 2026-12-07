@@ -224,14 +224,21 @@ module pool_jobs {
     st' = { ...st, row: Recorded(m), clock: st.clock + 1, recordedAt: st.clock },
   }
 
-  // Admission starts the job here, before the forge's runner takes it.
+  // Admission starts the job here, before the forge's runner takes it. A
+  // claim stays until the runner launches (`Runner::claimed_job`).
   action admit(m: str): bool = all {
     st.forge == Listed,
     st.entry.get(m) == InQueue,
     not(st.paused.get(m)),
-    st' = { ...setEntry(st, m, Admitted, st.space.get(m)),
-      step: st.step.set(m, NoClaim),
-    },
+    st' = setEntry(st, m, Admitted, st.space.get(m)),
+  }
+
+  // The start launches the forge's runner, which settles the claim: the
+  // job stays on `m` from then on.
+  action launch(m: str): bool = all {
+    st.entry.get(m) == Admitted,
+    st.step.get(m) != NoClaim,
+    st' = { ...st, step: st.step.set(m, NoClaim) },
   }
 
   // The runner `m` launched takes the job from the forge, which gives it
@@ -239,6 +246,7 @@ module pool_jobs {
   action runnerTakes(m: str): bool = all {
     st.forge == Listed,
     st.entry.get(m) == Admitted,
+    st.step.get(m) == NoClaim,
     st' = { ...st, forge: Taken(m), started: st.started.union(Set(m)) },
   }
 
@@ -269,10 +277,15 @@ module pool_jobs {
     st' = { ...st, paused: st.paused.set(m, true) },
   }
 
-  // The job's start fails here before its runner launches, which passes it
-  // over and takes its entry out (`pass_over_claimed`).
+  // The job's start fails here before its runner launches, as its checkout
+  // does, which passes it over and takes its entry out
+  // (`pass_over_claimed`). A claimed job's claim stays, so the job goes back
+  // to the pool.
   action startFails(m: str): bool = all {
-    st.entry.get(m) == InQueue,
+    or {
+      st.entry.get(m) == InQueue,
+      st.entry.get(m) == Admitted and st.step.get(m) != NoClaim,
+    },
     st' = setEntry(st, m, NoEntry, 0),
   }
 
@@ -299,6 +312,7 @@ module pool_jobs {
       queueClaimed(m),
       confirm(m),
       admit(m),
+      launch(m),
       runnerTakes(m),
       dropClaimed(m),
       release(m),
@@ -355,6 +369,7 @@ module pool_jobs {
       .then(confirm("m2"))
       .expect(st.space.get("m2") == 1 and st.entry.get("m1") == NoEntry)
       .then(admit("m2"))
+      .then(launch("m2"))
       .then(runnerTakes("m2"))
       .expect(st.started == Set("m2") and invariants)
 
@@ -442,4 +457,20 @@ module pool_jobs {
       .then(confirm("m1"))
       .then(reportListed("m1"))
       .expect(st.row == Recorded("m1") and invariants)
+
+  // A claimed job whose start fails after admission, before its runner
+  // launches, keeps its claim until the machine gives it back, and then
+  // waits in the pool with its number.
+  run anAdmittedStartThatFailsGivesTheJobBackTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(claim("m1"))
+      .then(queueClaimed("m1"))
+      .then(confirm("m1"))
+      .then(admit("m1"))
+      .then(startFails("m1"))
+      .expect(st.step.get("m1") == Queued and invariants)
+      .then(release("m1"))
+      .expect(st.row == Waiting and st.number == 1 and invariants)
 }
